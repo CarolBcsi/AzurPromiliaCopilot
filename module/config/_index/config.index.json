@@ -1,0 +1,24 @@
+{
+  "map": {
+    "file": "map/map_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "map/map_i18n.json"
+    ],
+    "config": {
+      "task": ["MapRoundTrip"],
+      "group": []
+    }
+  },
+  "routine": {
+    "file": "routine/routine_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "routine/routine_i18n.json"
+    ],
+    "config": {
+      "task": ["DailyRoutine", "WeeklyRoutine"],
+      "group": []
+    }
+  }
+}

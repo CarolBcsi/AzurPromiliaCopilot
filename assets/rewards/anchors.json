@@ -1,0 +1,18 @@
+{
+  "mail_title": {"capture": "mail_1796056636902", "sha256": "fb65a20d85c0839d0c578604cc8dbdce181258008ec4886bcab3e5c9b555f74e", "box": [858, 78, 910, 107]},
+  "mail_all_tab": {"capture": "mail_1796056636902", "sha256": "fb65a20d85c0839d0c578604cc8dbdce181258008ec4886bcab3e5c9b555f74e", "box": [70, 123, 134, 171]},
+  "mail_selected_row": {"capture": "mail_1796056636902", "sha256": "fb65a20d85c0839d0c578604cc8dbdce181258008ec4886bcab3e5c9b555f74e", "box": [163, 117, 176, 182]},
+  "mail_claimed_tick": {"capture": "mail_1796056636902", "sha256": "fb65a20d85c0839d0c578604cc8dbdce181258008ec4886bcab3e5c9b555f74e", "box": [636, 491, 666, 514], "kind": "green_mask"},
+  "mail_other_attachments": {"capture": "mail_1796056636902", "sha256": "fb65a20d85c0839d0c578604cc8dbdce181258008ec4886bcab3e5c9b555f74e", "box": [704, 461, 1190, 552]},
+  "mail_other_rows": {"capture": "mail_1796056636902", "sha256": "fb65a20d85c0839d0c578604cc8dbdce181258008ec4886bcab3e5c9b555f74e", "box": [169, 200, 530, 565]},
+  "events_header": {"capture": "event_return_1796056867341", "sha256": "66be9dd94ffe94557abafa9ec5d315e222a73f3e6bafd53486c5a2a512e9a23a", "box": [78, 28, 122, 54]},
+  "events_guide": {"capture": "event_return_1796056867341", "sha256": "66be9dd94ffe94557abafa9ec5d315e222a73f3e6bafd53486c5a2a512e9a23a", "box": [137, 177, 276, 202]},
+  "events_signin_name": {"capture": "event_return_1796056867341", "sha256": "66be9dd94ffe94557abafa9ec5d315e222a73f3e6bafd53486c5a2a512e9a23a", "box": [977, 230, 1049, 250], "max_mean": 10, "max_outliers": 0.15},
+  "signin_title": {"capture": "seven_signin_1796056895533", "sha256": "dc445d33dd58614799dd1cc0465c00ebe131b1e70a857367e19e0208128b2677", "box": [129, 75, 339, 129], "max_mean": 10, "max_outliers": 0.20},
+  "signin_subtitle": {"capture": "seven_signin_1796056895533", "sha256": "dc445d33dd58614799dd1cc0465c00ebe131b1e70a857367e19e0208128b2677", "box": [242, 126, 355, 173], "max_mean": 10, "max_outliers": 0.20},
+  "signin_tick": {"capture": "seven_signin_1796056895533", "sha256": "dc445d33dd58614799dd1cc0465c00ebe131b1e70a857367e19e0208128b2677", "box": [334, 593, 360, 615], "sample_boxes": [[334, 593, 360, 615], [431, 593, 457, 615], [528, 593, 554, 615], [626, 593, 652, 615]], "kind": "white_tick_mask"},
+  "signin_tick_1": {"capture": "seven_signin_1796056895533", "sha256": "dc445d33dd58614799dd1cc0465c00ebe131b1e70a857367e19e0208128b2677", "box": [334, 593, 360, 615]},
+  "signin_tick_2": {"capture": "seven_signin_1796056895533", "sha256": "dc445d33dd58614799dd1cc0465c00ebe131b1e70a857367e19e0208128b2677", "box": [431, 593, 458, 615]},
+  "signin_tick_3": {"capture": "seven_signin_1796056895533", "sha256": "dc445d33dd58614799dd1cc0465c00ebe131b1e70a857367e19e0208128b2677", "box": [529, 593, 554, 615]},
+  "signin_tick_4": {"capture": "seven_signin_1796056895533", "sha256": "dc445d33dd58614799dd1cc0465c00ebe131b1e70a857367e19e0208128b2677", "box": [626, 593, 652, 615]}
+}

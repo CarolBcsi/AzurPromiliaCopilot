@@ -1,0 +1,17 @@
+{
+  "RestartDevice": {
+    "en-US": "RestartDevice"
+  },
+  "RestartGame": {
+    "en-US": "RestartGame"
+  },
+  "MapRoundTrip": {
+    "en-US": "Map round trip"
+  },
+  "DailyRoutine": {
+    "en-US": "Daily routine"
+  },
+  "WeeklyRoutine": {
+    "en-US": "Weekly routine"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "daily_tab": {"capture": "active_ready_1796056306402", "xyxy": [496, 29, 561, 49]},
+  "weekly_tab": {"capture": "weekly_active_1796056420183", "xyxy": [720, 29, 786, 49]},
+  "daily_label": {"capture": "active_ready_1796056306402", "xyxy": [340, 615, 391, 632]},
+  "daily_label_tail": {"capture": "daily_tail_1796056603833", "xyxy": [340, 615, 391, 632]},
+  "weekly_label": {"capture": "weekly_active_1796056420183", "xyxy": [310, 615, 360, 632]},
+  "close": {"capture": "active_ready_1796056306402", "xyxy": [1221, 21, 1254, 54]},
+  "weekly_close": {"capture": "weekly_active_1796056420183", "xyxy": [1221, 21, 1254, 54]},
+  "daily_open": {"capture": "active_ready_1796056306402", "xyxy": [582, 620, 626, 660]},
+  "daily_open_first": {"capture": "active_ready_1796056306402", "xyxy": [407, 620, 451, 660]},
+  "daily_open_tail": {"capture": "daily_tail_1796056603833", "xyxy": [407, 620, 451, 660]},
+  "weekly_open": {"capture": "weekly_active_1796056420183", "xyxy": [582, 620, 626, 660]},
+  "weekly_open_first": {"capture": "weekly_active_1796056420183", "xyxy": [407, 620, 451, 660]},
+  "weekly_locked": {"capture": "weekly_active_1796056420183", "xyxy": [757, 620, 801, 660]},
+  "weekly_locked_last": {"capture": "weekly_active_1796056420183", "xyxy": [1108, 620, 1152, 660]},
+  "preview_check": {"capture": "weekly_chest_40_1796056444938", "xyxy": [522, 530, 548, 549]},
+  "reward_notice": {"capture": "activity_verify_current_1796064750879", "xyxy": [797, 618, 811, 633]}
+}

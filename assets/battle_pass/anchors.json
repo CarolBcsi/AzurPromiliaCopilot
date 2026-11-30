@@ -1,0 +1,188 @@
+{
+  "menu_entry": {
+    "capture": "main_menu_01",
+    "sha256": "c3cbaeb8774cb4777a8239b506c78c50d65fc50afbee1411b9a00a9238db1438",
+    "box": [947, 22, 979, 77]
+  },
+  "intro": {
+    "capture": "travel_pass_1796061434192",
+    "sha256": "ffe9fd6cd1441f2575d33512078babd2eec35f2d514b474cb39809ff9e57bfbb",
+    "box": [561, 383, 720, 420],
+    "text": "\u672c\u671f\u6e38\u8bb0\u5f00\u542f"
+  },
+  "start": {
+    "capture": "pass_ready_1796061645721",
+    "sha256": "7f54dc40862b324a9e76b6e620f0db8718cd9e1b5b19789fc6c976b8eeb36e92",
+    "box": [996, 578, 1118, 602],
+    "text": "\u5f00\u542f\u672c\u671f\u6e38\u8bb0"
+  },
+  "start_rewards": {
+    "capture": "pass_ready_1796061645721",
+    "sha256": "7f54dc40862b324a9e76b6e620f0db8718cd9e1b5b19789fc6c976b8eeb36e92",
+    "box": [1014, 264, 1093, 287],
+    "text": "\u672c\u671f\u5956\u52b1"
+  },
+  "header": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      75,
+      25,
+      231,
+      53
+    ],
+    "text": "\u666e\u7f57\u7c73\u5229\u4e9a\u6e38\u8bb0"
+  },
+  "tasks_daily": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      84,
+      366,
+      174,
+      395
+    ],
+    "text": "\u65e5\u5e38\u4efb\u52a1"
+  },
+  "tasks_weekly": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      84,
+      444,
+      174,
+      473
+    ],
+    "text": "\u5468\u5e38\u4efb\u52a1"
+  },
+  "tasks_season": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      84,
+      532,
+      174,
+      561
+    ],
+    "text": "\u672c\u671f\u4efb\u52a1"
+  },
+  "weekly_selected": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      60,
+      435,
+      195,
+      479
+    ]
+  },
+  "tasks_claim_enabled": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      1010,
+      549,
+      1248,
+      601
+    ]
+  },
+  "level_up": {
+    "capture": "pass_claimed_tasks_1796061772188",
+    "sha256": "d1817778dcd636d1cc07183163aa02633ada0dbae0f971a097e4a1d2b326acb1",
+    "box": [
+      578,
+      425,
+      706,
+      449
+    ],
+    "text": "\u6e38\u8bb0\u7b49\u7ea7\u63d0\u5347"
+  },
+  "claim_notice": {
+    "kind": "red_notice",
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      1225,
+      550,
+      1236,
+      561
+    ]
+  },
+  "tasks_active": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [
+      739,
+      679,
+      819,
+      708
+    ]
+  },
+  "rewards_active": {
+    "capture": "pass_rewards_1796061895758",
+    "sha256": "a4b42e079dc03ee8c73ba1760fd39205876a2a305631270f595cba4dbf542671",
+    "box": [
+      461,
+      679,
+      543,
+      708
+    ]
+  },
+  "basic_track": {
+    "capture": "pass_rewards_1796061895758",
+    "sha256": "a4b42e079dc03ee8c73ba1760fd39205876a2a305631270f595cba4dbf542671",
+    "box": [
+      67,
+      438,
+      151,
+      456
+    ],
+    "text": "\u57fa\u7840\u7248\u6e38\u8bb0"
+  },
+  "rewards_claim_notice": {
+    "kind": "red_notice",
+    "capture": "pass_rewards_1796061895758",
+    "sha256": "a4b42e079dc03ee8c73ba1760fd39205876a2a305631270f595cba4dbf542671",
+    "box": [1225, 550, 1236, 561]
+  },
+  "selected_tab_edge": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [60, 440, 82, 475]
+  },
+  "claim_replaced_left": {
+    "capture": "pass_tasks_after_1796061832489",
+    "sha256": "8d7b5e21cd1166fc0958e56a748d247358374e67ee694547f54a56bcb364e498",
+    "box": [1014, 560, 1044, 594],
+    "min_score": 0.85,
+    "max_mean": 8
+  },
+  "claim_replaced_right": {
+    "capture": "pass_tasks_after_1796061832489",
+    "sha256": "8d7b5e21cd1166fc0958e56a748d247358374e67ee694547f54a56bcb364e498",
+    "box": [1210, 560, 1240, 594],
+    "min_score": 0.85,
+    "max_mean": 8
+  },
+  "receipt_title": {
+    "capture": "weekly_reward_verify_1796066116068",
+    "sha256": "8c9344f252a21ba5c4f22c47a4a374333c536e8eb6cdfe3aadf6585de3e0a257",
+    "box": [602, 180, 679, 223],
+    "kind": "white_glyph",
+    "text": "\u83b7\u5f97"
+  },
+  "claim_label": {
+    "capture": "pass_open_1796061710974",
+    "sha256": "bc9846162d3d1a79b77895122fc7a6374c1481533bda3f012da69e4bf3eb384a",
+    "box": [1084, 562, 1173, 586],
+    "kind": "white_glyph",
+    "text": "\u4e00\u952e\u9886\u53d6"
+  },
+  "receipt_close_prompt": {
+    "capture": "weekly_reward_verify_1796066116068",
+    "sha256": "8c9344f252a21ba5c4f22c47a4a374333c536e8eb6cdfe3aadf6585de3e0a257",
+    "box": [550, 571, 732, 597],
+    "kind": "white_glyph",
+    "text": "\u70b9\u51fb\u4e0b\u65b9\u7a7a\u767d\u5904\u5173\u95ed"
+  }
+}

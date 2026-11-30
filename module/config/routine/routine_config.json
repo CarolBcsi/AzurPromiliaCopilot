@@ -1,0 +1,896 @@
+{
+  "card-DailyRoutine-RoutineSettings": {
+    "_info": {"group": "RoutineSettings", "arg": "_info", "card": "card-DailyRoutine-RoutineSettings"},
+    "Scheduler": {
+      "Enable": {
+        "task": "DailyRoutine",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "DailyRoutine",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "RoutineSettings": {
+      "Serial": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "Serial",
+        "dt": "input",
+        "value": ""
+      },
+      "MailRewards": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MailRewards",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SignIn": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "SignIn",
+        "dt": "checkbox",
+        "value": true
+      },
+      "MonthlyCard": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MonthlyCard",
+        "dt": "checkbox",
+        "value": true
+      },
+      "BattlePass": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "BattlePass",
+        "dt": "checkbox",
+        "value": true
+      },
+      "HomeMaintenance": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "HomeMaintenance",
+        "dt": "checkbox",
+        "value": true
+      },
+      "HomeTrade": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "HomeTrade",
+        "dt": "checkbox",
+        "value": true
+      },
+      "CrisisEnabled": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "CrisisEnabled",
+        "dt": "checkbox",
+        "value": true
+      },
+      "CrisisDifficulty": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "CrisisDifficulty",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 2,
+        "le": 2
+      },
+      "CrisisMaxRuns": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "CrisisMaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 5
+      },
+      "ActivityTarget": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "ActivityTarget",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 100,
+        "le": 100
+      },
+      "MaxOrders": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MaxOrders",
+        "dt": "input-int",
+        "value": 8,
+        "ge": 0,
+        "le": 15
+      },
+      "NativeAutoBattle": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "NativeAutoBattle",
+        "dt": "checkbox",
+        "value": true
+      },
+      "IdleAction": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "IdleAction",
+        "dt": "select",
+        "value": "stay_there",
+        "option": ["stay_there", "goto_main", "stop_game"]
+      },
+      "RetryMinutes": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "RetryMinutes",
+        "dt": "input-int",
+        "value": 15,
+        "ge": 5,
+        "le": 1440
+      },
+      "MaxAttempts": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MaxAttempts",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 1,
+        "le": 3
+      },
+      "RetryCooldownMinutes": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "RetryCooldownMinutes",
+        "dt": "input-int",
+        "value": 60,
+        "ge": 15,
+        "le": 1440
+      }
+    }
+  },
+  "card-DailyRoutine-NativeAutoDailySilverII": {
+    "_info": {"group": "NativeAutoDailySilverII", "arg": "_info", "card": "card-DailyRoutine-NativeAutoDailySilverII"},
+    "NativeAutoDailySilverII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "daily",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "II",
+        "option": ["II"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-DailyRoutine-NativeAutoCrisisHerbsII": {
+    "_info": {"group": "NativeAutoCrisisHerbsII", "arg": "_info", "card": "card-DailyRoutine-NativeAutoCrisisHerbsII"},
+    "NativeAutoCrisisHerbsII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "II",
+        "option": ["II"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-DailyRoutine-NativeAutoCrisisWindIII": {
+    "_info": {"group": "NativeAutoCrisisWindIII", "arg": "_info", "card": "card-DailyRoutine-NativeAutoCrisisWindIII"},
+    "NativeAutoCrisisWindIII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "III",
+        "option": ["III"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameII": {
+    "_info": {"group": "NativeAutoWeeklyRemnantDarkflameII", "arg": "_info", "card": "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameII"},
+    "NativeAutoWeeklyRemnantDarkflameII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "II",
+        "option": ["II"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 40,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-WeeklyRoutine-RoutineSettings": {
+    "_info": {"group": "RoutineSettings", "arg": "_info", "card": "card-WeeklyRoutine-RoutineSettings"},
+    "Scheduler": {
+      "Enable": {
+        "task": "WeeklyRoutine",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "WeeklyRoutine",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "RoutineSettings": {
+      "Serial": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "Serial",
+        "dt": "input",
+        "value": ""
+      },
+      "MailRewards": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MailRewards",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SignIn": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "SignIn",
+        "dt": "checkbox",
+        "value": true
+      },
+      "MonthlyCard": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MonthlyCard",
+        "dt": "checkbox",
+        "value": true
+      },
+      "BattlePass": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "BattlePass",
+        "dt": "checkbox",
+        "value": true
+      },
+      "HomeMaintenance": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "HomeMaintenance",
+        "dt": "checkbox",
+        "value": true
+      },
+      "HomeTrade": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "HomeTrade",
+        "dt": "checkbox",
+        "value": true
+      },
+      "CrisisEnabled": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "CrisisEnabled",
+        "dt": "checkbox",
+        "value": true
+      },
+      "CrisisDifficulty": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "CrisisDifficulty",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 2,
+        "le": 2
+      },
+      "CrisisMaxRuns": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "CrisisMaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 5
+      },
+      "ActivityTarget": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "ActivityTarget",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 100,
+        "le": 100
+      },
+      "MaxOrders": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MaxOrders",
+        "dt": "input-int",
+        "value": 8,
+        "ge": 0,
+        "le": 15
+      },
+      "NativeAutoBattle": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "NativeAutoBattle",
+        "dt": "checkbox",
+        "value": true
+      },
+      "IdleAction": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "IdleAction",
+        "dt": "select",
+        "value": "stay_there",
+        "option": ["stay_there", "goto_main", "stop_game"]
+      },
+      "RetryMinutes": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "RetryMinutes",
+        "dt": "input-int",
+        "value": 15,
+        "ge": 5,
+        "le": 1440
+      },
+      "MaxAttempts": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "MaxAttempts",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 1,
+        "le": 3
+      },
+      "RetryCooldownMinutes": {
+        "task": "DailyRoutine",
+        "group": "RoutineSettings",
+        "arg": "RetryCooldownMinutes",
+        "dt": "input-int",
+        "value": 60,
+        "ge": 15,
+        "le": 1440
+      }
+    }
+  },
+  "card-WeeklyRoutine-NativeAutoDailySilverII": {
+    "_info": {"group": "NativeAutoDailySilverII", "arg": "_info", "card": "card-WeeklyRoutine-NativeAutoDailySilverII"},
+    "NativeAutoDailySilverII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "daily",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "II",
+        "option": ["II"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoDailySilverII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-WeeklyRoutine-NativeAutoCrisisHerbsII": {
+    "_info": {"group": "NativeAutoCrisisHerbsII", "arg": "_info", "card": "card-WeeklyRoutine-NativeAutoCrisisHerbsII"},
+    "NativeAutoCrisisHerbsII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "II",
+        "option": ["II"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisHerbsII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-WeeklyRoutine-NativeAutoCrisisWindIII": {
+    "_info": {"group": "NativeAutoCrisisWindIII", "arg": "_info", "card": "card-WeeklyRoutine-NativeAutoCrisisWindIII"},
+    "NativeAutoCrisisWindIII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "III",
+        "option": ["III"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoCrisisWindIII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameII": {
+    "_info": {"group": "NativeAutoWeeklyRemnantDarkflameII", "arg": "_info", "card": "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameII"},
+    "NativeAutoWeeklyRemnantDarkflameII": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "II",
+        "option": ["II"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 40,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  }
+}

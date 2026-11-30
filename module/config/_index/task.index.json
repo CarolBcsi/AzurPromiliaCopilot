@@ -1,0 +1,64 @@
+{
+  "Device": {
+    "group": {
+      "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
+      "EmulatorInfo": {"file": "alasio/device_model.py", "cls": "EmulatorInfo", "task": "Device"},
+      "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
+      "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"}
+    },
+    "config": {"task": ["Device"], "group": []}
+  },
+  "RestartDevice": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerStatic", "task": "RestartDevice"}
+    },
+    "config": {"task": ["RestartDevice"], "group": []}
+  },
+  "RestartGame": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerStatic", "task": "RestartGame"}
+    },
+    "config": {"task": ["RestartGame"], "group": []}
+  },
+  "MapRoundTrip": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "MapRoundTrip"},
+      "MapSettings": {"file": "map/map_model.py", "cls": "MapSettings", "task": "MapRoundTrip"}
+    },
+    "config": {"task": ["MapRoundTrip"], "group": []}
+  },
+  "DailyRoutine": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DailyRoutine"},
+      "RoutineSettings": {"file": "routine/routine_model.py", "cls": "RoutineSettings", "task": "DailyRoutine"},
+      "NativeAutoDailySilverII": {"file": "routine/routine_model.py", "cls": "NativeAutoDailySilverII", "task": "DailyRoutine"},
+      "NativeAutoCrisisHerbsII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisHerbsII", "task": "DailyRoutine"},
+      "NativeAutoCrisisWindIII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisWindIII", "task": "DailyRoutine"},
+      "NativeAutoWeeklyRemnantDarkflameII": {"file": "routine/routine_model.py", "cls": "NativeAutoWeeklyRemnantDarkflameII", "task": "DailyRoutine"}
+    },
+    "config": {"task": ["DailyRoutine"], "group": []}
+  },
+  "WeeklyRoutine": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "WeeklyRoutine"},
+      "RoutineSettings": {"file": "routine/routine_model.py", "cls": "RoutineSettings", "task": "DailyRoutine"},
+      "NativeAutoDailySilverII": {"file": "routine/routine_model.py", "cls": "NativeAutoDailySilverII", "task": "DailyRoutine"},
+      "NativeAutoCrisisHerbsII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisHerbsII", "task": "DailyRoutine"},
+      "NativeAutoCrisisWindIII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisWindIII", "task": "DailyRoutine"},
+      "NativeAutoWeeklyRemnantDarkflameII": {"file": "routine/routine_model.py", "cls": "NativeAutoWeeklyRemnantDarkflameII", "task": "DailyRoutine"}
+    },
+    "config": {
+      "task": ["WeeklyRoutine"],
+      "group": [["DailyRoutine", "NativeAutoCrisisHerbsII"], ["DailyRoutine", "NativeAutoCrisisWindIII"], ["DailyRoutine", "NativeAutoDailySilverII"], ["DailyRoutine", "NativeAutoWeeklyRemnantDarkflameII"], ["DailyRoutine", "RoutineSettings"]]
+    }
+  },
+  "_global_bind": {
+    "group": {
+      "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
+      "EmulatorInfo": {"file": "alasio/device_model.py", "cls": "EmulatorInfo", "task": "Device"},
+      "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
+      "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"}
+    },
+    "config": {"task": ["Device"], "group": []}
+  }
+}

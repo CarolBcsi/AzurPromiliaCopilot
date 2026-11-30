@@ -1,0 +1,41 @@
+DailyRoutine:
+  groups:
+    Scheduler: SchedulerEnableU04
+    RoutineSettings: null
+    NativeAutoDailySilverII: null
+    NativeAutoCrisisHerbsII: null
+    NativeAutoCrisisWindIII: null
+    NativeAutoWeeklyRemnantDarkflameII: null
+  displays:
+  - - Scheduler
+    - RoutineSettings
+  - - NativeAutoDailySilverII
+  - - NativeAutoCrisisHerbsII
+  - - NativeAutoCrisisWindIII
+  - - NativeAutoWeeklyRemnantDarkflameII
+
+WeeklyRoutine:
+  groups:
+    Scheduler: SchedulerEnableU04
+    RoutineSettings:
+      task: DailyRoutine
+    NativeAutoDailySilverII:
+      task: DailyRoutine
+    NativeAutoCrisisHerbsII:
+      task: DailyRoutine
+    NativeAutoCrisisWindIII:
+      task: DailyRoutine
+    NativeAutoWeeklyRemnantDarkflameII:
+      task: DailyRoutine
+  displays:
+  - - Scheduler
+    - task: DailyRoutine
+      group: RoutineSettings
+  - - task: DailyRoutine
+      group: NativeAutoDailySilverII
+  - - task: DailyRoutine
+      group: NativeAutoCrisisHerbsII
+  - - task: DailyRoutine
+      group: NativeAutoCrisisWindIII
+  - - task: DailyRoutine
+      group: NativeAutoWeeklyRemnantDarkflameII

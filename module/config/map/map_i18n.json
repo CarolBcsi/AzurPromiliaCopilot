@@ -1,0 +1,30 @@
+{
+  "MapSettings": {
+    "_info": {
+      "en-US": {"name": "Map round trip", "help": ""}
+    },
+    "Serial": {
+      "en-US": {
+        "name": "ADB serial",
+        "help": "Explicit 127.0.0.1:port. APC_SERIAL overrides this setting."
+      }
+    },
+    "IntervalMinutes": {
+      "en-US": {
+        "name": "Repeat interval (minutes)",
+        "help": "Time to wait after a successful scheduled round trip."
+      }
+    },
+    "IdleAction": {
+      "en-US": {
+        "name": "While waiting",
+        "help": "Optional game-only action while waiting for the next scheduled run.",
+        "option_i18n": {
+          "stay_there": "Leave game as is",
+          "goto_main": "Return to world",
+          "stop_game": "Stop game"
+        }
+      }
+    }
+  }
+}

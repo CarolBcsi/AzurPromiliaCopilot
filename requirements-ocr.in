@@ -1,0 +1,6 @@
+# Optional CPU OCR. Keep every shared dependency at the base lock's version.
+# Compile: uv pip compile --python .venv/bin/python --generate-hashes \
+#   --default-index https://pypi.org/simple requirements-ocr.in -o requirements-ocr.lock
+-c requirements-arm64.lock
+rapidocr==3.10.0
+onnxruntime==1.23.2

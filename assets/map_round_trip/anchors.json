@@ -1,0 +1,17 @@
+{
+  "world_menu": {"capture": "world_idle_01", "template": "world_menu_icon", "xywh": [43, 32, 37, 36], "ink": 240},
+  "world_book": {"capture": "world_idle_01", "xywh": [195, 29, 33, 37], "ink": 240},
+  "world_bag": {"capture": "world_idle_01", "xywh": [1201, 31, 42, 46], "ink": 240},
+  "world_switch": {"capture": "world_idle_01", "xywh": [1174, 623, 54, 38], "ink": 202},
+  "map_title": {"capture": "adventure_map_01", "template": "map_header", "xywh": [77, 27, 86, 25], "ink": 230},
+  "map_filter": {"capture": "adventure_map_01", "template": "map_filter_icon", "xywh": [1205, 312, 35, 34], "ink": 201},
+  "map_close": {"capture": "adventure_map_01", "xywh": [1218, 19, 38, 38], "ink": 226},
+  "close": {"capture": "settings_camera_01", "template": "settings_close", "xywh": [1218, 19, 38, 38], "ink": 228},
+  "settings_title": {"capture": "settings_camera_01", "template": "settings_header", "xywh": [74, 27, 47, 29], "ink": 234},
+  "menu_settings": {"capture": "main_menu_01", "template": "menu_settings_icon", "xywh": [134, 93, 40, 30], "ink": 221},
+  "menu_gift": {"capture": "main_menu_01", "xywh": [1052, 25, 33, 31], "ink": 234},
+  "title_start": {"capture": "title_01", "xywh": [582, 542, 117, 29], "ink": 238},
+  "title_age": {"capture": "title_01", "xywh": [50, 602, 59, 39], "ink": 228},
+  "title_logo": {"capture": "title_01", "xywh": [1075, 53, 155, 45], "ink": 245},
+  "title_tool": {"capture": "title_01", "xywh": [1184, 328, 40, 36], "ink": 228}
+}

@@ -1,0 +1,11 @@
+MapSettings:
+  args:
+    Serial:
+      dt: input
+      value: ''
+    IntervalMinutes:
+      value: 60
+      range: 5~1440
+    IdleAction:
+      value: stay_there
+      option: [stay_there, goto_main, stop_game]

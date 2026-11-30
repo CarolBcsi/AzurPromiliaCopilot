@@ -1,0 +1,74 @@
+{
+  "routine": {
+    "_info": {
+      "i18n": {
+        "en-US": "Routines"
+      }
+    },
+    "card-DailyRoutine-RoutineSettings": {
+      "scheduler": true,
+      "i18n": {
+        "en-US": "Routine settings"
+      }
+    },
+    "card-DailyRoutine-NativeAutoDailySilverII": {
+      "i18n": {
+        "en-US": "NativeAutoDailySilverII"
+      }
+    },
+    "card-DailyRoutine-NativeAutoCrisisHerbsII": {
+      "i18n": {
+        "en-US": "NativeAutoCrisisHerbsII"
+      }
+    },
+    "card-DailyRoutine-NativeAutoCrisisWindIII": {
+      "i18n": {
+        "en-US": "NativeAutoCrisisWindIII"
+      }
+    },
+    "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameII": {
+      "i18n": {
+        "en-US": "NativeAutoWeeklyRemnantDarkflameII"
+      }
+    },
+    "card-WeeklyRoutine-RoutineSettings": {
+      "scheduler": true,
+      "i18n": {
+        "en-US": "Routine settings"
+      }
+    },
+    "card-WeeklyRoutine-NativeAutoDailySilverII": {
+      "i18n": {
+        "en-US": "NativeAutoDailySilverII"
+      }
+    },
+    "card-WeeklyRoutine-NativeAutoCrisisHerbsII": {
+      "i18n": {
+        "en-US": "NativeAutoCrisisHerbsII"
+      }
+    },
+    "card-WeeklyRoutine-NativeAutoCrisisWindIII": {
+      "i18n": {
+        "en-US": "NativeAutoCrisisWindIII"
+      }
+    },
+    "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameII": {
+      "i18n": {
+        "en-US": "NativeAutoWeeklyRemnantDarkflameII"
+      }
+    }
+  },
+  "map": {
+    "_info": {
+      "i18n": {
+        "en-US": "Map"
+      }
+    },
+    "card-MapRoundTrip-MapSettings": {
+      "scheduler": true,
+      "i18n": {
+        "en-US": "Map round trip"
+      }
+    }
+  }
+}

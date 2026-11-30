@@ -1,0 +1,19 @@
+{
+  "routes": {
+    "crisis": [
+      {"name": "open_commissions", "page": "main_menu", "base_page": "main_menu", "target": {"text": "\u59d4\u6258", "box": [1000, 500, 1200, 570]}},
+      {"name": "select_star_commissions", "page": "commissions_hub", "anchors": ["commission_title", "commission_close"], "target": {"text": "\u661f\u534f\u96c6\u4f1a", "box": [730, 674, 810, 700]}},
+      {"name": "open_crisis", "page": "commissions_hub", "anchors": ["commission_title", "commission_close"], "target": {"text": "\u5371\u673a\u8ba8\u4f10", "box": [700, 100, 1240, 620]}}
+    ],
+    "daily_resource": [
+      {"name": "open_commissions", "page": "main_menu", "base_page": "main_menu", "target": {"text": "\u59d4\u6258", "box": [1000, 500, 1200, 570]}},
+      {"name": "select_regional_commissions", "page": "commissions_hub", "anchors": ["commission_title", "commission_close"], "target": {"text": "\u5730\u533a\u59d4\u6258", "box": [463, 674, 542, 700]}},
+      {"name": "open_daily_commissions", "page": "commissions_hub", "anchors": ["commission_title", "commission_close"], "target": {"text": "\u65e5\u5e38\u59d4\u6258", "box": [820, 450, 965, 520]}}
+    ],
+    "weekly_remnant": [
+      {"name": "open_commissions", "page": "main_menu", "base_page": "main_menu", "target": {"text": "\u59d4\u6258", "box": [1000, 500, 1200, 570]}},
+      {"name": "select_regional_commissions", "page": "commissions_hub", "anchors": ["commission_title", "commission_close"], "target": {"text": "\u5730\u533a\u59d4\u6258", "box": [463, 674, 542, 700]}},
+      {"name": "open_weekly_remnant", "page": "commissions_hub", "anchors": ["commission_title", "commission_close"], "target": {"text": "\u5f80\u5384\u6b8b\u5f71", "box": [1040, 375, 1150, 425]}}
+    ]
+  }
+}

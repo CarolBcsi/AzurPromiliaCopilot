@@ -1,0 +1,6 @@
+/.venv/
+/log/
+/config/*
+!/config/deploy.template.yaml
+/runs/
+/.pytest_cache/

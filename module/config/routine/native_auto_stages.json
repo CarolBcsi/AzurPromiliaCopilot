@@ -1,0 +1,109 @@
+{
+  "daily_silver_ii": {
+    "stage": "银光闪闪",
+    "stage_key": "daily_silver",
+    "mode": "daily_resource",
+    "difficulty": "II",
+    "resource": "stamina",
+    "cost": 30,
+    "config_group": "NativeAutoDailySilverII",
+    "supported_difficulties": [
+      "II"
+    ],
+    "supported_multipliers": [
+      1
+    ],
+    "default_enabled": false,
+    "default_schedule": "daily",
+    "schedule_choices": [
+      "daily",
+      "weekly"
+    ],
+    "unavailable_reason": null,
+    "supported": true,
+    "reason": "calibrated",
+    "missing": []
+  },
+  "crisis_herbs_ii": {
+    "stage": "管管奇波，救救草药",
+    "stage_key": "crisis_herbs",
+    "mode": "crisis",
+    "difficulty": "II",
+    "resource": "crisis_gold_ticket",
+    "cost": 1,
+    "config_group": "NativeAutoCrisisHerbsII",
+    "supported_difficulties": [
+      "II"
+    ],
+    "supported_multipliers": [
+      1
+    ],
+    "default_enabled": false,
+    "default_schedule": "weekly",
+    "schedule_choices": [
+      "daily",
+      "weekly"
+    ],
+    "unavailable_reason": null,
+    "supported": true,
+    "reason": "calibrated",
+    "missing": []
+  },
+  "crisis_wind_iii": {
+    "stage": "逐风舞步",
+    "stage_key": "crisis_wind",
+    "mode": "crisis",
+    "difficulty": "III",
+    "resource": "crisis_blue_ticket",
+    "cost": 1,
+    "config_group": "NativeAutoCrisisWindIII",
+    "supported_difficulties": [
+      "III"
+    ],
+    "supported_multipliers": [
+      1
+    ],
+    "default_enabled": false,
+    "default_schedule": "weekly",
+    "schedule_choices": [
+      "daily",
+      "weekly"
+    ],
+    "unavailable_reason": null,
+    "supported": false,
+    "reason": "capture_calibration_required",
+    "missing": [
+      "victory"
+    ]
+  },
+  "weekly_remnant_darkflame_ii": {
+    "stage": "暗焰兽",
+    "stage_key": "weekly_remnant_darkflame",
+    "mode": "weekly_remnant",
+    "difficulty": "II",
+    "resource": "stamina",
+    "cost": 40,
+    "config_group": "NativeAutoWeeklyRemnantDarkflameII",
+    "supported_difficulties": [
+      "II"
+    ],
+    "supported_multipliers": [
+      1
+    ],
+    "default_enabled": false,
+    "default_schedule": "weekly",
+    "schedule_choices": [
+      "daily",
+      "weekly"
+    ],
+    "unavailable_reason": "native_auto_not_observed",
+    "supported": false,
+    "reason": "capture_calibration_required",
+    "missing": [
+      "battle",
+      "result",
+      "victory",
+      "native_auto_verification"
+    ]
+  }
+}
