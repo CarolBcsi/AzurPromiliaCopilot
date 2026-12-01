@@ -48,21 +48,21 @@
   "CrisisKey": {
     "_info": {
       "zh-CN": {"name": "晶钥石", "help": ""},
-      "en-US": {"name": "Crisis keys", "help": ""}
+      "en-US": {"name": "Crisis Keys", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "晶钥石", "help": ""},
-      "en-US": {"name": "Crisis keys", "help": ""}
+      "en-US": {"name": "Crisis Keys", "help": ""}
     }
   },
   "CrisisKeySurprise": {
     "_info": {
       "zh-CN": {"name": "异辉晶钥石", "help": ""},
-      "en-US": {"name": "Surprise crisis keys", "help": ""}
+      "en-US": {"name": "Surprise Crisis Keys", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "异辉晶钥石", "help": ""},
-      "en-US": {"name": "Surprise crisis keys", "help": ""}
+      "en-US": {"name": "Surprise Crisis Keys", "help": ""}
     }
   },
   "Crystal": {
@@ -80,13 +80,13 @@
   "Potion": {
     "_info": {
       "zh-CN": {"name": "原初水滴", "help": ""},
-      "en-US": {"name": "Stamina potions", "help": ""}
+      "en-US": {"name": "Stamina Potions", "help": ""}
     }
   },
   "PotionExpiring": {
     "_info": {
       "zh-CN": {"name": "凝萃原初水滴", "help": ""},
-      "en-US": {"name": "Expiring potions", "help": ""}
+      "en-US": {"name": "Expiring Potions", "help": ""}
     }
   }
 }
