@@ -665,5 +665,19 @@ class BattlePassTests(unittest.TestCase):
         self.assertEqual(observed["claim_button"], "disabled")
 
 
+    def test_supported_shared_receipt_retains_dismissal_contract(self):
+        path = STORE / "captures/post_farming_pass_1796092851219.json"
+        if not path.exists():
+            self.skipTest("Private capture unavailable")
+        meta = json.loads(path.read_text())
+        with Image.open(STORE / meta["original"]) as raw:
+            frame = np.asarray(raw.convert("RGB"))
+        with patch.object(battle_pass, "_label", return_value=False):
+            observed = battle_pass.detect_battle_pass(frame)
+        self.assertEqual(observed["page"], "reward_receipt")
+        self.assertTrue(observed["dismissal_supported"])
+        self.assertEqual(observed["receipt_kind"], "obtained_blank_close")
+
+
 if __name__ == "__main__":
     unittest.main()

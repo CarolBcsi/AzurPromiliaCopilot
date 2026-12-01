@@ -215,8 +215,8 @@ def detect_battle_pass(rgb):
                 and _line(rgb, (944, 56, 982, 78)) == "\u6e38\u8bb0"}
     receipt = detect_rewards(rgb)
     if receipt["page"] == "reward_receipt":
-        return {**observation, "page": "reward_receipt", "reason": "receipt_labels_matched",
-                "dismissal_supported": False}
+        return {**observation, **receipt,
+                "receipt_kind": "obtained_blank_close" if receipt.get("dismissal_supported") is True else None}
     return observation
 
 
