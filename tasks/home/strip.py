@@ -5,7 +5,15 @@ A stack is a cell with the game's icon of the item (tasks/item/icon.py), the qua
 1 to 5 stars under the icon, none if the item has no qualities, and the count in the dark
 bar at the bottom. Items that only differ in quality share their icon, so the icon tells
 the kind of a stack and the stars its quality.
+
+A strip scrolls sideways, without snapping, and keeps where it was dragged to. It is at
+its start when the page opens; it holds more slots than it shows, the slots after the last
+stack are empty.
 """
+import numpy as np
+from alasio.logger import logger
+
+from module.base.button import ClickButton
 from tasks.home.base import HomeUI
 from tasks.item.icon import SCALE_HOME_STRIP, ItemIcon, item_find
 
@@ -37,9 +45,12 @@ def stack_center(button):
 
 
 class HomeStrip(HomeUI):
+    # Set when a search dragged the strip away from its start
+    strip_scrolled = False
+
     def strip_stacks(self, icon, family, strip):
         """
-        Every stack of the kind of `icon` in a strip. A place where another icon
+        Every stack of the kind of `icon` in view. A place where another icon
         of the family fits better is a look-alike of another kind, not a stack.
 
         Args:
@@ -85,3 +96,69 @@ class HomeStrip(HomeUI):
         x = stack_center(button)
         return x + offset[0], offset[1], x + offset[2], offset[3]
 
+    def strip_drag(self, strip, forward=True):
+        """
+        Drag a strip by six cells. A drag holds before releasing, so the strip does not fling.
+
+        Args:
+            strip (tuple): (x1, y1, x2, y2) of the strip
+            forward (bool): True to show the stacks after the visible ones, False to go back to the start
+
+        Returns:
+            bool: If the strip moved, False at its end
+        """
+        x1, y1, x2, y2 = strip
+        y = (y1 + y2) // 2
+        right, left = (x2 - 150, y), (x1 + 150, y)
+        before = self.image_crop(strip)
+        if forward:
+            self.device.drag(right, left, name='STRIP_FORWARD')
+        else:
+            self.device.drag(left, right, name='STRIP_BACK')
+        self.wait_until_stable(ClickButton(strip, name='STRIP'))
+        diff = float(np.abs(before.astype(int) - self.image_crop(strip).astype(int)).mean())
+        moved = diff > 5
+        logger.attr('StripMoved', f'{moved} (diff {diff:.1f})')
+        return moved
+
+    def strip_rewind(self, strip):
+        """
+        Drag a strip back to its start, after a search dragged it away.
+        """
+        for _ in range(10):
+            if not self.strip_drag(strip, forward=False):
+                break
+        self.strip_scrolled = False
+
+    def strip_search(self, strip, find, last):
+        """
+        Look for something in a strip, in the view at its start and, when every slot there
+        is filled, in the views after it.
+
+        Args:
+            strip (tuple): (x1, y1, x2, y2) of the strip
+            find (callable): Looks at the current screenshot, returns what it found or None
+            last (Digit): Count of the last whole slot of the start view, 0 when the slot is empty
+
+        Returns:
+            What find() returned, None if it is in no view. The strip stays at the view it was found in.
+
+        Pages:
+            in: the page of the strip, the strip at its start or dragged by an earlier search
+        """
+        if self.strip_scrolled:
+            self.strip_rewind(strip)
+        result = find()
+        if result is not None:
+            return result
+        if not last.ocr_single_line(self.device.image):
+            # the stacks end before the last slot, every stack is in view
+            return None
+        for _ in range(10):
+            if not self.strip_drag(strip, forward=True):
+                break
+            self.strip_scrolled = True
+            result = find()
+            if result is not None:
+                return result
+        return None

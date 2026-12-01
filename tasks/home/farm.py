@@ -5,25 +5,30 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.home.farm.asset import (
-    FARM_CHECK, FARM_COLLECT, SEED_CHECK, SEED_DEPOSIT, SEED_PLUS, SEED_SLOT_EMPTY, SEED_STAR)
+    FARM_CHECK, FARM_COLLECT, SEED_CHECK, SEED_DEPOSIT, SEED_SLOT_EMPTY, SEED_STAR)
 from assets.home.hub.asset import HARVEST_CHECK
-from module.base.button import get_button
+from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
 from tasks.home.keywords import HomeSeed
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.keywords import Item
 
-# Quantity of the seed quantity card, between - and +
-OCR_SEED_QUANTITY = Digit((145, 452, 190, 480), name='OCR_SEED_QUANTITY')
-# Name of the seed on the quantity card, with its quality: "普通金麦种子"
-OCR_SEED_TITLE = Ocr((30, 206, 300, 236), name='OCR_SEED_TITLE')
+# The quantity card is drawn over the stack it is for, its parts are relative to its 存入 button (x1 of the template).
+# Name of the seed, with its quality: "普通金麦种子"
+SEED_CARD_TITLE = (-100, 206, 170, 236)
+# Quantity between - and +
+SEED_CARD_QUANTITY = (15, 452, 60, 480)
+# The + button
+SEED_CARD_PLUS = (74, 452, 118, 478)
 # Inventory of the seed warehouse
 SEED_STRIP = (60, 550, 1160, 680)
 # y range of the stars under a seed icon
 SEED_STAR_BAND = (640, 654)
 # Count bar of a stack, x relative to the middle of the cell
 SEED_STOCK = (-43, 652, 45, 674)
+# Count of the last whole slot of the strip at its start, the 8th
+OCR_SEED_LAST = Digit((990, 652, 1078, 674), name='OCR_SEED_LAST')
 
 
 def seed_item(seed):
@@ -94,13 +99,13 @@ class HomeFarm(HomeStrip):
                 continue
         return collected
 
-    def find_seed(self, seed):
+    def seed_stack(self, seed):
         """
         Args:
             seed (HomeSeed):
 
         Returns:
-            ClickButton | None: The stack of the seed in the warehouse inventory
+            ClickButton | None: The stack of the seed in the view of the warehouse inventory
         """
         icons = seed_icons()
         path = seed_item(seed).icon
@@ -111,6 +116,19 @@ class HomeFarm(HomeStrip):
                 continue
             return button
         return None
+
+    def find_seed(self, seed):
+        """
+        Args:
+            seed (HomeSeed):
+
+        Returns:
+            ClickButton | None: The stack of the seed in the warehouse inventory, dragged into view
+
+        Pages:
+            in: page_home_seed
+        """
+        return self.strip_search(SEED_STRIP, lambda: self.seed_stack(seed), OCR_SEED_LAST)
 
     def get_seed_stock(self, button):
         """
@@ -123,6 +141,18 @@ class HomeFarm(HomeStrip):
         ocr = Digit(self.stack_area(button, SEED_STOCK), name='OCR_SEED_STOCK')
         return ocr.ocr_single_line(self.device.image)
 
+    @staticmethod
+    def seed_card_area(offset):
+        """
+        Args:
+            offset (tuple): (x1, y1, x2, y2) of a part of the quantity card, x relative to its 存入 button
+
+        Returns:
+            tuple: (x1, y1, x2, y2) on the screenshot, where the last appear(SEED_DEPOSIT) found the card
+        """
+        x = get_button(SEED_DEPOSIT).area[0]
+        return x + offset[0], offset[1], x + offset[2], offset[3]
+
     def get_seed_card(self):
         """
         Returns:
@@ -130,7 +160,7 @@ class HomeFarm(HomeStrip):
         """
         if not self.appear(SEED_DEPOSIT):
             return None
-        text = OCR_SEED_TITLE.ocr_single_line(self.device.image)
+        text = Ocr(self.seed_card_area(SEED_CARD_TITLE), name='OCR_SEED_TITLE').ocr_single_line(self.device.image)
         # Exact names only: a title cut while the card slides in is no seed, not the closest one
         return HomeSeed.find_ocr(text, threshold=1, candidates=seed_options())
 
@@ -158,7 +188,8 @@ class HomeFarm(HomeStrip):
                 continue
             if self.get_seed_card() != seed:
                 continue
-            current = OCR_SEED_QUANTITY.ocr_single_line(self.device.image)
+            current = Digit(self.seed_card_area(SEED_CARD_QUANTITY), name='OCR_SEED_QUANTITY').ocr_single_line(
+                self.device.image)
             if current >= quantity or stuck >= 3:
                 logger.info(f'Deposit {current} {seed.cn}')
                 self.device.click(SEED_DEPOSIT)
@@ -171,30 +202,38 @@ class HomeFarm(HomeStrip):
             else:
                 stuck = 0
             last = current
-            self.device.click(SEED_PLUS)
+            plus = ClickButton(self.seed_card_area(SEED_CARD_PLUS), name='SEED_PLUS')
+            self.device.click(plus)
             # + is clicked once per seed
-            self.device.click_record_remove(get_button(SEED_PLUS))
+            self.device.click_record_remove(plus)
         return current if deposited else 0
+
+    def seed_warehouse_enter(self):
+        """
+        Pages:
+            in: Any
+            out: page_home_seed, the inventory settled at its start
+        """
+        self.ui_goto(page_home_seed)
+        self.strip_scrolled = False
+        # the inventory slides in with the page
+        self.wait_until_stable(ClickButton(SEED_STRIP, name='SEED_STRIP'))
 
     def seed_card_close(self):
         """
         Close a quantity card of another seed, left open by a run with another setting.
+        The X closes the card and the warehouse with it.
 
         Pages:
             in: page_home_seed
             out: page_home_seed, no card
         """
         for _ in self.loop(skip_first=False):
-            if self.ui_page_appear(page_home_seed) and not self.appear(SEED_DEPOSIT):
+            if not self.appear(SEED_DEPOSIT):
                 break
-            if self.appear(SEED_DEPOSIT) and self.appear_then_click(MENU_CLOSE, interval=3):
+            if self.appear_then_click(MENU_CLOSE, interval=3):
                 continue
-            if self.ui_page_appear(page_home_farm):
-                # the X closed the warehouse
-                self.ui_goto(page_home_seed)
-                continue
-            if self.ui_additional():
-                continue
+        self.seed_warehouse_enter()
 
     def farm_plant(self):
         """
@@ -210,14 +249,7 @@ class HomeFarm(HomeStrip):
         logger.hr('Farm plant', level=2)
         conf = self.config.HomeFarm
         seed = HomeSeed.find(conf.Seed)
-        self.ui_goto(page_home_seed)
-        # wait for the warehouse to settle, the inventory slides in with the page
-        stack = None
-        for _ in self.loop(skip_first=False, timeout=3):
-            if self.appear(SEED_CHECK):
-                stack = self.find_seed(seed)
-                if stack is not None:
-                    break
+        self.seed_warehouse_enter()
 
         # a quantity card left open by an interrupted run covers the first slot
         card = self.get_seed_card()
@@ -228,8 +260,7 @@ class HomeFarm(HomeStrip):
         if card is None and not self.appear(SEED_SLOT_EMPTY):
             logger.info('Seed queue is not empty, skip planting')
             return 0
-        if stack is None:
-            stack = self.find_seed(seed)
+        stack = self.find_seed(seed)
         if stack is None:
             logger.info(f'No {seed.cn} in the warehouse')
             return 0

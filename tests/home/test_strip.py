@@ -2,8 +2,10 @@ from alasio.testing.screenshot import image
 
 from assets.home.farm.asset import SEED_STAR
 from assets.home.food.asset import FOOD_STAR
-from tasks.home.farm import SEED_STAR_BAND, seed_icons, seed_item, seed_options
-from tasks.home.feed import FOOD_STAR_BAND, food_icons, food_options, food_stars
+from module.ocr.ocr import Digit
+from tasks.home.farm import (
+    OCR_SEED_LAST, SEED_CARD_PLUS, SEED_CARD_QUANTITY, SEED_STAR_BAND, seed_icons, seed_item, seed_options)
+from tasks.home.feed import FOOD_STAR_BAND, OCR_FOOD_LAST, food_icons, food_options, food_stars
 from tasks.home.home import Home
 from tasks.home.keywords import HomeFood, HomeSeed
 from tasks.item.keywords import Item
@@ -11,6 +13,7 @@ from tasks.item.keywords import Item
 WHEAT = HomeSeed.find('普通金麦种子')
 WHEAT_2 = HomeSeed.find('优质金麦种子')
 RADISH = HomeSeed.find('普通脆心红萝种子')
+PEPPER = HomeSeed.find('普通狼椒种子')
 BISCUIT = HomeFood.find('普通小份波波饼')
 BISCUIT_2 = HomeFood.find('优质小份波波饼')
 MUSHROOM = HomeFood.find('斑红菇')
@@ -121,3 +124,53 @@ class TestFood:
         # the soft cloud of 雾荧蕈 nearly fits the empty cell after the last stack
         assert main.food_stacks(food_icon(HomeFood.find('雾荧蕈'))) == []
         assert [food for _, food in main.food_stacks(food_icon(APPLE))] == [APPLE]
+
+
+def card_center(main, offset):
+    x1, y1, x2, y2 = main.seed_card_area(offset)
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+class TestCard:
+    @image('home/seed_quantity.webp')
+    def test_card_over_first_stack(self, main: Home):
+        assert main.get_seed_card() == WHEAT
+        x, y = card_center(main, SEED_CARD_PLUS)
+        assert abs(x - 226) < 6 and abs(y - 465) < 6
+        assert Digit(main.seed_card_area(SEED_CARD_QUANTITY)).ocr_single_line(main.device.image) == 1
+
+    @image('home/seed_card_pepper.webp')
+    def test_card_over_fifth_stack(self, main: Home):
+        # the card is drawn over the stack it is for, 478 px right of where it is over the first stack
+        assert main.get_seed_card() == PEPPER
+        x, y = card_center(main, SEED_CARD_PLUS)
+        assert abs(x - 705) < 6 and abs(y - 465) < 6
+        assert Digit(main.seed_card_area(SEED_CARD_QUANTITY)).ocr_single_line(main.device.image) == 1
+        assert abs(center(main.seed_stack(PEPPER))[0] - 643) < 6
+
+
+class TestScroll:
+    @image('home/seed_empty.webp')
+    def test_seed_start(self, main: Home):
+        # the 8th slot is empty, every stack is in view
+        assert OCR_SEED_LAST.ocr_single_line(main.device.image) == 0
+
+    @image('home/seed_scrolled.webp')
+    def test_seed_scrolled(self, main: Home):
+        # dragged to the end: the two blue seeds, one of them cut, and empty slots
+        for seed in seed_options():
+            if seed.star <= 1:
+                assert main.seed_stack(seed) is None, seed
+
+    @image('home/food.webp')
+    def test_food_start(self, main: Home):
+        assert OCR_FOOD_LAST.ocr_single_line(main.device.image) == 0
+
+    @image('home/food_scrolled.webp')
+    def test_food_scrolled(self, main: Home):
+        # the strip keeps where it was dragged to, off the grid of its start
+        button = main.food_stack(APPLE)
+        assert abs(center(button)[0] - 434) < 8
+        assert main.food_stack(BISCUIT) is None
+        # cut by the left end of the strip, a whole view of it is a drag away
+        assert main.food_stack(MUSHROOM) is None

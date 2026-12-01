@@ -50,23 +50,14 @@ SEED_CHECK = Asset(
         ),
     )
 )
-# Seed quantity card: the 存入 button
+# Seed quantity card: the 存入 button. The card is drawn over the selected stack, so it is searched along the whole row
 SEED_DEPOSIT = Asset(
     path=_path_, name='SEED_DEPOSIT',
+    search=(0, 490, 1280, 540),
     button=(60, 496, 270, 534),
     template=lambda: (
         Template(
             area=(130, 503, 200, 527), color=(71, 73, 75)
-            # source='~farm_wheat_add.webp'
-        ),
-    )
-)
-# Seed quantity card: the + button
-SEED_PLUS = Asset(
-    path=_path_, name='SEED_PLUS',
-    template=lambda: (
-        Template(
-            area=(204, 452, 248, 478), color=(108, 110, 113)
             # source='~farm_wheat_add.webp'
         ),
     )

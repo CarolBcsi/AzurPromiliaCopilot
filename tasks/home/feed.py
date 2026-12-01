@@ -5,7 +5,8 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.home.food.asset import FOOD_STAR
-from module.ocr.ocr import DigitCounter, Ocr
+from module.base.button import ClickButton
+from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_food
 from tasks.home.keywords import HomeCooking, HomeFood
 from tasks.home.strip import HomeStrip, icon_family
@@ -20,6 +21,8 @@ FOOD_STAR_BAND = (636, 650)
 # Label "饱腹值+25" on top of a stack, x relative to the middle of the cell
 FOOD_LABEL = (-44, 565, 44, 585)
 REGEX_LABEL = re.compile(r'\+(\d+)')
+# Count of the last whole slot of the strip at its start, the 8th
+OCR_FOOD_LAST = Digit((945, 650, 1025, 671), name='OCR_FOOD_LAST')
 
 
 @cache
@@ -112,23 +115,36 @@ class HomeFeed(HomeStrip):
                 logger.warning(f'Unknown stack of {icon.item.cn} at {button.area}, satiety +{satiety}')
         return stacks
 
+    def food_stack(self, food):
+        """
+        Args:
+            food (HomeFood):
+
+        Returns:
+            ClickButton | None: The stack of the food in the view of the table inventory
+        """
+        icon = food_icons()[Item.find(food.id).icon]
+        for button, found in self.food_stacks(icon):
+            if found == food:
+                return button
+        return None
+
     def find_food(self, foods):
         """
         Args:
             foods (list[HomeFood]): Allowed foods, in the order they are used
 
         Returns:
-            tuple[HomeFood, ClickButton] | None: The first allowed food on the table inventory and its stack
+            tuple[HomeFood, ClickButton] | None: The first allowed food on the table inventory
+                and its stack, dragged into view
+
+        Pages:
+            in: page_home_food
         """
-        icons = food_icons()
-        stacks = {}
         for food in foods:
-            path = Item.find(food.id).icon
-            if path not in stacks:
-                stacks[path] = self.food_stacks(icons[path])
-            for button, found in stacks[path]:
-                if found == food:
-                    return food, button
+            button = self.strip_search(FOOD_STRIP, lambda: self.food_stack(food), OCR_FOOD_LAST)
+            if button is not None:
+                return food, button
         return None
 
     def feed_table(self, target, foods):
@@ -191,4 +207,7 @@ class HomeFeed(HomeStrip):
                 logger.info(f'Satiety {current}/{total} already reached target {target}')
                 return 0
         self.ui_goto(page_home_food)
+        self.strip_scrolled = False
+        # the inventory slides in with the page
+        self.wait_until_stable(ClickButton(FOOD_STRIP, name='FOOD_STRIP'))
         return self.feed_table(target, foods)
