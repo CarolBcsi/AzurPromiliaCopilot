@@ -488,8 +488,12 @@ class MinimapTracker:
             result.position = (round(fix.position[0], 2), round(fix.position[1], 2))
             result.similarity = round(fix.similarity, 3)
             result.inlier = round(fix.inlier, 3)
-            result.camera = self.update_camera(fix)
-        result.rotation = self.update_rotation(image)
+            camera = self.update_camera(fix)
+            if camera is not None:
+                result.camera = round(self.map.screen_to_bearing(camera), 1)
+        rotation = self.update_rotation(image)
+        if rotation is not None:
+            result.rotation = round(self.map.screen_to_bearing(rotation), 1)
         self.result = result
         return result
 

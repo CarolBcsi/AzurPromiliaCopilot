@@ -32,9 +32,11 @@ CONTACT_CAMERA = 2
 # Buttons of the world HUD
 JUMP_BUTTON = (1030, 662)
 SPRINT_BUTTON = (1075, 402)
-# Camera drag: an empty part of the scene right of the character, and the drag length per degree
+# Camera drag: an empty part of the scene right of the character, and the drag length per degree.
+# Measured: a drag to the right turns the camera clockwise, 212 px gave 38-88 degrees, 360 px 94 degrees:
+# the turn is not linear in the drag, close the loop with the view cone (MapControl.camera_set)
 CAMERA_DRAG_START = (900, 300)
-CAMERA_PX_PER_DEG = 400 / 85
+CAMERA_PX_PER_DEG = 4.
 CAMERA_DRAG_MAX = 360
 
 
@@ -165,8 +167,8 @@ class Joystick:
 
     def camera_turn(self, degree):
         """
-        Turn the camera by dragging the scene, positive is clockwise (to the right).
-        The camera follows the drag, so drag to the left to turn right.
+        Turn the camera by dragging the scene, positive is clockwise (to the right), roughly: the turn per pixel
+        of drag varies, read the view cone afterwards.
 
         Args:
             degree (float):
@@ -180,7 +182,7 @@ class Joystick:
         builder.down(x, y).commit().wait(30)
         steps = max(int(abs(distance) // 20), 2)
         for i in range(1, steps + 1):
-            builder.move(int(round(x - distance * i / steps)), y).commit().wait(15)
+            builder.move(int(round(x + distance * i / steps)), y).commit().wait(15)
         # Hold before lifting, the camera does not fling
         builder.wait(80)
         builder.up().commit()

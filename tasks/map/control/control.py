@@ -14,6 +14,7 @@ from tasks.base.ui import UI
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.waypoint import GotoController, Waypoint, ensure_waypoints
 from tasks.map.minimap.minimap import MinimapTracker
+from tasks.map.resource.resource import angle_diff
 
 
 class MapControl(UI):
@@ -101,6 +102,32 @@ class MapControl(UI):
                     joystick.release()
                 logger.info(f'Goto {waypoint}: {command.action}, at {result.position}')
                 return [command.action]
+
+    def camera_set(self, target, threshold=15, trials=5):
+        """
+        Turn the camera to a world bearing, closed loop on the view cone of the minimap.
+
+        Args:
+            target (float): World bearing, degrees
+            threshold (float):
+            trials (int): Drags at most
+
+        Returns:
+            bool: If the camera is within the threshold
+        """
+        for _ in range(trials + 1):
+            now = self.map_screenshot()
+            result = self.minimap.update(self.device.image, now=now)
+            if result.camera is None:
+                logger.warning('Camera set: the view cone is not readable')
+                return False
+            diff = angle_diff(target, result.camera)
+            if abs(diff) <= threshold:
+                self.map_camera = result.camera
+                return True
+            # Ask for a bit less than the difference, the drag tends to turn more than asked
+            self.joystick.camera_turn(diff * 0.7)
+        return False
 
     def goto(self, *waypoints):
         """
