@@ -1,0 +1,13 @@
+Alas:
+  global_bind: true
+  groups:
+    Game:
+  displays:
+    - Game
+    - [{ task: Device, group: Emulator }]
+    - [{ task: Device, group: Error }]
+    - [{ task: Device, group: Optimization }]
+
+RestartGameDisplay:
+  displays:
+    - [{ info: RestartGame }, { task: RestartGame, group: Scheduler }]

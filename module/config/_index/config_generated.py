@@ -5,8 +5,7 @@ from alasio.config.base import AlasioConfigBase
 from .mod_entry import MOD_ENTRY
 
 if t.TYPE_CHECKING:
-    from ..map import map_model as map
-    from ..routine import routine_model as routine
+    from ..alas import alas_model as alas
 
 
 # This file was auto-generated, do not modify it manually. To generate:
@@ -19,35 +18,7 @@ class ConfigGenerated(AlasioConfigBase):
     entry = MOD_ENTRY
 
     """
-    ========== nav: routine ==========
+    ========== nav: alas ==========
     """
-    # ----- DailyRoutine -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    RoutineSettings: "routine.RoutineSettings"
-    HomeFood: "routine.HomeFood"
-    HomeProduction: "routine.HomeProduction"
-    HomeFarm: "routine.HomeFarm"
-    NativeAutoDailySilverII: "routine.NativeAutoDailySilverII"
-    NativeAutoCrisisHerbsII: "routine.NativeAutoCrisisHerbsII"
-    NativeAutoCrisisWindIII: "routine.NativeAutoCrisisWindIII"
-    NativeAutoWeeklyRemnantDarkflameII: "routine.NativeAutoWeeklyRemnantDarkflameII"
-    NativeAutoWeeklyRemnantDarkflameI: "routine.NativeAutoWeeklyRemnantDarkflameI"
-
-    # ----- WeeklyRoutine -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    # RoutineSettings: "routine.RoutineSettings"
-    # HomeFood: "routine.HomeFood"
-    # HomeProduction: "routine.HomeProduction"
-    # HomeFarm: "routine.HomeFarm"
-    # NativeAutoDailySilverII: "routine.NativeAutoDailySilverII"
-    # NativeAutoCrisisHerbsII: "routine.NativeAutoCrisisHerbsII"
-    # NativeAutoCrisisWindIII: "routine.NativeAutoCrisisWindIII"
-    # NativeAutoWeeklyRemnantDarkflameII: "routine.NativeAutoWeeklyRemnantDarkflameII"
-    # NativeAutoWeeklyRemnantDarkflameI: "routine.NativeAutoWeeklyRemnantDarkflameI"
-
-    """
-    ========== nav: map ==========
-    """
-    # ----- MapRoundTrip -----
-    # Scheduler: "alasio.Scheduler"
-    MapSettings: "map.MapSettings"
+    # ----- Alas -----
+    Game: "alas.Game"

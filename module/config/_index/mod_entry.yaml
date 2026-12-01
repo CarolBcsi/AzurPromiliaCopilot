@@ -2,7 +2,7 @@
 Mod:
   # Name of the mod, the key the framework identifies it by
   # It must be the name the updater of the mod expects
-  name: AzurPromiliaCopilot
+  name: apc
   # Relative path from the mod root to the scheduler
   # The file defining class Scheduler, e.g. 'module/main.py'
   path_main: module/main.py
@@ -11,6 +11,7 @@ Mod:
   # Valid file extensions of the assets
   # 'png' is commonly used because 'jpg' is a lossy compression
   asset_ext:
+  - .webp
   - .png
   # Valid languages (or servers) of the assets, in the order they are tried
   # The shared assets ('') are always tried first
@@ -19,6 +20,7 @@ Mod:
   # Languages of the GUI, the generated i18n files carry these
   # Use the tags of the frontend, e.g. 'zh-CN', 'en-US', 'ja-JP', 'zh-TW', 'es-ES'
   gui_language:
+  - zh-CN
   - en-US
 # What the scheduler of the mod runs
 Scheduler:
@@ -26,10 +28,11 @@ Scheduler:
   # Every .py file under them is parsed for task entries
   task_entry_folders:
   - module
+  - tasks
   # Task order of the scheduler, a task runs before the tasks after it
   # The DSL of alasio.base.filter: 'A > B > C', a line starting with '>'
   # continues the order of the line above it
-  scheduler_priority: DailyRoutine > WeeklyRoutine > MapRoundTrip
+  scheduler_priority: RestartDevice > RestartGame
 # Where the mod comes from and how its dependencies are installed
 Update:
   # Update source of the mod, the mirrors of its update server
@@ -49,11 +52,14 @@ Update:
   # The wheels of the dependencies that a dependency file annotates with
   # one of these indexes are published with the update pack
   # Use an empty list to provide no index
-  provide_wheel: []
+  provide_wheel:
+  - https://py38deps.github.io/py38deps/simple/
   # Distributions updated from the pack channel instead of pip
   # Any case and separator style, the compare is on the PEP 503 name
   # A distribution not declared here installs with pip
-  pack_deps: []
+  pack_deps:
+  - alasio
+  - msgspecerror
   # Relative path from the mod root to the requirements file of the mod
   # Every distribution in it is pinned to an exact version
-  requirements_file: requirements-arm64.lock
+  requirements_file: requirements.txt

@@ -1,0 +1,5 @@
+Game:
+  args:
+    PackageName:
+      value: auto
+      option: [ auto, com.manjuu.promilia ]

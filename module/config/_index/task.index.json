@@ -20,53 +20,20 @@
     },
     "config": {"task": ["RestartGame"], "group": []}
   },
-  "MapRoundTrip": {
+  "Alas": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "MapRoundTrip"},
-      "MapSettings": {"file": "map/map_model.py", "cls": "MapSettings", "task": "MapRoundTrip"}
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
     },
-    "config": {"task": ["MapRoundTrip"], "group": []}
-  },
-  "DailyRoutine": {
-    "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DailyRoutine"},
-      "RoutineSettings": {"file": "routine/routine_model.py", "cls": "RoutineSettings", "task": "DailyRoutine"},
-      "HomeFood": {"file": "routine/routine_model.py", "cls": "HomeFood", "task": "DailyRoutine"},
-      "HomeProduction": {"file": "routine/routine_model.py", "cls": "HomeProduction", "task": "DailyRoutine"},
-      "HomeFarm": {"file": "routine/routine_model.py", "cls": "HomeFarm", "task": "DailyRoutine"},
-      "NativeAutoDailySilverII": {"file": "routine/routine_model.py", "cls": "NativeAutoDailySilverII", "task": "DailyRoutine"},
-      "NativeAutoCrisisHerbsII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisHerbsII", "task": "DailyRoutine"},
-      "NativeAutoCrisisWindIII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisWindIII", "task": "DailyRoutine"},
-      "NativeAutoWeeklyRemnantDarkflameII": {"file": "routine/routine_model.py", "cls": "NativeAutoWeeklyRemnantDarkflameII", "task": "DailyRoutine"},
-      "NativeAutoWeeklyRemnantDarkflameI": {"file": "routine/routine_model.py", "cls": "NativeAutoWeeklyRemnantDarkflameI", "task": "DailyRoutine"}
-    },
-    "config": {"task": ["DailyRoutine"], "group": []}
-  },
-  "WeeklyRoutine": {
-    "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "WeeklyRoutine"},
-      "RoutineSettings": {"file": "routine/routine_model.py", "cls": "RoutineSettings", "task": "DailyRoutine"},
-      "HomeFood": {"file": "routine/routine_model.py", "cls": "HomeFood", "task": "DailyRoutine"},
-      "HomeProduction": {"file": "routine/routine_model.py", "cls": "HomeProduction", "task": "DailyRoutine"},
-      "HomeFarm": {"file": "routine/routine_model.py", "cls": "HomeFarm", "task": "DailyRoutine"},
-      "NativeAutoDailySilverII": {"file": "routine/routine_model.py", "cls": "NativeAutoDailySilverII", "task": "DailyRoutine"},
-      "NativeAutoCrisisHerbsII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisHerbsII", "task": "DailyRoutine"},
-      "NativeAutoCrisisWindIII": {"file": "routine/routine_model.py", "cls": "NativeAutoCrisisWindIII", "task": "DailyRoutine"},
-      "NativeAutoWeeklyRemnantDarkflameII": {"file": "routine/routine_model.py", "cls": "NativeAutoWeeklyRemnantDarkflameII", "task": "DailyRoutine"},
-      "NativeAutoWeeklyRemnantDarkflameI": {"file": "routine/routine_model.py", "cls": "NativeAutoWeeklyRemnantDarkflameI", "task": "DailyRoutine"}
-    },
-    "config": {
-      "task": ["WeeklyRoutine"],
-      "group": [["DailyRoutine", "HomeFarm"], ["DailyRoutine", "HomeFood"], ["DailyRoutine", "HomeProduction"], ["DailyRoutine", "NativeAutoCrisisHerbsII"], ["DailyRoutine", "NativeAutoCrisisWindIII"], ["DailyRoutine", "NativeAutoDailySilverII"], ["DailyRoutine", "NativeAutoWeeklyRemnantDarkflameI"], ["DailyRoutine", "NativeAutoWeeklyRemnantDarkflameII"], ["DailyRoutine", "RoutineSettings"]]
-    }
+    "config": {"task": ["Alas"], "group": []}
   },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
       "EmulatorInfo": {"file": "alasio/device_model.py", "cls": "EmulatorInfo", "task": "Device"},
       "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
-      "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"}
+      "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
     },
-    "config": {"task": ["Device"], "group": []}
+    "config": {"task": ["Device", "Alas"], "group": []}
   }
 }

@@ -5,22 +5,26 @@ from alasio.base.scheduler.scheduler import AlasioScheduler
 # ``` python -m module.config.gen ```
 
 class TaskEntryGenerated(AlasioScheduler):
-    def DailyActivity(self):
-        from module.activity import ActivityTask
-        return ActivityTask(config=self.config, device=self.device).daily()
+    """
+    Task entry functions, generated from @alasio_task() markers
+    """
 
-    def DailyRoutine(self):
-        from module.routine import Routine
-        return Routine(config=self.config, device=self.device).run()
+    def GotoMain(self):
+        from tasks.login.login import Login
+        Login(config=self.config, device=self.device).goto_main()
 
-    def MapRoundTrip(self):
-        from module.map_task import MapTask
-        return MapTask(config=self.config, device=self.device).run()
+    def RestartDevice(self):
+        from tasks.login.login import Login
+        Login(config=self.config, device=self.device).restart_device()
 
-    def WeeklyActivity(self):
-        from module.activity import ActivityTask
-        return ActivityTask(config=self.config, device=self.device).weekly()
+    def RestartGame(self):
+        from tasks.login.login import Login
+        Login(config=self.config, device=self.device).restart_game()
 
-    def WeeklyRoutine(self):
-        from module.routine import Routine
-        return Routine(config=self.config, device=self.device).run()
+    def StopDevice(self):
+        from tasks.login.login import Login
+        Login(config=self.config, device=self.device).stop_device()
+
+    def StopGame(self):
+        from tasks.login.login import Login
+        Login(config=self.config, device=self.device).stop_game()

@@ -1,0 +1,26 @@
+{
+  "Game": {
+    "_info": {
+      "zh-CN": {"name": "Game", "help": ""},
+      "en-US": {"name": "Game", "help": ""}
+    },
+    "PackageName": {
+      "zh-CN": {
+        "name": "Game.PackageName",
+        "help": "",
+        "option_i18n": {
+          "auto": "auto",
+          "com.manjuu.promilia": "com.manjuu.promilia"
+        }
+      },
+      "en-US": {
+        "name": "Game.PackageName",
+        "help": "",
+        "option_i18n": {
+          "auto": "auto",
+          "com.manjuu.promilia": "com.manjuu.promilia"
+        }
+      }
+    }
+  }
+}

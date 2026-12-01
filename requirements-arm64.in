@@ -1,5 +1,0 @@
-# Compile alongside the pinned Alasio pyproject.toml, with extras image, backend and test.
-pillow
-# The local Alasio editable is built offline with these locked tools.
-setuptools
-wheel

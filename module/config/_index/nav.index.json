@@ -1,113 +1,40 @@
 {
-  "routine": {
+  "alas": {
     "_info": {
       "i18n": {
-        "en-US": "Routines"
+        "zh-CN": "alas",
+        "en-US": "alas"
       }
     },
-    "card-DailyRoutine-RoutineSettings": {
+    "card-Alas-Game": {
+      "i18n": {
+        "zh-CN": "Game",
+        "en-US": "Game"
+      }
+    },
+    "card-Alas-Emulator": {
+      "i18n": {
+        "zh-CN": "模拟器设置",
+        "en-US": "Emulator Settings"
+      }
+    },
+    "card-Alas-Error": {
+      "i18n": {
+        "zh-CN": "调试设置",
+        "en-US": "Debug Settings"
+      }
+    },
+    "card-Alas-Optimization": {
+      "i18n": {
+        "zh-CN": "优化设置",
+        "en-US": "Optimization Settings"
+      }
+    },
+    "card-RestartGameDisplay-RestartGame": {
       "scheduler": true,
       "i18n": {
-        "en-US": "Routine settings"
-      }
-    },
-    "card-DailyRoutine-HomeFood": {
-      "i18n": {
-        "en-US": "HomeFood"
-      }
-    },
-    "card-DailyRoutine-HomeFarm": {
-      "i18n": {
-        "en-US": "HomeFarm"
-      }
-    },
-    "card-DailyRoutine-HomeProduction": {
-      "i18n": {
-        "en-US": "HomeProduction"
-      }
-    },
-    "card-DailyRoutine-NativeAutoDailySilverII": {
-      "i18n": {
-        "en-US": "NativeAutoDailySilverII"
-      }
-    },
-    "card-DailyRoutine-NativeAutoCrisisHerbsII": {
-      "i18n": {
-        "en-US": "NativeAutoCrisisHerbsII"
-      }
-    },
-    "card-DailyRoutine-NativeAutoCrisisWindIII": {
-      "i18n": {
-        "en-US": "NativeAutoCrisisWindIII"
-      }
-    },
-    "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameII": {
-      "i18n": {
-        "en-US": "NativeAutoWeeklyRemnantDarkflameII"
-      }
-    },
-    "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameI": {
-      "i18n": {
-        "en-US": "NativeAutoWeeklyRemnantDarkflameI"
-      }
-    },
-    "card-WeeklyRoutine-RoutineSettings": {
-      "scheduler": true,
-      "i18n": {
-        "en-US": "Routine settings"
-      }
-    },
-    "card-WeeklyRoutine-HomeFood": {
-      "i18n": {
-        "en-US": "HomeFood"
-      }
-    },
-    "card-WeeklyRoutine-HomeFarm": {
-      "i18n": {
-        "en-US": "HomeFarm"
-      }
-    },
-    "card-WeeklyRoutine-HomeProduction": {
-      "i18n": {
-        "en-US": "HomeProduction"
-      }
-    },
-    "card-WeeklyRoutine-NativeAutoDailySilverII": {
-      "i18n": {
-        "en-US": "NativeAutoDailySilverII"
-      }
-    },
-    "card-WeeklyRoutine-NativeAutoCrisisHerbsII": {
-      "i18n": {
-        "en-US": "NativeAutoCrisisHerbsII"
-      }
-    },
-    "card-WeeklyRoutine-NativeAutoCrisisWindIII": {
-      "i18n": {
-        "en-US": "NativeAutoCrisisWindIII"
-      }
-    },
-    "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameII": {
-      "i18n": {
-        "en-US": "NativeAutoWeeklyRemnantDarkflameII"
-      }
-    },
-    "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameI": {
-      "i18n": {
-        "en-US": "NativeAutoWeeklyRemnantDarkflameI"
-      }
-    }
-  },
-  "map": {
-    "_info": {
-      "i18n": {
-        "en-US": "Map"
-      }
-    },
-    "card-MapRoundTrip-MapSettings": {
-      "scheduler": true,
-      "i18n": {
-        "en-US": "Map round trip"
+        "zh-CN": "重启游戏",
+        "en-US": "Restart Game"
       }
     }
   }

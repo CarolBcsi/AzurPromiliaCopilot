@@ -1,14 +1,25 @@
-/.venv/
-/log/
-/config/*
-!/config/deploy.template.yaml
-/runs/
-/.pytest_cache/
-/.ruff_cache/
+# Python
 __pycache__/
 *.py[cod]
-/.deps/
-/.ci/
-/state/
+/.venv/
+/.pytest_cache/
+/.ruff_cache/
+
+# User data: instance configs, logs, error dumps
+/config/*
+!/config/deploy.template.yaml
+/log/
+/screenshots/
+
+# Asset resources are full screenshots of a real account, tracked in
+# resource.json but stored outside of git
+/assets/**/~*
+
+# Dev
+/.idea/
+/.vscode/
+/dist/
+/build/
+node_modules/
 .env
 .env.*

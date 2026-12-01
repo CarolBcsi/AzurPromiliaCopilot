@@ -1,6 +1,0 @@
-MapRoundTrip:
-  groups:
-    Scheduler:
-    MapSettings:
-  displays:
-    - [Scheduler, MapSettings]

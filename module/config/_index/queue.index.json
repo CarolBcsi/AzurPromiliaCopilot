@@ -1,17 +1,10 @@
 {
   "RestartDevice": {
+    "zh-CN": "RestartDevice",
     "en-US": "RestartDevice"
   },
   "RestartGame": {
+    "zh-CN": "RestartGame",
     "en-US": "RestartGame"
-  },
-  "MapRoundTrip": {
-    "en-US": "Map round trip"
-  },
-  "DailyRoutine": {
-    "en-US": "Daily routine"
-  },
-  "WeeklyRoutine": {
-    "en-US": "Weekly routine"
   }
 }
