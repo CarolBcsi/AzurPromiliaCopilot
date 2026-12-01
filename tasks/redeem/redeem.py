@@ -124,7 +124,7 @@ class Redeem(UI):
         Confirm the code and read the result.
 
         Returns:
-            str: Message of the result dialog, '' if there was none
+            str: Message of the result dialog, '' if the field was empty
 
         Pages:
             in: the dialog 兑换码, the code in the field
@@ -135,13 +135,21 @@ class Redeem(UI):
         confirmed = False
         # The message fades in with its dialog, read it until it is a known one
         unknown = Timer(3, count=6)
+        # The field may empty itself before the result shows
+        waiting = Timer(3, count=6)
         for _ in self.loop():
             if self.is_redeem_input():
                 if self.appear(REDEEM_INPUT_EMPTY):
-                    if message or confirmed:
+                    # Back to an empty field after the result, or nothing was typed
+                    if message or not confirmed:
+                        break
+                    if not waiting.started():
+                        waiting.start()
+                    if waiting.reached():
                         break
                     continue
-                if not confirmed and self.appear_then_click(POPUP_CONFIRM, interval=3):
+                # The code in the field: confirm it, again if the tap got lost
+                if self.appear_then_click(POPUP_CONFIRM, interval=5):
                     confirmed = True
                     continue
                 continue
@@ -171,14 +179,17 @@ class Redeem(UI):
         """
         logger.hr(f'Redeem {code}', level=2)
         result = None
-        # 点击过快: the server takes one code at a time, wait and send it again
         for _ in range(3):
             self.redeem_input(code)
             message = self.redeem_submit()
+            if not message:
+                logger.warning('Code lost before it was confirmed, type it again')
+                continue
             result = result_match(message)
             logger.attr('RedeemResult', f'{result} ({message})')
             if result is None or result.final:
                 break
+            # 点击过快: the server takes one code at a time, wait and send it again
             Timer(5).start().wait()
         return result
 
