@@ -1,0 +1,27 @@
+Hide the Device row of the config sidebar
+
+The Device page of Alasio 2.0.7 is a placeholder (device/+page.svelte renders the word
+"Device"), a dead entry in every config of the shipped product. APC shows the device
+settings as cards of its own nav (APC 设置 -> 模拟器设置 / 调试设置 / 优化设置), so the row is
+dropped. The route stays: opening it directly lands on the overview, since the layout
+redirects whenever no nav is open. APC-specific until upstream fills the page; drop this
+patch then.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+index be51638..f125d7f 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+@@ -201,9 +201,8 @@
+     <SidebarRow active={ui.isOverview} onclick={onOverviewClick}>
+       <SafeBold active={ui.isOverview} text={t.Overview.OverviewTitle()} normalClass="font-medium" />
+     </SidebarRow>
+-    <SidebarRow active={ui.isDevice} onclick={onDeviceClick}>
+-      <SafeBold active={ui.isDevice} text={t.Device.DeviceTitle()} normalClass="font-medium" />
+-    </SidebarRow>
++    <!-- APC: no Device row, the device page is an upstream placeholder and the device
++         settings are cards of the mod's own nav -->
+   </div>
+ 
+   {#if navItems.length}

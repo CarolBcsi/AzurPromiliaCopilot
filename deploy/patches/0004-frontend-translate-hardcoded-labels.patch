@@ -1,0 +1,79 @@
+Translate the hard-coded English labels of the config sidebar and the scheduler
+
+The two root rows of the config sidebar are the literals "Overview" and "Device"
+(ConfigNav.svelte), while the header of the same pages is translated
+(t.Overview.OverviewTitle(), t.Device.DeviceTitle()), so in zh-CN the sidebar reads
+"Overview" under a header "总览". The time column of the scheduler queue shows the literal
+"now" for the running task and for due tasks (Scheduler.svelte, NextRun.svelte). Use the
+existing titles for the rows and a new key Scheduler.Now for the queue.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/frontend/src/i18n/Scheduler.json b/frontend/src/i18n/Scheduler.json
+index a71f836..723d0ae 100644
+--- a/frontend/src/i18n/Scheduler.json
++++ b/frontend/src/i18n/Scheduler.json
+@@ -97,6 +97,13 @@
+     "zh-TW": "{count} 個等待中",
+     "es-ES": "{count} en espera"
+   },
++  "Now": {
++    "en-US": "now",
++    "zh-CN": "现在",
++    "ja-JP": "今",
++    "zh-TW": "現在",
++    "es-ES": "ahora"
++  },
+   "NoTask": {
+     "en-US": "No Task",
+     "zh-CN": "无任务",
+diff --git a/frontend/src/lib/components/scheduler/NextRun.svelte b/frontend/src/lib/components/scheduler/NextRun.svelte
+index f3fb6ab..4d941c1 100644
+--- a/frontend/src/lib/components/scheduler/NextRun.svelte
++++ b/frontend/src/lib/components/scheduler/NextRun.svelte
+@@ -1,4 +1,6 @@
+ <script lang="ts">
++  import { t } from "$lib/i18n";
++
+   type $Props = {
+     // timestamp in seconds or ISO string
+     timestamp: number | string;
+@@ -20,7 +22,7 @@
+     const dayInMs = 24 * 60 * 60 * 1000;
+ 
+     if (diff <= 0) {
+-      return "now";
++      return t.Scheduler.Now();
+     } else if (diff <= dayInMs) {
+       // within 24h, display as hh:mm
+       const date = new Date(target);
+diff --git a/frontend/src/lib/components/scheduler/Scheduler.svelte b/frontend/src/lib/components/scheduler/Scheduler.svelte
+index 06e6008..fa231af 100644
+--- a/frontend/src/lib/components/scheduler/Scheduler.svelte
++++ b/frontend/src/lib/components/scheduler/Scheduler.svelte
+@@ -260,7 +260,7 @@
+                min-content width (the whole name, as it is one line) and is
+                clipped at that width instead of at the row, so no ellipsis -->
+           <span class="min-w-0 flex-1 truncate text-xs">{taskRunning}</span>
+-          <span class="min-w-8 shrink-0 text-right text-xs">now</span>
++          <span class="min-w-8 shrink-0 text-right text-xs">{t.Scheduler.Now()}</span>
+         </div>
+       {/if}
+       <!-- Task next: the icon tells due (pending, circle) from later (waiting,
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+index ee2dada..be51638 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+@@ -199,10 +199,10 @@
+       entries here and the group triggers below line up by construction.
+     -->
+     <SidebarRow active={ui.isOverview} onclick={onOverviewClick}>
+-      <SafeBold active={ui.isOverview} text="Overview" normalClass="font-medium" />
++      <SafeBold active={ui.isOverview} text={t.Overview.OverviewTitle()} normalClass="font-medium" />
+     </SidebarRow>
+     <SidebarRow active={ui.isDevice} onclick={onDeviceClick}>
+-      <SafeBold active={ui.isDevice} text="Device" normalClass="font-medium" />
++      <SafeBold active={ui.isDevice} text={t.Device.DeviceTitle()} normalClass="font-medium" />
+     </SidebarRow>
+   </div>
+ 
