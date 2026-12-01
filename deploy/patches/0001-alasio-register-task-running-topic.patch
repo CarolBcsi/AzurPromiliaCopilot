@@ -1,0 +1,30 @@
+Register the TaskRunning websocket topic
+
+Alasio 2.0.7 (591a8ac) implements topic TaskRunning (alasio/backend/topic/que.py) and the
+frontend subscribes to it for the "currently running task" row of the scheduler panel, but
+the topic is missing from ALL_TOPIC_CLASS, so every subscription answers
+`No such topic: "TaskRunning"` and the row never gets data.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/ws/topic.py b/alasio/backend/ws/topic.py
+index b024c91..848bdf1 100644
+--- a/alasio/backend/ws/topic.py
++++ b/alasio/backend/ws/topic.py
+@@ -7,7 +7,7 @@
+ from alasio.backend.topic.log import Log
+ from alasio.backend.topic.mod import ModHistory, ModList
+ from alasio.backend.topic.preview import Preview
+-from alasio.backend.topic.que import TaskQueue, TaskQueueI18n
++from alasio.backend.topic.que import TaskQueue, TaskQueueI18n, TaskRunning
+ from alasio.backend.topic.restart import Restart
+ from alasio.backend.topic.scan import ConfigScan
+ from alasio.backend.topic.state import ConnState
+@@ -47,6 +47,7 @@ class WebsocketServer(WebsocketTopicServer):
+         Log,
+         TaskQueue,
+         TaskQueueI18n,
++        TaskRunning,
+         Dashboard,
+         GoldenTestTree,
+         GoldenTestFile,

@@ -86,13 +86,14 @@ class Login(UI):
     @alasio_task('RestartGame')
     def restart_game(self):
         self.app_restart()
-        self.config.task_delay(server_update=True)
+        # The game day starts at 04:00, restart then to pick up the rewards of the new day
+        self.config.task_delay(server_update='04:00')
 
     @alasio_task('RestartDevice')
     def restart_device(self):
         logger.info('Reconnect device')
         self.device.adb_reconnect()
-        self.config.task_delay(server_update=True)
+        self.config.task_delay(server_update='04:00')
 
     @alasio_task('StopGame')
     def stop_game(self):

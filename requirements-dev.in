@@ -1,0 +1,4 @@
+# Development / CI tools, compiled into requirements-dev.txt by deploy/lock_requirements.py
+-c requirements.txt
+pytest
+ruff

@@ -1,0 +1,30 @@
+Generate the config index in a filesystem independent order
+
+CrossNavGenerator.dict_nav_config walks module/config/<nav>/ with os.scandir, whose order is
+filesystem specific (ext4 hash order differs between machines, NTFS is alphabetical). The
+order leaks into _index/config.index.json, model.index.json and task.index.json, so
+`python -m module.config.gen` on another machine (CI) rewrites the committed files with the
+same content in another order. Iterate the nav folders and their *.args.yaml sorted.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/config_dev/gen/gen_cross.py b/alasio/config_dev/gen/gen_cross.py
+index 7d9a2d6..d65d1af 100644
+--- a/alasio/config_dev/gen/gen_cross.py
++++ b/alasio/config_dev/gen/gen_cross.py
+@@ -52,11 +52,13 @@ def dict_nav_config(self):
+         """
+         out = {}
+         # no alasio global loading
+-        for folder in self.path_config.iter_folders():
++        # sorted: os.scandir order is filesystem specific, the generated index files
++        # must not depend on it
++        for folder in sorted(self.path_config.iter_folders()):
+             # skip hidden folder
+             if folder.name.startswith('_'):
+                 continue
+-            for file in folder.iter_files(ext='.args.yaml'):
++            for file in sorted(folder.iter_files(ext='.args.yaml')):
+                 parser = ConfigGenerator(self.entry, file)
+                 # alasio store uses specific generator class
+                 if not self.alasio and parser.nav_name == 'store':
