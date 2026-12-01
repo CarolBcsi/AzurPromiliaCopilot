@@ -14,3 +14,5 @@ rapidocr==3.10.0
 # version APC's OCR is developed against; wheels for every target incl. macOS 13
 onnxruntime==1.23.2
 pillow
+# push notification when the scheduler stops on an error (Error.OnePushConfig)
+onepush

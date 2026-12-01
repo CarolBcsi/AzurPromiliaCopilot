@@ -92,6 +92,9 @@ sudo systemctl daemon-reload && sudo systemctl enable --now apc
 journalctl -u apc -f        # 启动日志；运行日志在 log/ 目录
 ```
 
+想让机器重启后自动开始托管，在启动命令后加 `--run 配置名`（多个用逗号分隔），例如
+`gui.py --run apc`：后端起来后会自动点下该配置的「启动」。这个选项需要已设置 `Backend.Password`。
+
 ## 5. 升级
 
 当前版本没有在线更新源（界面里的“更新”显示“无更新源”属正常），升级方式是换文件夹：
