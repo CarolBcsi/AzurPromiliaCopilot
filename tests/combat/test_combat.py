@@ -212,3 +212,48 @@ class TestCombatStandby:
     def test_fighting_is_not_waiting(self, main: CombatState):
         assert main.is_combat_executing()
         assert not main.is_combat_waiting()
+
+
+class TestProgress:
+    @image('combat/stall_28404.webp')
+    def test_damage(self, main: CombatState):
+        # Wave 2 of 银光闪闪 II, the counter where the lost fights of 2026-12-02 froze
+        assert main.is_combat_executing()
+        assert main.combat_damage() == 28404
+
+    @image('combat/stall_golem.webp')
+    def test_damage_golem(self, main: CombatState):
+        # Difficulty I, the elite 火岩卫 in front, auto battle on
+        assert main.is_combat_executing()
+        assert main.is_combat_auto_on()
+        assert main.combat_damage() == 8219
+
+    @image('combat/stall_28404.webp')
+    def test_stall_clock(self, main: CombatState, monkeypatch):
+        import tasks.combat.state as state
+        now = [1000.]
+        monkeypatch.setattr(state.time, 'time', lambda: now[0])
+        main.combat_progress_reset()
+        now[0] = 1001.
+        # A single read does not count, particles may add a digit
+        assert main.combat_progress_update() == 1.
+        assert main._progress_damage == 0
+        now[0] = 1002.
+        assert main.combat_progress_update() == 0.
+        assert main._progress_damage == 28404
+        # No increase for 48 s
+        now[0] = 1050.
+        assert main.combat_progress_update() == 48.
+        # The clock stops without the HUD (cutscene, cut-in, popup)
+        now[0] = 1060.
+        assert main.combat_progress_update(hud=False) == 48.
+        now[0] = 1070.
+        assert main.combat_progress_update() == 58.
+
+    @image('combat/leave_confirm.webp')
+    def test_leave_confirm(self, main: Combat):
+        # The door of the HUD asks 确定退出副本?, the usual 提示 dialog
+        from assets.base.popup.asset import POPUP_CONFIRM
+        assert main.appear(POPUP_CONFIRM)
+        assert not main.is_combat_executing()
+        assert main.handle_popup_confirm()

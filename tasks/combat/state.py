@@ -1,3 +1,5 @@
+import time
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -12,8 +14,12 @@ from assets.combat.state.asset import (
     COMBAT_GOAL,
     CUTSCENE_SKIP,
 )
+from module.ocr.ocr import Digit
 from tasks.base.ui import UI
 
+# The 1P row under the objectives: the player's name, then the damage dealt so far, right-aligned.
+# Only the digits are read
+OCR_COMBAT_DAMAGE = (182, 281, 248, 306)
 # Virtual joystick at the bottom left of the dungeon HUD
 JOYSTICK_CENTER = (200, 533)
 JOYSTICK_RADIUS = 85
@@ -36,6 +42,12 @@ class CombatState(UI):
     _approach_holds = 0
     # Auto battle seen off for a while, see handle_combat_auto()
     _auto_off_timer = None
+    # Damage dealt as last confirmed, the last read, when the damage last increased and
+    # when it was last looked at, see combat_progress_update()
+    _progress_damage = 0
+    _progress_read = None
+    _progress_time = 0.
+    _progress_seen = 0.
 
     def is_combat_executing(self):
         """
@@ -145,6 +157,45 @@ class CombatState(UI):
         # Look again soon after a walk, the banner changes as soon as a wave is in reach
         self._approach_timer = Timer(5, count=3).start()
         return True
+
+    def combat_progress_reset(self):
+        self._progress_damage = 0
+        self._progress_read = None
+        self._progress_time = self._progress_seen = time.time()
+
+    def combat_damage(self):
+        """
+        Returns:
+            int: Damage dealt so far, from the 1P row of the HUD
+        """
+        return Digit(OCR_COMBAT_DAMAGE, name='CombatDamage').ocr_single_line(self.device.image)
+
+    def combat_progress_update(self, hud=True):
+        """
+        Track the damage dealt. A value counts once it is read twice in a row, the particles
+        of a skill sometimes add a digit to a single read (31537 -> 234425 -> 36115).
+
+        Args:
+            hud (bool): If the HUD is on screen. Without it (cutscenes, skill cut-ins, popups)
+                nothing is read and the time does not count.
+
+        Returns:
+            float: Seconds since the damage dealt last increased
+        """
+        now = time.time()
+        if not hud:
+            # The clock stops while there is no HUD
+            self._progress_time += now - self._progress_seen
+            self._progress_seen = now
+            self._progress_read = None
+            return now - self._progress_time
+        self._progress_seen = now
+        damage = self.combat_damage()
+        if damage == self._progress_read and damage > self._progress_damage:
+            self._progress_damage = damage
+            self._progress_time = now
+        self._progress_read = damage
+        return now - self._progress_time
 
     def joystick_hold(self, dx, dy, duration=2.0):
         """
