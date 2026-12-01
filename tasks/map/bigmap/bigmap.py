@@ -1,0 +1,594 @@
+"""
+The big map (冒险地图): open it, choose the map, see where it looks, teleport.
+
+    from tasks.map.bigmap.bigmap import BigMap
+    from tasks.map.keywords import Teleport
+
+    if self.teleport(Teleport.find('狼嚎平原·星脉节点')):
+        tracker.set_plane(teleport.arrival_plane, teleport.landing)
+
+The map opens on the map the player is on, centred on the player, at the zoom of world_area.enterScale
+with the slider knob in the middle. Selecting a marker centres it on screen and opens its detail on the
+right: the title (Teleport.cn), the map name, and 传送 for an activated teleport, 追踪 for one that is not.
+Dragging moves the map 2/3 of the finger's way. Other maps are chosen on the world map (世界地图).
+"""
+import numpy as np
+
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.map.bigmap.asset import (
+    BIGMAP_DETAIL_CHECK,
+    BIGMAP_GOTO_WORLD,
+    BIGMAP_TELEPORT,
+    BIGMAP_TRACK,
+    BIGMAP_ZOOM_KNOB,
+    WORLDMAP_CHECK,
+)
+from module.base.button import ClickButton, get_button
+from module.ocr.keyword import normalize
+from module.ocr.ocr import Ocr
+from tasks.base.page import page_bigmap, page_worldmap
+from tasks.base.ui import UI
+from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.bigmap.view import (
+    SCREEN_CENTRE, BigmapView, NodeIcon, find_player, locate_labels, locate_texture)
+
+# Map name at the top centre of the big map
+OCR_PLANE = Ocr((560, 26, 720, 64), name='OCR_BIGMAP_PLANE')
+# Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
+OCR_TITLE = Ocr((945, 28, 1255, 64), name='OCR_BIGMAP_TITLE')
+# Area labels written on the map
+OCR_LABELS = Ocr((0, 0, 1280, 720), name='OCR_BIGMAP_LABELS')
+# Area names on the world map
+OCR_WORLDMAP = Ocr((260, 120, 1100, 640), name='OCR_WORLDMAP')
+
+# Where a marker can be tapped, away from the buttons of the big map
+MAP_TAP_AREA = (160, 110, 1100, 600)
+# The same with the detail panel open on the right
+MAP_TAP_AREA_PANEL = (160, 110, 840, 600)
+# Last resort near the edges of the map, where it cannot be dragged further
+MAP_TAP_AREA_WIDE = (150, 75, 1170, 630)
+# Where drags start and end
+DRAG_AREA = (150, 110, 1150, 600)
+# The map moves this much of the finger's way
+DRAG_RATIO = 2 / 3
+# Drags to try when the map shows nothing but fog, map px: east, south, west, north
+BLIND_DRAGS = ((-600, 0), (0, -300), (600, 0), (600, 0), (0, 300), (0, 300), (-600, 0), (-600, 0))
+# Slider knob x: 501 at the smallest zoom, 779 at the largest, the map opens in the middle
+ZOOM_KNOB_DEFAULT = 640
+ZOOM_KNOB_Y = 661
+
+
+def is_teleport_title(text, teleport):
+    """
+    The detail title is the teleport's name, the whole of it: '夏露露村' is the node of 新芽山谷 that goes
+    to the village, '夏露露村·星脉节点' the one in the village.
+
+    Args:
+        text (str): OCR of the detail title
+        teleport (Teleport):
+    """
+    return bool(text) and normalize(text) == normalize(teleport.cn)
+
+
+def nearest_teleport(plane, position, exclude=(), current=None):
+    """
+    The teleport landing nearest to a position, for "go to (plane, x, z)".
+
+    Args:
+        plane (MapPlane | int | str): Map of the position
+        position (tuple[float, float]): World (x, z)
+        exclude (iterable[Teleport]): Teleports not to use, e.g. the ones found locked
+        current (MapPlane): Map the big map shows, preferred when two teleports land on the same spot
+
+    Returns:
+        Teleport | None: None if no teleport lands on that map
+    """
+    plane = MapPlane.find(plane)
+    exclude = set(exclude)
+    candidates = [
+        t for t in Teleport.instances.values()
+        if t.kind != 'gate' and t.landing and t.arrival_plane_id == plane.id and t not in exclude
+    ]
+    if not candidates:
+        return None
+
+    def key(t):
+        distance = np.hypot(t.landing[0] - position[0], t.landing[1] - position[1])
+        return round(float(distance), 1), current is None or t.plane_id != current.id
+
+    return min(candidates, key=key)
+
+
+class BigMap(UI):
+    # Map the big map shows, read by bigmap_plane()
+    plane: MapPlane = None
+    # Last localisation
+    view: BigmapView = None
+    # Teleports found locked during this run of the scheduler, nearest_teleport() skips them
+    teleport_locked = set()
+
+    """
+    Map and zoom
+    """
+
+    def bigmap_open(self):
+        """
+        Pages:
+            in: Any
+            out: page_bigmap, no marker selected
+        """
+        self.ui_ensure(page_bigmap)
+
+    def bigmap_plane(self):
+        """
+        Returns:
+            MapPlane | None: Map the big map shows, from its name at the top centre
+
+        Pages:
+            in: page_bigmap
+        """
+        text = OCR_PLANE.ocr_single_line(self.device.image)
+        candidates = [p for p in MapPlane.instances.values() if not p.parent_id]
+        plane = MapPlane.find_ocr(text, candidates=candidates)
+        logger.attr('BigmapPlane', plane)
+        self.plane = plane
+        return plane
+
+    def _worldmap_entry(self, plane):
+        """
+        Returns:
+            ClickButton | None: The area name of the plane on the world map, None if it is not there,
+                the world map only shows the unlocked areas
+
+        Pages:
+            in: page_worldmap
+        """
+        for result in OCR_WORLDMAP.detect_and_ocr(self.device.image):
+            # '新芽山谷NEW' when the area has something new
+            text = normalize(result.ocr_text).replace('new', '')
+            if text == normalize(plane.cn):
+                return ClickButton(result.box, name=f'WORLDMAP_{plane.id}')
+        return None
+
+    def bigmap_plane_set(self, plane):
+        """
+        Args:
+            plane (MapPlane | int | str): 新芽山谷, 弗利斯城邦, 夏露露村, ...
+
+        Returns:
+            bool: If the big map shows the plane, False if the world map does not have it (locked)
+
+        Pages:
+            in: Any
+            out: page_bigmap
+        """
+        plane = MapPlane.find(plane)
+        logger.info(f'Bigmap plane set: {plane.cn}')
+        self.bigmap_open()
+        if self.bigmap_plane() == plane:
+            return True
+
+        self.ui_goto(page_worldmap)
+        entry = None
+        # The area names fade in with the world map
+        timeout = Timer(3, count=2)
+        for _ in self.loop():
+            if not self.appear(WORLDMAP_CHECK):
+                continue
+            if not timeout.started():
+                timeout.start()
+            entry = self._worldmap_entry(plane)
+            if entry is not None or timeout.reached():
+                break
+        if entry is None:
+            logger.warning(f'{plane.cn} is not on the world map')
+            self.ui_goto(page_bigmap)
+            return False
+
+        for _ in self.loop():
+            if self.appear(BIGMAP_GOTO_WORLD):
+                if self.bigmap_plane() == plane:
+                    break
+                # Opened another map
+                if self.appear_then_click(BIGMAP_GOTO_WORLD, interval=3):
+                    continue
+            if self.appear(WORLDMAP_CHECK, interval=3):
+                self.device.click(entry)
+                continue
+        self.view = None
+        return True
+
+    def bigmap_zoom_reset(self):
+        """
+        Put the zoom back to the one the map opens with, the slider knob in the middle.
+        The localisation assumes this zoom.
+
+        Pages:
+            in: page_bigmap
+            out: page_bigmap
+        """
+        knob = get_button(BIGMAP_ZOOM_KNOB)
+        drag = Timer(2, count=3)
+        for _ in self.loop():
+            if not self.match_template(BIGMAP_ZOOM_KNOB, similarity=0.7):
+                continue
+            x = (knob.area[0] + knob.area[2]) / 2
+            if abs(x - ZOOM_KNOB_DEFAULT) <= 2:
+                break
+            if drag.reached():
+                logger.info(f'Bigmap zoom knob at {x:.0f}, reset to {ZOOM_KNOB_DEFAULT}')
+                self.device.drag((x, ZOOM_KNOB_Y), (ZOOM_KNOB_DEFAULT, ZOOM_KNOB_Y), point_random=(0, 0, 0, 0),
+                                 name='BIGMAP_ZOOM_KNOB')
+                self.view = None
+                drag.reset()
+
+    """
+    Localisation
+    """
+
+    def bigmap_locate(self, prior=None, labels=True):
+        """
+        Where the big map looks, on the current screenshot.
+
+        Args:
+            prior (BigmapView): Expected view, to search near it
+            labels (bool): Fit the area labels if the texture does not match (OCR, ~4 s)
+
+        Returns:
+            BigmapView | None:
+
+        Pages:
+            in: page_bigmap or page_bigmap_detail, zoom of bigmap_zoom_reset()
+        """
+        if self.plane is None and self.bigmap_plane() is None:
+            return None
+        panel = self.appear(BIGMAP_DETAIL_CHECK)
+        view = locate_texture(self.device.image, self.plane, panel=panel, prior=prior)
+        if view is None and labels:
+            view = locate_labels(OCR_LABELS.detect_and_ocr(self.device.image), self.plane)
+        if view is not None:
+            self.view = view
+        return view
+
+    def _bigmap_drag(self, dx, dy):
+        """
+        Drag the map content by (dx, dy) screen px, as far as one drag goes.
+
+        Returns:
+            tuple[float, float]: How far the content should have moved
+        """
+        x1, y1, x2, y2 = DRAG_AREA
+        fx = float(np.clip(dx / DRAG_RATIO, x1 - x2, x2 - x1))
+        fy = float(np.clip(dy / DRAG_RATIO, y1 - y2, y2 - y1))
+        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        self.device.drag((cx - fx / 2, cy - fy / 2), (cx + fx / 2, cy + fy / 2), point_random=(0, 0, 0, 0),
+                         name='BIGMAP_DRAG')
+        return fx * DRAG_RATIO, fy * DRAG_RATIO
+
+    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8):
+        """
+        Drag the big map until a world position is inside an area of the screen.
+
+        Args:
+            position (tuple[float, float]): World (x, z) on the current plane
+            area (tuple): Screen area
+            drags (int): At most
+
+        Returns:
+            tuple[float, float] | None: Screen position, None if the map could not be localised
+                or the position cannot be brought there
+
+        Pages:
+            in: page_bigmap or page_bigmap_detail
+            out: page_bigmap or page_bigmap_detail
+        """
+        logger.info(f'Bigmap goto {position}')
+        prior = None
+        last = None
+        count = 0
+        moved = None
+        blind = 0
+        for _ in self.loop():
+            # Search near the last reading or the prediction of the drag, the whole map the first time
+            near = prior if prior is not None else last
+            view = self.bigmap_locate(prior=near, labels=near is None)
+            if view is None:
+                if prior is None:
+                    # Nothing but fog, look around for the explored part of the map
+                    if blind >= len(BLIND_DRAGS):
+                        logger.warning('Bigmap cannot be localised')
+                        return None
+                    logger.info('Bigmap cannot be localised, drag to look around')
+                    self._bigmap_drag(*BLIND_DRAGS[blind])
+                    blind += 1
+                    last = None
+                    continue
+                # Under the fog of war the drag tells where the map is
+                logger.info('Bigmap under the fog, use the predicted view')
+                view = prior
+            # The map settles after a drag, two readings must agree
+            if last is None or np.hypot(view.origin[0] - last.origin[0], view.origin[1] - last.origin[1]) > 2:
+                if view.method != 'predict':
+                    last = view
+                    continue
+            last = view
+            point = view.screen(*position)
+            logger.attr('BigmapTarget', f'({point[0]:.0f}, {point[1]:.0f})')
+            x1, y1, x2, y2 = area
+            if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
+                return point
+            # At the edge of the map the drag does nothing
+            if moved is not None and np.hypot(point[0] - moved[0], point[1] - moved[1]) < 10:
+                x1, y1, x2, y2 = MAP_TAP_AREA_WIDE
+                if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
+                    logger.info('Bigmap at its edge, target near the edge of the screen')
+                    return point
+                logger.warning(f'Bigmap cannot bring {position} on screen')
+                return None
+            if count >= drags:
+                logger.warning(f'Bigmap goto {position}: too many drags')
+                return None
+            moved = point
+            prior = view.moved(*self._bigmap_drag(SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1]))
+            last = None
+            count += 1
+
+    """
+    Teleport
+    """
+
+    def bigmap_title(self):
+        """
+        Returns:
+            str: Title of the detail panel, '' if no marker is selected
+
+        Pages:
+            in: page_bigmap_detail
+        """
+        if not self.appear(BIGMAP_DETAIL_CHECK):
+            return ''
+        return OCR_TITLE.ocr_single_line(self.device.image)
+
+    def teleport_unlocked(self):
+        """
+        Returns:
+            bool | None: On the detail of a teleport, True for 传送 (activated), False for 追踪
+                (not activated yet), None if neither shows
+
+        Pages:
+            in: page_bigmap_detail
+        """
+        if self.appear(BIGMAP_TELEPORT):
+            return True
+        if self.appear(BIGMAP_TRACK):
+            return False
+        return None
+
+    def bigmap_detail_close(self):
+        """
+        Pages:
+            in: page_bigmap_detail
+            out: page_bigmap
+        """
+        self.ui_goto(page_bigmap)
+
+    def _teleport_select(self, teleport, trials=3):
+        """
+        Tap the teleport on the map until its detail opens.
+
+        Returns:
+            bool | None: If selected, False if nothing with its name could be selected,
+                None if the map could not be localised
+
+        Pages:
+            in: page_bigmap
+            out: page_bigmap_detail of the teleport if True
+        """
+        clicked = 0
+        # If the last tap opened a detail, else it hit nothing or a list of overlapping markers
+        opened = False
+        confirm = Timer(2, count=4)
+        for _ in self.loop():
+            if self.appear(BIGMAP_DETAIL_CHECK):
+                opened = True
+                title = self.bigmap_title()
+                if is_teleport_title(title, teleport):
+                    logger.info(f'Teleport selected: {teleport.cn}')
+                    return True
+                # Another marker, or the title still animating
+                if not confirm.started():
+                    confirm.start()
+                if confirm.reached():
+                    logger.info(f'Selected {title!r}, not {teleport.cn}')
+                    self.bigmap_detail_close()
+                    confirm.clear()
+                continue
+            confirm.clear()
+
+            # The map without a selection, 3 s after the last tap
+            if self.appear(BIGMAP_GOTO_WORLD, interval=3):
+                if clicked and not opened and self._teleport_overlap(teleport):
+                    self.interval_reset(BIGMAP_GOTO_WORLD, interval=3)
+                    continue
+                if clicked >= trials:
+                    logger.warning(f'Cannot select {teleport.cn}')
+                    return False
+                point = self.bigmap_goto(teleport.position)
+                if point is None:
+                    return None
+                # Tap the icon, never the empty map: a tap there opens a panel to place a marker of one's own
+                if teleport.icon_file:
+                    point = self._teleport_icon(teleport, point)
+                    if point is None:
+                        return False
+                x, y = (int(round(v)) for v in point)
+                self.device.click(ClickButton((x - 2, y - 2, x + 3, y + 3), name='BIGMAP_TELEPORT_NODE'))
+                self.interval_reset(BIGMAP_GOTO_WORLD, interval=3)
+                clicked += 1
+                opened = False
+                continue
+
+    def _teleport_icon(self, teleport, point):
+        """
+        Wait for the icon of the teleport where the map draws it, markers far from the player show up
+        a moment after the map opens.
+
+        Args:
+            teleport (Teleport):
+            point (tuple[float, float]): Projected position on screen
+
+        Returns:
+            tuple[float, float] | None: Centre of the icon, None if it is not drawn (not unlocked yet)
+        """
+        icon = NodeIcon.get(teleport.icon_file)
+        similarity = 0.
+        for _ in self.loop(timeout=3):
+            similarity, centre = icon.find(self.device.image, point)
+            if similarity >= NodeIcon.SIMILARITY:
+                logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
+                return centre
+        logger.warning(f'{teleport.cn} is not drawn at ({point[0]:.0f}, {point[1]:.0f}), similarity {similarity:.3f}')
+        return None
+
+    def _teleport_overlap(self, teleport):
+        """
+        The list the game shows when several markers overlap: click the row with the teleport's name.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.view is None:
+            return False
+        x, y = self.view.screen(*teleport.position)
+        area = (int(max(0, x - 320)), int(max(0, y - 240)), int(min(1280, x + 320)), int(min(720, y + 240)))
+        for result in Ocr(area, name='OCR_BIGMAP_OVERLAP').detect_and_ocr(self.device.image):
+            if is_teleport_title(result.ocr_text, teleport):
+                logger.info(f'Overlapping markers, select {teleport.cn}')
+                self.device.click(result.button)
+                return True
+        return False
+
+    def _teleport_confirm(self):
+        """
+        Pages:
+            in: page_bigmap_detail of an activated teleport
+            out: page_main, at the landing point
+        """
+        logger.info('Teleport confirm')
+        for _ in self.loop():
+            if self.is_in_main():
+                break
+            if self.appear_then_click(BIGMAP_TELEPORT, interval=5):
+                continue
+            # Loading screen in between
+            if self.ui_additional():
+                continue
+
+    def teleport(self, teleport):
+        """
+        Args:
+            teleport (Teleport | int | str):
+
+        Returns:
+            bool: True if arrived on the world HUD at the landing point,
+                False if the teleport is locked: not activated, or not on the map yet
+
+        Pages:
+            in: Any
+            out: page_main if True, page_bigmap if False
+        """
+        teleport = Teleport.find(teleport)
+        logger.hr(f'Teleport {teleport.cn}', level=2)
+        if teleport.kind == 'gate' or not teleport.landing:
+            raise ValueError(f'{teleport} is a scene gate, not a teleport')
+        if not self.bigmap_plane_set(teleport.plane):
+            self.teleport_locked.add(teleport)
+            return False
+        self.bigmap_zoom_reset()
+
+        selected = self._teleport_select(teleport)
+        if selected is None:
+            logger.warning(f'Teleport {teleport.cn}: the big map is not localised')
+            return False
+        if not selected:
+            # Not drawn on the map: not unlocked yet, e.g. by 星识等级
+            self.teleport_locked.add(teleport)
+            return False
+        unlocked = None
+        for _ in self.loop(timeout=3):
+            unlocked = self.teleport_unlocked()
+            if unlocked is not None:
+                break
+        if not unlocked:
+            logger.info(f'Teleport locked: {teleport.cn}')
+            self.teleport_locked.add(teleport)
+            self.bigmap_detail_close()
+            return False
+
+        self._teleport_confirm()
+        self.teleport_locked.discard(teleport)
+        self.view = None
+        logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
+        return True
+
+    def teleport_nearest(self, plane, position):
+        """
+        Teleport to the activated teleport that lands nearest to a position.
+
+        Args:
+            plane (MapPlane | int | str): Map of the position
+            position (tuple[float, float]): World (x, z)
+
+        Returns:
+            Teleport | None: Where it went, None if no teleport on that map is activated
+
+        Pages:
+            in: Any
+            out: page_main if a teleport was used
+        """
+        plane = MapPlane.find(plane)
+        tried = set()
+        while 1:
+            teleport = nearest_teleport(plane, position, exclude=self.teleport_locked | tried, current=self.plane)
+            if teleport is None:
+                logger.warning(f'No activated teleport on {plane.cn}')
+                return None
+            if self.teleport(teleport):
+                return teleport
+            tried.add(teleport)
+
+    def bigmap_player(self):
+        """
+        Where the player is: the big map opens centred on the player.
+
+        Returns:
+            tuple[MapPlane, tuple[float, float]] | None: Map and world (x, z), None if not localised
+
+        Pages:
+            in: Any
+            out: page_bigmap
+        """
+        self.ui_goto_main()
+        self.bigmap_open()
+        self.bigmap_plane()
+        view = None
+        last = None
+        for _ in self.loop(timeout=10):
+            view = self.bigmap_locate(prior=last, labels=last is None)
+            # The map may still be moving in, two readings must agree
+            if view is not None and last is not None and \
+                    np.hypot(view.origin[0] - last.origin[0], view.origin[1] - last.origin[1]) <= 2:
+                break
+            last = view
+        else:
+            return None
+        arrow = find_player(self.device.image)
+        if arrow is not None and np.hypot(arrow[0] - SCREEN_CENTRE[0], arrow[1] - SCREEN_CENTRE[1]) > 8:
+            # Near the edge of the map the player cannot be centred
+            position = view.world(*arrow)
+        else:
+            position = view.centre
+        logger.attr('BigmapPlayer', f'{self.plane.cn} ({position[0]:.1f}, {position[1]:.1f})')
+        return self.plane, position
