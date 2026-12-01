@@ -115,7 +115,7 @@ class GotoController:
     # Closer than this, walk
     WALK_DISTANCE = 5.
     # Release the joystick when the last fix is older than this
-    DEADMAN = 0.8
+    DEADMAN = 0.5
     # Give up when no fix for this long
     LOST_TIMEOUT = 12.
     # Learn the camera from moves longer than this between two fixes, held this long at the same angle
