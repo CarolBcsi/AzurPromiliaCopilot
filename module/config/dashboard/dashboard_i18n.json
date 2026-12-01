@@ -12,37 +12,37 @@
   "DailyActivity": {
     "_info": {
       "zh-CN": {"name": "日活跃", "help": ""},
-      "en-US": {"name": "Daily activity", "help": ""}
+      "en-US": {"name": "Daily Activity", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "日活跃", "help": ""},
-      "en-US": {"name": "Daily activity", "help": ""}
+      "en-US": {"name": "Daily Activity", "help": ""}
     }
   },
   "WeeklyActivity": {
     "_info": {
       "zh-CN": {"name": "周活跃", "help": ""},
-      "en-US": {"name": "Weekly activity", "help": ""}
+      "en-US": {"name": "Weekly Activity", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "周活跃", "help": ""},
-      "en-US": {"name": "Weekly activity", "help": ""}
+      "en-US": {"name": "Weekly Activity", "help": ""}
     }
   },
   "WeeklyRemnant": {
     "_info": {
       "zh-CN": {"name": "往厄残影次数", "help": ""},
-      "en-US": {"name": "Remnant claims", "help": ""}
+      "en-US": {"name": "Remnant Claims", "help": ""}
     },
     "Value": {
       "zh-CN": {"name": "往厄残影次数", "help": ""},
-      "en-US": {"name": "Remnant claims", "help": ""}
+      "en-US": {"name": "Remnant Claims", "help": ""}
     }
   },
   "BattlePassLevel": {
     "_info": {
       "zh-CN": {"name": "游记等级", "help": ""},
-      "en-US": {"name": "Travel log level", "help": ""}
+      "en-US": {"name": "Battle Pass Level", "help": ""}
     }
   }
 }

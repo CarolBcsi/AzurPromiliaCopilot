@@ -1,19 +1,19 @@
 {
   "RestartDevice": {
     "zh-CN": "重启设备",
-    "en-US": "Restart device"
+    "en-US": "Restart Device"
   },
   "RestartGame": {
     "zh-CN": "重启游戏",
-    "en-US": "Restart game"
+    "en-US": "Restart Game"
   },
   "DailyQuest": {
     "zh-CN": "每日活跃",
-    "en-US": "Daily activity"
+    "en-US": "Daily Activity"
   },
   "BattlePass": {
     "zh-CN": "普罗米利亚游记",
-    "en-US": "Battle pass"
+    "en-US": "Battle Pass"
   },
   "Freebies": {
     "zh-CN": "免费福利",
