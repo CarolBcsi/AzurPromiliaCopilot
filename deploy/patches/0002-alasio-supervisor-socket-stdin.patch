@@ -1,0 +1,29 @@
+Shut the supervisor down when an Electron host on linux / macOS dies
+
+The supervisor treats EOF on stdin as "the host is gone" only when stdin is a FIFO
+(alasio/backend/supervisor.py, stdin listener). node / Electron (libuv) creates "pipe" stdio
+as a UNIX socketpair on linux and macOS, so when the Electron shell is killed or crashes the
+backend keeps running and holds Backend.Port; the next start of the app then fails with
+"Address already in use" / "Backend exited before ready". Count a socket as a pipe.
+Terminals, /dev/null (systemd) and redirected files are unaffected.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/supervisor.py b/alasio/backend/supervisor.py
+index 02c4a6d..40c32e8 100644
+--- a/alasio/backend/supervisor.py
++++ b/alasio/backend/supervisor.py
+@@ -348,7 +348,12 @@ def read_available():
+                     # POSIX equivalent of the Windows pipe check: only a
+                     # FIFO has broken-pipe semantics; terminals and
+                     # redirected files must not trigger shutdown.
+-                    is_pipe = stat.S_ISFIFO(os.fstat(fd).st_mode)
++                    # A socket counts as a pipe: node / Electron
++                    # (libuv) creates "pipe" stdio as a socketpair on
++                    # linux and macOS, so a killed Electron host left
++                    # the backend running and holding its port.
++                    mode = os.fstat(fd).st_mode
++                    is_pipe = stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+ 
+                     def read_available():
+                         # select waits up to one poll cycle itself, so idle
