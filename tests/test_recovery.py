@@ -74,7 +74,7 @@ def replay(monkeypatch):
     def guard(edge, frame, obs):
         if edge.guard in obs.get("guards", {}):
             return obs["guards"][edge.guard]
-        if edge.guard in {"close", "commission_close"}:
+        if edge.guard in {"close", "commission_close", *recovery._HOME_NAV_CLOSE.values()}:
             return obs.get("close_visible") is True
         if edge.guard == "combat_exit":
             return obs.get("control_visible") is True
@@ -123,6 +123,15 @@ def sequence(*pages):
     (["home_harvest", "home_hub", "world"], [(1231, 130), (1237, 37)]),
     (["home_upgrade", "home_hub", "world"], [(1130, 646), (1237, 37)]),
     (["home_hub", "main_menu", "world"], [(1237, 37), (1237, 36)]),
+    (["home_food", "home_hub", "main_menu", "world"], [(1237, 36), (1237, 37), (1237, 36)]),
+    (["production_buildings", "home_hub", "world"], [(1237, 36), (1237, 37)]),
+    (["production_cooking", "production_buildings", "home_hub", "main_menu", "world"],
+     [(1237, 36), (1237, 36), (1237, 37), (1237, 36)]),
+    (["home_farm", "home_hub", "world"], [(1237, 36), (1237, 37)]),
+    (["farm_seeds", "home_farm", "home_hub", "main_menu", "world"],
+     [(1237, 36), (1237, 36), (1237, 37), (1237, 36)]),
+    (["farm_harvest", "home_farm", "home_hub", "world"],
+     [(1231, 130), (1237, 36), (1237, 37)]),
     (["mail", "main_menu", "world"], [(1237, 37), (1237, 36)]),
     (["events", "world"], [(1237, 37)]),
     (["sign_in", "events", "main_menu", "world"], [(1237, 37), (1237, 37), (1237, 36)]),
@@ -135,6 +144,8 @@ def sequence(*pages):
      [(1237, 36), (1237, 37), (1237, 36)]),
     (["daily_resource_setup", "daily_resource_catalog", "commissions_hub", "main_menu", "world"],
      [(1237, 36), (1237, 36), (1237, 37), (1237, 36)]),
+    (["weekly_remnant_setup", "weekly_remnant_catalog", "commissions_hub", "world"],
+     [(1237, 36), (1237, 36), (1237, 37)]),
     (["battle_pass", "main_menu", "world"], [(1237, 37), (1237, 36)]),
     (["battle_pass_tasks", "main_menu", "world"], [(1237, 37), (1237, 36)]),
     (["battle_pass_rewards", "main_menu", "world"], [(1237, 37), (1237, 36)]),
@@ -484,6 +495,20 @@ def test_public_recovery_alias_for_cli(monkeypatch):
     ("weekly", ["activity_daily", "activity_weekly"], [(750, 39)]),
     ("daily", ["activity_weekly", "activity_daily"], [(526, 39)]),
     ("home", ["world", "main_menu", "home_hub"], [(60, 46), (373, 648)]),
+    ("food", ["world", "main_menu", "home_hub", "home_food"], [(60, 46), (373, 648), (859, 625)]),
+    ("production", ["home_hub", "production_buildings"], [(175, 430)]),
+    ("buildings", ["production_cooking", "production_buildings"], [(1237, 36)]),
+    ("cooking", ["home_food", "home_hub", "production_buildings", "production_cooking"],
+     [(1237, 36), (175, 430), (540, 515)]),
+    ("home_food", ["home_food"], []),
+    ("production_buildings", ["production_buildings"], []),
+    ("production_cooking", ["production_cooking"], []),
+    ("farm", ["home_hub", "home_farm"], [(754, 625)]),
+    ("seeds", ["world", "main_menu", "home_hub", "home_farm", "farm_seeds"],
+     [(60, 46), (373, 648), (754, 625), (1160, 642)]),
+    ("seed_warehouse", ["home_food", "home_hub", "home_farm", "farm_seeds"],
+     [(1237, 36), (754, 625), (1160, 642)]),
+    ("home_farm", ["home_farm"], []), ("farm_seeds", ["farm_seeds"], []),
     ("orders", ["main_menu", "home_hub", "home_orders"], [(373, 648), (961, 625)]),
     ("mail", ["world", "main_menu", "mail"], [(60, 46), (234, 108)]),
     ("events", ["home_orders", "home_hub", "main_menu", "events"], [(1237, 37), (1237, 37), (909, 36)]),
@@ -518,6 +543,9 @@ def test_shared_router_enters_destinations_without_world_reset(replay, destinati
     ("main_menu", "home", "menu_home"), ("main_menu", "mail", "menu_mail"),
     ("main_menu", "events", "menu_events"), ("main_menu", "pass", "menu_pass"),
     ("events", "signin", "events_signin"), ("home_hub", "orders", "home_orders"),
+    ("home_hub", "food", "home_food_entry"), ("home_hub", "production", "home_buildings_entry"),
+    ("production_buildings", "cooking", "production_cooking_entry"),
+    ("home_hub", "farm", "home_farm_entry"), ("home_farm", "seeds", "farm_seeds_entry"),
     ("activity_daily", "weekly", "activity_weekly"),
     ("activity_weekly", "daily", "activity_daily"),
     ("battle_pass_rewards", "battle_pass_tasks", "pass_tasks"),
@@ -1006,6 +1034,36 @@ def test_daily_resource_returns_require_exact_profile_and_named_back(monkeypatch
     assert recovery.guard_edge(edge, rgb, obs)
 
 
+@pytest.mark.parametrize("name,page", [
+    ("weekly_i_returned_1796110188015", "weekly_remnant_catalog"),
+    ("weekly_i_setup_ready_1796108458491", "weekly_remnant_setup"),
+])
+def test_weekly_catalog_back_is_stage_bound_and_pixel_guarded(name, page):
+    rgb = capture(name)
+    obs = recovery.detect_recovery(rgb)
+    assert obs["page"] == page
+    assert obs["stage_id"] == "weekly_remnant_darkflame_i"
+    edge = recovery.PAGE_GRAPH.policy({"world"})[page]
+    assert edge.xy == (1237, 36) and edge.guard == "weekly_back"
+    assert recovery.guard_edge(edge, rgb, obs)
+    for fields in ({"stage_id": "daily_silver_ii"}, {"verified": False},
+                   {"control_visible": False}, {"back_anchor": "setup_close"}):
+        assert not recovery.guard_edge(edge, rgb, {**obs, **fields})
+    rgb[12:64, 1210:1265] = 0
+    assert not recovery.guard_edge(edge, rgb, obs)
+
+
+def test_farm_harvest_returns_to_farm_not_home_hub():
+    rgb = capture("farm_live_harvest_receipt_1796111362472")
+    obs = recovery.detect_recovery(rgb)
+    assert obs["page"] == "farm_harvest"
+    edge = recovery.PAGE_GRAPH.policy({"world"})["farm_harvest"]
+    assert edge.destinations == ("home_farm",) and edge.xy == (1231, 130)
+    assert recovery.guard_edge(edge, rgb, obs)
+    rgb[110:154, 1206:1254] = 0
+    assert not recovery.guard_edge(edge, rgb, obs)
+
+
 @pytest.mark.parametrize("name", ["daily_silver_return_verified_1796067450336",
                                   "silver_setup_shimmer_variant_1796070802923"])
 def test_daily_resource_back_cannot_be_authorized_by_stale_metadata(name):
@@ -1039,6 +1097,204 @@ def test_daily_resource_reader_must_report_the_back_anchor(monkeypatch):
     obs = recovery._combat_page(rgb)
     assert obs["page"] == "daily_resource_catalog" and obs["control_visible"] is False
     assert not recovery.guard_edge(recovery.PAGE_GRAPH.policy({"world"})[obs["page"]], rgb, obs)
+
+
+_HOME_NAV_CAPTURES = (
+    ("food_panel_ready_1796100899757", "home_food"),
+    ("food_bread_select_1796100950940", "home_food"),
+    ("production_buildings_1796101080245", "production_buildings"),
+    ("cooking_close_1796107328300", "production_buildings"),
+    ("cooking_cauldron_ready_1796101192307", "production_cooking"),
+    ("cooking_started_1796107247142", "production_cooking"),
+    ("cooking_finished_1796107270745", "production_cooking"),
+    ("cooking_collected_1796107308424", "production_cooking"),
+    ("farm_ready_1796107386840", "home_farm"),
+    ("farm_seed_close_1796107582875", "home_farm"),
+    ("farm_seeds_open_1796107401262", "farm_seeds"),
+    ("farm_sixteen_deposit_1796107564887", "farm_seeds"),
+)
+_HOME_NAV_CONTROL_CAPTURES = _HOME_NAV_CAPTURES[:5] + _HOME_NAV_CAPTURES[-4:]
+
+
+@pytest.mark.parametrize("name,page", _HOME_NAV_CAPTURES)
+def test_home_navigation_reads_identity_not_actor_ledgers(monkeypatch, name, page):
+    forbidden = Mock(side_effect=AssertionError("navigation must not read or run an actor"))
+    for module, names in (
+        (recovery.home_food, ("detect_food", "_inventory", "run_home_food")),
+        (recovery.home_production, ("detect_production", "_buildings", "_cooking", "run_home_production")),
+        (recovery.home_farm, ("detect_farm", "_slots", "_number", "run_home_farm")),
+        (recovery, ("_combat_page",)),
+    ):
+        for attribute in names:
+            monkeypatch.setattr(module, attribute, forbidden)
+    rgb = capture(name)
+    obs = recovery.detect_recovery(rgb)
+    assert obs == {"page": page, "reason": "matched", "close_visible": True}
+    edge = recovery.PAGE_GRAPH.policy({"world"})[page]
+    assert edge.xy == (1237, 36)
+    assert recovery.guard_edge(edge, rgb, obs)
+    forbidden.assert_not_called()
+
+
+@pytest.mark.parametrize("name,page", _HOME_NAV_CONTROL_CAPTURES)
+@pytest.mark.parametrize("damage", ["missing", "dim", "white", "wrong_control"])
+def test_home_close_guard_is_independent_and_rechecks_pixels(name, page, damage):
+    rgb = capture(name)
+    obs = recovery.detect_recovery(rgb)
+    edge = recovery.PAGE_GRAPH.policy({"world"})[page]
+    box = rgb[12:64, 1210:1265]
+    if damage == "missing":
+        box[:] = 0
+    elif damage == "dim":
+        box[:] = (box.astype(float) * 0.3).astype(np.uint8)
+    elif damage == "white":
+        box[:] = 255
+    else:
+        other = "food_panel_ready_1796100899757" if page == "production_buildings" else "cooking_close_1796107328300"
+        box[:] = capture(other)[12:64, 1210:1265]
+    assert not recovery.guard_edge(edge, rgb, obs)  # Old close_visible cannot authorize input.
+    current = recovery.detect_recovery(rgb)
+    assert current == {"page": page, "reason": "matched", "close_visible": False}
+    assert not recovery.guard_edge(edge, rgb, current)
+
+
+@pytest.mark.parametrize("name,page", _HOME_NAV_CONTROL_CAPTURES)
+def test_home_dim_overlay_does_not_authorize_navigation(name, page):
+    rgb = (capture(name).astype(float) * 0.3).astype(np.uint8)
+    assert recovery.detect_recovery(rgb)["page"] == "unknown"
+    edge = recovery.PAGE_GRAPH.policy({"world"})[page]
+    assert not recovery.guard_edge(edge, rgb, state(page))
+
+
+@pytest.mark.parametrize("name,edge_name,box", [
+    ("food_after_hub_1796101021319", "open_food", (815, 648, 907, 677)),
+    ("buildings_close_1796107346965", "open_food", (836, 602, 886, 641)),
+    ("buildings_close_1796107346965", "open_buildings", (140, 398, 232, 433)),
+    ("cooking_close_1796107328300", "open_cooking", (458, 401, 538, 452)),
+    ("farm_close_1796107616937", "open_farm", (705, 648, 800, 677)),
+    ("farm_seed_close_1796107582875", "open_seeds", (1133, 611, 1193, 666)),
+    ("farm_ready_1796107386840", "open_seeds", (1115, 675, 1210, 701)),
+])
+def test_home_entry_control_is_required_even_on_recognized_page(name, edge_name, box):
+    rgb = capture(name)
+    edge = next(e for e in recovery.EDGES if e.name == edge_name)
+    obs = recovery.detect_recovery(rgb)
+    assert obs["page"] == edge.source and recovery.guard_edge(edge, rgb, obs)
+    x0, y0, x1, y1 = box
+    rgb[y0:y1, x0:x1] = 0
+    assert recovery.detect_recovery(rgb)["page"] == edge.source
+    assert not recovery.guard_edge(edge, rgb, obs)
+
+
+@pytest.mark.parametrize("destination,names,taps", [
+    ("home", ["food_panel_ready_1796100899757", "food_after_hub_1796101021319"], [(1237, 36)]),
+    ("home", ["cooking_cauldron_ready_1796101192307", "cooking_close_1796107328300",
+              "buildings_close_1796107346965"], [(1237, 36), (1237, 36)]),
+    ("food", ["buildings_close_1796107346965", "food_panel_ready_1796100899757"], [(859, 625)]),
+    ("cooking", ["food_after_hub_1796101021319", "production_buildings_1796101080245",
+                 "cooking_cauldron_ready_1796101192307"], [(175, 430), (540, 515)]),
+    ("home", ["farm_sixteen_deposit_1796107564887", "farm_seed_close_1796107582875",
+              "farm_close_1796107616937"], [(1237, 36), (1237, 36)]),
+    ("seeds", ["farm_close_1796107616937", "farm_ready_1796107386840", "farm_seeds_open_1796107401262"],
+     [(754, 625), (1160, 642)]),
+])
+def test_captured_home_navigation_round_trips(destination, names, taps):
+    frames = [capture(name) for name in names]
+    device = Device([frame for frame in frames for _ in range(2)])
+    timer = Clock()
+    result = recovery.route_to(device, destination, clock=timer.now, sleep=timer.sleep)
+    assert result["ok"] and result["verified"], result
+    assert result.get("completed") is not True
+    assert device.commands == taps
+    assert all(a["outcome"] == "confirmed" for a in result["evidence"]["actions"])
+    assert not {"progress", "in_flight", "checkpoint", "items", "queues"} & result.keys()
+
+
+@pytest.mark.parametrize("page", list(recovery._HOME_NAV_CLOSE))
+def test_home_navigation_missing_close_blocks_without_action(replay, page):
+    device = Device([state(page, close_visible=False)])
+    result = replay(device)
+    assert result["reason"] == "close_not_visible" and not device.commands
+
+
+@pytest.mark.parametrize("page,wrong", [
+    ("home_food", "production_buildings"), ("production_buildings", "production_cooking"),
+    ("production_cooking", "home_hub"),
+    ("farm_seeds", "home_hub"), ("home_farm", "farm_seeds"),
+])
+def test_home_close_needs_exact_confirmed_destination_and_is_never_retried(replay, page, wrong):
+    device = Device(sequence(page, wrong))
+    result = replay(device)
+    assert result["reason"] == "unexpected_destination" and device.commands == [(1237, 36)]
+    assert result["evidence"]["actions"][0]["outcome"] == "sent"
+    device = Device([state(page)])
+    result = replay(device, transition_timeout=2)
+    assert result["reason"] == "transition_timeout" and device.commands == [(1237, 36)]
+
+
+@pytest.mark.parametrize("page", list(recovery._HOME_NAV_CLOSE))
+def test_receipt_over_home_panels_reveals_page_without_claim_or_reconciliation(replay, page):
+    destinations = {"home_food": ["home_hub"], "production_buildings": ["home_hub"],
+                    "production_cooking": ["production_buildings", "home_hub"],
+                    "home_farm": ["home_hub"], "farm_seeds": ["home_farm", "home_hub"],
+                    "farm_harvest": ["home_farm", "home_hub"]}
+    device = Device([receipt(), receipt()] + sequence(page, *destinations[page]))
+    result = replay(device, destination="home")
+    assert result["ok"] and result.get("completed") is not True
+    closes = ([(1231, 130), (1237, 36)] if page == "farm_harvest"
+              else [(1237, 36)] * len(destinations[page]))
+    assert device.commands == [(640, 640)] + closes
+    assert not {"progress", "in_flight", "checkpoint"} & result.keys()
+
+
+def test_home_graph_contains_navigation_only_and_uses_actor_entry_coordinates():
+    home_pages = {"home_hub", *recovery._HOME_NAV_CLOSE}
+    edges = [e for e in recovery.EDGES if e.source in home_pages]
+    assert {e.name for e in edges} == {
+        "close_home_from_home_hub", "close_food_from_home_food",
+        "close_buildings_from_production_buildings", "close_cooking_from_production_cooking",
+        "close_farm_from_home_farm", "close_seeds_from_farm_seeds",
+        "close_farm_harvest_from_farm_harvest",
+        "open_orders", "open_food", "open_buildings", "open_cooking", "open_farm", "open_seeds"}
+    assert next(e for e in edges if e.name == "open_buildings").xy == recovery.home_production.BUILDINGS_ENTRY
+    assert next(e for e in edges if e.name == "open_cooking").xy == recovery.home_production.COOKING_ENTRY
+
+
+@pytest.mark.parametrize("name", ["farm_wheat_add_1796107449726", "farm_quantity_sixteen_1796107544032"])
+def test_farm_quantity_popup_stays_owned_by_actor_without_router_dismissal(name):
+    rgb = capture(name)
+    assert recovery.detect_recovery(rgb)["page"] == "farm_quantity"
+    assert not any(e.source == "farm_quantity" for e in recovery.EDGES)
+    close = recovery.PAGE_GRAPH.policy({"world"})["farm_seeds"]
+    assert not recovery.guard_edge(close, rgb, state("farm_seeds"))
+    device = Device([rgb])
+    timer = Clock()
+    result = recovery.recover_to_world(device, clock=timer.now, sleep=timer.sleep)
+    assert result["reason"] == "no_route" and result["final_page"] == "farm_quantity"
+    assert not device.commands and result.get("completed") is not True
+
+
+@pytest.mark.parametrize("box", [(28, 204, 166, 237), (55, 490, 278, 540)])
+def test_damaged_quantity_popup_is_never_the_underlying_seed_warehouse(box):
+    rgb = capture("farm_wheat_add_1796107449726")
+    x0, y0, x1, y1 = box
+    rgb[y0:y1, x0:x1] = 0
+    assert recovery.detect_recovery(rgb)["page"] in {"farm_quantity", "unknown"}
+    assert not recovery.guard_edge(recovery.PAGE_GRAPH.policy({"world"})["farm_seeds"], rgb, state("farm_seeds"))
+
+
+@pytest.mark.parametrize("name", ["home_hub_1796057030083", "farm_close_1796107616937"])
+def test_farm_hub_navigation_needs_no_task_ledger_and_separates_close(monkeypatch, name):
+    reader = Mock(side_effect=AssertionError("hub navigation must not read actor ledger"))
+    monkeypatch.setattr(recovery.home_tasks, "detect_home", reader)
+    rgb = capture(name)
+    assert recovery.detect_recovery(rgb) == {"page": "home_hub", "reason": "matched", "close_visible": True}
+    rgb[12:64, 1210:1265] = 0
+    obs = recovery.detect_recovery(rgb)
+    assert obs == {"page": "home_hub", "reason": "matched", "close_visible": False}
+    edge = recovery.PAGE_GRAPH.policy({"world"})["home_hub"]
+    assert not recovery.guard_edge(edge, rgb, obs)
+    reader.assert_not_called()
 
 
 def test_commission_hub_alias_reaches_existing_node(replay):

@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 
 ROOT = Path(__file__).resolve().parent
+HOME_ACTORS = {"home-food": "home_food", "home-production": "home_production", "home-farm": "home_farm"}
 
 
 def cli():
@@ -32,6 +33,9 @@ def cli():
     cmd.add_parser("activity", help="read and claim daily/weekly activity")
     cmd.add_parser("mail", help="claim available mail attachments")
     cmd.add_parser("home", help="collect production and fulfill available orders")
+    cmd.add_parser("home-food", help="run home feeding with the saved DailyRoutine policy")
+    cmd.add_parser("home-production", help="run home production with the saved DailyRoutine policy")
+    cmd.add_parser("home-farm", help="run home farming with the saved DailyRoutine policy")
     cmd.add_parser("battle-pass", help="claim shared pass task XP and available rewards")
     combat = cmd.add_parser("combat", help="run a registered native-auto stage with an explicit budget")
     combat.add_argument("stage")
@@ -61,6 +65,42 @@ def cli():
     return args
 
 
+def execute_home_actor(args):
+    from module.config.config import Config
+    from module.main import RoutineLedger
+    from module.metrics import observed_values, record_metrics
+    from module.routine import home_actor_policy
+
+    actor = HOME_ACTORS[args.command]
+    config_name = "apc_" + args.serial.rsplit(":", 1)[1]
+    ledger = RoutineLedger(config_name)
+    with ledger.lock():
+        config = Config(config_name, "DailyRoutine")
+        policy = home_actor_policy(config, actor)
+        if policy["Enabled"] is not True:
+            report = {"task": actor, "ok": True, "completed": False, "verified": False,
+                      "status": "disabled", "reason": "home_actor_disabled"}
+        else:
+            from module.device import PromiliaDevice
+            from module.routine import invoke_home_actor
+
+            progress = ledger.actor_states(args.serial).get(actor)
+
+            def checkpoint(state):
+                ledger.save_actor_state(args.serial, actor, state)
+
+            # The actor must reconcile its persisted intent on the current page.
+            report = invoke_home_actor(config, actor, PromiliaDevice(args.serial),
+                                       progress=progress, checkpoint=checkpoint)
+        result = {"serial": args.serial, "report": report,
+                  "ok": report.get("ok") is True, "completed": report.get("completed") is True}
+        try:
+            record_metrics(args.serial, args.command, observed_values(report))
+        except OSError as exc:
+            result["metrics_error"] = type(exc).__name__
+        return result
+
+
 def execute(args, trace):
     if args.command == "metadata":
         from tools.import_metadata import inspect_catalog
@@ -68,6 +108,8 @@ def execute(args, trace):
     from alasio.ext.env import set_project_root
     set_project_root(str(ROOT))
     os.environ["APC_SERIAL"] = args.serial
+    if args.command in HOME_ACTORS:
+        return execute_home_actor(args)
     from module.device import PromiliaDevice
     from module.vision import classify
     if args.command in ("status", "track"):

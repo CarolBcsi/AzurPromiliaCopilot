@@ -114,6 +114,72 @@
       }
     }
   },
+  "HomeFood": {
+    "_info": {
+      "en-US": {"name": "HomeFood", "help": ""}
+    },
+    "Enabled": {
+      "en-US": {"name": "HomeFood.Enabled", "help": ""}
+    },
+    "TargetSatiety": {
+      "en-US": {"name": "HomeFood.TargetSatiety", "help": ""}
+    },
+    "FoodReserve": {
+      "en-US": {"name": "HomeFood.FoodReserve", "help": ""}
+    },
+    "MaxUnits": {
+      "en-US": {"name": "HomeFood.MaxUnits", "help": ""}
+    }
+  },
+  "HomeProduction": {
+    "_info": {
+      "en-US": {"name": "HomeProduction", "help": ""}
+    },
+    "Enabled": {
+      "en-US": {"name": "HomeProduction.Enabled", "help": ""}
+    },
+    "Recipe": {
+      "en-US": {
+        "name": "HomeProduction.Recipe",
+        "help": "",
+        "option_i18n": {
+          "small_biscuit": "small_biscuit"
+        }
+      }
+    },
+    "TargetCycles": {
+      "en-US": {"name": "HomeProduction.TargetCycles", "help": ""}
+    },
+    "TargetStock": {
+      "en-US": {"name": "HomeProduction.TargetStock", "help": ""}
+    },
+    "MaxMaterial": {
+      "en-US": {"name": "HomeProduction.MaxMaterial", "help": ""}
+    },
+    "MaterialReserve": {
+      "en-US": {"name": "HomeProduction.MaterialReserve", "help": ""}
+    },
+    "MaxOutput": {
+      "en-US": {"name": "HomeProduction.MaxOutput", "help": ""}
+    }
+  },
+  "HomeFarm": {
+    "_info": {
+      "en-US": {"name": "HomeFarm", "help": ""}
+    },
+    "Enabled": {
+      "en-US": {"name": "HomeFarm.Enabled", "help": ""}
+    },
+    "TargetSeeds": {
+      "en-US": {"name": "HomeFarm.TargetSeeds", "help": ""}
+    },
+    "MaterialReserve": {
+      "en-US": {"name": "HomeFarm.MaterialReserve", "help": ""}
+    },
+    "MaxPerPeriod": {
+      "en-US": {"name": "HomeFarm.MaxPerPeriod", "help": ""}
+    }
+  },
   "NativeAutoDailySilverII": {
     "_info": {
       "en-US": {"name": "NativeAutoDailySilverII", "help": ""}
@@ -293,6 +359,52 @@
     "Multiplier": {
       "en-US": {
         "name": "NativeAutoWeeklyRemnantDarkflameII.Multiplier",
+        "help": "",
+        "option_i18n": {"1": "1"}
+      }
+    }
+  },
+  "NativeAutoWeeklyRemnantDarkflameI": {
+    "_info": {
+      "en-US": {"name": "NativeAutoWeeklyRemnantDarkflameI", "help": ""}
+    },
+    "Enabled": {
+      "en-US": {"name": "NativeAutoWeeklyRemnantDarkflameI.Enabled", "help": ""}
+    },
+    "Schedule": {
+      "en-US": {
+        "name": "NativeAutoWeeklyRemnantDarkflameI.Schedule",
+        "help": "",
+        "option_i18n": {
+          "daily": "daily",
+          "weekly": "weekly"
+        }
+      }
+    },
+    "Priority": {
+      "en-US": {"name": "NativeAutoWeeklyRemnantDarkflameI.Priority", "help": ""}
+    },
+    "Difficulty": {
+      "en-US": {
+        "name": "NativeAutoWeeklyRemnantDarkflameI.Difficulty",
+        "help": "",
+        "option_i18n": {
+          "I": "I"
+        }
+      }
+    },
+    "MaxRuns": {
+      "en-US": {"name": "NativeAutoWeeklyRemnantDarkflameI.MaxRuns", "help": ""}
+    },
+    "ResourceCap": {
+      "en-US": {"name": "NativeAutoWeeklyRemnantDarkflameI.ResourceCap", "help": ""}
+    },
+    "Reserve": {
+      "en-US": {"name": "NativeAutoWeeklyRemnantDarkflameI.Reserve", "help": ""}
+    },
+    "Multiplier": {
+      "en-US": {
+        "name": "NativeAutoWeeklyRemnantDarkflameI.Multiplier",
         "help": "",
         "option_i18n": {"1": "1"}
       }

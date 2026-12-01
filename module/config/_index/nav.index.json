@@ -11,6 +11,21 @@
         "en-US": "Routine settings"
       }
     },
+    "card-DailyRoutine-HomeFood": {
+      "i18n": {
+        "en-US": "HomeFood"
+      }
+    },
+    "card-DailyRoutine-HomeFarm": {
+      "i18n": {
+        "en-US": "HomeFarm"
+      }
+    },
+    "card-DailyRoutine-HomeProduction": {
+      "i18n": {
+        "en-US": "HomeProduction"
+      }
+    },
     "card-DailyRoutine-NativeAutoDailySilverII": {
       "i18n": {
         "en-US": "NativeAutoDailySilverII"
@@ -31,10 +46,30 @@
         "en-US": "NativeAutoWeeklyRemnantDarkflameII"
       }
     },
+    "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameI": {
+      "i18n": {
+        "en-US": "NativeAutoWeeklyRemnantDarkflameI"
+      }
+    },
     "card-WeeklyRoutine-RoutineSettings": {
       "scheduler": true,
       "i18n": {
         "en-US": "Routine settings"
+      }
+    },
+    "card-WeeklyRoutine-HomeFood": {
+      "i18n": {
+        "en-US": "HomeFood"
+      }
+    },
+    "card-WeeklyRoutine-HomeFarm": {
+      "i18n": {
+        "en-US": "HomeFarm"
+      }
+    },
+    "card-WeeklyRoutine-HomeProduction": {
+      "i18n": {
+        "en-US": "HomeProduction"
       }
     },
     "card-WeeklyRoutine-NativeAutoDailySilverII": {
@@ -55,6 +90,11 @@
     "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameII": {
       "i18n": {
         "en-US": "NativeAutoWeeklyRemnantDarkflameII"
+      }
+    },
+    "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameI": {
+      "i18n": {
+        "en-US": "NativeAutoWeeklyRemnantDarkflameI"
       }
     }
   },

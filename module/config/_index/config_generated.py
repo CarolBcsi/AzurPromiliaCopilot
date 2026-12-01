@@ -24,18 +24,26 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- DailyRoutine -----
     # Scheduler: "alasio.SchedulerEnableU04"
     RoutineSettings: "routine.RoutineSettings"
+    HomeFood: "routine.HomeFood"
+    HomeProduction: "routine.HomeProduction"
+    HomeFarm: "routine.HomeFarm"
     NativeAutoDailySilverII: "routine.NativeAutoDailySilverII"
     NativeAutoCrisisHerbsII: "routine.NativeAutoCrisisHerbsII"
     NativeAutoCrisisWindIII: "routine.NativeAutoCrisisWindIII"
     NativeAutoWeeklyRemnantDarkflameII: "routine.NativeAutoWeeklyRemnantDarkflameII"
+    NativeAutoWeeklyRemnantDarkflameI: "routine.NativeAutoWeeklyRemnantDarkflameI"
 
     # ----- WeeklyRoutine -----
     # Scheduler: "alasio.SchedulerEnableU04"
     # RoutineSettings: "routine.RoutineSettings"
+    # HomeFood: "routine.HomeFood"
+    # HomeProduction: "routine.HomeProduction"
+    # HomeFarm: "routine.HomeFarm"
     # NativeAutoDailySilverII: "routine.NativeAutoDailySilverII"
     # NativeAutoCrisisHerbsII: "routine.NativeAutoCrisisHerbsII"
     # NativeAutoCrisisWindIII: "routine.NativeAutoCrisisWindIII"
     # NativeAutoWeeklyRemnantDarkflameII: "routine.NativeAutoWeeklyRemnantDarkflameII"
+    # NativeAutoWeeklyRemnantDarkflameI: "routine.NativeAutoWeeklyRemnantDarkflameI"
 
     """
     ========== nav: map ==========

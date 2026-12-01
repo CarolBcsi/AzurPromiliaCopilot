@@ -30,7 +30,7 @@ def main():
             driver.set_window_size(width, height)
             for page in ("overview", "actions", "settings", "records"):
                 driver.find_element(By.CSS_SELECTOR, f'.app-nav a[href="#{page}"]').click()
-                wait.until(lambda _: driver.find_element(By.ID, page).is_displayed())
+                wait.until(lambda _, page=page: driver.find_element(By.ID, page).is_displayed())
                 if page == "settings":
                     wait.until(lambda _: len(driver.find_elements(By.CSS_SELECTOR, "#config-fields input")) > 2)
                 layout = driver.execute_script("""
@@ -41,7 +41,9 @@ def main():
                 """)
                 assert layout["overflow"] <= 1, (label, page, layout)
                 assert layout["controls"] > 0, (label, page, layout)
-                driver.save_screenshot(str(args.output / f"{label}-{page}.png"))
+                screenshot = args.output / f"{label}-{page}.png"
+                assert driver.save_screenshot(str(screenshot)), ("screenshot_write_failed", str(screenshot))
+                assert screenshot.is_file() and screenshot.stat().st_size > 0
                 print(label, page, json.dumps(layout))
         severe = [row for row in driver.get_log("browser") if row["level"] == "SEVERE"]
         assert not severe, severe

@@ -1,0 +1,779 @@
+{
+  "version": 1,
+  "size": [
+    1280,
+    720
+  ],
+  "sources": {
+    "farm_live_subset_receipt_1796116214292": "199162e41d2db79ffad73a6dbbcc3a943e74c485903594bd4e86455718405572",
+    "farm_live_chest_animation_1796115696106": "8100d8f212201648bd5bb6775e077b21a1c9a7ec35002da880efcb4fc368cdea",
+    "farm_live_subset_1796115251236": "d21cb367bd6c2cea7cf255c422010bf0139a8dc22210fd3b1d9f0b1edce06265",
+    "farm_live_harvest_ready_1796111293606": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+    "farm_live_harvest_tap_1796111331039": "904fce59c2fe0286a2a08f1d239ca70333507b1915d5a2314e23d967c445e383",
+    "farm_live_harvest_receipt_1796111362472": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+    "farm_live_harvest_close_1796111451911": "dd8e028dc53ba1fd5e51429205f60d6d746ec35851ce7f0e43c8ed36ede0ebe3",
+    "farm_ready_1796107386840": "d38d1240ba82b4c5218be8e8b7e8031950088a81a30e91eeae7662b378299482",
+    "farm_seeds_open_1796107401262": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+    "farm_wheat_add_1796107449726": "567f9987bc4b941050b1a414b8da94f9f4416426e47a95536574d52043287fcb",
+    "farm_wheat_deposit_1796107485413": "46bef7931e4db0e9ebeced3dec1799257e4917537c3994ea8cd8fc48369ebf73",
+    "farm_wheat_queued_1796107503537": "6443257e1b6992346fbeb4cf11f99b1a303b98cfd0a75e90e3f77e895db27e27",
+    "farm_quantity_reopen_1796107537911": "83d3c98a380196f1b304c7997a65c8ba3043439f9e25b328b60e892ab8c5ef5c",
+    "farm_quantity_sixteen_1796107544032": "384f744f74149b56ed8a0c20a4d157d193b1cda130f5706ca7714c2aa74cafc4",
+    "farm_sixteen_deposit_1796107564887": "f8b36853c82d8aa862e05629c1494eb57c17cd22cd62b31e3f68980c0dbd3f8d",
+    "farm_seed_close_1796107582875": "ec86f90bead069e26337a856aafc130b64d3ee30ea06670d429f055452a47b3a",
+    "farm_close_1796107616937": "2e0dd7420f091b93c2fae977906fd88cd3fb0adc54101de7b5bc25f418c5c346"
+  },
+  "anchors": {
+    "harvest_quality_2_first": {
+      "capture": "farm_live_subset_receipt_1796116214292",
+      "box": [266, 289, 314, 336],
+      "sha256": "199162e41d2db79ffad73a6dbbcc3a943e74c485903594bd4e86455718405572",
+      "png_sha256": "ad76354b257462cdf724181a9862d5664c88f5ebcf088179f7f12b2c973bdb15"
+    },
+    "harvest_stars_2_first": {
+      "capture": "farm_live_subset_receipt_1796116214292",
+      "box": [266, 328, 314, 335],
+      "sha256": "199162e41d2db79ffad73a6dbbcc3a943e74c485903594bd4e86455718405572",
+      "png_sha256": "e1ce79781289ca21d9a2311d5bdd6f89350f7be95355416624e33e9f1ef257a9"
+    },
+    "collect_chest_subset": {
+      "capture": "farm_live_subset_1796115251236",
+      "box": [969, 618, 1031, 685],
+      "sha256": "d21cb367bd6c2cea7cf255c422010bf0139a8dc22210fd3b1d9f0b1edce06265",
+      "png_sha256": "40c1ffbb1730ca165ef1f0e849e9347079000474e23747373ba547786ac7c04f"
+    },
+    "harvest_no_extra_2": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        371,
+        274,
+        409,
+        288
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "349af83f9cc91b2851e5b0cec4b3333a0465b07916d7b8c91fafb683eae72c00"
+    },
+    "harvest_no_extra_3": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        283,
+        274,
+        321,
+        288
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "a181815de3a9b7bbdadf67a756a1bdd037c8c5fde1cb7c40b9d079848b003114"
+    },
+    "harvest_stars_1": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        442,
+        328,
+        490,
+        335
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "b85c2de4b20c02eb2424dec8827f767a7376a0a11cefc0014db9a76f5d67ac86"
+    },
+    "harvest_stars_2": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        354,
+        328,
+        402,
+        335
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "45a91004b956ed91e7aff15e83bfa296b9253d7320350b7f3c4804ac8affde42"
+    },
+    "harvest_stars_3": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        266,
+        328,
+        314,
+        335
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "9b9c95ea1365fa89c33dbbde03ea6067bf26d326698d21c1bc995cd61ea1d3c8"
+    },
+    "harvest_stars_extra_1": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        530,
+        328,
+        578,
+        335
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "1da29929b62dc9d1e0406bcfaf89ed1d91c5540ab389c8b0c741446fc1858279"
+    },
+    "collect_stars_1": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        215,
+        673,
+        260,
+        683
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "9ce066706159488597a5e278c45e21d62bb038d087c710d5c9dd08e95f8be22d"
+    },
+    "collect_stars_2": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        292,
+        673,
+        337,
+        683
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "7d4b7e735b06239ff9c5435f4175c994600408b2da9a9bda5ef6215831559d76"
+    },
+    "collect_stars_3": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        370,
+        673,
+        415,
+        683
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "16cdb945b99b62c2ef4ecdac5d5033bf294809eb188994bc909372f0dcfb8ec5"
+    },
+    "collect_blank_0": {
+      "capture": "farm_live_harvest_close_1796111451911",
+      "box": [
+        205,
+        618,
+        280,
+        693
+      ],
+      "sha256": "dd8e028dc53ba1fd5e51429205f60d6d746ec35851ce7f0e43c8ed36ede0ebe3",
+      "png_sha256": "e9b2177dea077f4c8fe16c09096eb886ab25cc60c84127499357cf5f9f1085f7"
+    },
+    "collect_blank_1": {
+      "capture": "farm_live_harvest_close_1796111451911",
+      "box": [
+        282,
+        618,
+        357,
+        693
+      ],
+      "sha256": "dd8e028dc53ba1fd5e51429205f60d6d746ec35851ce7f0e43c8ed36ede0ebe3",
+      "png_sha256": "33c0002d99c425af06a6779cb4c92a6e11299d3fd979015b41ff3a1a3f1257e7"
+    },
+    "collect_blank_2": {
+      "capture": "farm_live_harvest_close_1796111451911",
+      "box": [
+        360,
+        618,
+        435,
+        693
+      ],
+      "sha256": "dd8e028dc53ba1fd5e51429205f60d6d746ec35851ce7f0e43c8ed36ede0ebe3",
+      "png_sha256": "60651335fe7901d37a62a1a5dd7861092b70174e6cb3727ca0b045d618fc2fb4"
+    },
+    "collect_blank_tail": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        437,
+        620,
+        945,
+        695
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "60ccf7be140e66a42e087fb9acc391ef65bf3fe80fd3fcdb094e15131002de24"
+    },
+    "harvest_blank_slot": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        605,
+        274,
+        677,
+        353
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "11688138b0cfc7188604160f44d4c2c626c7eca408a837fca53615e1bfe37a5b"
+    },
+    "harvest_no_extra": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        459,
+        274,
+        497,
+        288
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "27efdd741ef62adc35dc60bfd011bd6e545073e6a3cf52e9be27c16c0aa7f30b"
+    },
+    "harvest_quality_1": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        442,
+        289,
+        490,
+        336
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "e9244c2a1591d1f8399eb38df1dc9dde6f788bd97cd8cc967bfb7471bfb0876f"
+    },
+    "harvest_quality_2": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        354,
+        289,
+        402,
+        336
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "9d181e471425f2dc384c6cced5f5d1af7288cf43c21d544aaa4b6609ba4dda45"
+    },
+    "harvest_quality_3": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        266,
+        289,
+        314,
+        336
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "bfcf2caf5013431c7b953ffacb42837c3b61864cc7867617b807b7b45c333709"
+    },
+    "collect_empty_chest_early": {
+      "capture": "farm_seed_close_1796107582875",
+      "box": [
+        969,
+        618,
+        1031,
+        685
+      ],
+      "sha256": "ec86f90bead069e26337a856aafc130b64d3ee30ea06670d429f055452a47b3a",
+      "png_sha256": "a6d63392331a14c56c2cec2151efb037d0ff5d15f38510fb74f11778dc3c6437"
+    },
+    "harvest_title": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        602,
+        192,
+        681,
+        214
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "4151ceb9e05434cf189c37b1dd963c24d9bf45ca8d75a54c96fc80fae59c3b86"
+    },
+    "harvest_band": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        608,
+        237,
+        675,
+        255
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "623848213dcae115121008b40397b52952efe1fb933b2cd45090781b79d84971"
+    },
+    "harvest_close": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        1211,
+        110,
+        1252,
+        152
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "ab205f8c687273f53b9da7167a5312b115ef628c6f7724d3c81f66a749de6a29"
+    },
+    "harvest_extra": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        547,
+        274,
+        585,
+        288
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "dc0414b6081dc019f60fc47854020b3444e8e09d46388452538ab61ef7c83ed3"
+    },
+    "harvest_wheat_0": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        266,
+        283,
+        314,
+        336
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "a4e11acf97751979a923bc64f1a77c45a06efbb8ae1e9ad42e2250c6231e04d8"
+    },
+    "harvest_wheat_1": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        354,
+        283,
+        402,
+        336
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "9cf2baa78e18be9fc592ce629619e4ddfa01f19760169c6abd1131ab67278e84"
+    },
+    "harvest_wheat_2": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        442,
+        283,
+        490,
+        336
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "1a51e552260a76d3448927f6bfb355f04ac7206a77143bc7d406e4c8a205d37a"
+    },
+    "harvest_wheat_3": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        530,
+        289,
+        578,
+        336
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "68d0c77eb36865be62e3b9842488ad8641b17787d4124dd0930204e5aeb04eaf"
+    },
+    "harvest_empty_tail": {
+      "capture": "farm_live_harvest_receipt_1796111362472",
+      "box": [
+        605,
+        275,
+        1026,
+        353
+      ],
+      "sha256": "2d88541877d907e74aa25b9d1db9a531cfe4c3f666abf3b2ce4a633cb4fcb9c7",
+      "png_sha256": "84f308b99d0ea8e5d7c42aa137bae5a877add7914604f7a8bf203b58caef9122"
+    },
+    "collect_label": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        970,
+        563,
+        1044,
+        588
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "ac5e68481651a8633b70a0a915085877f23be37d9bd4d01041368efcb7cea12f"
+    },
+    "collect_chest": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        969,
+        618,
+        1031,
+        685
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "ae027a17f8a04d1e7c974b89609af26bc0073bc2ec6df080ab832e0e4ba42871"
+    },
+    "collect_wheat_1": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        215,
+        637,
+        260,
+        683
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "fc8424fee4779b2c6a7be7dbffe00e3c6a63a49f76bb9df114b36de142397f11"
+    },
+    "collect_wheat_2": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        292,
+        637,
+        337,
+        683
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "efef257f8c6fcc762af8ee943b19c4716bdfdfdb407d98864f4517added99b45"
+    },
+    "collect_wheat_3": {
+      "capture": "farm_live_harvest_ready_1796111293606",
+      "box": [
+        370,
+        637,
+        415,
+        683
+      ],
+      "sha256": "f91044b460f6b2aeb891d7a2fb018b518ac21f6c8f6218ea4753bb0354f7cb4d",
+      "png_sha256": "cb4ece247d5108fc7ddd9ea8901a8eecfd6d277a9cf96fb6a99972f655d389e9"
+    },
+    "collect_empty_chest": {
+      "capture": "farm_live_harvest_close_1796111451911",
+      "box": [
+        969,
+        618,
+        1031,
+        685
+      ],
+      "sha256": "dd8e028dc53ba1fd5e51429205f60d6d746ec35851ce7f0e43c8ed36ede0ebe3",
+      "png_sha256": "c2be145b6cf129e392aa1246765e5fa0fd5babdf03f44810ac7bb2cfc2637183"
+    },
+    "collect_empty_text": {
+      "capture": "farm_live_harvest_close_1796111451911",
+      "box": [
+        468,
+        647,
+        709,
+        668
+      ],
+      "sha256": "dd8e028dc53ba1fd5e51429205f60d6d746ec35851ce7f0e43c8ed36ede0ebe3",
+      "png_sha256": "df227d2039190ce0ff4ca11dc17c51145f0017e177e238279f7337299d71a92f"
+    },
+    "close": {
+      "capture": "farm_ready_1796107386840",
+      "box": [
+        1220,
+        20,
+        1255,
+        54
+      ],
+      "sha256": "d38d1240ba82b4c5218be8e8b7e8031950088a81a30e91eeae7662b378299482",
+      "png_sha256": "7dd2bfa37e7d08f7e9f8c0af96f00b8a26693f54d0ae9de3ccd3779eb715f18e"
+    },
+    "farm_title": {
+      "capture": "farm_ready_1796107386840",
+      "box": [
+        80,
+        56,
+        180,
+        83
+      ],
+      "sha256": "d38d1240ba82b4c5218be8e8b7e8031950088a81a30e91eeae7662b378299482",
+      "png_sha256": "3cb3b19f3a5e0374b4b8cade0a5097c64ce330a961d3e420d395b28200d3db1a"
+    },
+    "seed_entry": {
+      "capture": "farm_ready_1796107386840",
+      "box": [
+        1138,
+        616,
+        1188,
+        661
+      ],
+      "sha256": "d38d1240ba82b4c5218be8e8b7e8031950088a81a30e91eeae7662b378299482",
+      "png_sha256": "918b1afc8e9ba63f09725ec8cbb5c3dabc2a1a8e6a5915b2f74584c1551cfdf4"
+    },
+    "warehouse_title": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        585,
+        99,
+        699,
+        132
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "be71e0a83c5228805afcc20422098c5779cd2ca8defb1f347cb58a3fa7eb5183"
+    },
+    "warehouse_help": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        380,
+        153,
+        903,
+        173
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "ab212d0a3bca93ae66382032ffc484e4b6eee1f9b41d81030e631e63373a8f38"
+    },
+    "wheat_inventory": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        91,
+        576,
+        165,
+        649
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "4879752afe4b60aa4fe46ee8c2eecbe0cc60b6c9a6d83617adedcac19ad5b0aa"
+    },
+    "popup_title": {
+      "capture": "farm_wheat_add_1796107449726",
+      "box": [
+        33,
+        209,
+        158,
+        232
+      ],
+      "sha256": "567f9987bc4b941050b1a414b8da94f9f4416426e47a95536574d52043287fcb",
+      "png_sha256": "1c0083936e7fb8f12e15283e8dd8e6c686980a45a437700e9cc2cd0c9d518cb1"
+    },
+    "popup_deposit": {
+      "capture": "farm_wheat_add_1796107449726",
+      "box": [
+        59,
+        495,
+        273,
+        535
+      ],
+      "sha256": "567f9987bc4b941050b1a414b8da94f9f4416426e47a95536574d52043287fcb",
+      "png_sha256": "2ac5ed8a141452ab9496d503dc2a3fdb21e96bc5324ece4a0c4b5c3eb209026e"
+    },
+    "popup_plus": {
+      "capture": "farm_wheat_add_1796107449726",
+      "box": [
+        202,
+        450,
+        250,
+        480
+      ],
+      "sha256": "567f9987bc4b941050b1a414b8da94f9f4416426e47a95536574d52043287fcb",
+      "png_sha256": "cdbdb039fb99f22490903cf7f35b619372366bfaa1c4962064f4b4156280196a"
+    },
+    "queued_wheat": {
+      "capture": "farm_sixteen_deposit_1796107564887",
+      "box": [
+        287,
+        220,
+        350,
+        284
+      ],
+      "sha256": "f8b36853c82d8aa862e05629c1494eb57c17cd22cd62b31e3f68980c0dbd3f8d",
+      "png_sha256": "aafa6efe5849b54fd411552c2e83dae07626e46a20534add1264fefe4106512c"
+    },
+    "empty_0": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        284,
+        222,
+        348,
+        301
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "cdc3b5dee0d466c185352a5d781269ac24b21d039bb9d93b973e0ecad622bfe7"
+    },
+    "empty_1": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        414,
+        222,
+        478,
+        301
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "ff864763e5f16d4af03a6fa22a7bf31dbce3e8145f8cc4c70602a07b73bea9d0"
+    },
+    "empty_2": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        544,
+        222,
+        608,
+        301
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "e1bb25ffafd048d49eff474667b82cae112c2a06d6b4bb1bf957198659779a55"
+    },
+    "empty_3": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        674,
+        222,
+        738,
+        301
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "b21eebf968b61acafcd469fbdd724cf0b35d1cb5bf48c0836a2302145486d430"
+    },
+    "empty_4": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        803,
+        222,
+        867,
+        301
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "45f42a8821fb5901603195a30888dcd5e15c349c9cf50d280caa3ff934de8792"
+    },
+    "empty_5": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        933,
+        222,
+        997,
+        301
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "d2bbaccb1badabf0dfcaeb1ae6336941a35f721025fd810bac4daf0a07b26662"
+    },
+    "empty_6": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        284,
+        356,
+        348,
+        435
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "6bafbae828d09808c593433208d7e4d7edfb93b56c29cc40ac9fde2c380d3fc9"
+    },
+    "empty_7": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        414,
+        356,
+        478,
+        435
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "e4dd4ed87253d4d478671a446888e1c4ff7461f4a4586e61eae82d33baa94a14"
+    },
+    "empty_8": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        544,
+        356,
+        608,
+        435
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "ee98a7e5af3976f2e552c43140a036cdd85a5bf0f227f1842f62a1a5b0d2a7cd"
+    },
+    "empty_9": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        674,
+        356,
+        738,
+        435
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "fefc1017b8d292b55683666df020d78cf370f803eacb27a563e365c702690c00"
+    },
+    "empty_10": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        803,
+        356,
+        867,
+        435
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "a6879fccf5a80b3b12d1ca1dbf3e485f05b33cf38db6a1bbac4b12ee64a663fe"
+    },
+    "empty_11": {
+      "capture": "farm_seeds_open_1796107401262",
+      "box": [
+        933,
+        356,
+        997,
+        435
+      ],
+      "sha256": "0bd6fb5be4a3cc41ac991dcecab91229c3c20b88b9e4d5406409b769faa7f6b4",
+      "png_sha256": "1f3c41a33ce994523f95bff2f172aa42bd736c38096a1a5bbbd5deb65a77468b"
+    }
+  },
+  "transitions": [
+    {
+      "action": "collect_farm",
+      "xy": [
+        1000,
+        651
+      ],
+      "before": "farm_live_harvest_ready_1796111293606",
+      "after": "farm_live_harvest_receipt_1796111362472",
+      "ordinary_wheat": 79,
+      "quality_2_wheat": 36,
+      "quality_3_wheat": 8,
+      "experience": 464
+    },
+    {
+      "action": "close_farm_harvest",
+      "xy": [
+        1231,
+        130
+      ],
+      "before": "farm_live_harvest_receipt_1796111362472",
+      "after": "farm_live_harvest_close_1796111451911"
+    },
+    {
+      "action": "open_seeds",
+      "xy": [
+        1160,
+        642
+      ],
+      "before": "farm_ready_1796107386840",
+      "after": "farm_seeds_open_1796107401262"
+    },
+    {
+      "action": "select_wheat",
+      "xy": [
+        123,
+        616
+      ],
+      "before": "farm_seeds_open_1796107401262",
+      "after": "farm_wheat_add_1796107449726"
+    },
+    {
+      "action": "deposit",
+      "xy": [
+        165,
+        515
+      ],
+      "quantity": 1,
+      "before": "farm_wheat_add_1796107449726",
+      "after": "farm_wheat_deposit_1796107485413",
+      "owned_before": 449,
+      "owned_after": 448,
+      "queued_after": 0,
+      "queue_verified": false
+    },
+    {
+      "action": "plus",
+      "xy": [
+        226,
+        465
+      ],
+      "taps": 15,
+      "before": "farm_quantity_reopen_1796107537911",
+      "after": "farm_quantity_sixteen_1796107544032",
+      "quantity_before": 1,
+      "quantity_after": 16
+    },
+    {
+      "action": "deposit",
+      "xy": [
+        165,
+        515
+      ],
+      "quantity": 16,
+      "before": "farm_quantity_sixteen_1796107544032",
+      "after": "farm_sixteen_deposit_1796107564887",
+      "owned_before": 448,
+      "owned_after": 432,
+      "queued_after": 16,
+      "queue_verified": true
+    },
+    {
+      "action": "close_seeds",
+      "xy": [
+        1237,
+        36
+      ],
+      "before": "farm_sixteen_deposit_1796107564887",
+      "after": "farm_seed_close_1796107582875"
+    },
+    {
+      "action": "close_farm",
+      "xy": [
+        1237,
+        36
+      ],
+      "before": "farm_seed_close_1796107582875",
+      "after": "farm_close_1796107616937"
+    }
+  ],
+  "collection": {
+    "verified": true,
+    "reason": "Farm-specific receipt matches all three pre-claim wheat qualities (ordinary 72+7 extra=79, quality2=36, quality3=8) and experience464; receipt close returns to verified empty farm.",
+    "negative": "farm_live_harvest_tap_1796111331039",
+    "growth_verified": false
+  }
+}

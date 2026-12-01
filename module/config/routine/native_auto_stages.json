@@ -105,5 +105,30 @@
       "victory",
       "native_auto_verification"
     ]
+  },
+  "weekly_remnant_darkflame_i": {
+    "stage": "暗焰兽",
+    "stage_key": "weekly_remnant_darkflame",
+    "mode": "weekly_remnant",
+    "difficulty": "I",
+    "resource": "stamina",
+    "cost": 40,
+    "config_group": "NativeAutoWeeklyRemnantDarkflameI",
+    "supported_difficulties": [
+      "I"
+    ],
+    "supported_multipliers": [
+      1
+    ],
+    "default_enabled": false,
+    "default_schedule": "weekly",
+    "schedule_choices": [
+      "daily",
+      "weekly"
+    ],
+    "unavailable_reason": null,
+    "supported": true,
+    "reason": "calibrated",
+    "missing": []
   }
 }

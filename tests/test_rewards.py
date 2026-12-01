@@ -1,5 +1,6 @@
 """Offline reward replay, real Chinese OCR, and private immutable captures only."""
 
+import copy
 import hashlib
 import io
 import json
@@ -19,17 +20,180 @@ from module.ocr import OCRUnavailableError, verify_models
 ROOT = Path(__file__).resolve().parents[1]
 STORE = Path(os.environ.get("APC_CAPTURE_STORE", ROOT.parent / "state/script-assets"))
 MAIL = ("mail_1796056636902", "mail_all_claimed_1796056659741")
+NEW_MAIL = ("routine_mail_block_1796111699929", "mail_new_claimed_1796111830990",
+            "mail_second_selected_1796112008978", "mail_new_receipt_1796111787197")
 EVENTS = ("events_menu_1796056693944", "event_return_1796056867341")
 SIGNIN = ("signin_ready_1796056775015", "seven_signin_1796056895533")
 READY = "monthly_current_retry_1796070235875"
 DAY5 = "signin_day5_claim_1796070292114"
 STILL_SIGNIN = "post_signin_current_1796070392162"
+DAYTIME_SIGNIN = "adaptation_start_1796100567377"
+NIGHT_SIGNIN = "routine_signin_unknown_1796086715027"
 POST_CLOSE = "signin_close_verified_1796070418872"
 LOGIN_WORLD = "world_after_login_popups_1796070452234"
 GENERIC_RECEIPT = "receipt_current"
 DETAIL = "signin_claim_1796056805801"
 WORLD, MENU = "world_idle_02", "main_menu_01"
 TEST_TIME = datetime(2032, 5, 6, 12, tzinfo=timezone.utc).timestamp()
+
+
+class LiveMailTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            verify_models()
+        except OCRUnavailableError as exc:
+            raise unittest.SkipTest(str(exc)) from exc
+        cls.frames, cls.observations = {}, {}
+        for name in (*NEW_MAIL, WORLD, MENU):
+            path = STORE / "captures" / (name + ".json")
+            if not path.is_file():
+                raise unittest.SkipTest(f"Private capture unavailable: {name}")
+            meta = json.loads(path.read_text())
+            data = (STORE / meta["original"]).read_bytes()
+            if hashlib.sha256(data).hexdigest() != meta["sha256"]:
+                raise ValueError(f"Corrupt capture: {name}")
+            with Image.open(io.BytesIO(data)) as image:
+                cls.frames[name] = np.asarray(image.convert("RGB"))
+            cls.observations[name] = rewards.detect_rewards(cls.frames[name])
+
+    def replay(self, observations):
+        device = Replay(copy.deepcopy(observations))
+        with (patch.object(rewards, "ensure_world", return_value={"ok": True}),
+              patch.object(rewards, "detect_rewards", side_effect=lambda obs: obs)):
+            result = rewards.run_mail_rewards(device, sleep=lambda _: None)
+        json.dumps(result, allow_nan=False)
+        for action in result["evidence"]["actions"]:
+            index = action["source_state_index"]
+            states = result["evidence"]["states"]
+            self.assertGreaterEqual(index, 1)
+            self.assertEqual(states[index], states[index-1])
+        return result, device
+
+    def frames_for(self, *names):
+        return [copy.deepcopy(self.observations[name]) for name in names for _ in range(2)]
+
+    def test_dark_claim_all_style_is_identical_before_and_after(self):
+        before, first, second = (self.observations[n] for n in NEW_MAIL[:3])
+        self.assertEqual(before["unread"], 0)
+        self.assertEqual(before["claim_button"], "enabled")
+        self.assertEqual(first["claim_button"], "disabled")
+        self.assertEqual({ob["claim_button_style"] for ob in (before, first, second)}, {"dark"})
+        self.assertEqual(before["selected_mail"]["state"], "claimable")
+        self.assertEqual(first["selected_mail"]["state"], "claimed")
+        self.assertEqual(second["selected_mail"]["state"], "claimed")
+        self.assertNotEqual(first["selected_mail"]["key"], second["selected_mail"]["key"])
+        self.assertFalse(any(ob["exhausted"] for ob in (before, first, second)))
+
+    def test_real_claim_receipt_and_all_rows_proof(self):
+        first, claimed, second, receipt = NEW_MAIL
+        names = (WORLD, MENU, first, receipt, claimed, second, second, MENU, WORLD)
+        device = Replay(self.frames[name] for name in names for _ in range(2))
+        with patch.object(rewards, "ensure_world", return_value={"ok": True}):
+            result = rewards.run_mail_rewards(device, sleep=lambda _: None)
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["claimed_this_run"])
+        self.assertEqual(result["reason"], "mail_claimed")
+        self.assertEqual(result["final_page"], "world")
+        self.assertEqual(device.taps, [(60, 46), (234, 108), (448, 597), (640, 640),
+                                      (350, 232), (1237, 36), (1237, 36)])
+        self.assertEqual(len(result["after"]["verified_row_keys"]), 2)
+        self.assertEqual(result["after"]["coverage"], "all_mail_rows")
+        self.assertTrue(result["after"]["exhausted"])
+
+    def test_already_claimed_two_mail_sweep_from_either_selected_row(self):
+        first, second = NEW_MAIL[1:3]
+        for start, other in ((first, second), (second, first)):
+            result, device = self.replay(self.frames_for(WORLD, MENU, start, other, other, MENU, WORLD))
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["reason"], "mail_already_claimed")
+            self.assertFalse(result["claimed_this_run"])
+            self.assertNotIn((448, 597), device.taps)
+            self.assertEqual(len(result["after"]["verified_row_keys"]), 2)
+
+    def test_selected_tick_without_second_row_visit_never_completes(self):
+        first = NEW_MAIL[1]
+        result, device = self.replay(self.frames_for(WORLD, MENU, first, first))
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "mail_selection_unverified")
+        self.assertNotIn((448, 597), device.taps)
+
+    def test_receipt_without_attachment_tick_transition_never_completes(self):
+        before, _, _, receipt = NEW_MAIL
+        result, device = self.replay(self.frames_for(WORLD, MENU, before, receipt, before))
+        self.assertFalse(result["completed"])
+        self.assertEqual(result["reason"], "mail_claim_unverified")
+        self.assertEqual(device.taps.count((448, 597)), 1)
+
+    def test_changed_inbox_count_invalidates_sweep(self):
+        observations = self.frames_for(WORLD, MENU, NEW_MAIL[1], NEW_MAIL[2])
+        for obs in observations[-2:]:
+            obs["total"] = [3, 1000]
+        result, device = self.replay(observations)
+        self.assertFalse(result["completed"])
+        self.assertEqual(result["reason"], "mail_inventory_changed")
+        self.assertNotIn((448, 597), device.taps)
+
+    def test_new_claimable_row_after_claim_all_is_not_retried(self):
+        before, claimed, second, _ = NEW_MAIL
+        observations = self.frames_for(WORLD, MENU, before, claimed, second)
+        for obs in observations[-2:]:
+            obs["selected_mail"]["state"] = "claimable"
+            obs["claim_button"] = "enabled"
+        result, device = self.replay(observations)
+        self.assertEqual(result["reason"], "mail_claim_unverified")
+        self.assertEqual(device.taps.count((448, 597)), 1)
+
+    def test_claim_requires_positive_tile_and_selected_control(self):
+        before = self.frames[NEW_MAIL[0]]
+        for box in ((611, 466, 620, 480), (1050, 581, 1120, 609), (992, 586, 1030, 604)):
+            rgb = before.copy()
+            x0, y0, x1, y1 = box
+            rgb[y0:y1, x0:x1] = 150
+            obs = rewards.detect_rewards(rgb)
+            self.assertNotEqual(obs["claim_button"], "enabled")
+            self.assertFalse(obs["exhausted"])
+
+    def test_selection_highlight_and_panel_heading_must_agree(self):
+        rgb = self.frames[NEW_MAIL[2]]
+        original = rewards._line
+
+        def wrong_title(image, box):
+            return "different mail" if box == (597, 143, 1185, 174) else original(image, box)
+
+        with patch.object(rewards, "_line", side_effect=wrong_title):
+            obs = rewards.detect_rewards(rgb)
+        self.assertEqual(obs["selected_mail"]["state"], "unknown")
+        self.assertEqual(obs["claim_button"], "unknown")
+
+    def test_missing_tick_on_either_selected_mail_is_unknown(self):
+        for name in NEW_MAIL[1:3]:
+            rgb = self.frames[name].copy()
+            rgb[491:514, 636:666] = 55
+            obs = rewards.detect_rewards(rgb)
+            self.assertEqual(obs["selected_mail"]["state"], "unknown")
+            self.assertFalse(obs["exhausted"])
+
+    def test_dimmed_or_wrong_size_mail_never_authorizes(self):
+        rgb = self.frames[NEW_MAIL[0]]
+        for changed in ((rgb*.6).astype(np.uint8), rgb[::2, ::2]):
+            self.assertEqual(rewards.detect_rewards(changed)["page"], "unknown")
+
+    def test_claim_failure_never_repeats(self):
+        observations = self.frames_for(WORLD, MENU, NEW_MAIL[0])
+        device = Replay(observations)
+
+        def tap(x, y):
+            device.taps.append((x, y))
+            if (x, y) == (448, 597):
+                raise TimeoutError("delivery uncertain")
+
+        device.tap = tap
+        with (patch.object(rewards, "ensure_world", return_value={"ok": True}),
+              patch.object(rewards, "detect_rewards", side_effect=lambda obs: obs)):
+            result = rewards.run_mail_rewards(device, sleep=lambda _: None)
+        self.assertEqual(result["reason"], "tap_error")
+        self.assertEqual(device.taps.count((448, 597)), 1)
 
 
 class Replay:
@@ -369,14 +533,40 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(result["before"]["claimed_prefix"], 4)
         self.assertEqual(result["after"]["claimed_prefix"], 5)
 
-    def test_transient_receipt_waits_then_verifies_claimed_tiles(self):
+    def test_entry_receipt_with_existing_ticks_does_not_prove_a_new_claim(self):
         frames = (START + repeat("events") + repeat("reward_receipt")
                   + repeat("sign_in", claimed_prefix=5) * 7 + repeat("events") + EXIT)
         result, device = self.run_replay(frames, signin=True)
-        self.assertEqual(result["status"], "auto_claimed")
-        self.assertTrue(result["claimed_this_run"])
+        self.assertEqual(result["status"], "deferred_until_reset")
+        self.assertFalse(result["claimed_this_run"])
+        self.assertFalse(result["completed"])
+        self.assertTrue(result["receipt_verified"])
         self.assertEqual(len(device.taps), 6)
         self.assertFalse(any("dismiss" in action["name"] for action in result["evidence"]["actions"]))
+
+    def test_receipt_with_unchanged_ticks_is_not_auto_claim_proof(self):
+        frames = (START + repeat("events") + repeat("sign_in", claimed_prefix=5)
+                  + repeat("reward_receipt", dismissal_supported=True, dismiss_xy=[640, 640])
+                  + repeat("sign_in", claimed_prefix=5) * 5 + repeat("events") + EXIT)
+        result, device = self.run_replay(frames, signin=True)
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["completed"])
+        self.assertFalse(result["claimed_this_run"])
+        self.assertEqual(result["status"], "deferred_until_reset")
+        self.assertTrue(result["receipt_verified"])
+        self.assertEqual(device.taps.count((640, 640)), 1)
+        self.assertFalse(any(action["name"] == "claim_signin_day"
+                             for action in result["evidence"]["actions"]))
+
+    def test_receipt_cannot_turn_disappeared_eligibility_into_a_claim(self):
+        frames = (START + repeat("events") + repeat("sign_in", eligible_claim_detected=True)
+                  + repeat("reward_receipt") + repeat("sign_in") * 5)
+        result, device = self.run_replay(frames, signin=True)
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["completed"])
+        self.assertFalse(result["claimed_this_run"])
+        self.assertEqual(result["reason"], "signin_auto_claim_unverified")
+        self.assertEqual(device.taps, [(60, 46), (909, 36), (1141, 370)])
 
     def test_persistent_receipt_is_not_dismissed_or_called_complete(self):
         frames = START + repeat("events") + repeat("reward_receipt") * 6
@@ -658,7 +848,8 @@ class CaptureTests(unittest.TestCase):
         frame = self.frames[MAIL[0]].copy()
         frame[491:514, 636:666] = 55
         observed = rewards.detect_rewards(frame)
-        self.assertEqual(observed["claim_button"], "disabled")
+        self.assertEqual(observed["claim_button_style"], "dark")
+        self.assertEqual(observed["claim_button"], "unknown")
         self.assertFalse(observed["exhausted"])
 
     def test_extra_attachment_or_row_invalidates_single_claimed_proof(self):
@@ -686,7 +877,8 @@ class CaptureTests(unittest.TestCase):
             x0, y0, x1, y1 = box
             frame[y0:y1, x0:x1] = 255
         observed = rewards.detect_rewards(frame)
-        self.assertEqual(observed["claim_button"], "enabled")
+        self.assertEqual(observed["claim_button_style"], "light")
+        self.assertEqual(observed["claim_button"], "unknown")
         self.assertFalse(observed["exhausted"])
         self.assertEqual(rewards._mail_button(frame, "\u5168\u90e8\u5220\u9664"), "unknown")
         self.assertEqual(rewards._mail_button(frame, None), "unknown")
@@ -711,7 +903,7 @@ class CaptureTests(unittest.TestCase):
 
     def test_changed_future_day_state_is_not_success(self):
         frame = self.frames[SIGNIN[1]].copy()
-        frame[623:632, 716:756] = 125
+        frame[655:661, 716:756] = 125
         observed = rewards.detect_rewards(frame)
         self.assertFalse(observed["layout_verified"])
         self.assertEqual(observed["days"][4]["state"], "unknown")
@@ -722,7 +914,8 @@ class CaptureTests(unittest.TestCase):
         future = frame[593:615, 723:749].copy()
         for day, x in enumerate(rewards._SIGNIN_DAYS, 1):
             frame[593:615, x-13:x+13] = claimed if day <= prefix else future
-            frame[623:632, x-20:x+20] = 125 if day <= prefix else 245
+            frame[623:632, x-28:x-18] = 125 if day <= prefix else 245
+            frame[655:661, x-20:x+20] = 125 if day <= prefix else 245
         return frame
 
     def test_recomposed_prefixes_use_all_seven_numbers_and_shared_tick(self):
@@ -742,15 +935,19 @@ class CaptureTests(unittest.TestCase):
         future = self.prefix_frame(0)
         x = rewards._SIGNIN_DAYS[2]
         frame[593:632, x-20:x+20] = future[593:632, x-20:x+20]
+        frame[623:632, x-28:x-18] = future[623:632, x-28:x-18]
+        frame[655:661, x-20:x+20] = future[655:661, x-20:x+20]
         self.assertFalse(rewards.detect_rewards(frame)["layout_verified"])
         frame = self.prefix_frame(7)
-        frame[623:632, x-20:x+20] = 245
+        frame[623:632, x-28:x-18] = 245
+        frame[655:661, x-20:x+20] = 245
         self.assertFalse(rewards.detect_rewards(frame)["layout_verified"])
 
     def test_gray_tiles_without_tick_do_not_mean_claimed(self):
         frame = self.prefix_frame(0)
         for x in rewards._SIGNIN_DAYS:
-            frame[623:632, x-20:x+20] = 125
+            frame[623:632, x-28:x-18] = 125
+            frame[655:661, x-20:x+20] = 125
         result = rewards.detect_rewards(frame)
         self.assertFalse(result["layout_verified"])
         self.assertFalse(result["all_claimed"])
@@ -807,7 +1004,7 @@ class CurrentSignInCaptureTests(unittest.TestCase):
             raise unittest.SkipTest(str(exc)) from exc
         cls.frames = {}
         for name in (READY, DAY5, STILL_SIGNIN, POST_CLOSE, LOGIN_WORLD, GENERIC_RECEIPT,
-                     WORLD, MENU, *EVENTS, *SIGNIN, DETAIL):
+                     WORLD, MENU, *EVENTS, *SIGNIN, DETAIL, DAYTIME_SIGNIN, NIGHT_SIGNIN):
             path = STORE / "captures" / (name + ".json")
             if not path.is_file():
                 raise unittest.SkipTest(f"Private capture unavailable: {name}")
@@ -817,6 +1014,137 @@ class CurrentSignInCaptureTests(unittest.TestCase):
                 raise ValueError(f"Corrupt capture: {name}")
             with Image.open(io.BytesIO(data)) as image:
                 cls.frames[name] = np.asarray(image.convert("RGB"))
+
+    def test_current_daytime_and_nighttime_have_identical_verified_availability(self):
+        expected = rewards.detect_rewards(self.frames[DAY5])
+        for name in (DAYTIME_SIGNIN, NIGHT_SIGNIN):
+            with self.subTest(name=name):
+                frame = self.frames[name]
+                self.assertTrue(rewards._glyph_matches(frame, "signin_title"))
+                self.assertTrue(rewards._glyph_matches(frame, "signin_subtitle"))
+                self.assertEqual(rewards._line(frame, (230, 77, 336, 125)), "\u661f\u6d77")
+                self.assertEqual(rewards._line(frame, (242, 126, 355, 173)), "\u7684\u793c\u8d60")
+                self.assertEqual(rewards._line(frame, (140, 136, 205, 157)), "\u6c38\u4e45\u5f00\u653e")
+                observed = rewards.detect_rewards(frame)
+                self.assertEqual(observed, expected)
+                self.assertTrue(observed["close_visible"])
+                self.assertTrue(observed["layout_verified"])
+                self.assertEqual(observed["claimed_prefix"], 5)
+                self.assertEqual([day["tick"] for day in observed["days"]], [True]*5 + [False]*2)
+                self.assertTrue(all(day["number_verified"] for day in observed["days"]))
+                self.assertIsNone(observed["ready_day"])
+                self.assertFalse(observed["eligible_claim_detected"])
+                self.assertFalse(observed["today_claimed_detected"])
+
+    def test_item_strip_changes_do_not_hide_verified_claimed_tiles(self):
+        # Reproduce the failed live trace's day-03 fill change, keeping its
+        # actually captured label/tick and the two clear tile insets intact.
+        for name in (DAYTIME_SIGNIN, NIGHT_SIGNIN):
+            expected = rewards.detect_rewards(self.frames[name])
+            for color in ((25, 50, 90), (210, 170, 80)):
+                frame = self.frames[name].copy()
+                frame[623:632, 524:560] = color
+                self.assertEqual(rewards.detect_rewards(frame), expected)
+
+    def test_both_fill_insets_must_agree_with_the_tick(self):
+        for name in (DAYTIME_SIGNIN, NIGHT_SIGNIN):
+            for day in (3, 6):
+                x = rewards._SIGNIN_DAYS[day-1]
+                for box in ((x-28, 623, x-18, 632), (x-20, 655, x+20, 661)):
+                    with self.subTest(name=name, day=day, box=box):
+                        frame = self.frames[name].copy()
+                        x0, y0, x1, y1 = box
+                        frame[y0:y1, x0:x1] = 245 if day == 3 else 125
+                        observed = rewards.detect_rewards(frame)
+                        self.assertEqual(observed["page"], "sign_in")
+                        self.assertFalse(observed["layout_verified"])
+                        self.assertEqual(observed["days"][day-1]["state"], "unknown")
+                        self.assertIsNone(observed["ready_day"])
+
+    def test_current_frames_require_every_actual_day_label_and_tick(self):
+        for name in (DAYTIME_SIGNIN, NIGHT_SIGNIN):
+            for day, x in enumerate(rewards._SIGNIN_DAYS, 1):
+                with self.subTest(name=name, day=day, erased="number"):
+                    frame = self.frames[name].copy()
+                    frame[550:571, x-14:x+14] = 125
+                    observed = rewards.detect_rewards(frame)
+                    self.assertFalse(observed["layout_verified"])
+                    self.assertFalse(observed["days"][day-1]["number_verified"])
+                    self.assertIsNone(observed["ready_day"])
+                if day <= 5:
+                    with self.subTest(name=name, day=day, erased="tick"):
+                        frame = self.frames[name].copy()
+                        frame[591:618, x-15:x+15] = 125
+                        observed = rewards.detect_rewards(frame)
+                        self.assertFalse(observed["layout_verified"])
+                        self.assertFalse(observed["days"][day-1]["tick"])
+                        self.assertIsNone(observed["ready_day"])
+
+    def test_current_future_tiles_with_pasted_ticks_are_not_claimed_or_ready(self):
+        for name in (DAYTIME_SIGNIN, NIGHT_SIGNIN):
+            for x in rewards._SIGNIN_DAYS[5:]:
+                frame = self.frames[name].copy()
+                frame[593:615, x-13:x+13] = frame[593:615, 334:360]
+                observed = rewards.detect_rewards(frame)
+                self.assertFalse(observed["layout_verified"])
+                self.assertIsNone(observed["ready_day"])
+
+    def test_current_title_occlusion_and_dim_overlays_remain_unknown(self):
+        for name in (DAYTIME_SIGNIN, NIGHT_SIGNIN):
+            for box in ((129, 75, 339, 129), (242, 126, 355, 173), (140, 136, 205, 157)):
+                frame = self.frames[name].copy()
+                x0, y0, x1, y1 = box
+                frame[y0:y1, x0:x1] = 245
+                self.assertEqual(rewards.detect_rewards(frame)["page"], "unknown")
+            frame = (self.frames[name].astype(float) * 0.55).astype(np.uint8)
+            self.assertEqual(rewards.detect_rewards(frame)["page"], "unknown")
+
+    def test_current_no_claim_round_trip_and_fresh_close_retry(self):
+        # Animated backgrounds must not prevent identical semantic proof on
+        # consecutive frames, nor authorize a claim of day 06 or 07.
+        names = ([WORLD]*2 + [MENU]*2 + [EVENTS[0]]*2
+                 + [DAYTIME_SIGNIN, NIGHT_SIGNIN]*7
+                 + [DAYTIME_SIGNIN, NIGHT_SIGNIN]*3 + [EVENTS[1]]*2 + [MENU]*2 + [WORLD]*2)
+        device = Replay(self.frames[name] for name in names)
+        with patch.object(rewards, "ensure_world", return_value={"ok": True}):
+            result = rewards.run_daily_sign_in(device, sleep=lambda _: None, clock=lambda: TEST_TIME)
+        self.assertTrue(result["ok"], result)
+        self.assertTrue(result["verified"])
+        self.assertFalse(result["completed"])
+        self.assertFalse(result["claimed_this_run"])
+        self.assertEqual(result["status"], "deferred_until_reset")
+        self.assertEqual(result["claimed_prefix"], 5)
+        self.assertEqual(result["next_reset_at"], "2032-05-06T20:00:00+00:00")
+        self.assertEqual(result["before"], result["after"])
+        self.assertEqual(result["final_page"], "world")
+        self.assertEqual(device.taps, [(60, 46), (909, 36), (1141, 370)] + [(1237, 36)]*4)
+        self.assertEqual(len(result["evidence"]["states"]), 32)
+        json.dumps(result, allow_nan=False)
+
+    def test_current_login_popup_closes_without_reclaiming(self):
+        names = [DAYTIME_SIGNIN, NIGHT_SIGNIN]*7 + [LOGIN_WORLD]*2
+        device = Replay(self.frames[name] for name in names)
+        with patch.object(rewards, "ensure_world") as lifecycle:
+            result = rewards.handle_login_signin(device, self.frames[DAYTIME_SIGNIN], sleep=lambda _: None)
+        lifecycle.assert_not_called()
+        self.assertTrue(result["ok"], result)
+        self.assertFalse(result["completed"])
+        self.assertFalse(result["claimed_this_run"])
+        self.assertEqual(result["final_page"], "world")
+        self.assertEqual(device.taps, [(1237, 36)])
+
+    def test_current_missing_close_never_authorizes_a_navigation_tap(self):
+        frame = self.frames[DAYTIME_SIGNIN].copy()
+        frame[15:57, 1216:1258] = 125
+        observed = rewards.detect_rewards(frame)
+        self.assertEqual(observed["page"], "sign_in")
+        self.assertTrue(observed["layout_verified"])
+        self.assertFalse(observed["close_visible"])
+        device = Replay([frame]*14)
+        result = rewards.handle_login_signin(device, frame, sleep=lambda _: None)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "close_not_visible")
+        self.assertEqual(device.taps, [])
 
     def test_dynamic_title_ready_then_changed_tick(self):
         before = rewards.detect_rewards(self.frames[READY])

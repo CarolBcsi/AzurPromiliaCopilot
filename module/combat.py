@@ -461,7 +461,7 @@ def read_combat(rgb, stage_id, *, ocr=recognize, multiplier=1):
         lines = {name: _line(rgb, line["box"], ocr, line.get("min_confidence", 0.90))
                  for name, line in spec.get("lines", {}).items()}
         diagnostic["lines"] = lines
-        observed_multiplier = multiplier
+        observed_multiplier = spec.get("fixed_multiplier", multiplier)
         if spec.get("multiplier_line"):
             raw_multiplier = lines.get(spec["multiplier_line"])
             selected = re.fullmatch(spec["multiplier_pattern"], raw_multiplier or "")
@@ -561,6 +561,9 @@ class _Run:
         except _Stop as exc:
             self.stage_id, self.preflight_error = config.stage_id, exc.reason
         self.profile = _profiles().get(self.stage_id)
+        fixed = (self.profile or {}).get("states", {}).get("victory", {}).get("fixed_multiplier")
+        if fixed is not None and config.multiplier != fixed:
+            self.preflight_error = "unsupported_multiplier"
         self.result = {"task": "combat", "stage_id": self.stage_id,
                        "ok": False, "completed": False, "verified": False,
                        "reason": None, "human_takeover": True,
@@ -626,7 +629,7 @@ class _Run:
             page = state["page"]
             if page in allowed and state.get("verified") is True:
                 marker = state.get("marker") or {}
-                signature = (page, state.get("stage_id"), state.get("resource"),
+                signature = (page, state.get("stage_id"), state.get("resource"), state.get("limits"),
                              marker.get("centered"), marker.get("distance_m"), state.get("auto_control"))
                 if signature == previous:
                     return state
@@ -699,8 +702,8 @@ class _Run:
             self.result["exit_reason"] = cleanup.reason
         return self.finish("defeat")
 
-    def budget(self, state):
-        self.check_limits(state)
+    def budget(self, state, *, limit_source=None):
+        self.check_limits(state if limit_source is None else limit_source)
         resource = state.get("resource", {})
         if (resource.get("verified") is not True or resource.get("kind") != self.profile["resource"]
                 or type(resource.get("current")) is not int
@@ -752,18 +755,40 @@ class _Run:
 
     def enter(self, state, deadline):
         self.result["evidence"].pop("automatic_mode", None)
+        self.result["evidence"].pop("entry_limit_scope", None)
         before_resource = self.budget(state)
+        limit_source = None
         if state["page"] == "ready":
+            ready = copy.deepcopy(state)
+            ready_index = len(self.result["evidence"]["states"]) - 1
+            entered_at = self.clock()
             action = self.tap(state, "solo")
+            solo_index = len(self.result["evidence"]["actions"]) - 1
             state = self.wait({"setup"}, transient={"ready"})
             action["outcome"] = "setup_verified"
-            setup_resource = self.budget(state)
+            if self.profile.get("setup_limits_from_ready") is True and self.profile.get("limits"):
+                if (self.clock() - entered_at > self.config.transition_timeout
+                        or state.get("stage_id") != ready.get("stage_id")
+                        or state.get("verified") is not True):
+                    raise _Stop("entry_limit_scope_unverified")
+                # This scope exists only for this direct solo transition. Never
+                # synthesize a setup counter or reuse it at the reward chest.
+                limit_source = ready
+                for name in self.profile["limits"]:
+                    fresh = state.get("limits", {}).get(name, {})
+                    if fresh.get("verified") is True and fresh != ready["limits"][name]:
+                        raise _Stop("entry_limit_changed:" + name)
+                self.result["evidence"]["entry_limit_scope"] = {
+                    "ready_index": ready_index, "setup_index": len(self.result["evidence"]["states"]) - 1,
+                    "solo_action_index": solo_index,
+                }
+            setup_resource = self.budget(state, limit_source=limit_source)
             if setup_resource != before_resource and not (
                     self.profile.get("regeneration") and setup_resource >= before_resource):
                 raise _Stop("resource_changed_before_start")
             before_resource = setup_resource
-        self.budget(state)
-        self.entry_limits = copy.deepcopy(state.get("limits", {}))
+        self.budget(state, limit_source=limit_source)
+        self.entry_limits = copy.deepcopy((limit_source or state).get("limits", {}))
         if self.clock() >= deadline:
             raise _Stop("fight_timeout")
         self.result["attempts"] += 1
@@ -910,6 +935,9 @@ class _Run:
         cost = self.profile["cost"] * self.config.multiplier
         if self.profile.get("charge_at", "reward") == "reward":
             self.check_limits(victory)
+            for name in self.profile.get("limits", {}):
+                if victory["limits"][name]["remaining"] != self.entry_limits[name]["remaining"]:
+                    raise _Stop("reward_limit_changed:" + name)
             if victory.get("multiplier", 1) != self.config.multiplier:
                 selector = self.profile.get("multiplier_selection")
                 if selector is None:
@@ -999,16 +1027,17 @@ class _Run:
         if (resource.get("verified") is not True or resource.get("kind") != self.profile["resource"]
                 or type(current) is not int or not expected <= current <= expected + allowance):
             raise _Stop("resource_spend_unverified")
-        self.result["evidence"].setdefault("resource_receipts", []).append({
-            "before_claim": before_resource, "after": current, "cost": cost,
-            "regenerated": current - expected, "allowance": allowance,
-        })
-        self.result["resource_spent_verified"] += cost
         for name, definition in self.profile.get("limits", {}).items():
             limit = state.get("limits", {}).get(name, {})
             expected_limit = self.entry_limits[name]["remaining"] - definition["cost"]
             if limit.get("verified") is not True or limit.get("remaining") != expected_limit:
                 raise _Stop("limit_spend_unverified:" + name)
+        self.result["evidence"].setdefault("resource_receipts", []).append({
+            "before_claim": before_resource, "after": current, "cost": cost,
+            "regenerated": current - expected, "allowance": allowance,
+            "limits": copy.deepcopy(state.get("limits", {})),
+        })
+        self.result["resource_spent_verified"] += cost
 
     def ready(self):
         if self.config.navigate:
@@ -1113,7 +1142,27 @@ def _validate_resume(run, report):
         raise _Stop("resume_auto_evidence_invalid")
     if any(s.get("page") in {"ready", "setup", "world"} for s in states[start_index + 1:]):
         raise _Stop("resume_attempt_already_left")
-    run.entry_limits = copy.deepcopy(setup.get("limits", {}))
+    limit_source = setup
+    scope = evidence.get("entry_limit_scope")
+    if scope is not None:
+        if (profile.get("setup_limits_from_ready") is not True or not isinstance(scope, dict)
+                or set(scope) != {"ready_index", "setup_index", "solo_action_index"}
+                or any(type(value) is not int for value in scope.values())):
+            raise _Stop("resume_limit_scope_invalid")
+        ready_index, setup_index, solo_index = (scope[name] for name in
+                                               ("ready_index", "setup_index", "solo_action_index"))
+        if (not 0 <= ready_index < setup_index == start_index < len(states)
+                or not 0 <= solo_index < len(actions)):
+            raise _Stop("resume_limit_scope_invalid")
+        solo = actions[solo_index]
+        limit_source = states[ready_index]
+        if (solo.get("name") != "solo" or solo.get("source_state_index") != ready_index
+                or limit_source.get("page") != "ready" or limit_source.get("verified") is not True
+                or solo_index + 1 >= len(actions) or actions[solo_index + 1] != starts[0]
+                or any(s.get("page") not in {"ready", "setup", "unknown", "loading"}
+                       for s in states[ready_index + 1:setup_index + 1])):
+            raise _Stop("resume_limit_scope_invalid")
+    run.entry_limits = copy.deepcopy(limit_source.get("limits", {}))
     for name in profile.get("limits", {}):
         limit = run.entry_limits.get(name, {})
         if limit.get("verified") is not True or type(limit.get("remaining")) is not int:
@@ -1191,11 +1240,13 @@ def _validate_spend_reconciliation(run, report):
     if run.preflight_error:
         raise _Stop(run.preflight_error)
     flow = run.profile.get("settlement_flow")
+    limit_failures = {"limit_spend_unverified:" + name for name in run.profile.get("limits", {})}
     if (not flow or report.get("task") != "combat" or report.get("stage_id") != run.stage_id
             or report.get("uncertain") is not None or report.get("completed") is not False
             or report.get("verified") is not False or report.get("ok") is not False
             or report.get("reason") not in {"unconfirmed_page", "stale_observation", "screenshot_error",
-                                             "detection_error", "resource_spend_unverified", "exit_result_error"}
+                                             "detection_error", "resource_spend_unverified", "exit_result_error",
+                                             *limit_failures}
             or type(report.get("victories")) is not int or report["victories"] != 1):
         raise _Stop("reconcile_ineligible_receipt")
     evidence = report.get("evidence")

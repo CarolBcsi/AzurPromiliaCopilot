@@ -3,7 +3,7 @@ import fcntl
 import json
 import math
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +28,21 @@ def observed_values(report):
             food = item.get("food")
             if isinstance(food, (list, tuple)) and len(food) == 2:
                 values["food"] = food[0]
+        if page == "home_food" and item.get("inventory_verified") is True:
+            food = item.get("food")
+            if isinstance(food, (list, tuple)) and len(food) == 2:
+                values["food"] = food[0]
+            for stock in item.get("items", []):
+                if isinstance(stock, dict) and stock.get("key") == "bread" and stock.get("verified") is True:
+                    values["biscuits"] = stock.get("owned")
+        if page == "production_cooking" and item.get("recipe_verified") is True:
+            values["biscuits"] = item.get("owned_product")
+            for material in item.get("materials", []):
+                if isinstance(material, dict) and material.get("key") == "biscuit_material":
+                    values["wheat"] = material.get("owned")
+        if (page == "farm_seeds" and item.get("destination_verified") is True
+                and item.get("icon_verified") is True and item.get("seed") == "wheat"):
+            values["wheat_seeds"] = item.get("owned")
         if page == "home_orders" and not item.get("issues"):
             values["coins"] = item.get("coins")
         resource = item.get("resource") or {}
@@ -35,12 +50,16 @@ def observed_values(report):
             key = {"crisis_gold_ticket": "gold_tickets", "stamina": "stamina"}.get(resource.get("kind"))
             if key:
                 values[key] = resource.get("current")
+        limits = item.get("limits") or {}
+        weekly = limits.get("weekly_claims") if isinstance(limits, dict) else None
+        if isinstance(weekly, dict) and weekly.get("verified") is True:
+            values["weekly_claims"] = weekly.get("remaining")
         if page in ("battle_pass_tasks", "battle_pass_rewards"):
             values["battlepass_level"] = item.get("level")
             xp = item.get("xp")
             if isinstance(xp, (list, tuple)) and len(xp) == 2:
                 values.update(battlepass_exp=xp[0], battlepass_exp_total=xp[1])
-        for key in ("report", "daily", "weekly", "maintenance", "orders", "evidence", "states", "after"):
+        for key in ("report", "daily", "weekly", "maintenance", "orders", "evidence", "states", "observation", "after"):
             if key in item:
                 visit(item[key])
 
@@ -54,7 +73,7 @@ def record_metrics(serial, kind, values):
                 if isinstance(k, str) and type(v) in (int, float) and math.isfinite(v) and v >= 0}
     if not observed:
         return
-    row = {"time": datetime.now(timezone.utc).isoformat(), "serial": serial,
+    row = {"time": datetime.now(UTC).isoformat(), "serial": serial,
            "kind": kind, "values": observed}
     path = ROOT / "runs" / "metrics.jsonl"
     path.parent.mkdir(exist_ok=True)

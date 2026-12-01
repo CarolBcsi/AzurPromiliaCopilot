@@ -7,10 +7,11 @@ record_metrics(serial, kind, values) with numeric observations, never defaults.
 
 import copy
 import importlib
+import inspect
 import math
 import re
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from alasio.base.scheduler.scheduler import SchedulerStop
 from alasio.base.scheduler.task_entry import alasio_task
@@ -24,10 +25,79 @@ from module.rewards import run_daily_sign_in, run_mail_rewards
 
 STAGE = "crisis_herbs_ii"
 PENDING = {"pending", "in_progress", "go", "claimable", "unknown"}
+HOME_ACTOR_GROUPS = {"home_food": "HomeFood", "home_farm": "HomeFarm", "home_production": "HomeProduction"}
 
 
 def _now():
     return datetime.now(UTC)
+
+
+def home_actor_policy(config, actor):
+    """Shared CLI/routine policy, validated against the generated config model."""
+    import msgspec
+
+    from module.config.routine import routine_model
+
+    if actor not in HOME_ACTOR_GROUPS:
+        raise ValueError("unknown_home_actor")
+    group = HOME_ACTOR_GROUPS[actor]
+    model = getattr(routine_model, group)
+    defaults = model()
+    configured = getattr(config, group, defaults)
+    values = {key: getattr(configured, key, getattr(defaults, key)) for key in model.__struct_fields__}
+    validated = msgspec.convert(values, model)
+    return {key: getattr(validated, key) for key in model.__struct_fields__}
+
+
+def invoke_home_actor(config, actor, device, *, progress=None, checkpoint=None):
+    """Policy-bound native dispatch shared by the CLI and routine.
+
+    The caller owns the ledger lock, lifecycle and recovery. No completion or
+    inventory is inferred here; the native receipt is returned unchanged.
+    """
+    policy = home_actor_policy(config, actor)
+    if not policy["Enabled"]:
+        return {"task": actor, "ok": True, "completed": False, "verified": False,
+                "status": "disabled", "reason": "home_actor_disabled", "final_page": "unknown",
+                "serial": str(device.serial), "progress": copy.deepcopy(progress),
+                "evidence": {"policy": policy, "states": [], "actions": []}}
+    if not callable(checkpoint) or inspect.iscoroutinefunction(checkpoint):
+        raise ValueError("actor_state_store_unavailable")
+
+    def save(state):
+        if not isinstance(state, dict):
+            raise ValueError("invalid_actor_checkpoint")
+        result = checkpoint(copy.deepcopy(state))
+        if inspect.isawaitable(result):
+            if inspect.iscoroutine(result):
+                result.close()
+            raise ValueError("checkpoint_must_be_synchronous")
+        if result is False:
+            raise ValueError("checkpoint_rejected")
+
+    kwargs = {"progress": copy.deepcopy(progress), "checkpoint": save}
+    if actor == "home_food":
+        from module.home_food import FoodConfig, run_home_food
+        limit = policy["MaxUnits"]
+        return run_home_food(device, config=FoodConfig(
+            automatic_refill=limit > 0, target_satiety=policy["TargetSatiety"],
+            food_reserve_per_item=policy["FoodReserve"], allowed_items=("bread",),
+            max_units=max(1, limit), max_stack=max(1, limit), max_actions=1), **kwargs)
+    if actor == "home_production":
+        from module.home_production import BISCUIT, run_home_production
+        return run_home_production(device, settings={
+            "queues": [{"building": "cooking", "recipe": BISCUIT, "quantity": policy["TargetCycles"]}]
+                      if policy["TargetCycles"] else [],
+            "material_reserve": policy["MaterialReserve"],
+            "max_material": policy["MaxMaterial"], "max_output": policy["MaxOutput"],
+            "product_target": policy["TargetStock"]}, **kwargs)
+    from module.home_farm import run_home_farm
+    maximum = policy["MaxPerPeriod"]
+    return run_home_farm(device, settings={
+        "queues": [{"seed": "wheat", "quantity": policy["TargetSeeds"]}]
+                  if policy["TargetSeeds"] and maximum else [],
+        "material_reserve": policy["MaterialReserve"], "max_per_period": max(1, maximum),
+        "period_id": _window("daily")[0]}, **kwargs)
 
 
 def _window(kind):
@@ -168,6 +238,24 @@ def _pass_observed_pending(report):
     return True
 
 
+def _signin_available(report):
+    if (not isinstance(report, dict) or report.get("ok") is not True
+            or report.get("verified") is not True or report.get("final_page") != "world"
+            or report.get("uncertain") is not None or report.get("human_takeover") is True):
+        return False
+    after = report.get("after")
+    if not isinstance(after, dict):
+        return False
+    days, prefix = after.get("days"), after.get("claimed_prefix")
+    return (after.get("page") == "sign_in" and after.get("layout_verified") is True
+            and type(prefix) is int and 0 < prefix <= 7
+            and isinstance(days, list) and len(days) == 7
+            and "ready_day" in after and after["ready_day"] is None
+            and after.get("eligible_claim_detected") is False
+            and all(isinstance(day, dict) for day in days)
+            and [day.get("state") for day in days] == ["claimed"]*prefix + ["future"]*(7-prefix))
+
+
 class _Stop(Exception):
     def __init__(self, action, receipt):
         self.action, self.receipt = action, receipt
@@ -207,6 +295,7 @@ class Routine:
         self.recoveries = []
         self.native_plan = []
         self.planned_crisis = False
+        self.home_policies = {}
 
     def option(self, name, fallback):
         return getattr(self.config.RoutineSettings, name, fallback)
@@ -361,12 +450,15 @@ class Routine:
 
     @staticmethod
     def native_spend_readback_eligible(report, state):
+        profile = combat._profiles().get(state["stage_id"], {})
+        limit_failures = {"limit_spend_unverified:" + name for name in profile.get("limits", {})}
         if (report.get("task") != "combat" or report.get("stage_id") != state["stage_id"]
                 or report.get("serial", state["serial"]) != state["serial"]
                 or report.get("ok") is not False or report.get("completed") is not False
                 or report.get("verified") is not False or report.get("uncertain") is not None
                 or report.get("reason") not in {"unconfirmed_page", "stale_observation", "screenshot_error",
-                                                "detection_error", "resource_spend_unverified", "exit_result_error"}
+                                                "detection_error", "resource_spend_unverified", "exit_result_error",
+                                                *limit_failures}
                 or report.get("final_page") not in {"unknown", "world", "ready", "setup", "result"}
                 or any(type(report.get(k)) is not int for k in (
                     "attempts", "victories", "resource_reserved", "resource_spent_verified"))
@@ -803,6 +895,137 @@ class Routine:
                      scope="today_payable_orders")
         return report
 
+    def load_home_plan(self):
+        for actor in HOME_ACTOR_GROUPS:
+            try:
+                policy = home_actor_policy(self.config, actor)
+            except (TypeError, ValueError) as exc:
+                raise _Stop(actor, {"ok": False, "reason": "invalid_home_actor_policy"}) from exc
+            self.home_policies[actor] = policy
+            if self.kind == "daily" and policy["Enabled"]:
+                self.required.append(actor)
+
+    def home_upkeep(self, actor, *, reconcile=False):
+        states = getattr(self.config, "routine_state", None)
+        save = getattr(self.config, "routine_save_state", None)
+        if not isinstance(states, dict) or not callable(save) or inspect.iscoroutinefunction(save):
+            raise _Stop(actor, {"ok": False, "reason": "actor_state_store_unavailable"})
+
+        def checkpoint(state):
+            result = save(actor, copy.deepcopy(state))
+            if result is False or inspect.isawaitable(result):
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise ValueError("checkpoint_rejected")
+            states[actor] = copy.deepcopy(state)
+
+        cache_key = "home_upkeep:" + actor
+        cached = states.get(cache_key)
+        if not reconcile and isinstance(cached, dict):
+            native = cached.get("receipt")
+            progress = states.get(actor)
+            if (cached.get("version") == 1 and type(cached["version"]) is int
+                    and cached.get("serial") == str(self.device.serial) and cached.get("actor") == actor
+                    and cached.get("policy") == self.home_policies[actor]
+                    and isinstance(native, dict) and native.get("ok") is True
+                    and native.get("task") == actor and native.get("serial") == str(self.device.serial)
+                    and type(native.get("verified")) is bool and type(native.get("completed")) is bool
+                    and native.get("uncertain") is None and native.get("human_takeover") is not True
+                    and _future(native.get("next_run")) is not None
+                    and isinstance(progress, dict) and "in_flight" in progress
+                    and progress["in_flight"] is None and progress == native.get("progress")):
+                self.receipts[actor] = copy.deepcopy(native)
+                self.dispatches.append({"task": actor, "phase": "not_due", "evidence": copy.deepcopy(native)})
+                self.put(actor, native, completed=False, scope="recurring_upkeep")
+                return native
+
+        report = self.dispatch(actor, invoke_home_actor, self.config, actor, self.device,
+                               progress=copy.deepcopy(states.get(actor)), checkpoint=checkpoint)
+        self.receipts[actor] = copy.deepcopy(report)
+        self.metrics(report)
+        # A verified step can be complete while the recurring daily obligation
+        # remains pending. Keep the native completion and before/after intact.
+        self.put(actor, report, completed=False, scope="recurring_upkeep")
+        if (report.get("task") != actor or report.get("serial") != str(self.device.serial)
+                or any(type(report.get(key)) is not bool for key in ("ok", "completed", "verified"))):
+            raise _Stop(actor, {"ok": False, "reason": "invalid_actor_receipt", "actor": report})
+        if report.get("ok") is not True or report.get("uncertain") is not None or report.get("human_takeover") is True:
+            raise _Stop(actor, report)
+        progress = report.get("progress")
+        saved = states.get(actor, {})
+        if (not isinstance(progress, dict) or progress.get("task") != actor
+                or progress.get("serial") != str(self.device.serial) or "in_flight" not in progress
+                or progress["in_flight"] is not None or not isinstance(saved, dict)
+                or saved.get("in_flight") is not None):
+            raise _Stop(actor, {"ok": False, "reason": "actor_reconciliation_required", "actor": report})
+        page = report.get("final_page")
+        if page not in {"world", "home_hub", "home_food", "home_farm", "farm_seeds",
+                        "production_buildings", "production_cooking"}:
+            raise _Stop(actor, {"ok": False, "reason": "actor_return_unconfirmed", "actor": report})
+        if page != "world":
+            recovered = self.recover(actor)
+            if recovered.get("ok") is not True or recovered.get("final_page") != "world":
+                raise _Stop(actor + "_recovery", recovered)
+        cached = {"version": 1, "actor": actor, "serial": str(self.device.serial),
+                  "policy": copy.deepcopy(self.home_policies[actor]), "receipt": copy.deepcopy(report)}
+        try:
+            if actor not in states:
+                checkpoint(progress)
+            result = save(cache_key, copy.deepcopy(cached))
+            if result is False or inspect.isawaitable(result):
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise ValueError("checkpoint_rejected")
+        except Exception as exc:
+            raise _Stop(actor, {"ok": False, "reason": "checkpoint_error", "actor": report}) from exc
+        states[cache_key] = cached
+        return report
+
+    def cached_signin(self):
+        progress = getattr(self.config, "routine_progress", None)
+        if (not isinstance(progress, dict)
+                or getattr(self.config, "routine_period", None) != _window(self.kind)[0]):
+            return False
+        result = progress.get("sign_in")
+        if (not isinstance(result, dict) or result.get("task") != "sign_in"
+                or result.get("completed") is not True or result.get("verified") is not True):
+            return False
+        evidence = result.get("evidence")
+        if not isinstance(evidence, dict) or evidence.get("scope") != "available_signin_rewards":
+            return False
+        actor = evidence.get("actor")
+        if (not _signin_available(actor) or actor.get("serial") != str(self.device.serial)
+                or actor.get("task") != "daily_sign_in" or actor.get("error_type")
+                or type(actor.get("completed")) is not bool or actor.get("human_takeover") is not False):
+            return False
+        prefix = actor["after"]["claimed_prefix"]
+        if (actor["after"].get("all_claimed") is not (prefix == 7)
+                or any(type(day.get("day")) is not int or day["day"] != index
+                       or day.get("number_verified") is not True or day.get("tick") is not (index <= prefix)
+                       or type(day.get("highlight")) is not bool
+                       for index, day in enumerate(actor["after"]["days"], 1))):
+            return False
+        # Weekly progress can survive several daily resets. Its ledger period
+        # alone cannot date a partial seven-day availability observation.
+        reset = _future(actor.get("next_reset_at"))
+        if reset != _window("daily")[1]:
+            if not (self.kind == "daily" and actor.get("next_reset_at") is None
+                    and actor["after"]["claimed_prefix"] == 7):
+                return False
+        native = actor.get("evidence")
+        states = native.get("states") if isinstance(native, dict) else None
+        if not isinstance(states, list) or any(not isinstance(state, dict) for state in states):
+            return False
+        observed = [state for state in states if state.get("phase") == "signin_after"][-2:]
+        keys = ("page", "layout_verified", "claimed_prefix", "ready_day", "eligible_claim_detected", "days")
+        if len(observed) != 2 or any(not _signin_available({**actor, "after": state})
+                                     or any(state.get(key) != actor["after"].get(key) for key in keys)
+                                     for state in observed):
+            return False
+        self.dispatches.append({"task": "sign_in", "phase": "checkpoint", "evidence": copy.deepcopy(actor)})
+        self.put("sign_in", actor, completed=True, verified=True, scope="available_signin_rewards")
+        return True
+
     def observe_activity(self, *, claim=True, phase="observe"):
         report = self.dispatch(self.kind + "_activity", run_activity, self.device, self.kind,
                                claim=claim, phase=phase, goal_only=True)
@@ -872,7 +1095,7 @@ class Routine:
             return []
         return [copy.deepcopy(r) for r in self.final.get("pending", []) if r.get("status") != "claimed"]
 
-    def next_run(self):
+    def requirements_next_run(self):
         deadlines = []
         outstanding = [r for r in self.results if r["task"] in self.required and not r["completed"]]
         for result in outstanding:
@@ -910,6 +1133,17 @@ class Routine:
                 deadlines.append(stamp)
         return min(deadlines).isoformat() if deadlines else None
 
+    def next_run(self):
+        target = self.requirements_next_run()
+        deadlines = [_future(target)] if _future(target) else []
+        upkeep = [actor for actor in HOME_ACTOR_GROUPS if actor in self.required]
+        if upkeep:
+            retry = _now() + timedelta(minutes=self.option("RetryMinutes", 15))
+            deadlines.extend(_future(self.receipts.get(actor, {}).get("next_run")) or retry for actor in upkeep)
+            if target is None:
+                deadlines.append(retry)
+        return min(deadlines).isoformat() if deadlines else None
+
     def report(self, failure=None):
         verified = {r["task"] for r in self.results if r["completed"] and r["verified"]}
         complete = failure is None and set(self.required).issubset(verified)
@@ -939,6 +1173,7 @@ class Routine:
     @alasio_task("WeeklyRoutine")
     def run(self):
         try:
+            self.load_home_plan()
             self.load_native_plan()
             self.resume_native_attempt()
             for result in getattr(self.config, "routine_startup_results", []):
@@ -950,6 +1185,14 @@ class Routine:
                     self.required.append(task)
             # Reconcile a saved receipt before generic recovery can close it.
             for actor, state in list(getattr(self.config, "routine_state", {}).items()):
+                if actor in HOME_ACTOR_GROUPS:
+                    if not isinstance(state, dict):
+                        raise _Stop(actor, {"ok": False, "reason": "invalid_actor_checkpoint"})
+                    if state.get("in_flight") is not None:
+                        if not self.home_policies[actor]["Enabled"]:
+                            raise _Stop(actor, {"ok": False, "retryable": True,
+                                                "reason": "actor_reconciliation_disabled", "progress": state})
+                        self.home_upkeep(actor, reconcile=True)
                 if actor in ("home_maintenance", "home_trade") and state.get("in_flight"):
                     setting = "HomeTrade" if actor == "home_trade" else "HomeMaintenance"
                     if not self.option(setting, True) or (actor == "home_trade" and self.option("MaxOrders", 8) <= 0):
@@ -962,16 +1205,9 @@ class Routine:
             self.initial = self.observe_activity(phase="before")
             if self.option("MailRewards", True):
                 self.accept("mail_rewards", self.dispatch("mail_rewards", run_mail_rewards, self.device))
-            if self.option("SignIn", True):
+            if self.option("SignIn", True) and not self.cached_signin():
                 signin = self.accept("sign_in", self.dispatch("sign_in", run_daily_sign_in, self.device))
-                after = signin.get("after") or {}
-                days = after.get("days", [])
-                prefix = after.get("claimed_prefix")
-                if (signin.get("ok") is True and signin.get("verified") is True
-                        and after.get("page") == "sign_in" and after.get("layout_verified") is True
-                        and type(prefix) is int and 0 < prefix <= 7 and len(days) == 7
-                        and after.get("ready_day") is None and not after.get("eligible_claim_detected")
-                        and [day.get("state") for day in days] == ["claimed"]*prefix + ["future"]*(7-prefix)):
+                if _signin_available(signin):
                     self.put("sign_in", signin, completed=True, verified=True,
                              scope="available_signin_rewards")
             if callable(self.monthly) and "monthly_card" not in self.receipts:
@@ -980,10 +1216,16 @@ class Routine:
                     self.required.append("monthly_card")
             needed = {_route(r) for r in self.initial.get("tasks", [])
                       if r.get("status") in PENDING and r.get("current", 0) < r.get("total", 0)}
-            for actor, setting in (("home_maintenance", "HomeMaintenance"), ("home_trade", "HomeTrade")):
-                if (self.option(setting, True) and actor not in self.receipts
-                        and (self.kind == "daily" or (_needs_points(self.initial) and actor in needed))):
-                    self.home(actor)
+            if (self.option("HomeMaintenance", True) and "home_maintenance" not in self.receipts
+                    and (self.kind == "daily" or (_needs_points(self.initial) and "home_maintenance" in needed))):
+                self.home("home_maintenance")
+            if self.kind == "daily":
+                for actor, policy in self.home_policies.items():
+                    if policy["Enabled"] and actor not in self.receipts:
+                        self.home_upkeep(actor)
+            if (self.option("HomeTrade", True) and "home_trade" not in self.receipts
+                    and (self.kind == "daily" or (_needs_points(self.initial) and "home_trade" in needed))):
+                self.home("home_trade")
             self.run_native_plan()
             dispatch = self.observe_activity(phase="before_combat") if _needs_points(self.initial) else self.initial
             self.crisis(dispatch)
@@ -996,8 +1238,9 @@ class Routine:
                                     and battle_pass.get("final_page") == "world"),
                          scope="currently_available_shared_tasks_and_rewards")
             self.final = self.observe_activity(phase="after")
-            self.put(self.kind + "_activity", self.final, completed=_activity_done(self.final),
-                     verified=_inventory(self.final))
+            activity_complete = _activity_done(self.final)
+            self.put(self.kind + "_activity", self.final, completed=activity_complete,
+                     verified=activity_complete or _inventory(self.final))
             return self.report()
         except _Stop as exc:
             if not any(result["task"] == exc.action for result in self.results):

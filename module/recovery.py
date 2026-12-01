@@ -18,7 +18,18 @@ from types import MappingProxyType
 
 import numpy as np
 
-from module import activity, battle_pass, combat, home_tasks, lifecycle, rewards, vision
+from module import (
+    activity,
+    battle_pass,
+    combat,
+    home_farm,
+    home_food,
+    home_production,
+    home_tasks,
+    lifecycle,
+    rewards,
+    vision,
+)
 from module.ocr import recognize
 from module.vision import classify
 
@@ -26,9 +37,20 @@ _CLOSE = (1237, 37)
 _CORE = {"world", "map", "main_menu", "settings", "title"}
 _TRANSIENT = {"unknown", "loading", "pre_world_load"}
 _RECEIPT_DISMISS = (640, 640)
+_HOME_NAV_CLOSE = {
+    "home_food": "home_food_close",
+    "production_buildings": "production_buildings_close",
+    "production_cooking": "production_cooking_close",
+    "home_farm": "home_farm_close",
+    "farm_seeds": "farm_seeds_close",
+    "farm_harvest": "farm_harvest_close",
+}
 _DAILY_RESOURCE_BACK = {
     "daily_resource_catalog": ("ready", "daily_back"),
     "daily_resource_setup": ("setup", "daily_setup_back"),
+}
+_WEEKLY_BACK = {
+    "weekly_remnant_catalog": "ready", "weekly_remnant_setup": "setup",
 }
 _ROUTES = {
     "activity_daily": ("close_activity", _CLOSE, {"world"}),
@@ -37,6 +59,12 @@ _ROUTES = {
     "home_harvest": ("close_harvest", (1231, 130), {"home_hub", "home_upgrade"}),
     "home_upgrade": ("dismiss_home_upgrade", (1130, 646), {"home_hub"}),
     "home_hub": ("close_home", _CLOSE, {"main_menu", "world"}),
+    "home_food": ("close_food", (1237, 36), {"home_hub"}),
+    "production_buildings": ("close_buildings", (1237, 36), {"home_hub"}),
+    "production_cooking": ("close_cooking", (1237, 36), {"production_buildings"}),
+    "home_farm": ("close_farm", (1237, 36), {"home_hub"}),
+    "farm_seeds": ("close_seeds", (1237, 36), {"home_farm"}),
+    "farm_harvest": ("close_farm_harvest", (1231, 130), {"home_farm"}),
     "mail": ("close_mail", _CLOSE, {"main_menu", "world"}),
     "events": ("close_events", _CLOSE, {"main_menu", "world"}),
     "sign_in": ("close_signin", _CLOSE, {"events", "world"}),
@@ -45,6 +73,8 @@ _ROUTES = {
     "commissions_hub": ("close_commissions", _CLOSE, {"main_menu", "world"}),
     "daily_resource_setup": ("back_daily_resource_setup", (1237, 36), {"daily_resource_catalog"}),
     "daily_resource_catalog": ("back_daily_resource_catalog", (1237, 36), {"commissions_hub"}),
+    "weekly_remnant_catalog": ("back_weekly_catalog", (1237, 36), {"commissions_hub"}),
+    "weekly_remnant_setup": ("back_weekly_setup", (1237, 36), {"weekly_remnant_catalog"}),
     "battle_pass": ("close_battle_pass", _CLOSE, {"main_menu", "world"}),
     "combat_mvp": ("advance_mvp", (640, 664), {"combat_score", "combat_result"}),
     "combat_score": ("advance_score", (640, 664), {"combat_result"}),
@@ -199,6 +229,16 @@ def _combat_page(rgb):
             continue
         profile = combat._profiles()[stage]
         mode = profile.get("mode", "crisis")
+        if mode == "weekly_remnant" and obs["page"] in {"ready", "setup"}:
+            if obs.get("stage_id") != stage or obs.get("reason") != "matched":
+                return {"page": "unknown", "reason": "weekly_remnant_unconfirmed"}
+            spec = profile["states"][obs["page"]]
+            back = "weekly/remnant_back"
+            visible = (back in spec["anchors"] and back in obs.get("evidence", {}).get("anchors", [])
+                       and matched(back))
+            return {"page": "weekly_remnant_catalog" if obs["page"] == "ready" else "weekly_remnant_setup",
+                    "reason": "matched", "stage_id": stage, "verified": True,
+                    "control_visible": visible, "back_anchor": back}
         if mode == "daily_resource" and obs["page"] in {"ready", "setup"}:
             if obs.get("stage_id") != stage or obs.get("reason") != "matched":
                 return {"page": "unknown", "reason": "daily_resource_unconfirmed"}
@@ -239,6 +279,69 @@ def _crisis_navigation(rgb):
     return None
 
 
+@lru_cache(maxsize=1)
+def _production_back_anchor():
+    # Overview has a back arrow, not the shared X. Box (1216,16,42,42),
+    # cooking_close_1796107328300, original SHA256
+    # 52454242b2a703aa71aa96ac17c2220aeff427e491453fc8c1a32a8f2eb3df29.
+    packed = bytes.fromhex(
+        "789cc5944112c320084511d05172fffb564d9d34510b0b5bdf2ac93cf5c31001f6e24cdc4ccaef5fcd065a"
+        "43c87231c335c227232b02787f3ee298cb6da24a11a345a4d2afae8769b0966a0eea48a9534380aef7b90e7"
+        "245e5db670ea354884f35ce540872cc8a6bd3d08682d1cdd46b8d6aacdc62c1699b615dd9499d42b65e04cc"
+        "64333d089a6a772802ba99ef3494a88a587ea3ea192627be77d643fec4b369ffe105faf2025e")
+    mask = np.frombuffer(zlib.decompress(packed), dtype=np.uint8).reshape(42, 42)
+    edges = []
+    for bit, (dy, dx) in enumerate(((-2, 0), (2, 0), (0, -2), (0, 2))):
+        iy, ix = np.nonzero(mask & (1 << bit))
+        edges.append((iy, ix, iy + dy, ix + dx))
+    return (1216, 16, 42, 42, np.concatenate(edges, axis=1), 220)
+
+
+def _home_navigation(rgb):
+    # Navigation reads identity only, never inventory, queues or claim state.
+    # Closing is independent: a missing X/back still leaves a recognized page.
+    if all(home_production._match(rgb, name) for name in ("buildings_title", "buildings_tab")):
+        if _line(rgb, (73, 26, 166, 54)) != "\u5efa\u7b51\u7ba1\u7406":
+            return {"page": "unknown", "reason": "buildings_title_unverified"}
+        return {"page": "production_buildings", "reason": "matched",
+                "close_visible": vision._score(rgb, _production_back_anchor()) >= 0.80}
+    if all(home_production._match(rgb, name) for name in ("cooking_title", "cooking_tabs")):
+        if (_line(rgb, (118, 127, 188, 151)) != "\u70f9\u996a\u9505"
+                or _line(rgb, (470, 142, 508, 164)) != "\u5168\u90e8"):
+            return {"page": "unknown", "reason": "cooking_title_unverified"}
+        return {"page": "production_cooking", "reason": "matched",
+                "close_visible": home_production._match(rgb, "cooking_close")}
+    if all(home_farm._match(rgb, name) for name in ("warehouse_title", "warehouse_help")):
+        if _line(rgb, (585, 99, 697, 130)) != "\u79cd\u5b50\u4ed3\u5e93":
+            return {"page": "unknown", "reason": "warehouse_title_unverified"}
+        page = "farm_seeds"
+        if _farm_quantity_visible(rgb):
+            # The quantity panel belongs to the actor. No close or deposit
+            # transition is declared for it, even with the warehouse behind it.
+            if (not home_farm._match(rgb, "popup_title")
+                    or _line(rgb, (34, 208, 161, 235)) != home_farm.WHEAT_TITLE):
+                return {"page": "unknown", "reason": "farm_quantity_unverified"}
+            page = "farm_quantity"
+        return {"page": page, "reason": "matched", "close_visible": home_farm._match(rgb, "close")}
+    if home_farm._match(rgb, "farm_title"):
+        if _line(rgb, (80, 56, 180, 83)) != "\u8015\u4f5c\u5c0f\u5c4b":
+            return {"page": "unknown", "reason": "farm_title_unverified"}
+        return {"page": "home_farm", "reason": "matched", "close_visible": home_farm._match(rgb, "close")}
+    # Food has no static title asset; require bright title strokes and both
+    # exact labels before recognizing it, including when its close is occluded.
+    title = rgb[96:130, 50:158]
+    bright = (title.min(axis=2) >= 220) & (np.ptp(title, axis=2) < 40)
+    if (0.03 <= bright.mean() <= 0.5
+            and _line(rgb, (50, 96, 158, 130)) == "\u5947\u6ce2\u9910\u684c"
+            and _line(rgb, (615, 130, 667, 153)) == "\u9971\u8179\u503c"):
+        return {"page": "home_food", "reason": "matched", "close_visible": home_food._match(rgb, "close")}
+    return None
+
+
+def _farm_quantity_visible(rgb):
+    return any(home_farm._match(rgb, name) for name in ("popup_title", "popup_deposit", "popup_plus"))
+
+
 def detect_recovery(rgb):
     """Recognize one fresh frame without reading unrelated task ledgers.
 
@@ -264,9 +367,20 @@ def detect_recovery(rgb):
     obs = activity.classify_activity(rgb)
     if obs["page"] in {"daily", "weekly"}:
         return {"page": "activity_" + obs["page"], "reason": "matched", "close_visible": True}
+    if (all(home_farm._match(rgb, name) for name in ("harvest_title", "harvest_band"))
+            and _line(rgb, (602, 192, 681, 214)) == "\u6536\u83b7\u7269\u54c1"
+            and _line(rgb, (608, 237, 675, 255)) == "\u8015\u4f5c\u5c0f\u5c4b"):
+        return {"page": "farm_harvest", "reason": "matched",
+                "close_visible": home_farm._match(rgb, "harvest_close")}
     if (all(home_tasks._match(rgb, name) for name in ("orders_close", "orders_board"))
             and home_tasks._line(rgb, (75, 26, 165, 55)) == "\u8ba2\u5355\u770b\u677f"):
         return {"page": "home_orders", "reason": "matched", "close_visible": True}
+    # Hub identity must not depend on the farm entry or its close control.
+    # Navigation also has no reason to scan the hub's food/basket counters.
+    if all(home_tasks._match(rgb, name) for name in ("hub_title", "hub_orders")):
+        if _line(rgb, (75, 26, 164, 54)) != "\u5bb6\u56ed\u4e2d\u67a2":
+            return {"page": "unknown", "reason": "hub_ocr_unconfirmed"}
+        return {"page": "home_hub", "reason": "matched", "close_visible": home_tasks._match(rgb, "hub_close")}
     if any(all(home_tasks._match(rgb, name) for name in group) for group in _HOME_ANCHORS):
         obs = home_tasks.detect_home(rgb)
         return {k: obs[k] for k in ("page", "reason", "close_visible") if k in obs}
@@ -289,6 +403,9 @@ def detect_recovery(rgb):
                 return {"page": "battle_pass_" + views[0], "reason": "matched", "close_visible": True}
     # Positive navigation-page evidence wins over incidental combat glyphs in
     # its artwork. Unknowns alone enter the expensive, semantically gated path.
+    navigation = _home_navigation(rgb)
+    if navigation is not None:
+        return navigation
     navigation = _crisis_navigation(rgb)
     if navigation is not None:
         return navigation
@@ -360,6 +477,17 @@ def _daily_resource_back(rgb, obs):
             and combat._matches(rgb, back))
 
 
+def _weekly_back(rgb, obs):
+    profile = combat._profiles().get(obs.get("stage_id"), {})
+    source = _WEEKLY_BACK.get(obs["page"])
+    back = "weekly/remnant_back"
+    return (obs.get("verified") is True and obs.get("control_visible") is True
+            and obs.get("reason") == "matched" and obs.get("back_anchor") == back
+            and profile.get("mode") == "weekly_remnant"
+            and back in profile.get("states", {}).get(source, {}).get("anchors", [])
+            and combat._matches(rgb, back))
+
+
 _GUARDS = {
     "recognized": lambda rgb, obs: obs.get("reason") not in {"invalid_rgb", "conflicting_pages"},
     "close": lambda rgb, obs: obs.get("close_visible") is True,
@@ -367,6 +495,7 @@ _GUARDS = {
     "title_start": lambda rgb, obs: _anchor(obs, "title_start"),
     "combat_exit": lambda rgb, obs: obs.get("control_visible") is True,
     "daily_resource_back": _daily_resource_back,
+    "weekly_back": _weekly_back,
     "commission_close": lambda rgb, obs: obs.get("close_visible") is True and all(
         combat._matches(rgb, name) for name in ("commission_title", "commission_close")),
     "home_upgrade": lambda rgb, obs: all(home_tasks._match(rgb, n) for n in ("upgrade_title", "upgrade_rewards")),
@@ -379,6 +508,26 @@ _GUARDS = {
     "activity_daily": lambda rgb, obs: _line(rgb, (496, 29, 561, 49)) == "\u65e5\u5e38\u6d3b\u8dc3",
     "activity_weekly": lambda rgb, obs: _line(rgb, (720, 29, 786, 49)) == "\u5468\u5e38\u6d3b\u8dc3",
     "home_orders": lambda rgb, obs: home_tasks._match(rgb, "hub_orders"),
+    "home_food_entry": lambda rgb, obs: home_food._match(rgb, "hub_food")
+        and _line(rgb, (815, 648, 907, 677)) == "\u5947\u6ce2\u9910\u684c",
+    "home_buildings_entry": lambda rgb, obs:
+        _line(rgb, (145, 400, 229, 430)) == "\u5efa\u7b51\u7ba1\u7406",
+    "production_cooking_entry": lambda rgb, obs: _line(rgb, (461, 404, 534, 429)) == "NO.5"
+        and _line(rgb, (462, 430, 515, 450)) == "\u70f9\u996a\u9505",
+    "home_food_close": lambda rgb, obs: obs.get("close_visible") is True and home_food._match(rgb, "close"),
+    "production_buildings_close": lambda rgb, obs: obs.get("close_visible") is True
+        and vision._score(rgb, _production_back_anchor()) >= 0.80,
+    "production_cooking_close": lambda rgb, obs: obs.get("close_visible") is True
+        and home_production._match(rgb, "cooking_close"),
+    "home_farm_entry": lambda rgb, obs: home_tasks._match(rgb, "hub_farm")
+        and _line(rgb, (705, 648, 800, 677)) == "\u8015\u4f5c\u5c0f\u5c4b",
+    "farm_seeds_entry": lambda rgb, obs: home_farm._match(rgb, "seed_entry")
+        and _line(rgb, (1115, 675, 1210, 701)) == "\u79cd\u5b50\u7ba1\u7406",
+    "home_farm_close": lambda rgb, obs: obs.get("close_visible") is True and home_farm._match(rgb, "close"),
+    "farm_seeds_close": lambda rgb, obs: obs.get("close_visible") is True
+        and home_farm._match(rgb, "close") and not _farm_quantity_visible(rgb),
+    "farm_harvest_close": lambda rgb, obs: obs.get("close_visible") is True
+        and home_farm._match(rgb, "harvest_close"),
     "events_signin": lambda rgb, obs: obs.get("signin_link") is True,
     "pass_tasks": lambda rgb, obs: _line(rgb, (775, 680, 818, 703)) == "\u4efb\u52a1",
     "pass_rewards": lambda rgb, obs: _line(rgb, (500, 680, 543, 703)) == "\u5956\u52b1",
@@ -396,10 +545,11 @@ def guard_edge(edge, rgb, observation):
 _PASS_PAGES = ("battle_pass_tasks", "battle_pass_rewards")
 PAGES = tuple(Page(name, family) for family, names in (
     ("lifecycle", sorted(_CORE)), ("activity", ("activity_daily", "activity_weekly")),
-    ("home", ("home_hub", "home_orders", "home_harvest", "home_upgrade")),
+    ("home", ("home_hub", "home_orders", "home_harvest", "home_upgrade", *_HOME_NAV_CLOSE, "farm_quantity")),
     ("rewards", ("mail", "events", "sign_in", "reward_receipt")),
     ("commissions", ("crisis_catalog", "crisis_preparation", "commissions_hub")),
     ("daily_resource", tuple(_DAILY_RESOURCE_BACK)),
+    ("weekly_remnant", tuple(_WEEKLY_BACK)),
     ("battle_pass", ("battle_pass", *_PASS_PAGES, "battle_pass_start", "battle_pass_intro", "battle_pass_level_up")),
     ("combat", ("combat_mvp", "combat_score", "combat_result", "combat_defeat", "combat_settlement", *_ONGOING)),
 ) for name in names)
@@ -410,8 +560,10 @@ EDGES = tuple(Edge(name, source, (destination,),
                    {"map": "map_close", "title": "title_start"}.get(source, "close"), xy)
               for source, (name, xy, destination) in lifecycle._TRANSITIONS.items()) + tuple(
     Edge(name + "_from_" + source, source, tuple(sorted(destinations)),
+         _HOME_NAV_CLOSE[source] if source in _HOME_NAV_CLOSE else
          "home_upgrade" if source == "home_upgrade" else
          "daily_resource_back" if source in _DAILY_RESOURCE_BACK else
+         "weekly_back" if source in _WEEKLY_BACK else
          "commission_close" if source == "commissions_hub" else
          "combat_exit" if source.startswith(("combat_", "crisis_")) else "close", xy)
     for source, (name, xy, destinations) in _ROUTES.items()
@@ -422,6 +574,13 @@ EDGES = tuple(Edge(name, source, (destination,),
     Edge("select_weekly", "activity_daily", ("activity_weekly",), "activity_weekly", activity.TABS["weekly"]),
     Edge("open_home", "main_menu", ("home_hub",), "menu_home", home_tasks.HOME),
     Edge("open_orders", "home_hub", ("home_orders",), "home_orders", home_tasks.BUTTONS["orders"]),
+    Edge("open_food", "home_hub", ("home_food",), "home_food_entry", home_tasks.BUTTONS["food"]),
+    Edge("open_buildings", "home_hub", ("production_buildings",),
+         "home_buildings_entry", home_production.BUILDINGS_ENTRY),
+    Edge("open_cooking", "production_buildings", ("production_cooking",),
+         "production_cooking_entry", home_production.COOKING_ENTRY),
+    Edge("open_farm", "home_hub", ("home_farm",), "home_farm_entry", home_tasks.BUTTONS["farm"]),
+    Edge("open_seeds", "home_farm", ("farm_seeds",), "farm_seeds_entry", (1160, 642)),
     Edge("open_mail", "main_menu", ("mail",), "menu_mail", rewards._MAIL),
     Edge("open_events", "main_menu", ("events",), "menu_events", rewards._EVENTS),
     Edge("open_signin", "events", ("sign_in",), "events_signin", rewards._SIGNIN),
@@ -441,7 +600,7 @@ EDGES = tuple(Edge(name, source, (destination,),
     # goal. Only independently recognized task panels allow subsequent routing.
     Edge("dismiss_reward_receipt", "reward_receipt",
          ("world", "main_menu", "activity_daily", "activity_weekly", "home_hub", "home_orders",
-          "home_harvest", "home_upgrade", "mail", "events", "sign_in", "battle_pass", *_PASS_PAGES),
+          "home_harvest", "home_upgrade", *_HOME_NAV_CLOSE, "mail", "events", "sign_in", "battle_pass", *_PASS_PAGES),
          "receipt_dismiss", _RECEIPT_DISMISS),
 )
 _RECEIPT_EDGE = next(edge for edge in EDGES if edge.source == "reward_receipt")
@@ -449,6 +608,9 @@ PAGE_GRAPH = PageGraph(PAGES, EDGES)
 _ALIASES = {"menu": "main_menu", "daily": "activity_daily", "weekly": "activity_weekly",
             "daily_activity": "activity_daily", "weekly_activity": "activity_weekly",
             "home": "home_hub", "orders": "home_orders", "signin": "sign_in",
+            "food": "home_food", "production": "production_buildings", "buildings": "production_buildings",
+            "cooking": "production_cooking",
+            "farm": "home_farm", "seeds": "farm_seeds", "seed_warehouse": "farm_seeds",
             "commission_hub": "commissions_hub",
             "pass": "battle_pass", "bpass": "battle_pass", "battlepass": "battle_pass", "battle-pass": "battle_pass"}
 DESTINATIONS = tuple(sorted({*PAGE_GRAPH.pages, *_ALIASES} - {*_ONGOING, "reward_receipt"}))
@@ -471,9 +633,10 @@ def route_to(device, destination, *, timeout=90.0, poll_interval=0.5,
     """Navigate from any recognized page; never require an initial world HUD.
 
     Common destinations: world, daily, weekly, pass, battle_pass_tasks,
-    battle_pass_rewards, home, orders, mail, events, signin, menu. Every declared
-    page is also a destination, but an unobserved entry returns no_route. A
-    generic pass destination accepts either main view, not an intro or receipt.
+    battle_pass_rewards, home, orders, food, production, cooking, farm, seeds,
+    mail, events, signin, menu. Every declared page is also a destination, but
+    an unobserved entry returns no_route. A generic pass destination accepts
+    either main view, not an intro or receipt.
     The captured receipt may be dismissed once per confirmed occurrence; this
     never proves a claim completed. An interrupted hop retains its destination.
 
@@ -646,7 +809,8 @@ def route_to(device, destination, *, timeout=90.0, poll_interval=0.5,
                 if not guarded:
                     result["failed_guard"] = edge.guard
                     return finish("close_not_visible" if edge.guard in {
-                        "close", "combat_exit", "map_close", "daily_resource_back", "commission_close"}
+                        "close", "combat_exit", "map_close", "daily_resource_back", "weekly_back", "commission_close",
+                        *_HOME_NAV_CLOSE.values()}
                                   else "guard_not_visible")
                 fresh()
                 if edge.xy is not None and action_count >= max_actions:

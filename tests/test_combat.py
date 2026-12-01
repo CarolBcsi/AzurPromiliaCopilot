@@ -943,6 +943,101 @@ def test_secondary_limit_never_reuses_an_older_page_counter():
     assert exc.value.reason == "limit_exhausted:weekly_claims" and exc.value.pending
 
 
+def scoped_limit_frames():
+    frames = ([herb_state("ready")] * 2 + [herb_state("setup")] * 2
+              + [herb_state("battle")] * 4 + herb_finish())
+    frames = copy.deepcopy(frames)
+    for frame in frames:
+        if frame["page"] in {"ready", "victory"}:
+            remaining = 2 if frame.get("resource", {}).get("current") == 7 else 3
+            frame["limits"] = {"weekly_claims": {
+                "remaining": remaining, "total": 3, "cost": 1, "verified": True}}
+    return frames
+
+
+def scoped_limit_profile():
+    profile = combat._profiles()[HERB_STAGE]
+    profile.update(entry_mode="native_auto", setup_limits_from_ready=True,
+                   limits={"weekly_claims": {"total": 3, "cost": 1}})
+    return combat.CombatConfig(HERB_STAGE, max_runs=1, resource_cap=1, transition_timeout=4)
+
+
+def test_direct_setup_limit_scope_and_fresh_claim_readback(replay):
+    config = scoped_limit_profile()
+    report, device, _, _ = replay(scoped_limit_frames(), config=config)
+    assert report["completed"], report
+    scope = report["evidence"]["entry_limit_scope"]
+    assert scope == {"ready_index": 1, "setup_index": 3, "solo_action_index": 0}
+    assert "limits" not in report["evidence"]["states"][3]
+    assert report["resource_spent_verified"] == 1
+    assert (995, 535) in device.taps
+
+
+@pytest.mark.parametrize("entry", ["setup", "ready_without_opt_in"])
+def test_setup_limit_scope_cannot_be_invented_at_entry(replay, entry):
+    config = scoped_limit_profile()
+    frames = scoped_limit_frames()
+    if entry == "setup":
+        frames = frames[2:]
+    else:
+        combat._profiles()[HERB_STAGE].pop("setup_limits_from_ready")
+    report, device, _, _ = replay(frames, config=config)
+    assert report["reason"] == "limit_unverified:weekly_claims"
+    assert (1065, 671) not in device.taps and (995, 535) not in device.taps
+
+
+@pytest.mark.parametrize("remaining", [None, 2, 0])
+def test_chest_requires_fresh_unchanged_weekly_counter(replay, remaining):
+    config = scoped_limit_profile()
+    frames = scoped_limit_frames()
+    for frame in frames:
+        if frame["page"] == "victory":
+            frame["limits"]["weekly_claims"].update(remaining=remaining, verified=remaining is not None)
+    report, device, _, _ = replay(frames, config=config)
+    assert report["reason"] in {"limit_unverified:weekly_claims", "reward_limit_changed:weekly_claims",
+                                "limit_exhausted:weekly_claims"}
+    assert (995, 535) not in device.taps
+
+
+def test_failed_weekly_readback_does_not_certify_spend(replay):
+    config = scoped_limit_profile()
+    frames = scoped_limit_frames()
+    for frame in frames[-2:]:
+        frame["limits"]["weekly_claims"]["remaining"] = 3
+    report, _, _, _ = replay(frames, config=config)
+    assert report["reason"] == "limit_spend_unverified:weekly_claims"
+    assert report["resource_spent_verified"] == 0
+    assert not report["evidence"].get("resource_receipts")
+
+
+def test_fixed_multiplier_rejects_configuration_before_device_input(replay):
+    config = scoped_limit_profile()
+    combat._profiles()[HERB_STAGE]["states"]["victory"]["fixed_multiplier"] = 1
+    report, device, _, _ = replay(scoped_limit_frames(), config=replace(config, multiplier=2))
+    assert report["reason"] == "unsupported_multiplier"
+    assert device.reads == 0 and not device.taps
+
+
+def test_scoped_secondary_limit_survives_strict_resume_validation(replay):
+    config = scoped_limit_profile()
+    report, _, _, _ = replay(scoped_limit_frames(), config=config)
+    states, actions = report["evidence"]["states"], report["evidence"]["actions"]
+    claim = next(i for i, action in enumerate(actions) if action["name"] == "claim_reward")
+    end = actions[claim]["source_state_index"]
+    report.update(ok=False, completed=False, verified=False, reason="unconfirmed_page",
+                  final_page="victory", resource_spent_verified=0)
+    report["evidence"]["states"] = states[:end + 1]
+    report["evidence"]["actions"] = actions[:claim]
+    report["evidence"].pop("resource_receipts", None)
+    clock = Clock()
+    run = combat._Run(Mock(), config, None, Mock(), clock.sleep, clock, None)
+    combat._validate_resume(run, report)
+    assert run.entry_limits["weekly_claims"]["remaining"] == 3
+    report["evidence"]["entry_limit_scope"]["ready_index"] = 0
+    with pytest.raises(combat._Stop, match="resume_limit_scope_invalid"):
+        combat._validate_resume(run, report)
+
+
 def test_weekly_fragment_is_visible_but_never_enables_unobserved_native_auto():
     registry = combat.stage_registry()
     key = "weekly_remnant_darkflame_ii"

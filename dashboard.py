@@ -5,6 +5,7 @@ schedule runs without a deadline; unattended24h explicitly limits it to 24 hours
 Metrics: runs/metrics.jsonl, {time: ISO8601 with zone, serial, kind, values}.
 Only measured, finite nonnegative values belong in this stream; omit unknowns.
 Values: daily_points, weekly_points, gold_tickets, coins, food,
+wheat, biscuits, wheat_seeds, weekly_claims,
 battlepass_level, battlepass_exp, battlepass_exp_total, battlepass_missing_tasks,
 battlepass_missing_rewards. Unknown battle pass fields remain pending.
 """
@@ -33,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 TASKS = {"daily": "DailyRoutine", "weekly": "WeeklyRoutine"}
-RESOURCES = ("stamina", "gold_tickets", "coins", "food")
+RESOURCES = ("stamina", "gold_tickets", "coins", "food", "wheat", "biscuits", "wheat_seeds", "weekly_claims")
 BATTLEPASS = ("level", "exp", "exp_total", "missing_tasks", "missing_rewards")
 METRICS = ("daily_points", "weekly_points", *RESOURCES,
            *("battlepass_" + key for key in BATTLEPASS))
@@ -41,7 +42,8 @@ OPERATIONS = {"daily_activity": "observe_claim", "weekly_activity": "observe_cla
               "mail_rewards": "claim", "sign_in": "claim", "battle_pass": "observe_claim",
               "battle_pass_collect": "observe_claim", "monthly_card": "claim",
               "home_collection": "collect", "home_maintenance": "collect",
-              "home_orders": "trade", "home_trade": "trade", "crisis": "combat"}
+              "home_orders": "trade", "home_trade": "trade", "crisis": "combat",
+              "home_food": "feed", "home_farm": "seed", "home_production": "produce"}
 TTL_SECONDS = 24 * 60 * 60
 CLI_ACTIONS = ("all", "daily", "weekly", "start", "stop-game", "restart-game",
                "map-round-trip", "activity", "mail", "home", "battle-pass")
@@ -515,7 +517,7 @@ def config_fields(stages=None):
     for nav in ("routine", "map"):
         document = read_json(ROOT / "module/config" / nav / (nav + "_config.json"), {})
         for card in document.values():
-            for group in ("Scheduler", "RoutineSettings", "MapSettings", *stage_groups):
+            for group in ("Scheduler", "RoutineSettings", "HomeFood", "HomeFarm", "HomeProduction", "MapSettings", *stage_groups):
                 for arg, spec in card.get(group, {}).items():
                     if arg == "Serial":
                         continue
@@ -672,6 +674,22 @@ def operation_rows(report):
             rows.append({"task": task, "type": OPERATIONS.get(task, "unknown"),
                          "completed": verified_action(result),
                          "verified": result.get("verified") is True})
+            if task in {"home_food", "home_farm", "home_production"}:
+                native = result.get("evidence")
+                native = native.get("actor", native) if isinstance(native, dict) else {}
+                if not isinstance(native, dict):
+                    continue
+                pending = native.get("pending", [])
+                reasons = [safe_code(item.get("reason")) for item in pending if isinstance(item, dict)] \
+                    if isinstance(pending, list) else []
+                reason = next((value for value in reasons if value), safe_code(native.get("reason")))
+                step_complete = (native.get("ok") is True and native.get("completed") is True
+                                 and native.get("verified") is True and native.get("uncertain") is None)
+                status = ("waiting_next_run" if step_complete else
+                          "waiting_material" if reason in {"insufficient_owned_materials", "material_reserve"}
+                          else safe_code(native.get("status")))
+                rows[-1].update(step_completed=step_complete, status=status, reason=reason,
+                                next_run=native.get("next_run") if timestamp(native.get("next_run")) else None)
     elif isinstance(results, dict):
         for child in list(results.values())[:20]:
             rows.extend(operation_rows(child))
@@ -788,7 +806,8 @@ class DashboardData:
             return values
         for action in actions:
             if not isinstance(action, dict) or action.get("task") not in (
-                    "home_collection", "home_maintenance", "home_orders", "home_trade"):
+                    "home_collection", "home_maintenance", "home_orders", "home_trade",
+                    "home_food", "home_farm", "home_production"):
                 continue
             evidence = action.get("evidence")
             if not isinstance(evidence, dict):

@@ -39,6 +39,55 @@ RoutineSettings:
       value: 60
       range: 15~1440
 
+HomeFood:
+  args:
+    Enabled: false
+    TargetSatiety:
+      value: 500
+      range: 0~100000
+    FoodReserve:
+      value: 0
+      range: 0~100000
+    MaxUnits:
+      value: 100
+      range: 0~100000
+
+HomeProduction:
+  args:
+    Enabled: false
+    Recipe:
+      value: small_biscuit
+      option:
+      - small_biscuit
+    TargetCycles:
+      value: 1
+      range: 0~100
+    TargetStock:
+      value: 20
+      range: 0~100000
+    MaxMaterial:
+      value: 100
+      range: 0~100000
+    MaterialReserve:
+      value: 0
+      range: 0~100000
+    MaxOutput:
+      value: 1
+      range: 0~100000
+
+HomeFarm:
+  args:
+    Enabled: false
+    TargetSeeds:
+      value: 1
+      range: 1~16
+    MaterialReserve:
+      value: 0
+      range: 0~100000
+    MaxPerPeriod:
+      value: 1
+      range: 0~1000
+
 NativeAutoDailySilverII:
   args:
     Enabled: false
@@ -141,6 +190,35 @@ NativeAutoWeeklyRemnantDarkflameII:
       value: II
       option:
       - II
+    MaxRuns:
+      value: 1
+      range: 0~100
+    ResourceCap:
+      value: 40
+      range: 0~100000
+    Reserve:
+      value: 0
+      range: 0~100000
+    Multiplier:
+      value: 1
+      option:
+      - 1
+
+NativeAutoWeeklyRemnantDarkflameI:
+  args:
+    Enabled: false
+    Schedule:
+      value: weekly
+      option:
+      - daily
+      - weekly
+    Priority:
+      value: 100
+      range: 0~1000
+    Difficulty:
+      value: I
+      option:
+      - I
     MaxRuns:
       value: 1
       range: 0~100

@@ -1,0 +1,52 @@
+{
+  "buildings_title": {
+    "capture": "production_buildings_1796101080245",
+    "sha256": "3568c2185afe8ea477696e610f20ec92ef23a2b3a2463b4a29a0bd6481f9938e",
+    "box": [41, 25, 167, 55]
+  },
+  "buildings_tab": {
+    "capture": "production_buildings_1796101080245",
+    "sha256": "3568c2185afe8ea477696e610f20ec92ef23a2b3a2463b4a29a0bd6481f9938e",
+    "box": [1007, 100, 1241, 188]
+  },
+  "cooking_title": {
+    "capture": "cooking_cauldron_ready_1796101192307",
+    "sha256": "983b1f21612420759deb19710dec7031ee707d4f4b45a4bbcaa64aa223346a97",
+    "box": [118, 127, 188, 151]
+  },
+  "cooking_tabs": {
+    "capture": "cooking_cauldron_ready_1796101192307",
+    "sha256": "983b1f21612420759deb19710dec7031ee707d4f4b45a4bbcaa64aa223346a97",
+    "box": [462, 114, 800, 162]
+  },
+  "cooking_close": {
+    "capture": "cooking_cauldron_ready_1796101192307",
+    "sha256": "983b1f21612420759deb19710dec7031ee707d4f4b45a4bbcaa64aa223346a97",
+    "box": [1220, 21, 1255, 53]
+  },
+  "biscuit_material": {
+    "capture": "cooking_cauldron_ready_1796101192307",
+    "sha256": "983b1f21612420759deb19710dec7031ee707d4f4b45a4bbcaa64aa223346a97",
+    "box": [871, 233, 902, 262]
+  },
+  "biscuit_queue_product": {
+    "capture": "cooking_finished_1796107270745",
+    "sha256": "327b4420160fd26035c1134734b51807561efb707e96941e8e0ed224bd29a256",
+    "box": [176, 395, 208, 422]
+  },
+  "biscuit_collect": {
+    "capture": "cooking_finished_1796107270745",
+    "sha256": "327b4420160fd26035c1134734b51807561efb707e96941e8e0ed224bd29a256",
+    "box": [305, 376, 326, 395]
+  },
+  "biscuit_collect_small": {
+    "capture": "cooking_live_collection_block_1796110874907",
+    "sha256": "9b4900bf9fc08353d6e3da5d2b0058971a5f2a511200a66b606507f7bc534a32",
+    "box": [305, 376, 326, 395]
+  },
+  "biscuit_product": {
+    "capture": "cooking_cauldron_ready_1796101192307",
+    "sha256": "983b1f21612420759deb19710dec7031ee707d4f4b45a4bbcaa64aa223346a97",
+    "box": [1032, 191, 1107, 242]
+  }
+}

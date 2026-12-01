@@ -41,6 +41,11 @@ manifest and must honor MonthlyCard/BattlePass enable switches.
 
 Both routines bind `config.RoutineSettings` to the same DailyRoutine config row.
 
+Opt-in `HomeFood`, `HomeFarm`, and `HomeProduction` groups also share the daily
+backing row. Their public CLI/routine policy mapping and durable deadline cache
+are specified in [HOME_ACTORS.md](HOME_ACTORS.md). Enabled recurring upkeep keeps
+daily pending at its next deadline, even when daily activity is already 100.
+
 | Setting | Default | Allowed |
 | --- | --- | --- |
 | MailRewards | true | boolean |
@@ -160,6 +165,13 @@ Checkpoint immediately after verification. Progress is a hint, not authority:
 take a current account-state snapshot and reconcile it before acting or reusing
 cached results. Include revalidated completed results in the returned `results`
 list. Never checkpoint an attempted but unverified action.
+
+Sign-in availability is the narrow exception to reopening the page: a verified
+`available_signin_rewards` checkpoint from the current routine period may be
+reused only with matching serial, valid seven-day tile evidence, two matching
+post-claim reads, and a current daily reset boundary. Weekly checkpoints expire
+at the daily boundary; malformed or stale receipts trigger a fresh sign-in read.
+This never claims future days or upgrades the original native receipt.
 Do not call `task_delay`, change `NextRun`, or restart the client from the routine.
 The scheduler owns scheduling and the reset ledger in
 `config/<config_name>.routine.sqlite3`, keyed by serial, task and reset period.

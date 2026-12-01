@@ -78,6 +78,12 @@
         <article class="resource"><div class="resource-label"><i data-lucide="coins" class="green"></i><h3>家园币</h3></div><p id="coins" class="metric">待观测</p><p id="coins-time" class="muted small">尚无记录</p></article>
         <article class="resource"><div class="resource-label"><i data-lucide="utensils" class="rose"></i><h3>食物</h3></div><p id="food" class="metric">待观测</p><p id="food-time" class="muted small">尚无记录</p></article>
       </div>
+      <div id="optional-resources" class="resource-grid optional-resources" hidden>
+        <article class="resource" hidden><div class="resource-label"><i data-lucide="wheat" class="gold"></i><h3>金麦</h3></div><p id="wheat" class="metric">待观测</p><p id="wheat-time" class="muted small">尚无记录</p></article>
+        <article class="resource" hidden><div class="resource-label"><i data-lucide="cookie" class="rose"></i><h3>波波饼</h3></div><p id="biscuits" class="metric">待观测</p><p id="biscuits-time" class="muted small">尚无记录</p></article>
+        <article class="resource" hidden><div class="resource-label"><i data-lucide="sprout" class="green"></i><h3>金麦种子</h3></div><p id="wheat_seeds" class="metric">待观测</p><p id="wheat_seeds-time" class="muted small">尚无记录</p></article>
+        <article class="resource" hidden><div class="resource-label"><i data-lucide="gift" class="gold"></i><h3>本周领奖次数</h3></div><p id="weekly_claims" class="metric">待观测</p><p id="weekly_claims-time" class="muted small">尚无记录</p></article>
+      </div>
     </section>
 
     <section data-page="overview" aria-labelledby="routine-title">
@@ -97,7 +103,7 @@
     </section>
 
     <section data-page="overview" aria-labelledby="trend-title">
-      <div class="section-heading"><h2 id="trend-title">观测趋势</h2><label class="select-label">指标 <select id="metric-select"><option value="stamina">体力</option><option value="coins">家园币</option><option value="gold_tickets">金券</option><option value="food">食物</option><option value="daily_points">日活跃度</option><option value="weekly_points">周活跃度</option><option value="battlepass_exp">战令经验</option></select></label></div>
+      <div class="section-heading"><h2 id="trend-title">观测趋势</h2><label class="select-label">指标 <select id="metric-select"><option value="stamina">体力</option><option value="coins">家园币</option><option value="gold_tickets">金券</option><option value="food">食物</option><option value="wheat">金麦</option><option value="biscuits">波波饼</option><option value="wheat_seeds">金麦种子</option><option value="weekly_claims">本周领奖次数</option><option value="daily_points">日活跃度</option><option value="weekly_points">周活跃度</option><option value="battlepass_exp">战令经验</option></select></label></div>
       <div class="chart-wrap"><canvas id="chart" role="img" aria-label="资源观测趋势"></canvas><p id="chart-empty" class="chart-empty">暂无观测记录</p></div>
       <p id="chart-caption" class="muted small">尚无记录</p>
     </section>

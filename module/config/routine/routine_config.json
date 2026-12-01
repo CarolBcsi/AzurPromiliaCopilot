@@ -158,6 +158,149 @@
       }
     }
   },
+  "card-DailyRoutine-HomeFood": {
+    "_info": {"group": "HomeFood", "arg": "_info", "card": "card-DailyRoutine-HomeFood"},
+    "HomeFood": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "TargetSatiety": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "TargetSatiety",
+        "dt": "input-int",
+        "value": 500,
+        "ge": 0,
+        "le": 100000
+      },
+      "FoodReserve": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "FoodReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxUnits": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "MaxUnits",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 100000
+      }
+    }
+  },
+  "card-DailyRoutine-HomeFarm": {
+    "_info": {"group": "HomeFarm", "arg": "_info", "card": "card-DailyRoutine-HomeFarm"},
+    "HomeFarm": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "TargetSeeds": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "TargetSeeds",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 1,
+        "le": 16
+      },
+      "MaterialReserve": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "MaterialReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxPerPeriod": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "MaxPerPeriod",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 1000
+      }
+    }
+  },
+  "card-DailyRoutine-HomeProduction": {
+    "_info": {"group": "HomeProduction", "arg": "_info", "card": "card-DailyRoutine-HomeProduction"},
+    "HomeProduction": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Recipe": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "Recipe",
+        "dt": "select",
+        "value": "small_biscuit",
+        "option": ["small_biscuit"]
+      },
+      "TargetCycles": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "TargetCycles",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "TargetStock": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "TargetStock",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxMaterial": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "MaxMaterial",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaterialReserve": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "MaterialReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxOutput": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "MaxOutput",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100000
+      }
+    }
+  },
   "card-DailyRoutine-NativeAutoDailySilverII": {
     "_info": {"group": "NativeAutoDailySilverII", "arg": "_info", "card": "card-DailyRoutine-NativeAutoDailySilverII"},
     "NativeAutoDailySilverII": {
@@ -446,6 +589,78 @@
       }
     }
   },
+  "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameI": {
+    "_info": {"group": "NativeAutoWeeklyRemnantDarkflameI", "arg": "_info", "card": "card-DailyRoutine-NativeAutoWeeklyRemnantDarkflameI"},
+    "NativeAutoWeeklyRemnantDarkflameI": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "I",
+        "option": ["I"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 40,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
   "card-WeeklyRoutine-RoutineSettings": {
     "_info": {"group": "RoutineSettings", "arg": "_info", "card": "card-WeeklyRoutine-RoutineSettings"},
     "Scheduler": {
@@ -602,6 +817,149 @@
         "value": 60,
         "ge": 15,
         "le": 1440
+      }
+    }
+  },
+  "card-WeeklyRoutine-HomeFood": {
+    "_info": {"group": "HomeFood", "arg": "_info", "card": "card-WeeklyRoutine-HomeFood"},
+    "HomeFood": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "TargetSatiety": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "TargetSatiety",
+        "dt": "input-int",
+        "value": 500,
+        "ge": 0,
+        "le": 100000
+      },
+      "FoodReserve": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "FoodReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxUnits": {
+        "task": "DailyRoutine",
+        "group": "HomeFood",
+        "arg": "MaxUnits",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 100000
+      }
+    }
+  },
+  "card-WeeklyRoutine-HomeFarm": {
+    "_info": {"group": "HomeFarm", "arg": "_info", "card": "card-WeeklyRoutine-HomeFarm"},
+    "HomeFarm": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "TargetSeeds": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "TargetSeeds",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 1,
+        "le": 16
+      },
+      "MaterialReserve": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "MaterialReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxPerPeriod": {
+        "task": "DailyRoutine",
+        "group": "HomeFarm",
+        "arg": "MaxPerPeriod",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 1000
+      }
+    }
+  },
+  "card-WeeklyRoutine-HomeProduction": {
+    "_info": {"group": "HomeProduction", "arg": "_info", "card": "card-WeeklyRoutine-HomeProduction"},
+    "HomeProduction": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Recipe": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "Recipe",
+        "dt": "select",
+        "value": "small_biscuit",
+        "option": ["small_biscuit"]
+      },
+      "TargetCycles": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "TargetCycles",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "TargetStock": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "TargetStock",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxMaterial": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "MaxMaterial",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaterialReserve": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "MaterialReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "MaxOutput": {
+        "task": "DailyRoutine",
+        "group": "HomeProduction",
+        "arg": "MaxOutput",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100000
       }
     }
   },
@@ -886,6 +1244,78 @@
       "Multiplier": {
         "task": "DailyRoutine",
         "group": "NativeAutoWeeklyRemnantDarkflameII",
+        "arg": "Multiplier",
+        "dt": "select",
+        "value": 1,
+        "option": [1]
+      }
+    }
+  },
+  "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameI": {
+    "_info": {"group": "NativeAutoWeeklyRemnantDarkflameI", "arg": "_info", "card": "card-WeeklyRoutine-NativeAutoWeeklyRemnantDarkflameI"},
+    "NativeAutoWeeklyRemnantDarkflameI": {
+      "Enabled": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Enabled",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Schedule": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Schedule",
+        "dt": "select",
+        "value": "weekly",
+        "option": ["daily", "weekly"]
+      },
+      "Priority": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Priority",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 1000
+      },
+      "Difficulty": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "I",
+        "option": ["I"]
+      },
+      "MaxRuns": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 100
+      },
+      "ResourceCap": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "ResourceCap",
+        "dt": "input-int",
+        "value": 40,
+        "ge": 0,
+        "le": 100000
+      },
+      "Reserve": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
+        "arg": "Reserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100000
+      },
+      "Multiplier": {
+        "task": "DailyRoutine",
+        "group": "NativeAutoWeeklyRemnantDarkflameI",
         "arg": "Multiplier",
         "dt": "select",
         "value": 1,

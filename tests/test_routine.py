@@ -254,6 +254,783 @@ def test_verified_signin_availability_does_not_claim_future_days(rig):
     assert not signin["evidence"]["actor"]["completed"]
 
 
+def signin_checkpoint(rig, *, prefix=5):
+    after = {"page": "sign_in", "layout_verified": True, "claimed_prefix": prefix,
+             "ready_day": None, "eligible_claim_detected": False, "all_claimed": prefix == 7,
+             "days": [{"day": day, "number_verified": True, "tick": day <= prefix, "highlight": False,
+                       "state": "claimed" if day <= prefix else "future"} for day in range(1, 8)]}
+    native = receipt(task="daily_sign_in", serial="offline", completed=prefix == 7,
+                     reason="deferred_until_reset", after=after, human_takeover=False,
+                     next_reset_at=None if prefix == 7 else routine._window("daily")[1].isoformat())
+    native["evidence"]["states"] = [{"phase": "signin_after", **copy.deepcopy(after)} for _ in range(2)]
+    return {"task": "sign_in", "completed": True, "verified": True,
+            "evidence": {"scope": "available_signin_rewards", "actor": native}}
+
+
+@pytest.mark.parametrize("kind", ["daily", "weekly"])
+def test_current_verified_signin_checkpoint_skips_actor_without_claiming_future_days(rig, kind):
+    rig.config.routine_period = routine._window(kind)[0]
+    checkpoint = signin_checkpoint(rig)
+    rig.config.routine_progress = {"sign_in": copy.deepcopy(checkpoint)}
+    report = execute(rig, kind)
+    rig.mocks["run_daily_sign_in"].assert_not_called()
+    assert results(report)["sign_in"] == checkpoint
+    assert not results(report)["sign_in"]["evidence"]["actor"]["completed"]
+    assert rig.config.routine_progress["sign_in"] == checkpoint
+    assert any(d["task"] == "sign_in" and d["phase"] == "checkpoint" for d in report["dispatches"])
+
+
+def test_all_seven_claimed_checkpoint_can_be_reused_in_current_daily_period(rig):
+    rig.config.routine_period = routine._window("daily")[0]
+    rig.config.routine_progress = {"sign_in": signin_checkpoint(rig, prefix=7)}
+    assert execute(rig)["completed"]
+    rig.mocks["run_daily_sign_in"].assert_not_called()
+
+
+@pytest.mark.parametrize("path,value", [
+    ("completed", 1), ("verified", False), ("task", "other"), ("evidence", []),
+    ("evidence.scope", "all_signin_rewards"), ("evidence.actor", None),
+    ("evidence.actor.ok", False), ("evidence.actor.verified", 1),
+    ("evidence.actor.completed", "false"), ("evidence.actor.serial", "other"),
+    ("evidence.actor.task", "mail_rewards"), ("evidence.actor.final_page", "sign_in"),
+    ("evidence.actor.uncertain", {}), ("evidence.actor.error_type", "TimeoutError"),
+    ("evidence.actor.next_reset_at", None), ("evidence.actor.next_reset_at", "bad"),
+    ("evidence.actor.next_reset_at", "2020-01-01T04:00:00+08:00"),
+    ("evidence.actor.after", []), ("evidence.actor.after.days", None),
+    ("evidence.actor.after.days", [None]*7), ("evidence.actor.after.claimed_prefix", True),
+    ("evidence.actor.after.layout_verified", False), ("evidence.actor.after.ready_day", 6),
+    ("evidence.actor.after.eligible_claim_detected", None),
+    ("evidence.actor.human_takeover", "false"), ("evidence.actor.after.all_claimed", None),
+    ("evidence.actor.evidence", []), ("evidence.actor.evidence.states", []),
+    ("evidence.actor.evidence.states", [None]),
+])
+def test_malformed_signin_checkpoint_is_not_reused(rig, path, value):
+    rig.config.routine_period = routine._window("daily")[0]
+    checkpoint = signin_checkpoint(rig)
+    target = checkpoint
+    parts = path.split(".")
+    for key in parts[:-1]:
+        target = target[key]
+    target[parts[-1]] = value
+    rig.config.routine_progress = {"sign_in": checkpoint}
+    assert execute(rig)["completed"]
+    rig.mocks["run_daily_sign_in"].assert_called_once()
+
+
+@pytest.mark.parametrize("period", [None, "2020-01-01"])
+def test_signin_checkpoint_needs_current_routine_period(rig, period):
+    rig.config.routine_period = period
+    rig.config.routine_progress = {"sign_in": signin_checkpoint(rig)}
+    execute(rig)
+    rig.mocks["run_daily_sign_in"].assert_called_once()
+
+
+@pytest.mark.parametrize("field,value", [("day", True), ("number_verified", 1), ("tick", False),
+                                        ("highlight", None)])
+def test_signin_checkpoint_rejects_malformed_native_day_evidence(rig, field, value):
+    rig.config.routine_period = routine._window("daily")[0]
+    cached = signin_checkpoint(rig)
+    native = cached["evidence"]["actor"]
+    native["after"]["days"][0][field] = value
+    for state in native["evidence"]["states"]:
+        state["days"][0][field] = value
+    rig.config.routine_progress = {"sign_in": cached}
+    execute(rig)
+    rig.mocks["run_daily_sign_in"].assert_called_once()
+
+
+def test_weekly_signin_checkpoint_expires_at_daily_reset(rig, monkeypatch):
+    rig.config.routine_period = routine._window("weekly")[0]
+    rig.config.routine_progress = {"sign_in": signin_checkpoint(rig)}
+    tomorrow = routine._window("daily")[1] + timedelta(seconds=1)
+    monkeypatch.setattr(routine, "_now", lambda: tomorrow)
+    execute(rig, "weekly")
+    rig.mocks["run_daily_sign_in"].assert_called_once()
+
+
+def test_home_config_is_opt_in_compact_and_shared_between_routines(tmp_path):
+    import subprocess
+
+    import dashboard
+    from module.config.routine import routine_model
+
+    expected = {"HomeFood": {"Enabled": False, "TargetSatiety": 500, "FoodReserve": 0, "MaxUnits": 100},
+                "HomeProduction": {"Enabled": False, "Recipe": "small_biscuit", "TargetCycles": 1,
+                                   "TargetStock": 20, "MaxMaterial": 100, "MaterialReserve": 0, "MaxOutput": 1},
+                "HomeFarm": {"Enabled": False, "TargetSeeds": 1, "MaterialReserve": 0, "MaxPerPeriod": 1}}
+    fields = dashboard.config_fields()
+    for group, values in expected.items():
+        model = getattr(routine_model, group)()
+        assert {key: getattr(model, key) for key in values} == values
+        current = [field for field in fields if field["group"] == group]
+        assert {field["arg"] for field in current} == set(values)
+        assert all(field["task"] == "DailyRoutine" for field in current)
+        actor = next(name for name, config_group in routine.HOME_ACTOR_GROUPS.items() if config_group == group)
+        assert routine.home_actor_policy(SimpleNamespace(), actor) == values
+        configured = SimpleNamespace(**{group: SimpleNamespace(Enabled=True)})
+        assert routine.home_actor_policy(configured, actor) == {**values, "Enabled": True}
+    script = (
+        'import sys; from alasio.ext.env import set_project_root; set_project_root(sys.argv[1]); '
+        'from module.config.config import Config; '
+        'd=Config("home_config", "DailyRoutine"); d.HomeFood.TargetSatiety=600; '
+        'd.HomeProduction.MaxOutput=2; d.release(); '
+        'w=Config("home_config", "WeeklyRoutine"); '
+        'assert w.HomeFood.TargetSatiety==600 and w.HomeProduction.MaxOutput==2; '
+        'assert not w.HomeFood.Enabled and not w.HomeProduction.Enabled'
+    )
+    subprocess.run([sys.executable, "-c", script, str(tmp_path)], cwd=dashboard.ROOT,
+                   capture_output=True, text=True, timeout=15, check=True)
+
+
+@pytest.mark.parametrize("group,arg,value", [
+    ("HomeFood", "Enabled", 1), ("HomeFood", "TargetSatiety", True),
+    ("HomeFood", "TargetSatiety", -1), ("HomeFood", "FoodReserve", -1),
+    ("HomeFood", "MaxUnits", 1.5), ("HomeFood", "MaxUnits", 100001),
+    ("HomeProduction", "Enabled", "true"), ("HomeProduction", "Recipe", "unknown"),
+    ("HomeProduction", "TargetCycles", True), ("HomeProduction", "TargetCycles", -1),
+    ("HomeProduction", "MaxMaterial", -1), ("HomeProduction", "MaxOutput", -1),
+    ("HomeProduction", "MaterialReserve", -1), ("HomeFarm", "Enabled", 1),
+    ("HomeProduction", "TargetStock", True), ("HomeProduction", "TargetStock", -1),
+    ("HomeProduction", "TargetStock", 100001), ("HomeProduction", "TargetStock", None),
+    ("HomeFarm", "TargetSeeds", 17), ("HomeFarm", "TargetSeeds", 0),
+    ("HomeFarm", "MaxPerPeriod", True), ("HomeFarm", "MaxPerPeriod", 1001),
+    ("HomeFarm", "MaterialReserve", -1),
+])
+def test_home_config_invalid_types_and_budgets_rejected(group, arg, value):
+    import msgspec
+
+    import dashboard
+    from module.config.routine import routine_model
+
+    with pytest.raises(ValueError):
+        dashboard.validate_config_changes([{"task": "DailyRoutine", "group": group, "arg": arg, "value": value}])
+    with pytest.raises(msgspec.ValidationError):
+        msgspec.convert({arg: value}, getattr(routine_model, group))
+    actor = next(name for name, config_group in routine.HOME_ACTOR_GROUPS.items() if config_group == group)
+    with pytest.raises(msgspec.ValidationError):
+        routine.home_actor_policy(SimpleNamespace(**{group: SimpleNamespace(**{arg: value})}), actor)
+
+
+def enable_upkeep(rig, *actors):
+    for actor in actors:
+        policy = routine.home_actor_policy(rig.config, actor)
+        setattr(rig.config, routine.HOME_ACTOR_GROUPS[actor], SimpleNamespace(**{**policy, "Enabled": True}))
+
+
+def upkeep_receipt(rig, actor, **changes):
+    return receipt(task=actor, serial="offline", status="completed", pending=[], deferred=[],
+                   next_run=(rig.now + timedelta(minutes=5)).isoformat(),
+                   progress={"version": 1, "task": actor, "serial": "offline", "in_flight": None},
+                   before={"food": [150, 12400]}, after={"food": [175, 12400]}, **changes)
+
+
+@pytest.mark.parametrize("actor", list(routine.HOME_ACTOR_GROUPS))
+def test_invoke_disabled_upkeep_has_no_device_or_checkpoint_input(rig, actor):
+    previous = {"in_flight": {"kind": "unconfirmed"}}
+    save = Mock()
+    report = routine.invoke_home_actor(rig.config, actor, rig.device, progress=previous, checkpoint=save)
+    assert report["ok"] and not report["completed"] and not report["verified"]
+    assert report["reason"] == "home_actor_disabled" and report["progress"] == previous
+    save.assert_not_called()
+
+
+@pytest.mark.parametrize("limit", [0, 1, 100])
+def test_invoke_food_maps_absolute_target_and_whole_stack_policy(rig, monkeypatch, limit):
+    from module import home_food
+
+    enable_upkeep(rig, "home_food")
+    rig.config.HomeFood.MaxUnits = limit
+    rig.config.HomeFood.FoodReserve = 2
+    native = upkeep_receipt(rig, "home_food")
+    run = Mock(return_value=native)
+    monkeypatch.setattr(home_food, "run_home_food", run)
+    result = routine.invoke_home_actor(rig.config, "home_food", rig.device, checkpoint=Mock())
+    assert result is native
+    policy = run.call_args.kwargs["config"]
+    assert policy.automatic_refill is (limit > 0)
+    assert policy.target_satiety == 500 and policy.food_reserve_per_item == 2
+    assert policy.allowed_items == ("bread",) and policy.max_actions == 1
+    assert policy.max_units == policy.max_stack == max(1, limit)
+    assert home_food.FoodStock(550, 12400).target(policy) == 500
+    assert home_food.feeding_quantity(home_food.FoodStock(550, 12400), owned=21,
+                                     food_per_item=25, config=policy) == 0
+
+
+@pytest.mark.parametrize("target,material,output", [(0, 100, 1), (1, 0, 1), (1, 100, 0), (2, 8, 2)])
+def test_invoke_production_maps_native_recipe_and_actual_budgets(rig, monkeypatch, target, material, output):
+    from module import home_production
+
+    enable_upkeep(rig, "home_production")
+    rig.config.HomeProduction.TargetCycles = target
+    rig.config.HomeProduction.MaxMaterial = material
+    rig.config.HomeProduction.MaxOutput = output
+    rig.config.HomeProduction.MaterialReserve = 5
+    run = Mock(return_value=upkeep_receipt(rig, "home_production"))
+    monkeypatch.setattr(home_production, "run_home_production", run)
+    routine.invoke_home_actor(rig.config, "home_production", rig.device, checkpoint=Mock())
+    settings = run.call_args.kwargs["settings"]
+    assert settings == {"queues": [{"building": "cooking", "recipe": home_production.BISCUIT,
+                                    "quantity": target}] if target else [],
+                        "material_reserve": 5, "max_material": material, "max_output": output,
+                        "product_target": 20}
+    assert home_production._settings(settings) == settings
+
+
+@pytest.mark.parametrize("stock", [0, 20, 100000])
+def test_invoke_production_stock_target_is_an_owned_stock_limit(rig, monkeypatch, stock):
+    from module import home_production
+
+    enable_upkeep(rig, "home_production")
+    rig.config.HomeProduction.TargetStock = stock
+    native = upkeep_receipt(rig, "home_production")
+    run = Mock(return_value=native)
+    monkeypatch.setattr(home_production, "run_home_production", run)
+    assert routine.invoke_home_actor(rig.config, "home_production", rig.device, checkpoint=Mock()) is native
+    assert run.call_args.kwargs["settings"]["product_target"] == stock
+    assert run.call_args.kwargs["settings"]["max_output"] == 1
+
+
+@pytest.mark.parametrize("maximum,target", [(0, 1), (1, 1), (16, 16), (1000, 16)])
+def test_invoke_farm_uses_shared_daily_period_and_reserved_seed_budget(rig, monkeypatch, maximum, target):
+    from module import home_farm
+
+    enable_upkeep(rig, "home_farm")
+    rig.config.HomeFarm.TargetSeeds = target
+    rig.config.HomeFarm.MaxPerPeriod = maximum
+    rig.config.HomeFarm.MaterialReserve = 20
+    rig.config.task = "WeeklyRoutine"
+    run = Mock(return_value=upkeep_receipt(rig, "home_farm"))
+    monkeypatch.setattr(home_farm, "run_home_farm", run)
+    routine.invoke_home_actor(rig.config, "home_farm", rig.device, checkpoint=Mock())
+    settings = run.call_args.kwargs["settings"]
+    assert settings == {"queues": [{"seed": "wheat", "quantity": target}] if maximum and target else [],
+                        "material_reserve": 20, "max_per_period": max(1, maximum),
+                        "period_id": routine._window("daily")[0]}
+    assert home_farm._settings(settings) == settings
+
+
+@pytest.mark.parametrize("actor", list(routine.HOME_ACTOR_GROUPS))
+def test_invoke_requires_durable_store_before_any_enabled_actor(rig, actor):
+    enable_upkeep(rig, actor)
+    with pytest.raises(ValueError, match="actor_state_store_unavailable"):
+        routine.invoke_home_actor(rig.config, actor, rig.device)
+
+
+def test_invoke_preserves_detached_progress_and_rejects_checkpoint_decline(rig, monkeypatch):
+    from module import home_food
+
+    enable_upkeep(rig, "home_food")
+    original = {"in_flight": None, "counter": 1}
+    saved = []
+
+    def run(device, *, progress, checkpoint, config):
+        progress["counter"] = 2
+        checkpoint(progress)
+        progress["counter"] = 3
+        return upkeep_receipt(rig, "home_food")
+
+    monkeypatch.setattr(home_food, "run_home_food", run)
+    routine.invoke_home_actor(rig.config, "home_food", rig.device, progress=original, checkpoint=saved.append)
+    assert original["counter"] == 1 and saved[0]["counter"] == 2
+    with pytest.raises(ValueError, match="checkpoint_rejected"):
+        routine.invoke_home_actor(rig.config, "home_food", rig.device, progress=original,
+                                  checkpoint=lambda _: False)
+
+
+def test_upkeep_chain_precedes_orders_and_keeps_daily100_pending(rig, monkeypatch):
+    enable_upkeep(rig, *routine.HOME_ACTOR_GROUPS)
+    calls = []
+
+    def invoke(config, actor, device, **kwargs):
+        assert not rig.mocks["run_home_trade"].called
+        assert rig.mocks["run_home_maintenance"].called
+        calls.append(actor)
+        report = upkeep_receipt(rig, actor)
+        kwargs["checkpoint"](report["progress"])
+        return report
+
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    report = execute(rig)
+    assert calls == ["home_food", "home_farm", "home_production"]
+    assert report["ok"] and not report["completed"] and report["final_points"]["current"] == 100
+    assert set(routine.HOME_ACTOR_GROUPS) <= set(report["required"])
+    assert report["next_run"] == (rig.now + timedelta(minutes=5)).isoformat()
+    for actor in calls:
+        result = results(report)[actor]
+        assert not result["completed"] and result["verified"]
+        assert result["evidence"]["scope"] == "recurring_upkeep"
+        assert result["evidence"]["actor"]["completed"]
+        assert result["evidence"]["actor"]["before"]["food"] == [150, 12400]
+        assert rig.config.routine_state[actor]["in_flight"] is None
+    assert not any(c.args[0]["task"] in calls for c in rig.config.routine_checkpoint.call_args_list)
+
+
+@pytest.mark.parametrize("actor", list(routine.HOME_ACTOR_GROUPS))
+def test_upkeep_independent_enable_and_material_wait_never_complete(rig, monkeypatch, actor):
+    enable_upkeep(rig, actor)
+    native = upkeep_receipt(rig, actor)
+    native.update(completed=False, status="pending", pending=[{"reason": "insufficient_owned_materials"}])
+    invoke = Mock(return_value=native)
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    report = execute(rig)
+    assert report["ok"] and not report["completed"]
+    assert [c.args[1] for c in invoke.call_args_list] == [actor]
+    assert results(report)[actor]["evidence"]["actor"] == native
+    assert set(report["required"]) & set(routine.HOME_ACTOR_GROUPS) == {actor}
+
+
+def test_upkeep_due_time_wins_when_activity_still_has_unknown_pending_work(rig, monkeypatch):
+    enable_upkeep(rig, "home_food")
+    native = upkeep_receipt(rig, "home_food")
+    monkeypatch.setattr(routine, "invoke_home_actor", Mock(return_value=native))
+    rig.mocks["run_activity"].side_effect = lambda *a, **k: activity(60, [row("unknown", 0, 1, "unknown")])
+    report = execute(rig)
+    assert not report["completed"] and report["next_run"] == native["next_run"]
+    routine.combat.run_combat.assert_not_called()
+
+
+def test_upkeep_inflight_reconciles_before_recovery_and_runs_once(rig, monkeypatch):
+    enable_upkeep(rig, "home_production")
+    previous = {"version": 1, "task": "home_production", "serial": "offline", "in_flight": {"kind": "start"}}
+    rig.config.routine_state["home_production"] = copy.deepcopy(previous)
+
+    def invoke(config, actor, device, *, progress, checkpoint):
+        assert progress == previous and not rig.mocks["recover_to_world"].called
+        report = upkeep_receipt(rig, actor, final_page="production_cooking")
+        checkpoint(report["progress"])
+        return report
+
+    invoke = Mock(side_effect=invoke)
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    report = execute(rig)
+    assert report["ok"] and invoke.call_count == 1
+    assert report["dispatches"][0]["task"] == "home_production"
+    assert report["recoveries"][0]["after"] == "home_production"
+    assert results(report)["home_production"]["evidence"]["actor"]["final_page"] == "production_cooking"
+
+
+def test_disabled_upkeep_inflight_cannot_be_closed_by_recovery(rig, monkeypatch):
+    rig.config.routine_state["home_farm"] = {"in_flight": {"kind": "deposit"}}
+    invoke = Mock()
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    report = execute(rig)
+    assert report["reason"] == "actor_reconciliation_disabled"
+    invoke.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_upkeep_unreconciled_intent_preserves_receipt_and_blocks_recovery(rig, monkeypatch):
+    enable_upkeep(rig, "home_farm")
+    native = upkeep_receipt(rig, "home_farm", final_page="farm_seeds")
+    native["progress"]["in_flight"] = {"kind": "deposit"}
+    monkeypatch.setattr(routine, "invoke_home_actor", Mock(return_value=native))
+    report = execute(rig)
+    assert not report["ok"] and report["reason"] == "actor_reconciliation_required"
+    assert results(report)["home_farm"]["evidence"]["actor"] == native
+    assert [r["after"] for r in report["recoveries"]] == ["startup"]
+    rig.mocks["run_home_trade"].assert_not_called()
+
+
+def test_upkeep_does_not_make_weekly60_complete_or_dispatch_more_combat(rig, monkeypatch):
+    enable_upkeep(rig, *routine.HOME_ACTOR_GROUPS)
+    invoke = Mock()
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    rig.mocks["run_activity"].side_effect = lambda *a, **k: activity(60, [row("logins", 2, 5, "go")])
+    report = execute(rig, "weekly")
+    assert report["ok"] and not report["completed"]
+    assert not set(report["required"]) & set(routine.HOME_ACTOR_GROUPS)
+    invoke.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+
+
+def test_dashboard_upkeep_distinguishes_step_complete_from_material_wait(rig):
+    import dashboard
+
+    complete = upkeep_receipt(rig, "home_food")
+    waiting = upkeep_receipt(rig, "home_production")
+    waiting.update(completed=False, status="pending", pending=[{"reason": "insufficient_owned_materials"}])
+    rows = dashboard.operation_rows({"results": [
+        {"task": native["task"], "completed": False, "verified": True,
+         "evidence": {"scope": "recurring_upkeep", "actor": native}} for native in (complete, waiting)]})
+    assert rows[0]["step_completed"] and rows[0]["status"] == "waiting_next_run"
+    assert not rows[0]["completed"] and rows[0]["next_run"] == complete["next_run"]
+    assert rows[1]["status"] == "waiting_material" and not rows[1]["step_completed"]
+    assert "evidence" not in rows[0] and "before" not in rows[0]
+
+
+def test_real_food_upkeep_resumes_durable_whole_stack_without_second_spend(rig, monkeypatch, tmp_path):
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from module import home_food
+    from module.main import RoutineLedger
+
+    monkeypatch.setattr(env, "PROJECT_ROOT", PathStr.new(str(tmp_path)))
+    ledger = RoutineLedger("home_upkeep_resume")
+    rig.config.routine_save_state = lambda actor, state: ledger.save_actor_state("offline", actor, state)
+    enable_upkeep(rig, "home_food")
+    before = {"page": "home_food", "reason": "matched", "close_visible": True,
+              "food": [25, 12400], "inventory_verified": True, "issues": [],
+              "items": [{"key": "bread", "owned": 21, "food_per_item": 25,
+                         "slot": 0, "xy": [153, 614], "verified": True}]}
+    after = {**before, "food": [550, 12400], "items": []}
+    hub = {"page": "home_hub", "reason": "matched", "food": [550, 12400], "close_visible": True}
+    world = {"page": "world", "reason": "matched"}
+
+    class Replay(OfflineDevice):
+        def __init__(self, frames, fail=False):
+            self.frames = iter([copy.deepcopy(ob) for ob in frames for _ in range(2)])
+            self.taps, self.fail = [], fail
+
+        def screenshot(self):
+            return next(self.frames)
+
+        def tap(self, *xy):
+            self.taps.append(xy)
+            if xy == (153, 614):
+                assert ledger.actor_states("offline")["home_food"]["in_flight"]["quantity"] == 21
+            if self.fail:
+                raise TimeoutError("lost acknowledgement")
+
+    monkeypatch.setattr(home_food, "detect_food", lambda frame: frame)
+    native = home_food.run_home_food
+    monkeypatch.setattr(home_food, "run_home_food", lambda device, **kwargs: native(
+        device, sleep=lambda _: None, now=lambda: rig.now, **kwargs))
+    rig.device = Replay([before, before], fail=True)
+    first = execute(rig)
+    assert not first["ok"] and first["reason"] == "tap_error"
+    assert rig.device.taps == [(153, 614)]
+    rig.config.routine_state = RoutineLedger("home_upkeep_resume").actor_states("offline")
+    assert rig.config.routine_state["home_food"]["in_flight"]["quantity"] == 21
+    rig.device = Replay([after, hub, world])
+    rig.mocks["recover_to_world"].reset_mock()
+    resumed = execute(rig)
+    assert resumed["ok"] and not resumed["completed"]
+    assert rig.device.taps == [(1237, 36), (1237, 36)]
+    assert resumed["dispatches"][0]["task"] == "home_food"
+    actor = results(resumed)["home_food"]["evidence"]["actor"]
+    assert actor["completed"] and actor["food"]["units_fed"] == 21
+    assert actor["fed"][0]["before"]["food"] == [25, 12400]
+    assert actor["fed"][0]["after"]["food"] == [550, 12400]
+    assert resumed["next_run"] == (rig.now + timedelta(minutes=30)).isoformat()
+    state = ledger.actor_states("offline")["home_food"]
+    assert state["in_flight"] is None and state["last_receipt"]["quantity"] == 21
+
+
+@pytest.mark.parametrize("reserve,material,output,completed", [(5, 4, 1, False), (0, 0, 1, False),
+                                                             (0, 4, 0, False), (0, 4, 1, True)])
+def test_real_production_upkeep_honors_owned_material_and_output_limits(
+        rig, monkeypatch, reserve, material, output, completed):
+    from module import home_production
+
+    enable_upkeep(rig, "home_production")
+    rig.config.HomeProduction.MaterialReserve = reserve
+    rig.config.HomeProduction.MaxMaterial = material
+    rig.config.HomeProduction.MaxOutput = output
+    before = {"page": "production_cooking", "reason": "matched", "recipe": home_production.BISCUIT,
+              "recipe_verified": True, "quantity": 1, "owned_product": 0,
+              "materials": [{"key": "biscuit_material", "owned": 5, "required": 4}],
+              "queues": [{"slot": i, "status": "idle"} for i in range(1, 5)],
+              "queue_verified": True, "start_visible": True}
+    ready = copy.deepcopy(before)
+    ready["materials"][0]["owned"] = 1
+    ready["queues"][0] = {"slot": 1, "status": "ready", "recipe": home_production.BISCUIT,
+                           "count": [1, 1], "collect_visible": True}
+    after = {**copy.deepcopy(before), "owned_product": 1, "materials": ready["materials"]}
+    frames = iter([copy.deepcopy(ob) for ob in ([before, ready, after] if completed else [before]) for _ in range(2)])
+    taps = []
+
+    def tap(*xy):
+        assert rig.config.routine_save_state.called
+        flight = rig.config.routine_state["home_production"]["in_flight"]
+        assert flight["kind"] == ("start" if not taps else "collect")
+        taps.append(xy)
+
+    rig.device = SimpleNamespace(serial="offline", screenshot=lambda: next(frames), tap=tap)
+    monkeypatch.setattr(home_production, "detect_production", lambda frame: frame)
+    native = home_production.run_home_production
+    monkeypatch.setattr(home_production, "run_home_production", lambda device, **kwargs: native(
+        device, sleep=lambda _: None, now=lambda: rig.now, **kwargs))
+    report = execute(rig)
+    assert report["ok"] and not report["completed"]
+    actor = results(report)["home_production"]["evidence"]["actor"]
+    assert actor["completed"] is completed
+    assert taps == ([home_production.START, home_production.COLLECT] if completed else [])
+    assert actor["budget_used"] == {"material": 4 if completed else 0, "output": 1 if completed else 0}
+    assert report["next_run"] == (rig.now + timedelta(minutes=5)).isoformat()
+    assert report["recoveries"][-1]["after"] == "home_production"
+
+
+@pytest.mark.parametrize("stock,queued,starts,target", [(20, False, 0, 20), (19, True, 0, 20),
+                                                       (19, False, 1, 20), (0, True, 0, 0)])
+def test_real_production_upkeep_stock_target_collects_without_overproduction(
+        rig, monkeypatch, stock, queued, starts, target):
+    from module import home_production
+
+    enable_upkeep(rig, "home_production")
+    rig.config.HomeProduction.TargetCycles = 2
+    rig.config.HomeProduction.TargetStock = target
+    rig.config.HomeProduction.MaxMaterial = 8
+    rig.config.HomeProduction.MaxOutput = 2
+
+    def page(owned, wheat=9, ready=False):
+        queues = [{"slot": i, "status": "idle"} for i in range(1, 5)]
+        if ready:
+            queues[0] = {"slot": 1, "status": "ready", "recipe": home_production.BISCUIT,
+                         "count": [1, 1], "collect_visible": True}
+        return {"page": "production_cooking", "reason": "matched", "recipe": home_production.BISCUIT,
+                "recipe_verified": True, "quantity": 1, "owned_product": owned,
+                "materials": [{"key": "biscuit_material", "owned": wheat, "required": 4}],
+                "queues": queues, "queue_verified": True, "start_visible": True}
+
+    observations = [page(stock, ready=queued)]
+    if queued:
+        observations.append(page(stock + 1))
+    if starts:
+        observations.extend([page(stock, wheat=5, ready=True), page(stock + 1, wheat=5)])
+    frames = iter([copy.deepcopy(ob) for ob in observations for _ in range(2)])
+    taps = []
+    rig.device = SimpleNamespace(serial="offline", screenshot=lambda: next(frames), tap=lambda *xy: taps.append(xy))
+    monkeypatch.setattr(home_production, "detect_production", lambda frame: frame)
+    native = home_production.run_home_production
+    monkeypatch.setattr(home_production, "run_home_production", lambda device, **kwargs: native(
+        device, sleep=lambda _: None, now=lambda: rig.now, **kwargs))
+    report = execute(rig)
+    assert report["ok"] and not report["completed"]
+    assert taps.count(home_production.START) == starts
+    assert taps.count(home_production.COLLECT) == int(queued) + starts
+    actor = results(report)["home_production"]["evidence"]["actor"]
+    assert actor["budget_used"]["material"] == starts * 4
+    assert actor["observation"]["owned_product"] == stock + int(queued) + starts
+    assert report["next_run"] == (rig.now + timedelta(minutes=5)).isoformat()
+
+
+def test_real_farm_helper_replenishes_empty_queue_again_under_daily_cap(rig, monkeypatch, tmp_path):
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from module import home_farm
+    from module.main import RoutineLedger
+
+    monkeypatch.setattr(env, "PROJECT_ROOT", PathStr.new(str(tmp_path)))
+    ledger = RoutineLedger("farm_daily_batches")
+    enable_upkeep(rig, "home_farm")
+    rig.config.HomeFarm.TargetSeeds = 1
+    rig.config.HomeFarm.MaxPerPeriod = 1000
+    period = routine._window("daily")[0]
+    ledger.save_actor_state("offline", "home_farm", {
+        "version": 1, "task": "home_farm", "serial": "offline", "in_flight": None, "periods": {period: 16}})
+
+    def warehouse(owned, queued=0):
+        slots = [{"slot": i, "seed": None, "quantity": 0, "verified": True} for i in range(1, 13)]
+        seeds = []
+        if queued:
+            slots[0] = {"slot": 1, "seed": "wheat", "quantity": queued, "verified": True}
+            seeds = [{"slot": 1, "seed": "wheat", "quantity": queued}]
+        return {"page": "farm_seeds", "reason": "matched", "destination_verified": True,
+                "close_visible": True, "seed": "wheat", "icon_verified": True, "owned": owned,
+                "slots": slots, "queue_verified": True, "queuedseeds": seeds}
+
+    def run(owned, queued=0, deposit=False):
+        first = warehouse(owned, queued)
+        popup = {"page": "farm_quantity", "reason": "matched", "destination_verified": True,
+                 "close_visible": True, "seed": "wheat", "icon_verified": True, "owned": owned,
+                 "title": home_farm.WHEAT_TITLE, "title_verified": True, "quantity": 1,
+                 "growth_seconds": 900, "yield": 4, "plus_visible": True, "deposit_visible": True}
+        observations = [first, first, popup, popup, popup, warehouse(owned - 1, 1)] if deposit else [first]
+        frames = iter([copy.deepcopy(ob) for ob in observations for _ in range(2)])
+        taps = []
+
+        def tap(*xy):
+            if xy == (165, 515):
+                assert ledger.actor_states("offline")["home_farm"]["in_flight"]["quantity"] == 1
+            taps.append(xy)
+
+        device = SimpleNamespace(serial="offline", screenshot=lambda: next(frames), tap=tap)
+        report = routine.invoke_home_actor(rig.config, "home_farm", device,
+            progress=RoutineLedger("farm_daily_batches").actor_states("offline")["home_farm"],
+            checkpoint=lambda state: ledger.save_actor_state("offline", "home_farm", state))
+        assert report["ok"] and not report["completed"]
+        assert len(report["deposited"]) == int(deposit)
+        assert taps == ([(123, 616), (165, 515)] if deposit else [])
+        return report
+
+    native = home_farm.run_home_farm
+    monkeypatch.setattr(home_farm, "detect_farm", lambda frame: frame)
+    monkeypatch.setattr(home_farm, "run_home_farm", lambda device, **kwargs: native(device, sleep=lambda _: None, **kwargs))
+    assert run(448, deposit=True)["progress"]["periods"][period] == 17
+    assert run(447, queued=1)["progress"]["periods"][period] == 17
+    assert run(447, deposit=True)["progress"]["periods"][period] == 18
+    rig.config.HomeFarm.MaxPerPeriod = 18
+    assert run(446)["progress"]["periods"][period] == 18
+
+
+def test_real_scheduler_revisits_upkeep_deadline_even_after_daily100(rig, monkeypatch, tmp_path):
+    from alasio.backend.worker.bridge import BackendBridge
+    from alasio.base.background import BackgroundManager
+    from alasio.base.scheduler.task_record import TaskRecord
+    from alasio.config.table.config import AlasioConfigTable
+    from alasio.config.table.key import AlasioKeyTable
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from module import main
+    from module.config.config import Config
+
+    monkeypatch.setattr(env, "PROJECT_ROOT", PathStr.new(str(tmp_path)))
+    monkeypatch.setenv("APC_SERIAL", "127.0.0.1:15562")
+    monkeypatch.setattr(main, "getnow", lambda: rig.now)
+    monkeypatch.setattr(routine, "_now", lambda: rig.now)
+    for cls in (AlasioConfigTable, AlasioKeyTable):
+        monkeypatch.setattr(cls, "_singleton_instances", {})
+    for cls in (BackgroundManager, TaskRecord):
+        monkeypatch.setattr(cls, "_singleton_instance", None)
+    BackendBridge().scheduler_stopping.clear()
+    config = Config("home_scheduler_replay", "DailyRoutine")
+    config.HomeFood.Enabled = True
+    config.release()
+    scheduler = main.Scheduler("home_scheduler_replay")
+    monkeypatch.setattr(scheduler, "create_device", lambda: rig.device)
+    scheduler.ledger.save_actor_state("127.0.0.1:15562", "_reset_restart", {
+        "period": routine._window("daily")[0], "ready_for_startup": True, "startup_complete": True})
+    invoke = Mock(side_effect=lambda *a, **k: upkeep_receipt(rig, "home_food"))
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    first = scheduler.run_once("DailyRoutine")
+    assert first["ok"] and not first["completed"] and first["status"] == "pending"
+    due = (rig.now + timedelta(minutes=5)).isoformat()
+    assert first["next_run"] == due and first["final_points"]["current"] == 100
+    saved = scheduler.ledger.get("127.0.0.1:15562", "DailyRoutine", first["period"])
+    assert saved["failures"] == 0 and "home_food" not in saved["progress"]
+    assert scheduler.run_once("DailyRoutine")["cached"]
+    assert invoke.call_count == 1
+    rig.now += timedelta(minutes=5, seconds=1)
+    second = scheduler.run_once("DailyRoutine")
+    assert second["status"] == "pending" and invoke.call_count == 2
+    assert second["next_run"] == (rig.now + timedelta(minutes=5)).isoformat()
+
+
+def test_upkeep_earliest_deadline_skips_future_food_after_ledger_restart(rig, monkeypatch, tmp_path):
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from module.main import RoutineLedger
+
+    monkeypatch.setattr(env, "PROJECT_ROOT", PathStr.new(str(tmp_path)))
+    monkeypatch.setattr(routine, "_now", lambda: rig.now)
+    ledger = RoutineLedger("home_deadlines")
+    rig.config.routine_save_state = lambda actor, state: ledger.save_actor_state("offline", actor, state)
+    enable_upkeep(rig, "home_food", "home_production")
+
+    def invoke(config, actor, device, **kwargs):
+        native = upkeep_receipt(rig, actor)
+        native["next_run"] = (rig.now + timedelta(minutes=30 if actor == "home_food" else 5)).isoformat()
+        return native
+
+    invoke = Mock(side_effect=invoke)
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    first = execute(rig)
+    food_due = results(first)["home_food"]["evidence"]["actor"]["next_run"]
+    assert first["next_run"] == (rig.now + timedelta(minutes=5)).isoformat()
+    rig.config.routine_state = RoutineLedger("home_deadlines").actor_states("offline")
+    rig.now += timedelta(minutes=5, seconds=1)
+    invoke.reset_mock()
+    second = execute(rig)
+    assert [call.args[1] for call in invoke.call_args_list] == ["home_production"]
+    assert second["next_run"] == (rig.now + timedelta(minutes=5)).isoformat()
+    assert results(second)["home_food"]["evidence"]["actor"]["next_run"] == food_due
+    assert any(d["task"] == "home_food" and d["phase"] == "not_due" for d in second["dispatches"])
+    assert not second["completed"]
+
+
+@pytest.mark.parametrize("change", ["policy", "expired", "inflight", "progress", "cache"])
+def test_upkeep_future_cache_cannot_hide_changed_policy_or_checkpoint(rig, monkeypatch, change):
+    monkeypatch.setattr(routine, "_now", lambda: rig.now)
+    enable_upkeep(rig, "home_food")
+
+    def invoke(config, actor, device, *, progress, checkpoint):
+        native = upkeep_receipt(rig, actor)
+        checkpoint(native["progress"])
+        return native
+
+    invoke = Mock(side_effect=invoke)
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    execute(rig)
+    if change == "policy":
+        rig.config.HomeFood.TargetSatiety = 600
+    elif change == "expired":
+        rig.now += timedelta(minutes=5, seconds=1)
+    elif change == "inflight":
+        rig.config.routine_state["home_food"]["in_flight"] = {"kind": "feed"}
+    elif change == "progress":
+        rig.config.routine_state["home_food"]["last_receipt"] = {"from_cli": True}
+    else:
+        rig.config.routine_state["home_upkeep:home_food"]["receipt"]["ok"] = False
+    report = execute(rig)
+    assert report["ok"] and invoke.call_count == 2
+    if change == "inflight":
+        assert report["dispatches"][0]["task"] == "home_food"
+
+
+def test_upkeep_stock_target_change_invalidates_future_production_receipt(rig, monkeypatch):
+    enable_upkeep(rig, "home_production")
+    invoke = Mock(side_effect=lambda *a, **k: upkeep_receipt(rig, "home_production"))
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    execute(rig)
+    cached = rig.config.routine_state["home_upkeep:home_production"]
+    assert cached["policy"]["TargetStock"] == 20
+    execute(rig)
+    assert invoke.call_count == 1
+    rig.config.HomeProduction.TargetStock = 10
+    execute(rig)
+    assert invoke.call_count == 2
+    assert rig.config.routine_state["home_upkeep:home_production"]["policy"]["TargetStock"] == 10
+
+
+def test_dashboard_optional_resources_are_observed_or_unknown_never_default_zero(tmp_path):
+    import dashboard
+
+    serial = "127.0.0.1:15562"
+    def snapshot():
+        return dashboard.DashboardData(tmp_path, dashboard.Supervisor(tmp_path, serial)).snapshot()
+
+    keys = ("wheat", "biscuits", "wheat_seeds", "weekly_claims")
+    empty = snapshot()
+    assert all(empty["resources"][key]["value"] is None for key in keys)
+    assert not (tmp_path / "runs").exists()
+    dashboard.append_event(tmp_path / "runs/metrics.jsonl", {
+        "time": dashboard.utcnow(), "serial": serial, "kind": "home-production",
+        "values": {"wheat": 5, "biscuits": 0, "wheat_seeds": 448, "weekly_claims": None}})
+    observed = snapshot()
+    assert [observed["resources"][key]["value"] for key in keys] == [5, 0, 448, None]
+    assert observed["resources"]["biscuits"]["status"] == "observed"
+    assert observed["resources"]["weekly_claims"]["status"] == "pending"
+
+
+def test_generated_darkflame_i_is_weekly_and_opt_in():
+    import dashboard
+    from module.config.routine import routine_model
+
+    policy = routine_model.NativeAutoWeeklyRemnantDarkflameI()
+    assert policy.Enabled is False and policy.Schedule == "weekly"
+    assert policy.Difficulty == "I" and policy.ResourceCap == 40 and policy.Multiplier == 1
+    stage = dashboard.config_stages()["weekly_remnant_darkflame_i"]
+    assert stage["cost"] == 40 and stage["resource"] == "stamina"
+    fields = [f for f in dashboard.config_fields() if f["group"] == "NativeAutoWeeklyRemnantDarkflameI"]
+    assert fields and all(f["task"] == "DailyRoutine" for f in fields)
+    assert all(f["stage_id"] == "weekly_remnant_darkflame_i" for f in fields)
+
+
+@pytest.mark.parametrize("field,value,reason", [
+    ("serial", "other", "invalid_actor_receipt"), ("verified", 1, "invalid_actor_receipt"),
+    ("progress", None, "actor_reconciliation_required"),
+    ("final_page", "farm_quantity", "actor_return_unconfirmed"),
+])
+def test_upkeep_malformed_receipt_cannot_authorize_recovery_or_complete(rig, monkeypatch, field, value, reason):
+    enable_upkeep(rig, "home_food")
+    native = upkeep_receipt(rig, "home_food")
+    native[field] = value
+    monkeypatch.setattr(routine, "invoke_home_actor", Mock(return_value=native))
+    report = execute(rig)
+    assert not report["ok"] and not report["completed"] and report["reason"] == reason
+    assert [r["after"] for r in report["recoveries"]] == ["startup"]
+
+
 def test_activity_goal_receipt_requires_two_independent_confirmations():
     report = activity()
     report.update(tasks=[], goal_verified=True, coverage={"complete": False, "scope": "activity_goal"},
@@ -261,6 +1038,17 @@ def test_activity_goal_receipt_requires_two_independent_confirmations():
     assert routine._activity_done(report)
     report["states"].pop()
     assert not routine._activity_done(report)
+
+
+def test_routine_preserves_verified_goal_only_completion(rig):
+    report = activity()
+    report.update(tasks=[], goal_verified=True, coverage={"complete": False, "scope": "activity_goal"},
+                  states=[{**activity(), "phase": phase} for phase in ("read", "confirm_goal")])
+    rig.mocks["run_activity"].side_effect = lambda *a, **k: copy.deepcopy(report)
+    result = execute(rig)
+    assert results(result)["daily_activity"]["completed"]
+    assert results(result)["daily_activity"]["verified"]
+    assert result["completed"]
 
 
 @pytest.mark.parametrize("field,value", [("coverage", ["top"]), ("deferred", [{"reason": "order_limit"}]),
@@ -1603,6 +2391,94 @@ def readback_case(rig, stages):
     rig.config.routine_state[task] = state
     routine.combat.reconcile_combat_spend.side_effect = lambda device, config, saved: spend_readback_receipt(saved)
     return SimpleNamespace(task=task, state=state, previous=previous)
+
+
+def limit_readback_native(stage="weekly_remnant_darkflame_i", reason="limit_spend_unverified:weekly_claims"):
+    native = claimed_unread_native()
+    native.update(stage_id=stage, reason=reason, resource_reserved=40)
+    for observation in native["evidence"]["states"]:
+        observation["stage_id"] = stage
+        if "resource" in observation:
+            observation["resource"]["cost"] = 40
+    state = {"stage_id": stage, "serial": "offline", "resource": "stamina", "unit_cost": 40, "multiplier": 1}
+    return native, state
+
+
+@pytest.mark.parametrize("stage", ["weekly_remnant_darkflame_i", "weekly_remnant_darkflame_ii"])
+def test_limit_readback_accepts_exact_name_in_resolved_stage_profile(stage):
+    native, state = limit_readback_native(stage)
+    assert "weekly_claims" in routine.combat._profiles()[stage]["limits"]
+    assert routine.Routine.native_spend_readback_eligible(native, state)
+
+
+@pytest.mark.parametrize("stage,reason", [
+    ("daily_silver_ii", "limit_spend_unverified:weekly_claims"),
+    ("unknown_stage", "limit_spend_unverified:weekly_claims"),
+    ("weekly_remnant_darkflame_i", "limit_spend_unverified"),
+    ("weekly_remnant_darkflame_i", "limit_spend_unverified:"),
+    ("weekly_remnant_darkflame_i", "limit_spend_unverified:unknown"),
+    ("weekly_remnant_darkflame_i", "limit_spend_unverified:weekly_claims_extra"),
+    ("weekly_remnant_darkflame_i", "limit_spend_unverified:weekly_claims:extra"),
+    ("weekly_remnant_darkflame_i", "limit_spend_unverified:weekly_claims "),
+    ("weekly_remnant_darkflame_i", "limit_spend_unverified:WEEKLY_CLAIMS"),
+])
+def test_limit_readback_rejects_unknown_stage_names_and_prefix_only_matches(stage, reason):
+    native, state = limit_readback_native(stage, reason)
+    assert not routine.Routine.native_spend_readback_eligible(native, state)
+
+
+@pytest.mark.parametrize("change", ["claim", "exit", "budget", "spent", "serial", "stage", "uncertain"])
+def test_limit_readback_keeps_receipt_identity_and_budget_guards(change):
+    native, state = limit_readback_native()
+    if change == "claim":
+        native["evidence"]["actions"][-2]["outcome"] = "sent"
+    elif change == "exit":
+        native["evidence"]["actions"].pop()
+    elif change == "budget":
+        native["resource_reserved"] = 39
+    elif change == "spent":
+        native["resource_spent_verified"] = 40
+    elif change == "serial":
+        native["serial"] = "other"
+    elif change == "stage":
+        native["stage_id"] = "weekly_remnant_darkflame_ii"
+    else:
+        native["uncertain"] = {}
+    assert not routine.Routine.native_spend_readback_eligible(native, state)
+
+
+def test_limit_readback_retries_readonly_without_credit_until_engine_confirms(rig, readback_case, monkeypatch):
+    profiles = copy.deepcopy(routine.combat._profiles())
+    profiles["daily_silver_ii"]["limits"] = {"test_claims": {"total": 3, "cost": 1}}
+    monkeypatch.setattr(routine.combat, "_profiles", lambda: profiles)
+    previous = rig.config.routine_state[readback_case.task]["receipts"][-1]
+    previous["reason"] = "limit_spend_unverified:test_claims"
+    pending = copy.deepcopy(previous)
+
+    def readback(device, config, saved):
+        assert not hasattr(device, "tap") and not hasattr(device, "swipe")
+        assert saved == pending
+        rig.mocks["recover_to_world"].assert_not_called()
+        return copy.deepcopy(pending)
+
+    routine.combat.reconcile_combat_spend.side_effect = readback
+    first = execute(rig)
+    assert not first["completed"] and first["reason"] == "limit_spend_unverified:test_claims"
+    state = rig.config.routine_state[readback_case.task]
+    assert state["in_flight"]["kind"] == "spend_readback"
+    assert state["runs_verified"] == 3 and state["resource_spent_verified"] == 90
+    assert state["attempts_reserved"] == 4 and state["resource_reserved"] == 120
+    routine.combat.resume_combat.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+    routine.combat.reconcile_combat_spend.side_effect = lambda *a, **k: spend_readback_receipt(a[2])
+    assert execute(rig)["completed"]
+    state = rig.config.routine_state[readback_case.task]
+    assert state["in_flight"] is None and state["resource_spent_verified"] == 120
+    assert state["attempts_reserved"] == 4 and state["resource_reserved"] == 120
+    assert state["runs_verified"] == 4 and routine.combat.reconcile_combat_spend.call_count == 2
+    routine.combat.resume_combat.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
 
 
 def test_spend_readback_precedes_recovery_and_never_uses_claim_resume(rig, readback_case):

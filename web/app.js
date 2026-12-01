@@ -30,6 +30,18 @@ Object.assign(names, {
   SignIn: "每日签到", MonthlyCard: "月卡领取", BattlePass: "战令领取",
   monthly_card: "月卡领取", battle_pass_collect: "战令领取",
   HomeMaintenance: "家园采集", HomeTrade: "家园交易", CrisisEnabled: "危机活跃补齐（兼容）",
+  HomeFood: "家园投喂", HomeProduction: "家园生产", home_food: "家园投喂", home_production: "家园生产",
+  HomeFarm: "家园耕作", home_farm: "家园耕作", seed: "存入种子", TargetSeeds: "每批种子数量",
+  MaxPerPeriod: "每日种子数量上限", MaterialReserve: "每种材料保留数量",
+  waiting_next_run: "本轮已完成，待下次检查", waiting_material: "等待材料",
+  material_budget_exhausted: "已达材料上限", output_budget_exhausted: "已达产出上限",
+  insufficient_owned_materials: "自有材料不足", material_reserve: "材料保留量限制",
+  no_eligible_whole_stack: "无符合限制的整组食物",
+  product_target_reached: "已达成品库存目标",
+  wheat: "金麦", biscuits: "波波饼", wheat_seeds: "金麦种子", weekly_claims: "本周领奖次数",
+  feed: "投喂", produce: "生产", TargetSatiety: "饱食度目标", FoodReserve: "每种食物保留数量",
+  MaxUnits: "每轮投喂数量上限", Recipe: "配方", small_biscuit: "普通小份波波饼",
+  TargetCycles: "目标生产批次", TargetStock: "成品库存目标", MaxMaterial: "材料消耗上限", MaxOutput: "产出数量上限",
   CrisisDifficulty: "补齐危机难度", CrisisMaxRuns: "补齐危机次数上限", ActivityTarget: "活跃度目标",
   MaxOrders: "订单次数上限", NativeAutoBattle: "原生自动战斗", IdleAction: "空闲动作",
   RetryMinutes: "重试间隔（分钟）", MaxAttempts: "连续尝试上限", RetryCooldownMinutes: "冷却间隔（分钟）",
@@ -39,7 +51,7 @@ Object.assign(names, {
   device_stop_unsupported: "不支持关闭设备"
 });
 Object.assign(names, {
-  Enabled: "启用刷取", Schedule: "执行周期", Priority: "执行顺序（小值优先）",
+  Enabled: "启用", Schedule: "执行周期", Priority: "执行顺序（小值优先）",
   Difficulty: "难度", MaxRuns: "周期次数上限", ResourceCap: "周期资源上限",
   Reserve: "资源保留量", Multiplier: "奖励倍率", stage_unavailable: "关卡尚不可用",
   capture_calibration_required: "缺少实测标定", calibrated: "已实测标定",
@@ -118,7 +130,9 @@ function routine(kind, data) {
     for (const item of data.operations) {
       const li = node("li");
       li.append(node("span", `${label(item.task)} · ${label(item.type)}`));
-      li.append(node("span", item.completed && item.verified ? "已验证完成" : "待完成", "result"));
+      const state = node("span", item.completed && item.verified ? "已验证完成" : label(item.status || "pending"), "result");
+      if (item.reason || item.next_run) state.title = [item.reason && label(item.reason), item.next_run && date(item.next_run)].filter(Boolean).join(" · ");
+      li.append(state);
       list.append(li);
     }
     article.append(list);
@@ -153,12 +167,15 @@ function render(data) {
   $("next-task").textContent = data.next_task ? `${label(data.next_task.task)} · ${label(data.next_task.source)}` : "待观测";
   $("next-time").textContent = date(data.next_run);
   $("expires").textContent = process.owned && process.expires_at ? date(process.expires_at) : "无运行时限";
-  for (const key of ["stamina", "gold_tickets", "coins", "food"]) {
-    const resource = data.resources[key];
+  const optionalResources = ["wheat", "biscuits", "wheat_seeds", "weekly_claims"];
+  for (const key of ["stamina", "gold_tickets", "coins", "food", ...optionalResources]) {
+    const resource = data.resources[key] || {value: null};
     $(key).textContent = fmt(resource.value);
     $(key).className = `metric ${numeric(resource.value) ? "" : "pending"}`;
     $(`${key}-time`).textContent = resource.time ? `观测 ${date(resource.time)}` : resource.source ? `${label(resource.source)} · 时间未知` : "尚无记录";
+    if (optionalResources.includes(key)) $(key).closest("article").hidden = !numeric(resource.value);
   }
+  $("optional-resources").hidden = !optionalResources.some(key => numeric(data.resources[key]?.value));
   $("routines").replaceChildren(routine("daily", data.routines.daily), routine("weekly", data.routines.weekly));
   const bp = data.battlepass;
   $("bp-level").textContent = fmt(bp.level.value);

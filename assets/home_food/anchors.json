@@ -1,0 +1,10 @@
+{
+  "close": {"capture": "food_panel_ready_1796100899757", "sha256": "24c82383b75d3923705f8e9145699bf999c5ddecc05de8c48ba0fd64d81e69f1", "box": [1220, 20, 1256, 55], "matcher": "glyph"},
+  "hub_food": {"capture": "food_hub_before_1796100806386", "sha256": "9fe52d0cb8a11dcad555885336301baff6a7bff4be54101b04f9cb724aa6f2f2", "box": [840, 605, 882, 637], "matcher": "glyph", "ink_min": 210, "guard_max": 250},
+  "menu_home": {"capture": "menu_after_event_1796057000193", "sha256": "34cfe46f768d098e28d4a1ed61e2fa6119f6818410d6de8d806b33c1cb9eb30d", "box": [354, 636, 391, 662], "matcher": "glyph"},
+  "bread": {"capture": "food_panel_ready_1796100899757", "sha256": "24c82383b75d3923705f8e9145699bf999c5ddecc05de8c48ba0fd64d81e69f1", "box": [111, 586, 195, 646], "matcher": "payload"},
+  "red_mushroom": {"capture": "food_panel_ready_1796100899757", "sha256": "24c82383b75d3923705f8e9145699bf999c5ddecc05de8c48ba0fd64d81e69f1", "box": [230, 586, 314, 646], "matcher": "payload"},
+  "blueberry": {"capture": "food_panel_ready_1796100899757", "sha256": "24c82383b75d3923705f8e9145699bf999c5ddecc05de8c48ba0fd64d81e69f1", "box": [349, 586, 433, 646], "matcher": "payload"},
+  "green_fruit": {"capture": "food_panel_ready_1796100899757", "sha256": "24c82383b75d3923705f8e9145699bf999c5ddecc05de8c48ba0fd64d81e69f1", "box": [468, 586, 552, 646], "matcher": "payload"},
+  "apple": {"capture": "food_panel_ready_1796100899757", "sha256": "24c82383b75d3923705f8e9145699bf999c5ddecc05de8c48ba0fd64d81e69f1", "box": [587, 586, 671, 646], "matcher": "payload"}
+}

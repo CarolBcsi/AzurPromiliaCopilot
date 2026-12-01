@@ -32,3 +32,28 @@ def test_after_observation_replaces_before_without_inventing_missing_data():
               "after": {"page": "home_hub", "food": [50, 100]}}
     assert metrics.observed_values(report) == {"food": 50}
     assert metrics.observed_values({"ok": True, "completed": True}) == {}
+
+
+def test_home_materials_require_identity_and_keep_last_observation():
+    report = {"evidence": {"states": [
+        {"page": "home_food", "inventory_verified": True, "food": [150, 12400],
+         "items": [{"key": "bread", "verified": True, "owned": 1}]},
+        {"page": "production_cooking", "recipe_verified": True, "owned_product": 2,
+         "materials": [{"key": "biscuit_material", "owned": 1, "required": 4}]},
+        {"page": "production_cooking", "recipe_verified": False, "owned_product": 999},
+        {"page": "farm_seeds", "destination_verified": True, "icon_verified": True,
+         "seed": "wheat", "owned": 432},
+        {"page": "farm_seeds", "destination_verified": True, "icon_verified": False,
+         "seed": "wheat", "owned": 999},
+    ]}, "after": {"page": "home_food", "inventory_verified": True,
+                  "food": [175, 12400], "items": []}}
+    # Absence from a scrolled inventory is not evidence of zero stock.
+    assert metrics.observed_values(report) == {
+        "food": 175, "biscuits": 2, "wheat": 1, "wheat_seeds": 432}
+
+
+def test_weekly_limits_ignore_missing_setup_counter():
+    states = [{"limits": {"weekly_claims": {"remaining": 3, "verified": True}}},
+              {"limits": {"weekly_claims": {"remaining": None, "verified": False}}},
+              {"limits": {"weekly_claims": {"remaining": 2, "verified": True}}}]
+    assert metrics.observed_values({"states": states}) == {"weekly_claims": 2}

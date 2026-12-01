@@ -1,11 +1,14 @@
 """Evidence-gated free rewards. No device access occurs during import/detection."""
 
+import hashlib
 import json
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -122,10 +125,71 @@ def _mail_button(rgb, text):
     dark = ((fill >= 35) & (fill <= 75)).all(axis=1).mean() > 0.95
     light = (fill >= 235).all(axis=1).mean() > 0.95
     if dark and (label.min(axis=2) > 180).sum() >= 60:
-        return "disabled"
+        return "dark"
     if light and (label.max(axis=2) < 140).sum() >= 60:
-        return "enabled"
+        return "light"
     return "unknown"
+
+
+def _mail_rows(rgb, total):
+    """Detect complete paper rows; counts never stand in for per-mail proof."""
+    if total is None or total[1] != 1000 or not 1 <= total[0] <= 5:
+        return {"complete": False, "rows": []}, None
+    paper = (rgb[105:570, 160:536].min(axis=2) >= 250).astype(np.uint8)*255
+    paper = cv2.morphologyEx(paper, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    contours, _ = cv2.findContours(paper, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    boxes = sorted((cv2.boundingRect(c) for c in contours if cv2.contourArea(c) > 10000),
+                   key=lambda b: b[1])
+    rows, selected_title = [], None
+    for x, y, width, height in boxes:
+        if not (350 <= width <= 374 and 65 <= height <= 85 and y+height < 465):
+            return {"complete": False, "rows": []}, None
+        x, y = x+160, y+105
+        title = _line(rgb, (245, y+10, 510, y+38))
+        if not title:
+            return {"complete": False, "rows": []}, None
+        title = unicodedata.normalize("NFKC", title)
+        borders = [_crop(rgb, box).astype(int) for box in (
+            (x-5, y+5, x+2, y+height-5), (x+width-2, y+5, min(539, x+width+4), y+height-5))]
+        selected = all(((edge[:, :, 1] > edge[:, :, 0]+20)
+                        & (edge[:, :, 2] > edge[:, :, 0]+20)
+                        & (edge[:, :, 1] > 170)).sum() >= 35 for edge in borders)
+        rows.append({"key": hashlib.sha256(title.encode()).hexdigest()[:20],
+                     "xy": [350, y+height//2], "selected": selected})
+        if selected:
+            selected_title = title
+    complete = (len(rows) == total[0] and len({row["key"] for row in rows}) == len(rows)
+                and sum(row["selected"] for row in rows) == 1)
+    return {"complete": complete, "rows": rows}, selected_title
+
+
+def _selected_mail(rgb, inventory, selected_title, proof):
+    result = {"key": None, "state": "unknown", "attachment_quantity": None}
+    if not inventory["complete"] or not selected_title:
+        return result
+    heading = _line(rgb, (597, 143, 1185, 174))
+    if heading is None or unicodedata.normalize("NFKC", heading) != selected_title:
+        return result
+    result["key"] = next(row["key"] for row in inventory["rows"] if row["selected"])
+    quantity_text = _line(rgb, (615, 534, 685, 556))
+    quantity = parse_integer(quantity_text) if quantity_text else None
+    if quantity is None or quantity <= 0 or not proof["other_attachments"]:
+        return result
+    result["attachment_quantity"] = quantity
+    insets = [_crop(rgb, box).astype(int) for box in ((611, 466, 620, 480), (678, 466, 686, 480))]
+    bright = all((tile.min(2) >= 185).mean() > 0.9 for tile in insets)
+    dim = all(((tile.min(2) >= 75) & (tile.max(2) <= 155)).mean() > 0.9 for tile in insets)
+    claim = _line(rgb, (1050, 581, 1120, 609)) == "\u9886\u53d6"
+    fill = _crop(rgb, (992, 586, 1030, 604))
+    claim_visible = claim and ((fill >= 35) & (fill <= 75)).all(2).mean() > 0.95
+    delete = _line(rgb, (830, 581, 943, 610)) == "\u5220\u9664"
+    centered_delete = delete and all((_crop(rgb, box).min(2) >= 235).mean() > 0.95
+                                    for box in ((800, 589, 830, 606), (940, 589, 975, 606)))
+    if bright and not proof["claimed_tick"] and claim_visible:
+        result["state"] = "claimable"
+    elif dim and proof["claimed_tick"] and centered_delete and not claim_visible:
+        result["state"] = "claimed"
+    return result
 
 
 def _events(rgb, observation):
@@ -190,10 +254,13 @@ def _signin(rgb, observation):
     days = []
     for day, x in enumerate(_SIGNIN_DAYS, 1):
         number = _line(rgb, (x - 14, 550, x + 14, 571)) == f"{day:02d}"
-        fill = _crop(rgb, (x - 20, 623, x + 20, 632)).astype(np.int16)
-        gray = ((fill.min(axis=2) >= 40) & (fill.max(axis=2) <= 160)
-                & (np.ptp(fill, axis=2) < 40)).mean() > 0.75
-        white = (fill.min(axis=2) >= 205).mean() > 0.9
+        # The item art/glint crosses the old central strip, especially day 03.
+        # Require matching fill in both the left inset and below the quantity.
+        fills = [_crop(rgb, box).astype(np.int16) for box in
+                 ((x - 28, 623, x - 18, 632), (x - 20, 655, x + 20, 661))]
+        gray = all(((fill.min(axis=2) >= 40) & (fill.max(axis=2) <= 160)
+                    & (np.ptp(fill, axis=2) < 40)).mean() > 0.9 for fill in fills)
+        white = all((fill.min(axis=2) >= 205).mean() > 0.9 for fill in fills)
         tick = _signin_tick(rgb, x)
         highlight = _signin_highlight(rgb, x)
         state = ("claimed" if number and gray and tick else
@@ -246,8 +313,9 @@ def detect_rewards(rgb):
     """Task-local visual + OCR evidence; no account text is returned or saved.
 
     Unknown controls are never equivalent to exhausted rewards. Completion for
-    the captured mail layout requires positive count, row, attachment and tick
-    evidence in addition to the disabled button. Unread alone proves nothing.
+    mail requires full row coverage and positive attachment/tick evidence.
+    The dark Claim All style exists before AND after claiming; unread alone
+    and button colour alone prove neither claimability nor exhaustion.
     """
     observation = {"page": "unknown", "reason": "unrecognized", "close_visible": False}
     if not isinstance(rgb, np.ndarray) or rgb.shape != (720, 1280, 3) or rgb.dtype != np.uint8:
@@ -276,14 +344,18 @@ def detect_rewards(rgb):
         return {**observation, "reason": "mail_ocr_unconfirmed"}
     total = parse_progress(text["total"]) if text["total"] is not None else None
     unread = parse_integer(text["unread"]) if text["unread"] is not None else None
-    button = _mail_button(rgb, text["claim"])
+    button_style = _mail_button(rgb, text["claim"])
     proof = {name: _matches(rgb, "mail_" + name) for name in
              ("selected_row", "claimed_tick", "other_attachments", "other_rows")}
-    exhausted = (total == (1, 1000) and unread == 0 and button == "disabled"
-                 and all(proof.values()))
+    inventory, selected_title = _mail_rows(rgb, total)
+    selected = _selected_mail(rgb, inventory, selected_title, proof)
+    button = ("enabled" if selected["state"] == "claimable" else
+              "disabled" if selected["state"] == "claimed" else "unknown") if button_style == "dark" else "unknown"
+    exhausted = (total == (1, 1000) and unread == 0 and button == "disabled" and all(proof.values()))
     observation.update(page="mail", reason="mail_matched", total=list(total) if total else None,
                        unread=unread, claim_button=button, claimed_proof=proof,
-                       exhausted=exhausted)
+                       claim_button_style=button_style, mail_inventory=inventory,
+                       selected_mail=selected, exhausted=exhausted)
     return observation
 
 
@@ -400,8 +472,59 @@ class _Run:
             self.wait("return_world", {"world"}, transient={"main_menu"})
 
 
+def _sweep_mail(run, before):
+    inventory = before["mail_inventory"]
+    if not inventory["complete"]:
+        raise _Stop("mail_rows_unconfirmed")
+    keys = [row["key"] for row in inventory["rows"]]
+    total, seen, claimed, obs = before["total"], set(), False, before
+
+    def consistent(current):
+        view = current.get("mail_inventory", {})
+        return (current.get("total") == total and view.get("complete") is True
+                and [row["key"] for row in view["rows"]] == keys)
+
+    # One claim can reset the sweep; never select links or delete commands.
+    for _ in range(2*len(keys)+2):
+        if not consistent(obs):
+            raise _Stop("mail_inventory_changed")
+        selected = obs["selected_mail"]
+        if selected["key"] not in keys:
+            raise _Stop("mail_selected_identity_unconfirmed")
+        if selected["state"] == "claimable":
+            if claimed or obs["claim_button"] != "enabled":
+                raise _Stop("mail_claim_unverified" if claimed else "mail_claim_state_unconfirmed")
+            run.tap("claim_mail", _CLAIM_MAIL)
+            claimed, seen = True, set()
+            obs = run.wait("mail_claim_after", {"mail"}, transient={"reward_receipt"})
+            after = obs.get("selected_mail", {})
+            if (not consistent(obs) or after.get("key") != selected["key"]
+                    or after.get("attachment_quantity") != selected["attachment_quantity"]
+                    or after.get("state") != "claimed"):
+                raise _Stop("mail_claim_unverified")
+            continue
+        if selected["state"] != "claimed" or obs["claim_button_style"] != "dark":
+            raise _Stop("mail_claim_state_unconfirmed")
+        seen.add(selected["key"])
+        if seen == set(keys):
+            after = run.wait("mail_after", {"mail"})
+            if not consistent(after) or after["selected_mail"] != selected:
+                raise _Stop("mail_claim_state_changed")
+            run.result["after"] = {**after, "exhausted": True,
+                                   "verified_row_keys": keys, "coverage": "all_mail_rows"}
+            run.exit(after)
+            run.result["claimed_this_run"] = claimed
+            return run.finish("mail_claimed" if claimed else "mail_already_claimed", success=True)
+        row = next(row for row in obs["mail_inventory"]["rows"] if row["key"] not in seen)
+        run.tap("select_mail", row["xy"])
+        obs = run.wait("mail_selected", {"mail"})
+        if obs.get("selected_mail", {}).get("key") != row["key"]:
+            raise _Stop("mail_selection_unverified")
+    raise _Stop("mail_sweep_limit")
+
+
 def run_mail_rewards(device, *, sleep=time.sleep):
-    """At most one Claim All; max 6 taps/36 observations after ensure_world.
+    """At most one Claim All and a bounded sweep of all visible mail rows.
 
     No deletion, survey link, binding or purchase is reachable. The captured
     generic receipt alone permits dismissal. A claim is complete only after the
@@ -413,6 +536,8 @@ def run_mail_rewards(device, *, sleep=time.sleep):
         run.tap("open_mail", _MAIL)
         before = run.wait("mail_before", {"mail"}, transient={"main_menu"})
         run.result["before"] = before
+        if "mail_inventory" in before:
+            return _sweep_mail(run, before)
         claimed = not before["exhausted"]
         if claimed:
             if before["claim_button"] != "enabled":
@@ -480,7 +605,9 @@ def _claim_signin(run, before):
             raise _Stop("signin_claim_unverified")
     states = [s for s in run.result["evidence"]["states"] if s["phase"].startswith("signin_")]
     receipt = any(a["page"] == b["page"] == "reward_receipt" for a, b in zip(states, states[1:]))
-    claimed = claim_day is not None or counts[-1] > counts[0] or (receipt and counts[-1] > 0)
+    # A generic receipt can belong to another reward. Existing ticks alone
+    # never establish that this run claimed a day, even after a receipt.
+    claimed = claim_day is not None or counts[-1] > counts[0]
     today = after["today_claimed_detected"] and counts[-1] > 0
     run.result.update(claimed_prefix=counts[-1], all_claimed=after["all_claimed"],
                       claimed_this_run=claimed, eligible_claim_detected=after["eligible_claim_detected"],
