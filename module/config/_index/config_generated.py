@@ -8,6 +8,7 @@ if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
+    from ..gather import gather_model as gather
     from ..home import home_model as home
     from ..reward import reward_model as reward
 
@@ -60,6 +61,13 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
     HomeOrder: "home.HomeOrder"
+
+    """
+    ========== nav: gather ==========
+    """
+    # ----- Gather -----
+    # Scheduler: "alasio.SchedulerU04"
+    Gather: "gather.Gather"
 
     """
     ========== nav: reward ==========
