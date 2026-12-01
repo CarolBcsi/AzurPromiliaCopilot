@@ -231,3 +231,30 @@ page_home_building.link(MENU_BACK, destination=page_home)
 page_home_cook = Page(COOK_CHECK)
 page_home_building.link(BUILDING_GOTO_COOK, destination=page_home_cook)
 page_home_cook.link(MENU_CLOSE, destination=page_home_building)
+
+"""
+Big map (tasks/map/bigmap): 冒险地图, opened by tapping the minimap, on the map the player is on.
+The world map (世界地图) switches between 新芽山谷, 弗利斯城邦 and 夏露露村. Tapping a marker opens its
+detail on the right, the detail covers the X and the 世界地图 button.
+"""
+from assets.map.bigmap.asset import (  # noqa: E402
+    BIGMAP_DETAIL_CHECK, BIGMAP_GOTO_WORLD, BIGMAP_MARK_CHECK, WORLDMAP_BACK, WORLDMAP_CHECK)
+from module.base.button import ClickButton  # noqa: E402
+
+# The minimap at the top left of the world HUD
+MAIN_GOTO_BIGMAP = ClickButton((108, 100, 142, 134), name='MAIN_GOTO_BIGMAP')
+# A tap on the map closes the panel on the right. The selected marker is centred, a tap there unselects it
+BIGMAP_PANEL_CLOSE = ClickButton((636, 356, 644, 364), name='BIGMAP_PANEL_CLOSE')
+
+page_bigmap = Page(BIGMAP_GOTO_WORLD)
+page_main.link(MAIN_GOTO_BIGMAP, destination=page_bigmap)
+page_bigmap.link(MENU_CLOSE, destination=page_main)
+# Detail of a selected marker
+page_bigmap_detail = Page(BIGMAP_DETAIL_CHECK)
+page_bigmap_detail.link(BIGMAP_PANEL_CLOSE, destination=page_bigmap)
+# 标记点, to place a marker of one's own, opened by a tap on the empty map. Never create one
+page_bigmap_mark = Page(BIGMAP_MARK_CHECK)
+page_bigmap_mark.link(BIGMAP_PANEL_CLOSE, destination=page_bigmap)
+page_worldmap = Page(WORLDMAP_CHECK)
+page_bigmap.link(BIGMAP_GOTO_WORLD, destination=page_worldmap)
+page_worldmap.link(WORLDMAP_BACK, destination=page_bigmap)
