@@ -1,0 +1,16 @@
+# Top-level dependencies of the APC mod, compiled into requirements.txt by
+#     python deploy/lock_requirements.py
+# Target: CPython 3.13 on win-amd64, manylinux_2_28 x86_64/aarch64, macOS 13+ arm64/x86_64.
+
+# Pinned APC build of LmeSzinc/Alasio, see deploy/alasio.lock. NOT the PyPI release of
+# the same version: install the wheel built by deploy/build_alasio.py (or attached to the
+# GitHub release) before / together with this file.
+alasio[mod]==2.0.7
+numpy
+# 5.1.x macOS wheels require macOS 15, 5.0.0.93 has macOS 13 arm64 / 14 x86_64 wheels
+opencv-python-headless==5.0.0.93
+# PP-OCR v6 small models ship inside the wheel
+rapidocr==3.10.0
+# version APC's OCR is developed against; wheels for every target incl. macOS 13
+onnxruntime==1.23.2
+pillow
