@@ -121,3 +121,17 @@ def test_map_transform():
     assert abs(plane.px_per_m - 8192 / 2100 * 0.368) < 0.001
     assert plane.is_walkable(*WOLF_NODE.landing)
     assert not plane.is_walkable(1040., 1000.)
+
+
+def test_map_transform_matches_plane_keyword():
+    # The image is the texture of MapPlane scaled to the minimap: the same offsets from the map centre
+    from tasks.map.keywords import MapPlane
+    keyword = MapPlane.find(PLANE)
+    plane = load_map(keyword)
+    tw, th = keyword.texture_size
+    for x, z in ((-220., -611.9), (300., 400.), (-900., -1000.)):
+        u, v = plane.world_to_image(x, z)
+        tu, tv = keyword.world_to_map(x, z)
+        ratio = plane.px_per_m / keyword.px_per_m
+        assert abs((u - plane.centre_px[0]) - (tu - tw / 2) * ratio) < 1e-6
+        assert abs((v - plane.centre_px[1]) - (tv - th / 2) * ratio) < 1e-6

@@ -37,9 +37,14 @@
    2922
   ],
   "px_per_m": 1.206,
-  "origin": [
-   -650.0,
-   1850.0
+  "rotation": 0.0,
+  "centre": [
+   600.0,
+   600.0
+  ],
+  "centre_px": [
+   1507.5,
+   1507.5
   ],
   "sha256": "bb90edf1cba3cce747e9d4bc4326fcea188f4eb4e4a9caa1972fcf08b4312270"
  },

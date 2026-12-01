@@ -295,8 +295,6 @@ class PlaneGenerator:
 
     def generate(self):
         info = self.info
-        if info['rotation']:
-            raise SystemExit(f'Plane {self.plane}: rotated maps (rotation {info["rotation"]}) are not supported yet')
         texture = self.texture()
         height, width = texture.shape[:2]
         scene_w, scene_h = info['scene_size']
@@ -311,8 +309,6 @@ class PlaneGenerator:
         full_h = int(round(height * scale))
         image = cv2.resize(texture, (full_w, full_h), interpolation=cv2.INTER_AREA)
         px_per_m = full_w / scene_w
-        # World position of the corner (0, 0) of the full image
-        x_left, z_top = cx - scene_w / 2, cz + scene_h / 2
 
         # Walkable area on the grid of the full image, cropped with a margin
         area = self.area_sdf((full_w, full_h)).astype(np.uint8) * 255
@@ -326,7 +322,8 @@ class PlaneGenerator:
         y2 = min(int(ys.max()) + IMAGE_PAD_PX, full_h) // 2 * 2
         image = np.ascontiguousarray(image[y1:y2, x1:x2])
         area = np.ascontiguousarray(area[y1:y2, x1:x2])
-        origin = (x_left + x1 / px_per_m, z_top - y1 / px_per_m)
+        # The world centre of the map (map_offset) is the centre of the texture
+        centre_px = (full_w / 2 - x1, full_h / 2 - y1)
 
         feat = map_feature(image)
         area = cv2.resize(area, (feat.shape[1], feat.shape[0]), interpolation=cv2.INTER_AREA)
@@ -349,9 +346,14 @@ class PlaneGenerator:
                             map_offset=[cx, cz], scene_size=[scene_w, scene_h], rotation=info['rotation']),
             # Minimap pixels per texture pixel at rest
             'minimap_scale': scale,
-            # u = (x - origin_x) * px_per_m, v = (origin_z - z) * px_per_m, pixel (i, j) covers [i, i+1) x [j, j+1)
+            # The image is the texture, the world turned clockwise by `rotation` (game convention, mapRotation):
+            # du = (x - centre_x) * px_per_m, dv = (centre_z - z) * px_per_m,
+            # u = centre_u + du * cos - dv * sin, v = centre_v + du * sin + dv * cos,
+            # pixel (i, j) covers [i, i+1) x [j, j+1)
             'image': dict(file=f'{name}.webp', size=[image.shape[1], image.shape[0]], px_per_m=round(px_per_m, 9),
-                          origin=[round(origin[0], 6), round(origin[1], 6)], sha256=sha256(files[f'{name}.webp'])),
+                          rotation=info['rotation'], centre=[cx, cz],
+                          centre_px=[round(centre_px[0], 6), round(centre_px[1], 6)],
+                          sha256=sha256(files[f'{name}.webp'])),
             'feat': dict(file=f'{name}.feat.png', size=[feat.shape[1], feat.shape[0]], scale=FEAT_SCALE,
                          sha256=sha256(files[f'{name}.feat.png'])),
             'area': dict(file=f'{name}.area.png', size=[area.shape[1], area.shape[0]], scale=FEAT_SCALE,
