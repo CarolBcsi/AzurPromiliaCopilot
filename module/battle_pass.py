@@ -151,6 +151,7 @@ def _task_cards(rgb):
                 count = parse_progress(value[1:-1])
         label = _line(rgb, (left + 40, 559, left + 108, 582))
         status = {"\u9886\u53d6": "claimable", "\u524d\u5f80": "in_progress",
+                  "\u8fdb\u884c\u4e2d": "in_progress",
                   "\u5df2\u9886\u53d6": "claimed"}.get(label, "unknown")
         amounts = [r["text"].strip() for r in rows if r["box"][1] >= 515]
         xp = amounts[0].removeprefix("+") if len(amounts) == 1 else None

@@ -637,6 +637,22 @@ class BattlePassTests(unittest.TestCase):
                 battle_pass.run_battle_pass(device, **options)
         self.assertEqual(device.taps, [])
 
+    def test_captured_in_progress_label_is_not_an_unknown_claim(self):
+        path = STORE / "captures/battle_pass_daily_after_claim_1796074666816.json"
+        if not path.exists():
+            self.skipTest("Private capture unavailable")
+        try:
+            verify_models()
+        except OCRUnavailableError as exc:
+            self.skipTest(str(exc))
+        meta = json.loads(path.read_text())
+        with Image.open(STORE / meta["original"]) as raw:
+            frame = np.asarray(raw.convert("RGB"))
+        observed = battle_pass.detect_battle_pass(frame)
+        self.assertTrue(observed["ledger_verified"], observed)
+        self.assertEqual(observed["cards"][2]["status"], "in_progress")
+        self.assertEqual(observed["cards"][2]["progress"], [0, 1])
+
 
 if __name__ == "__main__":
     unittest.main()
