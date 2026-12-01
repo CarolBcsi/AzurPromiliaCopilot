@@ -20,6 +20,10 @@ Dungeon:
     FallbackLosses:
       value: 2
       range: 1~10
+    FallbackStage:
+      value: next
+      # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
+      option: [ next, none ]
 
 StaminaPotion:
   args:

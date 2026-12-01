@@ -137,11 +137,11 @@
     "Fallback": {
       "zh-CN": {
         "name": "失败后降低难度",
-        "help": "同一难度失败达到下面的次数后，当天改用低一级的已解锁难度；最低难度也失败这么多次就等到明天"
+        "help": "同一难度失败达到下面的次数后，当天改用低一级的已解锁难度；最低难度也失败这么多次就换下面的关卡，都失败就等到明天"
       },
       "en-US": {
         "name": "Lower the Difficulty After Losses",
-        "help": "After this many lost fights on one difficulty, use the next lower unlocked one for the rest of the day; when the lowest one fails as often, wait for tomorrow"
+        "help": "After this many lost fights on one difficulty, use the next lower unlocked one for the rest of the day; when the lowest one fails as often, switch to the stage below, and wait for tomorrow when that fails too"
       }
     },
     "FallbackLosses": {
@@ -152,6 +152,64 @@
       "en-US": {
         "name": "Losses Before Lowering",
         "help": "With the option above off, one lost fight waits for tomorrow"
+      }
+    },
+    "FallbackStage": {
+      "zh-CN": {
+        "name": "失败后换关卡",
+        "help": "所选关卡在所有难度都失败后，当天改用这个关卡；需要开启“失败后降低难度”",
+        "option_i18n": {
+          "next": "同一分页的下一个关卡",
+          "none": "不换关卡",
+          "DailyDungeon_101": "基础材料 - 银光闪闪",
+          "DailyDungeon_102": "基础材料 - 结晶萃取",
+          "DailyDungeon_103": "基础材料 - 千锤百炼",
+          "DailyDungeon_201": "首领挑战 - 无惧之战砧",
+          "DailyDungeon_203": "首领挑战 - 温和的雷鸣",
+          "DailyDungeon_205": "首领挑战 - 林间幻梦",
+          "DailyDungeon_202": "首领挑战 - 凋零的挽歌",
+          "DailyDungeon_204": "首领挑战 - 深巢梦魇",
+          "DailyDungeon_206": "首领挑战 - 吞噬之渊",
+          "DailyDungeon_207": "首领挑战 - 焚灼之域",
+          "DailyDungeon_301": "武备获取 - 苍雷之卫",
+          "DailyDungeon_302": "武备获取 - 烈炎之佑",
+          "DailyDungeon_305": "武备获取 - 常青之庇",
+          "DailyDungeon_306": "武备获取 - 湍流之守",
+          "DailyDungeon_310": "武备获取 - 丘薮之陲",
+          "DailyDungeon_303": "武备获取 - 长风之护",
+          "DailyDungeon_304": "武备获取 - 厚岩之盾",
+          "DailyDungeon_307": "武备获取 - 严寒之屏",
+          "DailyDungeon_308": "武备获取 - 日月之捍",
+          "DailyDungeon_309": "武备获取 - 急炽之御"
+        }
+      },
+      "en-US": {
+        "name": "Stage After Losses",
+        "help": "Once the stage was lost on every difficulty, use this stage for the rest of the day; needs Lower the Difficulty After Losses",
+        "option_i18n": {
+          "next": "Next stage of the same tab",
+          "none": "Keep the stage",
+          "DailyDungeon_101": "基础材料 - 银光闪闪",
+          "DailyDungeon_102": "基础材料 - 结晶萃取",
+          "DailyDungeon_103": "基础材料 - 千锤百炼",
+          "DailyDungeon_201": "首领挑战 - 无惧之战砧",
+          "DailyDungeon_203": "首领挑战 - 温和的雷鸣",
+          "DailyDungeon_205": "首领挑战 - 林间幻梦",
+          "DailyDungeon_202": "首领挑战 - 凋零的挽歌",
+          "DailyDungeon_204": "首领挑战 - 深巢梦魇",
+          "DailyDungeon_206": "首领挑战 - 吞噬之渊",
+          "DailyDungeon_207": "首领挑战 - 焚灼之域",
+          "DailyDungeon_301": "武备获取 - 苍雷之卫",
+          "DailyDungeon_302": "武备获取 - 烈炎之佑",
+          "DailyDungeon_305": "武备获取 - 常青之庇",
+          "DailyDungeon_306": "武备获取 - 湍流之守",
+          "DailyDungeon_310": "武备获取 - 丘薮之陲",
+          "DailyDungeon_303": "武备获取 - 长风之护",
+          "DailyDungeon_304": "武备获取 - 厚岩之盾",
+          "DailyDungeon_307": "武备获取 - 严寒之屏",
+          "DailyDungeon_308": "武备获取 - 日月之捍",
+          "DailyDungeon_309": "武备获取 - 急炽之御"
+        }
       }
     }
   },

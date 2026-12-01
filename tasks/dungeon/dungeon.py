@@ -119,15 +119,15 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         return DifficultyBar('DungeonDifficulty', first=(int(round(first)), DIFFICULTY_Y),
                              pitch=DIFFICULTY_PITCH, count=count)
 
-    def dungeon_difficulty_set(self, dungeon, difficulty, lower=0):
+    def dungeon_difficulty_top(self, dungeon, difficulty):
         """
         Args:
             dungeon (DailyDungeon):
-            difficulty (str): 'highest' or I, II ... VI
-            lower (int): Use the difficulty this many below it, after lost fights
+            difficulty (str): The configured one, 'highest' or I, II ... VI
 
         Returns:
-            int | None: Difficulty selected, 1 is I. None if `lower` goes below the lowest one
+            tuple[DifficultyBar, int]: The difficulty bar, and the slot of the configured difficulty on it,
+                0 is the first slot, capped to the unlocked ones
         """
         bar = self.dungeon_difficulty_bar(dungeon)
         unlocked = self.difficulty_unlocked(bar)
@@ -142,11 +142,79 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
                                f'use {DIFFICULTY_NAMES[dungeon.difficulties[0] - 1]}')
                 available = [0]
             index = min(available[-1], unlocked - 1)
-        index = max(index, 0) - lower
+        return bar, max(index, 0)
+
+    def dungeon_difficulty_set(self, dungeon, difficulty, lower=0):
+        """
+        Args:
+            dungeon (DailyDungeon):
+            difficulty (str): 'highest' or I, II ... VI
+            lower (int): Use the difficulty this many below it, after lost fights
+
+        Returns:
+            int | None: Difficulty selected, 1 is I. None if `lower` goes below the lowest one
+        """
+        bar, index = self.dungeon_difficulty_top(dungeon, difficulty)
+        index -= lower
         if index < 0:
             return None
         selected = self.difficulty_set(bar, DIFFICULTY_NAMES[index])
         return dungeon.difficulties[DIFFICULTY_NAMES.index(selected)]
+
+    def dungeon_fallback_stage(self, dungeon):
+        """
+        Returns:
+            DailyDungeon | None: The stage to use once `dungeon` was lost on every difficulty today
+        """
+        conf = self.config.Dungeon
+        if not conf.Fallback or conf.FallbackStage == 'none':
+            return None
+        if conf.FallbackStage == 'next':
+            order = sorted([d for d in DailyDungeon.all() if d.tab == dungeon.tab], key=lambda d: d.sort)
+            stage = order[(order.index(dungeon) + 1) % len(order)]
+        else:
+            stage = DailyDungeon.find(conf.FallbackStage)
+        return None if stage == dungeon else stage
+
+    def dungeon_select(self, dungeon, losses):
+        """
+        Select the stage and the difficulty to fight: the configured ones, a lower difficulty every
+        FallbackLosses fights lost today, then the fallback stage once every difficulty was lost.
+
+        Args:
+            dungeon (DailyDungeon): The configured stage
+            losses (int): Fights lost today
+
+        Returns:
+            tuple[DailyDungeon, int] | None: Stage and difficulty (1 is I) selected,
+                None if nothing is left to try today
+
+        Pages:
+            in: page_dungeon_daily
+            out: page_dungeon_daily, stage and difficulty selected
+        """
+        conf = self.config.Dungeon
+        for stage in (dungeon, self.dungeon_fallback_stage(dungeon)):
+            if stage is None:
+                break
+            if not self.dungeon_stage_set(stage):
+                logger.error(f'Stage {stage.cn} is not available, please choose another one')
+                return None
+            if stage != dungeon:
+                logger.warning(f'{dungeon.cn} was lost on every difficulty today, '
+                               f'use {stage.cn} for the rest of the day')
+            _, top = self.dungeon_difficulty_top(stage, conf.Difficulty)
+            lower = difficulty_lower(losses, conf.Fallback, conf.FallbackLosses)
+            if lower <= top:
+                if lower:
+                    logger.warning(f'Lost {losses} fights of {stage.cn} today, use difficulty '
+                                   f'{DIFFICULTY_NAMES[top - lower]} for the rest of the day')
+                difficulty = self.dungeon_difficulty_set(stage, conf.Difficulty, lower=lower)
+                return stage, difficulty
+            # Every difficulty of this stage was lost, the losses beyond them go to the next stage
+            losses -= conf.FallbackLosses * (top + 1)
+        logger.error(f'Lost the fights of {dungeon.cn} on every difficulty today, try again tomorrow')
+        return None
 
     def dungeon_get_cost(self, dungeon, difficulty):
         """
@@ -229,31 +297,24 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         quest = False
         # Lost too often today, nothing more to do before the reset
         tomorrow = False
+        # A lost fight spends nothing, the next try needs no look into the bag
+        potion = True
         while 1:
             # Potions first, the bag is another page. Fights follow as long as potions were used
-            self.potion_run(need=cost + reserve)
+            if potion:
+                self.potion_run(need=cost + reserve)
             # A commission starts with the character on the field in the world
             if self.config.Dungeon.ActiveSlot:
                 self.ui_ensure(page_main)
                 self.team_active_set(self.config.Dungeon.ActiveSlot)
             self.ui_ensure(page_dungeon_daily)
-            if not self.dungeon_stage_set(dungeon):
-                logger.error(f'Stage {dungeon.cn} is not available, please choose another one')
-                self.config.task_delay(server_update=True)
-                return
-            losses = self.config.DungeonLossesToday.Value
-            lower = difficulty_lower(losses, self.config.Dungeon.Fallback, self.config.Dungeon.FallbackLosses)
-            difficulty = self.dungeon_difficulty_set(dungeon, self.config.Dungeon.Difficulty, lower=lower)
-            if difficulty is None:
-                logger.error(f'Lost {losses} fights of {dungeon.cn} today down to its lowest difficulty, '
-                             f'try again tomorrow')
+            selected = self.dungeon_select(dungeon, self.config.DungeonLossesToday.Value)
+            if selected is None:
                 tomorrow = True
                 break
-            name = DIFFICULTY_NAMES[difficulty - 1]
-            if lower:
-                logger.warning(f'Lost {losses} fights of {dungeon.cn} today, use difficulty {name} '
-                               f'for the rest of the day')
-            cost = self.dungeon_get_cost(dungeon, difficulty)
+            stage, difficulty = selected
+            name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
+            cost = self.dungeon_get_cost(stage, difficulty)
 
             done = self.combat(cost=cost, limit=limit, reserve=reserve)
             if self.combat_claimed:
@@ -263,14 +324,16 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             if self.combat_defeated:
                 self.config.DungeonLossesToday.add()
                 losses = self.config.DungeonLossesToday.Value
-                logger.warning(f'Lost the fight of {dungeon.cn} {name}, {losses} lost today')
+                logger.warning(f'Lost the fight of {name}, {losses} lost today')
                 if not self.config.Dungeon.Fallback:
-                    logger.error(f'Lost the fight of {dungeon.cn} {name}, the team is not strong enough, '
+                    logger.error(f'Lost the fight of {name}, the team is not strong enough, '
                                  f'please choose a lower difficulty')
                     tomorrow = True
                     break
                 # Again, at a lower difficulty once the losses ask for it
+                potion = False
                 continue
+            potion = True
             if limit:
                 limit -= done
                 if limit <= 0:

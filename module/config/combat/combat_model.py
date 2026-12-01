@@ -16,6 +16,12 @@ LITERAL_Dungeon_Stage = t.Literal[
 ]
 LITERAL_Dungeon_Difficulty = t.Literal['highest', 'I', 'II', 'III', 'IV', 'V', 'VI']
 LITERAL_Dungeon_ActiveSlot = t.Literal[0, 1, 2, 3]
+LITERAL_Dungeon_FallbackStage = t.Literal[
+    'next', 'none', 'DailyDungeon_101', 'DailyDungeon_102', 'DailyDungeon_103', 'DailyDungeon_201', 'DailyDungeon_203',
+    'DailyDungeon_205', 'DailyDungeon_202', 'DailyDungeon_204', 'DailyDungeon_206', 'DailyDungeon_207',
+    'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
+    'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
+]
 
 
 class Dungeon(a.GroupBase):
@@ -26,6 +32,7 @@ class Dungeon(a.GroupBase):
     ActiveSlot: LITERAL_Dungeon_ActiveSlot = 1
     Fallback: bool = True
     FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
+    FallbackStage: LITERAL_Dungeon_FallbackStage = 'next'
 
 
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
