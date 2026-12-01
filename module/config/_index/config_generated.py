@@ -8,6 +8,7 @@ if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
+    from ..reward import reward_model as reward
 
 
 # This file was auto-generated, do not modify it manually. To generate:
@@ -24,6 +25,19 @@ class ConfigGenerated(AlasioConfigBase):
     """
     # ----- Alas -----
     Game: "alas.Game"
+
+    """
+    ========== nav: reward ==========
+    """
+    # ----- DailyQuest -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+
+    # ----- BattlePass -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+
+    # ----- Freebies -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Freebies: "reward.Freebies"
 
     """
     ========== nav: combat ==========

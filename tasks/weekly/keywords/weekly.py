@@ -3,6 +3,7 @@ from .classes import WeeklyBoss, WeeklyStage
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
 
 # 暗焰兽
 WeeklyBoss_1 = WeeklyBoss(
@@ -10,7 +11,7 @@ WeeklyBoss_1 = WeeklyBoss(
     name='WeeklyBoss_1',
     cn='暗焰兽',
     en='',
-    jp='',
+    jp='シャドウブレイズ',
     sort=101,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
@@ -76,7 +77,7 @@ WeeklyBoss_2 = WeeklyBoss(
     name='WeeklyBoss_2',
     cn='双翼之舞',
     en='',
-    jp='',
+    jp='双翼の舞',
     sort=201,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
@@ -142,7 +143,7 @@ WeeklyBoss_3 = WeeklyBoss(
     name='WeeklyBoss_3',
     cn='灾陨者',
     en='',
-    jp='',
+    jp='ルダリス',
     sort=301,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(

@@ -33,5 +33,16 @@
       "task": ["Dashboard"],
       "group": []
     }
+  },
+  "reward": {
+    "file": "reward/reward_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "reward/reward_i18n.json"
+    ],
+    "config": {
+      "task": ["DailyQuest", "BattlePass", "Freebies"],
+      "group": []
+    }
   }
 }

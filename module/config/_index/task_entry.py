@@ -33,13 +33,25 @@ class TaskEntryGenerated(AlasioScheduler):
     ========== normal tasks ==========
     """
 
+    def BattlePass(self):
+        from tasks.battle_pass.battle_pass import BattlePass
+        BattlePass(config=self.config, device=self.device).run()
+
     def Crisis(self):
         from tasks.crisis.crisis import Crisis
         Crisis(config=self.config, device=self.device).run()
 
+    def DailyQuest(self):
+        from tasks.daily.daily_quest import DailyQuest
+        DailyQuest(config=self.config, device=self.device).run()
+
     def Dungeon(self):
         from tasks.dungeon.dungeon import Dungeon
         Dungeon(config=self.config, device=self.device).run()
+
+    def Freebies(self):
+        from tasks.freebies.freebies import Freebies
+        Freebies(config=self.config, device=self.device).run()
 
     def Weekly(self):
         from tasks.weekly.weekly import Weekly

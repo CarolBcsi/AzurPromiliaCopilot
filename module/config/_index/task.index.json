@@ -59,6 +59,25 @@
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
+  "DailyQuest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DailyQuest"}
+    },
+    "config": {"task": ["DailyQuest"], "group": []}
+  },
+  "BattlePass": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "BattlePass"}
+    },
+    "config": {"task": ["BattlePass"], "group": []}
+  },
+  "Freebies": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Freebies"},
+      "Freebies": {"file": "reward/reward_model.py", "cls": "Freebies", "task": "Freebies"}
+    },
+    "config": {"task": ["Freebies"], "group": []}
+  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
