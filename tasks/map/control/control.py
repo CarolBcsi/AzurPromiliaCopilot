@@ -82,6 +82,9 @@ class MapControl(UI):
                 continue
 
             result = self.minimap.update(self.device.image, now=now, rotation=False)
+            if result.position is not None:
+                # Walking is progress, the stuck detection of the device is for screens that never change
+                self.device.stuck_record_clear()
             controller.camera_hint(result.camera)
             command = controller.step(result.position, now, age=time.time() - now, local=result.local)
             logger.info(f'{result} -> {command.action} {command.bearing:.0f} run={command.run} '
