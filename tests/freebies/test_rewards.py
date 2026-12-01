@@ -6,7 +6,7 @@ from assets.freebies.asset import (
 from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
 from module.ocr.ocr import Ocr
 from tasks.freebies.freebies import Freebies
-from tasks.freebies.shop import FREE_CLAIM_TEXT
+from tasks.freebies.shop import FREE_CLAIM_TEXT, SHOP_DIALOG_CONFIRM
 
 
 def shop_sub_tab(main):
@@ -185,3 +185,30 @@ class TestMenu:
         assert main.appear(MENU_GOTO_JOURNEY)
         assert main.appear(MENU_GOTO_SHOP)
         assert main.appear(MENU_GOTO_CODEX)
+
+
+class TestShopClaimed:
+    @image('freebies/shop_dialog_confirming.webp')
+    def test_dialog_confirming(self, main: Freebies):
+        # Right after 免费领取 was confirmed, a press ripple covers the text: wait, neither confirm nor close
+        assert main.appear(SHOP_DIALOG_CLOSE)
+        main.interval_reset(SHOP_DIALOG_CONFIRM, interval=6)
+        assert not main.handle_shop_dialog()
+        assert not main.device.clicks
+        # Without a confirm before, a dialog that does not read 免费领取 is closed
+        main.interval_clear(SHOP_DIALOG_CONFIRM, interval=6)
+        assert main.handle_shop_dialog()
+        assert str(main.device.clicks[-1]) == 'SHOP_DIALOG_CLOSE'
+
+    @image('freebies/shop_free_pack_claimed.webp')
+    def test_free_pack_claimed(self, main: Freebies):
+        # 启程补给 after Lv.20见闻凭证 was claimed: Lv.30见闻凭证 is locked (星识等级提升至30级)
+        assert main.ui_get_current_page() == page_shop
+        assert main.shop_free_packs() == []
+
+    @image('freebies/shop_daily_free_claimed.webp')
+    def test_daily_free_claimed(self, main: Freebies):
+        # 限时珍藏 after 每日惊喜盒子 was claimed, only priced cards are left
+        assert main.ui_get_current_page() == page_shop
+        assert main.shop_free_packs() == []
+        assert not main.appear(SHOP_DAY_CLAIM)
