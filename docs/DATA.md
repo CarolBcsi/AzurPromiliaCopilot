@@ -5,8 +5,9 @@ APC 的关卡名、任务名、道具名和图标模板来自游戏自身的配�
 ## 数据来源
 
 - 解包工具：私有仓库 `AzurPromiliaData`（`promilia-data`），只读官方 APK 与游戏已下载的 `files/.res`。
-- 当前客户端的表在两个加密 MMap 文件里：`table_data.bytes`（2264 张表，raw_streaming 包）和字符串池 `vstring.bytes`（raw_base 包）。本客户端（国服 1.0.1）只有简体中文文本，`en` / `jp` 字段目前为空字符串。
-- 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500`（static.default.raw_base.raw_nostreaming.raw_streaming）。
+- 当前客户端的表在两个加密 MMap 文件里：`table_data.bytes`（2264 张表，raw_streaming 包）和字符串池 `vstring.bytes`（raw_base 包）。国服 1.0.1 只有简体中文文本。
+- `jp` 来自官方日服 PC 客户端（Yostar，1.0.2，资源 3075915，只有日语）：两区 2264 张表结构相同，APC 用到的表行 ID 全部对齐，日语按“表结构相同 + 行 ID 相同”的文本键合并，不按位置猜。`cn` 始终以国服为准；`jp` 只用于界面标签和将来的日服，日服版本落后于国服，个别字段（18 个道具图标、危机推荐属性）不同。两区都没有英文，`en` 为空字符串（`text('en-US')` 回落到中文）。
+- 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500`（static.default.raw_base.raw_nostreaming.raw_streaming；`jp` 文本来源见数据仓库投影的 `manifest.json` → `extra_texts`）。
 - 已与实机截图文字逐字核对：日常委托 3/3、危机讨伐 8/8、往厄残影 1/1、日/周活跃 20/20（目标值、积分一致）、游记任务 8/8（经验一致）、生产建筑 3/3、订单标题 11/11。
 
 ## 游戏更新后重新生成
@@ -19,7 +20,8 @@ promilia-data unpack --apk $APK --res $RES --index output/client-$V/index.sqlite
 promilia-data decode-tables --apk $APK --res $RES --index output/client-$V/index.sqlite3 \
   --client-version 1.0.1 --raw-index output/raw-$V/raw-index.json --out output/tables-$V
 promilia-data project-current output/tables-$V --apk $APK --res $RES \
-  --index output/client-$V/index.sqlite3 --icons --data-version $V --out output/apc-$V
+  --index output/client-$V/index.sqlite3 --icons --data-version $V --out output/apc-$V \
+  --extra-texts output/tables-jp   # 可选：日服 decode-tables 输出，填 jp（见 AzurPromiliaData README）
 
 # 在 APC
 python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/output/apc-$V   # 或 APC_DATA=...

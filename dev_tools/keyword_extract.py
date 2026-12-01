@@ -58,7 +58,11 @@ class Data:
         resources = self.manifest['resource_versions']
         order = ('static_package', 'default_package', 'raw_base_package', 'raw_nostreaming_package',
                  'raw_streaming_package')
-        return f'client {self.manifest["client_version"]}, resources ' + '.'.join(resources[k] for k in order)
+        text = f'client {self.manifest["client_version"]}, resources ' + '.'.join(resources[k] for k in order)
+        for extra in self.manifest.get('extra_texts') or []:
+            text += (f'\n# Data: {"/".join(extra["locales"])} texts from client {extra["client_version"]}, resources '
+                     + '.'.join(extra['resource_versions'][k] for k in order))
+        return text
 
     def texts(self, record, field='name'):
         """{lang: text} for Keyword fields"""
