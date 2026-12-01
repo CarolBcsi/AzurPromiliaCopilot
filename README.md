@@ -41,7 +41,19 @@
 
 开机启动配置见 [deploy/systemd/README.md](deploy/systemd/README.md)。Web 与可选的连续调度服务分开启用；后者通过现有 Supervisor 启动，复用同一设备锁。Web 的停止操作不会被服务立即反向重启，服务也不会接管其他进程启动的任务。
 
-## 副本配置
+## 解包元数据
+
+独立只读提取工具为 `X-Zero-L/AzurPromiliaData`，不依赖 APC。原始资源、字节码和导出结果留在独立仓库的忽略目录，不复制进自动化项目。
+
+```bash
+./run metadata /root/AzurPromiliaData/output/historical-422f7d9 --allow-historical --dataset stages --id dungeon_entrust:1
+```
+
+元数据命令无需 ADB，也不占用运行中脚本的设备锁。接口校验导出文件的大小/SHA256、客户端版本和资源版本，提供源 ID、名称、难度、图标引用等描述性查询。历史数据默认拒绝运行时使用；这不是自动启用副本或覆盖已校准消耗的开关。
+
+当前国服资源清单与脚本原始包已经支持离线提取，完整当前关卡/道具表及 UnityCN 图标尚未恢复。`PotRooms/AzurPromiliaData@422f7d9` 是历史结构参考，不能当作当前版本的掉落、消耗和页面顺序。
+
+## 副本参数
 
 每个关卡有独立的启用、日常/周常周期、优先级、难度、次数、资源上限、保留量和奖励倍率。预算跨重试持久化，不因重启重新发放。只领取已有资源支付的奖励，不购买体力、不花费付费货币。
 

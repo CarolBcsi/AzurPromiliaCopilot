@@ -18,6 +18,8 @@ def cli():
     p = argparse.ArgumentParser(prog="AzurPromiliaCopilot")
     p.add_argument("--serial", default=os.environ.get("APC_SERIAL", "127.0.0.1:15562"))
     cmd = p.add_subparsers(dest="command")
+    from tools.import_metadata import add_arguments
+    add_arguments(cmd.add_parser("metadata", help="inspect a versioned offline metadata export; no device access"))
     cmd.add_parser("status", help="read the current game page without input")
     cmd.add_parser("track", help="measure relative minimap motion from two fresh frames without input")
     cmd.add_parser("walk-probe", help="verify one short out-and-back movement against the minimap")
@@ -60,6 +62,9 @@ def cli():
 
 
 def execute(args, trace):
+    if args.command == "metadata":
+        from tools.import_metadata import inspect_catalog
+        return inspect_catalog(args)
     from alasio.ext.env import set_project_root
     set_project_root(str(ROOT))
     os.environ["APC_SERIAL"] = args.serial
@@ -144,6 +149,15 @@ def execute(args, trace):
 
 def main():
     args = cli()
+    if args.command == "metadata":
+        from module.metadata import MetadataError
+        from tools.import_metadata import inspect_catalog
+        try:
+            print(json.dumps(inspect_catalog(args), ensure_ascii=False))
+            return 0
+        except MetadataError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 1
     os.umask(0o077)
     records = ROOT / "runs"
     records.mkdir(exist_ok=True)
