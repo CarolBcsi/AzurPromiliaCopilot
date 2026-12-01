@@ -10,6 +10,7 @@ from alasio.device.base import DeviceBase
 from alasio.ext import env
 from alasio.ext.path import PathStr
 
+from module.exception import GameStuckError
 from module.main import PRIVACY_AREAS, Scheduler, privacy_mask
 
 
@@ -26,6 +27,9 @@ class ErrorDevice:
 class CrashScheduler(Scheduler):
     def Crash(self):
         raise ValueError('Synthetic crash')
+
+    def Stuck(self):
+        raise GameStuckError('Synthetic stuck')
 
 
 def white_screenshot():
@@ -48,17 +52,33 @@ def test_privacy_mask():
     assert image.min() == 255, 'the screenshot itself is untouched'
 
 
-def test_error_zip_is_masked(tmp_path, monkeypatch):
+def run_error(tmp_path, monkeypatch, task):
+    """
+    Run a task that fails the way `task` does
+
+    Returns:
+        PathStr: The error zip
+    """
     monkeypatch.setattr(env, 'PROJECT_ROOT', PathStr.new(str(tmp_path)))
+    # The scheduler waits 10s before restarting the game after a stuck
+    monkeypatch.setattr('alasio.base.scheduler.scheduler.interruptable_sleep', lambda second: True)
     scheduler = CrashScheduler('template')
     scheduler.__dict__['device'] = ErrorDevice([white_screenshot(), white_screenshot()])
-
-    with pytest.raises(SchedulerError):
-        scheduler._run_task('Crash')
+    if task == 'Crash':
+        with pytest.raises(SchedulerError):
+            scheduler._run_task(task)
+    else:
+        assert scheduler._run_task(task) is False
 
     files = list(tmp_path.joinpath('log', 'error').glob('*_template.zip'))
     assert len(files) == 1
-    with zipfile.ZipFile(files[0]) as archive:
+    return files[0]
+
+
+@pytest.mark.parametrize('task', ['Crash', 'Stuck'])
+def test_error_zip_is_masked(tmp_path, monkeypatch, task):
+    file = run_error(tmp_path, monkeypatch, task)
+    with zipfile.ZipFile(file) as archive:
         names = [name for name in archive.namelist() if name.endswith('.webp')]
         assert len(names) == 2
         for name in names:
