@@ -22,35 +22,13 @@
         "dt": "input",
         "value": "auto"
       },
-      "ScreenshotMethod": {
-        "task": "Device",
-        "group": "Emulator",
-        "arg": "ScreenshotMethod",
-        "dt": "select",
-        "value": "auto",
-        "option": ["auto", "ADB", "ADB_nc", "uiautomator2", "aScreenCap", "aScreenCap_nc", "DroidCast", "DroidCast_raw", "nemu_ipc", "ldopengl"]
-      },
       "ControlMethod": {
         "task": "Device",
         "group": "Emulator",
         "arg": "ControlMethod",
         "dt": "select",
         "value": "MaaTouch",
-        "option": ["ADB", "uiautomator2", "minitouch", "Hermit", "MaaTouch"]
-      },
-      "ScreenshotDedithering": {
-        "task": "Device",
-        "group": "Emulator",
-        "arg": "ScreenshotDedithering",
-        "dt": "checkbox",
-        "value": false
-      },
-      "AdbRestart": {
-        "task": "Device",
-        "group": "Emulator",
-        "arg": "AdbRestart",
-        "dt": "checkbox",
-        "value": false
+        "option": ["ADB", "MaaTouch"]
       }
     }
   },
@@ -104,13 +82,6 @@
         "arg": "CombatScreenshotInterval",
         "dt": "input-float",
         "value": 1.0
-      },
-      "TaskHoardingDuration": {
-        "task": "Device",
-        "group": "Optimization",
-        "arg": "TaskHoardingDuration",
-        "dt": "input-int",
-        "value": 0
       },
       "WhenTaskQueueEmpty": {
         "task": "Device",
