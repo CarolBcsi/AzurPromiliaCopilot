@@ -4,7 +4,7 @@ APC 的关卡名、任务名、道具名、地图与传送点、图标模板来�
 
 ## 数据来源
 
-- 数据来自 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)：从官方客户端解出的配置表和文本，`apc/` 目录是 APC 用的整理数据（关卡、任务、道具、配方、道具图标，以及大世界的地图、区域、标记点、摆放物和地图贴图）。解包工具不公开。
+- 数据来自 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)：从官方客户端解出的配置表和文本，`apc/` 目录是 APC 用的整理数据（关卡、任务、道具、配方、道具图标，以及大世界的地图、区域、标记点、摆放物、采集物、首领、奇波和地图贴图）。解包工具不公开。
 - 国服客户端 1.0.1（资源 3292500）只有简体中文。`jp` 来自官方日服 PC 客户端（1.0.2，资源 3075915）：两区 2264 张表结构相同，APC 用到的表行 ID 全部对齐，日语按“表结构相同 + 行 ID 相同”合并，不按位置猜。`cn` 始终以国服为准。两区都没有英文，`en` 为空字符串（`text('en-US')` 回落到中文）。
 - 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500`（static.default.raw_base.raw_nostreaming.raw_streaming）。
 - 已与实机截图文字逐字核对：日常委托 3/3、危机讨伐 8/8、往厄残影 1/1、日/周活跃 20/20（目标值、积分一致）、游记任务 8/8（经验一致）、生产建筑 3/3、订单标题 11/11。
@@ -37,8 +37,11 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/item/keywords` | `Item`、`Currency`、`resolve_item()` | 以上模块引用到的道具 / 货币：`quality`、`type`、游戏图标路径 `icon`、模板 `icon_file` |
 | `assets/item/icons/` | — | 道具图标，`<源 PNG sha256 前 16 位>.webp`，最长边 128 px，带透明通道；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的道具 |
 | `tasks/map/keywords` | `MapPlane`、`MapRegion`、`MapZone`、`MapPlace`、`MapLabel`、`Teleport`、`MapMarkerType` | 有小地图贴图的地图 19 张（新芽山谷 100000、弗利斯城邦 101000、家园 701001、夏露露村 200000 …）：贴图、切块、解出尺寸、中心、场景尺寸、旋转，`world_to_map()` / `map_to_world()`；区域 9 / 等级区 33 / 地点 43 的多边形，`at(plane, x, z)` 查点所在区域；大地图地名 44 个；传送点 29 个（星脉节点 / 简易节点 / 日渡塔遗迹）+ 跨地图出口 4 个：位置、落点、到达地图、显示条件、图标；大地图筛选类型 36 个（`world_area`、`world_borthpos`、`world_filter_mark`、`world_filter`） |
+| `tasks/world/keywords` | `WorldBoss` | 大世界首领 7、头目 18、幻域兽 2：位置、落点、怪物组、可捕捉的奇波、出现条件、首通宝箱奖励（`world_filter_mark` type 11 / 96、`world_enemy_group`、`boss_first_chest_drop`） |
+| `tasks/gather/keywords` | `GatherCategory`、`GatherItem`、`CollectionBuilding` | 采集物页签 5 个、采集物 48 种（道具、产出它的 spawner、各地图节点数）、野外采集建筑 36 座（`world_collecting`、`home_collection_world`） |
+| `tasks/kibo/keywords` | `KiboSpecies`、`KiboEgg`、`KiboLabour` | 奇波 258 种（属性、阶别、可否捕捉、栖息地点、劳作工种与评分、野外摆放数）、奇波蛋 94 种（孵化时间、能确定时孵出的奇波）、工种 9 个（`pet`、`pet_home_talent`、`pet_egg`、`home_labor_type`） |
 | `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点） |
-| `assets/map/icons/` | — | 地图关键字用到的地图图标，格式同道具图标；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的关键字 |
+| `assets/map/icons/` | — | 上面关键字用到的地图图标，格式同道具图标；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的关键字 |
 
 道具引用统一为 `(table, id, amount)`，如 `('currency', 3, 30)` = 30 原初之流，用 `resolve_item(ref)` 取对象。
 
@@ -65,6 +68,7 @@ for row in self.ocr_rows():                                  # OCR 结果
 
 ```python
 from tasks.map.keywords import MapPlace, MapPlane, MapRegion, Teleport
+from tasks.gather.keywords import GatherItem
 
 plane = MapPlane.find('新芽山谷')                   # MapPlane_100000，8×8 张 1024 px 切块，2100 m
 u, v = plane.world_to_map(-92.7, -511.3)           # 贴图像素 (3691.5, 5918.9)，第 0 行在北
@@ -74,6 +78,8 @@ MapPlace.at(plane, x, z).cn                        # '猎影丘陵'，MapRegion.
 node = Teleport.find('狼嚎平原·星脉节点')            # 大地图详情标题即关键字文本
 node.position, node.landing                        # 物件 (-227.322, -602.819)，传送后站在 (-220.018, -611.864)
 tracker.set_plane(node.arrival_plane, node.landing)   # MinimapTracker 从落点开始跟踪
+
+ore = GatherItem.find('风铜矿')                     # 产出它的节点：objects.json 里 spawner 属于 ore.spawners 的行
 ```
 
 - 贴图像素：u 向右、v 向下，原点在贴图左上角；切块地图是拼接后的整图，`tile(u, v)` 给出 `(行, 列)`。`texture_size` 是 Android 上**解出**的尺寸，单张地图解出 1024 px，小于表里的 `map_size` 2048。

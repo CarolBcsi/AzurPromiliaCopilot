@@ -184,8 +184,13 @@ def test_generation_idempotent(tmp_path):
     assert objects['columns'] == ['x', 'z', 'y', 'id', 'spawner', 'region', 'ref']
     assert objects['objects']['enemy_fixed'] == [[-260, -560, 100, 300001, 99010, 100004, 3282]]
     assert objects['objects']['star_node'][0][-1] == 1000001
+    assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
+    # Gather items register their item, so the icon template comes along
+    assert 'Item_400101' in files['tasks/item/keywords/item.py']
+    species = files['tasks/kibo/keywords/species.py']
+    assert 'Habitat(point=10063, plane=100000' in species and 'KiboWork(labour=3, score=(20, 35))' in species
     users = json.loads(files['assets/map/icons/index.json'])['icons']['UI/Icon/MapNode/tex_icon_mapnode_csd.png']
-    assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2']
+    assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1']
 
 
 def test_stale_icon_removed(tmp_path):

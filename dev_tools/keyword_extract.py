@@ -20,7 +20,7 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON_DIR = 'assets/item/icons'
 ICON_SIZE = 128
-# Map icons (MapNode / MapFilter) used by the map keywords, same format as the item icons
+# Map icons (MapNode / MapFilter) used by the map, world and gather keywords, same format as the item icons
 MAP_ICON_DIR = 'assets/map/icons'
 TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
@@ -529,6 +529,96 @@ class Generator:
             lines.append('}')
             self.files[f'assets/map/{block["plane"]}/objects.json'] = '\n'.join(lines) + '\n'
 
+    def gen_world(self):
+        module = self.module('world', 'boss', ['WorldBoss'])
+        for row in sorted(self.data.load('world_bosses'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'WorldBoss', ident)
+            chest = row['first_chest']
+            kwargs.update(
+                kind=row['kind'], plane_id=row['plane'], region_id=row['region'] or 0, zone_id=row['zone'] or 0,
+                position=_xz(row['position']), landing=_xz(row['landing']['position']) if row['landing'] else (),
+                enemy_group=row['enemy_group'] or 0, enemies=tuple(row['enemies']), enemy=row['enemy'] or 0,
+                pet=row['pet'] or 0, element=tuple(row['element']), appear=row['appear'] or '',
+                unlock=row['unlock'] or '', first_chest=chest['id'] if chest else 0,
+                first_chest_reward=self.use(_refs(chest['reward_display'])) if chest else (),
+                reborn=row['reborn'] or '', icon=row['icon'] or '',
+                icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'))
+            module.add('WorldBoss', kwargs['name'], comment=f'{kwargs["cn"]} / {row["kind"]}', **kwargs)
+        self.finish('world', [module])
+
+    def gen_gather(self):
+        scene_planes = {r['scene']: _int(r['id']) for r in self.data.load('world_planes') if not r['parent']}
+        rows = sorted(self.data.load('gather_items'), key=lambda r: _int(r['id']))
+        category = self.module('gather', 'category', ['GatherCategory'])
+        seen = set()
+        for row in sorted(rows, key=lambda r: r['category']):
+            if row['category'] in seen:
+                continue
+            seen.add(row['category'])
+            kwargs = dict(id=row['category'], name=f'GatherCategory_{row["category"]}',
+                          **self.data.texts(row, 'category_name'))
+            category.add('GatherCategory', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        item = self.module('gather', 'item', ['GatherItem'])
+        for row in rows:
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'GatherItem', ident)
+            table, item_id = row['item'].split(':')
+            self.use(((table, _int(item_id), None),))
+            kwargs.update(category=row['category'], item=_int(item_id), spawners=tuple(row['spawners']),
+                          planes=tuple((scene_planes[_int(s)], n) for s, n in row['placed'].items()
+                                       if _int(s) in scene_planes))
+            item.add('GatherItem', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        building = self.module('gather', 'building', ['CollectionBuilding'])
+        markers = {_int(m['id']): m for m in self.data.load('world_markers')}
+        for row in sorted(self.data.load('collection_buildings'), key=lambda r: _int(r['id'])):
+            if not row['object_found']:
+                continue
+            ident = _int(row['id'])
+            marker = markers.get(row['marker'])
+            # The marker title (狼嚎平原伐木场) is unique, the building name (伐木场) is not
+            kwargs = self.kw(marker or row, 'CollectionBuilding', ident)
+            kwargs.update(collection_type=row['collection_type'], plane_id=row['plane'], region_id=row['region'] or 0,
+                          position=_xz(row['position']), object=row['object'],
+                          levels=tuple(lv['id'] for lv in row['levels']), marker=row['marker'] or 0,
+                          icon=row['icon'] or '', icon_file=self.map_icon(row['icon'], f'CollectionBuilding_{ident}'))
+            building.add('CollectionBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('gather', [category, item, building])
+
+    def gen_kibo(self):
+        scene_planes = {r['scene']: _int(r['id']) for r in self.data.load('world_planes') if not r['parent']}
+        rows = sorted(self.data.load('kibo_species'), key=lambda r: _int(r['id']))
+        labours = {}
+        for row in rows:
+            for work in (row['labour'] or {}).get('types', []):
+                labours.setdefault(work['type'], work)
+        labour = self.module('kibo', 'labour', ['KiboLabour'])
+        for ident, work in sorted(labours.items()):
+            kwargs = dict(id=ident, name=f'KiboLabour_{ident}', **self.data.texts(work))
+            labour.add('KiboLabour', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        species = self.module('kibo', 'species', ['Habitat', 'KiboEgg', 'KiboSpecies', 'KiboWork'])
+        for row in rows:
+            kwargs = self.kw(row, 'KiboSpecies', _int(row['id']))
+            work = row['labour'] or {}
+            kwargs.update(
+                element=tuple(row['element']), rarity=row['rarity'], catchable=row['catchable'],
+                catch_hp=row['catch_hp'] or 0, catch_modulus=row['catch_modulus'] or 0, icon=row['icon'] or '',
+                habitat=tuple(_Call('Habitat', dict(point=h['id'], plane=h['plane'] or 0, position=tuple(h['position']),
+                                                    place=h['place'] or 0, region=h['region'] or 0))
+                              for h in row['habitat'] if h.get('found')),
+                labour=tuple(_Call('KiboWork', dict(labour=w['type'], score=tuple(w['score'] or ())))
+                             for w in work.get('types', [])),
+                size=work.get('size') or 0,
+                wild=tuple((scene_planes[_int(s)], n) for s, n in row['wild'].items() if _int(s) in scene_planes),
+                enemies=tuple(row['enemies']))
+            species.add('KiboSpecies', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('kibo_eggs'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'KiboEgg', _int(row['id']))
+            kwargs.update(rarity=row['rarity'], element=row['element'], icon=row['icon'] or '', pet=row['pet'] or 0,
+                          hatch_seconds=row['hatch_seconds'] or 0, world_item=row['world_item'] or 0)
+            species.add('KiboEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('kibo', [labour, species])
+
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""
         icons = {}
@@ -590,6 +680,9 @@ class Generator:
         self.gen_battle_pass()
         self.gen_home()
         self.gen_map()
+        self.gen_world()
+        self.gen_gather()
+        self.gen_kibo()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
         self.files[f'{MAP_ICON_DIR}/index.json'] = json.dumps(

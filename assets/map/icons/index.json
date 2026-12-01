@@ -242,7 +242,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011001"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320007.png": {
@@ -257,7 +258,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001017"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320008.png": {
@@ -272,7 +274,8 @@
     213
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001018"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320009.png": {
@@ -287,7 +290,8 @@
     232
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001016"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320010.png": {
@@ -302,7 +306,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001010"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320011.png": {
@@ -317,7 +322,8 @@
     250
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001015"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320012.png": {
@@ -332,7 +338,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011005"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320014.png": {
@@ -347,7 +354,8 @@
     285
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001012"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320015.png": {
@@ -362,7 +370,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001019"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320016.png": {
@@ -377,7 +386,8 @@
     280
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011009"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320017.png": {
@@ -392,7 +402,8 @@
     281
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011008"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320018.png": {
@@ -407,7 +418,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011007"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320019.png": {
@@ -422,7 +434,8 @@
     299
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001013"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320020.png": {
@@ -437,7 +450,8 @@
     283
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001014"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_320023.png": {
@@ -452,7 +466,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011012"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400062.png": {
@@ -467,7 +482,8 @@
     251
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001002"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400064.png": {
@@ -482,7 +498,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001001"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400065.png": {
@@ -497,7 +514,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001004"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400069.png": {
@@ -512,7 +530,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001003"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400074.png": {
@@ -527,7 +546,8 @@
     272
    ],
    "used_by": [
-    "MapMarkerType_96"
+    "MapMarkerType_96",
+    "WorldBoss_1011003"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400079.png": {
@@ -542,7 +562,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001005"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400085.png": {
@@ -557,7 +578,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_96"
+    "MapMarkerType_96",
+    "WorldBoss_1011002"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_400092.png": {
@@ -572,7 +594,8 @@
     239
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011004"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_500209.png": {
@@ -587,7 +610,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011010"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_500715.png": {
@@ -602,7 +626,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011006"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_500816.png": {
@@ -617,7 +642,8 @@
     303
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1011011"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_500933.png": {
@@ -632,7 +658,8 @@
     241
    ],
    "used_by": [
-    "MapMarkerType_11"
+    "MapMarkerType_11",
+    "WorldBoss_1001011"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_boss_01.png": {
@@ -811,7 +838,13 @@
     216
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_13",
+    "CollectionBuilding_18",
+    "CollectionBuilding_22",
+    "CollectionBuilding_31",
+    "CollectionBuilding_40",
+    "CollectionBuilding_41"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_npcshop_fish.png": {
@@ -901,7 +934,14 @@
     202
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_2",
+    "CollectionBuilding_28",
+    "CollectionBuilding_37",
+    "CollectionBuilding_38",
+    "CollectionBuilding_39",
+    "CollectionBuilding_45",
+    "CollectionBuilding_46"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_ore05.png": {
@@ -916,7 +956,10 @@
     198
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_7",
+    "CollectionBuilding_43",
+    "CollectionBuilding_44"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_ore06.png": {
@@ -931,7 +974,8 @@
     200
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_11"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_pamiletter.png": {
@@ -961,7 +1005,13 @@
     161
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_5",
+    "CollectionBuilding_9",
+    "CollectionBuilding_16",
+    "CollectionBuilding_30",
+    "CollectionBuilding_34",
+    "CollectionBuilding_35"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_picking.png": {
@@ -976,7 +1026,12 @@
     202
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_15",
+    "CollectionBuilding_19",
+    "CollectionBuilding_23",
+    "CollectionBuilding_25",
+    "CollectionBuilding_33"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_playable_01.png": {
@@ -1083,7 +1138,10 @@
     191
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_3",
+    "CollectionBuilding_27",
+    "CollectionBuilding_42"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_stone04.png": {
@@ -1098,7 +1156,8 @@
     185
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_6"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_waterwheel.png": {
@@ -1128,7 +1187,10 @@
     179
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_1",
+    "CollectionBuilding_26",
+    "CollectionBuilding_36"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_wood05.png": {
@@ -1143,7 +1205,8 @@
     185
    ],
    "used_by": [
-    "MapMarkerType_9"
+    "MapMarkerType_9",
+    "CollectionBuilding_8"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_wumi.png": {

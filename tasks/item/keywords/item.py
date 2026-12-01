@@ -413,6 +413,18 @@ Item_303008 = Item(
     icon='UI/Icon/Item/tex_icon_item_stone05.png',
     icon_file='assets/item/icons/5f3b3c582077a389.webp',
 )
+# 焰光石原石
+Item_303014 = Item(
+    id=303014,
+    name='Item_303014',
+    cn='焰光石原石',
+    en='',
+    jp='焔光の原石',
+    quality=0,
+    type=303,
+    icon='UI/Icon/Item/tex_icon_item_ore13.png',
+    icon_file='assets/item/icons/39a0e711cd80c0f6.webp',
+)
 # 月麻
 Item_305901 = Item(
     id=305901,
@@ -1469,6 +1481,54 @@ Item_313013 = Item(
     icon='UI/Icon/Item/tex_icon_item_textile03.png',
     icon_file='assets/item/icons/84cdcf1aaca65f68.webp',
 )
+# 金露花
+Item_314001 = Item(
+    id=314001,
+    name='Item_314001',
+    cn='金露花',
+    en='',
+    jp='ゴールドロップ',
+    quality=0,
+    type=314,
+    icon='UI/Icon/Item/tex_icon_item_collection036.png',
+    icon_file='assets/item/icons/a66e1ba12149e6d3.webp',
+)
+# 岚灵花
+Item_314002 = Item(
+    id=314002,
+    name='Item_314002',
+    cn='岚灵花',
+    en='',
+    jp='ウィンディール',
+    quality=0,
+    type=314,
+    icon='UI/Icon/Item/tex_icon_item_collection037.png',
+    icon_file='assets/item/icons/29569fa46b9ccf96.webp',
+)
+# 飞燕花
+Item_314003 = Item(
+    id=314003,
+    name='Item_314003',
+    cn='飞燕花',
+    en='',
+    jp='スウィフティー',
+    quality=0,
+    type=314,
+    icon='UI/Icon/Item/tex_icon_item_collection038.png',
+    icon_file='assets/item/icons/bc1e5c7b3218ca95.webp',
+)
+# 加杜莲
+Item_314004 = Item(
+    id=314004,
+    name='Item_314004',
+    cn='加杜莲',
+    en='',
+    jp='カドゥリア',
+    quality=0,
+    type=314,
+    icon='UI/Icon/Item/tex_icon_item_collection039.png',
+    icon_file='assets/item/icons/c353d90de2c1e34a.webp',
+)
 # 纤维
 Item_317001 = Item(
     id=317001,
@@ -2297,6 +2357,18 @@ Item_402000 = Item(
     icon='UI/Icon/Item/tex_icon_item_expitempet01.png',
     icon_file='assets/item/icons/1358524c96a67e6e.webp',
 )
+# 微甜星语果
+Item_402001 = Item(
+    id=402001,
+    name='Item_402001',
+    cn='微甜星语果',
+    en='',
+    jp='すこし甘い星満の果実',
+    quality=1,
+    type=402,
+    icon='UI/Icon/Item/tex_icon_item_expitempet02.png',
+    icon_file='assets/item/icons/e2ab1df5c809e813.webp',
+)
 # 雾荧蕈
 Item_602001 = Item(
     id=602001,
@@ -3100,6 +3172,66 @@ Item_1505006 = Item(
     type=607,
     icon='UI/Icon/Item/tex_icon_item_break_4_003.png',
     icon_file='assets/item/icons/733dd688247d33d2.webp',
+)
+# 角斗尖刺·烁
+Item_1531010 = Item(
+    id=1531010,
+    name='Item_1531010',
+    cn='角斗尖刺·烁',
+    en='',
+    jp='猛角の棘・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_050.png',
+    icon_file='assets/item/icons/eaa42eb7247815cc.webp',
+)
+# 铁鬃统御·烁
+Item_1531015 = Item(
+    id=1531015,
+    name='Item_1531015',
+    cn='铁鬃统御·烁',
+    en='',
+    jp='ラーガの統御・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_055.png',
+    icon_file='assets/item/icons/fb5b7e6bc3c6de9f.webp',
+)
+# 断空凶翼·辉
+Item_1532016 = Item(
+    id=1532016,
+    name='Item_1532016',
+    cn='断空凶翼·辉',
+    en='',
+    jp='断空の凶翼・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_051.png',
+    icon_file='assets/item/icons/f3df87554be5be75.webp',
+)
+# 猩红魅影·辉
+Item_1532018 = Item(
+    id=1532018,
+    name='Item_1532018',
+    cn='猩红魅影·辉',
+    en='',
+    jp='緋色の幽霊・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_053.png',
+    icon_file='assets/item/icons/ab6b4e1379888b2f.webp',
+)
+# 蝶影幻梦·辉
+Item_1532019 = Item(
+    id=1532019,
+    name='Item_1532019',
+    cn='蝶影幻梦·辉',
+    en='',
+    jp='蝶影の幻夢・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_054.png',
+    icon_file='assets/item/icons/0ed8fc4ef0dd51bf.webp',
 )
 # 角斗尖刺·耀
 Item_1533010 = Item(
