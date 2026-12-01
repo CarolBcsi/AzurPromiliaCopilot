@@ -1,0 +1,126 @@
+{
+ "plane": 200000,
+ "scene": 200,
+ "cell": 4.0,
+ "size": [
+  88,
+  88
+ ],
+ "origin": [
+  -155.0,
+  172.711
+ ],
+ "classes": {
+  "0": "blocked",
+  "1": "land",
+  "2": "water",
+  "3": "sparse",
+  "4": "steep"
+ },
+ "generator": {
+  "version": 1,
+  "playable_m": 120.0,
+  "sparse_m": 40.0,
+  "water_free_m": 25.0,
+  "water_min_area": 1500.0,
+  "water_ratio": 10.0,
+  "steep": 1.2,
+  "texture_px_per_m": 1.0
+ },
+ "data": "client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
+ "sources": "b37d44290cf14bf06f1b13ee4456e357d2d79374315104e9599b0c2b91d22c42",
+ "share": {
+  "blocked": 0.0797,
+  "land": 0.4446,
+  "water": 0.0489,
+  "sparse": 0.4268,
+  "steep": 0.0
+ },
+ "check": {
+  "bush": {
+   "objects": 19,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "challenge": {
+   "objects": 2,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "chest": {
+   "objects": 8,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "crop": {
+   "objects": 51,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "enemy_fixed": {
+   "objects": 6,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "herb": {
+   "objects": 1,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "kibo": {
+   "objects": 119,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "kibo_puzzle": {
+   "objects": 6,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "npc": {
+   "objects": 466,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "other": {
+   "objects": 28,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "portal": {
+   "objects": 5,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "quest": {
+   "objects": 150,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "readable": {
+   "objects": 2,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "spirit_puzzle": {
+   "objects": 3,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "star_node": {
+   "objects": 1,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "tree": {
+   "objects": 14,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "wumi": {
+   "objects": 1,
+   "on_water": 0.0,
+   "blocked": 0.0
+  }
+ }
+}
