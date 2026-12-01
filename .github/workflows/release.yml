@@ -290,4 +290,4 @@ jobs:
           case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$tag" release/* --draft $prerelease --target "$GITHUB_SHA" \
             --title "AzurPromiliaCopilot $VERSION" \
-            --notes "Desktop packages of AzurPromiliaCopilot $VERSION (commit $GITHUB_SHA), built on Alasio (LmeSzinc) at $(jq -r .commit release/alasio-build-info.json) + APC patches. Install guide: docs/INSTALL.md. Verify downloads with SHA256SUMS."
+            --notes "Desktop packages of AzurPromiliaCopilot $VERSION (commit $GITHUB_SHA), built on Alasio (LmeSzinc) at $(jq -r .commit release/alasio-build-info.json) + APC patches. Install guide: docs/INSTALL.md. Verify downloads with SHA256SUMS. Installed copies of an earlier release update themselves (更新 page, docs/INSTALL.md section 5)."

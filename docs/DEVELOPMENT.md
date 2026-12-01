@@ -209,8 +209,10 @@ cd deploy/.build/packs/site && git init -q -b packs && git add -A && git commit 
 git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
 ```
 
-第二个更新源（国内）：把同一份 `site/` 传到能对 Range 请求回 206 的静态存储（jsDelivr 不行），再在
-`Update.mirrors` 里加一组。各组并行探测，客户端记住先响应的那个；`mod_entry.yaml` 会被 `gen` 重写，不能留注释，
+第二个更新源（国内）：把同一份 `site/` 传到能对 Range 请求回 206 的静态存储（jsDelivr 不行），`latest.pack` 和
+`manifest.json` 最后传；腾讯云 COS 可以直接用 pack server 自带的发布（`build_packs.py` 写的配置里加 `Publish` 段，
+见 `alasio/deploy_dev/pack_server/model.py`，密钥走环境变量），它会先传包、最后换 `latest.pack`，旧版本的包保留一段时间。
+然后在 `Update.mirrors` 里加一组，各组并行探测，客户端记住先响应的那个。`mod_entry.yaml` 会被 `gen` 重写，不能留注释，
 工作流里上传步骤的位置见 `release.yml` 的 `publish-packs` 末尾。
 
 ```yaml
