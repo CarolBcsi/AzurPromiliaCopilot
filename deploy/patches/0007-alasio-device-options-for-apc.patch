@@ -61,7 +61,7 @@ index aff048c..dc52ad3 100644
        value: goto_main
        option: [ stay_there, goto_main, stop_game ]
 diff --git a/alasio/config/alasio/device_i18n.json b/alasio/config/alasio/device_i18n.json
-index 5ee113d..9e7ce15 100644
+index 5ee113d..6dd11a9 100644
 --- a/alasio/config/alasio/device_i18n.json
 +++ b/alasio/config/alasio/device_i18n.json
 @@ -11,305 +11,145 @@
@@ -337,8 +337,7 @@ index 5ee113d..9e7ce15 100644
 -          "uiautomator2": "uiautomator2",
 -          "minitouch": "minitouch",
 -          "Hermit": "Hermit",
--          "MaaTouch": "MaaTouch"
-+          "MaaTouch": "MaaTouch（推荐）"
+           "MaaTouch": "MaaTouch"
          }
        },
        "en-US": {
@@ -355,8 +354,7 @@ index 5ee113d..9e7ce15 100644
 -          "uiautomator2": "uiautomator2",
 -          "minitouch": "minitouch",
 -          "Hermit": "Hermit",
--          "MaaTouch": "MaaTouch"
-+          "MaaTouch": "MaaTouch (recommended)"
+           "MaaTouch": "MaaTouch"
          }
        },
        "ja-JP": {
@@ -374,8 +372,7 @@ index 5ee113d..9e7ce15 100644
 -          "uiautomator2": "uiautomator2",
 -          "minitouch": "minitouch",
 -          "Hermit": "Hermit",
--          "MaaTouch": "MaaTouch"
-+          "MaaTouch": "MaaTouch（推奨）"
+           "MaaTouch": "MaaTouch"
          }
        },
        "zh-TW": {
@@ -392,8 +389,7 @@ index 5ee113d..9e7ce15 100644
 -          "uiautomator2": "uiautomator2",
 -          "minitouch": "minitouch",
 -          "Hermit": "Hermit",
--          "MaaTouch": "MaaTouch"
-+          "MaaTouch": "MaaTouch（建議）"
+           "MaaTouch": "MaaTouch"
          }
        },
        "es-ES": {
@@ -410,8 +406,7 @@ index 5ee113d..9e7ce15 100644
 -          "uiautomator2": "uiautomator2",
 -          "minitouch": "minitouch",
 -          "Hermit": "Hermit",
--          "MaaTouch": "MaaTouch"
-+          "MaaTouch": "MaaTouch (recomendado)"
+           "MaaTouch": "MaaTouch"
          }
        }
 -    },

@@ -1,0 +1,60 @@
+Drop the empty progress card from the landscape overview
+
+The overview reserves an 80px card under the preview for a progress bar the backend does
+not report yet (overview/Progress.svelte is an empty box). On the desktop layout it is an
+empty card between the preview and the dashboard. Hide it in landscape, where its height
+goes to the dashboard; the portrait layout keeps it, there it fills the column under the
+preview next to the dashboard. The two landscape cases of page.svelte.test.ts that
+expected the bar now expect it hidden. APC-specific until upstream reports progress.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
+index 0b42be5..d14e0a5 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
+@@ -55,9 +55,9 @@
+   // cards that remain, so the preview grows through both stages. The decision
+   // reads the measured height only: it must not follow the cards it hides, or
+   // hiding one would make room, show it again, and the page would oscillate.
+-  const hideProgress = $derived(
+-    isLandscape && columnHeight < CARD_MIN_HEIGHT * 2 + PREVIEW_PROGRESS_GAP + PROGRESS_HEIGHT + BLOCK_GAP,
+-  );
++  // APC: no progress is reported, the empty box is dropped where its height goes to the
++  // dashboard; the portrait layout keeps it as the filler under the preview
++  const hideProgress = $derived(isLandscape);
+   // The preview keeps the whole column once the dashboard no longer fits
+   const hideDashboard = $derived(isLandscape && columnHeight < CARD_MIN_HEIGHT * 2 + BLOCK_GAP);
+ </script>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts
+index 135be69..191700a 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts
+@@ -175,23 +175,23 @@ afterEach(() => {
+ });
+ 
+ describe("TestOverviewLandscapeStages", () => {
+-  it("shows the progress bar and the dashboard while the column fits both", async () => {
++  it("shows the dashboard without the empty progress bar (APC)", async () => {
+     const target = await mountPage();
+     await resizePage(target, 1600, 900);
+ 
+-    expect(hasProgress(target)).toBe(true);
++    expect(hasProgress(target)).toBe(false);
+     expect(hasDashboard(target)).toBe(true);
+     expect(previewBox(target).classList.contains("aspect-video")).toBe(true);
+     expect(frameCanvas(target).classList.contains("object-contain")).toBe(true);
+   });
+ 
+-  it("keeps the preview at its minimum height while the progress bar shows", async () => {
++  it("keeps the preview at its minimum height on a short page", async () => {
+     // 380 of stack (preview 140 + gap 10 + progress 80 + gap 10 + dashboard 140)
+     // inside a 400 page box, whose p-2.5 leaves 20 for the padding
+     const target = await mountPage();
+     await resizePage(target, 1600, 400);
+ 
+-    expect(hasProgress(target)).toBe(true);
++    expect(hasProgress(target)).toBe(false);
+     expect(hasDashboard(target)).toBe(true);
+     expect(hasPreviewMinimum(target)).toBe(true);
+   });
