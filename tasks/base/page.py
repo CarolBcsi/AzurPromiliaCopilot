@@ -201,6 +201,7 @@ Homestead (tasks/home)
 from assets.home.cook.asset import BUILDING_CHECK, BUILDING_GOTO_COOK, COOK_CHECK  # noqa: E402
 from assets.home.farm.asset import FARM_CHECK, FARM_GOTO_SEED, SEED_CHECK  # noqa: E402
 from assets.home.food.asset import FOOD_CHECK  # noqa: E402
+from assets.home.hatch.asset import HATCH_CHECK  # noqa: E402
 from assets.home.hub.asset import (  # noqa: E402
     HOME_CHECK, HOME_GOTO_BUILDING, HOME_GOTO_FARM, HOME_GOTO_FOOD, HOME_GOTO_ORDER, MENU_GOTO_HOME)
 from assets.home.order.asset import ORDER_CHECK  # noqa: E402
@@ -231,3 +232,6 @@ page_home_building.link(MENU_BACK, destination=page_home)
 page_home_cook = Page(COOK_CHECK)
 page_home_building.link(BUILDING_GOTO_COOK, destination=page_home_cook)
 page_home_cook.link(MENU_CLOSE, destination=page_home_building)
+# 孵化桩, one panel per hatchery; tasks/home/hatch.py finds the tiles in the building list
+page_home_hatch = Page(HATCH_CHECK)
+page_home_hatch.link(MENU_CLOSE, destination=page_home_building)

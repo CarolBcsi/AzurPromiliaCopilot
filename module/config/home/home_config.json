@@ -151,6 +151,25 @@
       }
     }
   },
+  "card-Home-HomeHatch": {
+    "_info": {"group": "HomeHatch", "arg": "_info", "card": "card-Home-HomeHatch"},
+    "HomeHatch": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeHatch",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Incubate": {
+        "task": "Home",
+        "group": "HomeHatch",
+        "arg": "Incubate",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
   "card-Home-HomeOrder": {
     "_info": {"group": "HomeOrder", "arg": "_info", "card": "card-Home-HomeOrder"},
     "HomeOrder": {
