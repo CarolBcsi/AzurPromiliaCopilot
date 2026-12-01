@@ -4,8 +4,8 @@ from assets.home.hub.asset import HARVEST_CHECK, HARVEST_CLOSE, UPGRADE_CHECK
 from module.ocr.ocr import DigitCounter
 from tasks.base.ui import UI
 
-# Satiety counter above the 奇波餐桌 button of the hub, "550/12400"
-OCR_HUB_SATIETY = DigitCounter((833, 565, 910, 591), name='OCR_HUB_SATIETY')
+# Satiety counter above the 奇波餐桌 button of the hub, "550/12400". It is centred, more digits widen it both ways
+OCR_HUB_SATIETY = DigitCounter((816, 565, 922, 591), name='OCR_HUB_SATIETY')
 
 
 class HomeUI(UI):

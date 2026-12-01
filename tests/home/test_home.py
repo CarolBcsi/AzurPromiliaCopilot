@@ -153,6 +153,12 @@ class TestCook:
 
 
 class TestLive:
+    @image('home/hub_wide_satiety.webp')
+    def test_hub_wide_satiety(self, main: Home):
+        # 2000/18700 is wider than the counter used to be, the old box read "2000/1870"
+        assert main.ui_get_current_page() == page_home
+        assert main.get_hub_satiety() == (2000, 18700)
+
     @image('home/hub_no_basket.webp')
     def test_hub_no_basket(self, main: Home):
         # the baskets are gone when there is nothing to collect

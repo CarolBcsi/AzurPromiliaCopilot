@@ -229,9 +229,12 @@ class HomeFarm(HomeStrip):
             out: page_home_seed, no card
         """
         for _ in self.loop(skip_first=False):
-            if not self.appear(SEED_DEPOSIT):
+            # the warehouse fades out over the farm, both titles are there on the first frames
+            if self.ui_page_appear(page_home_farm) and not self.ui_page_appear(page_home_seed):
                 break
-            if self.appear_then_click(MENU_CLOSE, interval=3):
+            if self.appear(SEED_DEPOSIT) and self.appear_then_click(MENU_CLOSE, interval=3):
+                continue
+            if self.ui_additional():
                 continue
         self.seed_warehouse_enter()
 
