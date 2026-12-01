@@ -180,3 +180,10 @@ class TestLive:
     def test_food_fed(self, main: Home):
         assert ocr(main, OCR_FOOD_SATIETY)[::2] == (500, 17700)
         assert main.find_food([FOOD_BREAD]) is None
+
+    @image('home/order_none.webp')
+    def test_order_none(self, main: Home):
+        assert main.ui_get_current_page() == page_home_order
+        assert main.iter_order_submit() == []
+        assert ocr(main, OCR_ORDER_COIN) == 81090
+        assert ocr(main, OCR_ORDER_COUNT)[::2] == (7, 15)
