@@ -88,3 +88,17 @@ class Page:
     @property
     def check(self):
         return get_button(self.check_button)
+
+
+"""
+Pages of the game.
+
+page_main is the world HUD, every other page is reached from it.
+Most full screen pages share the same X at the top right (MENU_CLOSE).
+"""
+from assets.base.page.asset import MAIN_GOTO_MENU, MENU_CHECK, MENU_CLOSE  # noqa: E402
+
+page_main = Page(MAIN_GOTO_MENU)
+page_menu = Page(MENU_CHECK)
+page_main.link(MAIN_GOTO_MENU, destination=page_menu)
+page_menu.link(MENU_CLOSE, destination=page_main)

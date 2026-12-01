@@ -1,6 +1,9 @@
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.login.asset import LOGIN_AGE_RATING, LOGIN_START
+from module.exception import GameNotRunningError
 from tasks.base.ui import UI
 
 
@@ -22,9 +25,63 @@ class Login(UI):
 
     def handle_app_login(self):
         """
-        From the launch of the game to the main page
+        From the launch of the game to the world HUD
+
+        Pages:
+            in: Any page after the game process started
+            out: page_main
+
+        Raises:
+            GameNotRunningError: If the game died during login
         """
-        raise NotImplementedError
+        logger.hr('App login')
+        app_timer = Timer(8).start()
+        # The start label fades in and out on the title page, click the fixed
+        # position when the title page itself has been there for a while
+        title_timer = Timer(12, count=20)
+        main_timer = Timer(1.5, count=3)
+        self.device.stuck_record_clear()
+        for _ in self.loop(skip_first=False):
+            # Launching, downloading resources and entering the world can all be slow
+            self.device.stuck_record_add('LOGIN_LOADING')
+
+            # End
+            if self.is_in_main():
+                if not main_timer.started():
+                    main_timer.start()
+                if main_timer.reached():
+                    logger.info('Login to main confirm')
+                    break
+            else:
+                main_timer.clear()
+
+            # Watch if game alive
+            if app_timer.reached():
+                if not self.device.app_is_running():
+                    logger.error('Game died during launch')
+                    raise GameNotRunningError('Game not running')
+                app_timer.reset()
+
+            # Title page
+            if self.appear_then_click(LOGIN_START, interval=5):
+                title_timer.clear()
+                continue
+            if self.appear(LOGIN_AGE_RATING):
+                if not title_timer.started():
+                    title_timer.start()
+                if title_timer.reached():
+                    logger.info('Title page without start label, click start anyway')
+                    self.device.click(LOGIN_START)
+                    title_timer.reset()
+                    continue
+            else:
+                title_timer.clear()
+
+            # Popups after login: rewards of the day, sign-in
+            if self.ui_additional():
+                continue
+
+        return True
 
     @alasio_task('RestartGame')
     def restart_game(self):
