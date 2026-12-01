@@ -35,7 +35,6 @@ def handle_notify(_config, **kwargs):
         return False
 
     try:
-        import onepush.core
         from onepush import get_notifier
         from onepush.exceptions import OnePushException
         from onepush.providers.custom import Custom
