@@ -1,0 +1,8 @@
+Dashboard:
+  global_bind: true
+  groups:
+    Stamina:
+    DailyActivity:
+    WeeklyActivity:
+    WeeklyRemnant:
+    BattlePassLevel:

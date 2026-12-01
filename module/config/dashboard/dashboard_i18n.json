@@ -1,0 +1,48 @@
+{
+  "Stamina": {
+    "_info": {
+      "zh-CN": {"name": "体力", "help": ""},
+      "en-US": {"name": "Stamina", "help": ""}
+    },
+    "Value": {
+      "zh-CN": {"name": "体力", "help": ""},
+      "en-US": {"name": "Stamina", "help": ""}
+    }
+  },
+  "DailyActivity": {
+    "_info": {
+      "zh-CN": {"name": "日活跃", "help": ""},
+      "en-US": {"name": "Daily activity", "help": ""}
+    },
+    "Value": {
+      "zh-CN": {"name": "日活跃", "help": ""},
+      "en-US": {"name": "Daily activity", "help": ""}
+    }
+  },
+  "WeeklyActivity": {
+    "_info": {
+      "zh-CN": {"name": "周活跃", "help": ""},
+      "en-US": {"name": "Weekly activity", "help": ""}
+    },
+    "Value": {
+      "zh-CN": {"name": "周活跃", "help": ""},
+      "en-US": {"name": "Weekly activity", "help": ""}
+    }
+  },
+  "WeeklyRemnant": {
+    "_info": {
+      "zh-CN": {"name": "往厄残影次数", "help": ""},
+      "en-US": {"name": "Remnant claims", "help": ""}
+    },
+    "Value": {
+      "zh-CN": {"name": "往厄残影次数", "help": ""},
+      "en-US": {"name": "Remnant claims", "help": ""}
+    }
+  },
+  "BattlePassLevel": {
+    "_info": {
+      "zh-CN": {"name": "游记等级", "help": ""},
+      "en-US": {"name": "Travel log level", "help": ""}
+    }
+  }
+}

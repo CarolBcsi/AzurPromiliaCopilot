@@ -1,24 +1,24 @@
 {
   "Game": {
     "_info": {
-      "zh-CN": {"name": "Game", "help": ""},
+      "zh-CN": {"name": "游戏设置", "help": ""},
       "en-US": {"name": "Game", "help": ""}
     },
     "PackageName": {
       "zh-CN": {
-        "name": "Game.PackageName",
-        "help": "",
+        "name": "游戏包名",
+        "help": "auto 会在设备上自动查找已安装的客户端",
         "option_i18n": {
-          "auto": "auto",
-          "com.manjuu.promilia": "com.manjuu.promilia"
+          "auto": "自动检测",
+          "com.manjuu.promilia": "国服官服"
         }
       },
       "en-US": {
-        "name": "Game.PackageName",
-        "help": "",
+        "name": "Game package",
+        "help": "auto detects the installed client on the device",
         "option_i18n": {
-          "auto": "auto",
-          "com.manjuu.promilia": "com.manjuu.promilia"
+          "auto": "Auto detect",
+          "com.manjuu.promilia": "CN Official"
         }
       }
     }

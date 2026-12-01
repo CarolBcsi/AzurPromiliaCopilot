@@ -1,0 +1,48 @@
+# Values shown on the Overview dashboard. Tasks write them with e.g.
+#   self.config.Stamina.set(120)
+# A record with ServerUpdate expires at that server time, call .update() before reading.
+
+Stamina:
+  parent: DashboardTotal
+  dashboard_color: "#5ab4f0"
+  args:
+    Value:
+      value: 0
+      range: "0~300"
+
+DailyActivity:
+  parent: DashboardTotal
+  dashboard_color: "#f5a623"
+  args:
+    Value:
+      value: 0
+      range: "0~100"
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+WeeklyActivity:
+  parent: DashboardTotal
+  dashboard_color: "#e9743f"
+  args:
+    Value:
+      value: 0
+      range: "0~100"
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+WeeklyRemnant:
+  parent: DashboardRemain
+  dashboard_color: "#8e6cf0"
+  args:
+    Value:
+      value: 3
+      range: "0~3"
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+BattlePassLevel:
+  parent: DashboardAmount
+  dashboard_color: "#3cc7a5"

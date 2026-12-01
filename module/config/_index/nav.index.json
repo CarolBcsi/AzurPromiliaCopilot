@@ -2,13 +2,13 @@
   "alas": {
     "_info": {
       "i18n": {
-        "zh-CN": "alas",
-        "en-US": "alas"
+        "zh-CN": "APC 设置",
+        "en-US": "APC"
       }
     },
     "card-Alas-Game": {
       "i18n": {
-        "zh-CN": "Game",
+        "zh-CN": "游戏设置",
         "en-US": "Game"
       }
     },

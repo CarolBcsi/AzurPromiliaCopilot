@@ -1,0 +1,104 @@
+{
+  "card-Dashboard-Stamina": {
+    "Stamina": {
+      "_info": {"group": "Stamina", "arg": "_info", "dashboard": "Total", "dashboard_color": "#5ab4f0"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "Stamina",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "Stamina",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 300
+      }
+    },
+    "DailyActivity": {
+      "_info": {"group": "DailyActivity", "arg": "_info", "dashboard": "Total", "dashboard_color": "#f5a623"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "DailyActivity",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "DailyActivity",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      }
+    },
+    "WeeklyActivity": {
+      "_info": {"group": "WeeklyActivity", "arg": "_info", "dashboard": "Total", "dashboard_color": "#e9743f"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "WeeklyActivity",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "WeeklyActivity",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      }
+    },
+    "WeeklyRemnant": {
+      "_info": {"group": "WeeklyRemnant", "arg": "_info", "dashboard": "Remain", "dashboard_color": "#8e6cf0"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "WeeklyRemnant",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "WeeklyRemnant",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 0,
+        "le": 3
+      }
+    },
+    "BattlePassLevel": {
+      "_info": {"group": "BattlePassLevel", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#3cc7a5"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "BattlePassLevel",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "BattlePassLevel",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  }
+}

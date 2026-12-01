@@ -1,10 +1,10 @@
 {
   "RestartDevice": {
-    "zh-CN": "RestartDevice",
-    "en-US": "RestartDevice"
+    "zh-CN": "重启设备",
+    "en-US": "Restart device"
   },
   "RestartGame": {
-    "zh-CN": "RestartGame",
-    "en-US": "RestartGame"
+    "zh-CN": "重启游戏",
+    "en-US": "Restart game"
   }
 }

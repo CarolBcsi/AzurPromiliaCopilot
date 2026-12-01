@@ -10,5 +10,16 @@
       "task": ["Alas", "RestartGame"],
       "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
     }
+  },
+  "dashboard": {
+    "file": "dashboard/dashboard_config.json",
+    "i18n": [
+      "alasio/store_i18n.json",
+      "dashboard/dashboard_i18n.json"
+    ],
+    "config": {
+      "task": ["Dashboard"],
+      "group": []
+    }
   }
 }

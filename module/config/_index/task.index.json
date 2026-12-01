@@ -26,14 +26,29 @@
     },
     "config": {"task": ["Alas"], "group": []}
   },
+  "Dashboard": {
+    "group": {
+      "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
+      "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
+      "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
+      "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
+      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
+    },
+    "config": {"task": ["Dashboard"], "group": []}
+  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
       "EmulatorInfo": {"file": "alasio/device_model.py", "cls": "EmulatorInfo", "task": "Device"},
       "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
-      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
+      "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
+      "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
+      "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
+      "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
+      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
     },
-    "config": {"task": ["Device", "Alas"], "group": []}
+    "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }
 }
