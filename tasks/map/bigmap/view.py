@@ -30,10 +30,8 @@ from tasks.map.bigmap.keywords import MapLabel
 TEXTURE_FOLDER = 'assets/map/bigmap/texture'
 SCREEN_CENTRE = (640, 360)
 # Screen px per declared map px (world_area.mapSize) at zoom 1.0 of the game. The map opens at
-# world_area.enterScale, 0.5 on 新芽山谷: 0.5 * 1.0877 = 0.5438 screen px per texture px = 2.1215 px/m.
+# MapPlane.enter_scale, 0.5 on 新芽山谷: 0.5 * 1.0877 = 0.5438 screen px per texture px = 2.1215 px/m.
 SCALE_UNIT = 1.0877
-# world_area.enterScale
-ENTER_SCALE = {100000: 0.5, 101000: 0.5, 200000: 0.7}
 
 # Screen areas of the big map that are not map: title, map name, X, right column, world map button,
 # kibo duel and compass buttons, zoom slider, ping and UID, the frame
@@ -67,7 +65,7 @@ def default_scale(plane):
     Returns:
         float: Screen px per decoded texture px when the big map opens
     """
-    return ENTER_SCALE.get(plane.id, 0.5) * SCALE_UNIT * plane.map_size[0] / plane.texture_size[0]
+    return (plane.enter_scale or 0.5) * SCALE_UNIT * plane.map_size[0] / plane.texture_size[0]
 
 
 class BigmapView:
@@ -373,3 +371,47 @@ def locate_labels(results, plane, scale=None):
     view = BigmapView(plane, s, origin, method='label', residual=residual)
     logger.info(f'Bigmap labels: {view}, {[p[0] for p in members]}, residual {residual:.1f}px')
     return view
+
+
+def _ring(radius1, radius2):
+    yy, xx = np.mgrid[-radius2:radius2 + 1, -radius2:radius2 + 1]
+    distance = np.hypot(xx, yy)
+    return (distance >= radius1) & (distance < radius2)
+
+
+# Off screen, the map shows the player's arrow in a dark disc at the edge of the screen
+PLAYER_RING = _ring(18, 22)
+
+
+def find_player(image):
+    """
+    The orange arrow of the player on the big map.
+
+    Args:
+        image (np.ndarray): Screenshot, RGB
+
+    Returns:
+        tuple[float, float] | None: Screen position, None if not on screen
+    """
+    r, g, b = image[..., 0], image[..., 1], image[..., 2]
+    mask = ((r >= 235) & (g >= 150) & (g <= 215) & (b <= 100)).astype(np.uint8)
+    mask &= (map_mask() > 0).astype(np.uint8)
+    count, _, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    radius = PLAYER_RING.shape[0] // 2
+    found = []
+    for i in range(1, count):
+        x, y, w, h, area = stats[i]
+        # The arrow body, without the pulsing glow around it that comes in arcs
+        if not (40 <= area <= 160 and w <= 24 and h <= 24):
+            continue
+        cx, cy = (int(round(v)) for v in centroids[i])
+        if not (radius <= cx < image.shape[1] - radius and radius <= cy < image.shape[0] - radius):
+            continue
+        ring = image[cy - radius:cy + radius + 1, cx - radius:cx + radius + 1][PLAYER_RING]
+        if ring.mean(axis=0).max() < 90:
+            continue
+        found.append((area, (float(centroids[i][0]), float(centroids[i][1]))))
+    if not found:
+        return None
+    found.sort(key=lambda row: -row[0])
+    return found[0][1]

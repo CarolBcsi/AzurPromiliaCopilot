@@ -31,7 +31,7 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import page_bigmap, page_worldmap
 from tasks.base.ui import UI
 from tasks.map.bigmap.keywords import MapPlane, Teleport
-from tasks.map.bigmap.view import SCREEN_CENTRE, BigmapView, locate_labels, locate_texture
+from tasks.map.bigmap.view import SCREEN_CENTRE, BigmapView, find_player, locate_labels, locate_texture
 
 # Map name at the top centre of the big map
 OCR_PLANE = Ocr((560, 26, 720, 64), name='OCR_BIGMAP_PLANE')
@@ -535,6 +535,11 @@ class BigMap(UI):
                 break
         if view is None:
             return None
-        position = view.centre
+        arrow = find_player(self.device.image)
+        if arrow is not None and np.hypot(arrow[0] - SCREEN_CENTRE[0], arrow[1] - SCREEN_CENTRE[1]) > 8:
+            # Near the edge of the map the player cannot be centred
+            position = view.world(*arrow)
+        else:
+            position = view.centre
         logger.attr('BigmapPlayer', f'{self.plane.cn} ({position[0]:.1f}, {position[1]:.1f})')
         return self.plane, position

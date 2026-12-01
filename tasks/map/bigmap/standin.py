@@ -29,6 +29,8 @@ class MapPlane(Keyword):
     rotation: float
     north: float
     border: str
+    # Zoom of the big map when it opens, world_area.enterScale
+    enter_scale: float
 
     @property
     def px_per_m(self) -> float:
@@ -130,6 +132,7 @@ MapPlane_100000 = MapPlane(
     rotation=0,
     north=0,
     border='',
+    enter_scale=0.5,
 )
 # 弗利斯城邦
 MapPlane_101000 = MapPlane(
@@ -149,6 +152,7 @@ MapPlane_101000 = MapPlane(
     rotation=0,
     north=0,
     border='',
+    enter_scale=0.5,
 )
 # 夏露露村
 MapPlane_200000 = MapPlane(
@@ -168,6 +172,7 @@ MapPlane_200000 = MapPlane(
     rotation=180,
     north=180,
     border='',
+    enter_scale=0.7,
 )
 # 日渡尘影·日渡塔遗迹
 Teleport_100101 = Teleport(

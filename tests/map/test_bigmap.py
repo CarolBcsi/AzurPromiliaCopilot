@@ -3,7 +3,7 @@ from alasio.testing.screenshot import image
 from tasks.base.page import page_bigmap, page_bigmap_detail, page_worldmap
 from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
 from tasks.map.bigmap.keywords import MapPlane, Teleport
-from tasks.map.bigmap.view import BigmapView, default_scale, locate_labels, locate_texture
+from tasks.map.bigmap.view import BigmapView, default_scale, find_player, locate_labels, locate_texture
 
 VALLEY = MapPlane.find(100000)
 VILLAGE = MapPlane.find(200000)
@@ -217,6 +217,21 @@ class TestArrival:
         main.bigmap_plane()
         view = main.bigmap_locate(labels=False)
         assert distance(view.centre, Teleport.find(1000001).landing) < 1.5
+
+    @image('map/bigmap/arrival.webp')
+    def test_arrow(self, main: BigMap):
+        # The orange arrow, half hidden behind the icon of the node
+        assert distance(find_player(main.device.image), (640, 358)) < 3
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_arrow_off_screen(self, main: BigMap):
+        # The player is off screen, the arrow in a dark disc at the bottom only points to it
+        assert find_player(main.device.image) is None
+
+    @image('map/bigmap/open.webp')
+    def test_arrow_with_glow(self, main: BigMap):
+        # The arrow pulses, the glow around it is the same orange
+        assert distance(find_player(main.device.image), (638, 360)) < 3
 
     @image('map/bigmap/arrival.webp')
     def test_prior(self, main: BigMap):
