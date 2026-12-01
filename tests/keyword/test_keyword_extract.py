@@ -66,9 +66,81 @@ def make_projection(folder):
         'home_orders': [{'id': '1101042', 'name': zh('浮音风铃委托'), 'level': 3, 'faction': 10,
                          'needs': [ref('common_item', 400101, 5)], 'reward': [ref('currency', 3, 1)]}],
     }
+    data.update(world_projection(folder))
     for name, value in data.items():
         with open(os.path.join(folder, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump(value, f, ensure_ascii=False)
+
+
+def world_projection(folder):
+    """Minimal open-world datasets: one plane with a region, a zone, a place, a teleport and a boss"""
+    os.makedirs(os.path.join(folder, 'map_textures'))
+    Image.new('RGBA', (40, 40), (90, 180, 250, 255)).save(os.path.join(folder, 'map_textures', 'csd.webp'),
+                                                          lossless=True)
+    icon = 'UI/Icon/MapNode/tex_icon_mapnode_csd.png'
+    square = [[-300, -600], [-100, -600], [-100, -400], [-300, -400]]
+    landing = {'id': 10050, 'scene': 100, 'plane': 100000, 'position': [-220.018, 137.31, -611.864]}
+    return {
+        'map_textures': [{'asset_path': 'Assets/Arts/' + icon, 'kind': 'icon', 'status': 'exported',
+                          'file': 'map_textures/csd.webp', 'sha256': 'cd' * 32, 'width': 40, 'height': 40}],
+        'world_planes': [{'id': '100000', 'name': zh('新芽山谷'), 'scene': 100, 'scene_name': zh('新芽山谷'),
+                          'parent': None, 'texture': 'UI/Texture/MiniMap/tex_miniMap_100000.png',
+                          'tiles': {'rows': 8, 'cols': 8, 'cell': 1024}, 'texture_size': [8192, 8192],
+                          'map_size': [8192.0, 8192.0], 'map_offset': [11.0, -44.0], 'scene_size': [2100.0, 2100.0],
+                          'rotation': 0.0, 'north_angle': 0, 'border': None, 'enter_scale': 0.5},
+                         {'id': '6400001', 'name': {}, 'scene': 6400, 'scene_name': {}, 'parent': None,
+                          'texture': 'UI/Texture/MiniMap/tex_miniMap_6400001.png', 'tiles': None,
+                          'texture_size': None, 'map_size': [2048, 2048], 'map_offset': [0, 0],
+                          'scene_size': [100, 100], 'rotation': 0.0, 'north_angle': 0, 'border': None,
+                          'enter_scale': 1.0}],
+        'world_regions': [
+            {'id': '100004', 'name': zh('狼嚎平原'), 'kind': 'region', 'city': False, 'plane': 100000,
+             'parent': 100000, 'exp': 1865, 'polygon': square, 'label': None},
+            {'id': '100013', 'name': zh('1-2'), 'kind': 'zone', 'city': False, 'plane': 100000, 'parent': 100004,
+             'exp': 0, 'polygon': [[-300, -600], [-200, -600], [-200, -500]], 'label': None},
+            {'id': '100055', 'name': zh('猎影丘陵'), 'kind': 'place', 'city': False, 'plane': 100000,
+             'parent': 100004, 'exp': 0, 'polygon': square, 'label': 10063},
+            {'id': '101010', 'name': {}, 'kind': 'other', 'city': False, 'plane': 101000, 'parent': None, 'exp': 0,
+             'polygon': square, 'label': None}],
+        'world_labels': [{'id': '10063', 'name': zh('猎影丘陵'), 'plane': 100000,
+                          'position': [-74.875, 119.172, -510.392], 'place': 100055, 'region': 100004}],
+        'world_markers': [
+            {'id': '1000001', 'name': zh('狼嚎平原·星脉节点'), 'type': 2, 'plane': 100000, 'region': 100004,
+             'position': [-227.322, 137.31, -602.819], 'landing': landing, 'unlock': None, 'icon': icon,
+             'fog_mask': 'UI/MapMask/Sdf/tex_map_sdf_001_a1__ig.png', 'object': 200128},
+            {'id': '1004003', 'name': zh('新芽山谷'), 'type': 16, 'plane': 100000, 'region': 100004,
+             'position': [-126.6, 200, -1036.4], 'landing': None, 'unlock': None, 'icon': None, 'fog_mask': None,
+             'object': 200029}],
+        'world_marker_types': [{'id': '2', 'name': zh('星脉节点'), 'filter_icon': None, 'filter_show': True,
+                                'dynamic': False, 'zoom': [10, 100]}],
+        'world_objects': [{'scene': 100, 'plane': 100000,
+                           'columns': ['id', 'category', 'spawner', 'x', 'z', 'y', 'area', 'region', 'items', 'pet',
+                                       'egg', 'group', 'marker', 'appear', 'reborn'],
+                           'rows': [[200128, 'star_node', 26004, -227.322, -602.819, 137.31, 100004, 100004, [], None,
+                                     None, None, 1000001, None, None],
+                                    [300001, 'enemy_fixed', 99010, -260.04, -560.0, 100.0, 100013, 100004, [], None,
+                                     None, 3282, None, None, '6|600']]}],
+        'world_bosses': [{'id': '1001002', 'name': zh('铁鬃霸主'), 'kind': 'boss', 'plane': 100000, 'region': 100004,
+                          'zone': 100013, 'position': [-154.11, 103.613, -326.54],
+                          'landing': {'position': [-161.681, 107.156, -367.974]}, 'enemy_group': 102,
+                          'enemies': [400062], 'enemy': 400062, 'pet': 0, 'element': [7, 3], 'appear': '2007#106013',
+                          'unlock': None, 'reborn': '6|60', 'icon': None,
+                          'first_chest': {'id': 101, 'reward_display': [ref('currency', 3, 1)]}}],
+        'gather_items': [{'id': '1001', 'name': zh('红果'), 'category': 1, 'category_name': zh('浆果'),
+                          'item': 'common_item:400101', 'spawners': [11000], 'placed': {'100': 75}}],
+        'collection_buildings': [{'id': '1', 'name': zh('伐木场'), 'collection_type': 1, 'plane': 100000,
+                                  'region': 100004, 'position': [-222.25, 138.346, -629.21], 'object': 900377,
+                                  'object_found': True, 'levels': [{'id': 1110101}], 'marker': 1002001,
+                                  'icon': icon}],
+        'kibo_species': [{'id': '500001', 'name': zh('迅狼'), 'element': [2], 'rarity': 3, 'catchable': True,
+                          'catch_hp': 10000, 'catch_modulus': 15000, 'icon': '',
+                          'habitat': [{'id': 10063, 'found': True, 'plane': 100000, 'position': [-74.875, -510.392],
+                                       'place': 100055, 'region': 100004}],
+                          'labour': {'types': [{'type': 3, 'name': zh('伐木'), 'score': [20, 35]}], 'size': 1},
+                          'wild': {'100': 36}, 'enemies': [300032]}],
+        'kibo_eggs': [{'id': '20004001', 'name': zh('苗鸡蛋'), 'rarity': 2, 'element': 4, 'icon': '', 'pet': None,
+                       'hatch_seconds': 18000, 'world_item': 551100}],
+    }
 
 
 def test_generation_idempotent(tmp_path):
@@ -98,6 +170,27 @@ def test_generation_idempotent(tmp_path):
     for path, content in files.items():
         if path.endswith('.py'):
             compile(content, path, 'exec')
+    # Open world: planes without a decoded texture are skipped, gates lead to the plane named after them
+    plane = files['tasks/map/keywords/plane.py']
+    assert 'MapPlane_100000' in plane and 'MapPlane_6400001' not in plane
+    assert 'texture_size=(8192, 8192)' in plane and 'tiles=(8, 8, 1024)' in plane
+    teleport = files['tasks/map/keywords/teleport.py']
+    assert "kind='star_node'" in teleport and 'landing=(-220.018, -611.864)' in teleport
+    assert "kind='gate'" in teleport and 'arrival_plane_id=100000' in teleport
+    assert "icon_file='assets/map/icons/cdcdcdcdcdcdcdcd.webp'" in teleport
+    assert 'MapZone_100013' in files['tasks/map/keywords/region.py']
+    assert 'MapRegion_101010' not in files['tasks/map/keywords/region.py']
+    objects = json.loads(files['assets/map/100000/objects.json'])
+    assert objects['columns'] == ['x', 'z', 'y', 'id', 'spawner', 'region', 'ref']
+    assert objects['objects']['enemy_fixed'] == [[-260, -560, 100, 300001, 99010, 100004, 3282]]
+    assert objects['objects']['star_node'][0][-1] == 1000001
+    assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
+    # Gather items register their item, so the icon template comes along
+    assert 'Item_400101' in files['tasks/item/keywords/item.py']
+    species = files['tasks/kibo/keywords/species.py']
+    assert 'Habitat(point=10063, plane=100000' in species and 'KiboWork(labour=3, score=(20, 35))' in species
+    users = json.loads(files['assets/map/icons/index.json'])['icons']['UI/Icon/MapNode/tex_icon_mapnode_csd.png']
+    assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1']
 
 
 def test_stale_icon_removed(tmp_path):
