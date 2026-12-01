@@ -82,24 +82,15 @@ SEED_SLOT_EMPTY = Asset(
         ),
     )
 )
-# Seed warehouse inventory: 普通金麦种子
-SEED_WHEAT = Asset(
-    path=_path_, name='SEED_WHEAT',
-    search=(70, 560, 1140, 660),
+# Seed warehouse inventory: lower half of one quality star under a seed icon, counted to tell the quality
+SEED_STAR = Asset(
+    path=_path_, name='SEED_STAR',
+    match=Template.match_template_luma,
+    similarity=0.8,
     template=lambda: (
         Template(
-            area=(91, 577, 165, 650), color=(211, 200, 177)
-            # source='~farm_wheat_deposit.webp'
-        ),
-    )
-)
-# Seed quantity card: the title 普通金麦种子
-SEED_WHEAT_TITLE = Asset(
-    path=_path_, name='SEED_WHEAT_TITLE',
-    template=lambda: (
-        Template(
-            area=(36, 211, 155, 231), color=(191, 187, 172)
-            # source='~farm_wheat_add.webp'
+            area=(119, 643, 128, 650), color=(180, 192, 204)
+            # source='~seed_empty.webp'
         ),
     )
 )

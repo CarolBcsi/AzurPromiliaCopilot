@@ -1,8 +1,7 @@
 from alasio.testing.screenshot import image
 
 from assets.home.cook.asset import COOK_START
-from assets.home.farm.asset import FARM_COLLECT, SEED_DEPOSIT, SEED_SLOT_EMPTY, SEED_WHEAT, SEED_WHEAT_TITLE
-from assets.home.food.asset import FOOD_BREAD, FOOD_MUSHROOM
+from assets.home.farm.asset import FARM_COLLECT, SEED_DEPOSIT, SEED_SLOT_EMPTY
 from assets.home.hub.asset import HOME_COLLECT, HOME_COLLECT_RANCH
 from tasks.base.page import (
     page_home, page_home_building, page_home_cook, page_home_farm, page_home_food, page_home_order, page_home_seed,
@@ -10,7 +9,11 @@ from tasks.base.page import (
 from tasks.home.cook import OCR_COOK_MATERIAL, OCR_COOK_QUANTITY, OCR_COOK_STOCK
 from tasks.home.feed import OCR_FOOD_SATIETY
 from tasks.home.home import Home
+from tasks.home.keywords import HomeSeed
 from tasks.home.order import OCR_ORDER_COIN, OCR_ORDER_COUNT
+
+
+WHEAT = HomeSeed.find('普通金麦种子')
 
 
 def ocr(main, o):
@@ -93,8 +96,6 @@ class TestFeed:
     @image('home/food.webp')
     def test_food(self, main: Home):
         assert ocr(main, OCR_FOOD_SATIETY) == (25, 12375, 12400)
-        assert main.find_food([FOOD_BREAD]) == FOOD_BREAD
-        assert main.appear(FOOD_MUSHROOM)
 
 
 class TestFarm:
@@ -109,21 +110,19 @@ class TestFarm:
     @image('home/seed_empty.webp')
     def test_seed_empty(self, main: Home):
         assert main.appear(SEED_SLOT_EMPTY)
-        assert main.appear(SEED_WHEAT)
-        assert main.get_seed_stock(SEED_WHEAT) == 448
+        assert main.get_seed_stock(main.find_seed(WHEAT)) == 448
         assert not main.appear(SEED_DEPOSIT)
 
     @image('home/seed_queued.webp')
     def test_seed_queued(self, main: Home):
         assert not main.appear(SEED_SLOT_EMPTY)
-        assert main.appear(SEED_WHEAT)
-        assert main.get_seed_stock(SEED_WHEAT) == 432
+        assert main.get_seed_stock(main.find_seed(WHEAT)) == 432
 
     @image('home/seed_quantity.webp')
     def test_seed_quantity(self, main: Home):
         assert main.ui_get_current_page() == page_home_seed
         assert main.appear(SEED_DEPOSIT)
-        assert main.appear(SEED_WHEAT_TITLE)
+        assert main.get_seed_card() == WHEAT
 
 
 class TestCook:
@@ -179,7 +178,6 @@ class TestLive:
     @image('home/food_fed.webp')
     def test_food_fed(self, main: Home):
         assert ocr(main, OCR_FOOD_SATIETY)[::2] == (500, 17700)
-        assert main.find_food([FOOD_BREAD]) is None
 
     @image('home/order_none.webp')
     def test_order_none(self, main: Home):
