@@ -207,3 +207,20 @@ class TestTeleport:
         assert nearest_teleport(VILLAGE, (0, 0), current=VILLAGE) == Teleport.find(2000001)
         # Gates are not teleports
         assert all(nearest_teleport(VALLEY, t.position).kind != 'gate' for t in VALLEY.teleports)
+
+
+class TestArrival:
+    @image('map/bigmap/arrival.webp')
+    def test_player_at_landing(self, main: BigMap):
+        # Opened right after teleporting to 狼嚎平原·星脉节点: the map is centred on the player,
+        # who stands on the landing point of the teleport
+        main.bigmap_plane()
+        view = main.bigmap_locate(labels=False)
+        assert distance(view.centre, Teleport.find(1000001).landing) < 1.5
+
+    @image('map/bigmap/arrival.webp')
+    def test_prior(self, main: BigMap):
+        # Near a prior the search is local, a prediction 60 px off is corrected
+        view = locate_texture(main.device.image, VALLEY)
+        found = locate_texture(main.device.image, VALLEY, prior=view.moved(60, -40))
+        assert found is not None and distance(found.origin, view.origin) < 1
