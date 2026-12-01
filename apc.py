@@ -93,6 +93,7 @@ def execute(args, trace):
         tasks = {"daily": ("DailyRoutine",), "weekly": ("WeeklyRoutine",),
                  "all": ("DailyRoutine", "WeeklyRoutine")}[args.command]
         for task in tasks:
+            scheduler.retry_now(task)
             report = scheduler.run_once(task)
             trace.append({"task": task, **report})
         return {"serial": args.serial, "routines": trace, "ok": all(r["ok"] for r in trace),

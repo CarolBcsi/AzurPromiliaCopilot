@@ -89,8 +89,13 @@ def _inventory(report):
 
 def _activity_done(report):
     rewards = report.get("rewards", [])
+    from module.activity import goal_verified
+    goal_frames = [ob for ob in report.get("states", [])
+                   if ob.get("phase") in {"read", "confirm_goal"} and "rewards" in ob]
+    goal = (report.get("goal_verified") is True and report.get("coverage", {}).get("scope") == "activity_goal"
+            and len(goal_frames) >= 2 and all(goal_verified(ob) for ob in goal_frames[-2:]))
     return (report.get("done") is True and report.get("read_ok") is True
-            and _inventory(report) and report["points"]["current"] == 100
+            and (goal or _inventory(report)) and report["points"]["current"] == 100
             and {r.get("threshold") for r in rewards} == {20, 40, 60, 80, 100}
             and all(r.get("verified") is True and r.get("state") == "claimed" for r in rewards)
             and not any(r.get("status") == "claimable" for r in report["tasks"]))
@@ -166,6 +171,17 @@ def _pass_observed_pending(report):
 class _Stop(Exception):
     def __init__(self, action, receipt):
         self.action, self.receipt = action, receipt
+
+
+class _CombatReadbackDevice:
+    """The readback actor gets observations, never input or navigation methods."""
+
+    def __init__(self, device):
+        self._device = device
+        self.serial = device.serial
+
+    def screenshot(self):
+        return self._device.screenshot()
 
 
 class Routine:
@@ -271,7 +287,7 @@ class Routine:
         save(task, copy.deepcopy(state))
         states[task] = copy.deepcopy(state)
 
-    def native_state(self, plan):
+    def native_state(self, plan, *, recover_interrupted=True):
         period, reset = _window(self.kind)
         identity = {"stage_id": plan["stage_id"], "difficulty": plan["Difficulty"],
                     "multiplier": plan["Multiplier"], "resource": plan["spec"]["resource"],
@@ -287,7 +303,8 @@ class Routine:
                     or not isinstance(state.get("receipts"), list)
                     or any(not isinstance(r, dict) for r in state["receipts"])
                     or type(state.get("unit_cost")) is not int or state["unit_cost"] <= 0
-                    or not isinstance(state.get("period"), str) or "in_flight" not in state):
+                    or not isinstance(state.get("period"), str) or "in_flight" not in state
+                    or (state["in_flight"] is not None and not isinstance(state["in_flight"], dict))):
                 raise _Stop(plan["task"], {"ok": False, "reason": "invalid_native_auto_checkpoint"})
             try:
                 reset_at = datetime.fromisoformat(state["reset_at"])
@@ -305,7 +322,10 @@ class Routine:
                     return state, "native_auto_plan_changed"
                 # Recovery has already verified world. Keep an interrupted
                 # reservation spent, without inventing a victory for its input.
-                if state["in_flight"] is not None:
+                if recover_interrupted and state["in_flight"] is not None:
+                    if state["in_flight"].get("kind") in {"resume", "spend_readback"}:
+                        raise _Stop(plan["task"], {"ok": False, "retryable": True,
+                                                   "reason": "native_auto_resume_required"})
                     state.setdefault("interruptions", []).append(state["in_flight"])
                     state["in_flight"] = None
                     self.save_native_state(plan["task"], state)
@@ -316,6 +336,283 @@ class Routine:
                 "schedule": self.kind, "reset_at": reset.isoformat(), **identity,
                 "attempts_reserved": 0, "resource_reserved": 0, "runs_verified": 0,
                 "resource_spent_verified": 0, "in_flight": None, "receipts": [], "previous": previous}, None
+
+    @staticmethod
+    def native_resume_pending(state):
+        if not isinstance(state, dict):
+            return False
+        flight = state.get("in_flight")
+        if isinstance(flight, dict) and flight.get("kind") in {"resume", "spend_readback"}:
+            return True
+        # A new attempt without a durable reply cannot adopt an older failure.
+        if flight is not None:
+            return False
+        receipts = state.get("receipts")
+        report = receipts[-1] if isinstance(receipts, list) and receipts else {}
+        evidence = report.get("evidence") if isinstance(report, dict) else None
+        actions = evidence.get("actions", []) if isinstance(evidence, dict) else []
+        receipt_exit = (isinstance(actions, list)
+                        and any(isinstance(a, dict) and a.get("name") == "claim_reward"
+                                and a.get("outcome") == "reward_receipt_verified" for a in actions)
+                        and any(isinstance(a, dict) and a.get("name") == "exit_result" for a in actions))
+        return (isinstance(report, dict) and report.get("attempts") == 1
+                and report.get("resource_spent_verified") == 0 and report.get("completed") is not True
+                and (receipt_exit or report.get("final_page") not in {"world", "ready", "setup"}))
+
+    @staticmethod
+    def native_spend_readback_eligible(report, state):
+        if (report.get("task") != "combat" or report.get("stage_id") != state["stage_id"]
+                or report.get("serial", state["serial"]) != state["serial"]
+                or report.get("ok") is not False or report.get("completed") is not False
+                or report.get("verified") is not False or report.get("uncertain") is not None
+                or report.get("reason") not in {"unconfirmed_page", "stale_observation", "screenshot_error",
+                                                "detection_error", "resource_spend_unverified", "exit_result_error"}
+                or report.get("final_page") not in {"unknown", "world", "ready", "setup", "result"}
+                or any(type(report.get(k)) is not int for k in (
+                    "attempts", "victories", "resource_reserved", "resource_spent_verified"))
+                or report["attempts"] != 1 or report["victories"] != 1
+                or report["resource_reserved"] != state["unit_cost"] or report["resource_spent_verified"] != 0):
+            return False
+        evidence = report.get("evidence") or {}
+        if not isinstance(evidence, dict) or evidence.get("resource_receipts"):
+            return False
+        states, actions = evidence.get("states"), evidence.get("actions")
+        if (not isinstance(states, list) or not isinstance(actions, list) or not actions
+                or any(not isinstance(ob, dict) or ob.get("stage_id") != state["stage_id"]
+                       or ob.get("page") in {"purchase", "revive", "defeat", "resource_empty", "auto_collect"}
+                       for ob in states)
+                or any(not isinstance(a, dict) or a.get("name") not in {
+                    "solo", "start", "enable_auto", "approach_hold", "claim_reward", "advance_mvp",
+                    "advance_score", "exit_result"} for a in actions)):
+            return False
+        starts = [a for a in actions if a["name"] == "start"]
+        claims = [a for a in actions if a["name"] == "claim_reward"]
+        exits = [a for a in actions if a["name"] == "exit_result"]
+        if (len(starts) != 1 or len(claims) != 1 or len(exits) != 1 or exits[0] != actions[-1]
+                or starts[0].get("outcome") != "arena_verified"
+                or claims[0].get("outcome") != "reward_receipt_verified"
+                or exits[0].get("outcome") not in {"unconfirmed", "sent", "exit_verified"}):
+            return False
+        start, claim, exit_index = (a.get("source_state_index") for a in (starts[0], claims[0], exits[0]))
+        if (any(type(i) is not int for i in (start, claim, exit_index))
+                or not 0 <= start < claim < exit_index < len(states)
+                or states[start].get("page") != "setup" or states[start].get("verified") is not True):
+            return False
+        for index, page in ((claim, "victory"), (exit_index, "result")):
+            if any(ob.get("page") != page or ob.get("verified") is not True for ob in states[index - 1:index + 1]):
+                return False
+        resource = states[claim].get("resource") or {}
+        return (resource.get("verified") is True and resource.get("kind") == state["resource"]
+                and states[claim - 1].get("resource") == resource
+                and resource.get("cost") == state["unit_cost"]
+                and type(resource.get("current")) is int and resource["current"] >= state["unit_cost"]
+                and states[claim].get("multiplier", 1) == state["multiplier"])
+
+    @staticmethod
+    def native_resume_eligible(report, state):
+        cost, stage = state["unit_cost"], state["stage_id"]
+        if (report.get("task") != "combat" or report.get("ok") is not False or report.get("verified") is not False
+                or report.get("stage_id") != stage or report.get("serial", state["serial"]) != state["serial"]
+                or report.get("completed") is not False or report.get("uncertain") is not None
+                or report.get("reason") not in {"native_auto_stalled", "battle_state_timeout", "fight_timeout",
+                                                "unconfirmed_page", "stale_observation", "screenshot_error",
+                                                "detection_error", "battle_state_unconfirmed"}
+                or report.get("final_page") not in {"unknown", "battle", "cutscene", "victory"}
+                or any(type(report.get(k)) is not int for k in (
+                    "attempts", "victories", "resource_reserved", "resource_spent_verified"))
+                or report["attempts"] != 1 or report["victories"] not in (0, 1)
+                or report["resource_reserved"] != cost or report["resource_spent_verified"] != 0):
+            return False
+        evidence = report.get("evidence") or {}
+        if not isinstance(evidence, dict):
+            return False
+        states, actions = evidence.get("states"), evidence.get("actions")
+        auto = evidence.get("automatic_mode") or {}
+        if (not isinstance(states, list) or not isinstance(actions, list) or not actions
+                or evidence.get("resource_receipts")
+                or any(not isinstance(ob, dict) or ob.get("stage_id") != stage
+                       or ob.get("page") in {"purchase", "revive", "defeat", "resource_empty", "auto_collect",
+                                             "settlement", "mvp", "score", "result"}
+                       for ob in states)
+                or any(not isinstance(action, dict) or action.get("name") not in {
+                    "solo", "start", "enable_auto", "approach_hold"} for action in actions)
+                or not isinstance(auto, dict) or auto.get("status") != "on"):
+            return False
+        starts = [a for a in actions if a["name"] == "start"]
+        if len(starts) != 1 or starts[0].get("outcome") != "arena_verified":
+            return False
+        start_index, auto_index = starts[0].get("source_state_index"), auto.get("source_state_index")
+        if (type(start_index) is not int or type(auto_index) is not int
+                or not 0 <= start_index < auto_index < len(states)
+                or states[start_index].get("page") != "setup" or states[start_index].get("verified") is not True):
+            return False
+        if (any(ob.get("page") in {"ready", "setup", "world"} for ob in states[start_index + 1:])
+                or sum(ob.get("page") == "battle" and ob.get("verified") is True and ob.get("auto_status") == "on"
+                       for ob in states[start_index + 1:auto_index + 1]) < 2):
+            return False
+        resource = states[start_index].get("resource") or {}
+        frame_count = auto.get("confirmed_frames", auto.get("consecutive_frames"))
+        battle = states[auto_index]
+        return (resource.get("verified") is True and resource.get("kind") == state["resource"]
+                and type(resource.get("current")) is int and resource["current"] >= cost
+                and resource.get("cost") in {cost, cost // state["multiplier"]}
+                and type(frame_count) is int and frame_count >= 2
+                and battle.get("page") == "battle" and battle.get("verified") is True
+                and battle.get("auto_status") == "on")
+
+    def resume_native_attempt(self):
+        candidates = [(task, state) for task, state in getattr(self.config, "routine_state", {}).items()
+                      if task.startswith("native_auto:") and self.native_resume_pending(state)]
+        if not candidates:
+            return
+        if len(candidates) != 1:
+            raise _Stop("native_auto_resume", {"ok": False, "reason": "ambiguous_native_auto_resume"})
+        task, raw = candidates[0]
+        plan = next((p for p in self.native_plan if p["task"] == task), None)
+        if (plan is None or not self.option("NativeAutoBattle", True)
+                or plan["spec"].get("supported") is not True):
+            raise _Stop(task, {"ok": False, "reason": "native_auto_resume_not_enabled"})
+        if (raw.get("serial") != str(self.device.serial) or raw.get("schedule") != self.kind
+                or raw.get("period") != _window(self.kind)[0]):
+            raise _Stop(task, {"ok": False, "reason": "native_auto_resume_identity_mismatch"})
+        state, changed = self.native_state(plan, recover_interrupted=False)
+        receipts = state["receipts"]
+        if changed or not receipts:
+            raise _Stop(task, {"ok": False, "reason": changed or "native_auto_resume_receipt_missing"})
+        audit = state.get("resume_audit", [])
+        if (not isinstance(audit, list) or any(not isinstance(entry, dict) for entry in audit)
+                or any(entry.get("receipt_index") == len(receipts) - 1 and entry.get("accepted") is not True
+                       for entry in audit)):
+            raise _Stop(task, {"ok": False, "reason": "native_auto_resume_audit_unresolved"})
+        previous = receipts[-1]
+        kind = "spend_readback" if self.native_spend_readback_eligible(previous, state) else "resume"
+        if kind == "resume" and not self.native_resume_eligible(previous, state):
+            raise _Stop(task, {"ok": False, "reason": "native_auto_resume_ineligible", "actor": previous})
+        totals = (("attempts_reserved", "attempts"), ("resource_reserved", "resource_reserved"),
+                  ("resource_spent_verified", "resource_spent_verified"))
+        if (any(any(type(r.get(key)) is not int or r[key] < 0 for r in receipts)
+                or state[total] != sum(r[key] for r in receipts) for total, key in totals)
+                or state["attempts_reserved"] > plan["MaxRuns"]
+                or state["resource_reserved"] > plan["ResourceCap"]):
+            raise _Stop(task, {"ok": False, "reason": "native_auto_resume_budget_mismatch"})
+        policy = {k: plan[k] for k in ("stage_id", "Schedule", "Difficulty", "Multiplier", "Reserve")}
+        flight = state["in_flight"]
+        if flight is not None and (not isinstance(flight, dict)
+                or flight.get("kind") not in ({"resume", "spend_readback"} if kind == "spend_readback" else {"resume"})
+                or flight.get("receipt_index") != len(receipts) - 1
+                or flight.get("attempt") != state["attempts_reserved"]
+                or flight.get("cost") != state["unit_cost"] or flight.get("plan") != policy):
+            raise _Stop(task, {"ok": False, "reason": "native_auto_resume_marker_mismatch"})
+        function = "reconcile_combat_spend" if kind == "spend_readback" else "resume_combat"
+        resume = getattr(combat, function, None)
+        if not callable(resume):
+            raise _Stop(task, {"ok": False, "retryable": True, "reason": "native_auto_" + kind + "_unavailable"})
+        marker = flight or {
+            "receipt_index": len(receipts) - 1, "attempt": state["attempts_reserved"],
+            "cost": state["unit_cost"], "plan": policy, "started_at": _now().isoformat()}
+        state["in_flight"] = {**marker, "kind": kind}
+        self.save_native_state(task, state)
+        config = combat.CombatConfig(stage_id=plan["stage_id"], difficulty=plan["Difficulty"], max_runs=1,
+                                     resource_cap=state["unit_cost"], reserve=plan["Reserve"],
+                                     multiplier=plan["Multiplier"], navigate=kind != "spend_readback", progress_key=None)
+        device = _CombatReadbackDevice(self.device) if kind == "spend_readback" else self.device
+        report = self.dispatch(task, resume, device, config, copy.deepcopy(previous), phase=kind)
+        self.metrics(report)
+        self.reconcile_native_resume(plan, state, report)
+        if _window(self.kind)[0] != state["period"]:
+            raise _Stop(task, {"ok": False, "retryable": True, "reason": "native_auto_period_changed"})
+        complete = state["runs_verified"] >= plan["MaxRuns"]
+        self.native_result(plan, state, "configured_runs_verified" if complete else report.get(
+            "reason", "native_auto_pending"))
+        if (report.get("ok") is not True or state["in_flight"] is not None
+                or report.get("final_page") not in {"world", "ready", "setup"}):
+            raise _Stop(task, report)
+
+    def reconcile_native_resume(self, plan, state, report):
+        index = state["in_flight"]["receipt_index"]
+        previous = state["receipts"][index]
+        cost = state["unit_cost"]
+        kind = state["in_flight"]["kind"]
+        old_evidence, evidence = previous.get("evidence") or {}, report.get("evidence") or {}
+        valid = (report.get("stage_id") == state["stage_id"]
+                 and report.get("serial", state["serial"]) == state["serial"]
+                 and report.get("uncertain") is None
+                 and all(type(report.get(k)) is int for k in (
+                     "attempts", "victories", "resource_reserved", "resource_spent_verified"))
+                 and report["attempts"] == 1 and report["resource_reserved"] == cost
+                 and previous["victories"] <= report["victories"] <= 1
+                 and report["resource_spent_verified"] in (0, cost)
+                 and report["resource_spent_verified"] >= previous["resource_spent_verified"]
+                 and isinstance(evidence, dict))
+        if valid:
+            # Cumulative evidence must retain the input history. A new start or
+            # a truncated reply is not the reserved attempt's reconciliation.
+            for key in ("states", "actions"):
+                old, new = old_evidence.get(key, []), evidence.get(key)
+                if key == "actions" and kind == "spend_readback" and isinstance(new, list):
+                    updated = copy.deepcopy(old)
+                    if updated and updated[-1].get("name") == "exit_result":
+                        updated[-1]["outcome"] = "exit_verified"
+                    if new not in (old, updated):
+                        valid = False
+                    continue
+                if not isinstance(new, list) or new[:len(old)] != old:
+                    valid = False
+            if valid:
+                extra = evidence["actions"][len(old_evidence["actions"]):]
+                valid = all(isinstance(a, dict) and a.get("name") not in {
+                    "start", "solo", "enable_auto", "approach_hold", "purchase", "revive"} for a in extra)
+            if valid and kind == "spend_readback" and report["resource_spent_verified"]:
+                valid = self.native_spend_readback_verified(previous, report, state)
+        state.setdefault("resume_audit", []).append({"receipt_index": index, "at": _now().isoformat(),
+                                                    "kind": kind,
+                                                    "previous": copy.deepcopy(previous),
+                                                    "report": copy.deepcopy(report), "accepted": valid})
+        if not valid:
+            self.save_native_state(plan["task"], state)
+            raise _Stop(plan["task"], {"ok": False, "reason": "native_auto_resume_unverified",
+                                       "actor": report, **({"uncertain": report["uncertain"]}
+                                                           if report.get("uncertain") is not None else {})})
+        state["resource_spent_verified"] += report["resource_spent_verified"] - previous["resource_spent_verified"]
+        state["runs_verified"] += int(self.native_victory(report, state)) - int(self.native_victory(previous, state))
+        state["receipts"][index] = copy.deepcopy(report)
+        if self.native_victory(report, state):
+            state["in_flight"] = None
+        self.save_native_state(plan["task"], state)
+
+    @staticmethod
+    def native_spend_readback_verified(previous, report, state):
+        evidence = report["evidence"]
+        fresh = evidence["states"][len(previous["evidence"]["states"]):]
+        if (report.get("ok") is not True or report.get("completed") is not True
+                or report.get("verified") is not True or report.get("final_page") not in {"ready", "setup"}
+                or len(fresh) < 2):
+            return False
+        pair = fresh[-2:]
+        for ob in pair:
+            if (not isinstance(ob, dict) or ob.get("page") not in {"ready", "setup"}
+                    or ob.get("stage_id") != state["stage_id"] or ob.get("verified") is not True):
+                return False
+            resource = ob.get("resource") or {}
+            if (resource.get("verified") is not True or resource.get("kind") != state["resource"]
+                    or type(resource.get("current")) is not int or resource["current"] < 0
+                    or resource.get("cost") != state["unit_cost"] // state["multiplier"]):
+                return False
+        if pair[0]["page"] != pair[1]["page"] or pair[0]["resource"] != pair[1]["resource"]:
+            return False
+        claims = [a for a in previous["evidence"]["actions"] if a["name"] == "claim_reward"]
+        before = previous["evidence"]["states"][claims[0]["source_state_index"]]["resource"]["current"]
+        after = pair[-1]["resource"]["current"]
+        receipts = evidence.get("resource_receipts")
+        if not isinstance(receipts, list) or len(receipts) != 1 or not isinstance(receipts[0], dict):
+            return False
+        proof = receipts[0]
+        return (proof.get("before_claim") == before and proof.get("after") == after
+                and proof.get("cost") == state["unit_cost"]
+                and type(proof.get("allowance")) is int and type(proof.get("regenerated")) is int
+                and proof["regenerated"] == after - (before - state["unit_cost"])
+                and 0 <= proof["regenerated"] <= proof["allowance"]
+                and evidence["actions"][-1].get("outcome") == "exit_verified")
 
     def native_result(self, plan, state, reason, *, next_run=None):
         complete = reason == "configured_runs_verified" and state["runs_verified"] >= plan["MaxRuns"]
@@ -508,7 +805,7 @@ class Routine:
 
     def observe_activity(self, *, claim=True, phase="observe"):
         report = self.dispatch(self.kind + "_activity", run_activity, self.device, self.kind,
-                               claim=claim, phase=phase)
+                               claim=claim, phase=phase, goal_only=True)
         self.metrics(report)
         visible = _visible_activity(report, self.kind)
         if visible is not None:
@@ -643,6 +940,7 @@ class Routine:
     def run(self):
         try:
             self.load_native_plan()
+            self.resume_native_attempt()
             for result in getattr(self.config, "routine_startup_results", []):
                 task, receipt = result["task"], result["evidence"]
                 self.dispatches.append({"task": task, "phase": "startup", "evidence": copy.deepcopy(receipt)})

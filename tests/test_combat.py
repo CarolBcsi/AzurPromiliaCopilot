@@ -1029,3 +1029,361 @@ def test_silver_receipt_with_gold_background_keeps_exact_difficulty(real_ocr):
             return [{"text": "\u96be\u5ea6III", "confidence": 0.99, "box": list(kwargs["region"])}]
         return real_ocr(rgb, **kwargs)
     assert combat.read_combat(frame, "daily_silver_ii", ocr=wrong_difficulty)["page"] == "unknown"
+
+
+def test_silver_chest_currency_on_dark_scene(real_ocr):
+    frame = capture("native_queue_stall_1796089679653").copy()
+    observed = combat.read_combat(frame, "daily_silver_ii", ocr=real_ocr)
+    assert observed["page"] == "victory" and observed["resource"]["verified"]
+    assert observed["resource"]["current"] == 133
+    frame[30:63, 1104:1145] = 30
+    assert combat.read_combat(frame, "daily_silver_ii", ocr=real_ocr)["page"] == "unknown"
+
+
+def resume_state(page, balance=133, *, auto="on"):
+    out = state(page)
+    out["stage_id"] = "daily_silver_ii"
+    if page in {"ready", "setup", "victory"}:
+        out["resource"] = {"kind": "stamina", "current": balance, "total": 300,
+                           "cost": 30, "verified": True}
+    if page == "victory":
+        out["multiplier"] = 1
+    if page == "battle":
+        out.update(auto_status=auto, auto_control=auto)
+    return out
+
+
+def pending_attempt():
+    return {"task": "combat", "stage_id": "daily_silver_ii", "ok": False,
+            "completed": False, "verified": False, "reason": "native_auto_stalled",
+            "attempts": 1, "victories": 0, "resource_reserved": 30, "resource_spent_verified": 0,
+            "before": None, "after": None, "final_page": "unknown",
+            "evidence": {"states": [resume_state("setup"), resume_state("battle"),
+                                      resume_state("battle"), resume_state("unknown")],
+                         "actions": [{"name": "start", "xy": [1065, 671],
+                                      "outcome": "arena_verified", "source_state_index": 0}],
+                         "progress": [], "automatic_mode": {"status": "on",
+                             "confirmed_frames": 2, "consecutive_frames": 2, "source_state_index": 2}}}
+
+
+@pytest.fixture
+def resume_replay(monkeypatch):
+    monkeypatch.setattr(combat, "read_combat", lambda image, *a, **k: copy.deepcopy(image))
+    navigation = Mock(side_effect=AssertionError("resume must not navigate"))
+    monkeypatch.setattr(combat, "navigate_from_world", navigation)
+    monkeypatch.setattr(combat._Run, "enter", Mock(side_effect=AssertionError("resume must not enter")))
+    monkeypatch.setattr(combat._Run, "enable_auto", Mock(side_effect=AssertionError("resume must not toggle")))
+
+    def run(frames, previous=None, **options):
+        config = combat.CombatConfig("daily_silver_ii", max_runs=1, resource_cap=30,
+                                    transition_timeout=4, fight_timeout=30, navigate=True, **options)
+        clock, device = Clock(), Replay(frames)
+        previous = pending_attempt() if previous is None else previous
+        original = copy.deepcopy(previous)
+        report = combat.resume_combat(device, config, previous, sleep=clock.sleep, monotonic=clock)
+        assert previous == original
+        json.dumps(report, allow_nan=False)
+        navigation.assert_not_called()
+        return report, device
+    return run
+
+
+def resumed_finish(before=140, after=110):
+    return ([resume_state("victory", before)] * 2 + [resume_state("result")] * 2
+            + [resume_state("ready", after)] * 4)
+
+
+def test_resume_claims_current_balance_preserves_reservation_and_history(resume_replay):
+    prior = pending_attempt()
+    report, device = resume_replay(resumed_finish(), prior)
+    assert report["completed"] and report["reason"] == "resumed_attempt_verified"
+    assert (report["attempts"], report["resource_reserved"], report["victories"],
+            report["resource_spent_verified"]) == (1, 30, 1, 30)
+    assert report["evidence"]["states"][:4] == prior["evidence"]["states"]
+    assert report["evidence"]["actions"][:1] == prior["evidence"]["actions"]
+    assert report["evidence"]["automatic_mode"] == prior["evidence"]["automatic_mode"]
+    assert report["evidence"]["resource_receipts"][-1]["before_claim"] == 140
+    assert device.taps == [(995, 535), (800, 668)]
+
+
+def test_resume_allows_fresh_on_battle_continuation_without_reentry(resume_replay):
+    report, device = resume_replay([resume_state("battle")] * 2 + resumed_finish())
+    assert report["completed"] and report["victories"] == 1
+    assert device.taps == [(995, 535), (800, 668)]
+
+
+@pytest.mark.parametrize("auto", ["off", "idle", "unknown", None])
+def test_resume_battle_requires_fresh_on_label(resume_replay, auto):
+    report, device = resume_replay([resume_state("battle", auto=auto)] * 2)
+    assert report["reason"] == "resume_native_auto_not_on" and not device.taps
+    assert report["attempts"] == 1 and report["resource_reserved"] == 30
+
+
+@pytest.mark.parametrize("page", ["ready", "setup", "world", "defeat", "revive", "purchase",
+                                  "resource_empty", "auto_collect", "result", "mvp"])
+def test_resume_wrong_or_terminal_page_never_gets_input(resume_replay, page):
+    report, device = resume_replay([resume_state(page)] * 2)
+    assert not report["completed"] and not device.taps
+    assert report["attempts"] == 1 and report["resource_reserved"] == 30
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda r: r.update(stage_id=HERB_STAGE),
+    lambda r: r.update(attempts=3, resource_reserved=90),
+    lambda r: r.update(resource_reserved=60),
+    lambda r: r.update(resource_spent_verified=30),
+    lambda r: r.update(completed=True),
+    lambda r: r.update(uncertain={"action": "claim"}),
+    lambda r: r.update(serial="another_device"),
+    lambda r: r["evidence"].update(automatic_mode={"status": "on", "source_state_index": 2}),
+    lambda r: r["evidence"].pop("automatic_mode"),
+    lambda r: r["evidence"]["states"][1].update(auto_status="off"),
+    lambda r: r["evidence"]["actions"][0].update(outcome="unconfirmed"),
+    lambda r: r["evidence"]["actions"][0].update(source_state_index=True),
+    lambda r: r["evidence"]["actions"][0].update(xy=[800, 577]),
+    lambda r: r["evidence"]["states"][0]["resource"].update(cost=40),
+    lambda r: r["evidence"]["states"][0]["resource"].update(kind="gold"),
+    lambda r: r["evidence"]["actions"].append({"name": "claim_reward", "outcome": "unconfirmed"}),
+    lambda r: r["evidence"]["actions"].append({"name": "exit_result", "outcome": "exit_verified"}),
+    lambda r: r["evidence"]["states"].append(resume_state("defeat")),
+    lambda r: r["evidence"]["states"].append(resume_state("ready")),
+    lambda r: r["evidence"].update(resource_receipts=[{"cost": 30}]),
+])
+def test_resume_invalid_history_denied_before_any_device_access(resume_replay, mutation):
+    previous = pending_attempt()
+    mutation(previous)
+    report, device = resume_replay([], previous)
+    assert report.get("resume_rejection") and not report["completed"]
+    assert not device.taps and device.reads == 0
+    assert report["attempts"] == previous["attempts"]
+    assert report["resource_reserved"] == previous["resource_reserved"]
+
+
+def test_resume_requires_two_fresh_victory_frames(resume_replay):
+    frames = [resume_state("victory"), resume_state("unknown")]
+    report, device = resume_replay(frames)
+    assert report["reason"] == "unconfirmed_page" and not device.taps
+
+
+def test_resume_rechecks_current_reserve_and_multiplier(resume_replay):
+    report, device = resume_replay([resume_state("victory", 35)] * 2, reserve=10)
+    assert report["reason"] == "reward_resource_unverified" and not device.taps
+    chest = resume_state("victory")
+    chest["multiplier"] = 2
+    report, device = resume_replay([chest] * 2)
+    assert report["reason"] == "resume_reward_resource_unverified" and not device.taps
+
+
+def test_resume_claim_ack_failure_is_not_replayed(resume_replay, monkeypatch):
+    tap = Mock(side_effect=TimeoutError("private"))
+    monkeypatch.setattr(Replay, "tap", tap)
+    report, _ = resume_replay([resume_state("victory")] * 2)
+    assert report["reason"] == "claim_reward_error" and report["resource_reserved"] == 30
+    tap.assert_called_once_with(995, 535)
+    assert report["evidence"]["actions"][-1]["outcome"] == "unconfirmed"
+    denied, device = resume_replay([], report)
+    assert denied["resume_rejection"] and device.reads == 0
+
+
+def test_resume_missing_spend_readback_is_not_success(resume_replay):
+    report, device = resume_replay(resumed_finish(after=140))
+    assert report["reason"] == "resource_spend_unverified" and not report["completed"]
+    assert report["victories"] == 1 and report["resource_spent_verified"] == 0
+    assert device.taps == [(995, 535), (800, 668)]
+
+
+def test_resume_live_receipt_and_dark_chest_offline(real_ocr, monkeypatch):
+    path = ROOT / "runs/20261201T014639-586854Z-v0bv110e.json"
+    if not path.exists():
+        pytest.skip("private attempt receipt unavailable")
+    saved = json.loads(path.read_text())
+    prior = saved["failure"]["results"][7]["evidence"]["state"]["receipts"][2]
+    chest = combat.read_combat(capture("native_queue_stall_1796089679653"), "daily_silver_ii", ocr=real_ocr)
+    result = combat.read_combat(capture("daily_silver_settlement_1796067396258"), "daily_silver_ii", ocr=real_ocr)
+    assert chest["page"] == "victory" and chest["resource"]["current"] == 133
+    assert result["page"] == "result"
+    # Post-exit balance is synthetic: this test must not claim a live recovery.
+    frames = [chest] * 2 + [result] * 2 + [resume_state("ready", 103)] * 4
+    monkeypatch.setattr(combat, "read_combat", lambda image, *a, **k: copy.deepcopy(image))
+    clock, device = Clock(), Replay(frames)
+    config = combat.CombatConfig("daily_silver_ii", difficulty=2, max_runs=1, resource_cap=30, navigate=True)
+    report = combat.resume_combat(device, config, prior, sleep=clock.sleep, monotonic=clock)
+    assert report["completed"] and report["attempts"] == report["victories"] == 1, report
+    assert report["resource_reserved"] == report["resource_spent_verified"] == 30
+    assert device.taps == [(995, 535), (800, 668)]
+
+
+def claimed_attempt(*, exit_outcome="unconfirmed"):
+    report = pending_attempt()
+    report.update(reason="unconfirmed_page", victories=1)
+    report["evidence"]["states"].extend([
+        resume_state("victory", 107), resume_state("victory", 107),
+        resume_state("result"), resume_state("result"), resume_state("unknown"),
+    ])
+    report["evidence"]["actions"].extend([
+        {"name": "claim_reward", "xy": [995, 535], "outcome": "reward_receipt_verified", "source_state_index": 5},
+        {"name": "exit_result", "xy": [800, 668], "outcome": exit_outcome, "source_state_index": 7},
+    ])
+    return report
+
+
+@pytest.fixture
+def readback_only(monkeypatch):
+    forbidden = Mock(side_effect=AssertionError("readback must never issue an input"))
+    for name in ("tap", "enter", "settle", "ready", "enable_auto", "approach"):
+        monkeypatch.setattr(combat._Run, name, forbidden)
+    monkeypatch.setattr(combat, "navigate_from_world", forbidden)
+    monkeypatch.setattr(Replay, "tap", forbidden)
+    monkeypatch.setattr(combat, "read_combat", lambda image, *a, **k: copy.deepcopy(image))
+
+    def run(frames, previous=None, **options):
+        config = combat.CombatConfig("daily_silver_ii", max_runs=1, resource_cap=30,
+                                    transition_timeout=4, navigate=True, **options)
+        clock, device = Clock(), Replay(frames)
+        previous = claimed_attempt() if previous is None else previous
+        original = copy.deepcopy(previous)
+        report = combat.reconcile_combat_spend(device, config, previous, sleep=clock.sleep, monotonic=clock)
+        assert previous == original
+        forbidden.assert_not_called()
+        json.dumps(report, allow_nan=False)
+        return report, device
+    return run
+
+
+@pytest.mark.parametrize("balance", [77, 78, 79])
+@pytest.mark.parametrize("page", ["ready", "setup"])
+@pytest.mark.parametrize("outcome", ["unconfirmed", "sent", "exit_verified"])
+def test_reconcile_readonly_accepts_literal_107_minus_30_bound(readback_only, balance, page, outcome):
+    previous = claimed_attempt(exit_outcome=outcome)
+    report, device = readback_only([resume_state(page, balance)] * 2, previous)
+    assert report["completed"] and report["reason"] == "reconciled_spend_verified"
+    assert (report["attempts"], report["resource_reserved"], report["victories"],
+            report["resource_spent_verified"]) == (1, 30, 1, 30)
+    assert device.reads == 2 and not device.taps
+    assert len(report["evidence"]["actions"]) == len(previous["evidence"]["actions"])
+    assert report["evidence"]["actions"][:-1] == previous["evidence"]["actions"][:-1]
+    assert report["evidence"]["actions"][-1]["outcome"] == "exit_verified"
+    assert report["evidence"]["states"][:9] == previous["evidence"]["states"]
+    receipt = report["evidence"]["resource_receipts"][-1]
+    assert receipt == {"before_claim": 107, "after": balance, "cost": 30,
+                       "regenerated": balance - 77, "allowance": 2}
+    audit = report["evidence"]["spend_reconciliation"]
+    assert audit["read_only"] and audit["previous_exit_outcome"] == outcome
+    assert audit["first_fresh_state_index"] == 9 and audit["verified_state_index"] == 10
+
+
+@pytest.mark.parametrize("balance", [0, 76, 80, 107, 108])
+def test_reconcile_rejects_under_or_over_bound_without_refunding(readback_only, balance):
+    previous = claimed_attempt()
+    report, _ = readback_only([resume_state("ready", balance)] * 2, previous)
+    assert report["reason"] == "reconcile_resource_out_of_bounds"
+    assert not report["completed"] and report["resource_spent_verified"] == 0
+    assert report["attempts"] == 1 and report["resource_reserved"] == 30
+    assert report["evidence"]["actions"] == previous["evidence"]["actions"]
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda r: r.update(uncertain={"action": "claim"}),
+    lambda r: r.update(completed=True),
+    lambda r: r.update(resource_spent_verified=30),
+    lambda r: r.update(resource_reserved=60),
+    lambda r: r.update(attempts=2),
+    lambda r: r.update(victories=0),
+    lambda r: r.update(serial="wrong_serial"),
+    lambda r: r.update(stage_id=HERB_STAGE),
+    lambda r: r["evidence"].pop("automatic_mode"),
+    lambda r: r["evidence"]["actions"][0].update(outcome="unconfirmed"),
+    lambda r: r["evidence"]["actions"][1].update(outcome="unconfirmed"),
+    lambda r: r["evidence"]["actions"][1].update(xy=[750, 535]),
+    lambda r: r["evidence"]["actions"][1].update(source_state_index=True),
+    lambda r: r["evidence"]["actions"][-1].update(source_state_index=5),
+    lambda r: r["evidence"]["actions"][-1].update(outcome="exit_error"),
+    lambda r: r["evidence"]["actions"][-1].update(xy=[1087, 668]),
+    lambda r: r["evidence"]["actions"].pop(),
+    lambda r: r["evidence"]["actions"].append(copy.deepcopy(r["evidence"]["actions"][1])),
+    lambda r: r["evidence"]["states"][5]["resource"].update(current=108),
+    lambda r: r["evidence"]["states"][5]["resource"].update(cost=40),
+    lambda r: r["evidence"]["states"][5]["resource"].update(kind="gold"),
+    lambda r: r["evidence"]["states"][5].update(multiplier=2),
+    lambda r: r["evidence"]["states"][6].update(verified=False),
+    lambda r: r["evidence"]["states"][7].update(verified=False),
+    lambda r: r["evidence"]["states"].append(resume_state("battle")),
+    lambda r: r["evidence"]["states"].append(resume_state("purchase")),
+])
+def test_reconcile_denies_invalid_or_duplicate_receipt_before_reads(readback_only, mutation):
+    previous = claimed_attempt()
+    mutation(previous)
+    report, device = readback_only([], previous)
+    assert report.get("reconcile_rejection") and not report["completed"]
+    assert device.reads == 0 and not device.taps
+    for key in ("attempts", "resource_reserved", "victories", "resource_spent_verified"):
+        assert report[key] == previous[key]
+
+
+@pytest.mark.parametrize("page", ["victory", "result", "battle", "world", "defeat", "revive", "purchase"])
+def test_reconcile_wrong_fresh_page_never_claims_or_recovers(readback_only, page):
+    report, device = readback_only([resume_state(page, 77)] * 2)
+    assert not report["completed"] and report["resource_spent_verified"] == 0
+    assert not device.taps
+
+
+def test_reconcile_requires_two_matching_fresh_balances(readback_only):
+    frames = [resume_state("ready", 77), resume_state("ready", 78), resume_state("unknown")]
+    report, _ = readback_only(frames)
+    assert report["reason"] == "unconfirmed_page" and not report["completed"]
+
+
+def test_reconcile_rejects_a_different_fresh_stage(readback_only):
+    wrong = resume_state("ready", 77)
+    wrong["stage_id"] = HERB_STAGE
+    report, _ = readback_only([wrong] * 2)
+    assert report["reason"] == "reconcile_fresh_stage_mismatch"
+
+
+def test_reconcile_screenshot_failure_preserves_counters_and_sends_nothing(readback_only):
+    report, _ = readback_only([TimeoutError("private_transport")])
+    assert report["reason"] == "screenshot_error" and report["error_type"] == "TimeoutError"
+    assert report["attempts"] == 1 and report["resource_reserved"] == 30
+    assert report["resource_spent_verified"] == 0 and "private_transport" not in json.dumps(report)
+
+
+def test_reconciled_attempt_cannot_be_spent_twice(readback_only):
+    report, _ = readback_only([resume_state("ready", 77)] * 2)
+    denied, device = readback_only([], report)
+    assert denied["reconcile_rejection"] and device.reads == 0
+    assert denied["resource_spent_verified"] == 30 and denied["resource_reserved"] == 30
+
+
+def test_unclaimed_resume_still_rejects_a_claimed_attempt(resume_replay):
+    report, device = resume_replay([], claimed_attempt())
+    assert report["resume_rejection"] == "resume_terminal_history"
+    assert device.reads == 0 and not device.taps
+
+
+def test_reconcile_literal_fourth_live_report_and_77_capture(real_ocr, monkeypatch):
+    path = ROOT / "runs/20261201T020942-055441Z-qntrg7pz.json"
+    if not path.exists():
+        pytest.skip("private fourth-attempt receipt unavailable")
+    saved = json.loads(path.read_text())
+    prior = saved["failure"]["results"][7]["evidence"]["state"]["receipts"][3]
+    original = copy.deepcopy(prior)
+    assert prior["evidence"]["actions"][-2]["source_state_index"] == 27
+    assert prior["evidence"]["actions"][-1]["source_state_index"] == 36
+    assert prior["evidence"]["states"][27]["resource"]["current"] == 107
+    frame = capture("fourth_fight_live_1796091006557")
+    forbidden = Mock(side_effect=AssertionError("readback may not send device inputs"))
+    for name in ("tap", "enter", "settle", "ready", "enable_auto", "approach"):
+        monkeypatch.setattr(combat._Run, name, forbidden)
+    monkeypatch.setattr(combat, "navigate_from_world", forbidden)
+    clock, device = Clock(), Replay([frame] * 2)
+    device.tap = forbidden
+    config = combat.CombatConfig("daily_silver_ii", difficulty=2, max_runs=1, resource_cap=30, navigate=True)
+    report = combat.reconcile_combat_spend(device, config, prior, ocr=real_ocr,
+                                          sleep=clock.sleep, monotonic=clock)
+    assert report["completed"] and report["reason"] == "reconciled_spend_verified", report
+    assert report["evidence"]["resource_receipts"][-1]["after"] == 77
+    assert (report["attempts"], report["victories"], report["resource_reserved"],
+            report["resource_spent_verified"]) == (1, 1, 30, 30)
+    assert len(report["evidence"]["actions"]) == len(prior["evidence"]["actions"])
+    assert prior == original and device.reads == 2
+    forbidden.assert_not_called()

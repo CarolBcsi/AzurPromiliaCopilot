@@ -57,6 +57,7 @@
       },
       "victory": {
         "anchors": ["chest_title", "chest_claim", "chest_decline", "silver_chest_stamina", "silver_chest_cost", "chest_multiplier", "silver_chest_reward"],
+        "anchor_alternatives": {"silver_chest_stamina": ["silver_chest_stamina_dark"]},
         "multiplier_line": "multiplier", "multiplier_pattern": "\u6d88\u8017([123])\u500d\u9886\u53d6",
         "lines": {
           "title": {"box": [176, 147, 261, 178], "text": "\u6253\u5f00\u5b9d\u7bb1"},

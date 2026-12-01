@@ -1,4 +1,5 @@
 {
+  "silver_chest_stamina_dark": {"capture": "native_queue_stall_1796089679653", "sha256": "af38e00dc0e2ff8da6e9e77ed6cd6f3c569d1ed9e3d59904e06ecc28ba2d6908", "box": [1115, 32, 1134, 61], "kind": "blue_silhouette", "drift": 8},
   "daily_stamina_return": {"capture": "daily_silver_return_verified_1796067450336", "sha256": "8c93442cea08aaed91ac64e1fb53734e8debc33ab134c7632646aeb578ed84f4", "box": [1015, 23, 1037, 52], "kind": "blue_glyphs"},
   "silver_chest_reward": {"capture": "daily_silver_retry_progress_1796067270112", "sha256": "4f52157af3cfc3215719c1ec82a8d1a69f1ee3c818a187e6e486e2c1f7224ecf", "box": [611, 385, 661, 400], "kind": "white_glyphs"},
   "silver_result_difficulty": {"capture": "daily_silver_settlement_1796067396258", "sha256": "fb50a248be667b230d51135861fad739d300917cea51e0d2891494035193b96c", "box": [1071, 67, 1110, 89], "kind": "gold_glyphs"},
@@ -18,7 +19,7 @@
   "silver_title": {"capture": "daily_resource_catalog_ready_1796066830060", "sha256": "9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b", "box": [972, 160, 1099, 190], "kind": "dark_glyphs"},
   "silver_difficulty": {"capture": "daily_resource_catalog_ready_1796066830060", "sha256": "9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b", "box": [929, 216, 969, 255], "kind": "gold_glyphs", "min_fill": 0.80},
   "daily_solo": {"capture": "daily_resource_catalog_ready_1796066830060", "sha256": "9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b", "box": [1110, 559, 1181, 580], "kind": "white_glyphs"},
-  "daily_stamina": {"capture": "daily_resource_catalog_ready_1796066830060", "sha256": "9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b", "box": [1015, 23, 1037, 52], "kind": "blue_silhouette", "drift": 8},
+  "daily_stamina": {"capture": "daily_resource_catalog_ready_1796066830060", "sha256": "9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b", "box": [1015, 23, 1037, 52], "kind": "blue_silhouette", "drift": 24},
   "daily_cost_icon": {"capture": "daily_resource_catalog_ready_1796066830060", "sha256": "9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b", "box": [970, 413, 986, 433]},
   "silver_setup_title": {"capture": "daily_silver_setup_1796066846449", "sha256": "d9f7d602fc7ec8e62dc4e96468620384b173cc2394b136d0b3976922d07cff46", "box": [112, 104, 248, 136], "kind": "white_glyphs"},
   "silver_setup_difficulty": {"capture": "daily_silver_setup_1796066846449", "sha256": "d9f7d602fc7ec8e62dc4e96468620384b173cc2394b136d0b3976922d07cff46", "box": [211, 176, 251, 215], "kind": "gold_glyphs", "min_fill": 0.80},

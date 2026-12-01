@@ -89,6 +89,10 @@ def rig(monkeypatch):
         monkeypatch.setattr(routine, name, mock)
         mocks[name] = mock
     monkeypatch.setattr(routine.combat, "run_combat", Mock(side_effect=AssertionError("unexpected combat")))
+    monkeypatch.setattr(routine.combat, "resume_combat", Mock(side_effect=AssertionError("unexpected resume")),
+                        raising=False)
+    monkeypatch.setattr(routine.combat, "reconcile_combat_spend", Mock(side_effect=AssertionError("unexpected readback")),
+                        raising=False)
     monkeypatch.setattr(routine.combat, "navigate_from_world", Mock(side_effect=AssertionError("unexpected navigation")))
     return SimpleNamespace(config=config, device=OfflineDevice(), mocks=mocks, now=now)
 
@@ -113,7 +117,7 @@ def test_native_pass_sweep_in_both_routines_without_completing_shared_tasks(rig,
     assert "battle_pass_collect" in report["required"]
     rig.mocks["run_battle_pass"].assert_called_once_with(rig.device)
     assert len(rig.mocks["run_activity"].call_args_list) == 2
-    assert all(c.kwargs == {"claim": True} for c in rig.mocks["run_activity"].call_args_list)
+    assert all(c.kwargs == {"claim": True, "goal_only": True} for c in rig.mocks["run_activity"].call_args_list)
     actual = results(report)
     assert not actual["battle_pass"]["completed"]
     assert actual["battle_pass_collect"]["completed"]
@@ -250,6 +254,15 @@ def test_verified_signin_availability_does_not_claim_future_days(rig):
     assert not signin["evidence"]["actor"]["completed"]
 
 
+def test_activity_goal_receipt_requires_two_independent_confirmations():
+    report = activity()
+    report.update(tasks=[], goal_verified=True, coverage={"complete": False, "scope": "activity_goal"},
+                  states=[{**activity(), "phase": phase} for phase in ("read", "confirm_goal")])
+    assert routine._activity_done(report)
+    report["states"].pop()
+    assert not routine._activity_done(report)
+
+
 @pytest.mark.parametrize("field,value", [("coverage", ["top"]), ("deferred", [{"reason": "order_limit"}]),
                                         ("pending", [{"status": "ready", "verified": True}]),
                                         ("pending", [{"status": "insufficient", "verified": False}])])
@@ -376,6 +389,8 @@ def test_actual_combat_missing_calibration_is_pending_without_navigation(rig, mo
 
 # Capture the real actor before the fixture replaces its dispatch boundary.
 _NATIVE_COMBAT = routine.combat.run_combat
+_NATIVE_RESUME = routine.combat.resume_combat
+_NATIVE_SPEND_READBACK = routine.combat.reconcile_combat_spend
 
 
 @pytest.mark.parametrize("option,value", [("CrisisEnabled", False), ("NativeAutoBattle", False),
@@ -1178,3 +1193,738 @@ def test_daily_silver_ii_contract_spends_only_one_authorized_30_stamina_run(rig,
     assert state["runs_verified"] == 1
     assert any(call.args[2] == {"stamina": 270} for call in rig.mocks["record_metrics"].call_args_list)
     assert execute(rig)["completed"] and routine.combat.run_combat.call_count == 1
+
+
+def unsettled_native(stage="daily_silver_ii", cost=30):
+    return receipt(task="combat", ok=False, completed=False, verified=False, stage_id=stage,
+                   reason="native_auto_stalled", final_page="unknown", attempts=1, victories=0,
+                   resource_reserved=cost, resource_spent_verified=0,
+                   evidence={"states": [
+                       {"page": "setup", "stage_id": stage, "verified": True,
+                        "resource": {"kind": "stamina", "current": 133, "cost": cost, "verified": True}},
+                       {"page": "battle", "stage_id": stage, "verified": True, "auto_status": "on"},
+                       {"page": "battle", "stage_id": stage, "verified": True, "auto_status": "on"},
+                       {"page": "unknown", "stage_id": stage, "verified": False}],
+                       "actions": [{"name": "start", "outcome": "arena_verified", "source_state_index": 0,
+                                    "xy": [1065, 671]}],
+                       "automatic_mode": {"status": "on", "source_state_index": 2,
+                                          "confirmed_frames": 2, "consecutive_frames": 2}})
+
+
+def settled_resume(previous):
+    report = copy.deepcopy(previous)
+    report.update(ok=True, completed=True, verified=True, reason="resumed_victory_verified",
+                  victories=1, resource_spent_verified=previous["resource_reserved"], final_page="ready")
+    report["evidence"]["states"].extend([
+        {"page": "victory", "stage_id": report["stage_id"], "verified": True},
+        {"page": "victory", "stage_id": report["stage_id"], "verified": True},
+        {"page": "ready", "stage_id": report["stage_id"], "verified": True,
+         "resource": {"kind": "stamina", "current": 103, "verified": True}}])
+    report["evidence"]["actions"].extend([
+        {"name": "claim_reward", "outcome": "reward_receipt_verified"},
+        {"name": "exit_result", "outcome": "exit_verified"}])
+    return report
+
+
+@pytest.fixture
+def resume_case(rig, stages):
+    task = stages.add("daily_silver_ii", name="NativeAutoDailySilverII", mode="daily_resource",
+                      cost=30, MaxRuns=3, ResourceCap=90)
+    controller = routine.Routine(rig.config, rig.device)
+    controller.load_native_plan()
+    state, _ = controller.native_state(controller.native_plan[0])
+    previous = unsettled_native()
+    state.update(attempts_reserved=3, resource_reserved=90, runs_verified=2, resource_spent_verified=60,
+                 receipts=[native_fight("daily_silver_ii", 30), native_fight("daily_silver_ii", 30),
+                           copy.deepcopy(previous)])
+    rig.config.routine_state[task] = state
+    routine.combat.resume_combat.side_effect = lambda device, config, saved: settled_resume(saved)
+    return SimpleNamespace(task=task, state=state, previous=previous)
+
+
+def test_native_resume_reconciles_third_attempt_before_recovery_without_reserving_more(rig, resume_case):
+    events = []
+
+    def resume(device, config, previous):
+        events.append("resume")
+        state = rig.config.routine_state[resume_case.task]
+        assert state["attempts_reserved"] == 3 and state["resource_reserved"] == 90
+        assert state["runs_verified"] == 2 and state["resource_spent_verified"] == 60
+        assert state["in_flight"]["kind"] == "resume" and state["in_flight"]["receipt_index"] == 2
+        assert rig.config.routine_save_state.call_args.args == (resume_case.task, state)
+        assert config.stage_id == "daily_silver_ii" and config.difficulty == "II"
+        assert config.max_runs == 1 and config.resource_cap == 30 and config.multiplier == 1
+        assert config.progress_key is None and previous == resume_case.previous
+        rig.mocks["recover_to_world"].assert_not_called()
+        rig.mocks["run_mail_rewards"].assert_not_called()
+        return settled_resume(previous)
+
+    routine.combat.resume_combat.side_effect = resume
+    rig.mocks["recover_to_world"].side_effect = lambda *a, **k: events.append("recovery") or receipt()
+    report = execute(rig)
+    assert report["completed"] and events[:2] == ["resume", "recovery"]
+    state = rig.config.routine_state[resume_case.task]
+    assert state["attempts_reserved"] == 3 and state["resource_reserved"] == 90
+    assert state["runs_verified"] == 3 and state["resource_spent_verified"] == 90
+    assert len(state["receipts"]) == 3 and state["in_flight"] is None
+    assert state["receipts"][-1]["attempts"] == 1 and state["receipts"][-1]["resource_reserved"] == 30
+    assert state["resume_audit"][0]["previous"] == resume_case.previous
+    assert state["resume_audit"][0]["accepted"] is True
+    assert report["dispatches"][0]["phase"] == "resume"
+    assert results(report)[resume_case.task]["completed"]
+    assert any(call.args[2] == {"stamina": 103} for call in rig.mocks["record_metrics"].call_args_list)
+    routine.combat.run_combat.assert_not_called()
+    routine.combat.navigate_from_world.assert_not_called()
+    assert execute(rig)["completed"]
+    routine.combat.resume_combat.assert_called_once()
+    assert rig.config.routine_state[resume_case.task]["resource_spent_verified"] == 90
+
+
+def test_native_resume_preserves_marker_through_exception_and_retries_same_attempt(rig, resume_case):
+    routine.combat.resume_combat.side_effect = TimeoutError("lost settlement transport")
+    first = execute(rig)
+    state = copy.deepcopy(rig.config.routine_state[resume_case.task])
+    assert not first["ok"] and first["retryable"]
+    assert state["in_flight"]["kind"] == "resume"
+    assert state["receipts"][-1] == resume_case.previous
+    assert state["resource_reserved"] == 90 and state["resource_spent_verified"] == 60
+    rig.mocks["recover_to_world"].assert_not_called()
+    routine.combat.resume_combat.side_effect = lambda *a, **k: settled_resume(a[2])
+    assert execute(rig)["completed"]
+    calls = routine.combat.resume_combat.call_args_list
+    assert calls[0].args[2] == calls[1].args[2] == resume_case.previous
+    assert rig.config.routine_state[resume_case.task]["resource_spent_verified"] == 90
+    routine.combat.run_combat.assert_not_called()
+
+
+def test_native_resume_cancellation_keeps_marker_and_no_completion(rig, resume_case):
+    class Cancelled(BaseException):
+        pass
+
+    routine.combat.resume_combat.side_effect = Cancelled
+    with pytest.raises(Cancelled):
+        execute(rig)
+    state = rig.config.routine_state[resume_case.task]
+    assert state["in_flight"]["kind"] == "resume" and state["runs_verified"] == 2
+    assert state["resource_reserved"] == 90 and state["resource_spent_verified"] == 60
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.config.routine_checkpoint.assert_not_called()
+
+
+def test_native_resume_pending_receipt_replaces_last_attempt_and_appends_audit(rig, resume_case):
+    pending = copy.deepcopy(resume_case.previous)
+    pending["evidence"]["states"].append({"page": "unknown", "stage_id": "daily_silver_ii", "verified": False})
+    routine.combat.resume_combat.side_effect = lambda *a, **k: copy.deepcopy(pending)
+    first = execute(rig)
+    assert not first["ok"] and not first["completed"]
+    state = rig.config.routine_state[resume_case.task]
+    assert len(state["receipts"]) == 3 and state["receipts"][-1] == pending
+    assert state["in_flight"]["kind"] == "resume" and len(state["resume_audit"]) == 1
+    assert state["resource_spent_verified"] == 60 and state["resource_reserved"] == 90
+    rig.mocks["recover_to_world"].assert_not_called()
+    routine.combat.resume_combat.side_effect = lambda device, config, previous: settled_resume(previous)
+    assert execute(rig)["completed"]
+    assert routine.combat.resume_combat.call_args.args[2] == pending
+    state = rig.config.routine_state[resume_case.task]
+    assert len(state["resume_audit"]) == 2 and len(state["receipts"]) == 3
+    assert state["resource_spent_verified"] == 90 and state["runs_verified"] == 3
+
+
+@pytest.mark.parametrize("change", ["serial", "period", "schedule", "stage", "multiplier", "resource", "cost",
+                                    "cap", "runs", "disabled", "global_disabled", "unsupported", "gap"])
+def test_native_resume_rejects_identity_policy_and_budget_mismatches_before_input(rig, resume_case, stages, change):
+    state = rig.config.routine_state[resume_case.task]
+    if change == "serial":
+        state["serial"] = "other"
+    elif change == "period":
+        state["period"] = (rig.now - timedelta(days=8)).date().isoformat()
+    elif change == "schedule":
+        state["schedule"] = "weekly"
+    elif change == "stage":
+        state["stage_id"] = "different_stage"
+    elif change == "multiplier":
+        state["multiplier"] = 2
+    elif change == "resource":
+        state["resource"] = "crisis_gold_ticket"
+    elif change == "cost":
+        state["unit_cost"] = 60
+    elif change == "cap":
+        rig.config.NativeAutoDailySilverII.ResourceCap = 60
+    elif change == "runs":
+        rig.config.NativeAutoDailySilverII.MaxRuns = 2
+    elif change == "disabled":
+        rig.config.NativeAutoDailySilverII.Enabled = False
+    elif change == "global_disabled":
+        rig.config.RoutineSettings.NativeAutoBattle = False
+    elif change == "unsupported":
+        stages.registry["daily_silver_ii"]["supported"] = False
+    else:
+        state["attempts_reserved"] += 1
+        state["resource_reserved"] += 30
+        rig.config.NativeAutoDailySilverII.MaxRuns = 4
+        rig.config.NativeAutoDailySilverII.ResourceCap = 120
+    report = execute(rig)
+    assert not report["ok"] and not report["completed"]
+    routine.combat.resume_combat.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.config.routine_checkpoint.assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["claim", "purchase", "revive", "bad_profile", "auto_collect", "no_auto",
+                                    "unverified_start", "no_start", "auto_index", "wrong_resource",
+                                    "receipt_serial", "receipt_stage", "uncertain"])
+def test_native_resume_ineligible_receipts_never_authorize_input(rig, resume_case, change):
+    native = rig.config.routine_state[resume_case.task]["receipts"][-1]
+    if change == "claim":
+        native["evidence"]["actions"].append({"name": "claim_reward", "outcome": "unconfirmed"})
+    elif change in ("purchase", "revive", "auto_collect"):
+        native["evidence"]["states"].append({"page": change, "verified": True})
+    elif change == "bad_profile":
+        native["reason"] = "stage_difficulty_mismatch"
+    elif change == "no_auto":
+        native["evidence"].pop("automatic_mode")
+    elif change == "unverified_start":
+        native["evidence"]["actions"][0]["outcome"] = "unconfirmed"
+    elif change == "no_start":
+        native["evidence"]["actions"] = []
+    elif change == "auto_index":
+        native["evidence"]["automatic_mode"]["source_state_index"] = 500
+    elif change == "wrong_resource":
+        native["evidence"]["states"][0]["resource"]["kind"] = "gold_tickets"
+    elif change == "receipt_serial":
+        native["serial"] = "wrong"
+    elif change == "receipt_stage":
+        native["stage_id"] = "wrong"
+    else:
+        native["uncertain"] = {"action": "purchase", "effect": "financial", "evidence": {"sent": True}}
+    report = execute(rig)
+    assert not report["ok"] and not report["completed"]
+    routine.combat.resume_combat.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["stage", "serial", "attempts", "refund", "new_start", "truncated",
+                                    "regressed_victory", "purchase", "uncertain"])
+def test_native_resume_rejects_non_cumulative_reply_without_budget_refund_or_credit(rig, resume_case, change):
+    previous = rig.config.routine_state[resume_case.task]["receipts"][-1]
+    if change == "regressed_victory":
+        previous["victories"] = 1
+    resumed = settled_resume(previous)
+    if change == "stage":
+        resumed["stage_id"] = "other"
+    elif change == "serial":
+        resumed["serial"] = "other"
+    elif change == "attempts":
+        resumed["attempts"] = 2
+    elif change == "refund":
+        resumed["resource_reserved"] = 0
+    elif change in ("new_start", "purchase"):
+        resumed["evidence"]["actions"].append({"name": "start" if change == "new_start" else change})
+    elif change == "truncated":
+        resumed["evidence"]["states"] = resumed["evidence"]["states"][1:]
+    elif change == "regressed_victory":
+        resumed["victories"] = 0
+    else:
+        resumed["uncertain"] = {"action": "purchase", "effect": "financial", "evidence": {"sent": True}}
+    routine.combat.resume_combat.side_effect = lambda *a, **k: copy.deepcopy(resumed)
+    report = execute(rig)
+    assert not report["ok"] and report["reason"] == "native_auto_resume_unverified"
+    state = rig.config.routine_state[resume_case.task]
+    assert state["runs_verified"] == 2 and state["resource_spent_verified"] == 60
+    assert state["resource_reserved"] == 90 and state["attempts_reserved"] == 3
+    assert state["in_flight"]["kind"] == "resume"
+    assert state["receipts"][-1] == previous and state["resume_audit"][-1]["accepted"] is False
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.config.routine_checkpoint.assert_not_called()
+    again = execute(rig)
+    assert again["reason"] == "native_auto_resume_audit_unresolved"
+    routine.combat.resume_combat.assert_called_once()
+
+
+def test_native_resume_interrupted_after_claim_is_not_blindly_retried(rig, resume_case):
+    partial = copy.deepcopy(resume_case.previous)
+    partial["reason"] = "screenshot_error"
+    partial["evidence"]["actions"].append({"name": "claim_reward", "outcome": "claim_ui_advanced"})
+    routine.combat.resume_combat.side_effect = lambda *a, **k: copy.deepcopy(partial)
+    first = execute(rig)
+    assert not first["completed"]
+    state = rig.config.routine_state[resume_case.task]
+    assert state["in_flight"]["kind"] == "resume" and state["receipts"][-1] == partial
+    again = execute(rig)
+    assert again["reason"] == "native_auto_resume_ineligible"
+    routine.combat.resume_combat.assert_called_once()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_native_resume_multiple_candidates_stops_before_any_input(rig, resume_case):
+    rig.config.routine_state["native_auto:Other"] = copy.deepcopy(resume_case.state)
+    report = execute(rig)
+    assert report["reason"] == "ambiguous_native_auto_resume"
+    routine.combat.resume_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_native_resume_missing_incoming_api_is_retryable_and_preserves_receipt(rig, resume_case, monkeypatch):
+    monkeypatch.delattr(routine.combat, "resume_combat")
+    before = copy.deepcopy(rig.config.routine_state)
+    report = execute(rig)
+    assert report["reason"] == "native_auto_resume_unavailable" and report["retryable"]
+    assert rig.config.routine_state == before
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_native_resume_period_change_during_settlement_cannot_complete_new_period(rig, resume_case, monkeypatch):
+    reset = routine._window("daily")[1]
+
+    def resume(device, config, previous):
+        monkeypatch.setattr(routine, "_now", lambda: reset + timedelta(seconds=1))
+        return settled_resume(previous)
+
+    routine.combat.resume_combat.side_effect = resume
+    report = execute(rig)
+    assert report["reason"] == "native_auto_period_changed" and not report["completed"]
+    state = rig.config.routine_state[resume_case.task]
+    assert state["period"] == resume_case.state["period"]
+    assert state["resource_spent_verified"] == 90 and state["runs_verified"] == 3
+    rig.config.routine_checkpoint.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_native_resume_restart_uses_durable_replacement_once(rig, resume_case, monkeypatch, tmp_path):
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+
+    from module.main import RoutineLedger
+
+    monkeypatch.setattr(env, "PROJECT_ROOT", PathStr.new(str(tmp_path)))
+    ledger = RoutineLedger("resume_native_replay")
+    rig.config.routine_save_state = lambda actor, state: ledger.save_actor_state("offline", actor, state)
+    routine.combat.resume_combat.side_effect = TimeoutError("lost reply")
+    assert not execute(rig)["completed"]
+    rig.config.routine_state = RoutineLedger("resume_native_replay").actor_states("offline")
+    assert rig.config.routine_state[resume_case.task]["in_flight"]["kind"] == "resume"
+    routine.combat.resume_combat.side_effect = lambda *a, **k: settled_resume(a[2])
+    assert execute(rig)["completed"]
+    rig.config.routine_state = RoutineLedger("resume_native_replay").actor_states("offline")
+    assert execute(rig)["completed"]
+    assert routine.combat.resume_combat.call_count == 2
+    assert rig.config.routine_state[resume_case.task]["resource_spent_verified"] == 90
+
+
+def test_main_signin_availability_scope_survives_native_resume(rig, resume_case):
+    signin = receipt(completed=False, reason="deferred_until_reset", after={
+        "page": "sign_in", "layout_verified": True, "claimed_prefix": 2, "ready_day": None,
+        "eligible_claim_detected": False, "days": [{"state": "claimed"}] * 2 + [{"state": "future"}] * 5})
+    rig.mocks["run_daily_sign_in"].side_effect = lambda *a, **k: copy.deepcopy(signin)
+    report = execute(rig)
+    assert report["completed"]
+    result = results(report)["sign_in"]
+    assert result["completed"] and result["evidence"] == {"scope": "available_signin_rewards", "actor": signin}
+
+
+def test_real_resume_engine_claims_existing_win_without_entry_then_reconciles_ledger(rig, resume_case, monkeypatch):
+    timer = [0.0]
+    stage = "daily_silver_ii"
+    victory = {"page": "victory", "stage_id": stage, "verified": True, "reason": "matched", "multiplier": 1,
+               "resource": {"kind": "stamina", "current": 136, "cost": 30, "verified": True}}
+    result = {"page": "result", "stage_id": stage, "verified": True, "reason": "matched"}
+    ready = {"page": "ready", "stage_id": stage, "verified": True, "reason": "matched",
+             "resource": {"kind": "stamina", "current": 106, "cost": 30, "verified": True}}
+    frames = iter([victory] * 2 + [result] * 2 + [ready] * 4)
+    device = SimpleNamespace(serial="offline", screenshot=Mock(side_effect=lambda: copy.deepcopy(next(frames))),
+                             tap=Mock())
+    rig.device = device
+    monkeypatch.setattr(routine.combat, "read_combat", lambda image, *a, **k: copy.deepcopy(image))
+
+    def sleep(seconds):
+        timer[0] += seconds
+
+    def resume(device, config, previous):
+        return _NATIVE_RESUME(device, config, previous, sleep=sleep, monotonic=lambda: timer[0])
+
+    routine.combat.resume_combat.side_effect = resume
+    report = execute(rig)
+    assert report["completed"], report
+    assert [call.args for call in device.tap.call_args_list] == [(995, 535), (800, 668)]
+    state = rig.config.routine_state[resume_case.task]
+    assert state["resource_reserved"] == 90 and state["attempts_reserved"] == 3
+    assert state["resource_spent_verified"] == 90 and state["runs_verified"] == 3
+    native = state["receipts"][-1]
+    assert native["reason"] == "resumed_attempt_verified" and native["attempts"] == 1
+    assert native["resource_spent_verified"] == native["resource_reserved"] == 30
+    assert native["evidence"]["resource_receipts"][-1]["before_claim"] == 136
+    assert state["in_flight"] is None
+    assert native["evidence"]["actions"][0] == resume_case.previous["evidence"]["actions"][0]
+    routine.combat.navigate_from_world.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+    assert report["dispatches"][0]["phase"] == "resume" and report["dispatches"][1]["task"] == "recovery"
+
+
+def claimed_unread_native():
+    previous = unsettled_native()
+    previous.update(reason="unconfirmed_page", victories=1)
+    victory = {"page": "victory", "stage_id": "daily_silver_ii", "verified": True, "multiplier": 1,
+               "resource": {"kind": "stamina", "current": 107, "cost": 30, "verified": True}}
+    result = {"page": "result", "stage_id": "daily_silver_ii", "verified": True}
+    previous["evidence"]["states"].extend([copy.deepcopy(victory), copy.deepcopy(victory),
+                                          copy.deepcopy(result), copy.deepcopy(result),
+                                          {"page": "unknown", "stage_id": "daily_silver_ii", "verified": False}])
+    previous["evidence"]["actions"].extend([
+        {"name": "claim_reward", "xy": [995, 535], "outcome": "reward_receipt_verified", "source_state_index": 5},
+        {"name": "exit_result", "xy": [800, 668], "outcome": "unconfirmed", "source_state_index": 7}])
+    return previous
+
+
+def spend_readback_receipt(previous):
+    report = copy.deepcopy(previous)
+    report.update(ok=True, completed=True, verified=True, reason="spend_readback_verified",
+                  resource_spent_verified=30, final_page="ready")
+    ready = {"page": "ready", "stage_id": "daily_silver_ii", "verified": True, "reason": "matched",
+             "resource": {"kind": "stamina", "current": 77, "cost": 30, "verified": True}}
+    report["evidence"]["states"].extend([copy.deepcopy(ready), copy.deepcopy(ready)])
+    report["evidence"]["actions"][-1]["outcome"] = "exit_verified"
+    report["evidence"]["resource_receipts"] = [{"before_claim": 107, "after": 77, "cost": 30,
+                                               "regenerated": 0, "allowance": 0}]
+    return report
+
+
+@pytest.fixture
+def readback_case(rig, stages):
+    task = stages.add("daily_silver_ii", name="NativeAutoDailySilverII", mode="daily_resource",
+                      cost=30, MaxRuns=4, ResourceCap=120)
+    controller = routine.Routine(rig.config, rig.device)
+    controller.load_native_plan()
+    state, _ = controller.native_state(controller.native_plan[0])
+    previous = claimed_unread_native()
+    state.update(attempts_reserved=4, resource_reserved=120, runs_verified=3, resource_spent_verified=90,
+                 receipts=[native_fight("daily_silver_ii", 30) for _ in range(3)] + [copy.deepcopy(previous)])
+    rig.config.routine_state[task] = state
+    routine.combat.reconcile_combat_spend.side_effect = lambda device, config, saved: spend_readback_receipt(saved)
+    return SimpleNamespace(task=task, state=state, previous=previous)
+
+
+def test_spend_readback_precedes_recovery_and_never_uses_claim_resume(rig, readback_case):
+    assert routine.Routine.native_spend_readback_eligible(readback_case.previous, readback_case.state)
+    assert not routine.Routine.native_resume_eligible(readback_case.previous, readback_case.state)
+
+    def readback(device, config, previous):
+        saved = rig.config.routine_state[readback_case.task]
+        assert saved["in_flight"]["kind"] == "spend_readback" and saved["in_flight"]["receipt_index"] == 3
+        assert saved["attempts_reserved"] == 4 and saved["resource_reserved"] == 120
+        assert saved["runs_verified"] == 3 and saved["resource_spent_verified"] == 90
+        assert device.serial == rig.device.serial and not hasattr(device, "tap")
+        assert not hasattr(device, "swipe") and not hasattr(device, "launch_game")
+        assert config.stage_id == "daily_silver_ii" and config.resource_cap == 30
+        assert config.max_runs == 1 and config.navigate is False and config.progress_key is None
+        rig.mocks["recover_to_world"].assert_not_called()
+        rig.mocks["run_mail_rewards"].assert_not_called()
+        return spend_readback_receipt(previous)
+
+    routine.combat.reconcile_combat_spend.side_effect = readback
+    report = execute(rig)
+    assert report["completed"]
+    state = rig.config.routine_state[readback_case.task]
+    assert state["resource_reserved"] == 120 and state["attempts_reserved"] == 4
+    assert state["resource_spent_verified"] == 120 and state["runs_verified"] == 4
+    assert state["in_flight"] is None and len(state["receipts"]) == 4
+    assert state["resume_audit"][-1]["kind"] == "spend_readback"
+    assert state["resume_audit"][-1]["previous"] == readback_case.previous
+    assert report["dispatches"][0]["phase"] == "spend_readback"
+    assert report["dispatches"][1]["task"] == "recovery"
+    assert any(call.args[2] == {"stamina": 77} for call in rig.mocks["record_metrics"].call_args_list)
+    routine.combat.resume_combat.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+    routine.combat.navigate_from_world.assert_not_called()
+    assert execute(rig)["completed"]
+    routine.combat.reconcile_combat_spend.assert_called_once()
+    assert rig.config.routine_state[readback_case.task]["resource_spent_verified"] == 120
+
+
+def test_main_can_apply_readback_only_without_dispatching_remaining_seven_run_plan(rig, readback_case):
+    rig.config.NativeAutoDailySilverII.MaxRuns = 7
+    rig.config.NativeAutoDailySilverII.ResourceCap = 210
+    controller = routine.Routine(rig.config, rig.device)
+    controller.load_native_plan()
+    controller.resume_native_attempt()
+    state = rig.config.routine_state[readback_case.task]
+    assert state["runs_verified"] == 4 and state["resource_spent_verified"] == 120
+    assert state["resource_reserved"] == 120 and state["attempts_reserved"] == 4
+    assert not results(controller.report())[readback_case.task]["completed"]
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.mocks["run_activity"].assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+    routine.combat.resume_combat.assert_not_called()
+    assert rig.config.NativeAutoDailySilverII.MaxRuns == 7
+
+
+@pytest.mark.parametrize("page", ["unknown", "ready", "setup", "world", "result"])
+def test_spend_readback_can_find_pending_claim_on_already_returned_page(rig, readback_case, page):
+    rig.config.routine_state[readback_case.task]["receipts"][-1]["final_page"] = page
+    assert execute(rig)["completed"]
+    routine.combat.reconcile_combat_spend.assert_called_once()
+    routine.combat.resume_combat.assert_not_called()
+
+
+def test_spend_readback_exception_preserves_pending_marker_and_does_not_repeat_claim(rig, readback_case):
+    routine.combat.reconcile_combat_spend.side_effect = TimeoutError("resource OCR reply lost")
+    report = execute(rig)
+    assert not report["completed"] and report["retryable"]
+    state = rig.config.routine_state[readback_case.task]
+    assert state["in_flight"]["kind"] == "spend_readback" and state["resource_spent_verified"] == 90
+    assert state["receipts"][-1] == readback_case.previous
+    rig.mocks["recover_to_world"].assert_not_called()
+    routine.combat.reconcile_combat_spend.side_effect = lambda *a, **k: spend_readback_receipt(a[2])
+    assert execute(rig)["completed"]
+    assert routine.combat.reconcile_combat_spend.call_count == 2
+    routine.combat.resume_combat.assert_not_called()
+    assert rig.config.routine_state[readback_case.task]["resource_reserved"] == 120
+
+
+def test_spend_readback_mismatch_stays_pending_and_retries_readonly(rig, readback_case):
+    mismatch = copy.deepcopy(readback_case.previous)
+    mismatch.update(reason="resource_spend_unverified", final_page="ready")
+    ready = {"page": "ready", "stage_id": "daily_silver_ii", "verified": True,
+             "resource": {"kind": "stamina", "current": 107, "cost": 30, "verified": True}}
+    mismatch["evidence"]["states"].extend([ready, copy.deepcopy(ready)])
+    routine.combat.reconcile_combat_spend.side_effect = lambda *a, **k: copy.deepcopy(mismatch)
+    report = execute(rig)
+    assert not report["completed"]
+    state = rig.config.routine_state[readback_case.task]
+    assert state["runs_verified"] == 3 and state["resource_spent_verified"] == 90
+    assert state["in_flight"]["kind"] == "spend_readback"
+    assert state["receipts"][-1] == mismatch
+    routine.combat.reconcile_combat_spend.side_effect = lambda *a, **k: spend_readback_receipt(a[2])
+    assert execute(rig)["completed"]
+    assert len(rig.config.routine_state[readback_case.task]["resume_audit"]) == 2
+    routine.combat.resume_combat.assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["claim_unverified", "no_exit", "duplicate_exit", "result_unverified",
+                                    "claim_index", "no_victory", "wrong_resource", "uncertain", "purchase",
+                                    "start_unverified", "wrong_serial", "bad_profile"])
+def test_spend_readback_strict_history_gate_blocks_input(rig, readback_case, change):
+    native = rig.config.routine_state[readback_case.task]["receipts"][-1]
+    if change == "claim_unverified":
+        native["evidence"]["actions"][-2]["outcome"] = "claim_ui_advanced"
+    elif change == "no_exit":
+        native["evidence"]["actions"].pop()
+    elif change == "duplicate_exit":
+        native["evidence"]["actions"].append(copy.deepcopy(native["evidence"]["actions"][-1]))
+    elif change == "result_unverified":
+        native["evidence"]["states"][6]["verified"] = False
+    elif change == "claim_index":
+        native["evidence"]["actions"][-2]["source_state_index"] = -1
+    elif change == "no_victory":
+        native["victories"] = 0
+    elif change == "wrong_resource":
+        native["evidence"]["states"][5]["resource"]["kind"] = "gold_tickets"
+    elif change == "uncertain":
+        native["uncertain"] = {"action": "purchase", "effect": "financial", "evidence": {"sent": True}}
+    elif change == "purchase":
+        native["evidence"]["states"][-1]["page"] = "purchase"
+    elif change == "start_unverified":
+        native["evidence"]["actions"][0]["outcome"] = "unconfirmed"
+    elif change == "wrong_serial":
+        native["serial"] = "other"
+    else:
+        native["reason"] = "stage_difficulty_mismatch"
+    report = execute(rig)
+    assert not report["completed"] and report["reason"] == "native_auto_resume_ineligible"
+    routine.combat.reconcile_combat_spend.assert_not_called()
+    routine.combat.resume_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["serial", "period", "schedule", "stage", "cap", "multiplier"])
+def test_spend_readback_reuses_same_identity_period_and_budget_guards(rig, readback_case, change):
+    state = rig.config.routine_state[readback_case.task]
+    if change == "serial":
+        state["serial"] = "other"
+    elif change == "period":
+        state["period"] = (rig.now - timedelta(days=8)).date().isoformat()
+    elif change == "schedule":
+        state["schedule"] = "weekly"
+    elif change == "stage":
+        state["stage_id"] = "other"
+    elif change == "cap":
+        rig.config.NativeAutoDailySilverII.ResourceCap = 90
+    else:
+        state["multiplier"] = 2
+    report = execute(rig)
+    assert not report["ok"] and not report["completed"]
+    routine.combat.reconcile_combat_spend.assert_not_called()
+    routine.combat.resume_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+@pytest.mark.parametrize("change", ["new_action", "changed_claim", "wrong_balance", "different_frames",
+                                    "no_fresh_frames", "wrong_stage", "wrong_cost", "wrong_proof", "attempts", "refund"])
+def test_spend_readback_rejects_non_readonly_or_unverified_cumulative_reply(rig, readback_case, change):
+    native = spend_readback_receipt(readback_case.previous)
+    if change == "new_action":
+        native["evidence"]["actions"].append({"name": "claim_reward", "outcome": "reward_receipt_verified"})
+    elif change == "changed_claim":
+        native["evidence"]["actions"][-2]["xy"] = [1, 2]
+    elif change == "wrong_balance":
+        for frame in native["evidence"]["states"][-2:]:
+            frame["resource"]["current"] = 107
+    elif change == "different_frames":
+        native["evidence"]["states"][-2]["resource"]["current"] = 78
+    elif change == "no_fresh_frames":
+        native["evidence"]["states"] = native["evidence"]["states"][:-2]
+    elif change == "wrong_stage":
+        native["evidence"]["states"][-1]["stage_id"] = "other"
+    elif change == "wrong_cost":
+        native["evidence"]["states"][-1]["resource"]["cost"] = 60
+    elif change == "wrong_proof":
+        native["evidence"]["resource_receipts"][0]["cost"] = 60
+    elif change == "attempts":
+        native["attempts"] = 2
+    else:
+        native["resource_reserved"] = 0
+    routine.combat.reconcile_combat_spend.side_effect = lambda *a, **k: copy.deepcopy(native)
+    report = execute(rig)
+    assert not report["completed"] and report["reason"] == "native_auto_resume_unverified"
+    state = rig.config.routine_state[readback_case.task]
+    assert state["runs_verified"] == 3 and state["resource_spent_verified"] == 90
+    assert state["resource_reserved"] == 120 and state["attempts_reserved"] == 4
+    assert state["receipts"][-1] == readback_case.previous
+    assert state["in_flight"]["kind"] == "spend_readback"
+    assert state["resume_audit"][-1]["accepted"] is False
+    routine.combat.resume_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.config.routine_checkpoint.assert_not_called()
+
+
+def test_spend_readback_device_rejects_attempted_input(rig, readback_case):
+    def unsafe(device, config, previous):
+        device.tap(995, 535)
+
+    routine.combat.reconcile_combat_spend.side_effect = unsafe
+    report = execute(rig)
+    assert not report["completed"] and report["evidence"]["error_type"] == "AttributeError"
+    assert rig.config.routine_state[readback_case.task]["in_flight"]["kind"] == "spend_readback"
+    assert rig.config.routine_state[readback_case.task]["resource_spent_verified"] == 90
+    routine.combat.resume_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_spend_readback_can_upgrade_recorded_claim_resume_but_never_downgrade(rig, resume_case):
+    partial = copy.deepcopy(resume_case.previous)
+    claimed = claimed_unread_native()
+    partial.update(victories=1, reason="unconfirmed_page", evidence=claimed["evidence"])
+    routine.combat.resume_combat.side_effect = lambda *a, **k: copy.deepcopy(partial)
+    assert not execute(rig)["completed"]
+    assert rig.config.routine_state[resume_case.task]["in_flight"]["kind"] == "resume"
+    routine.combat.reconcile_combat_spend.side_effect = lambda *a, **k: spend_readback_receipt(a[2])
+    assert execute(rig)["completed"]
+    routine.combat.resume_combat.assert_called_once()
+    routine.combat.reconcile_combat_spend.assert_called_once()
+    assert [entry["kind"] for entry in rig.config.routine_state[resume_case.task]["resume_audit"]] == [
+        "resume", "spend_readback"]
+
+
+def test_spend_readback_missing_api_does_not_fall_back_to_claim_resume(rig, readback_case, monkeypatch):
+    monkeypatch.delattr(routine.combat, "reconcile_combat_spend")
+    before = copy.deepcopy(rig.config.routine_state)
+    report = execute(rig)
+    assert report["reason"] == "native_auto_spend_readback_unavailable" and report["retryable"]
+    assert rig.config.routine_state == before
+    routine.combat.resume_combat.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_spend_readback_survives_ledger_restart_and_commits_delta_once(rig, readback_case, monkeypatch, tmp_path):
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+
+    from module.main import RoutineLedger
+
+    monkeypatch.setattr(env, "PROJECT_ROOT", PathStr.new(str(tmp_path)))
+    ledger = RoutineLedger("spend_readback_replay")
+    rig.config.routine_save_state = lambda actor, state: ledger.save_actor_state("offline", actor, state)
+    routine.combat.reconcile_combat_spend.side_effect = TimeoutError("read interrupted")
+    assert not execute(rig)["completed"]
+    rig.config.routine_state = RoutineLedger("spend_readback_replay").actor_states("offline")
+    assert rig.config.routine_state[readback_case.task]["in_flight"]["kind"] == "spend_readback"
+    routine.combat.reconcile_combat_spend.side_effect = lambda *a, **k: spend_readback_receipt(a[2])
+    assert execute(rig)["completed"]
+    rig.config.routine_state = RoutineLedger("spend_readback_replay").actor_states("offline")
+    assert execute(rig)["completed"]
+    assert routine.combat.reconcile_combat_spend.call_count == 2
+    state = rig.config.routine_state[readback_case.task]
+    assert state["resource_reserved"] == state["resource_spent_verified"] == 120
+    assert state["attempts_reserved"] == state["runs_verified"] == 4
+    routine.combat.resume_combat.assert_not_called()
+
+
+def test_spend_readback_cancellation_cannot_clear_marker_or_credit_win(rig, readback_case):
+    class Cancelled(BaseException):
+        pass
+
+    routine.combat.reconcile_combat_spend.side_effect = Cancelled
+    with pytest.raises(Cancelled):
+        execute(rig)
+    state = rig.config.routine_state[readback_case.task]
+    assert state["in_flight"]["kind"] == "spend_readback"
+    assert state["resource_reserved"] == 120 and state["resource_spent_verified"] == 90
+    assert state["runs_verified"] == 3
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.config.routine_checkpoint.assert_not_called()
+
+
+def test_spend_readback_cannot_credit_new_period_if_reset_occurs_during_read(rig, readback_case, monkeypatch):
+    reset = routine._window("daily")[1]
+
+    def readback(device, config, previous):
+        monkeypatch.setattr(routine, "_now", lambda: reset + timedelta(seconds=1))
+        return spend_readback_receipt(previous)
+
+    routine.combat.reconcile_combat_spend.side_effect = readback
+    report = execute(rig)
+    assert not report["completed"] and report["reason"] == "native_auto_period_changed"
+    state = rig.config.routine_state[readback_case.task]
+    assert state["period"] == readback_case.state["period"]
+    assert state["resource_spent_verified"] == 120 and state["runs_verified"] == 4
+    rig.config.routine_checkpoint.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+
+
+def test_real_spend_readback_engine_updates_budget_using_only_two_screenshots(rig, readback_case, monkeypatch):
+    timer = [0.0]
+    ready = {"page": "ready", "stage_id": "daily_silver_ii", "verified": True, "reason": "matched",
+             "resource": {"kind": "stamina", "current": 77, "cost": 30, "verified": True}}
+    device = SimpleNamespace(serial="offline", screenshot=Mock(side_effect=lambda: copy.deepcopy(ready)), tap=Mock())
+    rig.device = device
+    monkeypatch.setattr(routine.combat, "read_combat", lambda image, *a, **k: copy.deepcopy(image))
+
+    def sleep(seconds):
+        timer[0] += seconds
+
+    def readback(device, config, previous):
+        assert not hasattr(device, "tap")
+        return _NATIVE_SPEND_READBACK(device, config, previous, sleep=sleep, monotonic=lambda: timer[0])
+
+    routine.combat.reconcile_combat_spend.side_effect = readback
+    controller = routine.Routine(rig.config, rig.device)
+    controller.load_native_plan()
+    controller.resume_native_attempt()
+    device.tap.assert_not_called()
+    assert device.screenshot.call_count == 2
+    rig.mocks["recover_to_world"].assert_not_called()
+    routine.combat.resume_combat.assert_not_called()
+    routine.combat.run_combat.assert_not_called()
+    state = rig.config.routine_state[readback_case.task]
+    assert state["runs_verified"] == state["attempts_reserved"] == 4
+    assert state["resource_spent_verified"] == state["resource_reserved"] == 120
+    assert len(state["receipts"]) == 4 and state["in_flight"] is None
+    native = state["receipts"][-1]
+    assert native["reason"] == "reconciled_spend_verified"
+    assert native["evidence"]["spend_reconciliation"]["read_only"] is True
+    assert native["evidence"]["actions"][-1]["outcome"] == "exit_verified"
+    assert native["evidence"]["actions"][:-1] == readback_case.previous["evidence"]["actions"][:-1]
+    controller.resume_native_attempt()
+    routine.combat.reconcile_combat_spend.assert_called_once()
+    assert rig.config.routine_state[readback_case.task]["resource_spent_verified"] == 120

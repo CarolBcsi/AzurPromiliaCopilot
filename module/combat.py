@@ -976,29 +976,7 @@ class _Run:
                 old = row
                 row = self.progress() if self.config.progress_key is not None else None
                 state = self.ready()
-                resource = state.get("resource", {})
-                cost = self.profile["cost"] * self.config.multiplier
-                expected = before_resource - cost
-                regeneration = self.profile.get("regeneration")
-                allowance = 0
-                if regeneration:
-                    elapsed = max(0, self.clock() - getattr(self, "claimed_at", self.clock()))
-                    allowance = min(regeneration["max_allowance"],
-                                    math.ceil(elapsed / regeneration["min_seconds_per_unit"]))
-                current = resource.get("current")
-                if (resource.get("verified") is not True or resource.get("kind") != self.profile["resource"]
-                        or type(current) is not int or not expected <= current <= expected + allowance):
-                    raise _Stop("resource_spend_unverified")
-                self.result["evidence"].setdefault("resource_receipts", []).append({
-                    "before_claim": before_resource, "after": current, "cost": cost,
-                    "regenerated": current - expected, "allowance": allowance,
-                })
-                self.result["resource_spent_verified"] += self.profile["cost"] * self.config.multiplier
-                for name, definition in self.profile.get("limits", {}).items():
-                    limit = state.get("limits", {}).get(name, {})
-                    expected_limit = self.entry_limits[name]["remaining"] - definition["cost"]
-                    if limit.get("verified") is not True or limit.get("remaining") != expected_limit:
-                        raise _Stop("limit_spend_unverified:" + name)
+                self.verify_spend(state, before_resource)
                 if row is not None and row["current"] == old["current"]:
                     raise _Stop("progress_unchanged")
                 if row is not None and row["current"] == row["total"]:
@@ -1006,6 +984,31 @@ class _Run:
             return self.finish("runs_verified", completed=True) if row is None else self.finish("fight_limit", pending=True)
         except _Stop as exc:
             return self.stop(exc)
+
+    def verify_spend(self, state, before_resource):
+        resource = state.get("resource", {})
+        cost = self.profile["cost"] * self.config.multiplier
+        expected = before_resource - cost
+        regeneration = self.profile.get("regeneration")
+        allowance = 0
+        if regeneration:
+            elapsed = max(0, self.clock() - getattr(self, "claimed_at", self.clock()))
+            allowance = min(regeneration["max_allowance"],
+                            math.ceil(elapsed / regeneration["min_seconds_per_unit"]))
+        current = resource.get("current")
+        if (resource.get("verified") is not True or resource.get("kind") != self.profile["resource"]
+                or type(current) is not int or not expected <= current <= expected + allowance):
+            raise _Stop("resource_spend_unverified")
+        self.result["evidence"].setdefault("resource_receipts", []).append({
+            "before_claim": before_resource, "after": current, "cost": cost,
+            "regenerated": current - expected, "allowance": allowance,
+        })
+        self.result["resource_spent_verified"] += cost
+        for name, definition in self.profile.get("limits", {}).items():
+            limit = state.get("limits", {}).get(name, {})
+            expected_limit = self.entry_limits[name]["remaining"] - definition["cost"]
+            if limit.get("verified") is not True or limit.get("remaining") != expected_limit:
+                raise _Stop("limit_spend_unverified:" + name)
 
     def ready(self):
         if self.config.navigate:
@@ -1030,6 +1033,297 @@ def run_combat(device, config, *, recheck_progress=None, hold_joystick=_native_h
     if not isinstance(config, CombatConfig):
         raise TypeError("config must be CombatConfig")
     return _Run(device, config, recheck_progress, ocr, sleep, monotonic, hold_joystick).run()
+
+
+def _validate_resume(run, report):
+    """An unclaimed reserved attempt, not an arbitrary battle/result adoption."""
+    config, profile = run.config, run.profile
+    if run.preflight_error:
+        raise _Stop(run.preflight_error)
+    if config.max_fights != 1 or config.progress_key is not None:
+        raise _Stop("resume_single_attempt_required")
+    if not combat_capabilities(run.stage_id)["supported"]:
+        raise _Stop("resume_stage_unsupported")
+    if profile.get("charge_at", "reward") != "reward" or not profile.get("settlement_flow"):
+        raise _Stop("resume_reward_flow_required")
+    cost = profile["cost"] * config.multiplier
+    if (report.get("task") != "combat" or report.get("stage_id") != run.stage_id
+            or ("serial" in report and report["serial"] != str(getattr(run.device, "serial", "")))):
+        raise _Stop("resume_identity_mismatch")
+    if (report.get("uncertain") is not None or report.get("completed") is not False
+            or report.get("verified") is not False or report.get("ok") is not False
+            or report.get("reason") not in {
+                "native_auto_stalled", "battle_state_timeout", "fight_timeout", "unconfirmed_page",
+                "stale_observation", "screenshot_error", "detection_error", "battle_state_unconfirmed"}
+            or report.get("final_page") not in {"unknown", "battle", "cutscene", "victory"}):
+        raise _Stop("resume_ineligible_receipt")
+    if (any(type(report.get(key)) is not int for key in (
+            "attempts", "victories", "resource_reserved", "resource_spent_verified"))
+            or report["attempts"] != 1 or report["victories"] not in (0, 1)
+            or report["resource_reserved"] != cost or report["resource_spent_verified"] != 0
+            or config.resource_cap < cost):
+        raise _Stop("resume_reservation_mismatch")
+    evidence = report.get("evidence")
+    if not isinstance(evidence, dict):
+        raise _Stop("resume_evidence_missing")
+    states, actions = evidence.get("states"), evidence.get("actions")
+    if (not isinstance(states, list) or not isinstance(actions, list) or not actions
+            or any(not isinstance(s, dict) or s.get("stage_id") != run.stage_id for s in states)
+            or evidence.get("resource_receipts")):
+        raise _Stop("resume_evidence_invalid")
+    if any(s.get("page") in {*_STOPS, "settlement", "mvp", "score", "result"} for s in states):
+        raise _Stop("resume_terminal_history")
+    allowed = {"solo": ("ready", "setup_verified"), "start": ("setup", "arena_verified"),
+               "enable_auto": (None, "native_auto_verified"),
+               "approach_hold": ("arena_approach", "battle_objective_verified")}
+    for action in actions:
+        if not isinstance(action, dict) or action.get("name") not in allowed:
+            raise _Stop("resume_prior_input_unsafe")
+        page, outcome = allowed[action["name"]]
+        index = action.get("source_state_index")
+        if (type(index) is not int or not 0 <= index < len(states)
+                or action.get("outcome") != outcome or states[index].get("verified") is not True
+                or (page is not None and states[index].get("page") != page)):
+            raise _Stop("resume_prior_input_unconfirmed")
+        if action["name"] != "approach_hold":
+            source = profile["states"].get(states[index].get("page"), {})
+            if action.get("xy") != source.get("controls", {}).get(action["name"]):
+                raise _Stop("resume_control_mismatch")
+    starts = [a for a in actions if a["name"] == "start"]
+    if len(starts) != 1:
+        raise _Stop("resume_start_required")
+    start_index = starts[0]["source_state_index"]
+    setup = states[start_index]
+    resource = setup.get("resource", {})
+    if (resource.get("verified") is not True or resource.get("kind") != profile["resource"]
+            or type(resource.get("cost")) is not int or resource["cost"] != profile["cost"]
+            or type(resource.get("current")) is not int or resource["current"] < cost):
+        raise _Stop("resume_resource_mismatch")
+    auto = evidence.get("automatic_mode")
+    if not isinstance(auto, dict) or auto.get("status") != "on":
+        raise _Stop("resume_auto_evidence_missing")
+    index = auto.get("source_state_index")
+    frames = auto.get("confirmed_frames", auto.get("consecutive_frames"))
+    if (type(index) is not int or not start_index < index < len(states)
+            or type(frames) is not int or frames < 2):
+        raise _Stop("resume_auto_evidence_invalid")
+    on = [i for i in range(start_index + 1, index + 1) if states[i].get("page") == "battle"
+          and states[i].get("verified") is True and states[i].get("auto_status") == "on"]
+    if len(on) < 2 or on[-1] != index:
+        raise _Stop("resume_auto_evidence_invalid")
+    if any(s.get("page") in {"ready", "setup", "world"} for s in states[start_index + 1:]):
+        raise _Stop("resume_attempt_already_left")
+    run.entry_limits = copy.deepcopy(setup.get("limits", {}))
+    for name in profile.get("limits", {}):
+        limit = run.entry_limits.get(name, {})
+        if limit.get("verified") is not True or type(limit.get("remaining")) is not int:
+            raise _Stop("resume_limit_evidence_missing")
+
+
+def resume_combat(device, config, previous_report, *, ocr=recognize,
+                  sleep=time.sleep, monotonic=time.monotonic):
+    """Finish ONE reserved, unclaimed attempt; never navigate, start or toggle.
+
+    The caller MUST validate same serial/reset period, unchanged stage plan and
+    exclusive ownership from its durable actor state before calling. Legacy
+    reports have no timestamp/serial; they cannot establish those facts here.
+    Pass the last per-attempt report, not aggregated queue counters. The returned
+    counters and evidence replace that report, never add another reservation.
+    config must request one run and no progress_key; navigate is ignored.
+
+    Fresh victory requires two matching frames. Fresh battle requires two ON
+    observations and is monitored for at most config.fight_timeout from resume;
+    callers may reduce that budget using their validated elapsed attempt age.
+    Claim uses the fresh chest balance, not the historical start balance. Any
+    attempted claim in history, including lost acknowledgements, refuses resume.
+    """
+    if not isinstance(config, CombatConfig):
+        raise TypeError("config must be CombatConfig")
+    run = _Run(device, config, None, ocr, sleep, monotonic, None)
+    try:
+        report = json.loads(json.dumps(previous_report, allow_nan=False))
+    except (TypeError, ValueError, OverflowError):
+        return run.finish("resume_invalid_report")
+    if not isinstance(report, dict):
+        return run.finish("resume_invalid_report")
+    # Keep counters/evidence even on refusal: a resume never refunds an attempt.
+    run.result.update(report)
+    try:
+        _validate_resume(run, report)
+    except _Stop as exc:
+        run.result["resume_rejection"] = exc.reason
+        run.result.update(ok=False, completed=False, verified=False, reason=exc.reason, human_takeover=True)
+        return run.result
+    run.result.pop("debug", None)
+    run.result["resumed"] = True
+    boundary = len(run.result["evidence"]["states"])
+    deadline = monotonic() + config.fight_timeout
+    try:
+        state = run.wait({"victory", "battle"})
+        run.fresh()
+        fresh_states = run.result["evidence"]["states"][boundary:]
+        if state["page"] == "battle":
+            on = [s for s in fresh_states if s["page"] == "battle"]
+            if len(on) < 2 or any(s.get("auto_status") != "on" for s in on[-2:]):
+                raise _Stop("resume_native_auto_not_on")
+            if report["victories"]:
+                raise _Stop("resume_victory_then_battle")
+            state = run.fight(state, deadline)
+        else:
+            run.result["victories"] = 1
+        resource = state.get("resource", {})
+        if (resource.get("verified") is not True or resource.get("kind") != run.profile["resource"]
+                or type(resource.get("current")) is not int
+                or resource.get("cost") != run.profile["cost"] * config.multiplier
+                or state.get("multiplier", 1) != config.multiplier):
+            raise _Stop("resume_reward_resource_unverified")
+        # No multiplier selector, entry helper, activity callback or navigation.
+        before = run.settle(state, resource["current"])
+        returned = run.wait({"ready", "setup"})
+        run.verify_spend(returned, before)
+        return run.finish("resumed_attempt_verified", completed=True)
+    except _Stop as exc:
+        # Defeat/revive/unknown on resume sends no recovery/exit input.
+        return run.finish(exc.reason, pending=exc.pending)
+
+
+def _validate_spend_reconciliation(run, report):
+    if run.preflight_error:
+        raise _Stop(run.preflight_error)
+    flow = run.profile.get("settlement_flow")
+    if (not flow or report.get("task") != "combat" or report.get("stage_id") != run.stage_id
+            or report.get("uncertain") is not None or report.get("completed") is not False
+            or report.get("verified") is not False or report.get("ok") is not False
+            or report.get("reason") not in {"unconfirmed_page", "stale_observation", "screenshot_error",
+                                             "detection_error", "resource_spend_unverified", "exit_result_error"}
+            or type(report.get("victories")) is not int or report["victories"] != 1):
+        raise _Stop("reconcile_ineligible_receipt")
+    evidence = report.get("evidence")
+    if not isinstance(evidence, dict):
+        raise _Stop("reconcile_evidence_missing")
+    states, actions = evidence.get("states"), evidence.get("actions")
+    if (not isinstance(states, list) or not isinstance(actions, list)
+            or any(not isinstance(s, dict) or s.get("stage_id") != run.stage_id for s in states)
+            or any(not isinstance(a, dict) for a in actions)
+            or any(s.get("page") in _STOPS for s in states)):
+        raise _Stop("reconcile_evidence_invalid")
+    claims = [(i, a) for i, a in enumerate(actions) if a.get("name") == flow["claim"]]
+    exits = [(i, a) for i, a in enumerate(actions) if a.get("name") == flow["exit"]]
+    if len(claims) != 1 or len(exits) != 1:
+        raise _Stop("reconcile_claim_and_exit_required")
+    claim_pos, claim = claims[0]
+    exit_pos, exit_action = exits[0]
+    claim_index, exit_index = claim.get("source_state_index"), exit_action.get("source_state_index")
+    if (claim_pos >= exit_pos or exit_pos != len(actions) - 1
+            or claim.get("outcome") != "reward_receipt_verified"
+            or exit_action.get("outcome") not in {"unconfirmed", "sent", "exit_verified"}
+            or type(claim_index) is not int or type(exit_index) is not int
+            or not 1 <= claim_index < exit_index < len(states)):
+        raise _Stop("reconcile_claim_or_exit_unverified")
+    chest = states[claim_index]
+    before_chest = states[claim_index - 1]
+    cost = run.profile["cost"] * run.config.multiplier
+    resource = chest.get("resource")
+    if (chest.get("page") != "victory" or chest.get("verified") is not True
+            or before_chest.get("page") != "victory" or before_chest.get("verified") is not True
+            or not isinstance(resource, dict) or before_chest.get("resource") != resource
+            or resource.get("verified") is not True or resource.get("kind") != run.profile["resource"]
+            or type(resource.get("current")) is not int or resource["current"] < cost
+            or type(resource.get("cost")) is not int or resource["cost"] != cost
+            or chest.get("multiplier", 1) != run.config.multiplier
+            or before_chest.get("multiplier", 1) != run.config.multiplier
+            or claim.get("xy") != run.profile["states"]["victory"]["controls"].get(flow["claim"])):
+        raise _Stop("reconcile_claim_resource_invalid")
+    receipt = states[exit_index]
+    if (receipt.get("page") != flow["receipt"] or receipt.get("verified") is not True
+            or states[exit_index - 1].get("page") != flow["receipt"]
+            or states[exit_index - 1].get("verified") is not True
+            or exit_action.get("xy") != run.profile["states"][flow["receipt"]]["controls"].get(flow["exit"])):
+        raise _Stop("reconcile_result_unverified")
+    advances = {step["command"]: step["page"] for step in flow.get("advances", [])}
+    for action in actions[claim_pos + 1:exit_pos]:
+        index = action.get("source_state_index")
+        page = advances.get(action.get("name"))
+        if (page is None or type(index) is not int or not claim_index < index < exit_index
+                or states[index].get("page") != page or states[index].get("verified") is not True
+                or action.get("xy") != run.profile["states"][page]["controls"].get(action["name"])
+                or action.get("outcome") not in {"destination_verified", "score_verified", "reward_receipt_verified"}):
+            raise _Stop("reconcile_intervening_input_unsafe")
+    if any(s.get("page") not in {"unknown", "loading", "world", "ready", "setup", flow["receipt"]}
+           for s in states[exit_index + 1:]):
+        raise _Stop("reconcile_attempt_changed")
+    # Reuse the strict start/reservation/auto checks on the historical pre-claim
+    # prefix only. The original claimed report remains ineligible for resume.
+    prefix = copy.deepcopy(report)
+    prefix.update(reason="unconfirmed_page", final_page="victory")
+    prefix["evidence"]["states"] = states[:claim_index + 1]
+    prefix["evidence"]["actions"] = actions[:claim_pos]
+    _validate_resume(run, prefix)
+    return resource["current"], exit_pos
+
+
+def reconcile_combat_spend(device, config, previous_report, *, ocr=recognize,
+                           sleep=time.sleep, monotonic=time.monotonic):
+    """READ ONLY: reconcile one claimed attempt after its result-exit input.
+
+    Caller validates same serial/period/plan, exclusive device ownership and no
+    intervening spend, then restores the selected catalog. No navigation, claim,
+    exit, toggle or start is sent here, regardless of config.navigate. Legacy
+    reports have no clock: accept only [preclaim-cost, preclaim-cost+max_allowance]
+    using the profile's regeneration bound (zero for non-regenerating tickets).
+    Replace the old per-attempt receipt. The sole historical action update is
+    exit_result.outcome=exit_verified, backed by fresh post-exit observations.
+    """
+    if not isinstance(config, CombatConfig):
+        raise TypeError("config must be CombatConfig")
+    run = _Run(device, config, None, ocr, sleep, monotonic, None)
+    try:
+        report = json.loads(json.dumps(previous_report, allow_nan=False))
+    except (TypeError, ValueError, OverflowError):
+        return run.finish("reconcile_invalid_report")
+    if not isinstance(report, dict):
+        return run.finish("reconcile_invalid_report")
+    run.result.update(report)
+    try:
+        before, exit_pos = _validate_spend_reconciliation(run, report)
+    except _Stop as exc:
+        run.result["reconcile_rejection"] = exc.reason
+        run.result.update(ok=False, completed=False, verified=False, reason=exc.reason, human_takeover=True)
+        return run.result
+    run.result.pop("debug", None)
+    first_fresh = len(run.result["evidence"]["states"])
+    try:
+        state = run.wait({"ready", "setup"})
+        run.fresh()
+        if state.get("stage_id") != run.stage_id:
+            raise _Stop("reconcile_fresh_stage_mismatch")
+        resource = state.get("resource", {})
+        cost = run.profile["cost"] * config.multiplier
+        allowance = run.profile.get("regeneration", {}).get("max_allowance", 0)
+        current = resource.get("current")
+        if (resource.get("verified") is not True or resource.get("kind") != run.profile["resource"]
+                or type(current) is not int or resource.get("cost") != run.profile["cost"]
+                or not before - cost <= current <= before - cost + allowance):
+            raise _Stop("reconcile_resource_out_of_bounds")
+        for name, spec in run.profile.get("limits", {}).items():
+            limit = state.get("limits", {}).get(name, {})
+            if (limit.get("verified") is not True
+                    or limit.get("remaining") != run.entry_limits[name]["remaining"] - spec["cost"]):
+                raise _Stop("limit_spend_unverified:" + name)
+        exit_action = run.result["evidence"]["actions"][exit_pos]
+        run.result["evidence"]["spend_reconciliation"] = {
+            "read_only": True, "exit_action_index": exit_pos, "previous_exit_outcome": exit_action["outcome"],
+            "first_fresh_state_index": first_fresh, "verified_state_index": len(run.result["evidence"]["states"]) - 1,
+        }
+        exit_action["outcome"] = "exit_verified"
+        run.result["evidence"].setdefault("resource_receipts", []).append({
+            "before_claim": before, "after": current, "cost": cost,
+            "regenerated": current - (before - cost), "allowance": allowance,
+        })
+        run.result["resource_spent_verified"] = cost
+        return run.finish("reconciled_spend_verified", completed=True)
+    except _Stop as exc:
+        return run.finish(exc.reason)
 
 
 def prepare_combat(device, config, *, hold_joystick=_native_hold, ocr=recognize,

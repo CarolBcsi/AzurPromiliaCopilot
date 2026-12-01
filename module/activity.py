@@ -325,11 +325,20 @@ class _Stop(Exception):
     pass
 
 
+def goal_verified(observation):
+    points = observation.get("points") or {}
+    rewards = observation.get("rewards", [])
+    return (points.get("verified") is True and points.get("current") == points.get("total") == 100
+            and len(rewards) == 5 and {r.get("threshold") for r in rewards} == {20, 40, 60, 80, 100}
+            and all(r.get("verified") is True and r.get("state") == "claimed" for r in rewards))
+
+
 def run_activity(device, kind="daily", *, claim=True, ocr=recognize, sleep=time.sleep,
-                 scroll=None, max_scrolls=_MAX_SCROLLS, return_world=True):
+                 scroll=None, max_scrolls=_MAX_SCROLLS, return_world=True, goal_only=False):
     """Return a JSON ledger. ok/done mean 100 points AND verified claimed rewards.
 
-    read_ok independently means a complete verified inventory, so a 40/100
+    read_ok means a verified inventory, or the explicitly scoped goal_only receipt.
+    A 40/100
     weekly read is useful but cannot be mistaken for successful DailyActivity.
     scroll is an optional callable(direction: "up" or "down", toward that end
     of the list). Default uses device.scroll_list if supplied, else device.swipe
@@ -340,7 +349,7 @@ def run_activity(device, kind="daily", *, claim=True, ocr=recognize, sleep=time.
         raise ValueError("kind must be daily or weekly")
     if type(max_scrolls) is not int or not 1 <= max_scrolls <= 32:
         raise ValueError("max_scrolls must be 1..32")
-    if type(claim) is not bool or type(return_world) is not bool:
+    if type(claim) is not bool or type(return_world) is not bool or type(goal_only) is not bool:
         raise ValueError("claim and return_world must be booleans")
     result = {"ok": False, "done": False, "read_ok": False, "reason": None,
               "kind": kind, "serial": str(device.serial), "initial_page": "unknown",
@@ -404,6 +413,7 @@ def run_activity(device, kind="daily", *, claim=True, ocr=recognize, sleep=time.
                     result["states"][-1].update(ob)
                     last_detail = ob
                 readable = (not detail or ob.get("preview") is not None or
+                            (goal_only and goal_verified(ob)) or
                             (ob["points"]["verified"] and not ob["issues"]
                              and bool(ob["rows"]) and all(r["verified"] for r in ob["rows"])))
                 if readable and (changed is None or changed(ob)):
@@ -599,6 +609,18 @@ def run_activity(device, kind="daily", *, claim=True, ocr=recognize, sleep=time.
             action("select_" + kind, device.tap, *TABS[kind])
             wait("select_" + kind, (kind,), transient=(initial["page"],))
         ob = wait("read", (kind,), detail=True)
+        if goal_only and goal_verified(ob):
+            confirmed = wait("confirm_goal", (kind,), detail=True)
+            if goal_verified(confirmed):
+                result.update(points=confirmed["points"], rewards=confirmed["rewards"],
+                              goal_verified=True, coverage={"top": False, "bottom": False,
+                                                            "complete": False, "scope": "activity_goal"})
+                if return_world:
+                    action("close_activity", device.tap, *CLOSE)
+                    wait("close_activity", ("world",), transient=(kind,))
+                result.update(ok=True, done=True, read_ok=True, reason="activity_complete",
+                              human_takeover=False)
+                return result
         if ob["preview"] is not None:
             if "threshold" not in ob["preview"]:
                 stop("unknown_reward_preview")
@@ -635,6 +657,13 @@ def run_activity(device, kind="daily", *, claim=True, ocr=recognize, sleep=time.
             stop("claim_unverified")
         ob = claim_rewards(ob)
         unread = missing_titles - ledger.keys()
+        # Clipped titles can lose one glyph although overlapping full rows
+        # already prove coverage. Resolve only unique same-length variants;
+        # never use approximate text to authorize a claim or resource input.
+        unread = {title for title in unread if len([
+            key for key in ledger if len(title) == len(key) and len(title) >= 8
+            and re.findall(r"\d+", title) == re.findall(r"\d+", key)
+            and sum(a != b for a, b in zip(title, key)) == 1]) != 1}
         if unread:
             result["issues"].append({"reason": "unresolved_partial_rows", "titles": sorted(unread)})
         result["coverage"]["complete"] = (result["coverage"]["top"] and result["coverage"]["bottom"]

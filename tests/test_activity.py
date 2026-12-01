@@ -310,6 +310,40 @@ def test_unresolved_partial_row_fails_coverage(replay):
     assert report["issues"][0]["reason"] == "unresolved_partial_rows"
 
 
+def test_partial_title_single_glyph_noise_does_not_invalidate_overlapping_full_rows(replay):
+    title = "\u6d88\u8017200\u70b9\u539f\u521d\u4e4b\u6d41"
+    observed = snapshot(top=True, bottom=True, rows=[row(title)])
+    observed["partial_rows"] = [token("\u6d88\u8f69200\u70b9\u539f\u521d\u4e4b\u6d41", (655, 130, 800, 150))]
+    report, device = replay([observed]*4 + ["world"]*2)
+    assert report["read_ok"] and report["coverage"]["complete"]
+    assert device.taps == [activity.CLOSE]
+    observed["partial_rows"] = [token("\u6d88\u8017300\u70b9\u539f\u521d\u4e4b\u6d41", (655, 130, 800, 150))]
+    report, _ = replay([observed]*4 + ["world"]*2)
+    assert not report["read_ok"]
+
+
+def test_goal_only_two_reads_skip_optional_list_without_faking_coverage(replay):
+    observed = snapshot(top=True, bottom=False)
+    observed["rows"] = []
+    observed["issues"] = [{"reason": "optional_row_unreadable"}]
+    report, device = replay([observed]*6 + ["world"]*2, goal_only=True)
+    assert report["ok"] and report["done"] and report["goal_verified"]
+    assert report["coverage"] == {"top": False, "bottom": False, "complete": False, "scope": "activity_goal"}
+    assert device.taps == [activity.CLOSE]
+    assert any(s["phase"] == "read" and activity.goal_verified(s) for s in report["states"])
+    assert any(s["phase"] == "confirm_goal" and activity.goal_verified(s) for s in report["states"])
+
+
+def test_goal_requires_every_verified_claimed_box():
+    observed = snapshot()
+    assert activity.goal_verified(observed)
+    observed["rewards"][-1]["state"] = "claimable"
+    assert not activity.goal_verified(observed)
+    observed["rewards"][-1]["state"] = "claimed"
+    observed["points"]["current"] = 80
+    assert not activity.goal_verified(observed)
+
+
 def test_reward_claim_needs_post_claim_open_state(replay):
     before = snapshot(top=True, bottom=True)
     before["rewards"][-1].update(state="claimable", xy=[1129, 640])
