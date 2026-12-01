@@ -1,10 +1,10 @@
 # 游戏数据（关键字）
 
-APC 的关卡名、任务名、道具名和图标模板来自游戏自身的配置表，做法同 SRC 的 `keyword_extract`：离线解包 → 生成 Python 关键字模块 → 提交进仓库。运行时只 import 生成的模块，**不依赖数据仓库**。
+APC 的关卡名、任务名、道具名、地图与传送点、图标模板来自游戏自身的配置表，做法同 SRC 的 `keyword_extract`：离线解包 → 生成 Python 关键字模块 → 提交进仓库。运行时只 import 生成的模块，**不依赖数据仓库**。
 
 ## 数据来源
 
-- 数据来自 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)：从官方客户端解出的配置表和文本，`apc/` 目录是 APC 用的整理数据（关卡、任务、道具、配方和道具图标）。解包工具不公开。
+- 数据来自 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)：从官方客户端解出的配置表和文本，`apc/` 目录是 APC 用的整理数据（关卡、任务、道具、配方、道具图标，以及大世界的地图、区域、标记点、摆放物和地图贴图）。解包工具不公开。
 - 国服客户端 1.0.1（资源 3292500）只有简体中文。`jp` 来自官方日服 PC 客户端（1.0.2，资源 3075915）：两区 2264 张表结构相同，APC 用到的表行 ID 全部对齐，日语按“表结构相同 + 行 ID 相同”合并，不按位置猜。`cn` 始终以国服为准。两区都没有英文，`en` 为空字符串（`text('en-US')` 回落到中文）。
 - 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500`（static.default.raw_base.raw_nostreaming.raw_streaming）。
 - 已与实机截图文字逐字核对：日常委托 3/3、危机讨伐 8/8、往厄残影 1/1、日/周活跃 20/20（目标值、积分一致）、游记任务 8/8（经验一致）、生产建筑 3/3、订单标题 11/11。
@@ -36,6 +36,9 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/home/keywords` | `HomeBuilding`、`HomeProduct`、`HomeCooking`、`HomeSeed`、`HomeFood`、`HomeOrder` | 建筑组；制造配方（产出、材料、时间）；烹饪配方（如小份波波饼：4 金麦，10 秒，5 个品质的产出）；种子（普通金麦种子：900 秒，每颗收 4）；食物；订单（需求、奖励；同名订单有多条，用 `find_all`） |
 | `tasks/item/keywords` | `Item`、`Currency`、`resolve_item()` | 以上模块引用到的道具 / 货币：`quality`、`type`、游戏图标路径 `icon`、模板 `icon_file` |
 | `assets/item/icons/` | — | 道具图标，`<源 PNG sha256 前 16 位>.webp`，最长边 128 px，带透明通道；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的道具 |
+| `tasks/map/keywords` | `MapPlane`、`MapRegion`、`MapZone`、`MapPlace`、`MapLabel`、`Teleport`、`MapMarkerType` | 有小地图贴图的地图 19 张（新芽山谷 100000、弗利斯城邦 101000、家园 701001、夏露露村 200000 …）：贴图、切块、解出尺寸、中心、场景尺寸、旋转，`world_to_map()` / `map_to_world()`；区域 9 / 等级区 33 / 地点 43 的多边形，`at(plane, x, z)` 查点所在区域；大地图地名 44 个；传送点 29 个（星脉节点 / 简易节点 / 日渡塔遗迹）+ 跨地图出口 4 个：位置、落点、到达地图、显示条件、图标；大地图筛选类型 36 个（`world_area`、`world_borthpos`、`world_filter_mark`、`world_filter`） |
+| `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点） |
+| `assets/map/icons/` | — | 地图关键字用到的地图图标，格式同道具图标；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的关键字 |
 
 道具引用统一为 `(table, id, amount)`，如 `('currency', 3, 30)` = 30 原初之流，用 `resolve_item(ref)` 取对象。
 
@@ -55,6 +58,28 @@ for row in self.ocr_rows():                                  # OCR 结果
 - `find(x)`：关键字对象 / ID / 变量名 / 任意语言的原文（规范化后完全相等），找不到抛 `KeywordNotFound`。
 - `find_ocr(text, candidates=..., threshold=0.75)`：OCR 用，先精确，再“OCR 文本包含唯一关键字”（`银光闪闪 II`），再相似度；可用 `candidates` 限定为当前页签。
 - 图标识别：`Item.icon_file` 是透明背景的完整图标，屏幕上的图标会缩放并叠在品质底板上，匹配前先按格子大小缩放模板、用 alpha 作掩码。
+
+### 大世界：坐标与地图
+
+位置一律是世界坐标（米）`(x, z)`，x 向东、z 向北，和游戏表一致；像素只在和图片打交道的模块里出现。
+
+```python
+from tasks.map.keywords import MapPlace, MapPlane, MapRegion, Teleport
+
+plane = MapPlane.find('新芽山谷')                   # MapPlane_100000，8×8 张 1024 px 切块，2100 m
+u, v = plane.world_to_map(-92.7, -511.3)           # 贴图像素 (3691.5, 5918.9)，第 0 行在北
+x, z = plane.map_to_world(u, v)                    # 换回世界坐标
+MapPlace.at(plane, x, z).cn                        # '猎影丘陵'，MapRegion.at(...) 是 '狼嚎平原'
+
+node = Teleport.find('狼嚎平原·星脉节点')            # 大地图详情标题即关键字文本
+node.position, node.landing                        # 物件 (-227.322, -602.819)，传送后站在 (-220.018, -611.864)
+tracker.set_plane(node.arrival_plane, node.landing)   # MinimapTracker 从落点开始跟踪
+```
+
+- 贴图像素：u 向右、v 向下，原点在贴图左上角；切块地图是拼接后的整图，`tile(u, v)` 给出 `(行, 列)`。`texture_size` 是 Android 上**解出**的尺寸，单张地图解出 1024 px，小于表里的 `map_size` 2048。
+- `rotation`（`mapRotation`）是世界顺时针转入贴图的角度：家园 90°（东在贴图下方），夏露露村 180°；用场景物件叠在贴图上核对过。
+- 贴图本身不在 APC 仓库里：切块、总览、SDF 遮罩和图标在数据仓库 `apc/map_textures/`（无损 WebP，`map_textures.json` 记录资源路径、尺寸、所属地图和行列），定位用的特征图由 `dev_tools/map_extract.py` 生成。
+- 区域多边形会重叠（等级区跨区域），`at()` 取包含该点的最小多边形；区域多边形没盖到的地方，`MapRegion.at()` 用该点所在等级区或地点的上级区域。
 
 ## 在配置生成里使用（`module/config/gen.py`）
 
@@ -98,3 +123,4 @@ class Generator(IndexGenerator):
 - ID 是游戏策划表 ID，同一版本内稳定；与 2025 年测试版历史导出（`PotRooms/AzurPromiliaData`）大量不同（历史 812 个道具 ID 中 633 个在当前客户端已不存在），不要沿用历史 ID。
 - 名称以游戏表为准，旧代码里的简称不同：订单“狼神石俑批量委托”需求道具是 `迷你狼神石俑`，“兽肉收购”是 `新鲜的兽肉`；金麦有 普通 / 优质 / 卓越 / 完美 / 臻品 五个品质道具；旧代码的“危机金券 / 蓝券”在游戏里叫 晶钥石 / 异辉晶钥石。
 - 消耗写的是表里的配置值；实测体力在领取奖励时扣除，`reward_preview` 只是展示，不是掉落概率。
+- 大世界里只有静态摆放的东西：随机精英、野外奇波蛋、特殊奇波等由服务器刷出（标记点 `worldId 0`），表里只有模板；传送点是否已激活也是账号数据，要从大地图上看。

@@ -1,0 +1,1166 @@
+{
+ "icons": {
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_1001.png": {
+   "file": "1b03f44b3afebbd8.webp",
+   "size": [
+    45,
+    51
+   ],
+   "source_sha256": "1b03f44b3afebbd8641d105a5708126d7f691dea5bed43af99ff129c80be5c71",
+   "source_size": [
+    45,
+    51
+   ],
+   "used_by": [
+    "MapMarkerType_97",
+    "MapMarkerType_99"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_boss_01.png": {
+   "file": "0b8a31e82262f330.webp",
+   "size": [
+    51,
+    42
+   ],
+   "source_sha256": "0b8a31e82262f3303a9f6437962f9f68c84d4915428a0f297d815d6fbafb44f1",
+   "source_size": [
+    51,
+    42
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_cjcsd.png": {
+   "file": "a182e179a429fb57.webp",
+   "size": [
+    47,
+    88
+   ],
+   "source_sha256": "a182e179a429fb57ab4bf75cb6c1feb9795cb5736048fc5929f3210bf9e59f8f",
+   "source_size": [
+    47,
+    88
+   ],
+   "used_by": [
+    "MapMarkerType_44"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_collection02.png": {
+   "file": "2bbfe12c03d047a7.webp",
+   "size": [
+    48,
+    51
+   ],
+   "source_sha256": "2bbfe12c03d047a7b851092e007121252fa5a97f047a270c3e68c3359d6e48e6",
+   "source_size": [
+    48,
+    51
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_collection05.png": {
+   "file": "ee07464ceb28ffdb.webp",
+   "size": [
+    49,
+    45
+   ],
+   "source_sha256": "ee07464ceb28ffdb307d54242c00655727e6712fd0017a0be9d465335e8bad32",
+   "source_size": [
+    49,
+    45
+   ],
+   "used_by": [
+    "MapMarkerType_21"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_csd.png": {
+   "file": "255361b48039a313.webp",
+   "size": [
+    46,
+    51
+   ],
+   "source_sha256": "255361b48039a313eb18548361c33ebb5c899a8231076a287b45bb759f6cec32",
+   "source_size": [
+    46,
+    51
+   ],
+   "used_by": [
+    "MapMarkerType_2",
+    "MapMarkerType_201"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_godboss_01.png": {
+   "file": "b4c21f4f6f7e3eb4.webp",
+   "size": [
+    52,
+    52
+   ],
+   "source_sha256": "b4c21f4f6f7e3eb4211f29865b049d882d8de726056261bcf803cf315f88e0b0",
+   "source_size": [
+    52,
+    52
+   ],
+   "used_by": [
+    "MapMarkerType_96"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_jihuisuo.png": {
+   "file": "57a1f7c8f27764c5.webp",
+   "size": [
+    46,
+    52
+   ],
+   "source_sha256": "57a1f7c8f27764c5f1c963d503c91d89062c763b1e337d1fc824d6b702722ff2",
+   "source_size": [
+    46,
+    52
+   ],
+   "used_by": [
+    "MapMarkerType_19"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_kiboduelpvpcenter.png": {
+   "file": "5c7b5fcc82e98eea.webp",
+   "size": [
+    48,
+    47
+   ],
+   "source_sha256": "5c7b5fcc82e98eea2df4b342237b40eeeb974ec3e6a14d62ad8148c16f4cae8a",
+   "source_size": [
+    48,
+    47
+   ],
+   "used_by": [
+    "MapMarkerType_40",
+    "MapMarkerType_41"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_kiboegg.png": {
+   "file": "11634a6c221f0aed.webp",
+   "size": [
+    35,
+    42
+   ],
+   "source_sha256": "11634a6c221f0aed602e500cab8e6d7ca4b0762dd78a0e6f2a803ab733404898",
+   "source_size": [
+    35,
+    42
+   ],
+   "used_by": [
+    "MapMarkerType_91"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_npcshop_grocery.png": {
+   "file": "2627c333abd44f96.webp",
+   "size": [
+    46,
+    52
+   ],
+   "source_sha256": "2627c333abd44f965a1c814cfc7eed3e34267d739acb0dbc58d0386932c0440b",
+   "source_size": [
+    46,
+    52
+   ],
+   "used_by": [
+    "MapMarkerType_3"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_qiboduizhan.png": {
+   "file": "c12819a8f89bbfe4.webp",
+   "size": [
+    47,
+    48
+   ],
+   "source_sha256": "c12819a8f89bbfe4d1c014b50fe29a55bf37e36e5a2027295b3dc3770ce4031b",
+   "source_size": [
+    47,
+    48
+   ],
+   "used_by": [
+    "MapMarkerType_5",
+    "MapMarkerType_18"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_questionwbox07.png": {
+   "file": "07547bde6810fb47.webp",
+   "size": [
+    37,
+    38
+   ],
+   "source_sha256": "07547bde6810fb47bca3944dfc83de5f34bdd156f9a769a8baa115aabbbca3c5",
+   "source_size": [
+    37,
+    38
+   ],
+   "used_by": [
+    "MapMarkerType_22"
+   ]
+  },
+  "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_randomelite_01.png": {
+   "file": "875af147733f8fda.webp",
+   "size": [
+    39,
+    38
+   ],
+   "source_sha256": "875af147733f8fdad6dbfd94587ff7f6fa0b4ca74f2563d24726702257642046",
+   "source_size": [
+    39,
+    38
+   ],
+   "used_by": [
+    "MapMarkerType_26",
+    "MapMarkerType_28"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_1001.png": {
+   "file": "6e46fc376680dfb1.webp",
+   "size": [
+    74,
+    84
+   ],
+   "source_sha256": "6e46fc376680dfb1d63665bbf4cc7f381350e025d62d4259c4d62499316117f8",
+   "source_size": [
+    74,
+    84
+   ],
+   "used_by": [
+    "MapMarkerType_97"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_310054.png": {
+   "file": "e057474f0d2904da.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "e057474f0d2904da27e0c6a310de71fa733c38db468a4769e8ca8e587de28c44",
+   "source_size": [
+    305,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320007.png": {
+   "file": "0dbeea3fd048efad.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "0dbeea3fd048efad106ccdc9a6d559cab135473d6b3617124f2ce4444a5a60f9",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320008.png": {
+   "file": "086b04a0a8a8fc67.webp",
+   "size": [
+    128,
+    88
+   ],
+   "source_sha256": "086b04a0a8a8fc672fa9b9cb4d49cd5849f2b31567c12f36442ba8e8bf35efda",
+   "source_size": [
+    311,
+    213
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320009.png": {
+   "file": "4d57d1b4f9f37625.webp",
+   "size": [
+    128,
+    113
+   ],
+   "source_sha256": "4d57d1b4f9f37625abd3963a1bcd41f2e9330fbbb2e6f56c1ab7d0934ff2e90c",
+   "source_size": [
+    263,
+    232
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320010.png": {
+   "file": "8747f6c1829f9fd8.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "8747f6c1829f9fd8f9ba7a2980f80bbf6d86a1cb0f8c4993802608a50b689650",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320011.png": {
+   "file": "3afd6295f902794c.webp",
+   "size": [
+    98,
+    128
+   ],
+   "source_sha256": "3afd6295f902794c260b211659f0903e03ebbf6429a473f2f0b9d447114ed686",
+   "source_size": [
+    192,
+    250
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320012.png": {
+   "file": "ba7a9e328057fd92.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "ba7a9e328057fd9236bd1ca68b4e1011f58c708650c66ffde040f59d78041590",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320014.png": {
+   "file": "90cfcc1a940a87a0.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "90cfcc1a940a87a0e53464e2b36abf7392cad3a361f18ceae87626dcdc33444a",
+   "source_size": [
+    303,
+    285
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320015.png": {
+   "file": "8ba9fcdce2dd6efe.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "8ba9fcdce2dd6efe2b5d021e185f4aa700ae51713cdded8496ccf2168dcdf336",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320016.png": {
+   "file": "27f03dfa78f8f1d8.webp",
+   "size": [
+    103,
+    128
+   ],
+   "source_sha256": "27f03dfa78f8f1d866e5ea0a207cf66daa89dd22fa5564b0e84f641e4b300bc5",
+   "source_size": [
+    226,
+    280
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320017.png": {
+   "file": "3581812246683156.webp",
+   "size": [
+    128,
+    116
+   ],
+   "source_sha256": "35818122466831563bbdb6489c0e119c2a09a900802c8bc5fdf0acd2965f016e",
+   "source_size": [
+    311,
+    281
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320018.png": {
+   "file": "83b8b95f1e365451.webp",
+   "size": [
+    119,
+    128
+   ],
+   "source_sha256": "83b8b95f1e36545158057ddb82a1bfbf0861d7eba6068933a203a234a78b7c74",
+   "source_size": [
+    282,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320019.png": {
+   "file": "4f5b8d95f6e2ae17.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "4f5b8d95f6e2ae1702f52d2d4d7fd2fe834d1fca73fd75bf2fb713f4a55534b4",
+   "source_size": [
+    311,
+    299
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320020.png": {
+   "file": "bb60528821f520a6.webp",
+   "size": [
+    125,
+    128
+   ],
+   "source_sha256": "bb60528821f520a65b1181fd14d477ab0c23f2df24bc0289c07ef1b0a4520261",
+   "source_size": [
+    276,
+    283
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_320023.png": {
+   "file": "aa508e45107bf90b.webp",
+   "size": [
+    117,
+    128
+   ],
+   "source_sha256": "aa508e45107bf90bc0affcfd27f54374436436808b65fdec6f168f6be830d533",
+   "source_size": [
+    276,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400062.png": {
+   "file": "b673aa4644865f3e.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "b673aa4644865f3e94d17bd5e2fb403b9811cc8e917ba87b96f31cdfb5d612b0",
+   "source_size": [
+    262,
+    251
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400064.png": {
+   "file": "d17589804ae0ec9d.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "d17589804ae0ec9d8ba08ba01476379caac67ec32ec94c3b64e6cbb83b662ad4",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400065.png": {
+   "file": "b7cc3c06d691aedf.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "b7cc3c06d691aedf20fe3aa233707718c01e731044f33e28a36ffcd889e47a91",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400069.png": {
+   "file": "edfdd565822e28f6.webp",
+   "size": [
+    117,
+    128
+   ],
+   "source_sha256": "edfdd565822e28f6e3c470ca366b0c259a732d6aa713ad472fcc2c0935e4dd6a",
+   "source_size": [
+    277,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400074.png": {
+   "file": "aceecd7d14aa6449.webp",
+   "size": [
+    128,
+    112
+   ],
+   "source_sha256": "aceecd7d14aa6449e53b200d161565a91832558ac0fb62590218969d1d907095",
+   "source_size": [
+    311,
+    272
+   ],
+   "used_by": [
+    "MapMarkerType_96"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400079.png": {
+   "file": "99ce76b282dc9916.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "99ce76b282dc9916fb39736f0d3401106829dbb3e94755b361b9af36efa7284b",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400085.png": {
+   "file": "94d2f6820fccf6b2.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "94d2f6820fccf6b2b924c87a51283bca0ab166040ee746e67f99a5ed7b512881",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_96"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_400092.png": {
+   "file": "aab7da607c0374d7.webp",
+   "size": [
+    128,
+    115
+   ],
+   "source_sha256": "aab7da607c0374d7f361ec746623f5b6eb1d0f710a5a143cdedc356d533b9303",
+   "source_size": [
+    266,
+    239
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_500209.png": {
+   "file": "2d29f958e06a4df6.webp",
+   "size": [
+    112,
+    128
+   ],
+   "source_sha256": "2d29f958e06a4df682d3d8c4b70854e5e82578d9d676950241491c2028305797",
+   "source_size": [
+    266,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_500715.png": {
+   "file": "6e4d0643bbf2834d.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "6e4d0643bbf2834db36d307281edcc67d1c7f04aed32388f5e600bf09d2af45d",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_500816.png": {
+   "file": "b7c2c8683147f678.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "b7c2c8683147f678ad1b1b4f77bd8f6e355b16a762dc328f92053af333cb2625",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_500933.png": {
+   "file": "258b761ece2eac45.webp",
+   "size": [
+    122,
+    128
+   ],
+   "source_sha256": "258b761ece2eac45fff246a569e06b3318e955eb0ee8bf65f3787efbeef5923b",
+   "source_size": [
+    230,
+    241
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_boss_01.png": {
+   "file": "6a0caf9aa9d9d94c.webp",
+   "size": [
+    128,
+    101
+   ],
+   "source_sha256": "6a0caf9aa9d9d94c64998c55c798b4ddd00fd07aedbe9dfdb56c1a3dcd7d5132",
+   "source_size": [
+    145,
+    114
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_cjcsd.png": {
+   "file": "6a6ef3fa3aa6896b.webp",
+   "size": [
+    47,
+    88
+   ],
+   "source_sha256": "6a6ef3fa3aa6896b486405ccde8735e550603266a97b573bb26e5c8d1dea58f5",
+   "source_size": [
+    47,
+    88
+   ],
+   "used_by": [
+    "Teleport_1000011",
+    "Teleport_1000012",
+    "Teleport_1000013",
+    "Teleport_1000014",
+    "Teleport_1000015",
+    "Teleport_1000016",
+    "Teleport_1000017",
+    "Teleport_1010001",
+    "Teleport_1010006",
+    "Teleport_1010007",
+    "Teleport_1010008",
+    "Teleport_1010009",
+    "Teleport_1010010",
+    "Teleport_1010011",
+    "Teleport_1010012",
+    "Teleport_1010014",
+    "MapMarkerType_44"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_csd.png": {
+   "file": "74779c4b4ecf0d20.webp",
+   "size": [
+    60,
+    87
+   ],
+   "source_sha256": "74779c4b4ecf0d208b3a6abb456c4130538eae40ffd553200ec245a11cc0e7f1",
+   "source_size": [
+    60,
+    87
+   ],
+   "used_by": [
+    "Teleport_1000001",
+    "Teleport_1000002",
+    "Teleport_1000003",
+    "Teleport_1000004",
+    "Teleport_1000005",
+    "Teleport_1000100",
+    "Teleport_1000101",
+    "Teleport_1010002",
+    "Teleport_1010003",
+    "Teleport_1010004",
+    "Teleport_1010005",
+    "Teleport_2000001",
+    "MapMarkerType_2"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_elite_01.png": {
+   "file": "3487cae6b63a3e71.webp",
+   "size": [
+    109,
+    104
+   ],
+   "source_sha256": "3487cae6b63a3e71fa0a1143b7f21ecc160f78def0aab8ff146b5f8836c1e29f",
+   "source_size": [
+    109,
+    104
+   ],
+   "used_by": [
+    "MapMarkerType_11"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_explore.png": {
+   "file": "822623a4a30ed362.webp",
+   "size": [
+    63,
+    63
+   ],
+   "source_sha256": "822623a4a30ed3620268a58883e42834c1933e0a5e097017809a23358109b541",
+   "source_size": [
+    63,
+    63
+   ],
+   "used_by": [
+    "MapMarkerType_11",
+    "MapMarkerType_15"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_godboss_01.png": {
+   "file": "37d4b43a9f7c500c.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "37d4b43a9f7c500c9c868966571b2ce0faeea36690aa575881f44a685da328b3",
+   "source_size": [
+    149,
+    148
+   ],
+   "used_by": [
+    "MapMarkerType_96"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_jihuisuo.png": {
+   "file": "bde474118e319095.webp",
+   "size": [
+    92,
+    93
+   ],
+   "source_sha256": "bde474118e319095cdb47400a413f40e83e4e89444799cec0b26adb07b10a845",
+   "source_size": [
+    92,
+    93
+   ],
+   "used_by": [
+    "MapMarkerType_19"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_kiboduelpvpcenter.png": {
+   "file": "31eaf19fdfaa99de.webp",
+   "size": [
+    72,
+    60
+   ],
+   "source_sha256": "31eaf19fdfaa99de88ea3e7aee202d8fd2098f4942eca629c998b68423a661fa",
+   "source_size": [
+    72,
+    60
+   ],
+   "used_by": [
+    "MapMarkerType_40"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_kiboegg.png": {
+   "file": "4f9be5af625a8c68.webp",
+   "size": [
+    62,
+    74
+   ],
+   "source_sha256": "4f9be5af625a8c682bc571d1b776e79988a967271557982532af9fd707183640",
+   "source_size": [
+    62,
+    74
+   ],
+   "used_by": [
+    "MapMarkerType_91"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_kibofeed.png": {
+   "file": "892e5570adc3aa35.webp",
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "892e5570adc3aa351f6246dfa8540e786dee8e0d2a9c618d90bdd3d0d835d9c2",
+   "source_size": [
+    226,
+    216
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_npcshop_fish.png": {
+   "file": "c538bcbefe3bdea0.webp",
+   "size": [
+    70,
+    89
+   ],
+   "source_sha256": "c538bcbefe3bdea09af3839137f68b61acae27cda0a472ccfeda3adbd6382e51",
+   "source_size": [
+    70,
+    89
+   ],
+   "used_by": [
+    "MapMarkerType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_npcshop_grocery.png": {
+   "file": "a07127adc2a7f4a0.webp",
+   "size": [
+    70,
+    89
+   ],
+   "source_sha256": "a07127adc2a7f4a0073da5ea48e601a1d64d75de33b2c96db9a312fd9ebae056",
+   "source_size": [
+    70,
+    89
+   ],
+   "used_by": [
+    "MapMarkerType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_npcshop_home.png": {
+   "file": "a9275813acbd7426.webp",
+   "size": [
+    70,
+    89
+   ],
+   "source_sha256": "a9275813acbd7426989a599e16fe99a97769304d6377d9995b3ca88246121b68",
+   "source_size": [
+    70,
+    89
+   ],
+   "used_by": [
+    "MapMarkerType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_npcshop_traveler.png": {
+   "file": "63375d40b730e1ae.webp",
+   "size": [
+    70,
+    89
+   ],
+   "source_sha256": "63375d40b730e1aef43ce338c5cd5cc97c4cd479c025bebd0a14e1d4c66f2c20",
+   "source_size": [
+    70,
+    89
+   ],
+   "used_by": [
+    "MapMarkerType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_oculus.png": {
+   "file": "963b587571da9cc2.webp",
+   "size": [
+    77,
+    61
+   ],
+   "source_sha256": "963b587571da9cc2d0705441bc5717963783b62e561bbfd9f5c3144506a52358",
+   "source_size": [
+    77,
+    61
+   ],
+   "used_by": [
+    "MapMarkerType_90"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_ore03.png": {
+   "file": "e43e60639ca4782a.webp",
+   "size": [
+    102,
+    128
+   ],
+   "source_sha256": "e43e60639ca4782a26496d3c3d879cc0173eba2fb3c5dbddeafdcc388622659b",
+   "source_size": [
+    161,
+    202
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_ore05.png": {
+   "file": "99478afede5ed3a9.webp",
+   "size": [
+    122,
+    128
+   ],
+   "source_sha256": "99478afede5ed3a98b76bbb18bb5591afe36e2b2868120df03d5da362e797caf",
+   "source_size": [
+    189,
+    198
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_ore06.png": {
+   "file": "480360c67f2d8259.webp",
+   "size": [
+    120,
+    128
+   ],
+   "source_sha256": "480360c67f2d82598bea28a0ef63f6f395ca811198b2b84e300e1efd7ddce09e",
+   "source_size": [
+    187,
+    200
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_pamiletter.png": {
+   "file": "9b94ced381537aa2.webp",
+   "size": [
+    49,
+    68
+   ],
+   "source_sha256": "9b94ced381537aa2c94003be2ea5b7fe020cc9c8c4d9a49a9dc27c3136d1f2f1",
+   "source_size": [
+    49,
+    68
+   ],
+   "used_by": [
+    "MapMarkerType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_particle01.png": {
+   "file": "c0f502278c43d508.webp",
+   "size": [
+    128,
+    91
+   ],
+   "source_sha256": "c0f502278c43d508647ba4c73c4f3865d4e9068013a63534e3dca2fea11a8a6f",
+   "source_size": [
+    227,
+    161
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_picking.png": {
+   "file": "0ff0c3a2d1f57403.webp",
+   "size": [
+    120,
+    128
+   ],
+   "source_sha256": "0ff0c3a2d1f57403e77affa614ffbe60e109f4f6eb4ada3b510cd48aa897f8bb",
+   "source_size": [
+    190,
+    202
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_playable_01.png": {
+   "file": "2c1af19840b7cf92.webp",
+   "size": [
+    40,
+    50
+   ],
+   "source_sha256": "2c1af19840b7cf92401c73583ce6c0f61636bb664fde20f494128683d1554ce6",
+   "source_size": [
+    40,
+    50
+   ],
+   "used_by": [
+    "MapMarkerType_22"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_playable_02.png": {
+   "file": "1fb938f691f5f46d.webp",
+   "size": [
+    35,
+    42
+   ],
+   "source_sha256": "1fb938f691f5f46d0cf2845676a995052d48c3c9adb112613ad3b62c1e76fb9b",
+   "source_size": [
+    35,
+    42
+   ],
+   "used_by": [
+    "MapMarkerType_23"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_qiboduizhan.png": {
+   "file": "6087ef9f53a6e749.webp",
+   "size": [
+    76,
+    73
+   ],
+   "source_sha256": "6087ef9f53a6e7498e133dc7d2fb3a194120f056820e9d445643660b35067a27",
+   "source_size": [
+    76,
+    73
+   ],
+   "used_by": [
+    "MapMarkerType_5"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_qiboegg.png": {
+   "file": "d7903ad6e745757e.webp",
+   "size": [
+    100,
+    128
+   ],
+   "source_sha256": "d7903ad6e745757e2f83781561f25179a2fe00c7bc4ead3a05a41f00f1852fbc",
+   "source_size": [
+    151,
+    194
+   ],
+   "used_by": [
+    "MapMarkerType_91"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_randomelite_01.png": {
+   "file": "97ce5fca214a57ab.webp",
+   "size": [
+    109,
+    104
+   ],
+   "source_sha256": "97ce5fca214a57ab112a5a2bccc199817932c57d2765b31d059aa78e4c24774d",
+   "source_size": [
+    109,
+    104
+   ],
+   "used_by": [
+    "MapMarkerType_26",
+    "MapMarkerType_28"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_specialqibo.png": {
+   "file": "d3f6505dda21b1ab.webp",
+   "size": [
+    70,
+    81
+   ],
+   "source_sha256": "d3f6505dda21b1ab95fbc1544c393aa506022197f748c9b688adaa2571291c9a",
+   "source_size": [
+    70,
+    81
+   ],
+   "used_by": [
+    "MapMarkerType_92",
+    "MapMarkerType_99"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_stone03.png": {
+   "file": "be99250b1b733149.webp",
+   "size": [
+    108,
+    128
+   ],
+   "source_sha256": "be99250b1b733149faaa33bd900956820a66785adb4cf2649f8bd0adf4c7a038",
+   "source_size": [
+    161,
+    191
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_stone04.png": {
+   "file": "707f0470775e1ea6.webp",
+   "size": [
+    128,
+    113
+   ],
+   "source_sha256": "707f0470775e1ea6f4a358ffbb7bd9595974b895dfb4534bf4a36ce8eb9e33da",
+   "source_size": [
+    210,
+    185
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_waterwheel.png": {
+   "file": "3f94496ca4f145af.webp",
+   "size": [
+    49,
+    60
+   ],
+   "source_sha256": "3f94496ca4f145aff8c43dbdd2a0e1dba459d716c5af125bd2e5c883e5201237",
+   "source_size": [
+    49,
+    60
+   ],
+   "used_by": [
+    "MapMarkerType_21"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_wood03.png": {
+   "file": "8c414654db43d63c.webp",
+   "size": [
+    128,
+    101
+   ],
+   "source_sha256": "8c414654db43d63cf6da5bc10a5dcf3532fdba354b265f998279abcbae2135e7",
+   "source_size": [
+    227,
+    179
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_wood05.png": {
+   "file": "30643defd5bfc35d.webp",
+   "size": [
+    128,
+    104
+   ],
+   "source_sha256": "30643defd5bfc35dba8bd3bb1ea1ef45e2a037a6f95a13ff32c5d03003d45731",
+   "source_size": [
+    227,
+    185
+   ],
+   "used_by": [
+    "MapMarkerType_9"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_wumi.png": {
+   "file": "95d0b29f2c21a325.webp",
+   "size": [
+    29,
+    46
+   ],
+   "source_sha256": "95d0b29f2c21a325f5df3afb38fa2e35cd8a1341d539b679796f090a0ad08835",
+   "source_size": [
+    29,
+    46
+   ],
+   "used_by": [
+    "MapMarkerType_25"
+   ]
+  }
+ },
+ "source": "client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500\n# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915"
+}
