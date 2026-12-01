@@ -6,29 +6,6 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/combat/page'
 
-# Back arrow at the top right of the commission catalogs and of the setup page
-COMMISSION_BACK = Asset(
-    path=_path_, name='COMMISSION_BACK',
-    match=Template.match_template_luma,
-    template=lambda: (
-        Template(
-            area=(1220, 20, 1255, 55), color=(226, 231, 229)
-            # source='~daily_resource_catalog_ready.webp'
-        ),
-        Template(
-            frame=2, area=(1220, 20, 1255, 55), color=(204, 207, 209)
-            # source='~weekly_darkflame_i.webp'
-        ),
-        Template(
-            frame=3, area=(1220, 20, 1255, 55), color=(77, 98, 94)
-            # source='~daily_silver_setup.webp'
-        ),
-        Template(
-            frame=4, area=(1220, 20, 1255, 55), color=(133, 159, 186)
-            # source='~crisis_catalog_1.webp'
-        ),
-    )
-)
 # Commission hub: the title 委托 at the top left
 COMMISSION_CHECK = Asset(
     path=_path_, name='COMMISSION_CHECK',

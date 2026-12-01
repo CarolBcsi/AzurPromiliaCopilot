@@ -1,7 +1,6 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.page.asset import MENU_CLOSE
 from assets.combat.finish.asset import (
     CHEST_CHECK,
     CHEST_CLAIM,
@@ -13,8 +12,7 @@ from assets.combat.finish.asset import (
     RESULT_AGAIN,
     RESULT_BACK,
 )
-from assets.combat.page.asset import COMMISSION_BACK
-from assets.combat.prepare.asset import COMBAT_SOLO, CRISIS_SOLO, SETUP_CHECK, SETUP_START
+from assets.combat.prepare.asset import COMBAT_SOLO, CRISIS_SOLO, SETUP_START
 from module.base.button import ClickButton
 from tasks.base.page import Page
 from tasks.combat.stamina import CombatStamina
@@ -403,16 +401,6 @@ class Combat(CombatState, CombatStamina):
         in_fight = self.is_combat_executing() or self.is_combat_cutscene()
         after_fight = (self.appear(CHEST_CHECK) or self.appear(RESULT_AGAIN)
                        or self.appear(CRISIS_STATISTICS) or self.appear(DEFEAT_CHECK))
-        if self.appear(SETUP_CHECK):
-            logger.info('Combat leftover: setup page, go back')
-            for _ in self.loop(skip_first=True):
-                if not self.appear(SETUP_CHECK):
-                    break
-                if self.appear_then_click(COMMISSION_BACK, interval=3):
-                    continue
-                if self.handle_ui_close_x():
-                    continue
-            return True
         if not in_fight and not after_fight:
             return False
 
@@ -437,9 +425,3 @@ class Combat(CombatState, CombatStamina):
             self.combat_cost = self.chest_get_cost(default=0)
         self.combat_finish()
         return True
-
-    def handle_ui_close_x(self, interval=3):
-        """
-        The X at the top right of the crisis setup page
-        """
-        return self.appear_then_click(MENU_CLOSE, interval=interval)

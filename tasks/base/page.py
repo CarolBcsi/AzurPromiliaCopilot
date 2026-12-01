@@ -96,7 +96,7 @@ Pages of the game.
 page_main is the world HUD, every other page is reached from it.
 Most full screen pages share the same X at the top right (MENU_CLOSE).
 """
-from assets.base.page.asset import MAIN_GOTO_MENU, MENU_CHECK, MENU_CLOSE  # noqa: E402
+from assets.base.page.asset import MAIN_GOTO_MENU, MENU_BACK, MENU_CHECK, MENU_CLOSE  # noqa: E402
 
 page_main = Page(MAIN_GOTO_MENU)
 page_menu = Page(MENU_CHECK)
@@ -136,7 +136,6 @@ The 委托 hub has two tabs, each one is a page: 地区委托 (daily commissions
 remnant) and 星协集会 (crisis). The catalogs have a back arrow instead of the X.
 """
 from assets.combat.page.asset import (  # noqa: E402
-    COMMISSION_BACK,
     COMMISSION_GOTO_CRISIS,
     COMMISSION_GOTO_DAILY,
     COMMISSION_GOTO_WEEKLY,
@@ -156,13 +155,13 @@ page_commission.link(COMMISSION_STAR_ON, destination=page_commission_star)
 page_commission_star.link(COMMISSION_REGIONAL_ON, destination=page_commission)
 
 page_dungeon_daily = Page(DAILY_CHECK)
-page_dungeon_daily.link(COMMISSION_BACK, destination=page_commission)
+page_dungeon_daily.link(MENU_BACK, destination=page_commission)
 page_commission.link(COMMISSION_GOTO_DAILY, destination=page_dungeon_daily)
 
 page_weekly_remnant = Page(WEEKLY_CHECK)
-page_weekly_remnant.link(COMMISSION_BACK, destination=page_commission)
+page_weekly_remnant.link(MENU_BACK, destination=page_commission)
 page_commission.link(COMMISSION_GOTO_WEEKLY, destination=page_weekly_remnant)
 
 page_crisis = Page(CRISIS_CHECK)
-page_crisis.link(COMMISSION_BACK, destination=page_commission_star)
+page_crisis.link(MENU_BACK, destination=page_commission_star)
 page_commission_star.link(COMMISSION_GOTO_CRISIS, destination=page_crisis)
