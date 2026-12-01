@@ -1,6 +1,7 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_CLOSE
 from assets.combat.finish.asset import (
     CHEST_CHECK,
     CHEST_CLAIM,
@@ -441,5 +442,4 @@ class Combat(CombatState, CombatStamina):
         """
         The X at the top right of the crisis setup page
         """
-        from assets.base.page.asset import MENU_CLOSE
         return self.appear_then_click(MENU_CLOSE, interval=interval)
