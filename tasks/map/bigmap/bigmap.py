@@ -521,13 +521,15 @@ class BigMap(UI):
             out: page_main if a teleport was used
         """
         plane = MapPlane.find(plane)
+        tried = set()
         while 1:
-            teleport = nearest_teleport(plane, position, exclude=self.teleport_locked, current=self.plane)
+            teleport = nearest_teleport(plane, position, exclude=self.teleport_locked | tried, current=self.plane)
             if teleport is None:
                 logger.warning(f'No activated teleport on {plane.cn}')
                 return None
             if self.teleport(teleport):
                 return teleport
+            tried.add(teleport)
 
     def bigmap_player(self):
         """
@@ -544,11 +546,15 @@ class BigMap(UI):
         self.bigmap_open()
         self.bigmap_plane()
         view = None
+        last = None
         for _ in self.loop(timeout=10):
-            view = self.bigmap_locate()
-            if view is not None:
+            view = self.bigmap_locate(prior=last, labels=last is None)
+            # The map may still be moving in, two readings must agree
+            if view is not None and last is not None and \
+                    np.hypot(view.origin[0] - last.origin[0], view.origin[1] - last.origin[1]) <= 2:
                 break
-        if view is None:
+            last = view
+        else:
             return None
         arrow = find_player(self.device.image)
         if arrow is not None and np.hypot(arrow[0] - SCREEN_CENTRE[0], arrow[1] - SCREEN_CENTRE[1]) > 8:
