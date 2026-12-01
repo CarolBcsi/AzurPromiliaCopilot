@@ -1,72 +1,49 @@
-# 安装与使用
+# 安装教程
 
-APC（AzurPromiliaCopilot）的桌面包是一个**免安装的文件夹**：里面同时放着界面程序（Electron）、
-Python 运行环境（`toolkit/`）和 APC 本体，解压即可运行，不需要另装 Python 或 ADB。
+## 下载
 
-## 1. 下载
-
-在 Release 页面按系统选择一个包：
+在 [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) 下载对应系统的压缩包：
 
 | 系统 | 文件 |
 | --- | --- |
 | Windows 10/11 x64 | `AzurPromiliaCopilot-<版本>-win-x64.zip` |
 | Linux x64 | `AzurPromiliaCopilot-<版本>-linux-x64.tar.gz` |
-| Linux arm64（RK3588 等） | `AzurPromiliaCopilot-<版本>-linux-arm64.tar.gz` |
+| Linux arm64（RK3588 等开发板） | `AzurPromiliaCopilot-<版本>-linux-arm64.tar.gz` |
 | macOS 13+ Apple 芯片 | `AzurPromiliaCopilot-<版本>-mac-arm64.zip` |
 
-可用同一页的 `SHA256SUMS` 校验下载是否完整：`sha256sum -c SHA256SUMS --ignore-missing`。
+压缩包里有 APC、Python 运行环境和界面程序，不需要另外安装 Python 和 ADB。同一页的 `SHA256SUMS` 可以校验下载是否完整。
 
-## 2. 解压并运行
+## 运行
 
-解压后得到 `AzurPromiliaCopilot/` 文件夹，放到一个**路径不含中文和空格、有写权限**的位置
-（例如 `D:\APC\`、`~/APC/`），不要放进 `Program Files`。
+1. 解压到路径不含中文和空格的地方，例如 `D:\APC\`、`~/APC/`。不要放进 `Program Files`。
+2. 打开 `AzurPromiliaCopilot.exe`（Windows）、`./AzurPromiliaCopilot`（Linux）或文件夹里的 `AzurPromiliaCopilot.app`（macOS）。第一次启动要多等十几秒。
+3. 打开 **APC 设置 → 模拟器设置**，填写 **模拟器 Serial**：
+   - 只开了一个模拟器时填 `auto`；
+   - 否则填 `127.0.0.1:端口`，例如 MuMu 12 是 `127.0.0.1:16384`，雷电是 `127.0.0.1:5555`。`emulator-5554` 这种写法也可以。
+4. 模拟器打开 ADB 调试，分辨率设为 1280×720 横屏，装好官方国服并登录账号。
+5. 在 **委托**、**家园**、**收获** 里打开需要的任务，回到 **总览** 点 **启动**。
 
-- **Windows**：双击 `AzurPromiliaCopilot.exe`。
-- **Linux**：`./AzurPromiliaCopilot`。
-- **macOS**：双击文件夹里的 `AzurPromiliaCopilot.app`。
+程序要留在解压出来的文件夹里运行，需要的话建快捷方式（Windows）或替身（macOS）。
 
-程序文件必须留在这个文件夹里：界面程序从自己所在的位置向上查找 `config/deploy.yaml`
-来确定项目目录，单独把 `.exe` / `.app` 拷走或做成快捷方式以外的“移动”都会找不到配置。
-需要快捷方式时请创建快捷方式（Windows）或别名（macOS）。
+## 网页模式
 
-## 3. 首次启动
+同一个文件夹也可以不开窗口，用浏览器访问，适合放在服务器或开发板上。
 
-1. 窗口显示“正在启动后端”，第一次会多等十几秒（预编译 Python 文件），之后启动只要几秒。
-2. 进入主界面后左侧已有一个名为 `apc` 的配置。
-3. 在左侧打开 **APC 设置 → 模拟器设置**，填写 **模拟器 Serial**：
-   - `auto`：自动探测本机常见模拟器端口（只开了一个模拟器时可用）；
-   - 手动填写 `127.0.0.1:端口`，例如 MuMu 12 为 `127.0.0.1:16384`，雷电为 `127.0.0.1:5555`
-     （`emulator-5554` 这种写法会自动换算）。
-   APC 通过 TCP 直连模拟器的 adbd，不需要也不会启动 adb 服务，不影响模拟器自带的 adb。
-   模拟器需开启 ADB 调试，分辨率 1280×720 横屏。
-4. 在左侧 **收获** 里查看要运行的任务（卡片右上角“已启用”，点一下可关闭），回到 **总览** 点 **启动**。
-
-包里已预置 `config/deploy.yaml`，所以不会出现语言 / 主题向导；语言和主题可在窗口右上角切换。
-删除 `config/deploy.yaml` 再启动即可重新进入首次设置页。
-
-桌面窗口通过内部令牌连接后端，**不需要也不应设置网页密码**；后端只监听 `127.0.0.1:22467`。
-
-## 4. 只用网页 / 服务器模式
-
-同一个文件夹也能不开窗口、用浏览器访问（例如放在 Linux 服务器或开发板上）。
-
-1. 编辑 `config/deploy.yaml` 的 `Backend` 段：
+1. 编辑 `config/deploy.yaml`：
    ```yaml
    Backend:
-     Host: 0.0.0.0        # 只本机访问保持 127.0.0.1
+     Host: 0.0.0.0              # 只在本机用就保持 127.0.0.1
      Port: 22467
-     Password: 至少8位的密码  # 不设密码时浏览器访问 /api 一律被拒绝
+     Password: 至少8位的密码      # 浏览器访问必须设密码
    ```
-2. 启动：
-   - Linux / macOS：`./toolkit/bin/python3 gui.py`
-   - Windows：`toolkit\python.exe gui.py`
-3. 浏览器打开 `http://<机器IP>:22467/`，输入密码登录（登录状态保留 7 天）。
+2. 启动：Linux / macOS 用 `./toolkit/bin/python3 gui.py`，Windows 用 `toolkit\python.exe gui.py`。
+3. 浏览器打开 `http://<机器IP>:22467/`，输入密码登录。
 
-没有配置 SSL 时只允许本机和局域网地址（10.x、172.16-31.x、192.168.x 等）访问；
-要从公网访问必须同时配置 `WebuiSSLKey` / `WebuiSSLCert`，或者走 VPN / 反向代理。
-密码连续输错 5 次，该 IP 会被锁定 10 分钟。修改 `deploy.yaml` 后需重启才生效。
+- 想让机器开机后自动开始托管，启动命令加 `--run apc`（多个配置用逗号分隔）。
+- 没配 SSL 时只能从本机和局域网访问。要从公网访问，配置 `WebuiSSLKey` / `WebuiSSLCert`，或者走 VPN / 反向代理。
+- 密码连续输错 5 次，这个 IP 会被锁 10 分钟。改了 `deploy.yaml` 要重启才生效。
 
-systemd 示例（`/etc/systemd/system/apc.service`，路径和用户按实际修改）：
+systemd 示例（路径和用户按实际修改）：
 
 ```ini
 [Unit]
@@ -76,10 +53,9 @@ After=network-online.target
 [Service]
 User=apc
 WorkingDirectory=/opt/AzurPromiliaCopilot
-ExecStart=/opt/AzurPromiliaCopilot/toolkit/bin/python3 -s gui.py
+ExecStart=/opt/AzurPromiliaCopilot/toolkit/bin/python3 -s gui.py --run apc
 Restart=on-failure
 RestartSec=5
-# Ctrl+C 语义：先优雅停止正在运行的任务
 KillSignal=SIGINT
 TimeoutStopSec=30
 
@@ -89,47 +65,38 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload && sudo systemctl enable --now apc
-journalctl -u apc -f        # 启动日志；运行日志在 log/ 目录
 ```
 
-想让机器重启后自动开始托管，在启动命令后加 `--run 配置名`（多个用逗号分隔），例如
-`gui.py --run apc`：后端起来后会自动点下该配置的「启动」。这个选项需要已设置 `Backend.Password`。
+## 从源码运行
 
-## 5. 升级
+```bash
+git clone https://github.com/X-Zero-L/AzurPromiliaCopilot
+cd AzurPromiliaCopilot
+uv venv --python 3.13 .venv
+# Alasio 用 APC 自己构建的 wheel（固定提交 + 补丁），从 Release 下载，或者 python deploy/build_alasio.py --out wheelhouse
+uv pip install --python .venv/bin/python wheelhouse/alasio-*.whl
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python gui.py
+```
 
-当前版本没有在线更新源（界面里的“更新”显示“无更新源”属正常），升级方式是换文件夹：
+开发相关见 [开发指南](DEVELOPMENT.md)。
 
-1. 关闭 APC（窗口右上角关闭，或停止服务）。
-2. 解压新版本到新文件夹。
-3. 把旧文件夹里的 **`config/` 整个复制过去覆盖**（里面是你的配置 `*.db` 和 `deploy.yaml`），
-   需要的话把 `log/` 也带上。
-4. 运行新版本，确认无误后删除旧文件夹。
+## 升级
 
-不要把新版本解压覆盖到旧文件夹上：旧版本多出来的文件会残留。
+目前没有在线更新，界面里的“更新”显示“无更新源”是正常的。
 
-## 6. 系统提示与常见问题
+1. 关闭 APC。
+2. 把新版本解压到一个新文件夹。
+3. 把旧文件夹的 `config/` 整个复制过去，配置都在里面。
+4. 打开新版本，没问题就删掉旧文件夹。
 
-安装包**没有代码签名**，首次运行会被系统拦一下：
+不要把新版本解压覆盖到旧文件夹上。
 
-- **Windows**：SmartScreen 提示“Windows 已保护你的电脑”时点 **更多信息 → 仍要运行**。
-  杀毒软件误报时把整个文件夹加入信任。
-- **macOS**：从浏览器下载的文件带隔离标记，直接打开会提示“已损坏”或“无法验证开发者”。
-  在终端执行一次（路径按实际修改）：
-  ```bash
-  xattr -dr com.apple.quarantine ~/APC/AzurPromiliaCopilot
-  ```
-  然后再打开 `AzurPromiliaCopilot.app`。`.app` 必须留在 `AzurPromiliaCopilot` 文件夹里，
-  不要拖进“应用程序”。
-- **Linux**：若启动时报 `SUID sandbox helper` / `Running as root without --no-sandbox`，
-  用 `./AzurPromiliaCopilot --no-sandbox` 启动；不想加参数可执行
-  `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`。
-  无图形界面的机器请用第 4 节的网页模式。
+## 常见问题
 
-其他：
-
-- **窗口一直停在“正在启动后端”或提示后端退出**：多半是端口 22467 被占用（例如另一个 APC
-  或网页模式的实例还在运行）。关掉它，或改 `config/deploy.yaml` 的 `Backend.Port`。
-  详细原因看 `log/<日期>_gui.txt`。
-- **运行出错**：任务日志在 `log/<日期>_apc.txt`，出错截图打包在 `log/error/`，反馈问题时一并附上。
-- **数据位置**：所有配置和日志都在这个文件夹内，删除文件夹即完全卸载
-  （窗口位置等界面缓存另在用户目录 `AzurPromiliaCopilot` 文件夹下，可一并删除）。
+- **Windows 提示“Windows 已保护你的电脑”**：安装包没有代码签名，点 **更多信息 → 仍要运行**。杀毒软件误报就把整个文件夹加入信任。
+- **macOS 提示“已损坏”或“无法验证开发者”**：在终端执行 `xattr -dr com.apple.quarantine ~/APC/AzurPromiliaCopilot`（路径按实际修改），再打开。`.app` 要留在文件夹里，不要拖进“应用程序”。
+- **Linux 报 `SUID sandbox helper` 或 `Running as root without --no-sandbox`**：用 `./AzurPromiliaCopilot --no-sandbox` 启动。没有图形界面的机器用网页模式。
+- **一直停在“正在启动后端”**：端口 22467 被占用了，多半是另一个 APC 还开着。关掉它，或者改 `config/deploy.yaml` 的 `Backend.Port`。原因看 `log/<日期>_gui.txt`。
+- **运行出错**：任务日志在 `log/<日期>_apc.txt`，出错时的 log 和截图打包在 `log/error/` 下的 zip 里，反馈时一起附上。截图里有 UID，记得遮。
+- **卸载**：删掉整个文件夹即可。窗口位置等界面缓存在用户目录的 `AzurPromiliaCopilot` 文件夹里，也可以一起删。

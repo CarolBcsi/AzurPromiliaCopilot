@@ -4,32 +4,23 @@ APC 的关卡名、任务名、道具名和图标模板来自游戏自身的配�
 
 ## 数据来源
 
-- 解包工具：私有仓库 `AzurPromiliaData`（`promilia-data`），只读官方 APK 与游戏已下载的 `files/.res`。
-- 当前客户端的表在两个加密 MMap 文件里：`table_data.bytes`（2264 张表，raw_streaming 包）和字符串池 `vstring.bytes`（raw_base 包）。国服 1.0.1 只有简体中文文本。
-- `jp` 来自官方日服 PC 客户端（Yostar，1.0.2，资源 3075915，只有日语）：两区 2264 张表结构相同，APC 用到的表行 ID 全部对齐，日语按“表结构相同 + 行 ID 相同”的文本键合并，不按位置猜。`cn` 始终以国服为准；`jp` 只用于界面标签和将来的日服，日服版本落后于国服，个别字段（18 个道具图标、危机推荐属性）不同。两区都没有英文，`en` 为空字符串（`text('en-US')` 回落到中文）。
-- 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500`（static.default.raw_base.raw_nostreaming.raw_streaming；`jp` 文本来源见数据仓库投影的 `manifest.json` → `extra_texts`）。
+- 数据来自 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)：从官方客户端解出的配置表和文本，`apc/` 目录是 APC 用的整理数据（关卡、任务、道具、配方和道具图标）。解包工具不公开。
+- 国服客户端 1.0.1（资源 3292500）只有简体中文。`jp` 来自官方日服 PC 客户端（1.0.2，资源 3075915）：两区 2264 张表结构相同，APC 用到的表行 ID 全部对齐，日语按“表结构相同 + 行 ID 相同”合并，不按位置猜。`cn` 始终以国服为准。两区都没有英文，`en` 为空字符串（`text('en-US')` 回落到中文）。
+- 生成物头部写明数据版本，例如 `# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500`（static.default.raw_base.raw_nostreaming.raw_streaming）。
 - 已与实机截图文字逐字核对：日常委托 3/3、危机讨伐 8/8、往厄残影 1/1、日/周活跃 20/20（目标值、积分一致）、游记任务 8/8（经验一致）、生产建筑 3/3、订单标题 11/11。
 
 ## 游戏更新后重新生成
 
-```bash
-# 在 AzurPromiliaData 仓库（APK、.res 路径按本机）
-V=3292500   # 新的资源版本号，见游戏标题页 ResVer 或 .res/*/ManifestFiles
-promilia-data inventory --apk $APK --res $RES --client-version 1.0.1 --out output/client-$V
-promilia-data unpack --apk $APK --res $RES --index output/client-$V/index.sqlite3 --out output/raw-$V
-promilia-data decode-tables --apk $APK --res $RES --index output/client-$V/index.sqlite3 \
-  --client-version 1.0.1 --raw-index output/raw-$V/raw-index.json --out output/tables-$V
-promilia-data project-current output/tables-$V --apk $APK --res $RES \
-  --index output/client-$V/index.sqlite3 --icons --data-version $V --out output/apc-$V \
-  --extra-texts output/tables-jp   # 可选：日服 decode-tables 输出，填 jp（见 AzurPromiliaData README）
+AzurPromiliaData 在游戏更新后更新数据，拉取后在 APC 里重新生成：
 
-# 在 APC
-python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/output/apc-$V   # 或 APC_DATA=...
+```bash
+git -C /path/to/AzurPromiliaData pull
+python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/apc   # 或 APC_DATA=...
 python -m dev_tools.keyword_extract --data ... --check   # 生成物与数据一致时退出码 0
-python -m module.config.gen                               # 若配置选项由关键字生成
+python -m module.config.gen                               # 配置选项由关键字生成
 ```
 
-`decode-tables` 的 `lua-schema-check.json` 会把 Lua 访问器的列号与表头逐列比对；更新后出现 `mismatched` 说明表结构变了，先看 diff 再提交。生成器只改有变化的文件，并删除不再引用的图标。
+生成器只改有变化的文件，并删除不再引用的图标；表结构变了的话先看 diff 再提交。
 
 ## 生成的模块
 

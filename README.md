@@ -1,37 +1,52 @@
+**| [English](README_en.md) | 简体中文 |**
+
 # AzurPromiliaCopilot
 
 Azur Promilia auto script | APC，蓝色星原：旅谣脚本，基于下一代 Alas 框架 [Alasio](https://github.com/LmeSzinc/Alasio)。
 
-[![CI](https://github.com/X-Zero-L/AzurPromiliaCopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/X-Zero-L/AzurPromiliaCopilot/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/X-Zero-L/AzurPromiliaCopilot?include_prereleases)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)
+本项目由 Fable、Opus、Astra 驱动，仓库作者只负责许愿和拷打 agent，过度防御的那部分代码出自 GPT，勿喷，快球球 lme 写 apas 吧，我只是想用脚本（
 
-本项目由astra全力推进，仓库作者只负责许愿和拷打agent，代码包含大量gpt的经典过度防御行为，勿喷，快球球lme写apas吧，我只是想用脚本（
+[![CI](https://github.com/X-Zero-L/AzurPromiliaCopilot/actions/workflows/ci.yml/badge.svg)](https://github.com/X-Zero-L/AzurPromiliaCopilot/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/X-Zero-L/AzurPromiliaCopilot?include_prereleases&color=4e4c97)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)
+
+![gui](docs/images/gui_cn.png)
 
 ## 功能
 
-- **委托**：日常委托清体力，往厄残影每周奖励，危机讨伐，使用游戏自带的自动战斗。
-- **体力药**：限时的凝萃原初水滴可设为快过期时自动使用，原初水滴可设为体力不足时使用，支持保留数量与每日上限。
-- **收获**：日常 / 周常活跃奖励，普罗米利亚游记，邮件，签到，月卡。
-- **家园**：一键收取，订单提交，耕作收获与补种，烹饪，奇波投喂。
-- **后台托管**：自动启动游戏，04:00 换日后重新登录，卡死自动重启重跑，通过仪表盘了解体力、活跃度等资源情况。
-- **Web 与桌面 App**：Alasio 界面，多实例、任务队列、实时日志与画面预览。
+- **委托**：日常委托清体力（选关卡和难度，再次挑战连刷），往厄残影每周奖励，危机讨伐，用游戏自带的自动战斗。
+- **体力药**：快过期的凝萃原初水滴自动用掉，原初水滴可以设为体力不够时再用，有保留数量和每天上限。
+- **收获**：日常 / 周常活跃，普罗米利亚游记，邮件，每日签到，月卡，星之旅录，活动任务，星临图志，商城免费礼包。
+- **家园**：一键收取，耕作补种，烹饪，奇波投喂，提交订单。
+- **后台托管**：自动启动游戏，04:00 换日后重启领月卡和签到，卡死自动重启重跑，通过仪表盘了解体力、活跃、钥石和货币。
+- **Web 与桌面**：Alasio 界面，Windows / macOS / Linux（包括 arm64 开发板）桌面包，也可以只开网页放在服务器上跑。
 
-## 安装
+## 安装 [![](https://img.shields.io/github/downloads/X-Zero-L/AzurPromiliaCopilot/total?color=4e4c97)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)
 
-[安装教程](docs/INSTALL.md)，包含桌面 App、Web 模式和从源码运行。
+在 [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) 下载对应系统的压缩包，解压后打开 `AzurPromiliaCopilot`，不需要另外安装 Python 和 ADB。
 
-在 [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) 下载对应系统的压缩包，解压后打开 `AzurPromiliaCopilot` 即可，不需要另外安装 Python。
+[安装教程](docs/INSTALL.md)，包含桌面版、网页模式和从源码运行。
 
-> **为什么使用模拟器？** 脚本通过 ADB 截图和点击来操作游戏，游戏放在模拟器或云手机里后台运行，不占用你的鼠标键盘。
+> **为什么使用模拟器？** 脚本靠 ADB 截图和点击来操作游戏。游戏放在模拟器或云手机里，脚本在后台跑，你的鼠标键盘该干嘛干嘛。
 
-## 使用
+> **支持哪些服务器？** 目前只支持国服官服。模拟器分辨率必须是 1280×720 横屏。
 
-1. 模拟器分辨率设置为 **1280×720**（横屏），安装官方国服客户端并登录账号。
-2. 打开 APC，在「APC 设置 → 模拟器设置」填写模拟器的 ADB 地址，例如 MuMu 12 是 `127.0.0.1:16384`。
-3. 在左侧打开需要的任务，按需调整关卡、难度等选项。
-4. 点击「启动」。任务按各自的下次运行时间自动执行，游戏每日 04:00 换日后会自动重启并继续。
+## 正确地使用调度器
 
-游戏内设置建议：
+- **理解 *任务* 和 *调度器***
+
+  每个任务独立运行，执行完会自己设置下一次运行时间。日常委托打到体力不够时，按体力恢复时间推迟自己；往厄残影次数用完，推迟到下周一 04:00；收获类任务推迟到 04:00 换日。
+
+- **换日**
+
+  04:00 换日时调度器先重启游戏，登录时弹出的月卡和签到会被领取，然后再运行其他任务。
+
+- **正确地使用调度器**
+
+  **错误用法是只开一两个任务**，手动管理任务或者开关 APC。**正确用法是打开全部**你觉得有用的任务，交给调度器，然后忘掉这个游戏。
+
+## 修改游戏设置
+
+对照这个表格修改游戏内的设置。
 
 | 设置 | 值 |
 | --- | --- |
@@ -41,13 +56,34 @@ Azur Promilia auto script | APC，蓝色星原：旅谣脚本，基于下一代 
 | 野外 BOSS 登场演出 | 关闭 |
 | 操作布局 | 默认 |
 
+队伍在日常委托、往厄残影和危机讨伐里要打得过所选难度，游戏内的自动战斗要能通关。委托开场操作的是大世界里当前的角色，开始托管前在大世界切到队伍里最强的角色。
+
+## 如何上报 bug
+
+- 确认使用的是最新版。
+- 上传出错 log：在 `log/error` 目录下，以时间命名的 zip，包含 log.txt 和最近的截图。如果不是报错而是不符合预期的行为，提供 `log` 目录下当天的 log 和至少一张游戏截图。
+- 截图左下角有 UID，发出来之前自己遮一下。
+
+## 已知问题
+
+- **只支持国服官服**，只支持 1280×720。
+- **野外内容还没做**：大世界采集、宝箱、3D 寻路。
+- **日常委托的敌人刷在自动战斗够不着的地方时**，角色会走动去找，但仍可能超时失败，失败后当天不再重试，改进中。
+- **结算宝箱只按 1 倍领取**，过场动画不跳过，等它播完。
+- **家园的种子目前只认普通金麦，食物只认 5 种**，改用游戏数据图标识别后可以选全部品种。
+- **没处理的意外弹窗**会让任务卡住，调度器会重启游戏并重跑任务。遇到了请按上面的方法上报。
+
 ## 开发
 
-- [开发指南](docs/DEVELOPMENT.md)：任务、页面、素材、OCR、测试的写法。
-- [开发计划](docs/PLAN.md)。
-- 游戏数据提取在独立仓库 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)。
+- [开发指南](docs/DEVELOPMENT.md)：任务、页面、素材、OCR、测试的写法，和 ALAS / SRC 一样的状态循环。
+- [游戏数据](docs/DATA.md)：关卡、任务、道具、配方和道具图标来自游戏自己的配置表，解出的数据在 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData)。
+- [开发计划](docs/PLAN.md)，欢迎提交 PR。
 
-欢迎提交 issue 和 PR。反馈问题时请附上日志和截图，并遮盖 UID。
+> **怎么适配一个新页面？** 截一张 1280×720 的图，用 `dev_tools.asset` 裁出素材，把页面加进 `tasks/base/page.py`，写一个状态循环。具体见开发指南。
+
+## 关于 APC
+
+APC 是 Alasio 的一个 Mod。调度器、配置、后端、前端、日志和桌面外壳都是 Alasio 的，APC 只写游戏相关的部分：设备、识别、页面路由和任务。写法沿用 ALAS 和 SRC：任务每次运行都从屏幕读出现状再行动，不保存“做到一半”的状态；卡死或者连点过多时，调度器重启游戏并重跑任务。
 
 ## 致谢
 
