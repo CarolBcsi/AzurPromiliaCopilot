@@ -17,6 +17,7 @@ AzurPromiliaData 在游戏更新后更新数据，拉取后在 APC 里重新生�
 git -C /path/to/AzurPromiliaData pull
 python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/apc   # 或 APC_DATA=...
 python -m dev_tools.keyword_extract --data ... --check   # 生成物与数据一致时退出码 0
+python -m dev_tools.route_extract grid --data ...         # 路线规划的可走网格（用 objects.json 和地图贴图），--check 同上
 python -m module.config.gen                               # 配置选项由关键字生成
 ```
 
@@ -40,7 +41,8 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/world/keywords` | `WorldBoss` | 大世界首领 7、头目 18、幻域兽 2：位置、落点、怪物组、可捕捉的奇波、出现条件、首通宝箱奖励（`world_filter_mark` type 11 / 96、`world_enemy_group`、`boss_first_chest_drop`） |
 | `tasks/gather/keywords` | `GatherCategory`、`GatherItem`、`CollectionBuilding` | 采集物页签 5 个、采集物 48 种（道具、产出它的 spawner、各地图节点数）、野外采集建筑 36 座（`world_collecting`、`home_collection_world`） |
 | `tasks/kibo/keywords` | `KiboSpecies`、`KiboEgg`、`KiboLabour` | 奇波 258 种（属性、阶别、可否捕捉、栖息地点、劳作工种与评分、野外摆放数）、奇波蛋 94 种（孵化时间、能确定时孵出的奇波）、工种 9 个（`pet`、`pet_home_talent`、`pet_egg`、`home_labor_type`） |
-| `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点） |
+| `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点）；文件头还有刷新规则 `reborn`（spawner → `spawnerReborn`）和出现条件 `appear`（物件 → `appearCond`） |
+| `assets/map/<plane>/walk.{png,json}` | — | 路线规划用的可走网格，4 m 一格：不可达 / 陆地 / 水 / 稀疏 / 陡坡，由 `dev_tools/route_extract.py` 从地图贴图（水的颜色模型用本图的物件训练）、物件位置和高度、边界和空气墙 SDF（空气墙 SDF 相对贴图转了 180°）生成 |
 | `assets/map/icons/` | — | 上面关键字用到的地图图标，格式同道具图标；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的关键字 |
 
 道具引用统一为 `(table, id, amount)`，如 `('currency', 3, 30)` = 30 原初之流，用 `resolve_item(ref)` 取对象。
@@ -86,6 +88,29 @@ ore = GatherItem.find('风铜矿')                     # 产出它的节点：ob
 - `rotation`（`mapRotation`）是世界顺时针转入贴图的角度：家园 90°（东在贴图下方），夏露露村 180°；用场景物件叠在贴图上核对过。
 - 贴图本身不在 APC 仓库里：切块、总览、SDF 遮罩和图标在数据仓库 `apc/map_textures/`（无损 WebP，`map_textures.json` 记录资源路径、尺寸、所属地图和行列），定位用的特征图由 `dev_tools/map_extract.py` 生成。
 - 区域多边形会重叠（等级区跨区域），`at()` 取包含该点的最小多边形；区域多边形没盖到的地方，`MapRegion.at()` 用该点所在等级区或地点的上级区域。
+
+### 大世界：路线
+
+`tasks/map/route` 把数据变成路线：选目标（采集物、物件分类、奇波、首领），按最近的已解锁传送点落点分组，组内最近邻 + 2-opt 排序，切成有长度上限的段，每段从一个落点出发；直线穿过湖、陡坡或不可达区域时换成网格上的 A* 绕行点。
+
+```python
+from tasks.map.route.planner import plan_route
+from tasks.map.route.record import RouteRecord
+from tasks.map.route.target import select_targets
+
+record = RouteRecord.for_config(self.config.config_name)        # config/<配置名>.route.json
+targets = record.filter(select_targets(100000, items=['风铜矿'], categories=['chest']))
+plan = plan_route(targets, teleports=unlocked)                   # unlocked: 大地图上已激活的 Teleport
+for leg in plan.legs:                                            # leg.teleport → 落点 leg.start
+    for stop in leg.stops:                                       # stop.kind == 'via' 只是途经点
+        ...
+        record.done(stop.target)                                 # 或 record.failed(stop.target)
+record.save()
+```
+
+- 刷新规则来自 `spawnerReborn`：采集物 `2` 每天 04:00（UTC+8）刷新，奇波蛋 `1|252000` 拾取后 70 小时，怪物 `6|600` 打完 10 分钟；没有规则的（宝箱、解谜、星律）不再出现。
+- `plan.stats()` 给出段数、每个目标的步行米数、目标间直线穿水 / 穿不可达的比例；`python -m dev_tools.route_extract stats --data ... --tables <数据仓库>/CN/tables --out <私有目录>` 在贴图上画出路线（图里是游戏贴图，不进仓库）。
+- `WalkGrid.learn(track)` 把实际走过的轨迹标成可走、代价更低，可存成配置目录下的文件；可走网格本身只来自数据。
 
 ## 在配置生成里使用（`module/config/gen.py`）
 

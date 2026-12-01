@@ -1,0 +1,196 @@
+{
+ "plane": 100000,
+ "scene": 100,
+ "cell": 4.0,
+ "size": [
+  525,
+  525
+ ],
+ "origin": [
+  -1039.0,
+  1006.0
+ ],
+ "classes": {
+  "0": "blocked",
+  "1": "land",
+  "2": "water",
+  "3": "sparse",
+  "4": "steep"
+ },
+ "generator": {
+  "version": 2,
+  "playable_m": 120.0,
+  "sparse_m": 40.0,
+  "water_free_m": 25.0,
+  "water_min_area": 1500.0,
+  "water_ratio": 10.0,
+  "steep": 1.2,
+  "texture_px_per_m": 1.0
+ },
+ "data": "client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
+ "sources": "70ebef7ea62e7c3c11ddb0ca7fc6e34ea3a786478a8cc093a5791d97d0faf0b3",
+ "share": {
+  "blocked": 0.532,
+  "land": 0.3264,
+  "water": 0.0299,
+  "sparse": 0.049,
+  "steep": 0.0626
+ },
+ "check": {
+  "astraxiom": {
+   "objects": 59,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "boss": {
+   "objects": 15,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "bush": {
+   "objects": 1830,
+   "on_water": 0.0022,
+   "blocked": 0.0
+  },
+  "challenge": {
+   "objects": 185,
+   "on_water": 0.0054,
+   "blocked": 0.0
+  },
+  "chest": {
+   "objects": 67,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "collection_building": {
+   "objects": 19,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "creature_puzzle": {
+   "objects": 18,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "crop": {
+   "objects": 366,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "enemy_fixed": {
+   "objects": 634,
+   "on_water": 0.0032,
+   "blocked": 0.0
+  },
+  "enemy_random": {
+   "objects": 68,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "fibre": {
+   "objects": 296,
+   "on_water": 0.0068,
+   "blocked": 0.0
+  },
+  "flower": {
+   "objects": 742,
+   "on_water": 0.0054,
+   "blocked": 0.0
+  },
+  "fruit": {
+   "objects": 495,
+   "on_water": 0.002,
+   "blocked": 0.0
+  },
+  "herb": {
+   "objects": 534,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "kibo": {
+   "objects": 530,
+   "on_water": 0.0019,
+   "blocked": 0.0
+  },
+  "kibo_egg": {
+   "objects": 6,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "kibo_puzzle": {
+   "objects": 66,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "mechanism": {
+   "objects": 255,
+   "on_water": 0.0039,
+   "blocked": 0.0
+  },
+  "npc": {
+   "objects": 559,
+   "on_water": 0.0036,
+   "blocked": 0.0
+  },
+  "ore": {
+   "objects": 380,
+   "on_water": 0.0053,
+   "blocked": 0.0
+  },
+  "other": {
+   "objects": 551,
+   "on_water": 0.0363,
+   "blocked": 0.0
+  },
+  "portal": {
+   "objects": 2,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "quest": {
+   "objects": 652,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "readable": {
+   "objects": 12,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "repair": {
+   "objects": 31,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "simple_node": {
+   "objects": 7,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "spirit_puzzle": {
+   "objects": 11,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "star_node": {
+   "objects": 5,
+   "on_water": 0.0,
+   "blocked": 0.0
+  },
+  "stone": {
+   "objects": 316,
+   "on_water": 0.0032,
+   "blocked": 0.0
+  },
+  "tree": {
+   "objects": 232,
+   "on_water": 0.0043,
+   "blocked": 0.0
+  },
+  "wumi": {
+   "objects": 28,
+   "on_water": 0.0357,
+   "blocked": 0.0
+  }
+ }
+}

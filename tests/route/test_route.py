@@ -1,0 +1,283 @@
+"""
+Route planner: walk grid, tour order, legs and bookkeeping on synthetic grids, and the real plans of the
+game data (tasks/map/route, assets/map/<plane>/{objects,walk}.*).
+"""
+import math
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+
+from tasks.map.keywords import MapLabel, MapPlane, Teleport
+from tasks.map.route.objects import load_objects
+from tasks.map.route.planner import RouteStop, order_tour, plan_route, usable_teleports
+from tasks.map.route.record import NEVER, RouteRecord, next_daily_reset, respawn_time
+from tasks.map.route.target import RouteTarget, select_targets
+from tasks.map.route.walk import BLOCKED, LAND, WATER, WalkGrid, load_walk
+
+UTC8 = timezone(timedelta(hours=8))
+
+
+@dataclass
+class FakeTeleport:
+    id: int
+    landing: tuple
+    arrival_plane_id: int = 1
+    is_gate: bool = False
+    cn: str = ''
+
+
+def synthetic_grid():
+    """100 x 100 cells of 2 m, origin (0, 200): x 0..200, z 0..200. A wall at x 100..104 with a gap at the
+    north, a lake at x 40..70, z 40..70"""
+    classes = np.full((100, 100), LAND, np.uint8)
+    classes[10:100, 50:52] = BLOCKED          # wall: rows 10.., z below 180
+    classes[65:80, 20:35] = WATER              # lake: x 40..70, z 40..70
+    return WalkGrid(classes, cell=2., origin=(0., 200.), plane=1)
+
+
+def target(x, z, ident, kind='ore', plane=1, reborn='2'):
+    return RouteTarget(position=(x, z), kind=kind, object_id=ident, spawner=1, plane=plane, reborn=reborn)
+
+
+def walked(a, points):
+    length, here = 0., a
+    for point in points:
+        length += math.hypot(point[0] - here[0], point[1] - here[1])
+        here = point
+    return length
+
+
+"""
+Walk grid
+"""
+
+
+def test_line_checks():
+    grid = synthetic_grid()
+    open_line = grid.line((10, 190), (90, 190))
+    assert open_line.is_straight and not open_line.is_blocked
+    assert open_line.length == pytest.approx(80) and open_line.cost == pytest.approx(80, rel=0.01)
+    wall = grid.line((80, 100), (120, 100))
+    assert wall.is_blocked and math.isinf(wall.cost) and wall.blocked == pytest.approx(4, abs=1)
+    lake = grid.line((30, 55), (80, 55))
+    assert not lake.is_blocked and lake.water == pytest.approx(30, abs=2) and not lake.is_straight
+    # Outside the grid is blocked
+    assert grid.line((10, 10), (-50, 10)).is_blocked
+
+
+def test_detours():
+    grid = synthetic_grid()
+    # Straight line on land: one point
+    assert grid.path((10, 190), (90, 190)) == [(90., 190.)]
+    # Through the wall: around its northern gap, every leg of the detour is unblocked
+    a, b = (80., 100.), (120., 100.)
+    via = grid.path(a, b)
+    assert via[-1] == b and len(via) >= 2
+    here = a
+    for point in via:
+        assert not grid.line(here, point).is_blocked
+        here = point
+    assert max(z for _, z in via) >= 180
+    # Around the lake when that is cheaper than swimming
+    a, b = (35., 55.), (75., 55.)
+    via = grid.path(a, b)
+    assert grid.path_cost(a, via) < grid.line(a, b).cost
+    assert all(grid.line(p, q).water < 5 for p, q in zip([a] + via, via))
+    # A closed target: the straight line is kept, the controller will find it blocked
+    closed = synthetic_grid()
+    closed.classes[0:10, 50:52] = BLOCKED
+    closed._cost = None
+    assert closed.path((80., 100.), (120., 100.)) == [(120., 100.)]
+
+
+def test_vectorised_costs_match_lines():
+    grid = synthetic_grid()
+    rng = np.random.default_rng(3)
+    a = rng.uniform(5, 195, (50, 2))
+    b = rng.uniform(5, 195, (50, 2))
+    single = [grid.line_costs([p], [q])[0] for p, q in zip(a, b)]
+    lines = [grid.line(p, q).cost for p, q in zip(a, b)]
+    assert np.allclose(single, lines, rtol=1e-5)
+
+
+def test_learn(tmp_path):
+    grid = synthetic_grid()
+    # Walking through the wall teaches the grid there is a passage
+    assert grid.learn([(80, 100), (90, 100), (100, 100), (110, 100), (120, 100)]) > 0
+    assert not grid.line((80, 100), (120, 100)).is_blocked
+    assert grid.cost[50, 45] < 1
+    # Jumps of a teleport are not joined
+    assert grid.learn([(10, 10), (190, 190)]) == 0
+    file = str(tmp_path / 'learned.json')
+    grid.save_learned(file)
+    fresh = synthetic_grid()
+    assert fresh.load_learned(file) == int(grid.walked.sum())
+    assert not fresh.line((80, 100), (120, 100)).is_blocked
+
+
+"""
+Tour and legs
+"""
+
+
+def test_order_tour():
+    rng = np.random.default_rng(5)
+    points = rng.uniform(0, 1000, (60, 2))
+    d = np.hypot(points[:, None, 0] - points[None, :, 0], points[:, None, 1] - points[None, :, 1])
+    tour = order_tour(d, start=0)
+    assert tour[0] == 0 and sorted(tour) == list(range(60))
+    nn = order_tour(d, start=0, passes=0)
+    length = sum(d[a, b] for a, b in zip(tour, tour[1:]))
+    assert length <= sum(d[a, b] for a, b in zip(nn, nn[1:])) + 1e-6
+    # Points on a line are visited in order
+    line = np.array([[x, 0.] for x in (0, 50, 10, 40, 20, 30)])
+    d = np.abs(line[:, None, 0] - line[None, :, 0])
+    assert [line[k][0] for k in order_tour(d)] == [0, 10, 20, 30, 40, 50]
+
+
+def test_plan_synthetic():
+    grid = synthetic_grid()
+    teleports = [FakeTeleport(1, (20., 180.)), FakeTeleport(2, (180., 20.)), FakeTeleport(3, (5., 5.), is_gate=True),
+                 FakeTeleport(4, (100., 100.), arrival_plane_id=2)]
+    assert [t.id for t in usable_teleports(1, teleports)] == [1, 2]
+    west = [target(20 + 3 * k, 160, k) for k in range(5)]
+    east = [target(150 + 3 * k, 40, 10 + k) for k in range(5)]
+    other = target(10, 10, 99, plane=2)
+    plan = plan_route(west + east + [other], teleports, walk=grid, plane=1)
+    assert plan.unreachable == [other]
+    assert {leg.teleport.id: len(leg.targets) for leg in plan.legs} == {1: 5, 2: 5}
+    assert sorted(t.object_id for t in plan.targets) == sorted(t.object_id for t in west + east)
+    for leg in plan.legs:
+        assert isinstance(leg.stops[0], RouteStop)
+        assert leg.length == pytest.approx(walked(leg.start, [s.position for s in leg.stops]))
+    stats = plan.stats()
+    assert stats['legs'] == 2 and stats['targets'] == 10 and stats['blocked_share'] == 0
+    # A target behind the wall from its landing gets via points around it
+    plan = plan_route([target(120, 100, 50)], [FakeTeleport(1, (80., 100.))], walk=grid, plane=1)
+    stops = plan.legs[0].stops
+    assert stops[-1].kind == 'ore' and any(s.is_via for s in stops)
+    assert plan_route([target(1, 1, 1)], [], walk=grid, plane=1).unreachable
+
+
+def test_leg_bounds():
+    grid = WalkGrid(np.full((100, 100), LAND, np.uint8), cell=10., origin=(0., 1000.), plane=1)
+    teleports = [FakeTeleport(1, (500., 500.)), FakeTeleport(2, (520., 500.))]
+    # 40 targets around the landings: legs of at most 10 targets
+    near = [target(500 + 10 * (k % 8), 520 + 10 * (k // 8), k) for k in range(40)]
+    plan = plan_route(near, teleports, walk=grid, plane=1, max_leg_stops=10)
+    assert all(len(leg.targets) <= 10 for leg in plan.legs) and len(plan.targets) == 40
+    # A remote cluster 400 m away is walked in one leg: going back to a landing would not get closer
+    remote = [target(500 + 5 * k, 900 + 2 * k, 100 + k) for k in range(30)]
+    plan = plan_route(remote, teleports, walk=grid, plane=1, max_leg_length=450., max_leg_stops=10)
+    assert len(plan.legs) == 1 and len(plan.targets) == 30
+
+
+"""
+Bookkeeping
+"""
+
+
+def unix(*args):
+    return datetime(*args, tzinfo=UTC8).timestamp()
+
+
+def test_respawn_rules():
+    before, after = unix(2026, 12, 2, 3, 59), unix(2026, 12, 2, 4, 1)
+    assert next_daily_reset(before) == unix(2026, 12, 2, 4, 0)
+    assert next_daily_reset(after) == unix(2026, 12, 3, 4, 0)
+    assert respawn_time('2', after) == unix(2026, 12, 3, 4, 0)
+    assert respawn_time('5|1|4', after) == unix(2026, 12, 3, 4, 0)
+    assert respawn_time('1|86400', after) == after + 86400
+    assert respawn_time('6|600', after) == after + 600
+    assert respawn_time('', after, 'chest') == NEVER
+    assert respawn_time('', after, 'kibo') == unix(2026, 12, 3, 4, 0)
+
+
+def test_record(tmp_path):
+    file = str(tmp_path / 'config' / 'apc.route.json')
+    record = RouteRecord(file)
+    now = unix(2026, 12, 2, 10, 0)
+    ore, chest, camp = target(1, 1, 1), target(2, 2, 2, kind='chest', reborn=''), target(3, 3, 3, 'enemy_fixed',
+                                                                                         reborn='6|600')
+    record.done(ore, now)
+    record.done(chest, now)
+    record.done(camp, now)
+    assert record.filter([ore, chest, camp], now + 60) == []
+    assert record.filter([ore, chest, camp], now + 601) == [camp]
+    assert record.filter([ore, chest, camp], unix(2026, 12, 3, 4, 0)) == [ore, camp]
+    # Failures: retried after 30 min, after 3 in a row it waits for the respawn
+    missing = target(4, 4, 4)
+    record.failed(missing, now)
+    assert not record.available(missing, now + 60) and record.available(missing, now + 1801)
+    record.failed(missing, now)
+    record.failed(missing, now)
+    assert not record.available(missing, now + 1801) and record.available(missing, unix(2026, 12, 3, 4, 0))
+    record.save(now)
+    again = RouteRecord(file)
+    assert len(again) == 4 and not again.available(chest, now + 10 ** 7)
+    # Saving after the reset drops what is back
+    again.save(unix(2026, 12, 3, 5, 0))
+    assert set(RouteRecord(file).entries) == {chest.key, missing.key}
+
+
+"""
+Real data
+"""
+
+
+def test_select_targets():
+    chests = select_targets(100000, categories=['chest'])
+    assert len(chests) == 67 and all(t.reborn == '' for t in chests)
+    copper = select_targets(100000, items=['风铜矿'])
+    assert len(copper) == 131 and all(t.kind == 'ore' and t.item_id == 303000 and t.reborn == '2' for t in copper)
+    # One node yields several items: selected once
+    both = select_targets(100000, items=['风铜矿', '尘石'])
+    assert len(both) == len({t.object_id for t in both})
+    wolves = select_targets(100000, species=['迅狼'])
+    assert len(wolves) == 36 and all(t.kind == 'kibo' and t.ref == 500001 for t in wolves)
+    boar, = select_targets(100000, bosses=['铁鬃霸主'])
+    assert (boar.object_id, boar.ref, boar.reborn, boar.appear) == (200507, 102, '6|60', '2007#106013')
+    assert not select_targets(100000, bosses=['铁鬃霸主'], conditional=False)
+    berries = select_targets(101000, item_categories=['浆果'], regions=[101001])
+    assert berries and all(t.region == 101001 for t in berries)
+    assert load_objects(100000).find(200507)[0] == 'boss'
+
+
+def test_walk_grids():
+    for ident in (100000, 101000, 200000, 701001):
+        walk = load_walk(ident)
+        plane = MapPlane.find(ident)
+        assert walk.cell == 4 and walk.width * walk.cell >= plane.scene_size[0]
+        assert walk.origin == pytest.approx((plane.centre[0] - plane.scene_size[0] / 2,
+                                             plane.centre[1] + plane.scene_size[1] / 2))
+        # Every object, landing and label stands on land
+        points = [(r[0], r[1]) for rows in load_objects(ident).objects.values() for r in rows]
+        points += [t.landing for t in Teleport.instances.values() if t.landing and t.arrival_plane_id == ident]
+        points += [label.position for label in MapLabel.instances.values() if label.plane_id == ident]
+        inside = [walk.cell_of(*p) for p in points if walk.contains(*walk.cell_of(*p))]
+        assert all(walk.classes[j, i] == LAND for i, j in inside)
+
+
+def test_plan_real():
+    teleports = list(Teleport.instances.values())
+    copper = select_targets(100000, items=['风铜矿'])
+    plan = plan_route(copper, teleports)
+    walk = load_walk(100000)
+    landings = {t.landing for t in usable_teleports(100000, teleports)}
+    assert sorted(t.object_id for t in plan.targets) == sorted(t.object_id for t in copper)
+    for leg in plan.legs:
+        assert leg.start in landings
+        here = leg.start
+        for stop in leg.stops:
+            # No planned segment ends on or crosses a blocked cell
+            assert walk.classes[walk.cell_of(*stop.position)[::-1]] != BLOCKED
+            assert not walk.line(here, stop.position).is_blocked
+            here = stop.position
+    stats = plan.stats()
+    assert stats['metres_per_target'] < 80 and stats['blocked_share'] == 0 and stats['planning_seconds'] < 10
+    # The big map shows only the activated teleports: with two of them every target still has a leg
+    two = [Teleport.find('狼嚎平原·星脉节点'), Teleport.find('倚风林地·星脉节点')]
+    plan = plan_route(copper, two)
+    assert len(plan.targets) == len(copper) and {leg.teleport.id for leg in plan.legs} <= {1000001, 1000002}
