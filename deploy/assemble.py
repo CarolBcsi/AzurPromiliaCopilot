@@ -67,7 +67,7 @@ TARGETS = {
 }
 
 # Mod tree: tracked files that are development-only are not shipped
-EXCLUDE_PREFIXES = ('.github/', 'deploy/', 'tests/', 'collection/', 'dev_tools/')
+EXCLUDE_PREFIXES = ('.github/', 'deploy/', 'tests/', 'collection/', 'dev_tools/', 'docs/media/', 'docs/images/')
 EXCLUDE_FILES = {'.gitignore', 'requirements.in', 'requirements-dev.in', 'requirements-dev.txt', 'pyproject.toml'}
 
 # electron-builder: locale packs of the GUI languages, same list as upstream electron-builder.yml
