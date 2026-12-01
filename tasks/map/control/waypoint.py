@@ -404,7 +404,7 @@ class GotoController:
                 self.settling = True
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold
-        run = self.waypoint.speed == 'run' and remain > self.walk_distance()
+        run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())
         return self._steer(target_bearing, run, now, age=age)
 
     def walk_distance(self):
