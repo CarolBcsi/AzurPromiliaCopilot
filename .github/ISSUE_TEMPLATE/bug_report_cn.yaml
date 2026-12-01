@@ -1,0 +1,65 @@
+name: 上报 Bug
+description: 使用中文进行 Bug 报告
+labels: ['bug / 缺陷']
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 在提问之前...
+      options:
+      - label: 我已经搜索了现有的 issues
+        required: true
+      - label: 我在提问题之前至少花费了 5 分钟来思考和准备
+        required: true
+      - label: 我正在使用最新版的 APC
+        required: true
+      - label: 我上传的截图里遮住了 UID
+        required: true
+  - type: textarea
+    id: describe
+    attributes:
+      label: 描述你的问题
+      description: 简要描述你的问题，在哪个任务、哪个页面出的问题
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+      description: 简要描述你期望发生的事情
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: 运行环境
+      description: 模拟器或设备、系统、APC 版本
+      placeholder: MuMu 12 / Windows 11 / v0.3.0
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关 Logs
+      description: |
+        出错时上传 `log/error` 下以毫秒时间戳命名的文件夹（log.txt 和截图）。
+        不是报错而是不符合预期的行为，上传 `log` 目录下当天的 log。
+      render: Text
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图
+      description: |
+        添加游戏截图帮助解释你的问题，截图左下角的 UID 请遮住。
+        提示: 可以通过点击这个区域，然后把文件拖进来添加图片或日志文件。
+    validations:
+      required: false
+  - type: textarea
+    id: others
+    attributes:
+      label: 还有别的吗？
+      description: 相关的设置？链接？任何能让我们对你所遇到的问题有更多了解的东西。
+    validations:
+      required: false

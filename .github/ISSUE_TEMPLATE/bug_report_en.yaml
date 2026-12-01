@@ -1,0 +1,65 @@
+name: Bug Report
+description: Report a bug in English
+labels: ['bug / 缺陷']
+body:
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you ask...
+      options:
+      - label: I have searched the existing issues
+        required: true
+      - label: I spent at least 5 minutes thinking and preparing before asking
+        required: true
+      - label: I am using the latest version of APC
+        required: true
+      - label: My screenshots have the UID covered
+        required: true
+  - type: textarea
+    id: describe
+    attributes:
+      label: Describe the bug
+      description: What went wrong, in which task and on which page
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What you expected to happen
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: Environment
+      description: Emulator or device, system, APC version
+      placeholder: MuMu 12 / Windows 11 / v0.3.0
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        For an error, upload the folder under `log/error` named after a millisecond timestamp (log.txt and screenshots).
+        For unexpected behaviour, upload the log of the day in `log`.
+      render: Text
+    validations:
+      required: false
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: |
+        Screenshots of the game help, cover the UID at the bottom left.
+        Tip: click this area and drag files in to attach images or logs.
+    validations:
+      required: false
+  - type: textarea
+    id: others
+    attributes:
+      label: Anything else?
+      description: Related settings, links, anything that helps us understand the problem.
+    validations:
+      required: false

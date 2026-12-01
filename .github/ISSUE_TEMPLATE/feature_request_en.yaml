@@ -1,0 +1,25 @@
+name: Feature Request
+description: Request a feature in English
+labels: ['feature request / 功能请求']
+body:
+  - type: textarea
+    id: describe
+    attributes:
+      label: Is your feature request related to a problem?
+      description: A short description of the problem
+    validations:
+      required: false
+  - type: textarea
+    id: solution
+    attributes:
+      label: Solution
+      description: The feature you want, ideally with a screenshot of the game page (UID covered)
+    validations:
+      required: false
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Any other context or screenshots about the feature request.
+    validations:
+      required: false
