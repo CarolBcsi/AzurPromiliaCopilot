@@ -39,7 +39,8 @@ class Login(UI):
         # The start label fades in and out on the title page, click the fixed
         # position when the title page itself has been there for a while
         title_timer = Timer(12, count=20)
-        main_timer = Timer(1.5, count=3)
+        # The rewards of the day pop up a moment after the world HUD shows
+        main_timer = Timer(3, count=6)
         self.device.stuck_record_clear()
         for _ in self.loop(skip_first=False):
             # Launching, downloading resources and entering the world can all be slow
@@ -79,6 +80,9 @@ class Login(UI):
 
             # Popups after login: rewards of the day, sign-in
             if self.ui_additional():
+                continue
+            # A dialog before the world is about going on: download the update, retry the connection
+            if self.handle_popup_confirm():
                 continue
 
         return True
