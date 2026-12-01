@@ -68,6 +68,34 @@ class JourneyReward(UI):
             tabs.append((title, ClickButton((60, y + 10, 200, y + 60), name='JOURNEY_TAB')))
         return tabs
 
+    def journey_tab_open(self, title, button):
+        """
+        Click a tab until it is selected: its dot is no longer found, it merges into the frame
+        of the selected tab. A click right after a claim is ignored while the list animates.
+
+        Pages:
+            in: page_journey
+            out: page_journey, the tab opened
+        """
+        self.interval_clear(button)
+        for _ in self.loop(timeout=15):
+            if self.handle_reward():
+                continue
+            if not self.appear(JOURNEY_CHECK):
+                continue
+            if title not in [t for t, _ in self.journey_tabs()]:
+                break
+            if self.get_interval_timer(button, interval=2).reached():
+                self.device.click(button)
+                self.interval_reset(button, interval=2)
+        else:
+            logger.warning(f'Journey tab {title} not opened')
+        # The rows of the tab slide in
+        settle = Timer(1, count=2).start()
+        for _ in self.loop():
+            if settle.reached():
+                break
+
     def journey_claimable_chest(self):
         """
         Returns:
@@ -142,11 +170,7 @@ class JourneyReward(UI):
             title, button = tabs[0]
             logger.info(f'Journey tab with a red dot: {title}')
             visited.add(title)
-            self.device.click(button)
-            settle = Timer(1.5, count=3).start()
-            for _ in self.loop():
-                if settle.reached() and self.appear(JOURNEY_CHECK):
-                    break
+            self.journey_tab_open(title, button)
             claimed += self.journey_claim_page()
 
         points, _, total = OCR_JOURNEY_POINTS.ocr_single_line(self.device.image)

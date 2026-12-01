@@ -97,17 +97,18 @@ class TestShop:
 
     @image('freebies/shop_free_pack.webp')
     def test_free_pack(self, main: Freebies):
-        # 启程补给: Lv.20见闻凭证 免费领取, beside packs priced in yuan and in crystals
-        assert main.appear_then_click(SHOP_FREE_CLAIM)
-        x1, y1, x2, y2 = main.device.clicks[-1].area
+        # 启程补给: Lv.20见闻凭证 免费领取, beside packs priced in yuan and in crystals.
+        # Found, but not clicked: it opens the purchase dialog
+        assert main.appear(SHOP_FREE_CLAIM)
+        x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
         assert 1040 <= x1 and x2 <= 1190 and 240 <= y1 and y2 <= 280
         assert not main.appear(SHOP_DAY_CLAIM)
 
     @image('freebies/shop_daily_free.webp')
     def test_daily_free(self, main: Freebies):
-        # 限时珍藏: 每日惊喜盒子 免费领取
-        assert main.appear_then_click(SHOP_FREE_CLAIM)
-        x1, y1, x2, y2 = main.device.clicks[-1].area
+        # 限时珍藏: 每日惊喜盒子 免费领取, not clicked
+        assert main.appear(SHOP_FREE_CLAIM)
+        x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
         assert 650 <= x1 and x2 <= 800 and 240 <= y1 and y2 <= 280
 
     @image('freebies/shop_day_claimable.webp')

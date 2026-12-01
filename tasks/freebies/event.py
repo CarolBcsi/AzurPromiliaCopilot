@@ -103,19 +103,35 @@ class EventReward(UI):
             claimed += self.event_claim_visible()
         return claimed
 
-    def event_tab_open(self, button):
+    def event_tab_open(self, title, button):
         """
+        Click a tab until it is selected: the selected tab is a banner and its dot leaves the dot column.
+        A click right after a claim or a scroll is ignored while the page animates.
+
         Pages:
             in: page_event
             out: page_event, the tab opened
         """
-        self.device.click(button)
+        self.interval_clear(button)
+        for _ in self.loop(timeout=15):
+            if self.handle_reward():
+                continue
+            if not self.appear(EVENT_CHECK):
+                continue
+            if title not in [t for t, _ in self.event_tabs()]:
+                break
+            if self.get_interval_timer(button, interval=2).reached():
+                self.device.click(button)
+                self.interval_reset(button, interval=2)
+        else:
+            logger.warning(f'Event tab {title} not opened')
+        # The content of the tab slides in
         settle = Timer(2, count=4).start()
         for _ in self.loop():
             if self.handle_reward():
                 settle.reset()
                 continue
-            if settle.reached() and self.appear(EVENT_CHECK):
+            if settle.reached():
                 break
 
     def event_tab_list_scroll(self):
@@ -157,7 +173,7 @@ class EventReward(UI):
                 title, button = tabs[0]
                 logger.info(f'Event tab with a red dot: {title}')
                 visited.add(title)
-                self.event_tab_open(button)
+                self.event_tab_open(title, button)
                 claimed += self.event_claim_tab()
                 continue
             if not self.event_tab_list_scroll():

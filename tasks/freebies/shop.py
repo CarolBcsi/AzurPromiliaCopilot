@@ -42,8 +42,12 @@ class ShopReward(UI):
 
     def shop_claim_free(self):
         """
-        Click the claim labels of free packs until none is left: 免费领取 of a free pack and
-        可领取 of a day card of a pack that was bought already. Prices are never clicked.
+        Click 可领取 of the day cards of a pack bought already until none is left,
+        the reward of the day is claimed straight away. Prices are never clicked.
+
+        Packs priced 免费领取 are only logged: their button opens the purchase dialog of the shop
+        (购买后获得以下道具 / quantity selector, confirmed by another 免费领取), and purchase
+        dialogs are never confirmed.
 
         Returns:
             int: Claims clicked
@@ -61,11 +65,6 @@ class ShopReward(UI):
             if not self.appear(SHOP_CHECK):
                 confirm.clear()
                 continue
-            if self.appear_then_click(SHOP_FREE_CLAIM, interval=3):
-                logger.info('Shop claim free pack')
-                claimed += 1
-                confirm.clear()
-                continue
             if self.appear_then_click(SHOP_DAY_CLAIM, interval=3):
                 logger.info('Shop claim day reward')
                 claimed += 1
@@ -75,6 +74,8 @@ class ShopReward(UI):
                 confirm.start()
             if confirm.reached():
                 break
+        if self.appear(SHOP_FREE_CLAIM):
+            logger.info('Shop has a 免费领取 pack, left alone: it opens the purchase dialog')
         return claimed
 
     def shop_claim_all(self):
