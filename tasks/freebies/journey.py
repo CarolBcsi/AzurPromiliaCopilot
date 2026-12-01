@@ -107,8 +107,10 @@ class JourneyReward(UI):
                 # Not reached, neither are the next ones
                 break
             r, g, b = self.image_color((x - 10, 650, x + 10, 670))
-            if r < 110 and g - r > 25:
-                # Claimed, green check on a dark chest
+            if r < 110:
+                # Claimed: dark chest with a green check, (73, 116, 99); not claimed: light, (133, 166, 168).
+                # The page is dark while it fades in, a dark chest is never clicked:
+                # clicking a claimed chest opens the item info of its reward
                 continue
             return ClickButton((x - 25, 636, x + 25, 686), name=f'JOURNEY_CHEST_{x}')
         return None
@@ -161,6 +163,11 @@ class JourneyReward(UI):
         """
         logger.hr('Journey record', level=2)
         self.ui_ensure(page_journey)
+        # The page fades in
+        settle = Timer(1.5, count=3).start()
+        for _ in self.loop():
+            if settle.reached():
+                break
         claimed = self.journey_claim_page()
         visited = set()
         for _ in range(8):

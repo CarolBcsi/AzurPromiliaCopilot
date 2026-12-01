@@ -7,6 +7,10 @@ from tasks.base.page import page_codex, page_event, page_journey, page_menu, pag
 from tasks.freebies.freebies import Freebies
 
 
+def shop_sub_tab(main):
+    return [name for name, _ in main.shop_sub_tabs()]
+
+
 class TestEvent:
     @image('freebies/event.webp')
     def test_hub(self, main: Freebies):
@@ -83,6 +87,7 @@ class TestShop:
         assert main.appear(SHOP_TAB_FEATURED_ON)
         assert main.appear(SHOP_GOTO_GIFT)
         assert not main.appear(SHOP_TAB_GIFT_ON)
+        assert shop_sub_tab(main) == ['飞信订', '启程补', '限时珍', '涂山小']
         # Monthly card: 今日已领取, 签订 is a purchase
         assert not main.appear(SHOP_FREE_CLAIM)
         assert not main.appear(SHOP_DAY_CLAIM)
@@ -92,6 +97,7 @@ class TestShop:
         # 日常珍供: paid packs carry red dots too, prices are never clicked
         assert main.appear(SHOP_TAB_GIFT_ON)
         assert main.appear(SHOP_GOTO_FEATURED)
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
         assert not main.appear(SHOP_FREE_CLAIM)
         assert not main.appear(SHOP_DAY_CLAIM)
 
@@ -99,6 +105,7 @@ class TestShop:
     def test_free_pack(self, main: Freebies):
         # 启程补给: Lv.20见闻凭证 免费领取, beside packs priced in yuan and in crystals.
         # Found, but not clicked: it opens the purchase dialog
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
         assert main.appear(SHOP_FREE_CLAIM)
         x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
         assert 1040 <= x1 and x2 <= 1190 and 240 <= y1 and y2 <= 280
@@ -107,6 +114,7 @@ class TestShop:
     @image('freebies/shop_daily_free.webp')
     def test_daily_free(self, main: Freebies):
         # 限时珍藏: 每日惊喜盒子 免费领取, not clicked
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
         assert main.appear(SHOP_FREE_CLAIM)
         x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
         assert 650 <= x1 and x2 <= 800 and 240 <= y1 and y2 <= 280
@@ -114,6 +122,7 @@ class TestShop:
     @image('freebies/shop_day_claimable.webp')
     def test_day_claimable(self, main: Freebies):
         # 初见赠礼: day 03 可领取 of a pack bought already, 已领取 / 已购买 are not clicked
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
         assert main.appear_then_click(SHOP_DAY_CLAIM)
         x1, y1, x2, y2 = main.device.clicks[-1].area
         assert 720 <= x1 and x2 <= 800
