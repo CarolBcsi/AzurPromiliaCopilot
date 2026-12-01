@@ -12,6 +12,9 @@ PRIVACY_AREAS = (
     (116, 40, 396, 86),
     # Nickname in the damage row of the combat HUD, "1P <nickname> <damage>"
     (16, 276, 256, 310),
+    # Names under the three team cards of 单人挑战, the setup page of commissions:
+    # the protagonist carries the nickname, in whichever slot it is
+    (650, 552, 1175, 590),
 )
 
 

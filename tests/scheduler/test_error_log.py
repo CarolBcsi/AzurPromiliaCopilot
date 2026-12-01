@@ -43,6 +43,7 @@ def assert_masked(image):
     assert image[690:720, 244:300].min() == 255
     assert image[86:120, 116:396].min() == 255
     assert image[310:340, 16:256].min() == 255
+    assert image[590:620, 650:1175].min() == 255
 
 
 def test_privacy_mask():
