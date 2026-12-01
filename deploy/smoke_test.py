@@ -5,7 +5,9 @@ Smoke test an assembled APC package, from the archive or from an unpacked folder
     python deploy/smoke_test.py /path/to/AzurPromiliaCopilot --in-place
 
 An archive is extracted into a temporary folder first, so the package itself never gets
-config/*.db or log/ files. Checks:
+config/*.db or log/ files. Update.AutoUpdate is turned off in the copy under test: with the
+update channel online, the first start would otherwise replace the package with the release
+the channel serves. Checks:
     1. the bundled python is the one inside toolkit/, and imports module.main of the package
     2. resources/app.asar of the shell == alasio/deploy_data/webapp/app.asar of the wheel
     3. optional (--electron): the shell starts the backend through the bundled python (found by
@@ -89,8 +91,11 @@ def find_python(root):
 
 def check_python(root, python):
     code = ('import json, sys, alasio, module.main;'
+            'from module.config._index.mod_entry import MOD_ENTRY;'
+            'mirrors = MOD_ENTRY.mirrors;'
             'print(json.dumps({"exe": sys.executable, "prefix": sys.prefix, "alasio": alasio.__file__,'
-            '"main": module.main.__file__, "version": sys.version}))')
+            '"main": module.main.__file__, "version": sys.version,'
+            '"mirrors": mirrors.urls if mirrors else {}}))')
     env = {k: v for k, v in os.environ.items() if not k.startswith('PYTHON') and k != 'VIRTUAL_ENV'}
     r = subprocess.run([python, '-s', '-c', code], cwd=root, env=env, capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
@@ -103,6 +108,8 @@ def check_python(root, python):
         if os.path.commonpath([path, base]) != base:
             fail(f'{key} resolved outside the package: {path}')
     log(f'python OK: {info["version"].split()[0]} at {info["exe"]}, module.main from the package')
+    ledger = os.path.isfile(os.path.join(root, '.pack', 'index.pack'))
+    log(f'update source: {info["mirrors"] or "none"}, update ledger: {"yes" if ledger else "no"}')
     return info
 
 
@@ -264,6 +271,17 @@ def set_port(root, port):
         f.write(text)
 
 
+def set_auto_update(root, enabled):
+    path = os.path.join(root, 'config', 'deploy.yaml')
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    text, n = re.subn(r'(?m)^(  AutoUpdate:).*$', rf'\1 {"true" if enabled else "false"}', text)
+    if n != 1:
+        fail('Update.AutoUpdate not found in config/deploy.yaml')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+
+
 def port_alive(port):
     try:
         return request(port, 'GET', '/')[0] == 200
@@ -351,6 +369,7 @@ def main():
         root = extract(os.path.abspath(args.package), tmp)
     try:
         python = find_python(root)
+        set_auto_update(root, False)
         check_python(root, python)
         check_asar(root)
         if args.electron:
