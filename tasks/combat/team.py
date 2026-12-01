@@ -1,0 +1,97 @@
+from alasio.logger import logger
+
+from assets.combat.team.asset import ACTIVE_1, ACTIVE_3, SLOT_1, SLOT_2, SLOT_3
+from module.base.button import ClickButton, get_button
+from tasks.base.ui import UI
+
+# The world HUD shows the two members who are not on the field at the right, top to bottom
+# in team order, each portrait with its slot number on a badge. A tap on a portrait puts that
+# member on the field. The member on the field has its slot number at the right end of the HP bar.
+SLOT_DIGITS = {1: SLOT_1, 2: SLOT_2, 3: SLOT_3}
+ACTIVE_DIGITS = {1: ACTIVE_1, 3: ACTIVE_3}
+SIDE_BADGES = [(1208, 178, 1247, 214), (1208, 248, 1247, 285)]
+SIDE_PORTRAITS = [
+    ClickButton((1160, 182, 1205, 226), name='TEAM_SIDE_TOP'),
+    ClickButton((1160, 252, 1205, 296), name='TEAM_SIDE_BOTTOM'),
+]
+ACTIVE_BADGE = (752, 636, 794, 674)
+TEAM_SLOTS = (1, 2, 3)
+
+
+class CombatTeam(UI):
+    def _digit_read(self, digits, area, similarity=0.85):
+        """
+        Returns:
+            int | None: The slot number on the badge in `area`, None if no digit is read
+        """
+        best, best_sim = None, similarity
+        for slot, asset in digits.items():
+            sim = get_button(asset).match(self.device.image, similarity=0., search=area).similarity
+            if sim >= best_sim:
+                best, best_sim = slot, sim
+        return best
+
+    def team_side_slots(self):
+        """
+        Pages:
+            in: page_main
+
+        Returns:
+            list[int | None]: Slot numbers of the side portraits, top to bottom
+        """
+        return [self._digit_read(SLOT_DIGITS, area) for area in SIDE_BADGES]
+
+    def team_active_slot(self, sides=None):
+        """
+        Pages:
+            in: page_main
+
+        Returns:
+            int | None: Slot number of the member on the field, None if unknown
+        """
+        if sides is None:
+            sides = self.team_side_slots()
+        shown = [s for s in sides if s is not None]
+        # A full team: the member on the field is the one not shown at the side
+        if len(shown) == 2 and shown[0] != shown[1]:
+            rest = [s for s in TEAM_SLOTS if s not in shown]
+            return rest[0]
+        return self._digit_read(ACTIVE_DIGITS, ACTIVE_BADGE)
+
+    def team_active_set(self, slot, skip_first_screenshot=True):
+        """
+        Put the member of `slot` on the field, a commission starts with the character
+        that is on the field in the world.
+
+        Args:
+            slot (int): 1 to 3
+
+        Returns:
+            bool: If the member of `slot` is on the field
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        logger.hr('Team active set', level=2)
+        logger.info(f'Wanted on the field: slot {slot}')
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
+            sides = self.team_side_slots()
+            active = self.team_active_slot(sides)
+            logger.attr('TeamSide', sides)
+            logger.attr('TeamActive', active)
+            # End
+            if active == slot:
+                logger.info(f'Slot {slot} is on the field')
+                return True
+            if slot in sides:
+                portrait = SIDE_PORTRAITS[sides.index(slot)]
+                # The swap is refused for a moment after the last one or while in a fight,
+                # the badges tell on the next screenshot if it was taken
+                timer = self.get_interval_timer(portrait, interval=2)
+                if timer.reached():
+                    self.device.click(portrait)
+                    timer.reset()
+                continue
+        logger.warning(f'Failed to put slot {slot} on the field, the team may be smaller')
+        return False
