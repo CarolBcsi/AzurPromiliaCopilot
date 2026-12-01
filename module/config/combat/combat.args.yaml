@@ -1,8 +1,9 @@
 Dungeon:
   args:
     Stage:
-      value: SilverShimmer
-      option: [ SilverShimmer, CrystalExtraction, ThousandHammers ]
+      value: DailyDungeon_101
+      # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
+      option: [ DailyDungeon_101 ]
     Difficulty:
       value: highest
       option: [ highest, I, II, III, IV, V, VI ]
@@ -31,8 +32,8 @@ SchedulerWeekly:
 Weekly:
   args:
     Boss:
-      value: DarkFlameBeast
-      option: [ DarkFlameBeast ]
+      value: WeeklyBoss_1
+      option: [ WeeklyBoss_1 ]
     Difficulty:
       value: I
       option: [ highest, I, II, III, IV, V, VI ]
@@ -41,10 +42,9 @@ Crisis:
   args:
     Stage:
       dt: secondary-select
-      value: SaveTheHerbs
+      value: CrisisStage_10201
       option_dict:
-        TierII: [ BlockedRoute, SaveTheHerbs ]
-        TierIII: [ WindDance, FavorOnTheWay, BoarKing, GoodChance, WrongStep, DizzyDance ]
+        CrisisTier2: [ CrisisStage_10201 ]
     Runs:
       value: 1
       range: 0~10

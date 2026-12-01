@@ -9,7 +9,7 @@ from module.base.button import get_button
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_crisis
 from tasks.combat.combat import Combat
-from tasks.crisis.stage import CrisisStage, find_stage
+from tasks.crisis.keywords import CrisisStage
 
 # The tier column at the left, it scrolls
 OCR_CRISIS_TIER = (20, 85, 100, 560)
@@ -19,12 +19,14 @@ OCR_CRISIS_ROWS = (190, 140, 570, 520)
 OCR_CRISIS_TITLE = (800, 70, 1110, 160)
 # 消耗： [ticket] 1 on the card
 OCR_CRISIS_COST = (1152, 446, 1175, 477)
-# Ticket counters: blue crystals pay tier III, gold feathers tier II
+# Key counters at the top: 异辉晶钥石 (currency 412, surprise stages, x/5) on the left,
+# 晶钥石 (currency 411, regular stages, x/10) on the right
 OCR_TICKET = {
-    'catalog': {'III': (850, 22, 935, 53), 'II': (1005, 22, 1100, 53)},
-    'chest': {'III': (1015, 30, 1075, 63), 'II': (1165, 30, 1228, 63)},
+    'catalog': {412: (850, 22, 935, 53), 411: (1005, 22, 1100, 53)},
+    'chest': {412: (1015, 30, 1075, 63), 411: (1165, 30, 1228, 63)},
 }
-TICKET_TOTAL = {'III': 5, 'II': 10}
+TICKET_TOTAL = {412: 5, 411: 10}
+ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 
 
 def normalize_tier(text):
@@ -45,6 +47,15 @@ def normalize_name(text):
 
 class Crisis(Combat):
     crisis_stage: CrisisStage = None
+
+    @property
+    def crisis_tier(self):
+        return ROMAN[self.crisis_stage.difficulty]
+
+    @property
+    def crisis_currency(self):
+        # (('currency', 411, 1),)
+        return self.crisis_stage.cost[0][1]
 
     def crisis_tiers(self):
         """
@@ -108,7 +119,7 @@ class Crisis(Combat):
             out: page_crisis, stage selected
         """
         logger.hr('Crisis stage set', level=2)
-        name = normalize_name(stage.cn)
+        name = normalize_name(stage.cn.strip())
         click_timer = Timer(2, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
             title = Ocr(OCR_CRISIS_TITLE, name='CrisisTitle').detect_and_ocr(self.device.image)
@@ -129,12 +140,12 @@ class Crisis(Combat):
         return False
 
     def _ticket_read(self, where):
-        tier = self.crisis_stage.tier
-        area = OCR_TICKET[where].get(tier)
+        currency = self.crisis_currency
+        area = OCR_TICKET[where].get(currency)
         if area is None:
             return None
-        current, _, total = DigitCounter(area, name=f'Ticket{tier}').ocr_single_line(self.device.image)
-        if total != TICKET_TOTAL[tier]:
+        current, _, total = DigitCounter(area, name=f'Key{currency}').ocr_single_line(self.device.image)
+        if total != TICKET_TOTAL[currency]:
             return None
         return current
 
@@ -162,16 +173,16 @@ class Crisis(Combat):
 
     @alasio_task('Crisis')
     def run(self):
-        self.crisis_stage = find_stage(self.config.Crisis.Stage)
+        self.crisis_stage = CrisisStage.find(self.config.Crisis.Stage)
         logger.attr('CrisisStage', self.crisis_stage.name)
         self.combat_leftover()
         self.ui_ensure(page_crisis)
-        if not self.crisis_tier_set(self.crisis_stage.tier) or not self.crisis_stage_set(self.crisis_stage):
+        if not self.crisis_tier_set(self.crisis_tier) or not self.crisis_stage_set(self.crisis_stage):
             logger.error(f'Crisis stage {self.crisis_stage.cn} not found, '
                          f'it may not be unlocked yet, please choose another one')
             self.config.task_delay(server_update=True)
             return
-        cost = self.crisis_get_cost()
+        cost = self.crisis_stage.cost[0][2]
         done = self.combat(cost=cost, limit=self.config.Crisis.Runs)
         if done:
             for task in ['DailyQuest', 'BattlePass']:

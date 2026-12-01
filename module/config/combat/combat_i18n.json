@@ -15,18 +15,52 @@
         "name": "关卡",
         "help": "三个分页（基础材料 / 首领挑战 / 武备获取）里的关卡",
         "option_i18n": {
-          "SilverShimmer": "基础材料 - 银光闪闪",
-          "CrystalExtraction": "基础材料 - 结晶萃取",
-          "ThousandHammers": "基础材料 - 千锤百炼"
+          "DailyDungeon_101": "基础材料 - 银光闪闪",
+          "DailyDungeon_102": "基础材料 - 结晶萃取",
+          "DailyDungeon_103": "基础材料 - 千锤百炼",
+          "DailyDungeon_201": "首领挑战 - 无惧之战砧",
+          "DailyDungeon_203": "首领挑战 - 温和的雷鸣",
+          "DailyDungeon_205": "首领挑战 - 林间幻梦",
+          "DailyDungeon_202": "首领挑战 - 凋零的挽歌",
+          "DailyDungeon_204": "首领挑战 - 深巢梦魇",
+          "DailyDungeon_206": "首领挑战 - 吞噬之渊",
+          "DailyDungeon_207": "首领挑战 - 焚灼之域",
+          "DailyDungeon_301": "武备获取 - 苍雷之卫",
+          "DailyDungeon_302": "武备获取 - 烈炎之佑",
+          "DailyDungeon_305": "武备获取 - 常青之庇",
+          "DailyDungeon_306": "武备获取 - 湍流之守",
+          "DailyDungeon_310": "武备获取 - 丘薮之陲",
+          "DailyDungeon_303": "武备获取 - 长风之护",
+          "DailyDungeon_304": "武备获取 - 厚岩之盾",
+          "DailyDungeon_307": "武备获取 - 严寒之屏",
+          "DailyDungeon_308": "武备获取 - 日月之捍",
+          "DailyDungeon_309": "武备获取 - 急炽之御"
         }
       },
       "en-US": {
         "name": "Stage",
         "help": "Stage of the three tabs (Materials / Boss / Gear)",
         "option_i18n": {
-          "SilverShimmer": "Materials - Silver Shimmer",
-          "CrystalExtraction": "Materials - Crystal Extraction",
-          "ThousandHammers": "Materials - Thousand Hammers"
+          "DailyDungeon_101": "基础材料 - 银光闪闪",
+          "DailyDungeon_102": "基础材料 - 结晶萃取",
+          "DailyDungeon_103": "基础材料 - 千锤百炼",
+          "DailyDungeon_201": "首领挑战 - 无惧之战砧",
+          "DailyDungeon_203": "首领挑战 - 温和的雷鸣",
+          "DailyDungeon_205": "首领挑战 - 林间幻梦",
+          "DailyDungeon_202": "首领挑战 - 凋零的挽歌",
+          "DailyDungeon_204": "首领挑战 - 深巢梦魇",
+          "DailyDungeon_206": "首领挑战 - 吞噬之渊",
+          "DailyDungeon_207": "首领挑战 - 焚灼之域",
+          "DailyDungeon_301": "武备获取 - 苍雷之卫",
+          "DailyDungeon_302": "武备获取 - 烈炎之佑",
+          "DailyDungeon_305": "武备获取 - 常青之庇",
+          "DailyDungeon_306": "武备获取 - 湍流之守",
+          "DailyDungeon_310": "武备获取 - 丘薮之陲",
+          "DailyDungeon_303": "武备获取 - 长风之护",
+          "DailyDungeon_304": "武备获取 - 厚岩之盾",
+          "DailyDungeon_307": "武备获取 - 严寒之屏",
+          "DailyDungeon_308": "武备获取 - 日月之捍",
+          "DailyDungeon_309": "武备获取 - 急炽之御"
         }
       }
     },
@@ -105,16 +139,20 @@
     "Boss": {
       "zh-CN": {
         "name": "首领",
-        "help": "",
+        "help": "首领未解锁时会失败，请选择已解锁的首领",
         "option_i18n": {
-          "DarkFlameBeast": "暗焰兽"
+          "WeeklyBoss_1": "暗焰兽",
+          "WeeklyBoss_2": "双翼之舞",
+          "WeeklyBoss_3": "灾陨者"
         }
       },
       "en-US": {
         "name": "Boss",
-        "help": "",
+        "help": "Choose a boss that is unlocked",
         "option_i18n": {
-          "DarkFlameBeast": "Dark Flame Beast"
+          "WeeklyBoss_1": "暗焰兽",
+          "WeeklyBoss_2": "双翼之舞",
+          "WeeklyBoss_3": "灾陨者"
         }
       }
     },
@@ -151,55 +189,139 @@
     "_info": {
       "zh-CN": {
         "name": "危机讨伐",
-        "help": "在星协集会的危机讨伐用讨伐券刷关卡，每天运行一次"
+        "help": "在星协集会的危机讨伐用晶钥石刷关卡，每天运行一次"
       },
       "en-US": {
         "name": "Crisis",
-        "help": "Run a crisis stage of 星协集会 with its tickets, once a day"
+        "help": "Run a crisis stage of 星协集会 with its keys, once a day"
       }
     },
     "Stage": {
       "zh-CN": {
         "name": "关卡",
-        "help": "关卡所在的难度决定消耗哪种讨伐券",
+        "help": "普通关卡消耗晶钥石，惊喜关卡消耗异辉晶钥石；惊喜关卡只在限时开放时可选",
         "option_i18n": {
-          "TierII": "难度 II（金色券）",
-          "TierIII": "难度 III（蓝色券）",
-          "BlockedRoute": "被阻截的路线",
-          "SaveTheHerbs": "管管奇波，救救草药",
-          "WindDance": "逐风舞步",
-          "FavorOnTheWay": "顺路帮个忙",
-          "BoarKing": "猪王争霸",
-          "GoodChance": "好机会",
-          "WrongStep": "我踩错地方了",
-          "DizzyDance": "迷幻之舞"
+          "CrisisTier1": "难度I",
+          "CrisisTier2": "难度II",
+          "CrisisTier3": "难度III",
+          "CrisisTier4": "难度IV",
+          "CrisisTier5": "难度V",
+          "CrisisTier6": "难度VI",
+          "CrisisStage_10101": "声音太吵了",
+          "CrisisStage_10102": "危险的运输路线",
+          "CrisisStage_20101": "码头大危机（惊喜）",
+          "CrisisStage_30101": "紧急悬赏（惊喜）",
+          "CrisisStage_10201": "管管奇波，救救草药",
+          "CrisisStage_10202": "被阻截的路线",
+          "CrisisStage_20201": "电光闪闪（惊喜）",
+          "CrisisStage_30201": "先把蝶群拨开（惊喜）",
+          "CrisisStage_10302": "顺路帮个忙",
+          "CrisisStage_10305": "我踩错地方了",
+          "CrisisStage_10301": "迷幻之舞",
+          "CrisisStage_10303": "猪王争霸",
+          "CrisisStage_10304": "好机会",
+          "CrisisStage_20301": "雷鸣阵阵（惊喜）",
+          "CrisisStage_30301": "逐风舞步（惊喜）",
+          "CrisisStage_10402": "锤子啊！！！",
+          "CrisisStage_10405": "想去那边",
+          "CrisisStage_10401": "新人的第一次",
+          "CrisisStage_10403": "吓唬一下就好",
+          "CrisisStage_10404": "抓住机会",
+          "CrisisStage_20401": "猪猪别撞我呀（惊喜）",
+          "CrisisStage_30401": "光线聚集（惊喜）",
+          "CrisisStage_10501": "像样的猎物",
+          "CrisisStage_10502": "前段勘路",
+          "CrisisStage_10503": "……能不能留几只",
+          "CrisisStage_10504": "影响训练",
+          "CrisisStage_10505": "谁准你们乱跑",
+          "CrisisStage_10506": "机会难得",
+          "CrisisStage_10507": "太多光点",
+          "CrisisStage_10508": "按照书上所说",
+          "CrisisStage_10509": "我就是笑了它一下",
+          "CrisisStage_10510": "安静处理",
+          "CrisisStage_20501": "其实是我先惹的（惊喜）",
+          "CrisisStage_30501": "锤子啊！！！（惊喜）",
+          "CrisisStage_10601": "外围清扫",
+          "CrisisStage_10602": "顺便采点草",
+          "CrisisStage_10603": "拿蝶练手",
+          "CrisisStage_10604": "太烫了，但我想吃",
+          "CrisisStage_10605": "……本来想捡海草",
+          "CrisisStage_10606": "别怪我没拦着",
+          "CrisisStage_10607": "暗焰兽太坏了",
+          "CrisisStage_10608": "白费了阳光",
+          "CrisisStage_10609": "卷土重来",
+          "CrisisStage_10610": "别惊扰太多",
+          "CrisisStage_20601": "拿它们热身（惊喜）",
+          "CrisisStage_30601": "已确认目标（惊喜）"
         }
       },
       "en-US": {
         "name": "Stage",
-        "help": "The tier of the stage decides which ticket it costs",
+        "help": "Regular stages cost 晶钥石, surprise stages cost 异辉晶钥石 and are only open for a limited time",
         "option_i18n": {
-          "TierII": "Tier II (gold tickets)",
-          "TierIII": "Tier III (blue tickets)",
-          "BlockedRoute": "Blocked Route",
-          "SaveTheHerbs": "Kibo, Save the Herbs",
-          "WindDance": "Dance with the Wind",
-          "FavorOnTheWay": "A Favor on the Way",
-          "BoarKing": "Boar King Contest",
-          "GoodChance": "Good Chance",
-          "WrongStep": "Wrong Step",
-          "DizzyDance": "Dizzy Dance"
+          "CrisisTier1": "Tier I",
+          "CrisisTier2": "Tier II",
+          "CrisisTier3": "Tier III",
+          "CrisisTier4": "Tier IV",
+          "CrisisTier5": "Tier V",
+          "CrisisTier6": "Tier VI",
+          "CrisisStage_10101": "声音太吵了",
+          "CrisisStage_10102": "危险的运输路线",
+          "CrisisStage_20101": "码头大危机 (surprise)",
+          "CrisisStage_30101": "紧急悬赏 (surprise)",
+          "CrisisStage_10201": "管管奇波，救救草药",
+          "CrisisStage_10202": "被阻截的路线",
+          "CrisisStage_20201": "电光闪闪 (surprise)",
+          "CrisisStage_30201": "先把蝶群拨开 (surprise)",
+          "CrisisStage_10302": "顺路帮个忙",
+          "CrisisStage_10305": "我踩错地方了",
+          "CrisisStage_10301": "迷幻之舞",
+          "CrisisStage_10303": "猪王争霸",
+          "CrisisStage_10304": "好机会",
+          "CrisisStage_20301": "雷鸣阵阵 (surprise)",
+          "CrisisStage_30301": "逐风舞步 (surprise)",
+          "CrisisStage_10402": "锤子啊！！！",
+          "CrisisStage_10405": "想去那边",
+          "CrisisStage_10401": "新人的第一次",
+          "CrisisStage_10403": "吓唬一下就好",
+          "CrisisStage_10404": "抓住机会",
+          "CrisisStage_20401": "猪猪别撞我呀 (surprise)",
+          "CrisisStage_30401": "光线聚集 (surprise)",
+          "CrisisStage_10501": "像样的猎物",
+          "CrisisStage_10502": "前段勘路",
+          "CrisisStage_10503": "……能不能留几只",
+          "CrisisStage_10504": "影响训练",
+          "CrisisStage_10505": "谁准你们乱跑",
+          "CrisisStage_10506": "机会难得",
+          "CrisisStage_10507": "太多光点",
+          "CrisisStage_10508": "按照书上所说",
+          "CrisisStage_10509": "我就是笑了它一下",
+          "CrisisStage_10510": "安静处理",
+          "CrisisStage_20501": "其实是我先惹的 (surprise)",
+          "CrisisStage_30501": "锤子啊！！！ (surprise)",
+          "CrisisStage_10601": "外围清扫",
+          "CrisisStage_10602": "顺便采点草",
+          "CrisisStage_10603": "拿蝶练手",
+          "CrisisStage_10604": "太烫了，但我想吃",
+          "CrisisStage_10605": "……本来想捡海草",
+          "CrisisStage_10606": "别怪我没拦着",
+          "CrisisStage_10607": "暗焰兽太坏了",
+          "CrisisStage_10608": "白费了阳光",
+          "CrisisStage_10609": "卷土重来",
+          "CrisisStage_10610": "别惊扰太多",
+          "CrisisStage_20601": "拿它们热身 (surprise)",
+          "CrisisStage_30601": "已确认目标 (surprise)"
         }
       }
     },
     "Runs": {
       "zh-CN": {
         "name": "每天次数",
-        "help": "0 为把该难度的讨伐券用完"
+        "help": "0 为把钥石用完"
       },
       "en-US": {
         "name": "Runs per day",
-        "help": "0 to spend all tickets of the tier"
+        "help": "0 to spend all keys"
       }
     }
   }

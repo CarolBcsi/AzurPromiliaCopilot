@@ -7,8 +7,8 @@
         "group": "Dungeon",
         "arg": "Stage",
         "dt": "select",
-        "value": "SilverShimmer",
-        "option": ["SilverShimmer", "CrystalExtraction", "ThousandHammers"]
+        "value": "DailyDungeon_101",
+        "option": ["DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103", "DailyDungeon_201", "DailyDungeon_203", "DailyDungeon_205", "DailyDungeon_202", "DailyDungeon_204", "DailyDungeon_206", "DailyDungeon_207", "DailyDungeon_301", "DailyDungeon_302", "DailyDungeon_305", "DailyDungeon_306", "DailyDungeon_310", "DailyDungeon_303", "DailyDungeon_304", "DailyDungeon_307", "DailyDungeon_308", "DailyDungeon_309"]
       },
       "Difficulty": {
         "task": "Dungeon",
@@ -85,8 +85,8 @@
         "group": "Weekly",
         "arg": "Boss",
         "dt": "select",
-        "value": "DarkFlameBeast",
-        "option": ["DarkFlameBeast"]
+        "value": "WeeklyBoss_1",
+        "option": ["WeeklyBoss_1", "WeeklyBoss_2", "WeeklyBoss_3"]
       },
       "Difficulty": {
         "task": "Weekly",
@@ -125,10 +125,14 @@
         "group": "Crisis",
         "arg": "Stage",
         "dt": "secondary-select",
-        "value": "SaveTheHerbs",
+        "value": "CrisisStage_10201",
         "option_dict": {
-          "TierII": ["BlockedRoute", "SaveTheHerbs"],
-          "TierIII": ["WindDance", "FavorOnTheWay", "BoarKing", "GoodChance", "WrongStep", "DizzyDance"]
+          "CrisisTier1": ["CrisisStage_10101", "CrisisStage_10102", "CrisisStage_20101", "CrisisStage_30101"],
+          "CrisisTier2": ["CrisisStage_10201", "CrisisStage_10202", "CrisisStage_20201", "CrisisStage_30201"],
+          "CrisisTier3": ["CrisisStage_10302", "CrisisStage_10305", "CrisisStage_10301", "CrisisStage_10303", "CrisisStage_10304", "CrisisStage_20301", "CrisisStage_30301"],
+          "CrisisTier4": ["CrisisStage_10402", "CrisisStage_10405", "CrisisStage_10401", "CrisisStage_10403", "CrisisStage_10404", "CrisisStage_20401", "CrisisStage_30401"],
+          "CrisisTier5": ["CrisisStage_10501", "CrisisStage_10502", "CrisisStage_10503", "CrisisStage_10504", "CrisisStage_10505", "CrisisStage_10506", "CrisisStage_10507", "CrisisStage_10508", "CrisisStage_10509", "CrisisStage_10510", "CrisisStage_20501", "CrisisStage_30501"],
+          "CrisisTier6": ["CrisisStage_10601", "CrisisStage_10602", "CrisisStage_10603", "CrisisStage_10604", "CrisisStage_10605", "CrisisStage_10606", "CrisisStage_10607", "CrisisStage_10608", "CrisisStage_10609", "CrisisStage_10610", "CrisisStage_20601", "CrisisStage_30601"]
         }
       },
       "Runs": {
