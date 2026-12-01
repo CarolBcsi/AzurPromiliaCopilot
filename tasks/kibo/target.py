@@ -12,6 +12,7 @@ nearest first, so the targets come in clusters: one per teleport.
 import json
 import math
 import os
+import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Iterable, Optional, Tuple
@@ -186,3 +187,47 @@ def species_options(planes=KIBO_PLANES):
     for plane in planes:
         ids.update(t.species.id for t in wild_kibo(plane))
     return [KiboSpecies.instances[i] for i in sorted(ids)]
+
+
+class SpotRecord:
+    """
+    Spots tried recently and when they may be tried again, kept in the config as text:
+    `100000:600313=1764633600,100000:600314=1764640800` (KiboTarget.key = unix time).
+
+        record = SpotRecord(self.config.KiboSpots.Record)
+        record.add(target, hours=20)
+        self.config.KiboSpots.Record = record.dump()
+    """
+
+    def __init__(self, text=''):
+        self.spots = {}
+        for item in (text or '').split(','):
+            key, _, until = item.strip().partition('=')
+            if key and until.isdigit():
+                self.spots[key] = int(until)
+
+    def dump(self, now=None):
+        """
+        Returns:
+            str: The record without the spots that expired
+        """
+        now = int(time.time()) if now is None else now
+        return ','.join(f'{key}={until}' for key, until in sorted(self.spots.items()) if until > now)
+
+    def add(self, target, hours, now=None):
+        """
+        Args:
+            target (KiboTarget | str): A target or its key
+            hours (float): Skip it for this long
+        """
+        now = int(time.time()) if now is None else now
+        key = target if isinstance(target, str) else target.key
+        self.spots[key] = now + int(hours * 3600)
+
+    def skipped(self, now=None):
+        """
+        Returns:
+            set[str]: Keys of the spots to leave out now
+        """
+        now = int(time.time()) if now is None else now
+        return {key for key, until in self.spots.items() if until > now}

@@ -1,5 +1,5 @@
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.target import kibo_clusters, walk_order, wild_kibo
+from tasks.kibo.target import SpotRecord, kibo_clusters, walk_order, wild_kibo
 from tasks.map.keywords import Teleport
 
 
@@ -54,3 +54,19 @@ class TestClusters:
         order = walk_order((0, 0), targets)
         assert sorted(order, key=lambda t: t.object_id) == sorted(targets, key=lambda t: t.object_id)
         assert order[0] == min(targets, key=lambda t: t.distance((0, 0)))
+
+
+class TestSpotRecord:
+    def test_round_trip(self):
+        record = SpotRecord('')
+        target = wild_kibo(100000)[0]
+        record.add(target, hours=2, now=1000)
+        record.add('100000:1', hours=1, now=1000)
+        assert record.skipped(now=1000) == {target.key, '100000:1'}
+        # 1 h later the second one is due again and drops out of the text
+        text = record.dump(now=1000 + 3600)
+        assert text == f'{target.key}={1000 + 7200}'
+        assert SpotRecord(text).skipped(now=4700) == {target.key}
+
+    def test_broken_text(self):
+        assert SpotRecord('garbage,,100000:2=abc,100000:3=99').spots == {'100000:3': 99}
