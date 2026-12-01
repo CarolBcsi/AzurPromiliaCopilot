@@ -2,7 +2,7 @@
 The big map (冒险地图): open it, choose the map, see where it looks, teleport.
 
     from tasks.map.bigmap.bigmap import BigMap
-    from tasks.map.bigmap.keywords import Teleport
+    from tasks.map.keywords import Teleport
 
     if self.teleport(Teleport.find('狼嚎平原·星脉节点')):
         tracker.set_plane(teleport.arrival_plane, teleport.landing)
@@ -30,7 +30,7 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_bigmap, page_worldmap
 from tasks.base.ui import UI
-from tasks.map.bigmap.keywords import MapPlane, Teleport
+from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import SCREEN_CENTRE, BigmapView, find_player, locate_labels, locate_texture
 
 # Map name at the top centre of the big map

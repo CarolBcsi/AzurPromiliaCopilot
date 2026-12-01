@@ -25,7 +25,7 @@ from alasio.ext import env
 from alasio.logger import logger
 
 from module.ocr.keyword import normalize
-from tasks.map.bigmap.keywords import MapLabel
+from tasks.map.keywords import MapLabel
 
 TEXTURE_FOLDER = 'assets/map/bigmap/texture'
 SCREEN_CENTRE = (640, 360)

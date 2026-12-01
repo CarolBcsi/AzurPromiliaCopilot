@@ -2,7 +2,7 @@ from alasio.testing.screenshot import image
 
 from tasks.base.page import page_bigmap, page_bigmap_detail, page_worldmap
 from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
-from tasks.map.bigmap.keywords import MapPlane, Teleport
+from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import BigmapView, default_scale, find_player, locate_labels, locate_texture
 
 VALLEY = MapPlane.find(100000)
