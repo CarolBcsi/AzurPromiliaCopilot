@@ -102,3 +102,29 @@ page_main = Page(MAIN_GOTO_MENU)
 page_menu = Page(MENU_CHECK)
 page_main.link(MAIN_GOTO_MENU, destination=page_menu)
 page_menu.link(MENU_CLOSE, destination=page_main)
+
+"""
+Rewards (tasks/daily, tasks/battle_pass, tasks/freebies)
+"""
+from assets.base.page.asset import MAIN_GOTO_ACTIVITY  # noqa: E402
+from assets.battle_pass.asset import BATTLE_PASS_CHECK, MENU_GOTO_BATTLE_PASS  # noqa: E402
+from assets.daily.asset import ACTIVITY_CHECK, MENU_GOTO_ACTIVITY  # noqa: E402
+from assets.freebies.asset import EVENT_CHECK, MAIL_CHECK, MENU_GOTO_EVENT, MENU_GOTO_MAIL  # noqa: E402
+
+# 日常活跃 / 周常活跃, the gift icon of the world HUD or 活跃 of the main menu
+page_activity = Page(ACTIVITY_CHECK)
+page_main.link(MAIN_GOTO_ACTIVITY, destination=page_activity)
+page_menu.link(MENU_GOTO_ACTIVITY, destination=page_activity)
+page_activity.link(MENU_CLOSE, destination=page_main)
+# 普罗米利亚游记, the battle pass
+page_battle_pass = Page(BATTLE_PASS_CHECK)
+page_menu.link(MENU_GOTO_BATTLE_PASS, destination=page_battle_pass)
+page_battle_pass.link(MENU_CLOSE, destination=page_menu)
+# 邮箱
+page_mail = Page(MAIL_CHECK)
+page_menu.link(MENU_GOTO_MAIL, destination=page_mail)
+page_mail.link(MENU_CLOSE, destination=page_menu)
+# 活动, the events page, the sign-in page 来自星海的礼赠 is reached from it
+page_event = Page(EVENT_CHECK)
+page_menu.link(MENU_GOTO_EVENT, destination=page_event)
+page_event.link(MENU_CLOSE, destination=page_menu)

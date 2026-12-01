@@ -37,5 +37,34 @@
         "en-US": "Restart Game"
       }
     }
+  },
+  "reward": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "收获",
+        "en-US": "Rewards"
+      }
+    },
+    "card-DailyQuest-DailyQuest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "每日活跃",
+        "en-US": "Daily Activity"
+      }
+    },
+    "card-BattlePass-BattlePass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "普罗米利亚游记",
+        "en-US": "Battle Pass"
+      }
+    },
+    "card-Freebies-Freebies": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "免费福利",
+        "en-US": "Freebies"
+      }
+    }
   }
 }

@@ -1,0 +1,301 @@
+import re
+from dataclasses import dataclass
+
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.daily.asset import (
+    ACTIVITY_CHECK, ACTIVITY_DAILY_ON, ACTIVITY_WEEKLY_ON, ROW_CLAIM, ROW_CLAIMED, ROW_GOTO, ROW_PROGRESS)
+from module.base.button import ClickButton
+from module.ocr.ocr import Digit, Ocr
+from module.ui.switch import Switch
+from tasks.base.page import page_activity
+from tasks.base.ui import UI
+from tasks.daily.keywords import ActivityQuest
+
+ACTIVITY_TAB = Switch('ActivityTab', is_selector=True)
+ACTIVITY_TAB.add_state('daily', check_button=ACTIVITY_DAILY_ON)
+ACTIVITY_TAB.add_state('weekly', check_button=ACTIVITY_WEEKLY_ON)
+
+# Activity points, the big number at the bottom left, e.g. "60" of "60/100"
+OCR_POINTS = Digit((238, 606, 340, 662), name='OCR_ACTIVITY_POINTS')
+# Chests and the points they need, same on both tabs
+CHESTS = {20: 428, 40: 603, 60: 778, 80: 953, 100: 1129}
+# The quest list, rows are 101 px high with a pitch of ~113 px
+LIST_AREA = ClickButton((650, 125, 1000, 550), name='ACTIVITY_LIST')
+# Rows whose status is outside of this range are cut by the edge of the list
+ROW_Y_RANGE = (150, 525)
+# Scrollbar thumb at the top / bottom end of its track
+SCROLL_TOP = (1254, 133, 1256, 141)
+SCROLL_BOTTOM = (1254, 533, 1256, 541)
+
+ROW_STATES = (
+    ('claimable', ROW_CLAIM),
+    ('claimed', ROW_CLAIMED),
+    ('goto', ROW_GOTO),
+    ('in_progress', ROW_PROGRESS),
+)
+
+
+def red_count(image, area):
+    """
+    Number of pixels of a red notice dot, (230, 104, 103) on average
+    """
+    x1, y1, x2, y2 = area
+    pixels = image[y1:y2, x1:x2].reshape(-1, 3).astype(np.int16)
+    r, g, b = pixels[:, 0], pixels[:, 1], pixels[:, 2]
+    return int(((r > 180) & (r - g > 60) & (r - b > 50)).sum())
+
+
+def parse_progress(text, target=0):
+    """
+    Args:
+        text (str): OCR result of the progress, e.g. "2/3"
+        target (int): Total of the quest from the game data, 0 if unknown
+
+    Returns:
+        tuple[int, int]: current, total
+    """
+    text = text.replace(' ', '').replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1')
+    res = re.search(r'(\d+)/(\d+)', text)
+    if res:
+        return int(res.group(1)), int(res.group(2))
+    # The slash is sometimes read as "1": "2/3" -> "213"
+    res = re.search(r'(\d+)', text)
+    if res and target:
+        digits, total = res.group(1), str(target)
+        if digits.endswith(total) and len(digits) > len(total) + 1 and digits[-len(total) - 1] in '17':
+            return int(digits[:-len(total) - 1]), target
+    if text:
+        logger.warning(f'No progress found in {text!r}')
+    return 0, target
+
+
+@dataclass
+class QuestRow:
+    title: str
+    current: int
+    total: int
+    # claimable, claimed, goto, in_progress
+    state: str
+    button: ClickButton
+    # The quest in the game data, None if the title is unreadable
+    quest: 'ActivityQuest | None' = None
+
+    def __str__(self):
+        name = self.quest.name if self.quest is not None else 'unknown'
+        return f'{self.title} {self.current}/{self.total} {self.state} ({name})'
+
+
+class ActivityUI(UI):
+    def activity_tab_set(self, tab):
+        """
+        Args:
+            tab (str): daily, weekly
+
+        Pages:
+            in: page_activity
+        """
+        self.ui_ensure(page_activity)
+        if ACTIVITY_TAB.set(tab, main=self):
+            # The list of the other tab loads in
+            self.wait_until_stable(LIST_AREA)
+
+    def activity_points(self):
+        """
+        Returns:
+            int: 0 to 100
+        """
+        points = OCR_POINTS.ocr_single_line(self.device.image)
+        if not 0 <= points <= 100:
+            logger.warning(f'Invalid activity points: {points}')
+            points = 0
+        return points
+
+    def activity_rows(self, ocr=True, tab=None):
+        """
+        Rows of the quest list visible on screen, from top to bottom.
+        Each row is found by its status button, title and progress are read beside it.
+
+        Args:
+            ocr (bool): False to skip reading title and progress
+            tab (str): daily, weekly, to match the titles among the quests of the tab only
+
+        Returns:
+            list[QuestRow]:
+        """
+        found = []
+        for state, asset in ROW_STATES:
+            for button in self.match_multi(asset, search=None):
+                y = (button.area[1] + button.area[3]) // 2
+                if not ROW_Y_RANGE[0] <= y <= ROW_Y_RANGE[1]:
+                    continue
+                # Two templates of one asset may hit the same row
+                if any(abs(y - y2) < 30 for y2, _, _ in found):
+                    continue
+                found.append((y, state, button))
+        found.sort(key=lambda row: row[0])
+
+        rows = []
+        for y, state, button in found:
+            button = ClickButton((1130, y - 22, 1230, y + 22), name=f'ROW_{state.upper()}')
+            if ocr:
+                title = Ocr((650, y - 21, 1090, y + 1), name='OCR_QUEST_TITLE').ocr_single_line(self.device.image)
+                progress = Ocr((655, y + 4, 745, y + 23), name='OCR_QUEST_PROGRESS').ocr_single_line(
+                    self.device.image)
+            else:
+                title, progress = '', ''
+            quest = None
+            if title:
+                candidates = [q for q in ActivityQuest.all() if q.tab == tab] if tab else None
+                quest = ActivityQuest.find_ocr(title, candidates=candidates)
+            current, total = parse_progress(progress, quest.target if quest is not None else 0)
+            rows.append(QuestRow(title=title, current=current, total=total, state=state, button=button,
+                                 quest=quest))
+        return rows
+
+    def is_list_top(self):
+        return self.image_color_count(SCROLL_TOP, color=(255, 255, 255), threshold=221, count=10)
+
+    def is_list_bottom(self):
+        return self.image_color_count(SCROLL_BOTTOM, color=(255, 255, 255), threshold=221, count=10)
+
+    def activity_list_scroll(self, direction):
+        """
+        Drag the list by about 2.5 rows. A drag holds before releasing, so the list does not fling.
+
+        Args:
+            direction (str): up to see the rows above, down to see the rows below
+        """
+        if direction == 'down':
+            self.device.drag((900, 470), (900, 190), name='ACTIVITY_LIST_DOWN')
+        else:
+            self.device.drag((900, 190), (900, 470), name='ACTIVITY_LIST_UP')
+        self.wait_until_stable(LIST_AREA)
+
+    def activity_list_top(self):
+        for _ in range(6):
+            self.device.screenshot()
+            if self.is_list_top():
+                return True
+            self.activity_list_scroll('up')
+        logger.warning('Activity list did not reach the top')
+        return False
+
+    def activity_claim_row(self, row):
+        """
+        Click 领取 of a row until it is gone. The claimed row moves to the bottom of the list.
+
+        Pages:
+            in: page_activity
+            out: page_activity
+        """
+        logger.info(f'Claim quest: {row}')
+        y = row.button.area[1]
+        self.interval_clear(row.button)
+        confirm = Timer(1, count=2)
+        for _ in self.loop():
+            if self.handle_reward():
+                confirm.clear()
+                continue
+            if not self.appear(ACTIVITY_CHECK):
+                confirm.clear()
+                continue
+            here = [r for r in self.activity_rows(ocr=False)
+                    if r.state == 'claimable' and abs(r.button.area[1] - y) < 30]
+            if here:
+                confirm.clear()
+                if self.get_interval_timer(row.button, interval=2).reached():
+                    self.device.click(row.button)
+                    self.interval_reset(row.button, interval=2)
+                continue
+            if not confirm.started():
+                confirm.start()
+            if confirm.reached():
+                break
+
+    def activity_sweep(self, tab):
+        """
+        Claim every claimable row of the tab and read the whole quest list.
+
+        Returns:
+            list[QuestRow]: Every quest of the tab, read after the claims
+
+        Pages:
+            in: page_activity, tab selected
+            out: page_activity, list at the bottom
+        """
+        logger.hr(f'Activity sweep {tab}', level=3)
+        self.activity_list_top()
+        quests = {}
+        claims = 0
+        for _ in range(12):
+            self.device.screenshot()
+            rows = self.activity_rows(tab=tab)
+            claimable = [row for row in rows if row.state == 'claimable']
+            if claimable and claims < 15:
+                self.activity_claim_row(claimable[0])
+                claims += 1
+                # The list re-sorts after a claim, read it again from the top
+                self.activity_list_top()
+                quests = {}
+                continue
+            for row in rows:
+                quests.setdefault(row.quest.name if row.quest is not None else row.title, row)
+            if self.is_list_bottom():
+                break
+            self.activity_list_scroll('down')
+        else:
+            logger.warning('Activity list did not reach the bottom')
+        return list(quests.values())
+
+    def activity_claim_chests(self, points):
+        """
+        Open every chest with a red notice that the points reach.
+
+        Args:
+            points (int): Activity points
+
+        Returns:
+            int: Chests opened
+
+        Pages:
+            in: page_activity
+            out: page_activity
+        """
+        opened = 0
+        confirm = Timer(1.5, count=3)
+        for _ in self.loop():
+            if self.handle_reward():
+                confirm.clear()
+                continue
+            if not self.appear(ACTIVITY_CHECK):
+                confirm.clear()
+                continue
+            chest = self.activity_claimable_chest(points)
+            if chest is not None:
+                confirm.clear()
+                if self.get_interval_timer(chest, interval=3).reached():
+                    self.device.click(chest)
+                    self.interval_reset(chest, interval=3)
+                    opened += 1
+                continue
+            if not confirm.started():
+                confirm.start()
+            if confirm.reached():
+                break
+        return opened
+
+    def activity_claimable_chest(self, points):
+        """
+        Returns:
+            ClickButton | None: The first chest that can be opened.
+                It glows and has a red "!" bubble at its upper right.
+        """
+        for need, x in CHESTS.items():
+            if need > points:
+                break
+            if red_count(self.device.image, (x + 15, 612, x + 37, 640)) >= 40:
+                return ClickButton((x - 22, 620, x + 22, 660), name=f'ACTIVITY_CHEST_{need}')
+        return None
