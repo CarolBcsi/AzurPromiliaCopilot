@@ -19,6 +19,37 @@ class Scheduler(TaskEntryGenerated):
         from module.device.device import Device
         return Device(DeviceConfig.from_config(self.config))
 
+    def _skip_first_tasks(self, pending_tasks, next_task):
+        """
+        Restart tasks that are already due when the scheduler starts are not run, the game is
+        taken as the user left it. Two differences from upstream:
+
+        - They are delayed to the daily reset of the game at 04:00, not to the 00:00 of the
+          static scheduler: the restart at the reset is what picks up the rewards of the new day.
+        - A restart that is not due yet when the scheduler starts is a planned one and runs at
+          its time. Upstream skips it too, and spins until then if it is the next task.
+        """
+        if next_task.TaskName not in self.skip_first_tasks:
+            return False
+
+        restart_tasks = []
+        for task in pending_tasks:
+            if task.TaskName in self.skip_first_tasks:
+                restart_tasks.append(task.TaskName)
+            else:
+                break
+        if not restart_tasks:
+            self.skip_first_tasks.clear()
+            return False
+
+        logger.info(f'Skip first tasks: {restart_tasks}')
+        with self.config.batch_set():
+            for name in restart_tasks:
+                self.config.task_delay(server_update='04:00', task=name)
+        for name in restart_tasks:
+            self.skip_first_tasks.discard(name)
+        return True
+
     def _task_loop(self):
         try:
             return super()._task_loop()
