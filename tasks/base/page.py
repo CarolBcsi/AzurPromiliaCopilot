@@ -231,3 +231,13 @@ page_home_building.link(MENU_BACK, destination=page_home)
 page_home_cook = Page(COOK_CHECK)
 page_home_building.link(BUILDING_GOTO_COOK, destination=page_home_cook)
 page_home_cook.link(MENU_CLOSE, destination=page_home_building)
+
+"""
+Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings
+"""
+from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402
+
+# 设置, the gear of the main menu. Nothing on this page is ever changed, the six tabs share the title
+page_settings = Page(SETTINGS_CHECK)
+page_menu.link(MENU_GOTO_SETTINGS, destination=page_settings)
+page_settings.link(MENU_CLOSE, destination=page_menu)

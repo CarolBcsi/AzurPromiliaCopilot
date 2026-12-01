@@ -9,6 +9,7 @@ if t.TYPE_CHECKING:
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..home import home_model as home
+    from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
 
 
@@ -73,6 +74,13 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Freebies -----
     # Scheduler: "alasio.SchedulerEnableU04"
     Freebies: "reward.Freebies"
+
+    """
+    ========== nav: redeem ==========
+    """
+    # ----- Redeem -----
+    # Scheduler: "alasio.SchedulerU04"
+    Redeem: "redeem.Redeem"
 
     """
     ========== nav: dashboard ==========

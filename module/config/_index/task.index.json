@@ -88,6 +88,13 @@
     },
     "config": {"task": ["Home"], "group": []}
   },
+  "Redeem": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Redeem"},
+      "Redeem": {"file": "redeem/redeem_model.py", "cls": "Redeem", "task": "Redeem"}
+    },
+    "config": {"task": ["Redeem"], "group": []}
+  },
   "DailyQuest": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DailyQuest"}
