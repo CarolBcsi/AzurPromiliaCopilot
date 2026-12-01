@@ -180,6 +180,7 @@ def test_real_cutscene_settlement_and_loot_result(name, page, real_ocr):
 
 @pytest.mark.parametrize("name,page,stamina,remaining", [
     (BEFORE_CLAIM, "victory", 40, 3), (RETURNED, "ready", 0, 2), (REPEAT_CHEST, "victory", 1, 2),
+    ("weekly_i_limit_readback_1796119209000", "ready", 28, 2),
 ])
 def test_real_claim_and_return_counters_survive_proportional_position_shift(name, page, stamina, remaining, real_ocr):
     obs = combat.read_combat(capture(name), STAGE, ocr=real_ocr)

@@ -1519,6 +1519,130 @@ def test_pre_entry_combat_navigation_read_can_retry_with_zero_spend_receipt():
     assert json.dumps(report, sort_keys=True) == before
 
 
+def pre_entry_limit_failure(page='ready', name='weekly_claims'):
+    # Classification fields from apc_15562 WeeklyRoutine / 2026-11-30.
+    actor = combat_observation_failure(
+        stage_id='weekly_remnant_darkflame_i', reason='limit_unverified:' + name,
+        completed=False, verified=False, victories=0, final_page=page,
+        evidence={'states': [{'page': page}, {'page': page}], 'actions': [], 'progress': [],
+                  'navigation': [{'evidence': {'actions': [{'name': 'select_difficulty'}]}}]})
+    return {'ok': False, 'completed': False, 'retryable': False, 'reason': actor['reason'],
+            'kind': 'weekly', 'action': 'native_auto:NativeAutoWeeklyRemnantDarkflameI',
+            'required': ['native_auto:NativeAutoWeeklyRemnantDarkflameI'], 'results': [],
+            'evidence': actor}
+
+
+def pre_entry_limit_state():
+    return {'attempts_reserved': 0, 'runs_verified': 0, 'resource_reserved': 0,
+            'resource_spent_verified': 0, 'in_flight': None}
+
+
+@pytest.mark.parametrize('page', ['ready', 'setup'])
+def test_pre_entry_limit_observation_retries_without_replaying_navigation(page):
+    report = pre_entry_limit_failure(page)
+    states = {report['action']: pre_entry_limit_state()}
+    before = json.dumps((report, states), sort_keys=True)
+    assert main._transient_failure(report, actor_states=states)
+    assert main._transient_failure(report['evidence'])
+    assert json.dumps((report, states), sort_keys=True) == before
+
+
+@pytest.mark.parametrize('overrides', [
+    {'attempts': 1}, {'victories': 1}, {'resource_reserved': 40}, {'resource_spent_verified': 40},
+    {'attempts': False}, {'victories': None}, {'resource_reserved': '0'}, {'resource_spent_verified': 0.0},
+    {'final_page': 'battle'}, {'final_page': 'victory'}, {'final_page': 'result'}, {'final_page': 'unknown'},
+    {'in_flight': {}}, {'reason': 'limit_spend_unverified:weekly_claims'},
+])
+def test_pre_entry_limit_retry_rejects_entered_or_unconfirmed_receipt(overrides):
+    report = pre_entry_limit_failure()
+    report['retryable'] = True
+    report['evidence'].update(overrides)
+    assert not main._transient_failure(report)
+
+
+@pytest.mark.parametrize('overrides', [
+    {'actions': [{'name': 'solo'}]}, {'actions': [{'name': 'start'}]},
+    {'actions': [{'name': 'claim_reward', 'outcome': 'sent'}]}, {'actions': [{'name': 'exit_result'}]},
+    {'actions': None}, {'actions': {}}, {'in_flight': {}},
+    {'progress': [{'damage': 1}]}, {'resource_receipts': [{'cost': 40}]},
+    {'states': [{'page': 'battle'}, {'page': 'ready'}]}, {'states': None},
+])
+def test_pre_entry_limit_retry_rejects_combat_actions_and_spend_evidence(overrides):
+    report = pre_entry_limit_failure()
+    report['retryable'] = True
+    report['evidence']['evidence'].update(overrides)
+    assert not main._transient_failure(report)
+
+
+@pytest.mark.parametrize('field', ['attempts', 'victories', 'resource_reserved', 'resource_spent_verified', 'evidence'])
+def test_pre_entry_limit_retry_requires_explicit_zero_receipt(field):
+    report = pre_entry_limit_failure()
+    report['retryable'] = True
+    report['evidence'].pop(field)
+    assert not main._transient_failure(report)
+
+
+@pytest.mark.parametrize('reason', ['limit_unverified', 'limit_unverified:', 'resource_unverified',
+                                  'claim_unverified', 'limit_spend_unverified:weekly_claims',
+                                  'limit_unverified:daily_limit', 'limit_unverified:unknown'])
+def test_pre_entry_limit_retry_does_not_expand_other_verification_failures(reason):
+    report = pre_entry_limit_failure()
+    report['reason'] = report['evidence']['reason'] = reason
+    assert not main._transient_failure(report)
+
+
+@pytest.mark.parametrize('overrides', [
+    {'in_flight': {'attempt': 1, 'cost': 40}}, {'in_flight': {}},
+    {'attempts_reserved': 1}, {'runs_verified': 1}, {'resource_reserved': 40},
+    {'resource_spent_verified': 40}, {'resource_reserved': False},
+])
+def test_pre_entry_limit_retry_never_refunds_durable_budget(overrides):
+    report = pre_entry_limit_failure()
+    state = {**pre_entry_limit_state(), **overrides}
+    assert not main._transient_failure(report, actor_states={report['action']: state})
+    assert not main._transient_failure(report, actor_states={})
+
+
+def test_pre_entry_limit_retry_is_bounded_and_preserves_checkpoint(rig, routine, monkeypatch, wall):
+    scheduler, device = rig
+    failure = pre_entry_limit_failure()
+    state = pre_entry_limit_state()
+    scheduler.ledger.save_actor_state('127.0.0.1:15562', failure['action'], state)
+    calls = []
+
+    def run(self):
+        calls.append(self.config.task)
+        return json.loads(json.dumps(failure))
+
+    monkeypatch.setattr(routine, 'run', run)
+    for count, minutes in enumerate((15, 15, 60), 1):
+        result = scheduler.run_once('WeeklyRoutine')
+        assert result['status'] == ('deferred' if count == 3 else 'retry')
+        assert result['failures'] == count and not result['completed']
+        assert result['retryable'] and not result['human_takeover']
+        due = wall[0] + timedelta(minutes=minutes)
+        assert Config('apc_replay', 'WeeklyRoutine').Scheduler.NextRun == due
+        assert scheduler.run_once('WeeklyRoutine')['cached']
+        assert len(calls) == count
+        assert scheduler.ledger.actor_states('127.0.0.1:15562')[failure['action']] == state
+        wall[0] = due + timedelta(seconds=1)
+    assert device.actions == ['launch', 'enter']
+
+
+@pytest.mark.parametrize('overrides', [{'in_flight': {'attempt': 1, 'cost': 40}}, {'resource_reserved': 40}])
+def test_pre_entry_limit_retry_blocks_unreconciled_saved_state(rig, routine, monkeypatch, overrides):
+    scheduler, _ = rig
+    failure = pre_entry_limit_failure()
+    state = {**pre_entry_limit_state(), **overrides}
+    scheduler.ledger.save_actor_state('127.0.0.1:15562', failure['action'], state)
+    monkeypatch.setattr(routine, 'run', lambda self: failure)
+    with pytest.raises(RequestHumanTakeover):
+        scheduler.run_once('WeeklyRoutine')
+    row = scheduler.ledger.get('127.0.0.1:15562', 'WeeklyRoutine', '2026-11-30')
+    assert row['status'] == 'blocked' and row['next_run'] is None
+    assert scheduler.ledger.actor_states('127.0.0.1:15562')[failure['action']] == state
+
+
 @pytest.mark.parametrize('overrides', [
     {'attempts': 1}, {'resource_reserved': 20}, {'resource_spent_verified': 20},
     {'attempts': None}, {'resource_reserved': '0'}, {'resource_spent_verified': False},

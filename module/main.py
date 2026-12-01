@@ -131,13 +131,47 @@ def _retry_is_guarded(report):
     return False
 
 
-def _transient_failure(report):
+def _pre_entry_limit_failure(report, actor_states):
+    actor = report if report.get('task') == 'combat' else report.get('evidence')
+    if (not isinstance(actor, dict) or actor.get('task') != 'combat'
+            or actor.get('reason') != report.get('reason')
+            or actor.get('final_page') not in ('ready', 'setup')
+            or any(type(actor.get(key)) is not int or actor[key] != 0 for key in (
+                'attempts', 'victories', 'resource_reserved', 'resource_spent_verified'))):
+        return False
+    evidence = actor.get('evidence')
+    if not isinstance(evidence, dict) or evidence.get('actions') != []:
+        return False
+    if (any(value.get('in_flight') is not None for value in (report, actor, evidence))
+            or evidence.get('progress', []) != [] or evidence.get('resource_receipts', []) != []):
+        return False
+    states = evidence.get('states', [])
+    if not isinstance(states, list) or any(
+            not isinstance(state, dict) or state.get('page') not in ('ready', 'setup') for state in states):
+        return False
+    # Navigation has its own action history; only the current combat receipt and
+    # its durable budget can prove that no entry or reward input was dispatched.
+    action = report.get('action')
+    if actor_states is not None and isinstance(action, str):
+        state = actor_states.get(action)
+        if state is None:
+            return not action.startswith('native_auto:')
+        if (not isinstance(state, dict) or 'in_flight' not in state or state['in_flight'] is not None
+                or any(type(state.get(key)) is not int or state[key] != 0 for key in (
+                    'attempts_reserved', 'runs_verified', 'resource_reserved', 'resource_spent_verified'))):
+            return False
+    return True
+
+
+def _transient_failure(report, *, actor_states=None):
     """Retry observation/transport failures, never infer uncertainty from a lost reply."""
     if not isinstance(report, dict) or _retry_is_guarded(report):
         return False
     reason = report.get('reason', '')
     if not isinstance(reason, str):
         return False
+    if reason.partition(':')[0] == 'limit_unverified':
+        return reason == 'limit_unverified:weekly_claims' and _pre_entry_limit_failure(report, actor_states)
     if report.get('retryable') is True:
         return True
     # These are fresh-observation failures, not claim/spend verification.
@@ -848,7 +882,7 @@ class Scheduler(TaskEntryGenerated):
             failure.update(ok=False, completed=False, period=period, attempt=row['attempts'])
             if _explicit_uncertainty(failure):
                 row.update(status='uncertain', next_run=None)
-            elif _transient_failure(failure):
+            elif _transient_failure(failure, actor_states=config.routine_state):
                 row['failures'] += 1
                 exhausted = row['failures'] >= config.RoutineSettings.MaxAttempts
                 delay = config.RoutineSettings.RetryMinutes
