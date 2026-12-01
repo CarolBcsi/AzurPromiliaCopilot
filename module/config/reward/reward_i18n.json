@@ -1,0 +1,58 @@
+{
+  "Freebies": {
+    "_info": {
+      "zh-CN": {
+        "name": "免费福利",
+        "help": "领取邮件附件和每日签到奖励。登录时自动弹出的月卡奖励和签到页面在任何任务中都会自动处理"
+      },
+      "en-US": {
+        "name": "Freebies",
+        "help": "Claims mail attachments and the daily sign-in reward. The monthly card reward and the sign-in page that pop up at login are handled during any task"
+      }
+    },
+    "Mail": {
+      "zh-CN": {
+        "name": "领取邮件",
+        "help": "一键领取所有邮件附件，不会删除邮件"
+      },
+      "en-US": {
+        "name": "Claim mail",
+        "help": "Claim the attachments of all mails, mails are never deleted"
+      }
+    },
+    "SignIn": {
+      "zh-CN": {
+        "name": "每日签到",
+        "help": "领取「来自星海的礼赠」当天的签到奖励"
+      },
+      "en-US": {
+        "name": "Daily sign-in",
+        "help": "Claim today's reward of the sign-in event 来自星海的礼赠"
+      }
+    }
+  },
+  "DailyQuest": {
+    "_info": {
+      "zh-CN": {
+        "name": "每日活跃",
+        "help": "领取日常活跃和周常活跃中已完成的任务与活跃度宝箱，并记录活跃度"
+      },
+      "en-US": {
+        "name": "Daily Activity",
+        "help": "Claims finished quests and activity chests of the daily and weekly activity pages, and records the activity points"
+      }
+    }
+  },
+  "BattlePass": {
+    "_info": {
+      "zh-CN": {
+        "name": "普罗米利亚游记",
+        "help": "一键领取游记任务经验和等级奖励，并记录游记等级。不会购买任何东西"
+      },
+      "en-US": {
+        "name": "Battle Pass",
+        "help": "Claims the experience of the battle pass tasks and the level rewards, and records the level. Never buys anything"
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+DailyQuest:
+  groups:
+    Scheduler: SchedulerEnableU04
+  displays:
+    - [ { info: DailyQuest }, Scheduler ]
+
+BattlePass:
+  groups:
+    Scheduler: SchedulerEnableU04
+  displays:
+    - [ { info: BattlePass }, Scheduler ]
+
+Freebies:
+  groups:
+    Scheduler: SchedulerEnableU04
+    Freebies:
+  displays:
+    - [ Freebies, Scheduler ]

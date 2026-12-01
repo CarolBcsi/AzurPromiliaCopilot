@@ -6,5 +6,17 @@
   "RestartGame": {
     "zh-CN": "重启游戏",
     "en-US": "Restart game"
+  },
+  "DailyQuest": {
+    "zh-CN": "每日活跃",
+    "en-US": "Daily activity"
+  },
+  "BattlePass": {
+    "zh-CN": "普罗米利亚游记",
+    "en-US": "Battle pass"
+  },
+  "Freebies": {
+    "zh-CN": "免费福利",
+    "en-US": "Freebies"
   }
 }

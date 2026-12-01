@@ -28,3 +28,19 @@ class TaskEntryGenerated(AlasioScheduler):
     def StopGame(self):
         from tasks.login.login import Login
         Login(config=self.config, device=self.device).stop_game()
+
+    """
+    ========== normal tasks ==========
+    """
+
+    def BattlePass(self):
+        from tasks.battle_pass.battle_pass import BattlePass
+        BattlePass(config=self.config, device=self.device).run()
+
+    def DailyQuest(self):
+        from tasks.daily.daily_quest import DailyQuest
+        DailyQuest(config=self.config, device=self.device).run()
+
+    def Freebies(self):
+        from tasks.freebies.freebies import Freebies
+        Freebies(config=self.config, device=self.device).run()
