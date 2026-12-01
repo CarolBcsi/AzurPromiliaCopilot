@@ -56,10 +56,14 @@ class Freebies(UI):
         """
         logger.hr('Sign-in', level=2)
         self.ui_ensure(page_event)
-        for _ in self.loop(timeout=10):
+        # A click right after the events page opens is ignored while the page animates in
+        settle = Timer(1.5, count=3).start()
+        for _ in self.loop(timeout=12):
             if self.appear(SIGNIN_CHECK):
                 break
-            if self.appear_then_click(EVENT_GOTO_SIGNIN, interval=3):
+            if not settle.reached():
+                continue
+            if self.appear_then_click(EVENT_GOTO_SIGNIN, interval=5):
                 continue
         else:
             logger.warning('Sign-in page not found on the events page')

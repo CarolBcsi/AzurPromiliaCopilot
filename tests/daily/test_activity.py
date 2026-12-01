@@ -77,3 +77,13 @@ class TestActivityChest:
     @image('daily/daily_claimable.webp')
     def test_all_chests_opened(self, main: DailyQuest):
         assert main.activity_claimable_chest(100) is None
+
+
+def test_parse_progress():
+    from tasks.daily.activity import parse_progress
+    assert parse_progress('440/1000', 1000) == (440, 1000)
+    # The slash read as "1"
+    assert parse_progress('213', 3) == (2, 3)
+    assert parse_progress('10110', 10) == (10, 10)
+    # Unknown quest, no repair
+    assert parse_progress('213', 0) == (0, 0)
