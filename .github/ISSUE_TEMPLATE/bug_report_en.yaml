@@ -42,7 +42,7 @@ body:
     attributes:
       label: Logs
       description: |
-        For an error, upload the folder under `log/error` named after a millisecond timestamp (log.txt and screenshots).
+        For an error, upload the zip under `log/error` named after the time (log.txt and screenshots).
         For unexpected behaviour, upload the log of the day in `log`.
       render: Text
     validations:

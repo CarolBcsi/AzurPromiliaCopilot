@@ -42,7 +42,7 @@ body:
     attributes:
       label: 相关 Logs
       description: |
-        出错时上传 `log/error` 下以毫秒时间戳命名的文件夹（log.txt 和截图）。
+        出错时上传 `log/error` 下以时间命名的 zip（log.txt 和截图）。
         不是报错而是不符合预期的行为，上传 `log` 目录下当天的 log。
       render: Text
     validations:
