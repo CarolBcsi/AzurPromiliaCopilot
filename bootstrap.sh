@@ -4,7 +4,7 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 project=$PWD
 venv=$project/.venv
-checkout=${ALASIO_SOURCE:-/root/game-script-refs/Alasio}
+checkout=${ALASIO_SOURCE:-$project/.deps/Alasio}
 revision=591a8ac2173bcb83f101aba7e837ed39a79ca4d5
 digest=6f44aab6f6bcdae916a0d965899b90efab79597b75a3e230a5c9c5a0cbbe07c5
 source_dir=$venv/src/Alasio-$revision

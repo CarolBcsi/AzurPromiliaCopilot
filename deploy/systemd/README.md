@@ -32,7 +32,7 @@ From the APC project directory, stage configuration without touching systemd:
 ```sh
 .venv/bin/python deploy/systemd/install.py \
   --destdir /tmp/apc-systemd-stage \
-  --root /root/redroid-phone/AzurPromiliaCopilot --user root
+  --root /root/AzurPromiliaCopilot --user root
 systemd-analyze verify /tmp/apc-systemd-stage/etc/systemd/system/apc-dashboard.service \
   /tmp/apc-systemd-stage/etc/systemd/system/apc-scheduler.service
 ```
@@ -46,7 +46,7 @@ ownership. Both units must run under the same backend owner.
 The generated `/etc/apc/apc.env` is mode 0600:
 
 ```sh
-APC_ROOT="/root/redroid-phone/AzurPromiliaCopilot"
+APC_ROOT="/root/AzurPromiliaCopilot"
 APC_SERIAL=127.0.0.1:15562
 APC_PORT=22467
 ```
@@ -68,9 +68,9 @@ over. Installation is idempotent and refuses to overwrite different existing
 unit/environment files; review and edit those files deliberately for upgrades.
 
 ```sh
-sudo /root/redroid-phone/AzurPromiliaCopilot/.venv/bin/python \
-  /root/redroid-phone/AzurPromiliaCopilot/deploy/systemd/install.py \
-  --destdir / --root /root/redroid-phone/AzurPromiliaCopilot --user root
+sudo /root/AzurPromiliaCopilot/.venv/bin/python \
+  /root/AzurPromiliaCopilot/deploy/systemd/install.py \
+  --destdir / --root /root/AzurPromiliaCopilot --user root
 sudo systemctl daemon-reload
 sudo systemctl enable --now apc-dashboard.service
 ```

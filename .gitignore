@@ -4,3 +4,11 @@
 !/config/deploy.template.yaml
 /runs/
 /.pytest_cache/
+/.ruff_cache/
+__pycache__/
+*.py[cod]
+/.deps/
+/.ci/
+/state/
+.env
+.env.*

@@ -1,0 +1,100 @@
+name: APC tests and desktop artifacts
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      ALASIO_SOURCE: ${{ github.workspace }}/.ci/Alasio
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Pinned public Alasio sources
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: LmeSzinc/Alasio
+          ref: 591a8ac2173bcb83f101aba7e837ed39a79ca4d5
+          path: .ci/Alasio
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.7.2'
+          enable-cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Bootstrap native ARM64 environment and hashed OCR dependencies
+        run: |
+          ./bootstrap.sh
+          ./bootstrap-ocr.sh
+      - name: Public offline unit tests (private replay fixtures skip when absent)
+        run: .venv/bin/python -E -s -B -m pytest -q -c /dev/null -p no:cacheprovider tests
+      - name: Desktop policy and real backend lifecycle tests (no Electron download)
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+
+  desktop:
+    if: github.event_name != 'pull_request'
+    needs: test
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            arch: arm64
+          - os: windows-2022
+            platform: win
+            arch: x64
+          - os: macos-15
+            platform: mac
+            arch: arm64
+          - os: macos-15-intel
+            platform: mac
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Build unsigned desktop client only
+        run: npm run dist -- --${{ matrix.platform }} --${{ matrix.arch }}
+      - name: Upload packages (never publish releases or stores)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: APC-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            app/dist/*.zip
+            app/dist/*.AppImage
+            app/dist/*.exe

@@ -1,38 +1,87 @@
-# AzurPromiliaCopilot (APC)
+# AzurPromiliaCopilot
 
-《蓝色星原：旅谣》国服的 Alasio Mod。运行在 Linux ARM64 主机，通过指定 ADB 实例执行日常、周常、领取和已适配的原生自动战斗。默认入口是 `DailyRoutine` 和 `WeeklyRoutine`，地图往返只是独立诊断任务。
+Azur Promilia auto script | APC，蓝色星原：旅谣自动化脚本，基于 Alasio。
 
-项目仍在实机适配阶段。任务引擎、配置、页面路由、Web、桌面客户端和 CI 已接通，不代表所有游戏内容都已验证。关卡的可用性以 `stage_registry()` 和 Web 配置页为准：缺少原生自动战斗或结算证据的关卡不能启用，未完成任务不会计为成功。
+[![Tests and App](https://github.com/X-Zero-L/AzurPromiliaCopilot/actions/workflows/apc.yml/badge.svg)](https://github.com/X-Zero-L/AzurPromiliaCopilot/actions/workflows/apc.yml)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB)
+![Server](https://img.shields.io/badge/游戏服务器-国服-3776AB)
+![Resolution](https://img.shields.io/badge/分辨率-1280×720-3776AB)
 
-## 运行
+本项目由astra全力推进，仓库作者只负责许愿和拷打agent，代码包含大量gpt的经典过度防御行为，勿喷，快球球lme写apas吧，我只是想用脚本（
 
-在当前开发板上进入 `/root/redroid-phone/AzurPromiliaCopilot`。首次运行 `./bootstrap.sh` 和 `./bootstrap-ocr.sh`，安装锁定的 Alasio、Python 依赖和 OCR 模型。Alasio 默认检出位置为 `/root/game-script-refs/Alasio`，可用 `ALASIO_SOURCE` 指定。
+## 功能
+
+- **日常与周常**：从启动游戏开始，按任务开关执行页面导航、已适配副本、活跃度及奖励领取。
+- **收获**：邮件、签到、月卡弹窗、战令共用任务经验及一键奖励领取，不要求购买战令。
+- **家园**：已有材料订单、采集收取、普通波波饼投喂与制作、金麦收获及定量补种。
+- **后台托管**：任务队列、04:00 换日、异常恢复、持久化进度、资源预算与冷却。
+- **Web 与 App**：任务配置、单次 Actions、运行日志和资源统计仪表盘；支持 PWA 和 Electron 客户端。
+- **开发工具**：不可变原图归档、按原始像素裁剪素材、截图回放及独立解包元数据接口。
+
+**项目仍在实机适配阶段，不等于已经实现全玩法、全天候无人值守。** 当前日常已有 100/100 验证；周常、更多副本及生产配方持续适配。已验证内容和限制见 [适配记录](docs/validation.md)。
+
+APC 是独立项目，不需要克隆、导入或启动 ReDroid 项目。ReDroid 只是当前测试使用的 Android 环境之一，不是脚本框架依赖。后端目前验证于 **Linux ARM64 + Python 3.13**，不能把桌面客户端的平台支持等同于后端已经支持所有平台。
+
+## 安装
+
+准备 Git、ADB、[uv](https://docs.astral.sh/uv/)（安装脚本验证版本为 0.7.2），以及运行官方国服游戏的 Android 实例。当前依赖锁定为 Linux ARM64。
 
 ```bash
-./run                                # 一次完整任务，包括需要时打开游戏
-./run daily
-./run weekly
-./run activity                       # 读取并领取活跃度奖励
-./run battle-pass                    # 共用任务经验和奖励一键领取
-./run mail
-./run home
-./run home-food
-./run home-production
-./run home-farm
-./run --serial 127.0.0.1:15562 status
-./run start                          # 只启动/回到世界
-./run restart-game                   # 冷启动客户端并回世界
-./run stop-game                      # 只关闭当前实例的游戏进程
-./run map-round-trip --repeat 3
-./run schedule --interval 60 --count 1
-./run schedule --interval 60 --forever
+git clone https://github.com/X-Zero-L/AzurPromiliaCopilot.git
+cd AzurPromiliaCopilot
+
+git clone https://github.com/LmeSzinc/Alasio.git .deps/Alasio
+git -C .deps/Alasio checkout 591a8ac2173bcb83f101aba7e837ed39a79ca4d5
+./bootstrap.sh
+./bootstrap-ocr.sh
 ```
 
-`schedule` 使用 Alasio 的实际任务队列、SQLite 配置和下次执行时间。`--interval` 单位为分钟；常驻模式可以用 Ctrl+C 停止。每个 ADB 端口有各自的配置和执行锁。普通失败有重试上限和冷却，资源不足会安排下次检查，已核验结果与进行中状态分别持久化。
+已有 Alasio 检出可用 `ALASIO_SOURCE=/path/to/Alasio ./bootstrap.sh`，仍须匹配锁定版本。依赖与 OCR 模型安装到项目自己的 `.venv/`，不使用宿主全局 Python 环境。
 
-`home-food`、`home-production`、`home-farm` 仅调用各自已适配的家园处理器，读取所选实例保存的 `DailyRoutine` 策略；未启用时不操作设备，不提供临时启用或绕过预算的命令行参数。它们与日常共用 `RoutineLedger` 锁及 `home_food`、`home_production`、`home_farm` 状态，同步保存进行中动作，由处理器先核对未确认的动作，不预先执行通用回世界。结果和可观测资源写入运行记录与指标；未适配页面、材料不足或未核验动作不算完成。这不是全游戏或全天候无人值守支持；原有 `./run home` 仍只执行维护收取和订单交易。
+需要连续摇杆控制的任务和移动诊断，额外安装校验过的官方 scrcpy 服务端：
 
-每日重置为 `Asia/Shanghai 04:00`，周重置为周一同一时间。新日首次执行重启游戏，月卡弹窗在启动阶段处理。重启不删除游戏、登录状态、资源或容器数据卷。
+```bash
+.venv/bin/python tools/fetch_scrcpy.py
+```
+
+下载仅在显式运行该安装命令时发生，不会在任务执行中临时下载；触摸桥位于 APC 内，不依赖外部 `live.py`。
+
+## 设备与游戏设置
+
+| 设置 | 当前要求 |
+| --- | --- |
+| 游戏 | 官方国服《蓝色星原：旅谣》Android 客户端 |
+| 包名 | `com.manjuu.promilia` |
+| 原生分辨率 | 横屏 `1280×720`，rotation 0，不缩放截图冒充原生分辨率 |
+| 小地图 | 锁定方向 |
+| ADB | 显式指定回环地址，例如 `127.0.0.1:15562` |
+| HUD | 保持默认布局；改动尺寸或游戏更新后需重新验证素材 |
+
+`15562` 是当前实例的示例端口，不是 ReDroid 依赖。使用其他端口时指定 `--serial` 或 `APC_SERIAL`。当前已验证组合见适配记录，不承诺所有模拟器和真机均已测试。
+
+```bash
+adb connect 127.0.0.1:15562
+./run --serial 127.0.0.1:15562 status
+./run start
+```
+
+## 使用调度器
+
+与 ALAS/SRC 一样，任务由统一调度器管理下次运行时间。启用需要且已适配的任务，配置副本次数、材料保留量和资源上限，再启动持续调度；不需要手动在页面间来回切换。
+
+```bash
+./run                          # 执行一次日常和周常，必要时启动游戏
+./run daily
+./run weekly
+./run schedule --forever       # 持续使用 Alasio 任务队列
+./run schedule --interval 60 --count 1
+```
+
+每日重置为 `Asia/Shanghai 04:00`，周重置为周一同一时间。新日首次任务重启游戏并处理月卡弹窗，不删除游戏资源、账号或登录数据。预算与进行中动作跨重启保留，普通读屏失败有重试上限和冷却；无法核验的消耗不会被当成成功。
+
+每个副本可以配置启用状态、日常/周常周期、优先级、难度、次数、资源上限、保留量及已支持的倍率。只使用已有普通资源，不购买体力或付费货币。未适配的关卡不能靠勾选配置强行启用。
+
+家园持续维护不会因为日常达到 100 分而停止。投喂、制作、补种分别读取保存的 `DailyRoutine` 策略；目前波波饼为整栈投喂，非零食物保留量会阻止该整栈动作。更多参数见 [家园配置](module/config/routine/HOME_ACTORS.md)。
 
 ## Web 与 App
 
@@ -40,61 +89,60 @@
 .venv/bin/python dashboard.py --serial 127.0.0.1:15562 --allow-control
 ```
 
-访问 `http://127.0.0.1:22467`。端口沿用系列约定：ALAS `22267`、SRC `22367`、APC `22467`，OCR `22268` 独立保留。Web 提供任务开关、执行/停止、单次 Actions、资源观测趋势与运行日志。持续调度不设自动到期时间；显式 `unattended24h` 模式才使用 24 小时限时。
+打开 **http://127.0.0.1:22467**。端口沿用系列约定：ALAS `22267`、SRC `22367`、APC `22467`；OCR 的 `22268` 独立保留。
 
-接口仅绑定回环地址，有来源校验和 CSRF 防护，不要直接暴露到公网。远程客户端通过 SSH 转发访问。PWA 可安装；Electron 客户端及各平台构建说明见 [app/README.md](app/README.md)。GitHub Actions 执行 ARM64 离线测试并构建桌面包，不包含游戏、用户数据、原始截图或 Python 环境。
+Web 提供任务开关、执行/停止、单次 Actions、资源趋势及日志。持续调度不设自动到期时间；显式 `unattended24h` 模式才使用 24 小时限时。接口仅监听回环地址，远程访问使用 SSH 转发，不直接暴露公网。
 
-开机启动配置见 [deploy/systemd/README.md](deploy/systemd/README.md)。Web 与可选的连续调度服务分开启用；后者通过现有 Supervisor 启动，复用同一设备锁。Web 的停止操作不会被服务立即反向重启，服务也不会接管其他进程启动的任务。
+- [桌面客户端与构建](app/README.md)：Windows、macOS、Linux 客户端；PWA 可从 Web 安装。
+- [GitHub Actions](https://github.com/X-Zero-L/AzurPromiliaCopilot/actions/workflows/apc.yml)：离线测试和五个平台组合的桌面包。构建产物不包含游戏、用户数据、原始截图或 Python 环境。
+- [开机启动](deploy/systemd/README.md)：Web 与连续调度服务独立启用，共用实例锁，保留显式停止行为。
 
-## 解包元数据
-
-独立只读提取工具为 `X-Zero-L/AzurPromiliaData`，不依赖 APC。原始资源、字节码和导出结果留在独立仓库的忽略目录，不复制进自动化项目。
+## 单次任务与诊断
 
 ```bash
-./run metadata /root/AzurPromiliaData/output/historical-422f7d9 --allow-historical --dataset stages --id dungeon_entrust:1
+./run activity                 # 活跃度与奖励
+./run battle-pass              # 共用任务经验与当前可领奖励
+./run mail
+./run home                     # 收取与已有材料订单
+./run home-food
+./run home-production
+./run home-farm
+./run restart-game
+./run stop-game
+./run map-round-trip --repeat 3
+./run track                    # 小地图相对位移，只读
+./run walk-probe               # 短距离移动验证，不是通用 3D 寻路
 ```
 
-元数据命令无需 ADB，也不占用运行中脚本的设备锁。接口校验导出文件的大小/SHA256、客户端版本和资源版本，提供源 ID、名称、难度、图标引用等描述性查询。历史数据默认拒绝运行时使用；这不是自动启用副本或覆盖已校准消耗的开关。
+## 开发
 
-当前国服资源清单、脚本原始包以及选定 UnityCN 图标已经实际离线提取。完整当前关卡/道具原生表和 VString 映射仍待解析。`PotRooms/AzurPromiliaData@422f7d9` 是历史结构参考，不能当作当前版本的掉落、消耗和页面顺序。
+遵循 Alasio 的 Mod、配置生成及调度约定，并参考 ALAS/SRC 成熟实现；不因来源项目不同而重复造框架。
 
-## 副本参数
-
-每个关卡有独立的启用、日常/周常周期、优先级、难度、次数、资源上限、保留量和奖励倍率。预算跨重试持久化，不因重启重新发放。只领取已有资源支付的奖励，不购买体力、不花费付费货币。
-
-战令任务不依赖购买状态；通过游戏的一键领取处理当前可领取奖励。是否完成战令任务、是否还有可领奖励分别记录。周常登录天数、资源不足和关卡不可用均保留为待完成，不能仅凭点击按钮或未看到红点宣称完成。
-
-## 任务约定
-
-- `module/main.py` 负责调度与生命周期钩子，`module/config/` 保存参数、任务定义和生成的索引；`module/map_task.py` 使用 `@alasio_task('MapRoundTrip')` 注册。修改声明后，从 Mod 根目录运行 `.venv/bin/python -m module.config.gen`。
-- `module/device.py` 实现 Alasio 的 `DeviceBase`。当前坐标系为原生横屏 1280×720、rotation 0、国服包 `com.manjuu.promilia`。实际输入前校验前台窗口和显示。另一实例使用 `--serial` 或 `APC_SERIAL`。
-- `module/vision.py` 只根据画面分类；`module/lifecycle.py` 根据识别结果决定启动、等待、返回或停止。世界、主菜单、设置、地图及标题各有独立视觉依据。任务必须确认到达目标页；未知遮罩、过期登录与未识别更新会留下失败记录，避免盲点。
-- 日志位于 `log/`，配置位于 `config/`，每轮结构化观察、动作、置信度和结果位于 `runs/`。原始截图保存在宿主的 `state/script-assets/`，运行代码只携带小块 HUD 特征。截图回放覆盖相似界面、未知状态、触摸失败和重试上限。
-
-## 移动与验证
-
-`./run track` 从同一实例连续取两帧，报告固定朝向小地图上的地形相对位移。`./run walk-probe` 是短距移动实验，尚不是通用 3D 寻路。正式副本优先使用游戏原生自动战斗，必须确认开关、战斗状态、胜利、奖励和退出。
+- `module/main.py`：调度和生命周期；`module/routine.py`：任务编排；`module/config/`：声明和生成索引。
+- `module/device.py`：ADB 设备；`module/vision.py`：页面识别；`module/lifecycle.py`、`module/recovery.py`：启动与路由恢复。
+- `assets/`：带来源记录的裁剪模板；`tests/`：离线测试与私有截图回放。
+- `config/`、`runs/`、`log/`、`state/`：本地配置、状态、日志和原图，均不提交仓库。
 
 ```bash
+.venv/bin/python -m module.config.gen
 .venv/bin/python -m pytest -q tests
+.venv/bin/python tools/script_assets.py --help
 ```
 
-已验证的组合为 RK3588 自建 ReDroid、游戏 APK 1.0.1 (2645521)、1280×720、锁定方向小地图。更新游戏或改变 HUD 尺寸后，先跑 `status`、截图回放和单次往返，再开定时任务。
+截图工具默认把原始 PNG 按 SHA256 保存到 `state/script-assets/originals/`，裁剪与导出另存，不覆盖原图。回放测试通过 `APC_CAPTURE_STORE=/path/to/script-assets` 使用已有私有原图；缺少原图时明确跳过，不伪造素材。
 
-原始 1280×720 PNG 按 SHA256 不可变保存于 `../state/script-assets/originals/`；模板裁剪与导出文件另存，保留原图哈希、坐标和来源记录。回放夹具是本机私有数据，CI 缺少夹具时明确跳过，不伪造截图。
+独立提取项目 [AzurPromiliaData](https://github.com/X-Zero-L/AzurPromiliaData) 提供版本化元数据，不依赖 APC。原始游戏资源和解包导出留在其本地忽略目录。查询接口见 `./run metadata --help`；元数据只用于描述性查询，不会绕过副本校准自动启用任务。
 
-## 当前验收
+## 问题反馈
 
-- 银光闪闪 II：完整自主进本、原生自动战斗、领取、资源核验、返回已实测；每日队列已核验五次胜利和 150 点体力消耗。领取前中断可续结算，已有领取记录只允许只读复核，不能重发领取。
-- 活跃度：日常 100/100 与全部五档宝箱已实测。两次确认目标及奖励完成后不再扫描可选任务；完整列表诊断仍可单独运行。换日后读取新的进度，周常未完成内容不会直接标成完成。
-- 家园：已有材料订单、采集收取和升级提示已实测；新增普通波波饼整栈投喂、普通金麦种子定量入库、波波饼制作与收取。投喂白名单、材料保留量、单轮产出上限、成品库存目标、种子每日总上限均可配置。制作中断后已实测只收取原任务、不重复扣料。工作台、其他食谱及更多作物仍需适配。
-- 战令：日/周/本期任务页和奖励页已接入；共用任务经验及一键奖励领取已实测，未完成任务与可领取奖励分开统计。
-- 登录奖励：04:00 后的 90/1/20 奖励与七日签到原图已采集，处理器和启动串联通过回放；完整换日链路仍需后续实机回归。
-- 往厄残影 暗焰兽 II：入口和资源限制已识别，本账号场内未观察到原生自动战斗，保持不可启用；不能把它算作已完成适配。
-- 往厄残影 暗焰兽 I：原生自动战斗、胜利宝箱、实物奖励及返回已实测，首次校准用时 78 秒，体力 40→0、每周次数 3→2；重复战斗另有独立素材。准备页不显示周次数，只允许沿本次已确认的目录进入流程使用次数证据，领奖前后重新读取。校准记录不冒充调度队列的自动完成次数。
+请提供代码版本、后端平台、游戏版本、分辨率、任务配置，以及对应的 `runs/` 记录和原始截图。提交前检查并遮盖账号、UID、登录信息等个人数据，不上传整个 `config/` 或游戏数据目录。
 
-家园持续维护不会因日常达到 100 分而停止，按各处理器的下次检查时间重新调度。材料不足不购买、不虚构库存，遇到无法核验的消耗保持进行中记录。新增策略默认关闭，应按自己的材料用途配置；目前普通波波饼整栈投入，非零食物保留量会阻止该整栈动作。
+先检查 [适配记录](docs/validation.md) 与配置页中的关卡状态。未支持的副本、缺材料、领取已完成和真正的运行异常不是同一类问题。
 
-制作材料计数采用完整字形裁剪及原图/二值化交叉读取，冲突读数不用于扣料判断。领取点击未生效时，只允许在同一成品、相同库存及队列的两帧新证据下重试，单笔最多三次且跨重启保留次数；生产扣料点击不重发。已实测恢复中断批次并完成四份制作与领取，小麦 72→56、成品 0→4，累计预算未因重启重置。
+## 致谢
 
-以上不等于已达到所有副本和全天候无人值守的验收标准。实际失败、未核验的结算、未支持的任务会显示在日志和仪表盘中。
+- [Alasio](https://github.com/LmeSzinc/Alasio)：APC 直接使用的框架，提供 Mod、调度、配置和设备等基础能力。
+- [AzurLaneAutoScript（ALAS）](https://github.com/LmeSzinc/AzurLaneAutoScript)：长期运行的游戏自动化实践、任务组织、素材管理和项目规范参考。
+- [StarRailCopilot（SRC）](https://github.com/LmeSzinc/StarRailCopilot)：生命周期自动化、配置与资源统计、3D 场景和小地图研究的参考。参考不代表 APC 已实现同等完成度或直接拥有其寻路能力。
+
+感谢 **[LmeSzinc](https://github.com/LmeSzinc)** 及上述项目的贡献者。APC 是独立项目，不代表上游官方出品或背书；依赖及参考代码遵循各自的许可证和署名要求。

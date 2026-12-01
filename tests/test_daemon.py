@@ -105,7 +105,7 @@ def launched(root, count=1):
 
 
 def test_settings_strict_loopback_and_defaults():
-    assert daemon.settings({}) == (Path("/root/redroid-phone/AzurPromiliaCopilot"), SERIAL, 22467)
+    assert daemon.settings({}) == (SOURCE, SERIAL, 22467)
     for env in ({"APC_ROOT": "relative"}, {"APC_SERIAL": "192.168.1.1:5555"},
                 {"APC_SERIAL": "127.0.0.1:65536"}, {"APC_PORT": "0"}, {"APC_PORT": "22467\n"}):
         with pytest.raises(ValueError):

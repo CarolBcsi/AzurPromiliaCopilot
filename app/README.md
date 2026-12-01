@@ -11,7 +11,7 @@ Requires a graphical Linux desktop, Node.js 22+ and the existing bootstrapped
 disable Chromium's sandbox.
 
 ```sh
-cd /path/to/redroid-phone/AzurPromiliaCopilot/app
+cd /path/to/AzurPromiliaCopilot/app
 npm ci
 npm start
 ```

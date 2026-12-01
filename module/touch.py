@@ -1,14 +1,13 @@
 """One bounded, continuous joystick contact over the pinned scrcpy bridge."""
 
-from functools import cache
-import importlib.util
 from numbers import Integral, Real
-from pathlib import Path
 import socket
 import struct
 import sys
 import time
 from typing import TYPE_CHECKING
+
+from . import scrcpy
 
 if TYPE_CHECKING:
     from .device import PromiliaDevice
@@ -23,20 +22,8 @@ _IO_TIMEOUT = 0.3
 _TOUCH = struct.Struct(">BBQiiHHHII")
 
 
-@cache
-def _bridge():
-    # The sibling bridge is not a package. Never add its root to sys.path.
-    path = Path(__file__).resolve().parents[2] / "live.py"
-    spec = importlib.util.spec_from_file_location("_apc_phone_live", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load the scrcpy bridge: {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 class _SessionDevice:
-    """Adapt PromiliaDevice to live.session without importing the HTTP server."""
+    """Adapt PromiliaDevice to the local control session."""
 
     def __init__(self, device):
         self.serial = device.serial
@@ -91,7 +78,7 @@ def hold_joystick(device: "PromiliaDevice", dx: int, dy: int, seconds: float) ->
 
     device.assert_target()
     _focused(device)
-    with _bridge().session(_SessionDevice(device), control=True) as channel:
+    with scrcpy.session(_SessionDevice(device)) as channel:
         channel.settimeout(_IO_TIMEOUT)
         _focused(device)  # Startup may outlive the first focus observation.
         point = _CENTER

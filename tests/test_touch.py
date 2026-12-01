@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from module.device import PromiliaDevice
-from module import touch
+from module import scrcpy, touch
 
 
 PACKAGE = "com.manjuu.promilia"
@@ -70,8 +70,7 @@ def rig(monkeypatch):
             return response
 
     @contextmanager
-    def session(adapter, *, control):
-        assert control is True
+    def session(adapter):
         state.events.append(("open", adapter.serial))
         if state.open_error:
             raise state.open_error
@@ -95,21 +94,21 @@ def rig(monkeypatch):
         return response
 
     monkeypatch.setattr(touch, "time", SimpleNamespace(monotonic=lambda: state.now, sleep=sleep))
-    monkeypatch.setattr(touch._bridge(), "session", session)
+    monkeypatch.setattr(touch.scrcpy, "session", session)
     monkeypatch.setattr(PromiliaDevice, "assert_target", guard)
     monkeypatch.setattr(PromiliaDevice, "foreground_package", focused)
     state.device = PromiliaDevice(FIRST)
     return state
 
 
-def test_bridge_is_explicit_cached_and_does_not_change_import_path(monkeypatch):
+def test_control_session_is_project_local_and_does_not_change_import_path(monkeypatch):
     before = sys.path[:]
     monkeypatch.setitem(sys.modules, "live", SimpleNamespace())
-    bridge = touch._bridge()
-    assert bridge is touch._bridge()
-    assert Path(bridge.__file__).resolve() == Path(__file__).resolve().parents[2] / "live.py"
-    assert bridge.SERVER.name == "scrcpy-server"
-    assert bridge.REMOTE.endswith("3.3.4.jar")
+    assert touch.scrcpy is scrcpy
+    project = Path(__file__).resolve().parents[1]
+    assert Path(scrcpy.__file__).resolve() == project / "module/scrcpy.py"
+    assert scrcpy.SERVER == project / "state/tools/scrcpy-server"
+    assert scrcpy.REMOTE.endswith("3.3.4.jar")
     assert sys.path == before
 
 

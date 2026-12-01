@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 def settings(env):
-    root = Path(env.get("APC_ROOT", "/root/redroid-phone/AzurPromiliaCopilot"))
+    root = Path(env.get("APC_ROOT", str(Path(__file__).resolve().parents[2])))
     serial = env.get("APC_SERIAL", "127.0.0.1:15562")
     raw_port = env.get("APC_PORT", "22467")
     if not root.is_absolute():
