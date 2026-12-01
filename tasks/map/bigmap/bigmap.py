@@ -4,13 +4,16 @@ The big map (冒险地图): open it, choose the map, see where it looks, telepor
     from tasks.map.bigmap.bigmap import BigMap
     from tasks.map.keywords import Teleport
 
-    if self.teleport(Teleport.find('狼嚎平原·星脉节点')):
+    teleport = Teleport.find('狼嚎平原·星脉节点')
+    if self.teleport(teleport):
         tracker.set_plane(teleport.arrival_plane, teleport.landing)
 
-The map opens on the map the player is on, centred on the player, at the zoom of world_area.enterScale
-with the slider knob in the middle. Selecting a marker centres it on screen and opens its detail on the
-right: the title (Teleport.cn), the map name, and 传送 for an activated teleport, 追踪 for one that is not.
-Dragging moves the map 2/3 of the finger's way. Other maps are chosen on the world map (世界地图).
+The map opens on the map the player is on, centred on the player, at MapPlane.enter_scale with the slider
+knob in the middle. Selecting a marker centres it on screen and opens its detail on the right: the title
+(Teleport.cn), the map name, and 传送 for an activated teleport, 追踪 for one that is not. A tap on the empty
+map opens 标记点 instead, to place a marker of one's own. Dragging moves the map 2/3 of the finger's way,
+markers far from the player show up a few seconds after the map opens, unexplored regions are black fog.
+Other maps are chosen on the world map (世界地图).
 """
 import numpy as np
 
@@ -27,6 +30,7 @@ from assets.map.bigmap.asset import (
     WORLDMAP_CHECK,
 )
 from module.base.button import ClickButton, get_button
+from module.exception import ScriptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_bigmap, page_worldmap
@@ -46,8 +50,6 @@ OCR_WORLDMAP = Ocr((260, 120, 1100, 640), name='OCR_WORLDMAP')
 
 # Where a marker can be tapped, away from the buttons of the big map
 MAP_TAP_AREA = (160, 110, 1100, 600)
-# The same with the detail panel open on the right
-MAP_TAP_AREA_PANEL = (160, 110, 840, 600)
 # Last resort near the edges of the map, where it cannot be dragged further
 MAP_TAP_AREA_WIDE = (150, 75, 1170, 630)
 # Where drags start and end
@@ -58,11 +60,11 @@ DRAG_RATIO = 2 / 3
 DRAG_RETRY_SHIFT = ((-180, -110), (180, 110), (180, -110), (-180, 110))
 # The map is under the fog of war if this much of it is black
 FOG_MIN = 0.3
-# Drags to try when the map shows nothing but fog, map px: east, south, west, north
+# Drags to look around when the map shows nothing but fog, how far the content moves in screen px:
+# east, south, west, north of the first view
 BLIND_DRAGS = ((-600, 0), (0, -300), (600, 0), (600, 0), (0, 300), (0, 300), (-600, 0), (-600, 0))
 # Slider knob x: 501 at the smallest zoom, 779 at the largest, the map opens in the middle
 ZOOM_KNOB_DEFAULT = 640
-ZOOM_KNOB_Y = 661
 
 
 def is_teleport_title(text, teleport):
@@ -546,7 +548,7 @@ class BigMap(UI):
         teleport = Teleport.find(teleport)
         logger.hr(f'Teleport {teleport.cn}', level=2)
         if teleport.kind == 'gate' or not teleport.landing:
-            raise ValueError(f'{teleport} is a scene gate, not a teleport')
+            raise ScriptError(f'{teleport} is a scene gate, not a teleport')
         if not self.bigmap_plane_set(teleport.plane):
             self.teleport_locked.add(teleport)
             return False

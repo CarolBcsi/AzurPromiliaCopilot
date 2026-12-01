@@ -8,13 +8,12 @@ linear picture of the texture:
 
 `scale` is screen px per decoded texture px, `origin` the screen position of the texture's top left
 corner. Rotated maps (夏露露村, 180) rotate in world_to_map(), the texture itself is drawn as is.
-On 新芽山谷 at the opening zoom this is 2.122 px per metre, the fit of the area labels in
-openworld-data.md 4.3.
+On 新芽山谷 at the opening zoom this is 2.1215 px per metre. The map does not scroll past its texture.
 
-Two ways to find `origin` (and `scale`) on a screenshot:
+Two ways to find `origin` (and `scale`) on a screenshot, they agree within 2 px:
 - match the screen against the plane's texture, assets/map/bigmap/texture/<plane>.webp (generate.py),
-  the fast way (~0.15 s, ~0.02 s near a prior). Fails where the map is under the fog of war (black).
-- fit the area labels the game writes on the map (MapLabel, OCR) to their known positions.
+  the fast way (~0.17 s, ~0.02 s near a prior). Fails where the map is under the fog of war (black).
+- fit the area labels the game writes on the map (MapLabel, OCR, ~4 s) to their known positions.
 """
 import os
 
