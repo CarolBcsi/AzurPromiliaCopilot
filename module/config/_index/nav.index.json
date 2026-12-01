@@ -59,6 +59,12 @@
         "en-US": "Daily Commissions"
       }
     },
+    "card-Dungeon-StaminaPotion": {
+      "i18n": {
+        "zh-CN": "体力药",
+        "en-US": "Stamina Potions"
+      }
+    },
     "card-Weekly-Weekly": {
       "scheduler": true,
       "i18n": {

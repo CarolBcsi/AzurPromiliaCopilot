@@ -77,6 +77,74 @@
       }
     }
   },
+  "card-Dungeon-StaminaPotion": {
+    "_info": {"group": "StaminaPotion", "arg": "_info", "card": "card-Dungeon-StaminaPotion"},
+    "StaminaPotion": {
+      "Expiring": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "Expiring",
+        "dt": "select",
+        "value": "before_expire",
+        "option": ["do_not_use", "before_expire", "when_short"]
+      },
+      "ExpireHours": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "ExpireHours",
+        "dt": "input-int",
+        "value": 24,
+        "ge": 1,
+        "le": 720
+      },
+      "Normal": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "Normal",
+        "dt": "select",
+        "value": "do_not_use",
+        "option": ["do_not_use", "when_short"]
+      },
+      "NormalReserve": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "NormalReserve",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 9999
+      },
+      "DailyLimit": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "DailyLimit",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 99
+      }
+    },
+    "PotionUsedToday": {
+      "_info": {"group": "PotionUsedToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#9ad1f5"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "PotionUsedToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "PotionUsedToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
   "card-Weekly-Weekly": {
     "_info": {"group": "Weekly", "arg": "_info", "card": "card-Weekly-Weekly"},
     "Weekly": {

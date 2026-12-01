@@ -36,6 +36,8 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerU04"
     Dungeon: "combat.Dungeon"
     DungeonRunsToday: "combat.DungeonRunsToday"
+    StaminaPotion: "combat.StaminaPotion"
+    PotionUsedToday: "combat.PotionUsedToday"
 
     # ----- Weekly -----
     # Scheduler: "combat.SchedulerWeekly"
@@ -72,3 +74,5 @@ class ConfigGenerated(AlasioConfigBase):
     CrisisKeySurprise: "dashboard.CrisisKeySurprise"
     Crystal: "dashboard.Crystal"
     Uni: "dashboard.Uni"
+    Potion: "dashboard.Potion"
+    PotionExpiring: "dashboard.PotionExpiring"

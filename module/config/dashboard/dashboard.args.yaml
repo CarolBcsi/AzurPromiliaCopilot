@@ -74,3 +74,13 @@ Crystal:
 Uni:
   parent: DashboardAmount
   dashboard_color: "#b9c2cc"
+
+# 原初水滴, the stamina potion
+Potion:
+  parent: DashboardAmount
+  dashboard_color: "#6fb7ff"
+
+# 凝萃原初水滴, the stamina potion that expires
+PotionExpiring:
+  parent: DashboardAmount
+  dashboard_color: "#f0a45d"

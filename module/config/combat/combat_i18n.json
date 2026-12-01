@@ -113,6 +113,104 @@
       }
     }
   },
+  "StaminaPotion": {
+    "_info": {
+      "zh-CN": {
+        "name": "体力药",
+        "help": "原初水滴和会消散的凝萃原初水滴，每个恢复 60 体力。在运行日常委托时使用"
+      },
+      "en-US": {
+        "name": "Stamina Potions",
+        "help": "原初水滴 and the expiring 凝萃原初水滴 restore 60 stamina each. They are used when Daily Commissions runs"
+      }
+    },
+    "Expiring": {
+      "zh-CN": {
+        "name": "限时体力药（凝萃原初水滴）",
+        "help": [
+          "快过期时使用：剩余时间少于下面的小时数才用，不看体力，也不受每日上限限制",
+          "体力不足时使用：体力不够再打一次时使用，优先于原初水滴；快过期的同样会被用掉"
+        ],
+        "option_i18n": {
+          "do_not_use": "不使用",
+          "before_expire": "快过期时使用",
+          "when_short": "体力不足时使用"
+        }
+      },
+      "en-US": {
+        "name": "Expiring potions (凝萃原初水滴)",
+        "help": [
+          "Before they expire: used only when the time left is below the hours set below, whatever the stamina and the daily limit are",
+          "When out of stamina: used when the stamina is not enough for one more run, before 原初水滴; those about to expire are used as well"
+        ],
+        "option_i18n": {
+          "do_not_use": "Do not use",
+          "before_expire": "Before they expire",
+          "when_short": "When out of stamina"
+        }
+      }
+    },
+    "ExpireHours": {
+      "zh-CN": {
+        "name": "剩余多少小时算快过期",
+        "help": "限时体力药的剩余时间少于这个小时数时会被用掉"
+      },
+      "en-US": {
+        "name": "Hours left to count as expiring",
+        "help": "Expiring potions are used when their time left is below this many hours"
+      }
+    },
+    "Normal": {
+      "zh-CN": {
+        "name": "常驻体力药（原初水滴）",
+        "help": "体力不足时使用：体力不够再打一次时使用，一次最多补到 300",
+        "option_i18n": {
+          "do_not_use": "不使用",
+          "when_short": "体力不足时使用"
+        }
+      },
+      "en-US": {
+        "name": "Potions (原初水滴)",
+        "help": "When out of stamina: used when the stamina is not enough for one more run, up to 300 stamina at a time",
+        "option_i18n": {
+          "do_not_use": "Do not use",
+          "when_short": "When out of stamina"
+        }
+      }
+    },
+    "NormalReserve": {
+      "zh-CN": {
+        "name": "保留原初水滴数量",
+        "help": "原初水滴不会用到少于这个数量"
+      },
+      "en-US": {
+        "name": "原初水滴 to keep",
+        "help": "Never use 原初水滴 below this number"
+      }
+    },
+    "DailyLimit": {
+      "zh-CN": {
+        "name": "每天最多使用个数",
+        "help": "两种体力药合计，0 为不限，04:00 重置。快过期的限时体力药不受此限制"
+      },
+      "en-US": {
+        "name": "Potions per day",
+        "help": "Both kinds together, 0 for no limit, resets at 04:00. Potions about to expire are used anyway"
+      }
+    }
+  },
+  "PotionUsedToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日已用体力药",
+        "help": "今天使用的体力药个数，04:00 重置"
+      },
+      "en-US": {
+        "name": "Potions used today",
+        "help": "Stamina potions used today, resets at 04:00"
+      }
+    }
+  },
   "DungeonRunsToday": {
     "_info": {
       "zh-CN": {

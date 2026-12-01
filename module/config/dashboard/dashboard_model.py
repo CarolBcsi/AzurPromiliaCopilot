@@ -51,3 +51,11 @@ class Crystal(a.DashboardAmount):
 
 class Uni(a.DashboardAmount):
     pass
+
+
+class Potion(a.DashboardAmount):
+    pass
+
+
+class PotionExpiring(a.DashboardAmount):
+    pass

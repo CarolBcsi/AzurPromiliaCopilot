@@ -13,6 +13,7 @@ from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily
 from tasks.combat.combat import Combat
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
+from tasks.combat.potion import StaminaPotion
 from tasks.combat.stamina import STAMINA_MINUTES
 from tasks.dungeon.keywords import DailyDungeon
 
@@ -34,7 +35,7 @@ OCR_DUNGEON_TITLE = (930, 150, 1140, 198)
 OCR_DUNGEON_COST = (985, 409, 1030, 437)
 
 
-class Dungeon(Combat, CombatDifficulty):
+class Dungeon(Combat, CombatDifficulty, StaminaPotion):
     def dungeon_title(self):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
@@ -149,6 +150,22 @@ class Dungeon(Combat, CombatDifficulty):
             return 0
         return 40
 
+    def dungeon_potion_left(self):
+        """
+        Returns:
+            bool: If the settings may use another potion when the stamina ran out,
+                from the counts of the last look into the bag
+        """
+        conf = self.config.StaminaPotion
+        self.config.PotionUsedToday.update()
+        if conf.DailyLimit > 0 and self.config.PotionUsedToday.Value >= conf.DailyLimit:
+            return False
+        if conf.Expiring == 'when_short' and self.config.PotionExpiring.Value > 0:
+            return True
+        if conf.Normal == 'when_short' and self.config.Potion.Value > conf.NormalReserve:
+            return True
+        return False
+
     def dungeon_stamina_delay(self, stamina, cost, reserve):
         """
         Wait until the next run is affordable, or the daily reset if sooner.
@@ -179,28 +196,45 @@ class Dungeon(Combat, CombatDifficulty):
                 return
 
         self.combat_leftover()
-        self.ui_ensure(page_dungeon_daily)
-        if not self.dungeon_stage_set(dungeon):
-            logger.error(f'Stage {dungeon.cn} is not available, please choose another one')
-            self.config.task_delay(server_update=True)
-            return
-        difficulty = self.dungeon_difficulty_set(dungeon, self.config.Dungeon.Difficulty)
-        cost = self.dungeon_get_cost(dungeon, difficulty)
         reserve = self.config.Dungeon.StaminaReserve + self.dungeon_weekly_reserve()
+        # What a run costs before the catalog tells: the difficulties of a stage cost the same
+        cost = max(dungeon.stage(d).stamina for d in dungeon.difficulties)
+        quest = False
+        while 1:
+            # Potions first, the bag is another page. Fights follow as long as potions were used
+            self.potion_run(need=cost + reserve)
+            self.ui_ensure(page_dungeon_daily)
+            if not self.dungeon_stage_set(dungeon):
+                logger.error(f'Stage {dungeon.cn} is not available, please choose another one')
+                self.config.task_delay(server_update=True)
+                return
+            difficulty = self.dungeon_difficulty_set(dungeon, self.config.Dungeon.Difficulty)
+            cost = self.dungeon_get_cost(dungeon, difficulty)
 
-        done = self.combat(cost=cost, limit=limit, reserve=reserve)
-        if self.combat_claimed:
-            self.config.DungeonRunsToday.add(self.combat_claimed)
-        if done:
+            done = self.combat(cost=cost, limit=limit, reserve=reserve)
+            if self.combat_claimed:
+                self.config.DungeonRunsToday.add(self.combat_claimed)
+            if done:
+                quest = True
+            if self.combat_defeated:
+                logger.error(f'Lost the fight of {dungeon.cn} {DIFFICULTY_NAMES[difficulty - 1]}, '
+                             f'the team is not strong enough, please choose a lower difficulty')
+                break
+            if limit:
+                limit -= done
+                if limit <= 0:
+                    break
+            if not self.combat_claimed or not self.dungeon_potion_left():
+                break
+
+        if quest:
             self.combat_call_quests()
         if self.combat_defeated:
-            logger.error(f'Lost the fight of {dungeon.cn} {DIFFICULTY_NAMES[difficulty - 1]}, '
-                         f'the team is not strong enough, please choose a lower difficulty')
             self.config.task_delay(server_update=True)
             return
-
         if self.config.Dungeon.MaxRuns and self.config.DungeonRunsToday.Value >= self.config.Dungeon.MaxRuns:
             self.config.task_delay(server_update=True)
             return
+        self.ui_ensure(page_dungeon_daily)
         stamina = self.stamina_get()
         self.dungeon_stamina_delay(stamina, cost=cost, reserve=reserve)

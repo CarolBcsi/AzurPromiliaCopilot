@@ -179,6 +179,46 @@
         "value": 0,
         "ge": 0
       }
+    },
+    "Potion": {
+      "_info": {"group": "Potion", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#6fb7ff"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "Potion",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "Potion",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "PotionExpiring": {
+      "_info": {"group": "PotionExpiring", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#f0a45d"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "PotionExpiring",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "PotionExpiring",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
     }
   }
 }

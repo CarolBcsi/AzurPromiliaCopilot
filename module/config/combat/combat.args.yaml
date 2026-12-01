@@ -14,6 +14,32 @@ Dungeon:
       value: 0
       range: 0~99
 
+StaminaPotion:
+  args:
+    Expiring:
+      value: before_expire
+      option: [ do_not_use, before_expire, when_short ]
+    ExpireHours:
+      value: 24
+      range: 1~720
+    Normal:
+      value: do_not_use
+      option: [ do_not_use, when_short ]
+    NormalReserve:
+      value: 5
+      range: 0~9999
+    DailyLimit:
+      value: 0
+      range: 0~99
+
+PotionUsedToday:
+  parent: DashboardAmount
+  dashboard_color: "#9ad1f5"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
 DungeonRunsToday:
   parent: DashboardAmount
   dashboard_color: "#5ab4f0"

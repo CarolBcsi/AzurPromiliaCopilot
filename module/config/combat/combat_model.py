@@ -24,11 +24,27 @@ class Dungeon(a.GroupBase):
     MaxRuns: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
 
 
-LITERAL_DungeonRunsToday_ServerUpdate = t.Literal['04:00']
+LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
+LITERAL_StaminaPotion_Normal = t.Literal['do_not_use', 'when_short']
+
+
+class StaminaPotion(a.GroupBase):
+    Expiring: LITERAL_StaminaPotion_Expiring = 'before_expire'
+    ExpireHours: e.Annotated[int, m.Meta(ge=1, le=720)] = 24
+    Normal: LITERAL_StaminaPotion_Normal = 'do_not_use'
+    NormalReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 5
+    DailyLimit: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
+
+
+LITERAL_PotionUsedToday_ServerUpdate = t.Literal['04:00']
+
+
+class PotionUsedToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
 class DungeonRunsToday(a.DashboardAmount):
-    ServerUpdate: LITERAL_DungeonRunsToday_ServerUpdate = '04:00'
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
 LITERAL_SchedulerWeekly_ServerUpdate = t.Literal['weekday1-04:00']
@@ -68,4 +84,4 @@ class Crisis(a.GroupBase):
 
 
 class CrisisRunsToday(a.DashboardAmount):
-    ServerUpdate: LITERAL_DungeonRunsToday_ServerUpdate = '04:00'
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'

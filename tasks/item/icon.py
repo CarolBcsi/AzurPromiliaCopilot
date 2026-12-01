@@ -188,6 +188,26 @@ class ItemIcon:
             return None
         return ClickButton(where, name=f'ICON_{self.item.name}')
 
+    def find_all(self, image, area, scale, similarity=DEFAULT_SIMILARITY, limit=12):
+        """
+        Every place the icon appears, e.g. the stacks of an item that do not merge.
+
+        Returns:
+            list[ClickButton]: From top to bottom, left to right
+        """
+        x1, y1, x2, y2 = area
+        image = image.copy()
+        out = []
+        for _ in range(limit):
+            sim, where = self.match(image, area, scale)
+            if sim < similarity:
+                break
+            out.append(ClickButton(where, name=f'ICON_{self.item.name}'))
+            # Paint it over and look for the next one
+            image[where[1]:where[3], where[0]:where[2]] = 0
+        out.sort(key=lambda b: (b.area[1] // 40, b.area[0]))
+        return out
+
 
 def item_find(image, items, area, scale, similarity=DEFAULT_SIMILARITY):
     """

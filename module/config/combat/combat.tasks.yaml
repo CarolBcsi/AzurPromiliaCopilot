@@ -3,8 +3,11 @@ Dungeon:
     Scheduler: SchedulerU04
     Dungeon:
     DungeonRunsToday:
+    StaminaPotion:
+    PotionUsedToday:
   displays:
     - [ Dungeon, Scheduler, DungeonRunsToday ]
+    - [ StaminaPotion, PotionUsedToday ]
 
 Weekly:
   groups:
