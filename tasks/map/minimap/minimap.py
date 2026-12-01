@@ -410,19 +410,25 @@ class MinimapTracker:
         x, y = p[sel], c[sel]
         gain, offset = _fit_line(x, y)
         residual = y - (gain * x + offset)
+        # 4 degree bins, bin b covers [4b, 4b + 4)
         bins = (theta[sel] // 4).astype(np.int32)
         profile = np.zeros(90, np.float32)
         for b in range(90):
             values = residual[bins == b]
             profile[b] = np.median(values) if len(values) >= 5 else 0.
-        width = CONE_WIDTH // 4
+        # An odd window, centred on its bin
+        width = CONE_WIDTH // 4 | 1
         inside = circular_window_mean(profile, width)
         outside = (circular_window_mean(profile, width * 3) * 3 - inside) / 2
         contrast = inside - outside
         b = int(np.argmax(contrast))
         if contrast[b] < self.CONE_CONTRAST:
             return None
-        return float((b * 4 + 2) % 360)
+        # Parabola through the peak and its neighbours
+        left, centre, right = contrast[b - 1], contrast[b], contrast[(b + 1) % 90]
+        denom = left - 2 * centre + right
+        shift = float(np.clip(0.5 * (left - right) / denom, -0.5, 0.5)) if denom < 0 else 0.
+        return float(((b + shift) * 4 + 2) % 360)
 
     """
     Public
