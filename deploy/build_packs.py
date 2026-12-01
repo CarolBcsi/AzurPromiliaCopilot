@@ -173,7 +173,9 @@ def build_line(work, releases):
     with tempfile.TemporaryDirectory() as tmp:
         for rel in releases:
             tree = shipped_tree(git_dir, rel['commit'], os.path.join(tmp, 'index'))
-            date = git('show', '-s', '--format=%cI', rel['commit'])
+            # in UTC: the git reader of Alasio shifts a commit time by its timezone, the updater
+            # page shows it in the timezone of the browser
+            date = f'@{git("show", "-s", "--format=%ct", rel["commit"])} +0000'
             env = dict(os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date, **IDENTITY)
             message = f'{PRODUCT} {rel["label"]}\n\ncommit {rel["commit"]}'
             args = ['commit-tree', tree, '-m', message] + (['-p', parent] if parent else [])
