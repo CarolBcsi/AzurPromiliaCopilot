@@ -26,6 +26,9 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Alas -----
     Game: "alas.Game"
 
+    # ----- DataUpdate -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+
     """
     ========== nav: reward ==========
     """
@@ -65,3 +68,7 @@ class ConfigGenerated(AlasioConfigBase):
     WeeklyActivity: "dashboard.WeeklyActivity"
     WeeklyRemnant: "dashboard.WeeklyRemnant"
     BattlePassLevel: "dashboard.BattlePassLevel"
+    CrisisKey: "dashboard.CrisisKey"
+    CrisisKeySurprise: "dashboard.CrisisKeySurprise"
+    Crystal: "dashboard.Crystal"
+    Uni: "dashboard.Uni"

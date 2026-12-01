@@ -35,3 +35,19 @@ class WeeklyRemnant(a.DashboardRemain):
 
 class BattlePassLevel(a.DashboardAmount):
     pass
+
+
+class CrisisKey(a.DashboardTotal):
+    Value: e.Annotated[int, m.Meta(ge=0, le=10)] = 0
+
+
+class CrisisKeySurprise(a.DashboardTotal):
+    Value: e.Annotated[int, m.Meta(ge=0, le=5)] = 0
+
+
+class Crystal(a.DashboardAmount):
+    pass
+
+
+class Uni(a.DashboardAmount):
+    pass

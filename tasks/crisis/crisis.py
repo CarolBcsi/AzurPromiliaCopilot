@@ -138,8 +138,15 @@ class Crisis(Combat):
         logger.warning(f'Crisis stage {stage.name} not selected')
         return False
 
-    def _ticket_read(self, where):
-        currency = self.crisis_currency
+    def ticket_read(self, currency, where='catalog'):
+        """
+        Args:
+            currency (int): 411 for 晶钥石, 412 for 异辉晶钥石
+            where (str): catalog, chest
+
+        Returns:
+            int | None: Keys owned, None if not readable on this screenshot
+        """
         area = OCR_TICKET[where].get(currency)
         if area is None:
             return None
@@ -148,13 +155,28 @@ class Crisis(Combat):
             return None
         return current
 
-    def ticket_get(self, where='catalog', skip_first_screenshot=True):
+    def ticket_get(self, where='catalog', currency=None, skip_first_screenshot=True):
+        """
+        Read a key counter, retrying for a moment while the page animates,
+        and write it to the dashboard.
+
+        Args:
+            where (str): catalog, chest
+            currency (int): Default to the currency of the stage to run
+
+        Returns:
+            int | None:
+        """
+        if currency is None:
+            currency = self.crisis_currency
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=2):
-            ticket = self._ticket_read(where)
+            ticket = self.ticket_read(currency, where)
             if ticket is not None:
-                logger.attr('CrisisTicket', ticket)
+                logger.attr(f'CrisisKey{currency}', ticket)
+                record = self.config.CrisisKey if currency == 411 else self.config.CrisisKeySurprise
+                record.set(ticket, error='cap')
                 return ticket
-        logger.warning('Crisis ticket not readable')
+        logger.warning(f'Crisis key {currency} not readable')
         return None
 
     def combat_resource_get(self):

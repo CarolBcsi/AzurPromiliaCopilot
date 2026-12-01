@@ -26,6 +26,12 @@
     },
     "config": {"task": ["Alas"], "group": []}
   },
+  "DataUpdate": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DataUpdate"}
+    },
+    "config": {"task": ["DataUpdate"], "group": []}
+  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -55,7 +61,11 @@
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
       "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
-      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
+      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"},
+      "CrisisKey": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKey", "task": "Dashboard"},
+      "CrisisKeySurprise": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKeySurprise", "task": "Dashboard"},
+      "Crystal": {"file": "dashboard/dashboard_model.py", "cls": "Crystal", "task": "Dashboard"},
+      "Uni": {"file": "dashboard/dashboard_model.py", "cls": "Uni", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -89,7 +99,11 @@
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
       "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
-      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
+      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"},
+      "CrisisKey": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKey", "task": "Dashboard"},
+      "CrisisKeySurprise": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKeySurprise", "task": "Dashboard"},
+      "Crystal": {"file": "dashboard/dashboard_model.py", "cls": "Crystal", "task": "Dashboard"},
+      "Uni": {"file": "dashboard/dashboard_model.py", "cls": "Uni", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

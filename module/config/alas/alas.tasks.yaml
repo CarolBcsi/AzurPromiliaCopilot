@@ -11,3 +11,9 @@ Alas:
 RestartGameDisplay:
   displays:
     - [{ info: RestartGame }, { task: RestartGame, group: Scheduler }]
+
+DataUpdate:
+  groups:
+    Scheduler: SchedulerEnableU04
+  displays:
+    - [{ info: DataUpdate }, Scheduler]

@@ -165,3 +165,13 @@ page_commission.link(COMMISSION_GOTO_WEEKLY, destination=page_weekly_remnant)
 page_crisis = Page(CRISIS_CHECK)
 page_crisis.link(MENU_BACK, destination=page_commission_star)
 page_commission_star.link(COMMISSION_GOTO_CRISIS, destination=page_crisis)
+
+"""
+Bag (tasks/data_update, tasks/combat/potion)
+"""
+from assets.data_update.asset import BAG_CHECK, MENU_GOTO_BAG  # noqa: E402
+
+# 背包
+page_bag = Page(BAG_CHECK)
+page_menu.link(MENU_GOTO_BAG, destination=page_bag)
+page_bag.link(MENU_CLOSE, destination=page_menu)

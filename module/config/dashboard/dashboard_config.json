@@ -99,6 +99,86 @@
         "value": 0,
         "ge": 0
       }
+    },
+    "CrisisKey": {
+      "_info": {"group": "CrisisKey", "arg": "_info", "dashboard": "Total", "dashboard_color": "#e7c35a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "CrisisKey",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "CrisisKey",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 10
+      }
+    },
+    "CrisisKeySurprise": {
+      "_info": {"group": "CrisisKeySurprise", "arg": "_info", "dashboard": "Total", "dashboard_color": "#57c7e3"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "CrisisKeySurprise",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "CrisisKeySurprise",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 5
+      }
+    },
+    "Crystal": {
+      "_info": {"group": "Crystal", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#c98df5"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "Crystal",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "Crystal",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "Uni": {
+      "_info": {"group": "Uni", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#b9c2cc"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "Uni",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "Uni",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
     }
   }
 }

@@ -45,6 +45,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.daily.daily_quest import DailyQuest
         DailyQuest(config=self.config, device=self.device).run()
 
+    def DataUpdate(self):
+        from tasks.data_update.data_update import DataUpdate
+        DataUpdate(config=self.config, device=self.device).run()
+
     def Dungeon(self):
         from tasks.dungeon.dungeon import Dungeon
         Dungeon(config=self.config, device=self.device).run()
