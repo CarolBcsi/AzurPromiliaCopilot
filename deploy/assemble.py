@@ -13,11 +13,18 @@ the project root is the mod root, a "self mod"):
       resources/app.asar                             = alasio/deploy_data/webapp/app.asar of the wheel
       toolkit/                                       python-build-standalone CPython + every dependency
       gui.py, module/, tasks/, assets/, bin/MaaTouch the mod tree at --ref (git-tracked files only)
-      config/deploy.template.yaml, config/deploy.yaml  prefilled: bundled python, 127.0.0.1:22467
+      .pack/                                         update ledger, with --release-tree
+      config/deploy.yaml                             prefilled: bundled python, 127.0.0.1:22467
       VERSION, BUILD-INFO.json
 
 The electron exe has to sit inside the project root: the shell walks up from its own folder
 until it finds config/deploy.yaml (an AppImage can not do that, so linux ships the dir).
+
+With --release-tree (the export of deploy/build_packs.py for the same commit) the mod tree is
+the one of the update channel and carries its ledger: the package starts as an install of that
+release, the updater shows its version, and the first update applies the update pack instead
+of checking every file. The files of the mod tree are shipped as they are: the updater
+validates them against the channel and would revert a file the package changed.
 
 Steps need: git, uv, node + npm (deploy/shell is installed with `npm ci` on first use).
 The python dependencies are installed with `uv pip install --target --python-platform`, so a
@@ -66,7 +73,8 @@ TARGETS = {
     ('mac', 'x64'): ('x86_64-apple-darwin', 'x86_64-apple-darwin', '14.0'),
 }
 
-# Mod tree: tracked files that are development-only are not shipped
+# Mod tree: tracked files that are development-only are not shipped (nor packed for the updater,
+# deploy/build_packs.py). A change here changes the version of every release on the update channel
 EXCLUDE_PREFIXES = ('.github/', 'deploy/', 'tests/', 'collection/', 'dev_tools/')
 EXCLUDE_FILES = {'.gitignore', 'requirements.in', 'requirements-dev.in', 'requirements-dev.txt', 'pyproject.toml'}
 
@@ -126,6 +134,23 @@ def read_version():
 # mod tree
 # ---------------------------------------------------------------------------
 
+def shipped(path):
+    """
+    Whether a git-tracked file (a '/'-separated path) is part of the mod tree a package ships.
+    """
+    if path.startswith(EXCLUDE_PREFIXES) or path in EXCLUDE_FILES:
+        return False
+    # private full screenshots of a real account are never shipped (gitignored anyway)
+    return not (path.startswith('assets/') and path.rsplit('/', 1)[-1].startswith('~'))
+
+
+def check_mod_tree(stage, source):
+    for required in ('gui.py', 'module/main.py', 'config/deploy.template.yaml', 'bin/MaaTouch/maatouch',
+                     'requirements.txt', 'module/config/_index/mod_entry.yaml'):
+        if not os.path.isfile(os.path.join(stage, required)):
+            raise SystemExit(f'{required} is not in {source}')
+
+
 def export_mod(stage, ref):
     """
     Export git-tracked files at `ref` (git archive), minus the development-only parts.
@@ -136,11 +161,7 @@ def export_mod(stage, ref):
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
         for m in tar.getmembers():
             name = m.name
-            if m.isdir() or name.startswith(EXCLUDE_PREFIXES) or name in EXCLUDE_FILES:
-                continue
-            base = name.rsplit('/', 1)[-1]
-            # private full screenshots of a real account are never shipped (gitignored anyway)
-            if name.startswith('assets/') and base.startswith('~'):
+            if m.isdir() or not shipped(name):
                 continue
             dst = os.path.join(stage, *name.split('/'))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -152,14 +173,51 @@ def export_mod(stage, ref):
                 if m.mode & 0o111:
                     os.chmod(dst, 0o755)
             count += 1
-    commit = subprocess.run(['git', 'rev-parse', ref], cwd=REPO_ROOT, check=True, capture_output=True,
-                            text=True).stdout.strip()
+    commit = subprocess.run(['git', 'rev-parse', f'{ref}^{{commit}}'], cwd=REPO_ROOT, check=True,
+                            capture_output=True, text=True).stdout.strip()
     log(f'mod tree: {count} files from {ref} ({commit[:10]})')
-    for required in ('gui.py', 'module/main.py', 'config/deploy.template.yaml', 'bin/MaaTouch/maatouch',
-                     'requirements.txt', 'module/config/_index/mod_entry.yaml'):
-        if not os.path.isfile(os.path.join(stage, required)):
-            raise SystemExit(f'{required} is not tracked at {ref}')
+    check_mod_tree(stage, ref)
     return commit
+
+
+def unpack_release_tree(archive, work):
+    """
+    Extract the release tree of deploy/build_packs.py: repo/ (the mod tree with its .pack
+    ledger), dep/ (alasio and msgspecerror as the update channel installs them, with their
+    ledgers) and channel.json (version, release tag, source commit).
+
+    Returns:
+        tuple[str, dict]: folder it was extracted to, content of channel.json
+    """
+    folder = os.path.join(work, 'release-tree')
+    with tarfile.open(archive) as tar:
+        if sys.version_info >= (3, 12):
+            tar.extractall(folder, filter='tar')
+        else:
+            tar.extractall(folder)
+    with open(os.path.join(folder, 'channel.json'), encoding='utf-8') as f:
+        channel = json.load(f)
+    return folder, channel
+
+
+def copy_tree(src, dst):
+    count = 0
+    for root, _, files in os.walk(src):
+        for f in files:
+            path = os.path.join(root, f)
+            target = os.path.join(dst, os.path.relpath(path, src))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(path, target)
+            count += 1
+    return count
+
+
+def write_mod_tree(stage, folder, channel):
+    count = copy_tree(os.path.join(folder, 'repo'), stage)
+    log(f'mod tree: {count} files of update channel version {channel["version"][:10]} '
+        f'({channel["label"]}, commit {channel["commit"][:10]})')
+    check_mod_tree(stage, 'the release tree')
+    return channel['commit']
 
 
 def _msgpack_str(text):
@@ -174,9 +232,9 @@ def _msgpack_str(text):
 def write_history(stage, version, commit):
     """
     .pack/history.pack, the release history the updater page shows (Alasio HistoryObj:
-    a msgpack list of [version, author, time, title, detail]). The package is not updated
-    through the pack channel, so it holds the one entry of this release: the updater shows
-    the version instead of "local version unavailable".
+    a msgpack list of [version, author, time, title, detail]). A package without
+    --release-tree has no ledger of the update channel, it holds the one entry of this
+    release: the updater shows the version instead of "local version unavailable".
     """
     when = int(subprocess.run(['git', 'show', '-s', '--format=%ct', commit], cwd=REPO_ROOT, check=True,
                               capture_output=True, text=True).stdout.strip())
@@ -190,29 +248,34 @@ def write_history(stage, version, commit):
     log(f'.pack/history.pack: v{version}')
 
 
-def write_deploy_config(stage, plat):
+def write_deploy_config(stage, plat, auto_update):
     """
     Prefill config/deploy.yaml from the template: bundled python, loopback, port 22467.
-    The packaged template gets the same values, so deleting deploy.yaml re-runs the
-    first-time setup page of the shell with values that work.
+    The template itself is a file of the mod tree and stays as it is (the updater would
+    revert it).
+
+    Args:
+        auto_update (bool): Update.AutoUpdate, true for a release package only: an install
+            converges to the latest release of the update channel at every start, a package
+            of an unreleased commit would replace itself with it
     """
     python = './toolkit/python.exe' if plat == 'win' else './toolkit/bin/python3'
-    template = os.path.join(stage, 'config', 'deploy.template.yaml')
-    with open(template, encoding='utf-8') as f:
+    with open(os.path.join(stage, 'config', 'deploy.template.yaml'), encoding='utf-8') as f:
         text = f.read()
     subs = [
         (r'(?m)^(  PythonExecutable:).*$', rf'\1 {python}'),
         (r'(?m)^(Backend:\n(?:  #.*\n)*  Host:).*$', rf'\1 {BACKEND_HOST}'),
         (r'(?m)^(  Port:) 22267$', rf'\1 {BACKEND_PORT}'),
+        (r'(?m)^(  AutoUpdate:).*$', rf'\1 {"true" if auto_update else "false"}'),
     ]
     for pattern, repl in subs:
         text, n = re.subn(pattern, repl, text)
         if n != 1:
             raise SystemExit(f'deploy.template.yaml: pattern {pattern!r} matched {n} times')
-    with open(template, 'w', encoding='utf-8', newline='\n') as f:
+    with open(os.path.join(stage, 'config', 'deploy.yaml'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
-    shutil.copyfile(template, os.path.join(stage, 'config', 'deploy.yaml'))
-    log(f'config/deploy.yaml: PythonExecutable={python} Backend={BACKEND_HOST}:{BACKEND_PORT}')
+    log(f'config/deploy.yaml: PythonExecutable={python} Backend={BACKEND_HOST}:{BACKEND_PORT} '
+        f'AutoUpdate={auto_update}')
 
 
 # ---------------------------------------------------------------------------
@@ -478,6 +541,9 @@ def main():
     parser.add_argument('--wheelhouse', default=os.path.join(HERE, '.build', 'wheelhouse'),
                         help='output of deploy/build_alasio.py (alasio wheel, app.asar, build-info.json)')
     parser.add_argument('--ref', default='HEAD', help='git ref of the mod tree to export, default HEAD')
+    parser.add_argument('--release-tree', default=None,
+                        help='release-tree.tar of deploy/build_packs.py: the mod tree of the update channel '
+                             'with its ledger, used instead of --ref')
     parser.add_argument('--version', default=None, help='package version, default deploy/VERSION')
     parser.add_argument('--cache', default=os.path.join(HERE, '.build', 'cache'), help='download cache')
     parser.add_argument('--no-shell', action='store_true', help='skip the electron shell (headless package)')
@@ -512,11 +578,23 @@ def main():
     if not args.no_shell and host[0] != args.platform and args.platform in ('win', 'mac'):
         log(f'WARNING: packaging a {args.platform} shell on {host[0]}: electron-builder may fail to brand it')
 
-    commit = export_mod(stage, args.ref)
-    write_deploy_config(stage, args.platform)
-    write_history(stage, version, commit)
+    channel = None
+    if args.release_tree:
+        tree, channel = unpack_release_tree(os.path.abspath(args.release_tree), work)
+        if channel['release'] and channel['label'] != f'v{version}':
+            raise SystemExit(f'the release tree is {channel["label"]}, the package is v{version}')
+        commit = write_mod_tree(stage, tree, channel)
+    else:
+        commit = export_mod(stage, args.ref)
+        write_history(stage, version, commit)
+    write_deploy_config(stage, args.platform, auto_update=bool(channel and channel['release']))
     toolkit = install_python(stage, triple, os.path.abspath(args.cache))
-    install_requirements(stage, toolkit, args.platform, uv_platform, macos, wheel)
+    target = install_requirements(stage, toolkit, args.platform, uv_platform, macos, wheel)
+    if channel:
+        # the same files uv installed (the wheel of --wheelhouse, msgspecerror from PyPI), plus the
+        # ledgers of the update channel in site-packages/.pack/<dist>
+        count = copy_tree(os.path.join(tree, 'dep'), target)
+        log(f'site-packages: {count} files of the update channel (pack deps and their ledgers)')
     cleanup_python(toolkit, args.platform)
     if not args.no_shell:
         build_shell(stage, args.platform, args.arch, app_asar, work, wheel_info)
@@ -528,6 +606,7 @@ def main():
         'version': version,
         'platform': f'{args.platform}-{args.arch}',
         'apc_commit': commit,
+        'update_channel': {'version': channel['version'], 'label': channel['label']} if channel else None,
         'alasio': wheel_info,
         'python': f'CPython {PBS_PYTHON} (python-build-standalone {PBS_RELEASE}, {triple})',
         'electron': None if args.no_shell else ELECTRON_VERSION,

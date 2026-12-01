@@ -10,6 +10,8 @@ __pycache__/
 !/config/deploy.template.yaml
 /log/
 /screenshots/
+# Update ledger of an install (in-app updater)
+/.pack/
 
 # Asset resources are full screenshots of a real account, tracked in
 # resource.json but stored outside of git

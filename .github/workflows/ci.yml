@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    # packs: the update packs of the release workflow, no source
+    branches: ['**', '!packs']
     tags-ignore: ['v*']
   pull_request:
 

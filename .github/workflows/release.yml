@@ -1,7 +1,7 @@
 name: Release
 
-# Tag v<deploy/VERSION> -> packages + draft GitHub release.
-# Manual run -> packages as workflow artifacts; a draft release only when asked.
+# Tag v<deploy/VERSION> -> packages, update packs on the `packs` branch, draft GitHub release.
+# Manual run -> packages as workflow artifacts; a draft release / the update packs only when asked.
 on:
   push:
     tags: ['v*']
@@ -9,6 +9,10 @@ on:
     inputs:
       draft_release:
         description: Also create / replace the draft GitHub release v<deploy/VERSION>
+        type: boolean
+        default: false
+      publish_packs:
+        description: Also publish the update packs to the packs branch (run it on a release tag)
         type: boolean
         default: false
 
@@ -62,9 +66,60 @@ jobs:
           path: wheelhouse/
           if-no-files-found: error
 
+  # The update channel (deploy/build_packs.py): every release tag as one commit of a release line,
+  # packed by Alasio's pack server. site/ is what the packs branch serves, release-tree.tar is the
+  # mod tree + update ledger of this version, the packages ship it
+  packs:
+    name: Update packs
+    needs: alasio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # every release tag and its history
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheelhouse
+          path: wheelhouse
+
+      - name: Pack server
+        run: |
+          uv venv "$RUNNER_TEMP/pack" --python 3.13
+          wheel="$(ls "$PWD"/wheelhouse/alasio-*.whl)"
+          uv pip install --python "$RUNNER_TEMP/pack" "alasio[pack,backend] @ file://$wheel" -c requirements.txt
+
+      - name: Build
+        run: >-
+          "$RUNNER_TEMP/pack/bin/python" deploy/build_packs.py --wheelhouse wheelhouse
+          --out packs --work "$RUNNER_TEMP/packs-work"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packs-site
+          path: packs/site/
+          include-hidden-files: true
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-tree
+          path: |
+            packs/release-tree.tar
+            packs/channel.json
+          if-no-files-found: error
+
   package:
     name: Package ${{ matrix.platform }}-${{ matrix.arch }}
-    needs: alasio
+    needs: [alasio, packs]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -98,8 +153,15 @@ jobs:
           name: wheelhouse
           path: wheelhouse
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-tree
+          path: release-tree
+
       - name: Assemble
-        run: python deploy/assemble.py --platform ${{ matrix.platform }} --arch ${{ matrix.arch }} --out dist --wheelhouse wheelhouse --cache "$RUNNER_TEMP/cache"
+        run: >-
+          python deploy/assemble.py --platform ${{ matrix.platform }} --arch ${{ matrix.arch }} --out dist
+          --wheelhouse wheelhouse --release-tree release-tree/release-tree.tar --cache "$RUNNER_TEMP/cache"
 
       - name: Package file
         id: pkg
@@ -125,6 +187,70 @@ jobs:
           path: ${{ steps.pkg.outputs.file }}
           compression-level: 0
           if-no-files-found: error
+
+  # The packs branch holds one orphan commit with the pack set of the latest release, replaced on
+  # every release: raw.githubusercontent.com serves it (with Range) at the url of Update.mirrors.
+  # Published only when every package passed its smoke test
+  publish-packs:
+    name: Publish update packs
+    needs: [packs, package]
+    if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish_packs)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: packs-branch
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packs-site
+          path: ${{ runner.temp }}/site
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-tree
+          path: ${{ runner.temp }}/release-tree
+
+      - name: Check
+        run: |
+          channel="$RUNNER_TEMP/release-tree/channel.json"
+          cat "$channel"
+          if [ "$(jq -r .release "$channel")" != true ]; then
+            echo "::error::$(jq -r .label "$channel") is not a release tag"; exit 1
+          fi
+          # a release that is behind another one would roll every install back
+          for tag in $(git tag -l 'v*' --contains "$GITHUB_SHA"); do
+            if [ "$(git rev-parse "$tag^{commit}")" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag is newer than $GITHUB_REF_NAME, not publishing"; exit 1
+            fi
+          done
+
+      - name: Push the packs branch
+        run: |
+          export GIT_DIR="$GITHUB_WORKSPACE/.git" GIT_INDEX_FILE="$RUNNER_TEMP/packs.index"
+          cd "$RUNNER_TEMP/site"
+          git --work-tree=. add -A
+          tree="$(git write-tree)"
+          version="$(jq -r .version "$RUNNER_TEMP/release-tree/channel.json")"
+          commit="$(git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "$tree" -m "Update packs $GITHUB_REF_NAME" -m "version $version, commit $GITHUB_SHA")"
+          git push --force origin "${commit}:refs/heads/packs"
+          echo "packs -> $commit ($GITHUB_REF_NAME = $version)"
+
+      # Second mirror, mainland China (GitHub is unreliable there): upload the same
+      # $RUNNER_TEMP/site folder to a static host that answers Range requests with 206 (not
+      # jsDelivr), credentials from repository secrets, then add its url to Update.mirrors
+      # next to the github one, see docs/DEVELOPMENT.md
+      # - name: Publish to the China mirror
+      #   env:
+      #     <KEY>: secrets.<NAME>
+      #   run: <upload $RUNNER_TEMP/site, latest.pack and manifest.json last>
 
   release:
     name: Draft release
