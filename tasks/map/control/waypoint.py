@@ -101,13 +101,14 @@ class MotionModel:
     the joystick walks below a push of 60 px and runs from 70 px on, the speed does not depend on the push
     beyond that. A mount runs about 7.2 m/s.
     """
-    WALK_SPEED = 1.35
-    RUN_SPEED = 4.2
-    # From the release of the joystick to standing still, metres
-    COAST_RUN = 0.6
-    COAST_WALK = 0.3
+    WALK_SPEED = 1.3
+    RUN_SPEED = 4.25
+    # From the release of the joystick taking effect to standing still, metres. Measured from the release
+    # command: 1.4-2.7 m running, 0.7 m walking, including the input lag
+    COAST_RUN = 1.5
+    COAST_WALK = 0.45
     # From a touch command to the character reacting
-    INPUT_LAG = 0.15
+    INPUT_LAG = 0.1
 
 
 class GotoController:
