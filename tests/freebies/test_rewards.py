@@ -1,0 +1,157 @@
+from alasio.testing.screenshot import image
+
+from assets.freebies.asset import (
+    CODEX_LEVEL_UP, CODEX_REWARD, MENU_GOTO_CODEX, MENU_GOTO_JOURNEY, MENU_GOTO_SHOP, SHOP_DAY_CLAIM,
+    SHOP_FREE_CLAIM, SHOP_GOTO_FEATURED, SHOP_GOTO_GIFT, SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
+from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
+from tasks.freebies.freebies import Freebies
+
+
+def shop_sub_tab(main):
+    return [name for name, _ in main.shop_sub_tabs()]
+
+
+class TestEvent:
+    @image('freebies/event.webp')
+    def test_hub(self, main: Freebies):
+        assert main.ui_get_current_page() == page_event
+        # The hub has 前往 buttons only, one with a red dot, nothing to claim
+        assert main.event_claim_buttons() == []
+        assert [title for title, _ in main.event_tabs()] == ['小小侠客养成记', '花会缘结之约', '新芽初萌之旅']
+
+    @image('freebies/event_task_claimable.webp')
+    def test_task_claimable(self, main: Freebies):
+        assert main.ui_get_current_page() == page_event
+        buttons = main.event_claim_buttons()
+        # Rows 星结30种不同的奇波 30/30 and 挑战或星结6只头目或特异体奇波 6/6, not 进行中 / 前往
+        assert len(buttons) == 2
+        assert all(860 <= b.area[0] + 30 <= 900 for b in buttons)
+        assert [(b.area[1] + b.area[3]) // 2 for b in buttons] == [342, 443]
+        # The selected tab is not listed again
+        assert [title for title, _ in main.event_tabs()] == ['花会缘结之约']
+
+    @image('freebies/event_task_claimed.webp')
+    def test_task_claimed(self, main: Freebies):
+        # 已完成 / 进行中 / 前往
+        assert main.event_claim_buttons() == []
+
+    @image('freebies/event_calendar_claimable.webp')
+    def test_calendar_claimable(self, main: Freebies):
+        # Login calendar 星临旅记: day 05 领取, days 01-04 已领取
+        buttons = main.event_claim_buttons()
+        assert len(buttons) == 1
+        assert (buttons[0].area[1] + buttons[0].area[3]) // 2 == 646
+        assert [title for title, _ in main.event_tabs()] == ['飘浮的美梦', '星之旅录·启程', '官方社媒资讯']
+
+    @image('freebies/event_social.webp')
+    def test_social(self, main: Freebies):
+        # "关注任一账号，领取【秘虹晶】*80" opens other apps, it is not a claim button.
+        # The red selected banner is not a dot.
+        assert main.event_claim_buttons() == []
+        assert [title for title, _ in main.event_tabs()] == ['星临旅记']
+
+
+class TestJourney:
+    @image('freebies/journey_claimable.webp')
+    def test_claimable(self, main: Freebies):
+        assert main.ui_get_current_page() == page_journey
+        row = main.journey_claimable_row()
+        assert row is not None
+        # 完成交易订单·二 (2/2)
+        assert 240 <= row.area[1] <= 260 and 300 <= row.area[3] <= 325
+        # 50 / 120 / 190 claimed, 220 not reached at 213 points
+        assert main.journey_claimable_chest() is None
+        assert [title for title, _ in main.journey_tabs()] == ['筑梦据点']
+
+    @image('freebies/journey_tab2_claimable.webp')
+    def test_tab2_claimable(self, main: Freebies):
+        row = main.journey_claimable_row()
+        assert row is not None
+        # 收取家园产出 (10/10), the first row of the tab
+        assert 90 <= row.area[1] <= 110 and 165 <= row.area[3] <= 185
+        assert [title for title, _ in main.journey_tabs()] == ['星轨旅录']
+
+    @image('freebies/journey_nothing.webp')
+    def test_nothing(self, main: Freebies):
+        assert main.ui_get_current_page() == page_journey
+        assert main.journey_claimable_row() is None
+        assert main.journey_claimable_chest() is None
+        # NEW tags beside the tabs are not dots
+        assert [title for title, _ in main.journey_tabs()] == ['星轨旅录', '筑梦据点']
+
+
+class TestShop:
+    @image('freebies/shop_featured.webp')
+    def test_featured(self, main: Freebies):
+        assert main.ui_get_current_page() == page_shop
+        assert main.appear(SHOP_TAB_FEATURED_ON)
+        assert main.appear(SHOP_GOTO_GIFT)
+        assert not main.appear(SHOP_TAB_GIFT_ON)
+        assert shop_sub_tab(main) == ['飞信订', '启程补', '限时珍', '涂山小']
+        # Monthly card: 今日已领取, 签订 is a purchase
+        assert not main.appear(SHOP_FREE_CLAIM)
+        assert not main.appear(SHOP_DAY_CLAIM)
+
+    @image('freebies/shop_daily_paid.webp')
+    def test_paid_packs(self, main: Freebies):
+        # 日常珍供: paid packs carry red dots too, prices are never clicked
+        assert main.appear(SHOP_TAB_GIFT_ON)
+        assert main.appear(SHOP_GOTO_FEATURED)
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
+        assert not main.appear(SHOP_FREE_CLAIM)
+        assert not main.appear(SHOP_DAY_CLAIM)
+
+    @image('freebies/shop_free_pack.webp')
+    def test_free_pack(self, main: Freebies):
+        # 启程补给: Lv.20见闻凭证 免费领取, beside packs priced in yuan and in crystals.
+        # Found, but not clicked: it opens the purchase dialog
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
+        assert main.appear(SHOP_FREE_CLAIM)
+        x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
+        assert 1040 <= x1 and x2 <= 1190 and 240 <= y1 and y2 <= 280
+        assert not main.appear(SHOP_DAY_CLAIM)
+
+    @image('freebies/shop_daily_free.webp')
+    def test_daily_free(self, main: Freebies):
+        # 限时珍藏: 每日惊喜盒子 免费领取, not clicked
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
+        assert main.appear(SHOP_FREE_CLAIM)
+        x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
+        assert 650 <= x1 and x2 <= 800 and 240 <= y1 and y2 <= 280
+
+    @image('freebies/shop_day_claimable.webp')
+    def test_day_claimable(self, main: Freebies):
+        # 初见赠礼: day 03 可领取 of a pack bought already, 已领取 / 已购买 are not clicked
+        assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
+        assert main.appear_then_click(SHOP_DAY_CLAIM)
+        x1, y1, x2, y2 = main.device.clicks[-1].area
+        assert 720 <= x1 and x2 <= 800
+        assert not main.appear(SHOP_FREE_CLAIM)
+
+
+class TestCodex:
+    @image('freebies/codex_reward.webp')
+    def test_reward(self, main: Freebies):
+        assert main.ui_get_current_page() == page_codex
+        assert main.appear(CODEX_REWARD)
+
+    @image('freebies/codex.webp')
+    def test_claimed(self, main: Freebies):
+        assert main.ui_get_current_page() == page_codex
+        assert not main.appear(CODEX_REWARD)
+
+    @image('freebies/codex_level_up.webp')
+    def test_level_up(self, main: Freebies):
+        assert main.appear(CODEX_LEVEL_UP)
+        assert not main.ui_page_appear(page_codex)
+        assert main.ui_additional()
+        assert str(main.device.clicks[-1]) == 'CODEX_LEVEL_UP'
+
+
+class TestMenu:
+    @image('base/menu.webp')
+    def test_menu_entries(self, main: Freebies):
+        assert main.ui_get_current_page() == page_menu
+        assert main.appear(MENU_GOTO_JOURNEY)
+        assert main.appear(MENU_GOTO_SHOP)
+        assert main.appear(MENU_GOTO_CODEX)

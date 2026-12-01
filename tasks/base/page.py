@@ -175,3 +175,22 @@ from assets.data_update.asset import BAG_CHECK, MENU_GOTO_BAG  # noqa: E402
 page_bag = Page(BAG_CHECK)
 page_menu.link(MENU_GOTO_BAG, destination=page_bag)
 page_bag.link(MENU_CLOSE, destination=page_menu)
+
+"""
+Freebies (tasks/freebies): journey record, shop, kibo codex
+"""
+from assets.freebies.asset import (  # noqa: E402
+    CODEX_CHECK, JOURNEY_CHECK, MENU_GOTO_CODEX, MENU_GOTO_JOURNEY, MENU_GOTO_SHOP, SHOP_CHECK)
+
+# 星之旅录, the journey record, 旅录 of the main menu or the gold scroll of the world HUD
+page_journey = Page(JOURNEY_CHECK)
+page_menu.link(MENU_GOTO_JOURNEY, destination=page_journey)
+page_journey.link(MENU_CLOSE, destination=page_menu)
+# 商城, the shop. Opens with a curtain wipe of ~6 s
+page_shop = Page(SHOP_CHECK)
+page_menu.link(MENU_GOTO_SHOP, destination=page_shop)
+page_shop.link(MENU_CLOSE, destination=page_menu)
+# 星临图志, the kibo codex
+page_codex = Page(CODEX_CHECK)
+page_menu.link(MENU_GOTO_CODEX, destination=page_codex)
+page_codex.link(MENU_CLOSE, destination=page_menu)
