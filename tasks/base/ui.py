@@ -2,7 +2,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MAIN_GOTO_MENU, MENU_CLOSE
-from module.exception import GameNotRunningError, GamePageUnknownError
+from module.exception import GameNotRunningError, GameStuckError
 from tasks.base.page import Page, page_main
 from tasks.base.popup import PopupHandler
 
@@ -25,7 +25,13 @@ class UI(PopupHandler):
         Returns:
             bool: If on the world HUD, where the character can move
         """
-        return self.appear(MAIN_GOTO_MENU, interval=interval)
+        if not self.appear(MAIN_GOTO_MENU, interval=interval):
+            return False
+        # A template matches whatever the brightness is, the HUD dimmed under a
+        # popup is not the main page: the glyph has to be bright
+        if not self.image_color_count(MAIN_GOTO_MENU, color=(255, 255, 255), threshold=180, count=150):
+            return False
+        return True
 
     def ui_get_current_page(self, skip_first_screenshot=True):
         """
@@ -37,7 +43,7 @@ class UI(PopupHandler):
 
         Raises:
             GameNotRunningError:
-            GamePageUnknownError:
+            GameStuckError: If the page stays unknown
         """
         logger.info('UI get current page')
         app_checked = False
@@ -72,14 +78,14 @@ class UI(PopupHandler):
                 if not self.device.app_is_running():
                     raise GameNotRunningError('Game not running')
 
-        # Unknown page, need manual switching
+        # Unknown page. The scheduler restarts the game and reruns the task,
+        # a page that survives restarts ends in a request for human takeover.
         logger.warning('Unknown ui page')
         logger.attr('EMULATOR__SCREENSHOT_METHOD', self.config.Emulator.ScreenshotMethod)
         logger.attr('EMULATOR__CONTROL_METHOD', self.config.Emulator.ControlMethod)
-        logger.warning('Starting from current page is not supported')
         logger.warning(f'Supported page: {[str(page) for page in Page.iter_pages()]}')
         logger.warning('Supported page: Any page with an X at the upper-right')
-        raise GamePageUnknownError
+        raise GameStuckError('Unknown ui page')
 
     def ui_goto(self, destination, skip_first_screenshot=True):
         """

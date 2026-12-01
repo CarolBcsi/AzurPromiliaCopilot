@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['v*']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            requirements*.txt
+            deploy/alasio.lock
+            deploy/patches/**
+
+      # The pinned Alasio commit + APC patches, built with the upstream wheel builder (setuptools
+      # alone packs only alasio/__init__.py). No frontend / webapp: not needed for gen, lint, tests
+      - name: Alasio wheel (python only)
+        run: python deploy/build_alasio.py --no-static --work "$RUNNER_TEMP/alasio" --out "$RUNNER_TEMP/wheel"
+
+      - name: Install
+        run: |
+          uv venv .venv --python 3.13
+          uv pip install --python .venv "$RUNNER_TEMP"/wheel/alasio-*.whl -r requirements.txt -r requirements-dev.txt
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+
+      - name: Requirements have wheels on every target
+        run: python deploy/lock_requirements.py --check
+
+      - name: Config generation is up to date
+        run: |
+          python -m module.config.gen
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::python -m module.config.gen changed files, run it and commit the result"
+            git status --porcelain
+            git diff
+            exit 1
+          fi
+
+      - name: Ruff
+        run: ruff check .
+
+      - name: Pytest
+        run: |
+          set +e
+          python -m pytest -q
+          rc=$?
+          # 5 = no tests collected
+          if [ "$rc" = 5 ]; then echo "No tests collected"; exit 0; fi
+          exit $rc

@@ -1,0 +1,10 @@
+{
+  "name": "apc-shell-builder",
+  "private": true,
+  "description": "Packages the Alasio Electron shell as AzurPromiliaCopilot, see deploy/assemble.py",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@electron/asar": "4.3.2",
+    "electron-builder": "26.18.0"
+  }
+}

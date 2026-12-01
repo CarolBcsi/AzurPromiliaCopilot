@@ -6,8 +6,12 @@ APC 是一个 [Alasio](https://github.com/LmeSzinc/Alasio) Mod，写法沿用 AL
 
 ```bash
 uv venv --python 3.13 .venv
-uv pip install --python .venv/bin/python -r requirements.txt
+# Alasio 用的是 APC 固定提交的构建（带前端和 APC 的补丁），不是 PyPI 上的同版本号发行：
+# 从 Release 下载 alasio-*.whl，或者自己构建：python deploy/build_alasio.py --out wheelhouse
+uv pip install --python .venv/bin/python wheelhouse/alasio-*.whl
+uv pip install --python .venv/bin/python -r requirements.txt -r requirements-dev.txt
 .venv/bin/python gui.py                  # Web 界面，端口见 config/deploy.yaml
+.venv/bin/python gui.py --run apc        # 同上，并在后端启动后自动开始调度配置 apc
 .venv/bin/python apc.py -t DailyQuest    # 不经 Web 直接跑一个任务，开发调试用
 .venv/bin/python -m module.config.gen    # 改了 *.yaml 或 @alasio_task 之后重新生成配置
 .venv/bin/python -m pytest               # 截图回放测试
