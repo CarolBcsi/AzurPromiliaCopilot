@@ -30,19 +30,6 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerEnableU04"
 
     """
-    ========== nav: reward ==========
-    """
-    # ----- DailyQuest -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-
-    # ----- BattlePass -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-
-    # ----- Freebies -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    Freebies: "reward.Freebies"
-
-    """
     ========== nav: combat ==========
     """
     # ----- Dungeon -----
@@ -58,6 +45,19 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerU04"
     Crisis: "combat.Crisis"
     CrisisRunsToday: "combat.CrisisRunsToday"
+
+    """
+    ========== nav: reward ==========
+    """
+    # ----- DailyQuest -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+
+    # ----- BattlePass -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+
+    # ----- Freebies -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Freebies: "reward.Freebies"
 
     """
     ========== nav: dashboard ==========
