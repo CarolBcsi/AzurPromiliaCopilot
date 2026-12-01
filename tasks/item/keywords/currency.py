@@ -1,0 +1,210 @@
+from .classes import Currency
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
+# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+
+# 尤尼
+Currency_2 = Currency(
+    id=2,
+    name='Currency_2',
+    cn='尤尼',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_gold.png',
+    icon_file='assets/item/icons/5d723d3efdb95afd.webp',
+)
+# 原初之流
+Currency_3 = Currency(
+    id=3,
+    name='Currency_3',
+    cn='原初之流',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_stamina.png',
+    icon_file='assets/item/icons/916b8fb46c0dffca.webp',
+)
+# 星识经验
+Currency_10 = Currency(
+    id=10,
+    name='Currency_10',
+    cn='星识经验',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_playerexp.png',
+    icon_file='assets/item/icons/4673e8b6cccaf51f.webp',
+)
+# 闪亮的硬币
+Currency_103 = Currency(
+    id=103,
+    name='Currency_103',
+    cn='闪亮的硬币',
+    en='',
+    jp='',
+    quality=3,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_home_01.png',
+    icon_file='assets/item/icons/a92636541c338cf0.webp',
+)
+# 往厄残影
+Currency_104 = Currency(
+    id=104,
+    name='Currency_104',
+    cn='往厄残影',
+    en='',
+    jp='',
+    quality=3,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_gongdou_ticket_type_02.png',
+    icon_file='assets/item/icons/0eef6b1f0899091c.webp',
+)
+# 晶钥石
+Currency_411 = Currency(
+    id=411,
+    name='Currency_411',
+    cn='晶钥石',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_gongdou_ticket_type_01.png',
+    icon_file='assets/item/icons/2c877bf9c8c1a057.webp',
+)
+# 异辉晶钥石
+Currency_412 = Currency(
+    id=412,
+    name='Currency_412',
+    cn='异辉晶钥石',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_gongdou_ticket_type_02.png',
+    icon_file='assets/item/icons/0eef6b1f0899091c.webp',
+)
+# 钥晶片
+Currency_413 = Currency(
+    id=413,
+    name='Currency_413',
+    cn='钥晶片',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_gongdou_shop.png',
+    icon_file='assets/item/icons/475fde29c702f9a4.webp',
+)
+# 地元素微粒
+Currency_700 = Currency(
+    id=700,
+    name='Currency_700',
+    cn='地元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle02.png',
+    icon_file='assets/item/icons/fb79390c030c9252.webp',
+)
+# 水元素微粒
+Currency_701 = Currency(
+    id=701,
+    name='Currency_701',
+    cn='水元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle03.png',
+    icon_file='assets/item/icons/dc1a62e64d8c4c5b.webp',
+)
+# 火元素微粒
+Currency_702 = Currency(
+    id=702,
+    name='Currency_702',
+    cn='火元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle04.png',
+    icon_file='assets/item/icons/0f732d889ca74270.webp',
+)
+# 风元素微粒
+Currency_703 = Currency(
+    id=703,
+    name='Currency_703',
+    cn='风元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle05.png',
+    icon_file='assets/item/icons/9380e0e5cbafc216.webp',
+)
+# 冰元素微粒
+Currency_704 = Currency(
+    id=704,
+    name='Currency_704',
+    cn='冰元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle06.png',
+    icon_file='assets/item/icons/06b7f124434d1166.webp',
+)
+# 雷元素微粒
+Currency_705 = Currency(
+    id=705,
+    name='Currency_705',
+    cn='雷元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle07.png',
+    icon_file='assets/item/icons/8ceae3daf56885e8.webp',
+)
+# 木元素微粒
+Currency_706 = Currency(
+    id=706,
+    name='Currency_706',
+    cn='木元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle08.png',
+    icon_file='assets/item/icons/8425792ee033f18a.webp',
+)
+# 光元素微粒
+Currency_707 = Currency(
+    id=707,
+    name='Currency_707',
+    cn='光元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle09.png',
+    icon_file='assets/item/icons/d71e0bda9c39f6b2.webp',
+)
+# 暗元素微粒
+Currency_708 = Currency(
+    id=708,
+    name='Currency_708',
+    cn='暗元素微粒',
+    en='',
+    jp='',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_particle10.png',
+    icon_file='assets/item/icons/7d593dd7192c8d7d.webp',
+)
