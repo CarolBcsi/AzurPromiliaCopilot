@@ -1,0 +1,175 @@
+{
+  "card-Home-Home": {
+    "_info": {"group": "Home", "arg": "_info", "card": "card-Home-Home"},
+    "Home": {
+      "RunInterval": {
+        "task": "Home",
+        "group": "Home",
+        "arg": "RunInterval",
+        "dt": "input-int",
+        "value": 4,
+        "ge": 1,
+        "le": 24
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Home",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Home",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Home-HomeCollect": {
+    "_info": {"group": "HomeCollect", "arg": "_info", "card": "card-Home-HomeCollect"},
+    "HomeCollect": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeCollect",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-Home-HomeFarm": {
+    "_info": {"group": "HomeFarm", "arg": "_info", "card": "card-Home-HomeFarm"},
+    "HomeFarm": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Seed": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "Seed",
+        "dt": "select",
+        "value": "HomeSeed_1",
+        "option": ["HomeSeed_1"]
+      },
+      "SeedsPerRun": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "SeedsPerRun",
+        "dt": "input-int",
+        "value": 16,
+        "ge": 1,
+        "le": 99
+      },
+      "SeedReserve": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "SeedReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 9999
+      }
+    }
+  },
+  "card-Home-HomeCook": {
+    "_info": {"group": "HomeCook", "arg": "_info", "card": "card-Home-HomeCook"},
+    "HomeCook": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Recipe": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "Recipe",
+        "dt": "select",
+        "value": "HomeCooking_1051",
+        "option": ["HomeCooking_1001", "HomeCooking_1002", "HomeCooking_1003", "HomeCooking_1004", "HomeCooking_1005", "HomeCooking_1006", "HomeCooking_1007", "HomeCooking_1008", "HomeCooking_1009", "HomeCooking_1010", "HomeCooking_1011", "HomeCooking_1012", "HomeCooking_1013", "HomeCooking_1014", "HomeCooking_1015", "HomeCooking_1016", "HomeCooking_1017", "HomeCooking_1018", "HomeCooking_1019", "HomeCooking_1020", "HomeCooking_1021", "HomeCooking_1022", "HomeCooking_1023", "HomeCooking_1024", "HomeCooking_1025", "HomeCooking_1026", "HomeCooking_1027", "HomeCooking_1028", "HomeCooking_1029", "HomeCooking_1030", "HomeCooking_1031", "HomeCooking_1032", "HomeCooking_1033", "HomeCooking_1034", "HomeCooking_1035", "HomeCooking_1037", "HomeCooking_1038", "HomeCooking_1039", "HomeCooking_1041", "HomeCooking_1043", "HomeCooking_1044", "HomeCooking_1045", "HomeCooking_1046", "HomeCooking_1048", "HomeCooking_1049", "HomeCooking_1051", "HomeCooking_1054", "HomeCooking_1055", "HomeCooking_1062", "HomeCooking_1063"]
+      },
+      "TargetStock": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "TargetStock",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 1,
+        "le": 999
+      },
+      "MaterialReserve": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "MaterialReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 9999
+      }
+    }
+  },
+  "card-Home-HomeFeed": {
+    "_info": {"group": "HomeFeed", "arg": "_info", "card": "card-Home-HomeFeed"},
+    "HomeFeed": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "TargetSatiety": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "TargetSatiety",
+        "dt": "input-int",
+        "value": 1000,
+        "ge": 0,
+        "le": 99999
+      },
+      "Foods": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "Foods",
+        "dt": "filter-order",
+        "value": ["HomeFood_9002901"],
+        "option": ["HomeFood_9002901", "HomeFood_306006", "HomeFood_306004", "HomeFood_306001", "HomeFood_306000"],
+        "layout": "vert"
+      }
+    }
+  },
+  "card-Home-HomeOrder": {
+    "_info": {"group": "HomeOrder", "arg": "_info", "card": "card-Home-HomeOrder"},
+    "HomeOrder": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeOrder",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "MaxSubmit": {
+        "task": "Home",
+        "group": "HomeOrder",
+        "arg": "MaxSubmit",
+        "dt": "input-int",
+        "value": 15,
+        "ge": 0,
+        "le": 15
+      }
+    }
+  }
+}

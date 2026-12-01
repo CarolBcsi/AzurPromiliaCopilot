@@ -8,6 +8,7 @@ if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
+    from ..home import home_model as home
     from ..reward import reward_model as reward
 
 
@@ -49,6 +50,18 @@ class ConfigGenerated(AlasioConfigBase):
     CrisisRunsToday: "combat.CrisisRunsToday"
 
     """
+    ========== nav: home ==========
+    """
+    # ----- Home -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Home: "home.Home"
+    HomeCollect: "home.HomeCollect"
+    HomeFarm: "home.HomeFarm"
+    HomeCook: "home.HomeCook"
+    HomeFeed: "home.HomeFeed"
+    HomeOrder: "home.HomeOrder"
+
+    """
     ========== nav: reward ==========
     """
     # ----- DailyQuest -----
@@ -76,3 +89,6 @@ class ConfigGenerated(AlasioConfigBase):
     Uni: "dashboard.Uni"
     Potion: "dashboard.Potion"
     PotionExpiring: "dashboard.PotionExpiring"
+    HomeCoin: "dashboard.HomeCoin"
+    HomeSatiety: "dashboard.HomeSatiety"
+    HomeWheat: "dashboard.HomeWheat"

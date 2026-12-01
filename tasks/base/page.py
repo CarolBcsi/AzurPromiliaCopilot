@@ -194,3 +194,40 @@ page_shop.link(MENU_CLOSE, destination=page_menu)
 page_codex = Page(CODEX_CHECK)
 page_menu.link(MENU_GOTO_CODEX, destination=page_codex)
 page_codex.link(MENU_CLOSE, destination=page_menu)
+
+"""
+Homestead (tasks/home)
+"""
+from assets.home.cook.asset import BUILDING_CHECK, BUILDING_GOTO_COOK, COOK_CHECK  # noqa: E402
+from assets.home.farm.asset import FARM_CHECK, FARM_GOTO_SEED, SEED_CHECK  # noqa: E402
+from assets.home.food.asset import FOOD_CHECK  # noqa: E402
+from assets.home.hub.asset import (  # noqa: E402
+    HOME_CHECK, HOME_GOTO_BUILDING, HOME_GOTO_FARM, HOME_GOTO_FOOD, HOME_GOTO_ORDER, MENU_GOTO_HOME)
+from assets.home.order.asset import ORDER_CHECK  # noqa: E402
+
+# 家园中枢, the hub of the homestead
+page_home = Page(HOME_CHECK)
+page_menu.link(MENU_GOTO_HOME, destination=page_home)
+page_home.link(MENU_CLOSE, destination=page_menu)
+# 订单看板
+page_home_order = Page(ORDER_CHECK)
+page_home.link(HOME_GOTO_ORDER, destination=page_home_order)
+page_home_order.link(MENU_CLOSE, destination=page_home)
+# 奇波餐桌
+page_home_food = Page(FOOD_CHECK)
+page_home.link(HOME_GOTO_FOOD, destination=page_home_food)
+page_home_food.link(MENU_CLOSE, destination=page_home)
+# 耕作小屋 and its 种子仓库
+page_home_farm = Page(FARM_CHECK)
+page_home.link(HOME_GOTO_FARM, destination=page_home_farm)
+page_home_farm.link(MENU_CLOSE, destination=page_home)
+page_home_seed = Page(SEED_CHECK)
+page_home_farm.link(FARM_GOTO_SEED, destination=page_home_seed)
+page_home_seed.link(MENU_CLOSE, destination=page_home_farm)
+# 建筑管理 and its 烹饪锅
+page_home_building = Page(BUILDING_CHECK)
+page_home.link(HOME_GOTO_BUILDING, destination=page_home_building)
+page_home_building.link(MENU_BACK, destination=page_home)
+page_home_cook = Page(COOK_CHECK)
+page_home_building.link(BUILDING_GOTO_COOK, destination=page_home_cook)
+page_home_cook.link(MENU_CLOSE, destination=page_home_building)

@@ -57,6 +57,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.freebies.freebies import Freebies
         Freebies(config=self.config, device=self.device).run()
 
+    def Home(self):
+        from tasks.home.home import Home
+        Home(config=self.config, device=self.device).run()
+
     def Weekly(self):
         from tasks.weekly.weekly import Weekly
         Weekly(config=self.config, device=self.device).run()

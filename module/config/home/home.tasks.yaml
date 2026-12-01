@@ -1,0 +1,16 @@
+Home:
+  groups:
+    Scheduler: SchedulerEnableU04
+    Home:
+    HomeCollect:
+    HomeFarm:
+    HomeCook:
+    HomeFeed:
+    HomeOrder:
+  displays:
+    - [ Home, Scheduler ]
+    - HomeCollect
+    - HomeFarm
+    - HomeCook
+    - HomeFeed
+    - HomeOrder

@@ -59,3 +59,15 @@ class Potion(a.DashboardAmount):
 
 class PotionExpiring(a.DashboardAmount):
     pass
+
+
+class HomeCoin(a.DashboardAmount):
+    pass
+
+
+class HomeSatiety(a.DashboardDynamicTotal):
+    pass
+
+
+class HomeWheat(a.DashboardAmount):
+    pass

@@ -1,0 +1,318 @@
+{
+  "Home": {
+    "_info": {
+      "zh-CN": {
+        "name": "家园",
+        "help": "一次进入家园中枢，依次完成收取、耕作、烹饪、投喂和订单，各项可以单独开关。"
+      },
+      "en-US": {
+        "name": "Homestead",
+        "help": "One trip to the homestead hub: collect, farm, cook, feed and submit orders. Each chore has its own switch."
+      }
+    },
+    "RunInterval": {
+      "zh-CN": {
+        "name": "运行间隔（小时）",
+        "help": "每隔多少小时去一次家园；每天 04:00 后也会去一次。一颗种子成熟要 15 分钟。"
+      },
+      "en-US": {
+        "name": "Run interval (hours)",
+        "help": "How often to visit the homestead. It also runs after the 04:00 reset. A seed takes 15 minutes to grow."
+      }
+    }
+  },
+  "HomeCollect": {
+    "_info": {
+      "zh-CN": {
+        "name": "一键收取",
+        "help": "点击家园中枢的收取篮，领取生产建筑、牧场和家园采集的产出。"
+      },
+      "en-US": {
+        "name": "Collect",
+        "help": "Tap the collect baskets of the hub to take the output of buildings, ranch and gathering."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    }
+  },
+  "HomeFarm": {
+    "_info": {
+      "zh-CN": {
+        "name": "耕作小屋",
+        "help": "收取收获箱，种子队列空了时从种子仓库存入种子。"
+      },
+      "en-US": {
+        "name": "Farm",
+        "help": "Collect the harvest chest, and refill the seed queue from the seed warehouse when it is empty."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Seed": {
+      "zh-CN": {
+        "name": "种子",
+        "help": "要种的种子",
+        "option_i18n": {
+          "HomeSeed_1": "普通金麦种子"
+        }
+      },
+      "en-US": {
+        "name": "Seed",
+        "help": "The seed to plant",
+        "option_i18n": {
+          "HomeSeed_1": "普通金麦种子"
+        }
+      }
+    },
+    "SeedsPerRun": {
+      "zh-CN": {
+        "name": "每次存入数量",
+        "help": "队列空了时一次存入多少颗种子"
+      },
+      "en-US": {
+        "name": "Seeds per run",
+        "help": "How many seeds to put in the queue when it is empty"
+      }
+    },
+    "SeedReserve": {
+      "zh-CN": {
+        "name": "保留种子",
+        "help": "种子库存不低于这个数"
+      },
+      "en-US": {
+        "name": "Seeds to keep",
+        "help": "Never let the seed stock go below this"
+      }
+    }
+  },
+  "HomeCook": {
+    "_info": {
+      "zh-CN": {
+        "name": "烹饪锅",
+        "help": "领取做好的食物，库存低于目标时用材料做新的一批。"
+      },
+      "en-US": {
+        "name": "Cooking pot",
+        "help": "Collect finished food, and cook a new batch while the stock is below the target."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Recipe": {
+      "zh-CN": {
+        "name": "食谱",
+        "help": "要做的食物",
+        "option_i18n": {
+          "HomeCooking_1001": "金麦面包",
+          "HomeCooking_1002": "玉米煎饼",
+          "HomeCooking_1003": "惊奇爆谷",
+          "HomeCooking_1004": "禽肉卷饼",
+          "HomeCooking_1005": "大块头炭烤肉",
+          "HomeCooking_1006": "卷卷蛋饼",
+          "HomeCooking_1007": "奶香薯泥",
+          "HomeCooking_1008": "红茄汁",
+          "HomeCooking_1009": "茄红肉丸",
+          "HomeCooking_1010": "暖洋洋炖菜",
+          "HomeCooking_1011": "红烩肉排",
+          "HomeCooking_1012": "新月炖肉",
+          "HomeCooking_1013": "狼牙月薯",
+          "HomeCooking_1014": "夏露露风味烤串",
+          "HomeCooking_1015": "甘味酱菜",
+          "HomeCooking_1016": "浓郁茄汁烩面",
+          "HomeCooking_1017": "红萝排骨汤",
+          "HomeCooking_1018": "金麦腿扒千层",
+          "HomeCooking_1019": "蛋烧满味",
+          "HomeCooking_1020": "清爽沙拉",
+          "HomeCooking_1021": "风拂麦田",
+          "HomeCooking_1022": "丰获恩典",
+          "HomeCooking_1023": "南瓜杰克蛋糕",
+          "HomeCooking_1024": "浮浮云朵糖",
+          "HomeCooking_1025": "秋日田园派",
+          "HomeCooking_1026": "圆滚滚南瓜包",
+          "HomeCooking_1027": "双色派派糖",
+          "HomeCooking_1028": "金麦面粉",
+          "HomeCooking_1029": "新月薯泥",
+          "HomeCooking_1030": "狼椒粉",
+          "HomeCooking_1031": "红茄酱",
+          "HomeCooking_1032": "玉米粉",
+          "HomeCooking_1033": "派派粉",
+          "HomeCooking_1034": "友爱团子",
+          "HomeCooking_1035": "幸运甜糕",
+          "HomeCooking_1037": "璐璐卡营养餐",
+          "HomeCooking_1038": "星临者素肉丸",
+          "HomeCooking_1039": "红茄蜜",
+          "HomeCooking_1041": "汁汁炖肉",
+          "HomeCooking_1043": "派派酥",
+          "HomeCooking_1044": "珍珠薯泥",
+          "HomeCooking_1045": "跑得快",
+          "HomeCooking_1046": "蜜汁新月薯",
+          "HomeCooking_1048": "火辣辣辣红果",
+          "HomeCooking_1049": "谷仓满溢",
+          "HomeCooking_1051": "小份波波饼",
+          "HomeCooking_1054": "隔夜金麦",
+          "HomeCooking_1055": "红茄烘蛋",
+          "HomeCooking_1062": "蜂蜜松饼",
+          "HomeCooking_1063": "金麦奶早餐"
+        }
+      },
+      "en-US": {
+        "name": "Recipe",
+        "help": "The food to cook",
+        "option_i18n": {
+          "HomeCooking_1001": "金麦面包",
+          "HomeCooking_1002": "玉米煎饼",
+          "HomeCooking_1003": "惊奇爆谷",
+          "HomeCooking_1004": "禽肉卷饼",
+          "HomeCooking_1005": "大块头炭烤肉",
+          "HomeCooking_1006": "卷卷蛋饼",
+          "HomeCooking_1007": "奶香薯泥",
+          "HomeCooking_1008": "红茄汁",
+          "HomeCooking_1009": "茄红肉丸",
+          "HomeCooking_1010": "暖洋洋炖菜",
+          "HomeCooking_1011": "红烩肉排",
+          "HomeCooking_1012": "新月炖肉",
+          "HomeCooking_1013": "狼牙月薯",
+          "HomeCooking_1014": "夏露露风味烤串",
+          "HomeCooking_1015": "甘味酱菜",
+          "HomeCooking_1016": "浓郁茄汁烩面",
+          "HomeCooking_1017": "红萝排骨汤",
+          "HomeCooking_1018": "金麦腿扒千层",
+          "HomeCooking_1019": "蛋烧满味",
+          "HomeCooking_1020": "清爽沙拉",
+          "HomeCooking_1021": "风拂麦田",
+          "HomeCooking_1022": "丰获恩典",
+          "HomeCooking_1023": "南瓜杰克蛋糕",
+          "HomeCooking_1024": "浮浮云朵糖",
+          "HomeCooking_1025": "秋日田园派",
+          "HomeCooking_1026": "圆滚滚南瓜包",
+          "HomeCooking_1027": "双色派派糖",
+          "HomeCooking_1028": "金麦面粉",
+          "HomeCooking_1029": "新月薯泥",
+          "HomeCooking_1030": "狼椒粉",
+          "HomeCooking_1031": "红茄酱",
+          "HomeCooking_1032": "玉米粉",
+          "HomeCooking_1033": "派派粉",
+          "HomeCooking_1034": "友爱团子",
+          "HomeCooking_1035": "幸运甜糕",
+          "HomeCooking_1037": "璐璐卡营养餐",
+          "HomeCooking_1038": "星临者素肉丸",
+          "HomeCooking_1039": "红茄蜜",
+          "HomeCooking_1041": "汁汁炖肉",
+          "HomeCooking_1043": "派派酥",
+          "HomeCooking_1044": "珍珠薯泥",
+          "HomeCooking_1045": "跑得快",
+          "HomeCooking_1046": "蜜汁新月薯",
+          "HomeCooking_1048": "火辣辣辣红果",
+          "HomeCooking_1049": "谷仓满溢",
+          "HomeCooking_1051": "小份波波饼",
+          "HomeCooking_1054": "隔夜金麦",
+          "HomeCooking_1055": "红茄烘蛋",
+          "HomeCooking_1062": "蜂蜜松饼",
+          "HomeCooking_1063": "金麦奶早餐"
+        }
+      }
+    },
+    "TargetStock": {
+      "zh-CN": {
+        "name": "目标库存",
+        "help": "食物库存达到这个数后不再烹饪"
+      },
+      "en-US": {
+        "name": "Target stock",
+        "help": "Stop cooking when you own this many"
+      }
+    },
+    "MaterialReserve": {
+      "zh-CN": {
+        "name": "保留材料",
+        "help": "材料不低于这个数，留给订单等用途"
+      },
+      "en-US": {
+        "name": "Materials to keep",
+        "help": "Never let the material go below this, e.g. to keep some for orders"
+      }
+    }
+  },
+  "HomeFeed": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波餐桌",
+        "help": "饱腹值低于目标时，把允许的食物整组放上餐桌。"
+      },
+      "en-US": {
+        "name": "Food table",
+        "help": "Put whole stacks of the allowed food on the table while satiety is below the target."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "TargetSatiety": {
+      "zh-CN": {
+        "name": "目标饱腹值",
+        "help": "饱腹值达到这个数后不再投喂"
+      },
+      "en-US": {
+        "name": "Target satiety",
+        "help": "Stop feeding when satiety reaches this"
+      }
+    },
+    "Foods": {
+      "zh-CN": {
+        "name": "可用食物",
+        "help": "按顺序使用这些食物，每次放上整组。生鲜食材订单也可能需要，默认只用波波饼。",
+        "option_i18n": {
+          "HomeFood_9002901": "小份波波饼 (+25)",
+          "HomeFood_306006": "斑红菇 (+1)",
+          "HomeFood_306004": "汁石 (+1)",
+          "HomeFood_306001": "清月果 (+1)",
+          "HomeFood_306000": "红果 (+1)"
+        }
+      },
+      "en-US": {
+        "name": "Foods to use",
+        "help": "Used in this order, a whole stack at a time. Raw ingredients may be needed by orders, so only Bobo biscuits by default.",
+        "option_i18n": {
+          "HomeFood_9002901": "小份波波饼 (+25)",
+          "HomeFood_306006": "斑红菇 (+1)",
+          "HomeFood_306004": "汁石 (+1)",
+          "HomeFood_306001": "清月果 (+1)",
+          "HomeFood_306000": "红果 (+1)"
+        }
+      }
+    }
+  },
+  "HomeOrder": {
+    "_info": {
+      "zh-CN": {
+        "name": "订单看板",
+        "help": "提交材料已经足够的订单，不会购买缺少的材料。"
+      },
+      "en-US": {
+        "name": "Order board",
+        "help": "Submit the orders whose materials you already have. Missing materials are never bought."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "MaxSubmit": {
+      "zh-CN": {
+        "name": "每次最多提交",
+        "help": "一次最多提交多少个订单，0 为不提交"
+      },
+      "en-US": {
+        "name": "Max orders per run",
+        "help": "At most this many orders per run, 0 to skip"
+      }
+    }
+  }
+}

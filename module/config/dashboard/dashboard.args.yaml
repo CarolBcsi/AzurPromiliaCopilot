@@ -84,3 +84,15 @@ Potion:
 PotionExpiring:
   parent: DashboardAmount
   dashboard_color: "#f0a45d"
+
+HomeCoin:
+  parent: DashboardAmount
+  dashboard_color: "#e6b422"
+
+HomeSatiety:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#f08a5d"
+
+HomeWheat:
+  parent: DashboardAmount
+  dashboard_color: "#c9a227"

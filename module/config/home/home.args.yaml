@@ -1,0 +1,53 @@
+Home:
+  args:
+    RunInterval:
+      value: 4
+      range: 1~24
+
+HomeCollect:
+  args:
+    Enable: true
+
+HomeFarm:
+  args:
+    Enable: true
+    Seed:
+      value: HomeSeed_1
+      option: [ HomeSeed_1 ]
+    SeedsPerRun:
+      value: 16
+      range: 1~99
+    SeedReserve:
+      value: 0
+      range: 0~9999
+
+HomeCook:
+  args:
+    Enable: true
+    Recipe:
+      value: HomeCooking_1051
+      option: [ HomeCooking_1051 ]
+    TargetStock:
+      value: 20
+      range: 1~999
+    MaterialReserve:
+      value: 0
+      range: 0~9999
+
+HomeFeed:
+  args:
+    Enable: true
+    TargetSatiety:
+      value: 1000
+      range: 0~99999
+    Foods:
+      dt: filter-order
+      value: HomeFood_9002901
+      option: [ HomeFood_9002901 ]
+
+HomeOrder:
+  args:
+    Enable: true
+    MaxSubmit:
+      value: 15
+      range: 0~15
