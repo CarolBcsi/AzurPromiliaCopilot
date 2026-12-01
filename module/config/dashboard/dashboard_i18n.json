@@ -44,5 +44,23 @@
       "zh-CN": {"name": "游记等级", "help": ""},
       "en-US": {"name": "Travel log level", "help": ""}
     }
+  },
+  "HomeCoin": {
+    "_info": {
+      "zh-CN": {"name": "家园币", "help": ""},
+      "en-US": {"name": "Home coins", "help": ""}
+    }
+  },
+  "HomeSatiety": {
+    "_info": {
+      "zh-CN": {"name": "奇波饱腹值", "help": ""},
+      "en-US": {"name": "Kibo satiety", "help": ""}
+    }
+  },
+  "HomeWheat": {
+    "_info": {
+      "zh-CN": {"name": "金麦", "help": ""},
+      "en-US": {"name": "Golden wheat", "help": ""}
+    }
   }
 }

@@ -35,3 +35,15 @@ class WeeklyRemnant(a.DashboardRemain):
 
 class BattlePassLevel(a.DashboardAmount):
     pass
+
+
+class HomeCoin(a.DashboardAmount):
+    pass
+
+
+class HomeSatiety(a.DashboardDynamicTotal):
+    pass
+
+
+class HomeWheat(a.DashboardAmount):
+    pass

@@ -28,3 +28,11 @@ class TaskEntryGenerated(AlasioScheduler):
     def StopGame(self):
         from tasks.login.login import Login
         Login(config=self.config, device=self.device).stop_game()
+
+    """
+    ========== normal tasks ==========
+    """
+
+    def Home(self):
+        from tasks.home.home import Home
+        Home(config=self.config, device=self.device).run()

@@ -1,0 +1,201 @@
+{
+  "card-Home-Home": {
+    "_info": {"group": "Home", "arg": "_info", "card": "card-Home-Home"},
+    "Home": {
+      "RunInterval": {
+        "task": "Home",
+        "group": "Home",
+        "arg": "RunInterval",
+        "dt": "input-int",
+        "value": 4,
+        "ge": 1,
+        "le": 24
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Home",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Home",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Home-HomeCollect": {
+    "_info": {"group": "HomeCollect", "arg": "_info", "card": "card-Home-HomeCollect"},
+    "HomeCollect": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeCollect",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-Home-HomeFarm": {
+    "_info": {"group": "HomeFarm", "arg": "_info", "card": "card-Home-HomeFarm"},
+    "HomeFarm": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Seed": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "Seed",
+        "dt": "select",
+        "value": "GoldWheat",
+        "option": ["GoldWheat"]
+      },
+      "SeedsPerRun": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "SeedsPerRun",
+        "dt": "input-int",
+        "value": 16,
+        "ge": 1,
+        "le": 99
+      },
+      "SeedReserve": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "SeedReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 9999
+      }
+    }
+  },
+  "card-Home-HomeCook": {
+    "_info": {"group": "HomeCook", "arg": "_info", "card": "card-Home-HomeCook"},
+    "HomeCook": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Recipe": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "Recipe",
+        "dt": "select",
+        "value": "SmallBiscuit",
+        "option": ["SmallBiscuit"]
+      },
+      "TargetStock": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "TargetStock",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 1,
+        "le": 999
+      },
+      "MaterialReserve": {
+        "task": "Home",
+        "group": "HomeCook",
+        "arg": "MaterialReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 9999
+      }
+    }
+  },
+  "card-Home-HomeFeed": {
+    "_info": {"group": "HomeFeed", "arg": "_info", "card": "card-Home-HomeFeed"},
+    "HomeFeed": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "TargetSatiety": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "TargetSatiety",
+        "dt": "input-int",
+        "value": 1000,
+        "ge": 0,
+        "le": 99999
+      },
+      "UseBiscuit": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "UseBiscuit",
+        "dt": "checkbox",
+        "value": true
+      },
+      "UseMushroom": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "UseMushroom",
+        "dt": "checkbox",
+        "value": false
+      },
+      "UseBlueberry": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "UseBlueberry",
+        "dt": "checkbox",
+        "value": false
+      },
+      "UseSprout": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "UseSprout",
+        "dt": "checkbox",
+        "value": false
+      },
+      "UseApple": {
+        "task": "Home",
+        "group": "HomeFeed",
+        "arg": "UseApple",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
+  "card-Home-HomeOrder": {
+    "_info": {"group": "HomeOrder", "arg": "_info", "card": "card-Home-HomeOrder"},
+    "HomeOrder": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeOrder",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "MaxSubmit": {
+        "task": "Home",
+        "group": "HomeOrder",
+        "arg": "MaxSubmit",
+        "dt": "input-int",
+        "value": 15,
+        "ge": 0,
+        "le": 15
+      }
+    }
+  }
+}

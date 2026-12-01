@@ -6,5 +6,9 @@
   "RestartGame": {
     "zh-CN": "重启游戏",
     "en-US": "Restart game"
+  },
+  "Home": {
+    "zh-CN": "家园",
+    "en-US": "Homestead"
   }
 }

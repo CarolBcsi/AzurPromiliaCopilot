@@ -37,5 +37,50 @@
         "en-US": "Restart Game"
       }
     }
+  },
+  "home": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "家园",
+        "en-US": "Homestead"
+      }
+    },
+    "card-Home-Home": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "家园",
+        "en-US": "Homestead"
+      }
+    },
+    "card-Home-HomeCollect": {
+      "i18n": {
+        "zh-CN": "一键收取",
+        "en-US": "Collect"
+      }
+    },
+    "card-Home-HomeFarm": {
+      "i18n": {
+        "zh-CN": "耕作小屋",
+        "en-US": "Farm"
+      }
+    },
+    "card-Home-HomeCook": {
+      "i18n": {
+        "zh-CN": "烹饪锅",
+        "en-US": "Cooking pot"
+      }
+    },
+    "card-Home-HomeFeed": {
+      "i18n": {
+        "zh-CN": "奇波餐桌",
+        "en-US": "Food table"
+      }
+    },
+    "card-Home-HomeOrder": {
+      "i18n": {
+        "zh-CN": "订单看板",
+        "en-US": "Order board"
+      }
+    }
   }
 }

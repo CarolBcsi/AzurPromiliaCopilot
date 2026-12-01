@@ -7,6 +7,7 @@ from .mod_entry import MOD_ENTRY
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..dashboard import dashboard_model as dashboard
+    from ..home import home_model as home
 
 
 # This file was auto-generated, do not modify it manually. To generate:
@@ -25,6 +26,18 @@ class ConfigGenerated(AlasioConfigBase):
     Game: "alas.Game"
 
     """
+    ========== nav: home ==========
+    """
+    # ----- Home -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Home: "home.Home"
+    HomeCollect: "home.HomeCollect"
+    HomeFarm: "home.HomeFarm"
+    HomeCook: "home.HomeCook"
+    HomeFeed: "home.HomeFeed"
+    HomeOrder: "home.HomeOrder"
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
@@ -33,3 +46,6 @@ class ConfigGenerated(AlasioConfigBase):
     WeeklyActivity: "dashboard.WeeklyActivity"
     WeeklyRemnant: "dashboard.WeeklyRemnant"
     BattlePassLevel: "dashboard.BattlePassLevel"
+    HomeCoin: "dashboard.HomeCoin"
+    HomeSatiety: "dashboard.HomeSatiety"
+    HomeWheat: "dashboard.HomeWheat"

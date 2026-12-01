@@ -1,0 +1,31 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/home/order'
+
+# Order board: header label 订单上限 (moves with the width of the count)
+ORDER_CHECK = Asset(
+    path=_path_, name='ORDER_CHECK',
+    search=(725, 55, 875, 92),
+    template=lambda: (
+        Template(
+            area=(759, 64, 839, 83), color=(138, 131, 117)
+            # source='~orders_ready.webp'
+        ),
+    )
+)
+# Order board: the gold 提交订单 button of an order that can be submitted
+ORDER_SUBMIT = Asset(
+    path=_path_, name='ORDER_SUBMIT',
+    search=(420, 100, 1250, 630),
+    button=(862, 378, 1012, 406),
+    template=lambda: (
+        Template(
+            area=(906, 382, 968, 402), color=(213, 184, 95)
+            # source='~orders_ready.webp'
+        ),
+    )
+)
