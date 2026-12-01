@@ -8,7 +8,9 @@ Steps:
        and reset it to a clean tree (node_modules folders are kept as a cache)
     2. apply deploy/patches/*.patch (python fixes, committed locally so the wheel builder,
        which reads git objects, picks them up) and the APC branding
-       (deploy/branding/apply_branding.py, frontend / webapp working tree only)
+       (deploy/branding/apply_branding.py, frontend / webapp working tree only); the
+       marker alasio/apc_build.json records the commit and the patches for
+       deploy/check_alasio.py
     3. build the frontend (frontend/build) and the webapp (webapp/dist, webapp/release/app.asar)
        with pnpm --frozen-lockfile
     4. build the wheel with `python -m alasio.deploy_dev.wheel build --require-static`, so the
@@ -30,6 +32,8 @@ import shutil
 import subprocess
 import sys
 import zipfile
+
+from check_alasio import MARKER, expected_build
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
@@ -88,18 +92,24 @@ def checkout(repo, commit, work):
 
 def apply_patches(work, commit):
     """
-    Apply deploy/patches/*.patch to the python package and commit them on a detached HEAD.
+    Apply deploy/patches/*.patch to the python package and commit them on a detached HEAD,
+    together with the marker alasio/apc_build.json (base commit, sha256 of every patch) that
+    deploy/check_alasio.py reads from an installed wheel.
 
     The upstream wheel builder reads the python files from the git objects of HEAD, not from
     the working tree, so a patch of alasio/*.py only reaches the wheel as a commit. Author,
     committer and dates are fixed to the base commit, so the patched commit (and the wheel)
     are reproducible.
     """
-    patches = sorted(f for f in os.listdir(os.path.join(HERE, 'patches')) if f.endswith('.patch'))
-    if not patches:
-        return commit, []
+    build = dict(expected_build(), commit=commit)
+    patches = list(build['patches'])
     for name in patches:
         git(['apply', '--index', '--whitespace=nowarn', os.path.join(HERE, 'patches', name)], work)
+    # The marker deploy/check_alasio.py compares an installed alasio with
+    with open(os.path.join(work, 'alasio', MARKER), 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(build, f, indent=2)
+        f.write('\n')
+    git(['add', f'alasio/{MARKER}'], work)
     date = git(['show', '-s', '--format=%cI', commit], work, capture=True)
     env = dict(os.environ, GIT_AUTHOR_NAME='APC build', GIT_AUTHOR_EMAIL='apc-build@localhost',
                GIT_COMMITTER_NAME='APC build', GIT_COMMITTER_EMAIL='apc-build@localhost',

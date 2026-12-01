@@ -93,6 +93,8 @@ def start_configs(host, port, cookie, configs):
             for event in ws.events():
                 if isinstance(event, AcceptConnection):
                     accepted = True
+                    # the backend refuses an RPC on a topic the connection has not subscribed
+                    sock.sendall(ws.send(TextMessage(data=json.dumps({'t': 'Worker'}))))
                     for index, config in enumerate(configs):
                         rpc = {'t': 'Worker', 'o': 'rpc', 'f': 'start', 'v': {'config': config}, 'i': str(index)}
                         pending[str(index)] = config

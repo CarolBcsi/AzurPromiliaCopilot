@@ -9,6 +9,7 @@ uv venv --python 3.13 .venv
 # Alasio 用的是 APC 固定提交的构建（带前端和 APC 的补丁），不是 PyPI 上的同版本号发行：
 # 从 Release 下载 alasio-*.whl，或者自己构建：python deploy/build_alasio.py --out wheelhouse
 uv pip install --python .venv/bin/python wheelhouse/alasio-*.whl
+.venv/bin/python deploy/check_alasio.py  # 装的是不是 deploy/alasio.lock + deploy/patches 对应的构建
 uv pip install --python .venv/bin/python -r requirements.txt -r requirements-dev.txt
 .venv/bin/python gui.py                  # Web 界面，端口见 config/deploy.yaml
 .venv/bin/python gui.py --run apc        # 同上，并在后端启动后自动开始调度配置 apc
@@ -176,7 +177,7 @@ class TestMail:
 ## 提交前
 
 ```bash
-python -m module.config.gen && git diff --exit-code module/config   # 生成物与定义一致
+python -m module.config.gen && git diff --exit-code module/config   # 生成物与定义一致（先检查 alasio 构建是否过期）
 ruff check .
 python -m pytest
 ```

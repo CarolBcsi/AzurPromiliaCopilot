@@ -16,7 +16,7 @@
         "help": "一键领取所有邮件附件，不会删除邮件"
       },
       "en-US": {
-        "name": "Claim mail",
+        "name": "Claim Mail",
         "help": "Claim the attachments of all mails, mails are never deleted"
       }
     },
@@ -26,8 +26,8 @@
         "help": "领取「来自星海的礼赠」当天的签到奖励"
       },
       "en-US": {
-        "name": "Daily sign-in",
-        "help": "Claim today's reward of the sign-in event 来自星海的礼赠"
+        "name": "Daily Sign-in",
+        "help": "Claim today's reward of the sign-in event 来自星海的礼赠 (Gifts from the Sea of Stars)"
       }
     },
     "Journey": {

@@ -1,0 +1,790 @@
+Offer only the device options APC implements, with texts for APC users
+
+The built-in group Emulator / Optimization (alasio/config/alasio/device.args.yaml) is the
+option list of ALAS: screenshot methods ADB_nc, uiautomator2, aScreenCap, DroidCast,
+nemu_ipc, ldopengl, control methods uiautomator2, minitouch, Hermit, and the help texts talk
+about console.bat, BlueStacks Hyper-V, WSA and a benchmark tool. APC's device layer
+(module/device) connects to adbd over TCP, takes screenshots with raw screencap and controls
+with MaaTouch or `input`, so most choices silently did nothing. In this build:
+- ControlMethod offers ADB and MaaTouch only
+- ScreenshotMethod (one method, nothing to choose), ScreenshotDedithering, AdbRestart (APC
+  runs no adb server) and TaskHoardingDuration (no code reads it) are hidden: they stay in
+  the model with their defaults, the GUI no longer shows them
+- the help of Serial lists the addresses that work with a direct TCP connection
+  (auto, 127.0.0.1:port, emulator-5554) and the default ports of the common emulators;
+  ControlMethod, HandleError, SaveError, ScreenshotLength, OnePushConfig,
+  ScreenshotInterval, CombatScreenshotInterval, WhenTaskQueueEmpty and the RestartGame
+  card say what they do in APC
+device_model.py and device_i18n.json are regenerated with python -m alasio.config_dev.gen_alasio.
+ExampleMod's generated files are not refreshed. APC-specific, not for upstream.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/config/alasio/device.args.yaml b/alasio/config/alasio/device.args.yaml
+index aff048c..dc52ad3 100644
+--- a/alasio/config/alasio/device.args.yaml
++++ b/alasio/config/alasio/device.args.yaml
+@@ -15,17 +15,19 @@ Emulator:
+         nemu_ipc,
+         ldopengl,
+       ]
++      hide: true
+     ControlMethod:
+       value: MaaTouch
+       option: [
+         ADB,
+-        uiautomator2,
+-        minitouch,
+-        Hermit,
+         MaaTouch,
+       ]
+-    ScreenshotDedithering: false
+-    AdbRestart: false
++    ScreenshotDedithering:
++      value: false
++      hide: true
++    AdbRestart:
++      value: false
++      hide: true
+ 
+ EmulatorInfo:
+   args:
+@@ -67,7 +69,9 @@ Optimization:
+   args:
+     ScreenshotInterval: 0.3
+     CombatScreenshotInterval: 1.0
+-    TaskHoardingDuration: 0
++    TaskHoardingDuration:
++      value: 0
++      hide: true
+     WhenTaskQueueEmpty:
+       value: goto_main
+       option: [ stay_there, goto_main, stop_game ]
+diff --git a/alasio/config/alasio/device_i18n.json b/alasio/config/alasio/device_i18n.json
+index 5ee113d..6dd11a9 100644
+--- a/alasio/config/alasio/device_i18n.json
++++ b/alasio/config/alasio/device_i18n.json
+@@ -11,305 +11,145 @@
+       "zh-CN": {
+         "name": "模拟器 Serial",
+         "help": [
+-          "常见的模拟器 Serial 可以查询下方列表",
+-          "填 \"auto\" 自动检测模拟器，多个模拟器正在运行或使用不支持自动检测的模拟器时无法使用 \"auto\"，必须手动填写",
+-          "",
+-          "模拟器默认 Serial：",
+-          "- 蓝叠模拟器 127.0.0.1:5555",
+-          "- 蓝叠模拟器4 Hyper-v版，填\"bluestacks4-hyperv\"自动连接，多开填\"bluestacks4-hyperv-2\"以此类推",
+-          "- 蓝叠模拟器5 Hyper-v版，填\"bluestacks5-hyperv\"自动连接，多开填\"bluestacks5-hyperv-1\"以此类推",
+-          "- 夜神模拟器 127.0.0.1:62001",
+-          "- 夜神模拟器64位 127.0.0.1:59865",
+-          "- MuMu模拟器/MuMu模拟器X 127.0.0.1:7555",
+-          "- MuMu模拟器12 127.0.0.1:16384",
+-          "- 逍遥模拟器 127.0.0.1:21503",
+-          "- 雷电模拟器 emulator-5554 或 127.0.0.1:5555",
+-          "- WSA，填\"wsa-0\"使游戏在后台运行，需要使用第三方软件操控或关闭（建议使用scrcpy操控）",
+-          "如果你使用了模拟器的多开功能，它们的 Serial 将不是默认的，可以在 console.bat 中执行 `adb devices` 查询，或根据模拟器官方的教程填写"
++          "模拟器的 ADB 地址，写成 127.0.0.1:端口",
++          "填 \"auto\" 会自动查找本机正在运行的模拟器，只开了一个模拟器时可用；同时开着多个时请手动填写",
++          "常见模拟器的默认地址：",
++          "- MuMu 模拟器 12：127.0.0.1:16384，多开依次为 16416、16448……",
++          "- MuMu 模拟器 6：127.0.0.1:7555",
++          "- 雷电模拟器：127.0.0.1:5555 或 emulator-5554，多开依次为 5557、5559……",
++          "- 蓝叠模拟器 5：在模拟器 设置 → 高级 中开启 ADB 后显示的地址，通常为 127.0.0.1:5555",
++          "- 夜神模拟器：127.0.0.1:62001，64 位版 127.0.0.1:59865",
++          "- 逍遥模拟器：127.0.0.1:21503",
++          "多开或改过端口时，在模拟器的设置或多开器里查看 ADB 端口",
++          "模拟器需开启 ADB 调试，分辨率设为 1280×720 横屏。第一次连接时若模拟器弹出“允许 USB 调试”，请点允许"
+         ]
+       },
+       "en-US": {
+         "name": "Serial",
+         "help": [
+-          "Common emulator Serial can be queried in the list below",
+-          "Use \"auto\" to auto-detect emulators, but if multiple emulators are running or use emulators that do not support auto-detect, \"auto\" cannot be used and serial must be filled in manually",
+-          "Default serial for select emulators:",
+-          "- BlueStacks 127.0.0.1:5555",
+-          "- BlueStacks4 Hyper-V use \"bluestacks4-hyperv\", \"bluestacks4-hyperv-2\" for multi instance, and so on",
+-          "- BlueStacks5 Hyper-V use \"bluestacks5-hyperv\", \"bluestacks5-hyperv-1\" for multi instance, and so on",
+-          "- NoxPlayer 127.0.0.1:62001",
+-          "- NoxPlayer64bit 127.0.0.1:59865",
+-          "- MuMuPlayer/MuMuPlayer X 127.0.0.1:7555",
+-          "- MuMuPlayer12 127.0.0.1:16384",
+-          "- MemuPlayer 127.0.0.1:21503",
+-          "- LDPlayer emulator-5554 or 127.0.0.1:5555",
+-          "- WSA use \"wsa-0\" to make the game run in the background, which needs to be controlled or closed by third-party software",
+-          "If there are multiple emulator instances running, the default is reserved for one of them and the others will use different serials to avoid conflicts",
+-          "Open console.bat and run `adb devices` to find them or follow the emulator's official tutorial"
++          "ADB address of the emulator, written as 127.0.0.1:port",
++          "Use \"auto\" to find the running emulator on this computer; it works when exactly one emulator is running, otherwise fill in the address",
++          "Default addresses of common emulators:",
++          "- MuMu Player 12: 127.0.0.1:16384, further instances 16416, 16448, ...",
++          "- MuMu Player 6: 127.0.0.1:7555",
++          "- LDPlayer: 127.0.0.1:5555 or emulator-5554, further instances 5557, 5559, ...",
++          "- BlueStacks 5: the address shown after enabling ADB in Settings > Advanced, usually 127.0.0.1:5555",
++          "- NoxPlayer: 127.0.0.1:62001, 64 bit 127.0.0.1:59865",
++          "- MEmu: 127.0.0.1:21503",
++          "For multiple instances or a changed port, look up the ADB port in the settings or the multi-instance manager of the emulator",
++          "Enable ADB debugging in the emulator and set the resolution to 1280x720 landscape. Allow USB debugging if the emulator asks on the first connection"
+         ]
+       },
+       "ja-JP": {
+         "name": "エミュレーターの Serial",
+         "help": [
+-          "一般的なエミュレーターの Serial は以下のリストを参照してください",
+-          "\"auto\" を指定するとエミュレーターを自動検出します。複数のエミュレーターが起動している場合や、自動検出に対応していないエミュレーターを使用する場合は \"auto\" が使えないため、手動で入力する必要があります",
+-          "エミュレーターのデフォルト Serial：",
+-          "- BlueStacks 127.0.0.1:5555",
+-          "- BlueStacks4 Hyper-V 版は \"bluestacks4-hyperv\" で自動接続、マルチインスタンスは \"bluestacks4-hyperv-2\" のように指定",
+-          "- BlueStacks5 Hyper-V 版は \"bluestacks5-hyperv\" で自動接続、マルチインスタンスは \"bluestacks5-hyperv-1\" のように指定",
+-          "- NoxPlayer 127.0.0.1:62001",
+-          "- NoxPlayer 64bit 127.0.0.1:59865",
+-          "- MuMuPlayer/MuMuPlayer X 127.0.0.1:7555",
+-          "- MuMuPlayer12 127.0.0.1:16384",
+-          "- MEmu Player 127.0.0.1:21503",
+-          "- LDPlayer emulator-5554 または 127.0.0.1:5555",
+-          "- WSA は \"wsa-0\" を指定するとゲームがバックグラウンドで動作します。サードパーティ製のソフトで操作または終了する必要があります（操作には scrcpy の使用を推奨）",
+-          "複数のエミュレーターインスタンスが起動している場合、デフォルトの Serial はそのうち 1 つに割り当てられ、残りは競合を避けるために別の Serial を使用します",
+-          "console.bat で `adb devices` を実行して確認するか、エミュレーターの公式ドキュメントに従って入力してください"
++          "エミュレーターの ADB アドレス、127.0.0.1:ポート の形式",
++          "\"auto\" はこのパソコンで起動中のエミュレーターを自動で探します。エミュレーターが 1 つだけ起動している場合に使えます。複数ある場合は手動で入力してください",
++          "主なエミュレーターの既定アドレス：",
++          "- MuMu Player 12：127.0.0.1:16384、マルチインスタンスは 16416、16448……",
++          "- MuMu Player 6：127.0.0.1:7555",
++          "- LDPlayer：127.0.0.1:5555 または emulator-5554、マルチインスタンスは 5557、5559……",
++          "- BlueStacks 5：設定 → 高度な設定 で ADB を有効にすると表示されるアドレス、通常は 127.0.0.1:5555",
++          "- NoxPlayer：127.0.0.1:62001、64bit 版は 127.0.0.1:59865",
++          "- MEmu：127.0.0.1:21503",
++          "マルチインスタンスやポートを変更した場合は、エミュレーターの設定またはマルチインスタンス管理で ADB ポートを確認してください",
++          "エミュレーターで ADB デバッグを有効にし、解像度を 1280×720 横向きにしてください。初回接続時に「USB デバッグを許可」と表示されたら許可してください"
+         ]
+       },
+       "zh-TW": {
+         "name": "模擬器 Serial",
+         "help": [
+-          "常見的模擬器 Serial 可以查詢下方列表",
+-          "填 \"auto\" 自動檢測模擬器，多個模擬器正在運行或使用不支援自動檢測的模擬器時無法使用 \"auto\"，必須手動填寫",
+-          "模擬器預設 Serial：",
+-          "- 藍疊模擬器 127.0.0.1:5555",
+-          "- 藍疊模擬器4 Hyper-v版，填\"bluestacks4-hyperv\"自動連接，多開填\"bluestacks4-hyperv-2\"以此類推",
+-          "- 藍疊模擬器5 Hyper-v版，填\"bluestacks5-hyperv\"自動連接，多開填\"bluestacks5-hyperv-1\"以此類推",
+-          "- 夜神模擬器 127.0.0.1:62001",
+-          "- 夜神模擬器64位元 127.0.0.1:59865",
+-          "- MuMu模擬器/MuMu模擬器X 127.0.0.1:7555",
+-          "- MuMu模擬器12 127.0.0.1:16384",
+-          "- 逍遙模擬器 127.0.0.1:21503",
+-          "- 雷電模擬器 emulator-5554 或 127.0.0.1:5555",
+-          "- WSA，填\"wsa-0\"使遊戲在後臺運行，需要使用第三方軟件操控或關閉",
+-          "如果你使用了模擬器的多開功能，他們的 Serial 將不是預設的，可以在 console.bat 中執行 `adb devices` 查詢，或根據模擬器官方的教程填寫"
++          "模擬器的 ADB 位址，寫成 127.0.0.1:埠",
++          "填 \"auto\" 會自動尋找本機正在執行的模擬器，只開了一個模擬器時可用；同時開著多個時請手動填寫",
++          "常見模擬器的預設位址：",
++          "- MuMu 模擬器 12：127.0.0.1:16384，多開依次為 16416、16448……",
++          "- MuMu 模擬器 6：127.0.0.1:7555",
++          "- 雷電模擬器：127.0.0.1:5555 或 emulator-5554，多開依次為 5557、5559……",
++          "- BlueStacks 5：在模擬器 設定 → 進階 中開啟 ADB 後顯示的位址，通常為 127.0.0.1:5555",
++          "- 夜神模擬器：127.0.0.1:62001，64 位元版 127.0.0.1:59865",
++          "- 逍遙模擬器：127.0.0.1:21503",
++          "多開或改過埠時，在模擬器的設定或多開器裡查看 ADB 埠",
++          "模擬器需開啟 ADB 偵錯，解析度設為 1280×720 橫向。第一次連線時若模擬器跳出「允許 USB 偵錯」，請點允許"
+         ]
+       },
+       "es-ES": {
+         "name": "Serial",
+         "help": [
+-          "Los serial de emuladores comunes pueden ser consultados aquí:",
+-          "Usa \"auto\" para detectar automáticamente el emulador, pero si hay varios ejecutando a la vez o no se puede detectar de forma automática, \"auto\" no podrá ser usado y tendrás que ajustarlo manualmente.",
+-          "Serial comunes de algunos emuladores:",
+-          "- BlueStacks 127.0.0.1:5555",
+-          "- BlueStacks4 Hyper-V usa \"bluestacks4-hyperv\", \"bluestacks4-hyperv-2\" para multi-instancia, etc...",
+-          "- BlueStacks5 Hyper-V usa \"bluestacks5-hyperv\", \"bluestacks5-hyperv-1\" para multi-instancia, etc...",
+-          "- NoxPlayer 127.0.0.1:62001",
+-          "- NoxPlayer64bit 127.0.0.1:59865",
+-          "- MuMuPlayer/MuMuPlayer X 127.0.0.1:7555",
+-          "- MuMuPlayer12 127.0.0.1:16384",
+-          "- MemuPlayer 127.0.0.1:21503",
+-          "- LDPlayer emulator-5554 o 127.0.0.1:5555",
+-          "- WSA usa \"wsa-0\" para ejecutar el juego en segundo plano, que será cerrado/controlado por software externo.",
+-          "Si hay varias instancias ejecutándose a la vez, se usará la predeterminada para la primera y las demás se reajustarán.",
+-          "Abre console.bat y ejecuta `adb devices` para encontrarlas o usa la guía oficial del emulador."
++          "Dirección ADB del emulador, en la forma 127.0.0.1:puerto",
++          "Usa \"auto\" para buscar el emulador en ejecución en este equipo; funciona si solo hay un emulador abierto, si no escribe la dirección",
++          "Direcciones por defecto de los emuladores comunes:",
++          "- MuMu Player 12: 127.0.0.1:16384, más instancias 16416, 16448, ...",
++          "- MuMu Player 6: 127.0.0.1:7555",
++          "- LDPlayer: 127.0.0.1:5555 o emulator-5554, más instancias 5557, 5559, ...",
++          "- BlueStacks 5: la dirección que aparece al activar ADB en Ajustes > Avanzado, normalmente 127.0.0.1:5555",
++          "- NoxPlayer: 127.0.0.1:62001, 64 bits 127.0.0.1:59865",
++          "- MEmu: 127.0.0.1:21503",
++          "Con varias instancias o un puerto cambiado, consulta el puerto ADB en los ajustes o el gestor de instancias del emulador",
++          "Activa la depuración ADB en el emulador y usa una resolución de 1280x720 horizontal. Si el emulador pide permitir la depuración USB en la primera conexión, acéptalo"
+         ]
+       }
+     },
+-    "ScreenshotMethod": {
+-      "zh-CN": {
+-        "name": "模拟器截图方案",
+-        "help": [
+-          "使用自动选择时，将执行一次性能测试并自动更改为最快的截图方案",
+-          "一般情况下的速度: DroidCast_raw >> aScreenCap_nc > ADB_nc >>> aScreenCap > uiautomator2 ~= ADB",
+-          "运行 工具 - 性能测试 以寻找最快的方案"
+-        ],
+-        "option_i18n": {
+-          "auto": "自动选择最快的",
+-          "ADB": "ADB",
+-          "ADB_nc": "ADB_nc",
+-          "uiautomator2": "uiautomator2",
+-          "aScreenCap": "aScreenCap",
+-          "aScreenCap_nc": "aScreenCap_nc",
+-          "DroidCast": "DroidCast",
+-          "DroidCast_raw": "DroidCast_raw",
+-          "nemu_ipc": "nemu_ipc",
+-          "ldopengl": "ldopengl"
+-        }
+-      },
+-      "en-US": {
+-        "name": "Screenshot Method",
+-        "help": [
+-          "When using auto-select, a benchmark will be performed and automatically changed to the fastest screenshot method.",
+-          "General speed: DroidCast_raw >> aScreenCap_nc > ADB_nc >>> aScreenCap > uiautomator2 ~= ADB.",
+-          "Run Tools - Performance Test to find the fastest method."
+-        ],
+-        "option_i18n": {
+-          "auto": "Auto-select the fastest",
+-          "ADB": "ADB ",
+-          "ADB_nc": "ADB_nc",
+-          "uiautomator2": "uiautomator2",
+-          "aScreenCap": "aScreenCap",
+-          "aScreenCap_nc": "aScreenCap_nc",
+-          "DroidCast": "DroidCast",
+-          "DroidCast_raw": "DroidCast_raw",
+-          "nemu_ipc": "nemu_ipc",
+-          "ldopengl": "ldopengl"
+-        }
+-      },
+-      "ja-JP": {
+-        "name": "スクリーンショット方法",
+-        "help": [
+-          "自動選択を使用すると、パフォーマンステストを実行して最速のスクリーンショット方法に自動で変更します",
+-          "一般的な速度: DroidCast_raw >> aScreenCap_nc > ADB_nc >>> aScreenCap > uiautomator2 ~= ADB",
+-          "ツール - パフォーマンステスト を実行して最速の方法を確認してください"
+-        ],
+-        "option_i18n": {
+-          "auto": "最速を自動選択",
+-          "ADB": "ADB",
+-          "ADB_nc": "ADB_nc",
+-          "uiautomator2": "uiautomator2",
+-          "aScreenCap": "aScreenCap",
+-          "aScreenCap_nc": "aScreenCap_nc",
+-          "DroidCast": "DroidCast",
+-          "DroidCast_raw": "DroidCast_raw",
+-          "nemu_ipc": "nemu_ipc",
+-          "ldopengl": "ldopengl"
+-        }
+-      },
+-      "zh-TW": {
+-        "name": "模擬器截圖方案",
+-        "help": [
+-          "使用自動選擇時，將執行一次性能測試並自動更改為最快的截圖方案",
+-          "一般情況下的速度: DroidCast_raw >> aScreenCap_nc > ADB_nc >>> aScreenCap > uiautomator2 ~= ADB",
+-          "運行 工具 - 性能測試 以尋找最快的方案"
+-        ],
+-        "option_i18n": {
+-          "auto": "自動選擇最快的",
+-          "ADB": "ADB",
+-          "ADB_nc": "ADB_nc",
+-          "uiautomator2": "uiautomator2",
+-          "aScreenCap": "aScreenCap",
+-          "aScreenCap_nc": "aScreenCap_nc",
+-          "DroidCast": "DroidCast",
+-          "DroidCast_raw": "DroidCast_raw",
+-          "nemu_ipc": "nemu_ipc",
+-          "ldopengl": "ldopengl"
+-        }
+-      },
+-      "es-ES": {
+-        "name": "Método de captura",
+-        "help": [
+-          "Cuando seleccionas detectar auto, se ejecutará una prueba para determinar el método más rápido.",
+-          "Normalmente, el orden es: DroidCast_raw >> aScreenCap_nc > ADB_nc >>> aScreenCap > uiautomator2 ~= ADB.",
+-          "Ejecuta Herramientas - Prueba de rendimiento para encontrar el método más rápido."
+-        ],
+-        "option_i18n": {
+-          "auto": "Detectar auto. el más rápido",
+-          "ADB": "ADB",
+-          "ADB_nc": "ADB_nc",
+-          "uiautomator2": "uiautomator2",
+-          "aScreenCap": "aScreenCap",
+-          "aScreenCap_nc": "aScreenCap_nc",
+-          "DroidCast": "DroidCast",
+-          "DroidCast_raw": "DroidCast_raw",
+-          "nemu_ipc": "nemu_ipc",
+-          "ldopengl": "ldopengl"
+-        }
+-      }
+-    },
+     "ControlMethod": {
+       "zh-CN": {
+         "name": "模拟器控制方案",
+         "help": [
+-          "速度: MaaTouch = minitouch >>> uiautomator2 ~= ADB",
+-          "建议选MaaTouch"
++          "点击和滑动的方式",
++          "MaaTouch：速度快，支持拖动，推荐使用",
++          "ADB：系统自带的 input 命令，较慢，只在 MaaTouch 无法使用时选择"
+         ],
+         "option_i18n": {
+           "ADB": "ADB",
+-          "uiautomator2": "uiautomator2",
+-          "minitouch": "minitouch",
+-          "Hermit": "Hermit",
+           "MaaTouch": "MaaTouch"
+         }
+       },
+       "en-US": {
+         "name": "Control Method",
+         "help": [
+-          "Speed: MaaTouch = minitouch >>> uiautomator2 ~= ADB",
+-          "MaaTouch is recommended"
++          "How taps and swipes are sent",
++          "MaaTouch: fast, supports dragging, recommended",
++          "ADB: the input command of the system, slower, only for devices where MaaTouch does not work"
+         ],
+         "option_i18n": {
+           "ADB": "ADB",
+-          "uiautomator2": "uiautomator2",
+-          "minitouch": "minitouch",
+-          "Hermit": "Hermit",
+           "MaaTouch": "MaaTouch"
+         }
+       },
+       "ja-JP": {
+-        "name": "エミュレーターの操作方法",
++        "name": "エミュレーター操作方式",
+         "help": [
+-          "速度: MaaTouch = minitouch >>> uiautomator2 ~= ADB",
+-          "MaaTouch を推奨します"
++          "タップとスワイプの送信方法",
++          "MaaTouch：高速、ドラッグ対応、推奨",
++          "ADB：システムの input コマンド、低速、MaaTouch が使えない場合のみ"
+         ],
+         "option_i18n": {
+           "ADB": "ADB",
+-          "uiautomator2": "uiautomator2",
+-          "minitouch": "minitouch",
+-          "Hermit": "Hermit",
+           "MaaTouch": "MaaTouch"
+         }
+       },
+       "zh-TW": {
+         "name": "模擬器控制方案",
+         "help": [
+-          "速度: MaaTouch = minitouch > Hermit >>> uiautomator2 ~= ADB",
+-          "建議選MaaTouch"
++          "點擊和滑動的方式",
++          "MaaTouch：速度快，支援拖曳，建議使用",
++          "ADB：系統內建的 input 指令，較慢，只在 MaaTouch 無法使用時選擇"
+         ],
+         "option_i18n": {
+           "ADB": "ADB",
+-          "uiautomator2": "uiautomator2",
+-          "minitouch": "minitouch",
+-          "Hermit": "Hermit",
+           "MaaTouch": "MaaTouch"
+         }
+       },
+       "es-ES": {
+         "name": "Método de control",
+         "help": [
+-          "Velocidad: MaaTouch = minitouch >>> uiautomator2 ~= ADB",
+-          "MaaTouch es el recomendado."
++          "Cómo se envían los toques y deslizamientos",
++          "MaaTouch: rápido, permite arrastrar, recomendado",
++          "ADB: el comando input del sistema, más lento, solo si MaaTouch no funciona"
+         ],
+         "option_i18n": {
+           "ADB": "ADB",
+-          "uiautomator2": "uiautomator2",
+-          "minitouch": "minitouch",
+-          "Hermit": "Hermit",
+           "MaaTouch": "MaaTouch"
+         }
+       }
+-    },
+-    "ScreenshotDedithering": {
+-      "zh-CN": {
+-        "name": "去除图片色彩抖动",
+-        "help": "在手机上运行时开启"
+-      },
+-      "en-US": {
+-        "name": "Image Color De-dithering",
+-        "help": "Enable when running Alas on phones"
+-      },
+-      "ja-JP": {
+-        "name": "画像のディザリング除去",
+-        "help": "スマートフォンで実行する場合に有効にします"
+-      },
+-      "zh-TW": {
+-        "name": "去除圖片色彩抖動",
+-        "help": "在手機上運行時開啟"
+-      },
+-      "es-ES": {
+-        "name": "Eliminación del tramado de imagen",
+-        "help": "Actívalo cuando ejecutes el script en un teléfono móvil"
+-      }
+-    },
+-    "AdbRestart": {
+-      "zh-CN": {"name": "在检测不到设备的时候尝试重启adb", "help": ""},
+-      "en-US": {"name": "Try to restart adb when no device found", "help": ""},
+-      "ja-JP": {"name": "デバイスが見つからないときに adb の再起動を試みる", "help": ""},
+-      "zh-TW": {"name": "在檢測不到設備的時候嘗試重啟adb", "help": ""},
+-      "es-ES": {"name": "Intentar reiniciar el ADB cuando no se encuentre ninguno.", "help": ""}
+     }
+   },
+   "EmulatorInfo": {
+@@ -463,86 +303,109 @@
+     "HandleError": {
+       "zh-CN": {
+         "name": "启用异常处理",
+-        "help": "处理部分异常，运行出错时撤退"
++        "help": "任务卡住、游戏闪退或连接中断时，重启游戏后继续运行后面的任务。关闭后第一次出错就停止运行，方便排查"
+       },
+       "en-US": {
+         "name": "Enable Exception Handling",
+-        "help": "Handles select exceptions, will retreat if in battle"
++        "help": "When a task gets stuck, the game crashes or the connection drops, restart the game and go on with the next tasks. Turn off to stop at the first error for troubleshooting"
+       },
+       "ja-JP": {
+-        "name": "例外処理を有効にする",
+-        "help": "一部の例外を処理します。戦闘中にエラーが発生した場合は撤退します"
++        "name": "例外処理を有効化",
++        "help": "タスクが止まった、ゲームが落ちた、接続が切れた場合にゲームを再起動して次のタスクを続けます。オフにすると最初のエラーで停止します（原因調査向け）"
+       },
+       "zh-TW": {
+         "name": "啟用異常處理",
+-        "help": "處理部分異常，執行出錯時撤退"
++        "help": "任務卡住、遊戲閃退或連線中斷時，重啟遊戲後繼續執行後面的任務。關閉後第一次出錯就停止執行，方便排查"
+       },
+       "es-ES": {
+-        "name": "Activar el manejo de excepciones",
+-        "help": "Gestiona ciertas excepciones y se retira si ocurre un error en combate"
++        "name": "Activar manejo de excepciones",
++        "help": "Si una tarea se atasca, el juego se cierra o se pierde la conexión, reinicia el juego y sigue con las siguientes tareas. Desactívalo para detenerse en el primer error y revisarlo"
+       }
+     },
+     "SaveError": {
+-      "zh-CN": {"name": "出错时，保存 Log 和截图", "help": ""},
++      "zh-CN": {
++        "name": "出错时，保存 Log 和截图",
++        "help": "保存到 log/error 文件夹，每次出错一个压缩包，包含该任务的日志和最后几张截图，反馈问题时附上。截图是游戏画面，会显示 UID"
++      },
+       "en-US": {
+-        "name": "Record Exception",
+-        "help": "Records exception and log into directory for review or sharing"
++        "name": "Save Log and Screenshots on Error",
++        "help": "One zip per error in the log/error folder, with the log of the task and its last screenshots, attach it when reporting a problem. The screenshots show the game screen including your UID"
+       },
+       "ja-JP": {
+-        "name": "例外を記録",
+-        "help": "例外とログをディレクトリに保存し、確認や共有に使えるようにします"
++        "name": "エラー時にログとスクリーンショットを保存",
++        "help": "log/error フォルダにエラーごとに 1 つの zip を保存します。タスクのログと直前のスクリーンショット入り、問題報告時に添付してください。スクリーンショットはゲーム画面なので UID が写ります"
++      },
++      "zh-TW": {
++        "name": "出錯時，儲存 Log 和截圖",
++        "help": "儲存到 log/error 資料夾，每次出錯一個壓縮檔，包含該任務的日誌和最後幾張截圖，回報問題時附上。截圖是遊戲畫面，會顯示 UID"
+       },
+-      "zh-TW": {"name": "出錯時，保存 Log 和截圖", "help": ""},
+       "es-ES": {
+-        "name": "Guardar errores",
+-        "help": "Graba los errores y los guarda automáticamente en la carpeta de logs para que puedas compartirlos fácilmente."
++        "name": "Guardar registro y capturas al fallar",
++        "help": "Un zip por error en la carpeta log/error, con el registro de la tarea y sus últimas capturas; adjúntalo al informar de un problema. Las capturas muestran la pantalla del juego, incluido tu UID"
+       }
+     },
+     "OnePushConfig": {
+       "zh-CN": {
+         "name": "错误推送设置",
+-        "help": "发生无法处理的异常后，使用 Onepush 推送一条错误信息。配置方法见文档：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D"
++        "help": [
++          "运行出错停止后，用 OnePush 推送一条通知到手机。保持 provider: null 则不推送",
++          "例如 Bark 填两行：provider: bark 和 key: 你的 Bark key",
++          "支持的推送方式和写法与 ALAS 相同，见文档：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D"
++        ]
+       },
+       "en-US": {
+-        "name": "Error notify config",
++        "name": "Error Notify Config",
+         "help": [
+-          "When Alas cannot handle exception, send a message through Onepush. Configuration document:",
+-          "https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
++          "Send a notification through OnePush when an error stops the run. Keep provider: null to send nothing",
++          "For example Bark takes two lines: provider: bark and key: your Bark key",
++          "Providers and their options are the same as in ALAS, see https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
+         ]
+       },
+       "ja-JP": {
+-        "name": "エラー通知の設定",
++        "name": "エラー通知設定",
+         "help": [
+-          "処理できない例外が発生したとき、Onepush でメッセージを送信します。設定方法は次のドキュメントを参照してください：",
+-          "https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
++          "エラーで停止したときに OnePush で通知を送ります。provider: null のままなら送りません",
++          "例：Bark なら provider: bark と key: Bark のキー の 2 行",
++          "対応する通知サービスと書き方は ALAS と同じです：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
+         ]
+       },
+       "zh-TW": {
+         "name": "錯誤推送設定",
+-        "help": "發生無法處理的異常後，使用 Onepush 推送错误消息。設定參考文檔：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D"
++        "help": [
++          "執行出錯停止後，用 OnePush 推送一則通知到手機。保持 provider: null 則不推送",
++          "例如 Bark 填兩行：provider: bark 和 key: 你的 Bark key",
++          "支援的推送方式和寫法與 ALAS 相同，見文件：https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BCN%5D"
++        ]
+       },
+       "es-ES": {
+-        "name": "Configuración para notificar errores",
++        "name": "Configuración de notificaciones",
+         "help": [
+-          "Cuando ocurre un error que no se puede manejar, se envía un mensaje mediante Onepush. Documento de configuración:",
+-          "https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
++          "Envía una notificación con OnePush cuando un error detiene la ejecución. Deja provider: null para no enviar nada",
++          "Por ejemplo Bark usa dos líneas: provider: bark y key: tu clave de Bark",
++          "Los servicios y sus opciones son los mismos que en ALAS: https://github.com/LmeSzinc/AzurLaneAutoScript/wiki/Onepush-configuration-%5BEN%5D"
+         ]
+       }
+     },
+     "ScreenshotLength": {
+-      "zh-CN": {"name": "出错时，保留最后 X 张截图", "help": ""},
++      "zh-CN": {
++        "name": "出错时，保留最后 X 张截图",
++        "help": "1 ~ 300，越多越能看清出错前发生了什么，也越占内存"
++      },
+       "en-US": {
+-        "name": "Record Screenshot(s)",
+-        "help": "Number of screenshots saved when exception occurs"
++        "name": "Keep Last X Screenshots on Error",
++        "help": "1 ~ 300, more screenshots show more of what happened before the error and use more memory"
+       },
+       "ja-JP": {
+-        "name": "例外発生時に保存するスクリーンショット数",
+-        "help": "例外が発生したときに保存するスクリーンショットの枚数です"
++        "name": "エラー時に直前 X 枚のスクリーンショットを保存",
++        "help": "1 ~ 300、多いほどエラー前の様子が分かりますがメモリを多く使います"
++      },
++      "zh-TW": {
++        "name": "出錯時，保留最後 X 張截圖",
++        "help": "1 ~ 300，越多越能看清出錯前發生了什麼，也越佔記憶體"
+       },
+-      "zh-TW": {"name": "出錯時，保留最後 X 張截圖", "help": ""},
+       "es-ES": {
+-        "name": "Tomar capturas de pantalla",
+-        "help": "Número de capturas de pantalla tomadas cuando ocurra un error"
++        "name": "Conservar las últimas X capturas al fallar",
++        "help": "1 ~ 300, más capturas muestran mejor lo ocurrido antes del error y usan más memoria"
+       }
+     }
+   },
+@@ -557,127 +420,90 @@
+     "ScreenshotInterval": {
+       "zh-CN": {
+         "name": "放慢截图速度至 X 秒一张",
+-        "help": "执行两次截图之间的最小间隔，限制在 0.1 ~ 0.3，对于高配置电脑能降低 CPU 占用"
++        "help": "两次截图之间的最小间隔，限制在 0.1 ~ 0.3 秒，调大能降低 CPU 占用，操作会稍慢"
+       },
+       "en-US": {
+         "name": "Take Screenshots Every X Second(s)",
+-        "help": "Minimum interval between 2 screenshots, limited in 0.1 ~ 0.3, can help reduce CPU on high-end PCs"
++        "help": "Minimum interval between 2 screenshots, limited to 0.1 ~ 0.3 s. A larger value uses less CPU and acts a little slower"
+       },
+       "ja-JP": {
+-        "name": "スクリーンショットの間隔を X 秒に制限",
+-        "help": "2 回のスクリーンショットの最小間隔です。0.1 ~ 0.3 の範囲で指定でき、高性能な PC では CPU 使用率を抑えられます"
++        "name": "スクリーンショット間隔 X 秒",
++        "help": "2 回のスクリーンショットの最小間隔、0.1 ~ 0.3 秒。大きくすると CPU 使用率が下がり、操作が少し遅くなります"
+       },
+       "zh-TW": {
+         "name": "放慢截圖速度至 X 秒一張",
+-        "help": "執行兩次截圖之間的最小間隔，限制在 0.1 ~ 0.3，對於高配置電腦能降低 CPU 佔用"
++        "help": "兩次截圖之間的最小間隔，限制在 0.1 ~ 0.3 秒，調大能降低 CPU 佔用，操作會稍慢"
+       },
+       "es-ES": {
+-        "name": "Tomar capturas cada X segundos",
+-        "help": "El intervalo mínimo entre 2 capturas, limitarlo a 0.1 ~ 0.3, puede ayudar a reducir el consumo de CPU."
++        "name": "Una captura cada X segundo(s)",
++        "help": "Intervalo mínimo entre 2 capturas, limitado a 0.1 ~ 0.3 s. Un valor mayor usa menos CPU y actúa algo más lento"
+       }
+     },
+     "CombatScreenshotInterval": {
+       "zh-CN": {
+         "name": "战斗中放慢截图速度至 X 秒一张",
+-        "help": "执行两次截图之间的最小间隔，限制在 0.1 ~ 1.0，能降低战斗时的 CPU 占用"
++        "help": "自动战斗时两次截图之间的最小间隔，限制在 0.1 ~ 1.0 秒，能降低战斗时的 CPU 占用"
+       },
+       "en-US": {
+         "name": "Take Screenshots Every X Second(s) In Combat",
+-        "help": "Minimum interval between 2 screenshots, limited in 0.1 ~ 1.0, can help reduce CPU during battle"
++        "help": "Minimum interval between 2 screenshots during auto combat, limited to 0.1 ~ 1.0 s, reduces CPU usage in combat"
+       },
+       "ja-JP": {
+-        "name": "戦闘中のスクリーンショット間隔を X 秒に制限",
+-        "help": "2 回のスクリーンショットの最小間隔です。0.1 ~ 1.0 の範囲で指定でき、戦闘中の CPU 使用率を抑えられます"
++        "name": "戦闘中のスクリーンショット間隔 X 秒",
++        "help": "オート戦闘中の 2 回のスクリーンショットの最小間隔、0.1 ~ 1.0 秒。戦闘中の CPU 使用率を下げます"
+       },
+       "zh-TW": {
+         "name": "戰鬥中放慢截圖速度至 X 秒一張",
+-        "help": "執行兩次截圖之間的最小間隔，限制在 0.1 ~ 1.0，能降低戰鬥時的 CPU 佔用"
++        "help": "自動戰鬥時兩次截圖之間的最小間隔，限制在 0.1 ~ 1.0 秒，能降低戰鬥時的 CPU 佔用"
+       },
+       "es-ES": {
+-        "name": "Tomar capturas cada X segundos en combate",
+-        "help": "El intervalo mínimo entre 2 capturas, limitarlo a 0.1 ~ 1.0, puede ayudar a reducir el consumo de CPU."
+-      }
+-    },
+-    "TaskHoardingDuration": {
+-      "zh-CN": {
+-        "name": "囤积任务 X 分钟",
+-        "help": [
+-          "能在收菜期间降低操作游戏的频率",
+-          "任务触发后，等待 X 分钟，再一次性执行囤积的任务"
+-        ]
+-      },
+-      "en-US": {
+-        "name": "Hoard Tasks For X Minute(s)",
+-        "help": [
+-          "By purposely not adding ready tasks to pending, allows for larger subsets to be built and run en masse at a later time",
+-          "Can reduce the frequency of operating AL"
+-        ]
+-      },
+-      "ja-JP": {
+-        "name": "タスクを X 分間保留する",
+-        "help": [
+-          "ゲームを操作する頻度を抑えられます",
+-          "タスクが発生してから X 分待ち、保留していたタスクをまとめて実行します"
+-        ]
+-      },
+-      "zh-TW": {
+-        "name": "囤積任務 X 分鐘",
+-        "help": [
+-          "能在收穫期間降低操作遊戲的頻率",
+-          "任務觸發後，等待 X 分鐘後，一次性執行佇列中的任務"
+-        ]
+-      },
+-      "es-ES": {
+-        "name": "Retener tareas durante X minutos",
+-        "help": [
+-          "Reduce la frecuencia con la que se opera el juego",
+-          "Cuando se activa una tarea, espera X minutos y después ejecuta de una vez las tareas retenidas"
+-        ]
++        "name": "Una captura cada X segundo(s) en combate",
++        "help": "Intervalo mínimo entre 2 capturas durante el combate automático, limitado a 0.1 ~ 1.0 s, reduce el uso de CPU en combate"
+       }
+     },
+     "WhenTaskQueueEmpty": {
+       "zh-CN": {
+         "name": "当任务队列清空后",
+-        "help": "无任务时关闭游戏，能在收菜期间降低 CPU 占用",
++        "help": "所有任务都在等待下次运行时做什么。关闭游戏能在等待期间降低 CPU 占用，下次运行任务时会自动重新启动游戏",
+         "option_i18n": {
+           "stay_there": "停在原处",
+-          "goto_main": "前往主界面",
++          "goto_main": "回到主界面",
+           "stop_game": "关闭游戏"
+         }
+       },
+       "en-US": {
+         "name": "When Task Queue is Empty",
+-        "help": "Close AL when there are no pending tasks, can help reduce CPU",
++        "help": "What to do while every task waits for its next run. Closing the game saves CPU while waiting, the game is started again for the next task",
+         "option_i18n": {
+           "stay_there": "Stay There",
+-          "goto_main": "Goto Main Page",
++          "goto_main": "Go to Main Page",
+           "stop_game": "Close Game"
+         }
+       },
+       "ja-JP": {
+-        "name": "タスクキューが空になったとき",
+-        "help": "保留中のタスクがないときにゲームを終了します。CPU 使用率を抑えられます",
++        "name": "タスクキューが空のとき",
++        "help": "すべてのタスクが次の実行を待っている間の動作。ゲームを閉じると待機中の CPU 使用率が下がり、次のタスクの前に自動で再起動します",
+         "option_i18n": {
+           "stay_there": "その場に留まる",
+-          "goto_main": "メイン画面へ移動",
+-          "stop_game": "ゲームを終了"
++          "goto_main": "メイン画面に戻る",
++          "stop_game": "ゲームを閉じる"
+         }
+       },
+       "zh-TW": {
+-        "name": "當任務隊列清空後",
+-        "help": "無任務時關閉遊戲，能在收菜期間降低 CPU 佔用",
++        "name": "當任務佇列清空後",
++        "help": "所有任務都在等待下次執行時做什麼。關閉遊戲能在等待期間降低 CPU 佔用，下次執行任務時會自動重新啟動遊戲",
+         "option_i18n": {
+           "stay_there": "停在原處",
+-          "goto_main": "前往主界面",
++          "goto_main": "回到主介面",
+           "stop_game": "關閉遊戲"
+         }
+       },
+       "es-ES": {
+-        "name": "Cuando no haya tareas",
+-        "help": "Cerrar el juego cuando no haya tareas pendientes puede ayudar a reducir el consumo de CPU.",
++        "name": "Cuando la cola de tareas está vacía",
++        "help": "Qué hacer mientras todas las tareas esperan su próxima ejecución. Cerrar el juego ahorra CPU durante la espera, el juego se abre de nuevo para la siguiente tarea",
+         "option_i18n": {
+-          "stay_there": "Quedarse en el sitio",
+-          "goto_main": "Ir al lugar principal",
++          "stay_there": "Quedarse ahí",
++          "goto_main": "Ir a la pantalla principal",
+           "stop_game": "Cerrar el juego"
+         }
+       }
+@@ -694,11 +520,26 @@
+   },
+   "RestartGame": {
+     "_info": {
+-      "zh-CN": {"name": "重启游戏", "help": ""},
+-      "en-US": {"name": "Restart Game", "help": ""},
+-      "ja-JP": {"name": "ゲームを再起動", "help": ""},
+-      "zh-TW": {"name": "重啟遊戲", "help": ""},
+-      "es-ES": {"name": "Reiniciar juego", "help": ""}
++      "zh-CN": {
++        "name": "重启游戏",
++        "help": "每天 04:00 游戏跨日后重启一次游戏，领取登录奖励。任务卡住或游戏闪退时也会重启游戏"
++      },
++      "en-US": {
++        "name": "Restart Game",
++        "help": "Restarts the game once a day after the 04:00 server reset to collect the login rewards. The game is also restarted when a task gets stuck or the game crashes"
++      },
++      "ja-JP": {
++        "name": "ゲームを再起動",
++        "help": "毎日 04:00 の日付更新後にゲームを 1 回再起動し、ログイン報酬を受け取ります。タスクが止まったときやゲームが落ちたときにも再起動します"
++      },
++      "zh-TW": {
++        "name": "重啟遊戲",
++        "help": "每天 04:00 遊戲跨日後重啟一次遊戲，領取登入獎勵。任務卡住或遊戲閃退時也會重啟遊戲"
++      },
++      "es-ES": {
++        "name": "Reiniciar juego",
++        "help": "Reinicia el juego una vez al día tras el reinicio del servidor a las 04:00 para recoger las recompensas de inicio de sesión. También se reinicia si una tarea se atasca o el juego se cierra"
++      }
+     }
+   }
+ }
+\ No newline at end of file
+diff --git a/alasio/config/alasio/device_model.py b/alasio/config/alasio/device_model.py
+index 94f6e0e..4abea4f 100644
+--- a/alasio/config/alasio/device_model.py
++++ b/alasio/config/alasio/device_model.py
+@@ -12,7 +12,7 @@
+     'auto', 'ADB', 'ADB_nc', 'uiautomator2', 'aScreenCap', 'aScreenCap_nc', 'DroidCast', 'DroidCast_raw', 'nemu_ipc',
+     'ldopengl',
+ ]
+-LITERAL_Emulator_ControlMethod = t.Literal['ADB', 'uiautomator2', 'minitouch', 'Hermit', 'MaaTouch']
++LITERAL_Emulator_ControlMethod = t.Literal['ADB', 'MaaTouch']
+ 
+ 
+ class Emulator(a.GroupBase):

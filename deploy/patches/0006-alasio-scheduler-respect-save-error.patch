@@ -1,0 +1,42 @@
+Respect Error.SaveError when a task fails
+
+The built-in option Error.SaveError ("save the log and screenshots on error", default true)
+is shown in the GUI but never read: AlasioScheduler._save_error_log() writes
+log/error/<time>_<config>.zip on every failure whatever the option says. Return early when
+it is off, as ALAS does (save_error_log checks Error_SaveError).
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/base/scheduler/scheduler.py b/alasio/base/scheduler/scheduler.py
+index d6b531d..c0416a5 100644
+--- a/alasio/base/scheduler/scheduler.py
++++ b/alasio/base/scheduler/scheduler.py
+@@ -166,6 +166,8 @@ def _save_error_log(self):
+         - {time}.webp
+         - log.txt
+         """
++        if not self.config.Error.SaveError:
++            return
+         now = datetime.now().strftime('%Y-%m-%d_%H-%M-%S-%f')
+         path = f'log/error/{now}_{self.config_name}.zip'
+         logger.warning(f'Saving error: {path}')
+diff --git a/tests/base/scheduler/test_scheduler_base.py b/tests/base/scheduler/test_scheduler_base.py
+index ff44542..94040bc 100644
+--- a/tests/base/scheduler/test_scheduler_base.py
++++ b/tests/base/scheduler/test_scheduler_base.py
+@@ -536,6 +536,15 @@ def test_save_error_log_creates_zip(self, scheduler):
+         # Should add both screenshots
+         assert mock_error_zip.add_image.call_count == 2
+ 
++    def test_save_error_log_disabled(self, scheduler):
++        """Error.SaveError=False writes nothing."""
++        config = _cache_config(scheduler, config_name="test_config")
++        config.Error.SaveError = False
++        _cache_device(scheduler)
++        with mock.patch("alasio.base.scheduler.scheduler.ErrorZipWriter") as MockZip:
++            scheduler._save_error_log()
++        MockZip.assert_not_called()
++
+ 
+ # ---------------------------------------------------------------------------
+ # _send_scheduler_running

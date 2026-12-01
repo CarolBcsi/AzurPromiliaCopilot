@@ -98,7 +98,7 @@
         "help": "不会把体力用到低于这个值"
       },
       "en-US": {
-        "name": "Keep stamina",
+        "name": "Keep Stamina",
         "help": "Never spend stamina below this"
       }
     },
@@ -108,7 +108,7 @@
         "help": "0 为不限，把体力用完"
       },
       "en-US": {
-        "name": "Max runs per day",
+        "name": "Max Runs per Day",
         "help": "0 for no limit, spend all stamina"
       }
     }
@@ -138,7 +138,7 @@
         }
       },
       "en-US": {
-        "name": "Expiring potions (凝萃原初水滴)",
+        "name": "Expiring Potions (凝萃原初水滴)",
         "help": [
           "Before they expire: used only when the time left is below the hours set below, whatever the stamina and the daily limit are",
           "When out of stamina: used when the stamina is not enough for one more run, before 原初水滴; those about to expire are used as well"
@@ -156,7 +156,7 @@
         "help": "限时体力药的剩余时间少于这个小时数时会被用掉"
       },
       "en-US": {
-        "name": "Hours left to count as expiring",
+        "name": "Hours Left to Count as Expiring",
         "help": "Expiring potions are used when their time left is below this many hours"
       }
     },
@@ -184,7 +184,7 @@
         "help": "原初水滴不会用到少于这个数量"
       },
       "en-US": {
-        "name": "原初水滴 to keep",
+        "name": "原初水滴 to Keep",
         "help": "Never use 原初水滴 below this number"
       }
     },
@@ -194,7 +194,7 @@
         "help": "两种体力药合计，0 为不限，04:00 重置。快过期的限时体力药不受此限制"
       },
       "en-US": {
-        "name": "Potions per day",
+        "name": "Potions per Day",
         "help": "Both kinds together, 0 for no limit, resets at 04:00. Potions about to expire are used anyway"
       }
     }
@@ -206,7 +206,7 @@
         "help": "今天使用的体力药个数，04:00 重置"
       },
       "en-US": {
-        "name": "Potions used today",
+        "name": "Potions Used Today",
         "help": "Stamina potions used today, resets at 04:00"
       }
     }
@@ -218,7 +218,7 @@
         "help": "今天领取过宝箱的次数，04:00 重置"
       },
       "en-US": {
-        "name": "Runs today",
+        "name": "Runs Today",
         "help": "Chests claimed today, resets at 04:00"
       }
     }
@@ -418,7 +418,7 @@
         "help": "0 为把钥石用完"
       },
       "en-US": {
-        "name": "Runs per day",
+        "name": "Runs per Day",
         "help": "0 to spend all keys"
       }
     }
@@ -430,7 +430,7 @@
         "help": "今天领取过奖励的次数，04:00 重置"
       },
       "en-US": {
-        "name": "Runs today",
+        "name": "Runs Today",
         "help": "Rewards claimed today, resets at 04:00"
       }
     }
