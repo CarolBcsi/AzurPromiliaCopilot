@@ -1,0 +1,167 @@
+name: Release
+
+# Tag v<deploy/VERSION> -> packages + draft GitHub release.
+# Manual run -> packages as workflow artifacts; a draft release only when asked.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: Also create / replace the draft GitHub release v<deploy/VERSION>
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  alasio:
+    name: Alasio wheel (branded, pinned)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          version="$(tr -d '[:space:]' < deploy/VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match deploy/VERSION ($version)"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Build
+        run: python deploy/build_alasio.py --work "$RUNNER_TEMP/alasio" --out wheelhouse
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheelhouse
+          path: wheelhouse/
+          if-no-files-found: error
+
+  package:
+    name: Package ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: alasio
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: win, arch: x64, os: windows-2022 }
+          - { platform: linux, arch: x64, os: ubuntu-22.04 }
+          - { platform: linux, arch: arm64, os: ubuntu-22.04-arm }
+          - { platform: mac, arch: arm64, os: macos-14 }
+    env:
+      VERSION: ${{ needs.alasio.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheelhouse
+          path: wheelhouse
+
+      - name: Assemble
+        run: python deploy/assemble.py --platform ${{ matrix.platform }} --arch ${{ matrix.arch }} --out dist --wheelhouse wheelhouse --cache "$RUNNER_TEMP/cache"
+
+      - name: Package file
+        id: pkg
+        run: |
+          file="$(ls dist/AzurPromiliaCopilot-* | head -n 1)"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          ls -la dist
+
+      - name: Smoke test (linux, with the electron shell under xvfb)
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm1 libasound2
+          xvfb-run -a python deploy/smoke_test.py "${{ steps.pkg.outputs.file }}" --port 22470 --electron
+
+      - name: Smoke test (windows / mac, with the electron shell)
+        if: matrix.platform != 'linux'
+        run: python deploy/smoke_test.py "${{ steps.pkg.outputs.file }}" --port 22470 --electron
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ steps.pkg.outputs.file }}
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    needs: [alasio, package]
+    if: github.ref_type == 'tag' || inputs.draft_release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.alasio.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect
+        run: |
+          mkdir release
+          find artifacts -name 'AzurPromiliaCopilot-*' -type f -exec mv {} release/ \;
+          cp artifacts/wheelhouse/alasio-*.whl release/
+          cp artifacts/wheelhouse/build-info.json release/alasio-build-info.json
+          cd release && sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Draft release
+        run: |
+          tag="v$VERSION"
+          # only ever replace a draft, never a published release
+          if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null | grep -q true; then
+            gh release delete "$tag" --yes
+          elif gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::release $tag is already published"; exit 1
+          fi
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$tag" release/* --draft $prerelease --target "$GITHUB_SHA" \
+            --title "AzurPromiliaCopilot $VERSION" \
+            --notes "Desktop packages of AzurPromiliaCopilot $VERSION (commit $GITHUB_SHA), built on Alasio (LmeSzinc) at $(jq -r .commit release/alasio-build-info.json) + APC patches. Install guide: docs/INSTALL.md. Verify downloads with SHA256SUMS."

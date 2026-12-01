@@ -134,7 +134,7 @@ def build_js(work):
         run([*pnpm, 'run', 'build'], cwd=cwd, env=env)
 
 
-def build_python(work, python):
+def build_python(work, python, require_static=True):
     if python is None:
         venv = os.path.join(work, '.venv-build')
         exe = os.path.join(venv, 'Scripts', 'python.exe') if os.name == 'nt' else os.path.join(venv, 'bin', 'python')
@@ -153,9 +153,13 @@ def build_python(work, python):
     env.pop('PYTHONPATH', None)
     dist = os.path.join(work, 'dist')
     shutil.rmtree(dist, ignore_errors=True)
-    run([python, '-m', 'alasio.deploy_dev.wheel', 'build', '--root', '.', '--folder', 'alasio', '--require-static'],
-        cwd=work, env=env)
-    run([python, '-m', 'alasio.deploy_dev.wheel', 'verify', 'dist'], cwd=work, env=env)
+    cmd = [python, '-m', 'alasio.deploy_dev.wheel', 'build', '--root', '.', '--folder', 'alasio']
+    if require_static:
+        cmd.append('--require-static')
+    run(cmd, cwd=work, env=env)
+    if require_static:
+        # verify requires the frontend and the webapp members
+        run([python, '-m', 'alasio.deploy_dev.wheel', 'verify', 'dist'], cwd=work, env=env)
     wheels = [f for f in os.listdir(dist) if f.endswith('.whl')]
     if len(wheels) != 1:
         raise SystemExit(f'Expected one wheel in {dist}, found {wheels}')
@@ -171,12 +175,23 @@ def main():
                         help='checkout / build directory')
     parser.add_argument('--out', default=os.path.join(REPO_ROOT, 'deploy', '.build', 'wheelhouse'),
                         help='output directory for the wheel, app.asar and build-info.json')
-    parser.add_argument('--python', default=None, help='python used to run the wheel builder, default: a venv in --work')
+    parser.add_argument('--python', default=None,
+                        help='python used to run the wheel builder, default: a venv in --work')
     parser.add_argument('--skip-js', action='store_true', help='reuse frontend/build and webapp/dist (dev only)')
+    parser.add_argument('--no-static', action='store_true',
+                        help='python-only wheel without frontend / webapp (CI lint and tests), not for packaging')
     args = parser.parse_args()
 
     work = os.path.abspath(args.work)
     out = os.path.abspath(args.out)
+    if args.no_static:
+        checkout(args.repo, args.commit, work)
+        apply_patches(work, args.commit)
+        wheel = build_python(work, args.python, require_static=False)
+        os.makedirs(out, exist_ok=True)
+        shutil.copyfile(wheel, os.path.join(out, os.path.basename(wheel)))
+        print(f'[build_alasio] python-only wheel: {os.path.join(out, os.path.basename(wheel))}')
+        return
     if args.skip_js:
         print('[build_alasio] --skip-js: reusing the existing JS build output, no checkout reset')
     else:
@@ -213,7 +228,6 @@ def main():
         'commit': args.commit,
         'patches': patches,
         'patched_commit': git(['rev-parse', 'HEAD'], work, capture=True),
-        'describe': git(['describe', '--tags', '--always'], work, capture=True, check=False),
         'wheel': os.path.basename(wheel_out),
         'wheel_sha256': sha256(wheel_out),
         'app_asar_sha256': sha256(asar_out),

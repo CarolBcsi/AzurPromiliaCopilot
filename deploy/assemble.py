@@ -369,6 +369,15 @@ def build_shell(stage, plat, arch, app_asar, work, wheel_info):
             os.remove(path)
     if os.path.isfile(os.path.join(stage, 'version')):
         os.remove(os.path.join(stage, 'version'))
+    if plat == 'mac':
+        # electron-builder skipped signing (identity null) and app.asar was swapped afterwards:
+        # ad-hoc sign the whole bundle, apple silicon refuses to run unsigned code
+        app = os.path.join(stage, f'{PRODUCT}.app')
+        if shutil.which('codesign'):
+            run(['codesign', '--force', '--deep', '--sign', '-', app])
+            run(['codesign', '--verify', '--deep', '--strict', app])
+        else:
+            log('WARNING: codesign not available, the mac app is unsigned and will not start on apple silicon')
     log(f'shell: electron {ELECTRON_VERSION} {plat}-{arch} -> {os.path.relpath(exe, stage)}')
     return exe
 

@@ -8,7 +8,10 @@ An archive is extracted into a temporary folder first, so the package itself nev
 config/*.db or log/ files. Checks:
     1. the bundled python is the one inside toolkit/, and imports module.main of the package
     2. resources/app.asar of the shell == alasio/deploy_data/webapp/app.asar of the wheel
-    3. headless backend: `<toolkit python> gui.py --port P` answers 200 on / (static frontend),
+    3. optional (--electron): the shell starts the backend through the bundled python (found by
+       walking up from the exe, cwd elsewhere), /api stays closed without the shell token, and
+       the backend stops when the shell is killed
+    4. headless backend: `<toolkit python> gui.py --port P` answers 200 on / (static frontend),
        401 on /api without a login; then with a Backend.Password set, POST /api/auth/login
        returns the session cookie and an authenticated /api request passes the gate
 Runs on any python >= 3.8, stdlib only.
@@ -242,12 +245,100 @@ def check_backend(root, python, port):
     log('default config config/apc.db created')
 
 
+def electron_exe(root):
+    for rel in (f'{PRODUCT}.exe', PRODUCT, f'{PRODUCT}.app/Contents/MacOS/{PRODUCT}'):
+        path = os.path.join(root, *rel.split('/'))
+        if os.path.isfile(path):
+            return path
+    fail('electron executable not found in the package')
+
+
+def set_port(root, port):
+    path = os.path.join(root, 'config', 'deploy.yaml')
+    with open(path, encoding='utf-8') as f:
+        text = f.read()
+    text, n = re.subn(r'(?m)^(  Port:).*$', rf'\1 {port}', text)
+    if n != 1:
+        fail('Backend.Port not found in config/deploy.yaml')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+
+
+def port_alive(port):
+    try:
+        return request(port, 'GET', '/')[0] == 200
+    except OSError:
+        return False
+
+
+def check_electron(root, port, timeout=150):
+    """
+    Start the electron shell (needs a display: xvfb-run on linux CI), wait until it brought up
+    the backend through the bundled python, then hard-kill the shell and expect the backend to
+    follow it (no orphan holding the port).
+    """
+    exe = electron_exe(root)
+    set_port(root, port)
+    args = [exe]
+    if sys.platform.startswith('linux'):
+        args.append('--no-sandbox')
+    env = {k: v for k, v in os.environ.items() if not k.startswith('PYTHON') and k != 'VIRTUAL_ENV'}
+    # cwd outside the package: the shell must find the project by walking up from its exe
+    cwd = tempfile.mkdtemp(prefix='apc-cwd-')
+    out = open(os.path.join(cwd, 'electron.log'), 'wb')
+    log(f'starting electron {exe} (backend port {port})')
+    proc = subprocess.Popen(args, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT)
+    try:
+        start = time.time()
+        while time.time() - start < timeout:
+            if proc.poll() is not None:
+                break
+            if port_alive(port):
+                break
+            time.sleep(1)
+        if not port_alive(port):
+            out.flush()
+            with open(out.name, 'rb') as f:
+                print(f.read().decode('utf-8', 'replace')[-4000:])
+            fail(f'electron did not bring the backend up on port {port} (electron exit={proc.poll()})')
+        log(f'electron started the backend, GET / -> 200 after {time.time() - start:.1f}s')
+        log_dir = os.path.join(root, 'log')
+        gui_logs = [os.path.join(log_dir, f) for f in os.listdir(log_dir) if f.endswith('_gui.txt')]
+        text = ''
+        for path in gui_logs:
+            with open(path, encoding='utf-8', errors='replace') as f:
+                text += f.read()
+        if '[ELECTRON_PID]' not in text or '[Shell] Install context' not in text:
+            fail('the backend log has no electron host context')
+        status, _, body = request(port, 'GET', '/api/auth/renew')
+        if status not in (401, 403):
+            fail(f'/api answered {status} to a request without the electron token')
+        log(f'backend runs in electron mode, /api without token -> {status} (auth kept)')
+    finally:
+        if proc.poll() is None:
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/F', '/PID', str(proc.pid)], capture_output=True)
+            else:
+                proc.kill()
+            proc.wait(10)
+        out.close()
+    start = time.time()
+    while time.time() - start < 40:
+        if not port_alive(port):
+            log(f'backend stopped {time.time() - start:.1f}s after the shell was killed')
+            return
+        time.sleep(1)
+    fail('the backend kept running after the electron shell was killed (orphan backend)')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('package', help='archive (.zip / .tar.gz) or unpacked package folder')
     parser.add_argument('--port', type=int, default=22470)
     parser.add_argument('--in-place', action='store_true', help='test an unpacked folder in place (writes config/)')
     parser.add_argument('--keep', action='store_true', help='keep the temporary extraction')
+    parser.add_argument('--electron', action='store_true',
+                        help='also launch the electron shell (needs a display, e.g. xvfb-run on linux)')
     args = parser.parse_args()
 
     tmp = None
@@ -262,6 +353,8 @@ def main():
         python = find_python(root)
         check_python(root, python)
         check_asar(root)
+        if args.electron:
+            check_electron(root, args.port + 1)
         check_backend(root, python, args.port)
         log('ALL OK')
     finally:
