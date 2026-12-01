@@ -109,6 +109,8 @@ class MinimapTracker:
     LOCAL_RADIUS_MAX = 120.
     # Default radius around a position given to set_plane()
     PRIOR_RADIUS = 20.
+    # After this many local misses in a row, search the whole plane too: a teleport, a respawn
+    LOCAL_MISS_GLOBAL = 3
     # Pixel residual against the map above this (sum of the 3 channels) is not map
     RESIDUAL_THRESHOLD = 60.
     RESIDUAL_FACTOR = 3.
@@ -132,6 +134,7 @@ class MinimapTracker:
         self.velocity = (0., 0.)
         self.prior_radius = None
         self.pending = None
+        self.misses = 0
         self.result = MinimapResult()
         self._disc = circle_mask(self.RADIUS, self.ARROW_RADIUS)
         self._disc_count = int(self._disc.sum())
@@ -156,6 +159,7 @@ class MinimapTracker:
             self.plane = plane
             self.map = load_map(plane)
         self.pending = None
+        self.misses = 0
         self.velocity = (0., 0.)
         if position is None:
             self.position = None
@@ -175,6 +179,7 @@ class MinimapTracker:
         self.position = None
         self.prior_radius = None
         self.pending = None
+        self.misses = 0
         self.velocity = (0., 0.)
 
     def predict(self, now):
@@ -187,8 +192,8 @@ class MinimapTracker:
         dt = min(max(now - self.position_time, 0.), 1.)
         return self.position[0] + self.velocity[0] * dt, self.position[1] + self.velocity[1] * dt
 
-    def _accept(self, position, now):
-        if self.position is not None and self.prior_radius is None:
+    def _accept(self, position, now, relocalised=False):
+        if self.position is not None and self.prior_radius is None and not relocalised:
             dt = now - self.position_time
             if 0 < dt <= 2:
                 vx = (position[0] - self.position[0]) / dt
@@ -451,28 +456,33 @@ class MinimapTracker:
                 fix = self._locate(crop, mask, self.predict(now), radius)
                 if self._is_local_fix(fix):
                     self._accept(fix.position, now)
+                    self.misses = 0
+                    self.pending = None
                     result.local = True
                 else:
                     fix = None
+                    self.misses += 1
             else:
                 logger.info('Minimap lost track for too long, search the whole plane')
                 self.lost()
 
-        if fix is None and self.position is None:
-            if self.pending is not None:
-                # Confirm the candidate of the previous global search
-                fix = self._locate(crop, mask, self.pending, self.MOVE_RADIUS + self.SPEED_MAX * 0.5)
-                self.pending = None
-                if self._is_local_fix(fix):
-                    self._accept(fix.position, now)
-                else:
-                    fix = None
-            else:
-                candidate = self._search_global(crop, mask)
-                if self._is_global_fix(candidate):
-                    self.pending = candidate.position
-                    logger.info(f'Minimap global candidate ({candidate.position[0]:.1f}, '
-                                f'{candidate.position[1]:.1f}) sim={candidate.similarity:.3f}, to be confirmed')
+        if fix is None and self.pending is not None:
+            # Confirm the candidate of the previous global search
+            pending, self.pending = self.pending, None
+            confirm = self._locate(crop, mask, pending, self.MOVE_RADIUS + self.SPEED_MAX * 0.5)
+            if self._is_local_fix(confirm):
+                fix = confirm
+                self._accept(fix.position, now, relocalised=True)
+                self.misses = 0
+        elif fix is None and (self.position is None or self.misses >= self.LOCAL_MISS_GLOBAL):
+            # Not found near the prior a few times in a row, or no prior: look everywhere
+            if self.position is not None:
+                self.misses = 0
+            candidate = self._search_global(crop, mask)
+            if self._is_global_fix(candidate):
+                self.pending = candidate.position
+                logger.info(f'Minimap global candidate ({candidate.position[0]:.1f}, '
+                            f'{candidate.position[1]:.1f}) sim={candidate.similarity:.3f}, to be confirmed')
 
         if fix is not None:
             result.position = (round(fix.position[0], 2), round(fix.position[1], 2))
