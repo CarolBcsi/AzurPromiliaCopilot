@@ -2,12 +2,13 @@
 The open-world navigator on stubs: route_run() with teleports, walks and handlers that answer as told.
 The screenshot only provides the offline device the module runs on.
 """
+import math
 import time
 from dataclasses import dataclass
 
 from alasio.testing.screenshot import image
 
-from tasks.map.keywords import Teleport
+from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget
@@ -36,10 +37,11 @@ def stops(*targets, via=()):
 class Script:
     """Stubs of the device-facing methods of World, recording the calls"""
 
-    def __init__(self, world, goto=(), teleport=True, relocate=True):
+    def __init__(self, world, goto=(), teleport=True, relocate=True, nearest=None):
         self.calls = []
         self.goto_results = list(goto)
         self.teleport_result = teleport
+        self.nearest = nearest or FakeTeleport(9, 'nearest', (5., 5.))
         world.teleport = self.teleport
         world.teleport_nearest = self.teleport_nearest
         world.map_init = lambda plane, position=None, radius=None: self.calls.append(('init', position))
@@ -53,7 +55,7 @@ class Script:
 
     def teleport_nearest(self, plane, position):
         self.calls.append(('nearest', position))
-        return FakeTeleport(9, 'nearest', (5., 5.))
+        return self.nearest
 
     def goto(self, *waypoints):
         self.calls.append(('goto', [w.position for w in waypoints]))
@@ -139,3 +141,25 @@ class TestRouteRun:
         assert Teleport.find(1000001) not in teleports and Teleport.find(1000002) in teleports
         assert all(t.arrival_plane_id == 100000 and not t.is_gate for t in teleports)
         main.teleport_locked = set()
+
+
+class TestWorldGoto:
+    @image('base/world_day.webp')
+    def test_walk_or_teleport(self, main: World):
+        wolf = Teleport.find(1000001)
+        far = max(main.world_teleports(100000), key=lambda t: math.dist(t.landing, wolf.landing))
+        script = Script(main, nearest=far)
+        walks = []
+        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
+        # A node 36 m from where the player stands: walk from there
+        assert main.world_goto(100000, (-252.3, -627.9))
+        assert script.calls == [] and walks[-1] == ([], (-252.3, -627.9))
+        # The landing of the farthest teleport: teleport there, the walk is nothing
+        assert main.world_goto(100000, far.landing)
+        assert script.calls == [('nearest', far.landing), ('init', far.landing)]
+        # Another map: always a teleport
+        script.calls.clear()
+        main.world_position = lambda: (MapPlane.find(101000), (0., 0.))
+        assert main.world_goto(100000, (-252.3, -627.9))
+        assert script.calls[0] == ('nearest', (-252.3, -627.9))
