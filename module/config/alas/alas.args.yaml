@@ -3,3 +3,6 @@ Game:
     PackageName:
       value: auto
       option: [ auto, com.manjuu.promilia ]
+
+# Empty group to create group._info
+DataUpdate:

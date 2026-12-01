@@ -20,6 +20,59 @@
     },
     "config": {"task": ["RestartGame"], "group": []}
   },
+  "Alas": {
+    "group": {
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
+    },
+    "config": {"task": ["Alas"], "group": []}
+  },
+  "DataUpdate": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DataUpdate"}
+    },
+    "config": {"task": ["DataUpdate"], "group": []}
+  },
+  "Dungeon": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
+      "Dungeon": {"file": "combat/combat_model.py", "cls": "Dungeon", "task": "Dungeon"},
+      "DungeonRunsToday": {"file": "combat/combat_model.py", "cls": "DungeonRunsToday", "task": "Dungeon"},
+      "StaminaPotion": {"file": "combat/combat_model.py", "cls": "StaminaPotion", "task": "Dungeon"},
+      "PotionUsedToday": {"file": "combat/combat_model.py", "cls": "PotionUsedToday", "task": "Dungeon"}
+    },
+    "config": {"task": ["Dungeon"], "group": []}
+  },
+  "Weekly": {
+    "group": {
+      "Scheduler": {"file": "combat/combat_model.py", "cls": "SchedulerWeekly", "task": "Weekly"},
+      "Weekly": {"file": "combat/combat_model.py", "cls": "Weekly", "task": "Weekly"}
+    },
+    "config": {"task": ["Weekly"], "group": []}
+  },
+  "Crisis": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Crisis"},
+      "Crisis": {"file": "combat/combat_model.py", "cls": "Crisis", "task": "Crisis"},
+      "CrisisRunsToday": {"file": "combat/combat_model.py", "cls": "CrisisRunsToday", "task": "Crisis"}
+    },
+    "config": {"task": ["Crisis"], "group": []}
+  },
+  "Dashboard": {
+    "group": {
+      "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
+      "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
+      "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
+      "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
+      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"},
+      "CrisisKey": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKey", "task": "Dashboard"},
+      "CrisisKeySurprise": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKeySurprise", "task": "Dashboard"},
+      "Crystal": {"file": "dashboard/dashboard_model.py", "cls": "Crystal", "task": "Dashboard"},
+      "Uni": {"file": "dashboard/dashboard_model.py", "cls": "Uni", "task": "Dashboard"},
+      "Potion": {"file": "dashboard/dashboard_model.py", "cls": "Potion", "task": "Dashboard"},
+      "PotionExpiring": {"file": "dashboard/dashboard_model.py", "cls": "PotionExpiring", "task": "Dashboard"}
+    },
+    "config": {"task": ["Dashboard"], "group": []}
+  },
   "DailyQuest": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DailyQuest"}
@@ -39,22 +92,6 @@
     },
     "config": {"task": ["Freebies"], "group": []}
   },
-  "Alas": {
-    "group": {
-      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
-    },
-    "config": {"task": ["Alas"], "group": []}
-  },
-  "Dashboard": {
-    "group": {
-      "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
-      "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
-      "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
-      "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
-      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
-    },
-    "config": {"task": ["Dashboard"], "group": []}
-  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
@@ -66,7 +103,13 @@
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
       "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
-      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
+      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"},
+      "CrisisKey": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKey", "task": "Dashboard"},
+      "CrisisKeySurprise": {"file": "dashboard/dashboard_model.py", "cls": "CrisisKeySurprise", "task": "Dashboard"},
+      "Crystal": {"file": "dashboard/dashboard_model.py", "cls": "Crystal", "task": "Dashboard"},
+      "Uni": {"file": "dashboard/dashboard_model.py", "cls": "Uni", "task": "Dashboard"},
+      "Potion": {"file": "dashboard/dashboard_model.py", "cls": "Potion", "task": "Dashboard"},
+      "PotionExpiring": {"file": "dashboard/dashboard_model.py", "cls": "PotionExpiring", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

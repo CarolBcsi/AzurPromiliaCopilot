@@ -38,6 +38,21 @@ class TestUnknownPage:
         x1, y1, x2, y2 = get_button(MENU_BACK).button
         assert 1190 <= x1 and x2 <= 1245 and 25 <= y1 and y2 <= 75
 
+    @image('crisis/catalog_tier3.webp')
+    def test_return_arrow_over_scene(self, main: UI):
+        # The daytime sky behind the arrow, no template with a baked background matches it
+        assert not main.appear(MENU_BACK)
+        assert main.match_white(MENU_BACK)
+        assert main.handle_ui_back()
+
+    @image('weekly/catalog.webp')
+    def test_return_arrow_on_light_page(self, main: UI):
+        assert main.handle_ui_back()
+
+    @image('base/world_day.webp')
+    def test_no_return_arrow_on_world(self, main: UI):
+        assert not main.handle_ui_back()
+
     @image('base/popup_confirm.webp')
     def test_confirm_dialog(self, main: UI):
         assert not main.appear(MENU_CLOSE)

@@ -115,6 +115,29 @@ class ModuleBase(AlasioModuleBase):
             self.get_interval_timer(button, interval=interval).reset()
         return appear
 
+    def match_white(self, button, interval=0, similarity=None, threshold=215):
+        """
+        Like appear() but compares the shape of the white glyph only, for a white icon
+        drawn over the 3D scene: its background changes with the place and the time of day
+
+        Args:
+            button (Asset | Button):
+            interval (int, float):
+            similarity (float): 0 to 1, None for the similarity of the asset
+            threshold (int): A pixel is white if all of its channels reach this
+        """
+        button = get_button(button)
+        self.device.stuck_record_add(button)
+
+        if interval and not self.get_interval_timer(button, interval=interval, renew=True).reached():
+            return False
+
+        appear = bool(button.match_template_white(self.device.image, similarity=similarity, threshold=threshold))
+
+        if appear and interval:
+            self.get_interval_timer(button, interval=interval).reset()
+        return appear
+
     def match_color(self, button, interval=0, threshold=10):
         """
         Compare the average color of the asset area only

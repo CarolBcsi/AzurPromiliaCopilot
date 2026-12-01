@@ -76,7 +76,7 @@ class UI(PopupHandler):
             if self.appear_then_click(MENU_CLOSE, interval=2):
                 timeout.reset()
                 continue
-            if self.appear_then_click(MENU_BACK, interval=2):
+            if self.handle_ui_back():
                 timeout.reset()
                 continue
 
@@ -194,6 +194,21 @@ class UI(PopupHandler):
             if additional is not None:
                 if additional():
                     continue
+
+    def handle_ui_back(self, interval=2):
+        """
+        The return arrow at the top right of a sub page
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear_then_click(MENU_BACK, interval=interval):
+            return True
+        # Over the 3D scene the background behind the arrow changes with the place and the time of day
+        if self.match_white(MENU_BACK, interval=interval):
+            self.device.click(MENU_BACK)
+            return True
+        return False
 
     def ui_additional(self):
         """

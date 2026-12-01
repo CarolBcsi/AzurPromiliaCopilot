@@ -7,6 +7,22 @@
     "zh-CN": "重启游戏",
     "en-US": "Restart game"
   },
+  "DataUpdate": {
+    "zh-CN": "数据更新",
+    "en-US": "Data update"
+  },
+  "Dungeon": {
+    "zh-CN": "日常委托",
+    "en-US": "Daily commissions"
+  },
+  "Weekly": {
+    "zh-CN": "往厄残影",
+    "en-US": "Weekly remnant"
+  },
+  "Crisis": {
+    "zh-CN": "危机讨伐",
+    "en-US": "Crisis"
+  },
   "DailyQuest": {
     "zh-CN": "每日活跃",
     "en-US": "Daily activity"

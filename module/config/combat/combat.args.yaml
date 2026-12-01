@@ -1,0 +1,84 @@
+Dungeon:
+  args:
+    Stage:
+      value: DailyDungeon_101
+      # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
+      option: [ DailyDungeon_101 ]
+    Difficulty:
+      value: highest
+      option: [ highest, I, II, III, IV, V, VI ]
+    StaminaReserve:
+      value: 0
+      range: 0~300
+    MaxRuns:
+      value: 0
+      range: 0~99
+
+StaminaPotion:
+  args:
+    Expiring:
+      value: before_expire
+      option: [ do_not_use, before_expire, when_short ]
+    ExpireHours:
+      value: 24
+      range: 1~720
+    Normal:
+      value: do_not_use
+      option: [ do_not_use, when_short ]
+    NormalReserve:
+      value: 5
+      range: 0~9999
+    DailyLimit:
+      value: 0
+      range: 0~99
+
+PotionUsedToday:
+  parent: DashboardAmount
+  dashboard_color: "#9ad1f5"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+DungeonRunsToday:
+  parent: DashboardAmount
+  dashboard_color: "#5ab4f0"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+SchedulerWeekly:
+  parent: [ Future1weekMixin, Scheduler ]
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+Weekly:
+  args:
+    Boss:
+      value: WeeklyBoss_1
+      option: [ WeeklyBoss_1 ]
+    Difficulty:
+      value: I
+      option: [ highest, I, II, III, IV, V, VI ]
+
+Crisis:
+  args:
+    Stage:
+      dt: secondary-select
+      value: CrisisStage_10201
+      option_dict:
+        CrisisTier2: [ CrisisStage_10201 ]
+    Runs:
+      value: 1
+      range: 0~10
+
+CrisisRunsToday:
+  parent: DashboardAmount
+  dashboard_color: "#e9743f"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
