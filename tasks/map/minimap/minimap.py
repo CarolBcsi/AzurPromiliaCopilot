@@ -125,6 +125,10 @@ class MinimapTracker:
     # View cone: radius band used, minimum contrast in luma
     CONE_RADIUS = (14, 56)
     CONE_CONTRAST = 4.
+    # The rim of the minimap: share of the 10 degree sectors where the circle is brighter than both sides.
+    # The world HUD scores 0.69-0.83, other pages at most 0.22 (560 captures)
+    RIM_RADII = (75.5, 76.5, 77.5)
+    RIM_VISIBLE = 0.45
 
     def __init__(self, plane=None):
         self.plane = None
@@ -140,6 +144,7 @@ class MinimapTracker:
         self._disc_count = int(self._disc.sum())
         self._polar = polar_grid(self.RADIUS)
         self._arrow_templates = None
+        self._rim = None
         if plane is not None:
             self.set_plane(plane)
 
@@ -222,6 +227,45 @@ class MinimapTracker:
         radius = self.RADIUS if radius is None else radius
         x, y = MINIMAP_CENTER
         return image[y - radius:y + radius + 1, x - radius:x + radius + 1]
+
+    def _rim_index(self):
+        """
+        Returns:
+            list[tuple]: Per rim radius, (pixel index, sector) of the ring, the inner and the outer circle
+        """
+        if self._rim is None:
+            half = 82
+            yy, xx = np.mgrid[-half:half + 1, -half:half + 1]
+            rr = np.sqrt(xx * xx + yy * yy).ravel()
+            sector = (((np.degrees(np.arctan2(xx, -yy)) + 360) % 360) // 10).astype(np.int32).ravel()
+            rims = []
+            for r0 in self.RIM_RADII:
+                rows = []
+                for r in (r0, r0 - 3, r0 + 3):
+                    index = np.nonzero(np.abs(rr - r) <= 0.7)[0]
+                    rows.append((index, sector[index]))
+                rims.append(rows)
+            self._rim = rims
+        return self._rim
+
+    def minimap_visible(self, image):
+        """
+        Whether the world HUD shows the minimap: its thin rim is a circle brighter than both of its sides
+
+        Returns:
+            bool:
+        """
+        x, y = MINIMAP_CENTER
+        half = 82
+        luma = image[y - half:y + half + 1, x - half:x + half + 1].astype(np.float32).mean(axis=2).ravel()
+        best = 0.
+        for (ring, s_ring), (inner, s_inner), (outer, s_outer) in self._rim_index():
+            def sector_mean(index, sectors):
+                return np.bincount(sectors, weights=luma[index], minlength=36) / np.maximum(
+                    np.bincount(sectors, minlength=36), 1)
+            diff = sector_mean(ring, s_ring) - np.maximum(sector_mean(inner, s_inner), sector_mean(outer, s_outer))
+            best = max(best, float((diff > 4).mean()))
+        return best >= self.RIM_VISIBLE
 
     def get_mask(self, crop):
         """
@@ -446,7 +490,9 @@ class MinimapTracker:
         """
         now = time.time() if now is None else now
         result = MinimapResult(plane=self.plane or 0)
-        if self.map is None:
+        if self.map is None or not self.minimap_visible(image):
+            if self.position is not None:
+                self.misses += 1
             self.result = result
             return result
         crop = np.ascontiguousarray(self.get_minimap(image))
@@ -505,6 +551,43 @@ class MinimapTracker:
         self.result = result
         return result
 
+    def detect_plane(self, image, planes=None):
+        """
+        Which map the minimap shows, when the caller does not know (after a login, a story scene).
+        A global search on every plane, the best one has to pass the global acceptance and beat the others.
+
+        Args:
+            image: Screenshot
+            planes: Plane ids to try, default every plane with localisation images
+
+        Returns:
+            int: Plane id, None if no plane matches. The tracker is set to it, its next update confirms the position.
+        """
+        from tasks.map.resource.resource import known_planes
+        if not self.minimap_visible(image):
+            return None
+        planes = known_planes() if planes is None else [plane_id(p) for p in planes]
+        crop = np.ascontiguousarray(self.get_minimap(image))
+        mask = self.get_mask(crop)
+        found = []
+        for plane in planes:
+            self.set_plane(plane)
+            fix = self._search_global(crop, mask)
+            if fix is not None:
+                found.append((fix.similarity, plane, fix))
+        found.sort(key=lambda row: row[0], reverse=True)
+        if not found or not self._is_global_fix(found[0][2]):
+            logger.info(f'Minimap plane not detected: {[(p, round(s, 3)) for s, p, _ in found]}')
+            return None
+        if len(found) >= 2 and found[0][0] - found[1][0] < self.MARGIN_GLOBAL:
+            logger.info(f'Minimap plane ambiguous: {[(p, round(s, 3)) for s, p, _ in found]}')
+            return None
+        similarity, plane, fix = found[0]
+        self.set_plane(plane)
+        self.pending = fix.position
+        logger.info(f'Minimap plane {plane} detected, sim={similarity:.3f}')
+        return plane
+
     def _is_local_fix(self, fix):
         if fix is None or fix.border:
             return False
@@ -515,7 +598,7 @@ class MinimapTracker:
         return True
 
     def _is_global_fix(self, fix):
-        if fix is None:
+        if fix is None or fix.border:
             return False
         if fix.similarity < self.SIMILARITY_GLOBAL or fix.inlier < self.INLIER_GLOBAL:
             return False

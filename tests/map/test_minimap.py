@@ -135,3 +135,16 @@ def test_map_transform_matches_plane_keyword():
         ratio = plane.px_per_m / keyword.px_per_m
         assert abs((u - plane.centre_px[0]) - (tu - tw / 2) * ratio) < 1e-6
         assert abs((v - plane.centre_px[1]) - (tv - th / 2) * ratio) < 1e-6
+
+
+class TestDetectPlane:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_detect(self, main: UI):
+        tracker = MinimapTracker()
+        assert tracker.detect_plane(main.device.image) == PLANE
+        result = tracker.update(main.device.image, now=10.)
+        assert_near(result.position, WOLF_NODE.landing, 1.0)
+
+    @image('base/menu.webp')
+    def test_detect_none(self, main: UI):
+        assert MinimapTracker().detect_plane(main.device.image) is None
