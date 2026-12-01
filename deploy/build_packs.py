@@ -1,7 +1,8 @@
 """
 Build the update channel of APC with the pack server of Alasio.
 
-    python deploy/build_packs.py --wheelhouse deploy/.build/wheelhouse --out deploy/.build/packs [--ref HEAD]
+    python deploy/build_packs.py [--alasio deploy/.build/alasio] [--wheelhouse deploy/.build/wheelhouse]
+                                 [--out deploy/.build/packs] [--ref HEAD]
 
 Output in --out:
     site/              the published tree, what the `packs` branch holds and
@@ -318,7 +319,7 @@ def collect_site(workspace, site):
     return manifest
 
 
-def write_release_tree(workspace, out, summary):
+def write_release_tree(workspace, out):
     """
     repo/ = .repo minus the files assemble.py writes itself (config/deploy.yaml from the
     template, resources/app.asar with the shell), dep/ = .dep.
@@ -393,7 +394,7 @@ def main():
     }
     with open(os.path.join(out, 'channel.json'), 'w', encoding='utf-8') as f:
         json.dump(summary, f, indent=2)
-    write_release_tree(workspace, out, summary)
+    write_release_tree(workspace, out)
     if not latest['release']:
         warn(f'{latest["label"]} is not a release tag: a test channel, do not publish it')
     log(f'channel {latest["label"]} = {latest["version"]}')
