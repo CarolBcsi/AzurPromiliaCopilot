@@ -28,3 +28,19 @@ class TaskEntryGenerated(AlasioScheduler):
     def StopGame(self):
         from tasks.login.login import Login
         Login(config=self.config, device=self.device).stop_game()
+
+    """
+    ========== normal tasks ==========
+    """
+
+    def Crisis(self):
+        from tasks.crisis.crisis import Crisis
+        Crisis(config=self.config, device=self.device).run()
+
+    def Dungeon(self):
+        from tasks.dungeon.dungeon import Dungeon
+        Dungeon(config=self.config, device=self.device).run()
+
+    def Weekly(self):
+        from tasks.weekly.weekly import Weekly
+        Weekly(config=self.config, device=self.device).run()

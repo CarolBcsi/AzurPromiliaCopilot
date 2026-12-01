@@ -1,0 +1,206 @@
+{
+  "Dungeon": {
+    "_info": {
+      "zh-CN": {
+        "name": "日常委托",
+        "help": "用原初之流（体力）刷日常委托，开启游戏内自动战斗打完后领取宝箱"
+      },
+      "en-US": {
+        "name": "Daily Commissions",
+        "help": "Spend stamina on a daily commission stage, fought with the in-game auto battle"
+      }
+    },
+    "Stage": {
+      "zh-CN": {
+        "name": "关卡",
+        "help": "三个分页（基础材料 / 首领挑战 / 武备获取）里的关卡",
+        "option_i18n": {
+          "SilverShimmer": "基础材料 - 银光闪闪",
+          "CrystalExtraction": "基础材料 - 结晶萃取",
+          "ThousandHammers": "基础材料 - 千锤百炼"
+        }
+      },
+      "en-US": {
+        "name": "Stage",
+        "help": "Stage of the three tabs (Materials / Boss / Gear)",
+        "option_i18n": {
+          "SilverShimmer": "Materials - Silver Shimmer",
+          "CrystalExtraction": "Materials - Crystal Extraction",
+          "ThousandHammers": "Materials - Thousand Hammers"
+        }
+      }
+    },
+    "Difficulty": {
+      "zh-CN": {
+        "name": "难度",
+        "help": "队伍打不过时请选低一点的难度；选择未解锁的难度时使用已解锁的最高难度",
+        "option_i18n": {
+          "highest": "已解锁的最高难度",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      },
+      "en-US": {
+        "name": "Difficulty",
+        "help": "Pick a lower one if the team loses; a locked difficulty falls back to the highest unlocked",
+        "option_i18n": {
+          "highest": "Highest unlocked",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      }
+    },
+    "StaminaReserve": {
+      "zh-CN": {
+        "name": "保留体力",
+        "help": "不会把体力用到低于这个值"
+      },
+      "en-US": {
+        "name": "Keep stamina",
+        "help": "Never spend stamina below this"
+      }
+    },
+    "MaxRuns": {
+      "zh-CN": {
+        "name": "每日次数上限",
+        "help": "0 为不限，把体力用完"
+      },
+      "en-US": {
+        "name": "Max runs per day",
+        "help": "0 for no limit, spend all stamina"
+      }
+    }
+  },
+  "DungeonRunsToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日已刷次数",
+        "help": "今天领取过宝箱的次数，04:00 重置"
+      },
+      "en-US": {
+        "name": "Runs today",
+        "help": "Chests claimed today, resets at 04:00"
+      }
+    }
+  },
+  "Weekly": {
+    "_info": {
+      "zh-CN": {
+        "name": "往厄残影",
+        "help": "每周 3 次领取奖励，每次 40 体力，次数用完等到下周一 04:00"
+      },
+      "en-US": {
+        "name": "Weekly Remnant",
+        "help": "3 reward claims per week, 40 stamina each, then waits for Monday 04:00"
+      }
+    },
+    "Boss": {
+      "zh-CN": {
+        "name": "首领",
+        "help": "",
+        "option_i18n": {
+          "DarkFlameBeast": "暗焰兽"
+        }
+      },
+      "en-US": {
+        "name": "Boss",
+        "help": "",
+        "option_i18n": {
+          "DarkFlameBeast": "Dark Flame Beast"
+        }
+      }
+    },
+    "Difficulty": {
+      "zh-CN": {
+        "name": "难度",
+        "help": "队伍打不过时请选低一点的难度；难度 II 起可能没有自动战斗",
+        "option_i18n": {
+          "highest": "已解锁的最高难度",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      },
+      "en-US": {
+        "name": "Difficulty",
+        "help": "Pick a lower one if the team loses; higher difficulties may have no auto battle",
+        "option_i18n": {
+          "highest": "Highest unlocked",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      }
+    }
+  },
+  "Crisis": {
+    "_info": {
+      "zh-CN": {
+        "name": "危机讨伐",
+        "help": "在星协集会的危机讨伐用讨伐券刷关卡，每天运行一次"
+      },
+      "en-US": {
+        "name": "Crisis",
+        "help": "Run a crisis stage of 星协集会 with its tickets, once a day"
+      }
+    },
+    "Stage": {
+      "zh-CN": {
+        "name": "关卡",
+        "help": "关卡所在的难度决定消耗哪种讨伐券",
+        "option_i18n": {
+          "TierII": "难度 II（金色券）",
+          "TierIII": "难度 III（蓝色券）",
+          "BlockedRoute": "被阻截的路线",
+          "SaveTheHerbs": "管管奇波，救救草药",
+          "WindDance": "逐风舞步",
+          "FavorOnTheWay": "顺路帮个忙",
+          "BoarKing": "猪王争霸",
+          "GoodChance": "好机会",
+          "WrongStep": "我踩错地方了",
+          "DizzyDance": "迷幻之舞"
+        }
+      },
+      "en-US": {
+        "name": "Stage",
+        "help": "The tier of the stage decides which ticket it costs",
+        "option_i18n": {
+          "TierII": "Tier II (gold tickets)",
+          "TierIII": "Tier III (blue tickets)",
+          "BlockedRoute": "Blocked Route",
+          "SaveTheHerbs": "Kibo, Save the Herbs",
+          "WindDance": "Dance with the Wind",
+          "FavorOnTheWay": "A Favor on the Way",
+          "BoarKing": "Boar King Contest",
+          "GoodChance": "Good Chance",
+          "WrongStep": "Wrong Step",
+          "DizzyDance": "Dizzy Dance"
+        }
+      }
+    },
+    "Runs": {
+      "zh-CN": {
+        "name": "每天次数",
+        "help": "0 为把该难度的讨伐券用完"
+      },
+      "en-US": {
+        "name": "Runs per day",
+        "help": "0 to spend all tickets of the tier"
+      }
+    }
+  }
+}

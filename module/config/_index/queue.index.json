@@ -6,5 +6,17 @@
   "RestartGame": {
     "zh-CN": "重启游戏",
     "en-US": "Restart game"
+  },
+  "Dungeon": {
+    "zh-CN": "日常委托",
+    "en-US": "Daily commissions"
+  },
+  "Weekly": {
+    "zh-CN": "往厄残影",
+    "en-US": "Weekly remnant"
+  },
+  "Crisis": {
+    "zh-CN": "危机讨伐",
+    "en-US": "Crisis"
   }
 }

@@ -6,6 +6,7 @@ from .mod_entry import MOD_ENTRY
 
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
+    from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
 
 
@@ -23,6 +24,22 @@ class ConfigGenerated(AlasioConfigBase):
     """
     # ----- Alas -----
     Game: "alas.Game"
+
+    """
+    ========== nav: combat ==========
+    """
+    # ----- Dungeon -----
+    # Scheduler: "alasio.SchedulerU04"
+    Dungeon: "combat.Dungeon"
+    DungeonRunsToday: "combat.DungeonRunsToday"
+
+    # ----- Weekly -----
+    # Scheduler: "combat.SchedulerWeekly"
+    Weekly: "combat.Weekly"
+
+    # ----- Crisis -----
+    # Scheduler: "alasio.SchedulerU04"
+    Crisis: "combat.Crisis"
 
     """
     ========== nav: dashboard ==========

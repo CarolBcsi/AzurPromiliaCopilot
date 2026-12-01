@@ -1,0 +1,164 @@
+{
+  "card-Dungeon-Dungeon": {
+    "_info": {"group": "Dungeon", "arg": "_info", "card": "card-Dungeon-Dungeon"},
+    "Dungeon": {
+      "Stage": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "Stage",
+        "dt": "select",
+        "value": "SilverShimmer",
+        "option": ["SilverShimmer", "CrystalExtraction", "ThousandHammers"]
+      },
+      "Difficulty": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "highest",
+        "option": ["highest", "I", "II", "III", "IV", "V", "VI"]
+      },
+      "StaminaReserve": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "StaminaReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 300
+      },
+      "MaxRuns": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 99
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Dungeon",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Dungeon",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "DungeonRunsToday": {
+      "_info": {"group": "DungeonRunsToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#5ab4f0"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "DungeonRunsToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "DungeonRunsToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-Weekly-Weekly": {
+    "_info": {"group": "Weekly", "arg": "_info", "card": "card-Weekly-Weekly"},
+    "Weekly": {
+      "Boss": {
+        "task": "Weekly",
+        "group": "Weekly",
+        "arg": "Boss",
+        "dt": "select",
+        "value": "DarkFlameBeast",
+        "option": ["DarkFlameBeast"]
+      },
+      "Difficulty": {
+        "task": "Weekly",
+        "group": "Weekly",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "I",
+        "option": ["highest", "I", "II", "III", "IV", "V", "VI"]
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Weekly",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerWeekly",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Weekly",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerWeekly",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Crisis-Crisis": {
+    "_info": {"group": "Crisis", "arg": "_info", "card": "card-Crisis-Crisis"},
+    "Crisis": {
+      "Stage": {
+        "task": "Crisis",
+        "group": "Crisis",
+        "arg": "Stage",
+        "dt": "secondary-select",
+        "value": "SaveTheHerbs",
+        "option_dict": {
+          "TierII": ["BlockedRoute", "SaveTheHerbs"],
+          "TierIII": ["WindDance", "FavorOnTheWay", "BoarKing", "GoodChance", "WrongStep", "DizzyDance"]
+        }
+      },
+      "Runs": {
+        "task": "Crisis",
+        "group": "Crisis",
+        "arg": "Runs",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 10
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Crisis",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Crisis",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}

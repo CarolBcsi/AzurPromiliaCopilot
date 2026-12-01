@@ -1,4 +1,16 @@
 {
+  "combat": {
+    "file": "combat/combat_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alasio/store_i18n.json",
+      "combat/combat_i18n.json"
+    ],
+    "config": {
+      "task": ["Dungeon", "Weekly", "Crisis"],
+      "group": []
+    }
+  },
   "alas": {
     "file": "alas/alas_config.json",
     "i18n": [

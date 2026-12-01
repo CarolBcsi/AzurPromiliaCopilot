@@ -1,0 +1,97 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/combat/state'
+
+# Popup opened by the gear: 自动托管领取原初之流宝箱
+AUTO_COLLECT_CHECK = Asset(
+    path=_path_, name='AUTO_COLLECT_CHECK',
+    template=lambda: (
+        Template(
+            area=(312, 342, 511, 371), color=(201, 201, 201)
+            # source='~crisis_skip_confirm.webp'
+        ),
+    )
+)
+# Popup opened by the gear: its X
+AUTO_COLLECT_CLOSE = Asset(
+    path=_path_, name='AUTO_COLLECT_CLOSE',
+    template=lambda: (
+        Template(
+            area=(1015, 249, 1043, 278), color=(84, 84, 87)
+            # source='~crisis_skip_confirm.webp'
+        ),
+    )
+)
+# Dungeon HUD: objective 前往调查, the walk to the arena
+COMBAT_APPROACH = Asset(
+    path=_path_, name='COMBAT_APPROACH',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(25, 111, 92, 132), color=(80, 93, 108)
+            # source='~daily_silver_arena.webp'
+        ),
+    )
+)
+# Dungeon HUD: the auto battle toggle in its off look
+COMBAT_AUTO_OFF = Asset(
+    path=_path_, name='COMBAT_AUTO_OFF',
+    button=(1218, 25, 1256, 63),
+    match=Template.match_template_luma,
+    similarity=0.92,
+    template=lambda: (
+        Template(
+            area=(1223, 30, 1251, 58), color=(117, 125, 144)
+            # source='~daily_silver_arena.webp'
+        ),
+    )
+)
+# Dungeon HUD: the gear shown left of the auto toggle while native auto battle is on
+COMBAT_AUTO_ON = Asset(
+    path=_path_, name='COMBAT_AUTO_ON',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1170, 34, 1190, 56), color=(93, 108, 124)
+            # source='~silver_final_verification.webp'
+        ),
+    )
+)
+# Dungeon HUD: the exit door icon at the top left
+COMBAT_EXIT = Asset(
+    path=_path_, name='COMBAT_EXIT',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(41, 40, 68, 66), color=(154, 161, 170)
+            # source='~daily_silver_arena.webp'
+        ),
+    )
+)
+# Dungeon HUD: the label 挑战目标
+COMBAT_GOAL = Asset(
+    path=_path_, name='COMBAT_GOAL',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(27, 86, 95, 102), color=(129, 135, 143)
+            # source='~daily_silver_arena.webp'
+        ),
+    )
+)
+# Boss entrance cutscene: the SKIP pill at the top right
+CUTSCENE_SKIP = Asset(
+    path=_path_, name='CUTSCENE_SKIP',
+    button=(1149, 20, 1256, 60),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1164, 28, 1240, 50), color=(67, 71, 66)
+            # source='~weekly_i_repeat_arena.webp'
+        ),
+    )
+)

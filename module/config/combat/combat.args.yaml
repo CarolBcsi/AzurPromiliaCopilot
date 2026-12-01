@@ -1,0 +1,50 @@
+Dungeon:
+  args:
+    Stage:
+      value: SilverShimmer
+      option: [ SilverShimmer, CrystalExtraction, ThousandHammers ]
+    Difficulty:
+      value: highest
+      option: [ highest, I, II, III, IV, V, VI ]
+    StaminaReserve:
+      value: 0
+      range: 0~300
+    MaxRuns:
+      value: 0
+      range: 0~99
+
+DungeonRunsToday:
+  parent: DashboardAmount
+  dashboard_color: "#5ab4f0"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+SchedulerWeekly:
+  parent: [ Future1weekMixin, Scheduler ]
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+Weekly:
+  args:
+    Boss:
+      value: DarkFlameBeast
+      option: [ DarkFlameBeast ]
+    Difficulty:
+      value: I
+      option: [ highest, I, II, III, IV, V, VI ]
+
+Crisis:
+  args:
+    Stage:
+      dt: secondary-select
+      value: SaveTheHerbs
+      option_dict:
+        TierII: [ BlockedRoute, SaveTheHerbs ]
+        TierIII: [ WindDance, FavorOnTheWay, BoarKing, GoodChance, WrongStep, DizzyDance ]
+    Runs:
+      value: 1
+      range: 0~10

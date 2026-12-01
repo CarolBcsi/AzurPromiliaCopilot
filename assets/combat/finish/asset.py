@@ -1,0 +1,106 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/combat/finish'
+
+# Chest popup: the title 打开宝箱
+CHEST_CHECK = Asset(
+    path=_path_, name='CHEST_CHECK',
+    template=lambda: (
+        Template(
+            area=(177, 148, 261, 176), color=(192, 192, 191)
+            # source='~daily_silver_retry_progress.webp'
+        ),
+    )
+)
+# Chest popup: 领取结算, claims the chest for stamina
+CHEST_CLAIM = Asset(
+    path=_path_, name='CHEST_CLAIM',
+    button=(867, 513, 1117, 553),
+    template=lambda: (
+        Template(
+            area=(966, 519, 1046, 547), color=(99, 101, 101)
+            # source='~daily_silver_retry_progress.webp'
+        ),
+    )
+)
+# Chest popup: 不领取结算, leaves without the reward and costs nothing
+CHEST_DECLINE = Asset(
+    path=_path_, name='CHEST_DECLINE',
+    button=(650, 513, 851, 553),
+    template=lambda: (
+        Template(
+            area=(708, 520, 806, 547), color=(104, 104, 105)
+            # source='~daily_silver_retry_progress.webp'
+        ),
+    )
+)
+# Crisis result page: the yellow 返回
+CRISIS_RESULT_BACK = Asset(
+    path=_path_, name='CRISIS_RESULT_BACK',
+    button=(1022, 628, 1235, 667),
+    template=lambda: (
+        Template(
+            area=(1107, 633, 1150, 662), color=(216, 186, 96)
+            # source='~crisis_reward_exit.webp'
+        ),
+    )
+)
+# Crisis MVP / score / result pages: the 战斗统计 button at the top right
+CRISIS_STATISTICS = Asset(
+    path=_path_, name='CRISIS_STATISTICS',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1160, 88, 1226, 113), color=(49, 49, 42)
+            # source='~crisis_final.webp'
+        ),
+    )
+)
+# Defeat page: the title CHALLENGE FAILED
+DEFEAT_CHECK = Asset(
+    path=_path_, name='DEFEAT_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(390, 138, 890, 191), color=(42, 48, 59)
+            # source='~daily_silver_auto_result.webp'
+        ),
+    )
+)
+# Defeat page: 退出挑战
+DEFEAT_EXIT = Asset(
+    path=_path_, name='DEFEAT_EXIT',
+    button=(312, 557, 600, 597),
+    template=lambda: (
+        Template(
+            area=(420, 563, 491, 588), color=(99, 100, 102)
+            # source='~daily_silver_auto_result.webp'
+        ),
+    )
+)
+# Result page: 再次挑战, run the same stage again
+RESULT_AGAIN = Asset(
+    path=_path_, name='RESULT_AGAIN',
+    button=(979, 647, 1193, 687),
+    template=lambda: (
+        Template(
+            area=(1046, 654, 1127, 681), color=(95, 96, 98)
+            # source='~daily_silver_settlement.webp'
+        ),
+    )
+)
+# Result page: 返回, back to the catalog
+RESULT_BACK = Asset(
+    path=_path_, name='RESULT_BACK',
+    button=(695, 647, 908, 687),
+    template=lambda: (
+        Template(
+            area=(783, 657, 821, 677), color=(119, 121, 122)
+            # source='~daily_silver_settlement.webp'
+        ),
+    )
+)
