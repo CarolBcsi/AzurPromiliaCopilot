@@ -1,5 +1,7 @@
 from alasio.testing.screenshot import image
 
+from assets.base.page.asset import MENU_BACK, MENU_CLOSE
+from module.base.button import get_button
 from tasks.base.page import page_main, page_menu
 from tasks.base.ui import UI
 from tasks.login.login import Login
@@ -25,6 +27,23 @@ class TestPage:
     def test_result_is_not_a_page(self, main: UI):
         assert not main.is_in_main()
         assert not main.ui_page_appear(page_menu)
+
+
+class TestUnknownPage:
+    @image('base/menu_more.webp')
+    def test_return_arrow(self, main: UI):
+        assert not main.appear(MENU_CLOSE)
+        assert main.appear(MENU_BACK)
+        # The arrow of this page is at the lower left of the usual spot, the click area follows the match
+        x1, y1, x2, y2 = get_button(MENU_BACK).button
+        assert 1190 <= x1 and x2 <= 1245 and 25 <= y1 and y2 <= 75
+
+    @image('base/popup_confirm.webp')
+    def test_confirm_dialog(self, main: UI):
+        assert not main.appear(MENU_CLOSE)
+        assert not main.appear(MENU_BACK)
+        assert not main.ui_additional(), 'a confirm dialog is only answered where a task expects it'
+        assert main.handle_popup_cancel()
 
 
 class TestPopup:

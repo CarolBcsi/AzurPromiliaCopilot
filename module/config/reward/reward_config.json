@@ -1,0 +1,87 @@
+{
+  "card-DailyQuest-DailyQuest": {
+    "_info": {"group": "DailyQuest", "arg": "_info", "card": "card-DailyQuest-DailyQuest"},
+    "Scheduler": {
+      "Enable": {
+        "task": "DailyQuest",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "DailyQuest",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BattlePass-BattlePass": {
+    "_info": {"group": "BattlePass", "arg": "_info", "card": "card-BattlePass-BattlePass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BattlePass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BattlePass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Freebies-Freebies": {
+    "_info": {"group": "Freebies", "arg": "_info", "card": "card-Freebies-Freebies"},
+    "Freebies": {
+      "Mail": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "Mail",
+        "dt": "checkbox",
+        "value": true
+      },
+      "SignIn": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "SignIn",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Freebies",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Freebies",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}

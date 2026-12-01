@@ -6,18 +6,6 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/home/cook'
 
-# Building management: the back arrow at the top right
-BUILDING_BACK = Asset(
-    path=_path_, name='BUILDING_BACK',
-    button=(1216, 16, 1258, 58),
-    match=Template.match_template_luma,
-    template=lambda: (
-        Template(
-            area=(1222, 22, 1254, 52), color=(233, 229, 221)
-            # source='~production_buildings.webp'
-        ),
-    )
-)
 # Building management: the title 建筑管理
 BUILDING_CHECK = Asset(
     path=_path_, name='BUILDING_CHECK',

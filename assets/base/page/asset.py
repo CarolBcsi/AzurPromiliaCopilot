@@ -40,6 +40,31 @@ MAIN_GOTO_MENU = Asset(
         ),
     )
 )
+# The return arrow at the top right of sub pages, the same spot as MENU_CLOSE or a bit lower left
+MENU_BACK = Asset(
+    path=_path_, name='MENU_BACK',
+    search=(1185, 10, 1265, 78),
+    button=(1216, 18, 1257, 58),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1222, 24, 1251, 52), color=(105, 126, 101)
+            # source='~home_hub_kibo_manage.webp'
+        ),
+        Template(
+            frame=2, area=(1222, 24, 1251, 52), color=(199, 201, 197)
+            # source='~1e5c8a29966877a51fc5c748e666ebecf4f3e9d81d50ad2303f4c9cb3c791dfc.webp'
+        ),
+        Template(
+            frame=3, area=(1222, 24, 1251, 52), color=(225, 230, 228)
+            # source='~9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b.webp'
+        ),
+        Template(
+            frame=4, area=(1222, 24, 1251, 52), color=(233, 230, 222)
+            # source='~3568c2185afe8ea477696e610f20ec92ef23a2b3a2463b4a29a0bd6481f9938e.webp'
+        ),
+    )
+)
 # Main menu: the label of the commission entry
 MENU_CHECK = Asset(
     path=_path_, name='MENU_CHECK',

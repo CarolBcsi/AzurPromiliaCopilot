@@ -34,9 +34,9 @@ Scheduler:
   # continues the order of the line above it
   scheduler_priority: |-
     RestartDevice > RestartGame
+    > Freebies > Home
     > Weekly > Crisis > Dungeon
-    > Home
-    > BattlePass > DailyQuest > Freebies
+    > DailyQuest > BattlePass
     > DataUpdate
 # Where the mod comes from and how its dependencies are installed
 Update:

@@ -18,3 +18,27 @@ GET_REWARD = Asset(
         ),
     )
 )
+# 取消 of the confirm dialog 提示, the left one of its two buttons
+POPUP_CANCEL = Asset(
+    path=_path_, name='POPUP_CANCEL',
+    search=(520, 380, 760, 560),
+    button=(545, 447, 725, 477),
+    template=lambda: (
+        Template(
+            area=(621, 450, 660, 473), color=(110, 110, 112)
+            # source='~after_camera_back.webp'
+        ),
+    )
+)
+# 确认 of the confirm dialog 提示, the right one of its two buttons
+POPUP_CONFIRM = Asset(
+    path=_path_, name='POPUP_CONFIRM',
+    search=(740, 380, 1020, 560),
+    button=(765, 447, 990, 477),
+    template=lambda: (
+        Template(
+            area=(869, 450, 909, 473), color=(101, 102, 103)
+            # source='~after_camera_back.webp'
+        ),
+    )
+)
