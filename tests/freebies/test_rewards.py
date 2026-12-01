@@ -1,10 +1,12 @@
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import (
-    CODEX_LEVEL_UP, CODEX_REWARD, MENU_GOTO_CODEX, MENU_GOTO_JOURNEY, MENU_GOTO_SHOP, SHOP_DAY_CLAIM,
-    SHOP_FREE_CLAIM, SHOP_GOTO_FEATURED, SHOP_GOTO_GIFT, SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
+    CODEX_LEVEL_UP, CODEX_REWARD, MENU_GOTO_CODEX, MENU_GOTO_JOURNEY, MENU_GOTO_SHOP, SHOP_CHECK, SHOP_DAY_CLAIM,
+    SHOP_DIALOG_CLOSE, SHOP_FREE_CLAIM, SHOP_GOTO_FEATURED, SHOP_GOTO_GIFT, SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
 from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
+from module.ocr.ocr import Ocr
 from tasks.freebies.freebies import Freebies
+from tasks.freebies.shop import FREE_CLAIM_TEXT
 
 
 def shop_sub_tab(main):
@@ -103,21 +105,49 @@ class TestShop:
 
     @image('freebies/shop_free_pack.webp')
     def test_free_pack(self, main: Freebies):
-        # 启程补给: Lv.20见闻凭证 免费领取, beside packs priced in yuan and in crystals.
-        # Found, but not clicked: it opens the purchase dialog
+        # 启程补给: Lv.20见闻凭证 免费领取, beside packs priced in yuan and in crystals
         assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
-        assert main.appear(SHOP_FREE_CLAIM)
-        x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
+        packs = main.shop_free_packs()
+        assert len(packs) == 1
+        x1, y1, x2, y2 = packs[0].area
         assert 1040 <= x1 and x2 <= 1190 and 240 <= y1 and y2 <= 280
+        # The text rule: a price in yuan or in crystals never reads 免费领取
+        for area in ((670, 247, 772, 275), (1060, 413, 1162, 441), (670, 413, 772, 441)):
+            assert Ocr(area).ocr_single_line(main.device.image) != FREE_CLAIM_TEXT
+        assert not main.handle_shop_dialog()
         assert not main.appear(SHOP_DAY_CLAIM)
 
     @image('freebies/shop_daily_free.webp')
     def test_daily_free(self, main: Freebies):
-        # 限时珍藏: 每日惊喜盒子 免费领取, not clicked
+        # 限时珍藏: 每日惊喜盒子 免费领取, the other cards are priced in yuan
         assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
-        assert main.appear(SHOP_FREE_CLAIM)
-        x1, y1, x2, y2 = main.match_multi(SHOP_FREE_CLAIM, search=None)[0].area
+        packs = main.shop_free_packs()
+        assert len(packs) == 1
+        x1, y1, x2, y2 = packs[0].area
         assert 650 <= x1 and x2 <= 800 and 240 <= y1 and y2 <= 280
+        for area in ((1060, 247, 1162, 275), (670, 413, 772, 441), (1060, 579, 1162, 607)):
+            assert Ocr(area).ocr_single_line(main.device.image) != FREE_CLAIM_TEXT
+
+    @image('freebies/shop_daily_paid.webp')
+    def test_paid_packs_no_free(self, main: Freebies):
+        # 日常珍供: only priced cards, some with red dots
+        assert main.shop_free_packs() == []
+        assert not main.handle_shop_dialog()
+
+    @image('freebies/shop_dialog_free_pack.webp')
+    def test_dialog_free_pack(self, main: Freebies):
+        # Dialog of Lv.20见闻凭证: "购买后获得以下道具", confirmed by 免费领取
+        assert main.appear(SHOP_DIALOG_CLOSE)
+        assert not main.appear(SHOP_CHECK)
+        assert main.handle_shop_dialog()
+        assert str(main.device.clicks[-1]) == 'SHOP_DIALOG_CONFIRM'
+
+    @image('freebies/shop_dialog_daily_box.webp')
+    def test_dialog_daily_box(self, main: Freebies):
+        # Dialog of 每日惊喜盒子 with a quantity selector at 1, confirmed by 免费领取, quantity untouched
+        assert main.appear(SHOP_DIALOG_CLOSE)
+        assert main.handle_shop_dialog()
+        assert [str(c) for c in main.device.clicks] == ['SHOP_DIALOG_CONFIRM']
 
     @image('freebies/shop_day_claimable.webp')
     def test_day_claimable(self, main: Freebies):

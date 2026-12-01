@@ -4,8 +4,8 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.freebies.asset import (
-    SHOP_CHECK, SHOP_DAY_CLAIM, SHOP_FREE_CLAIM, SHOP_GOTO_FEATURED, SHOP_GOTO_GIFT, SHOP_TAB_FEATURED_ON,
-    SHOP_TAB_GIFT_ON)
+    SHOP_CHECK, SHOP_DAY_CLAIM, SHOP_DIALOG_CLOSE, SHOP_FREE_CLAIM, SHOP_GOTO_FEATURED, SHOP_GOTO_GIFT,
+    SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_shop
@@ -24,6 +24,11 @@ SHOP_TABS = (
 # The NEW tags above the labels are at y ~86, the labels at y ~96.
 OCR_SHOP_SUB_TABS = Ocr((430, 80, 1240, 116), name='OCR_SHOP_SUB_TABS')
 SHOP_GRID = ClickButton((430, 140, 1220, 630), name='SHOP_GRID')
+# The only text a free pack is ever opened and confirmed with, a price (¥68.00, 300) never reads like this
+FREE_CLAIM_TEXT = '免费领取'
+# The confirm button of a pack dialog, under the item list or the quantity selector
+OCR_SHOP_DIALOG_CONFIRM = Ocr((700, 460, 970, 490), name='OCR_SHOP_DIALOG_CONFIRM')
+SHOP_DIALOG_CONFIRM = ClickButton((690, 458, 980, 492), name='SHOP_DIALOG_CONFIRM')
 
 
 class ShopReward(UI):
@@ -96,14 +101,48 @@ class ShopReward(UI):
             claimed += self.shop_claim_free()
         return claimed
 
+    def shop_free_packs(self):
+        """
+        Returns:
+            list[ClickButton]: Buttons of the cards that read exactly 免费领取
+        """
+        buttons = []
+        for button in self.match_multi(SHOP_FREE_CLAIM, search=None):
+            x1, y1, x2, y2 = button.area
+            text = Ocr((x1 - 20, y1 - 5, x2 + 20, y2 + 5), name='OCR_SHOP_CARD').ocr_single_line(self.device.image)
+            if text == FREE_CLAIM_TEXT:
+                buttons.append(ClickButton((x1 - 30, y1 - 5, x2 + 30, y2 + 5), name='SHOP_FREE_PACK'))
+        return buttons
+
+    def handle_shop_dialog(self):
+        """
+        The dialog of a pack, opened by the button of its card. Confirm only if the confirm button
+        reads exactly 免费领取, the quantity stays at what the dialog opens with. Anything else is closed.
+
+        Returns:
+            bool: If clicked
+        """
+        if not self.appear(SHOP_DIALOG_CLOSE):
+            return False
+        text = OCR_SHOP_DIALOG_CONFIRM.ocr_single_line(self.device.image)
+        if text == FREE_CLAIM_TEXT:
+            if self.get_interval_timer(SHOP_DIALOG_CONFIRM, interval=3).reached():
+                logger.info('Shop dialog confirm 免费领取')
+                self.device.click(SHOP_DIALOG_CONFIRM)
+                self.interval_reset(SHOP_DIALOG_CONFIRM, interval=3)
+                return True
+            return False
+        if self.appear_then_click(SHOP_DIALOG_CLOSE, interval=3):
+            logger.warning(f'Shop dialog is not a free claim ({text!r}), closed')
+            return True
+        return False
+
     def shop_claim_free(self):
         """
-        Click 可领取 of the day cards of a pack bought already until none is left,
-        the reward of the day is claimed straight away. Prices are never clicked.
-
-        Packs priced 免费领取 are only logged: their button opens the purchase dialog of the shop
-        (购买后获得以下道具 / quantity selector, confirmed by another 免费领取), and purchase
-        dialogs are never confirmed.
+        Claim what is free on the opened sub tab until none is left:
+        - 免费领取 of a free pack: open its dialog, confirm its 免费领取
+        - 可领取 of the day cards of a pack bought already, claimed straight away
+        Prices are never clicked, a dialog that does not confirm with 免费领取 is closed.
 
         Returns:
             int: Claims clicked
@@ -118,8 +157,24 @@ class ShopReward(UI):
             if self.handle_reward():
                 confirm.clear()
                 continue
+            if self.handle_shop_dialog():
+                claimed += 1
+                confirm.clear()
+                continue
+            if self.appear(SHOP_DIALOG_CLOSE):
+                # Waiting for the claim to go through
+                confirm.clear()
+                continue
             if not self.appear(SHOP_CHECK):
                 confirm.clear()
+                continue
+            packs = self.shop_free_packs()
+            if packs:
+                confirm.clear()
+                if self.get_interval_timer(packs[0], interval=3).reached():
+                    logger.info(f'Shop open free pack {packs[0]}')
+                    self.device.click(packs[0])
+                    self.interval_reset(packs[0], interval=3)
                 continue
             if self.appear_then_click(SHOP_DAY_CLAIM, interval=3):
                 logger.info('Shop claim day reward')
@@ -130,8 +185,6 @@ class ShopReward(UI):
                 confirm.start()
             if confirm.reached():
                 break
-        if self.appear(SHOP_FREE_CLAIM):
-            logger.info('Shop has a 免费领取 pack, left alone: it opens the purchase dialog')
         return claimed
 
     def shop_claim_all(self):
