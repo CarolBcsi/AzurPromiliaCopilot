@@ -25,7 +25,13 @@ class UI(PopupHandler):
         Returns:
             bool: If on the world HUD, where the character can move
         """
-        return self.appear(MAIN_GOTO_MENU, interval=interval)
+        if not self.appear(MAIN_GOTO_MENU, interval=interval):
+            return False
+        # A template matches whatever the brightness is, the HUD dimmed under a
+        # popup is not the main page: the glyph has to be bright
+        if not self.image_color_count(MAIN_GOTO_MENU, color=(255, 255, 255), threshold=180, count=150):
+            return False
+        return True
 
     def ui_get_current_page(self, skip_first_screenshot=True):
         """
