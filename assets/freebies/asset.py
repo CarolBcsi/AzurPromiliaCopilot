@@ -6,6 +6,40 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/freebies'
 
+# Kibo codex 星临图志: the title at the top left
+CODEX_CHECK = Asset(
+    path=_path_, name='CODEX_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(76, 27, 164, 52), color=(182, 181, 186)
+            # source='~tuzhi.webp'
+        ),
+    )
+)
+# Kibo codex: the screen LEVEL UP!! after claiming survey levels, closed by 点击继续
+CODEX_LEVEL_UP = Asset(
+    path=_path_, name='CODEX_LEVEL_UP',
+    button=(560, 640, 720, 680),
+    template=lambda: (
+        Template(
+            area=(594, 95, 690, 114), color=(105, 138, 146)
+            # source='~tuzhi_levelup.webp'
+        ),
+    )
+)
+# Kibo codex: the button 调查奖励 at the bottom right, shown only when survey levels can be claimed
+CODEX_REWARD = Asset(
+    path=_path_, name='CODEX_REWARD',
+    button=(1195, 600, 1275, 680),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1198, 658, 1266, 677), color=(151, 143, 126)
+            # source='~tuzhi.webp'
+        ),
+    )
+)
 # Events page: the header 活动 at the top left
 EVENT_CHECK = Asset(
     path=_path_, name='EVENT_CHECK',
@@ -26,6 +60,17 @@ EVENT_GOTO_SIGNIN = Asset(
         Template(
             area=(157, 650, 277, 670), color=(134, 174, 175)
             # source='~menu_events.webp'
+        ),
+    )
+)
+# Journey record 星之旅录: the title at the top left
+JOURNEY_CHECK = Asset(
+    path=_path_, name='JOURNEY_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(76, 26, 164, 53), color=(200, 195, 187)
+            # source='~lvlu_tab1.webp'
         ),
     )
 )
@@ -51,6 +96,18 @@ MAIL_CLAIM_ALL = Asset(
         ),
     )
 )
+# Main menu: the label 星临图志 of the kibo codex entry
+MENU_GOTO_CODEX = Asset(
+    path=_path_, name='MENU_GOTO_CODEX',
+    button=(870, 630, 950, 690),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(878, 667, 942, 683), color=(156, 159, 159)
+            # source='~s02.webp'
+        ),
+    )
+)
 # Main menu: the label 活动 of the events entry
 MENU_GOTO_EVENT = Asset(
     path=_path_, name='MENU_GOTO_EVENT',
@@ -63,6 +120,18 @@ MENU_GOTO_EVENT = Asset(
         ),
     )
 )
+# Main menu: the label 旅录 of the journey record entry
+MENU_GOTO_JOURNEY = Asset(
+    path=_path_, name='MENU_GOTO_JOURNEY',
+    button=(835, 22, 875, 77),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(838, 58, 874, 76), color=(67, 72, 67)
+            # source='~s02.webp'
+        ),
+    )
+)
 # Main menu: the envelope icon of the mailbox
 MENU_GOTO_MAIL = Asset(
     path=_path_, name='MENU_GOTO_MAIL',
@@ -72,6 +141,99 @@ MENU_GOTO_MAIL = Asset(
         Template(
             area=(222, 100, 248, 119), color=(158, 167, 181)
             # source='~hud_tl_spiral_open.webp'
+        ),
+    )
+)
+# Main menu: the label 商城 of the shop entry
+MENU_GOTO_SHOP = Asset(
+    path=_path_, name='MENU_GOTO_SHOP',
+    button=(840, 515, 950, 560),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(868, 524, 916, 552), color=(80, 81, 82)
+            # source='~s02.webp'
+        ),
+    )
+)
+# Shop: the title 商城 at the top left
+SHOP_CHECK = Asset(
+    path=_path_, name='SHOP_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(78, 26, 120, 52), color=(205, 200, 186)
+            # source='~shop_open.webp'
+        ),
+    )
+)
+# Shop 初见赠礼: the label 可领取 of a day card of a bought pack, the reward of the day is free
+SHOP_DAY_CLAIM = Asset(
+    path=_path_, name='SHOP_DAY_CLAIM',
+    search=(460, 480, 1220, 535),
+    template=lambda: (
+        Template(
+            area=(737, 498, 781, 515), color=(167, 138, 105)
+            # source='~shop_chujian.webp'
+        ),
+    )
+)
+# Shop: the gold button 免费领取 of a free pack, the only shop button ever clicked besides 可领取
+SHOP_FREE_CLAIM = Asset(
+    path=_path_, name='SHOP_FREE_CLAIM',
+    search=(430, 140, 1220, 630),
+    template=lambda: (
+        Template(
+            area=(690, 252, 752, 270), color=(185, 164, 101)
+            # source='~shop_t2_s3.webp'
+        ),
+    )
+)
+# Shop: the bottom tab I 新星优荐, not selected. Above the UID at the bottom left
+SHOP_GOTO_FEATURED = Asset(
+    path=_path_, name='SHOP_GOTO_FEATURED',
+    search=(0, 665, 1280, 712),
+    template=lambda: (
+        Template(
+            area=(168, 680, 220, 693), color=(96, 87, 71)
+            # source='~shop_t2.webp'
+        ),
+    )
+)
+# Shop: the bottom tab II 甄选星品, not selected
+SHOP_GOTO_GIFT = Asset(
+    path=_path_, name='SHOP_GOTO_GIFT',
+    search=(0, 665, 1280, 712),
+    template=lambda: (
+        Template(
+            area=(424, 682, 478, 697), color=(80, 75, 69)
+            # source='~shop_open.webp'
+        ),
+    )
+)
+# Shop: the bottom tab I 新星优荐, selected (gold). Above the UID at the bottom left
+SHOP_TAB_FEATURED_ON = Asset(
+    path=_path_, name='SHOP_TAB_FEATURED_ON',
+    search=(0, 665, 1280, 712),
+    template=lambda: (
+        Template(
+            area=(168, 680, 220, 693), color=(197, 169, 106)
+            # source='~shop_open.webp'
+        ),
+    )
+)
+# Shop: the bottom tab II 甄选星品, selected (gold)
+SHOP_TAB_GIFT_ON = Asset(
+    path=_path_, name='SHOP_TAB_GIFT_ON',
+    search=(0, 665, 1280, 712),
+    template=lambda: (
+        Template(
+            area=(424, 682, 478, 697), color=(195, 166, 103)
+            # source='~shop_t2.webp'
+        ),
+        Template(
+            frame=2, area=(189, 682, 243, 697), color=(195, 166, 103)
+            # source='~shop_tab2_sub4_daily.webp'
         ),
     )
 )
