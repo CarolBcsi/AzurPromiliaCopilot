@@ -61,6 +61,34 @@
         "arg": "SignIn",
         "dt": "checkbox",
         "value": true
+      },
+      "Journey": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "Journey",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Event": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "Event",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Codex": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "Codex",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Shop": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "Shop",
+        "dt": "checkbox",
+        "value": true
       }
     },
     "Scheduler": {

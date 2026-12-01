@@ -3,11 +3,11 @@
     "_info": {
       "zh-CN": {
         "name": "免费福利",
-        "help": "领取邮件附件和每日签到奖励。登录时自动弹出的月卡奖励和签到页面在任何任务中都会自动处理"
+        "help": "领取不花钱的奖励：邮件附件、每日签到、星之旅录、活动、星临图志和商城里的免费礼包。只领取，不会购买或兑换任何东西。登录时自动弹出的月卡奖励和签到页面在任何任务中都会自动处理"
       },
       "en-US": {
         "name": "Freebies",
-        "help": "Claims mail attachments and the daily sign-in reward. The monthly card reward and the sign-in page that pop up at login are handled during any task"
+        "help": "Claims the rewards that cost nothing: mail attachments, the daily sign-in, the journey record, events, the kibo codex and the free packs of the shop. Only claims, never buys or exchanges anything. The monthly card reward and the sign-in page that pop up at login are handled during any task"
       }
     },
     "Mail": {
@@ -28,6 +28,46 @@
       "en-US": {
         "name": "Daily sign-in",
         "help": "Claim today's reward of the sign-in event 来自星海的礼赠"
+      }
+    },
+    "Journey": {
+      "zh-CN": {
+        "name": "星之旅录",
+        "help": "领取星之旅录各分页中已完成的旅录任务，以及旅录积分达到后的宝箱"
+      },
+      "en-US": {
+        "name": "Journey record",
+        "help": "Claim the finished tasks of every tab of the journey record 星之旅录 and the chests of its points track"
+      }
+    },
+    "Event": {
+      "zh-CN": {
+        "name": "活动奖励",
+        "help": "打开活动页面中带红点的活动，领取所有「领取」按钮的奖励，例如养成任务和登录日历。不会点「前往」"
+      },
+      "en-US": {
+        "name": "Event rewards",
+        "help": "Open the events with a red dot on the events page and claim every 领取 button, e.g. event tasks and login calendars. Never clicks 前往 (go to)"
+      }
+    },
+    "Codex": {
+      "zh-CN": {
+        "name": "星临图志调查奖励",
+        "help": "领取星临图志的调查奖励（奇波调查等级提升）"
+      },
+      "en-US": {
+        "name": "Kibo codex survey rewards",
+        "help": "Claim the survey rewards of the kibo codex 星临图志 (kibo survey level ups)"
+      }
+    },
+    "Shop": {
+      "zh-CN": {
+        "name": "商城免费礼包",
+        "help": "在商城的「新星优荐」和「甄选星品」中领取标有「免费领取」的礼包，以及已购礼包当天「可领取」的奖励。从不点击价格"
+      },
+      "en-US": {
+        "name": "Free shop packs",
+        "help": "Claim the packs marked 免费领取 (free) in the shop tabs 新星优荐 and 甄选星品, and the daily 可领取 reward of packs already bought. Never clicks a price"
       }
     }
   },
