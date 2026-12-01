@@ -290,7 +290,9 @@ class BigMap(UI):
         moved = None
         blind = 0
         for _ in self.loop():
-            view = self.bigmap_locate(prior=prior, labels=prior is None)
+            # Search near the last reading or the prediction of the drag, the whole map the first time
+            near = prior if prior is not None else last
+            view = self.bigmap_locate(prior=near, labels=near is None)
             if view is None:
                 if prior is None:
                     # Nothing but fog, look around for the explored part of the map
