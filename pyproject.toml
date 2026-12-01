@@ -1,0 +1,15 @@
+[tool.pytest.ini_options]
+# Screenshot golden tests, see alasio.testing.screenshot.
+# Screenshots live under collection/, a test binds one with @image("x/y.webp")
+addopts = ["-p", "alasio.testing.screenshot", "-p", "no:cacheprovider"]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py38"
+extend-exclude = ["module/config/**/*_model.py", "module/config/_index", "assets"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E731", "E741", "F403", "F405"]
