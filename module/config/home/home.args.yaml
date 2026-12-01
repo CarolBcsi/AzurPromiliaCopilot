@@ -12,8 +12,8 @@ HomeFarm:
   args:
     Enable: true
     Seed:
-      value: GoldWheat
-      option: [ GoldWheat ]
+      value: HomeSeed_1
+      option: [ HomeSeed_1 ]
     SeedsPerRun:
       value: 16
       range: 1~99
@@ -25,8 +25,8 @@ HomeCook:
   args:
     Enable: true
     Recipe:
-      value: SmallBiscuit
-      option: [ SmallBiscuit ]
+      value: HomeCooking_1051
+      option: [ HomeCooking_1051 ]
     TargetStock:
       value: 20
       range: 1~999
@@ -40,11 +40,10 @@ HomeFeed:
     TargetSatiety:
       value: 1000
       range: 0~99999
-    UseBiscuit: true
-    UseMushroom: false
-    UseBlueberry: false
-    UseSprout: false
-    UseApple: false
+    Foods:
+      dt: filter-order
+      value: HomeFood_9002901
+      option: [ HomeFood_9002901 ]
 
 HomeOrder:
   args:

@@ -57,14 +57,14 @@
         "name": "种子",
         "help": "要种的种子",
         "option_i18n": {
-          "GoldWheat": "普通金麦种子"
+          "HomeSeed_1": "普通金麦种子"
         }
       },
       "en-US": {
         "name": "Seed",
         "help": "The seed to plant",
         "option_i18n": {
-          "GoldWheat": "Common golden wheat seed"
+          "HomeSeed_1": "普通金麦种子"
         }
       }
     },
@@ -109,14 +109,112 @@
         "name": "食谱",
         "help": "要做的食物",
         "option_i18n": {
-          "SmallBiscuit": "普通小份波波饼"
+          "HomeCooking_1001": "金麦面包",
+          "HomeCooking_1002": "玉米煎饼",
+          "HomeCooking_1003": "惊奇爆谷",
+          "HomeCooking_1004": "禽肉卷饼",
+          "HomeCooking_1005": "大块头炭烤肉",
+          "HomeCooking_1006": "卷卷蛋饼",
+          "HomeCooking_1007": "奶香薯泥",
+          "HomeCooking_1008": "红茄汁",
+          "HomeCooking_1009": "茄红肉丸",
+          "HomeCooking_1010": "暖洋洋炖菜",
+          "HomeCooking_1011": "红烩肉排",
+          "HomeCooking_1012": "新月炖肉",
+          "HomeCooking_1013": "狼牙月薯",
+          "HomeCooking_1014": "夏露露风味烤串",
+          "HomeCooking_1015": "甘味酱菜",
+          "HomeCooking_1016": "浓郁茄汁烩面",
+          "HomeCooking_1017": "红萝排骨汤",
+          "HomeCooking_1018": "金麦腿扒千层",
+          "HomeCooking_1019": "蛋烧满味",
+          "HomeCooking_1020": "清爽沙拉",
+          "HomeCooking_1021": "风拂麦田",
+          "HomeCooking_1022": "丰获恩典",
+          "HomeCooking_1023": "南瓜杰克蛋糕",
+          "HomeCooking_1024": "浮浮云朵糖",
+          "HomeCooking_1025": "秋日田园派",
+          "HomeCooking_1026": "圆滚滚南瓜包",
+          "HomeCooking_1027": "双色派派糖",
+          "HomeCooking_1028": "金麦面粉",
+          "HomeCooking_1029": "新月薯泥",
+          "HomeCooking_1030": "狼椒粉",
+          "HomeCooking_1031": "红茄酱",
+          "HomeCooking_1032": "玉米粉",
+          "HomeCooking_1033": "派派粉",
+          "HomeCooking_1034": "友爱团子",
+          "HomeCooking_1035": "幸运甜糕",
+          "HomeCooking_1037": "璐璐卡营养餐",
+          "HomeCooking_1038": "星临者素肉丸",
+          "HomeCooking_1039": "红茄蜜",
+          "HomeCooking_1041": "汁汁炖肉",
+          "HomeCooking_1043": "派派酥",
+          "HomeCooking_1044": "珍珠薯泥",
+          "HomeCooking_1045": "跑得快",
+          "HomeCooking_1046": "蜜汁新月薯",
+          "HomeCooking_1048": "火辣辣辣红果",
+          "HomeCooking_1049": "谷仓满溢",
+          "HomeCooking_1051": "小份波波饼",
+          "HomeCooking_1054": "隔夜金麦",
+          "HomeCooking_1055": "红茄烘蛋",
+          "HomeCooking_1062": "蜂蜜松饼",
+          "HomeCooking_1063": "金麦奶早餐"
         }
       },
       "en-US": {
         "name": "Recipe",
         "help": "The food to cook",
         "option_i18n": {
-          "SmallBiscuit": "Common small Bobo biscuit"
+          "HomeCooking_1001": "金麦面包",
+          "HomeCooking_1002": "玉米煎饼",
+          "HomeCooking_1003": "惊奇爆谷",
+          "HomeCooking_1004": "禽肉卷饼",
+          "HomeCooking_1005": "大块头炭烤肉",
+          "HomeCooking_1006": "卷卷蛋饼",
+          "HomeCooking_1007": "奶香薯泥",
+          "HomeCooking_1008": "红茄汁",
+          "HomeCooking_1009": "茄红肉丸",
+          "HomeCooking_1010": "暖洋洋炖菜",
+          "HomeCooking_1011": "红烩肉排",
+          "HomeCooking_1012": "新月炖肉",
+          "HomeCooking_1013": "狼牙月薯",
+          "HomeCooking_1014": "夏露露风味烤串",
+          "HomeCooking_1015": "甘味酱菜",
+          "HomeCooking_1016": "浓郁茄汁烩面",
+          "HomeCooking_1017": "红萝排骨汤",
+          "HomeCooking_1018": "金麦腿扒千层",
+          "HomeCooking_1019": "蛋烧满味",
+          "HomeCooking_1020": "清爽沙拉",
+          "HomeCooking_1021": "风拂麦田",
+          "HomeCooking_1022": "丰获恩典",
+          "HomeCooking_1023": "南瓜杰克蛋糕",
+          "HomeCooking_1024": "浮浮云朵糖",
+          "HomeCooking_1025": "秋日田园派",
+          "HomeCooking_1026": "圆滚滚南瓜包",
+          "HomeCooking_1027": "双色派派糖",
+          "HomeCooking_1028": "金麦面粉",
+          "HomeCooking_1029": "新月薯泥",
+          "HomeCooking_1030": "狼椒粉",
+          "HomeCooking_1031": "红茄酱",
+          "HomeCooking_1032": "玉米粉",
+          "HomeCooking_1033": "派派粉",
+          "HomeCooking_1034": "友爱团子",
+          "HomeCooking_1035": "幸运甜糕",
+          "HomeCooking_1037": "璐璐卡营养餐",
+          "HomeCooking_1038": "星临者素肉丸",
+          "HomeCooking_1039": "红茄蜜",
+          "HomeCooking_1041": "汁汁炖肉",
+          "HomeCooking_1043": "派派酥",
+          "HomeCooking_1044": "珍珠薯泥",
+          "HomeCooking_1045": "跑得快",
+          "HomeCooking_1046": "蜜汁新月薯",
+          "HomeCooking_1048": "火辣辣辣红果",
+          "HomeCooking_1049": "谷仓满溢",
+          "HomeCooking_1051": "小份波波饼",
+          "HomeCooking_1054": "隔夜金麦",
+          "HomeCooking_1055": "红茄烘蛋",
+          "HomeCooking_1062": "蜂蜜松饼",
+          "HomeCooking_1063": "金麦奶早餐"
         }
       }
     },
@@ -166,48 +264,28 @@
         "help": "Stop feeding when satiety reaches this"
       }
     },
-    "UseBiscuit": {
-      "zh-CN": {"name": "使用波波饼", "help": ""},
-      "en-US": {"name": "Use Bobo biscuit", "help": ""}
-    },
-    "UseMushroom": {
+    "Foods": {
       "zh-CN": {
-        "name": "使用红蘑菇",
-        "help": "订单可能需要，默认不用"
+        "name": "可用食物",
+        "help": "按顺序使用这些食物，每次放上整组。生鲜食材订单也可能需要，默认只用波波饼。",
+        "option_i18n": {
+          "HomeFood_9002901": "小份波波饼 (+25)",
+          "HomeFood_306006": "斑红菇 (+1)",
+          "HomeFood_306004": "汁石 (+1)",
+          "HomeFood_306001": "清月果 (+1)",
+          "HomeFood_306000": "红果 (+1)"
+        }
       },
       "en-US": {
-        "name": "Use red mushroom",
-        "help": "Orders may need it, off by default"
-      }
-    },
-    "UseBlueberry": {
-      "zh-CN": {
-        "name": "使用蓝莓",
-        "help": "订单可能需要，默认不用"
-      },
-      "en-US": {
-        "name": "Use blueberry",
-        "help": "Orders may need it, off by default"
-      }
-    },
-    "UseSprout": {
-      "zh-CN": {
-        "name": "使用绿芽果",
-        "help": "订单可能需要，默认不用"
-      },
-      "en-US": {
-        "name": "Use sprout fruit",
-        "help": "Orders may need it, off by default"
-      }
-    },
-    "UseApple": {
-      "zh-CN": {
-        "name": "使用苹果",
-        "help": "订单可能需要，默认不用"
-      },
-      "en-US": {
-        "name": "Use apple",
-        "help": "Orders may need it, off by default"
+        "name": "Foods to use",
+        "help": "Used in this order, a whole stack at a time. Raw ingredients may be needed by orders, so only Bobo biscuits by default.",
+        "option_i18n": {
+          "HomeFood_9002901": "小份波波饼 (+25)",
+          "HomeFood_306006": "斑红菇 (+1)",
+          "HomeFood_306004": "汁石 (+1)",
+          "HomeFood_306001": "清月果 (+1)",
+          "HomeFood_306000": "红果 (+1)"
+        }
       }
     }
   },

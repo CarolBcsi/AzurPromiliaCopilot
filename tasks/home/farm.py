@@ -14,7 +14,7 @@ OCR_SEED_QUANTITY = Digit((145, 452, 190, 480), name='OCR_SEED_QUANTITY')
 
 # Seed option -> (inventory icon, title of the quantity card)
 SEEDS = {
-    'GoldWheat': (SEED_WHEAT, SEED_WHEAT_TITLE),
+    'HomeSeed_1': (SEED_WHEAT, SEED_WHEAT_TITLE),
 }
 
 

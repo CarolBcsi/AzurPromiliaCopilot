@@ -9,6 +9,19 @@ OCR_HUB_SATIETY = DigitCounter((833, 565, 910, 591), name='OCR_HUB_SATIETY')
 
 
 class HomeUI(UI):
+    def on_page(self, page):
+        """
+        For the state loops of a chore: whether the screen is on `page`, handling
+        the popups when it is not.
+
+        Returns:
+            bool: If on the page
+        """
+        if self.ui_page_appear(page):
+            return True
+        self.ui_additional()
+        return False
+
     def handle_home_popup(self, interval=2):
         """
         The popups of the homestead: the 收获物品 receipt after collecting and the

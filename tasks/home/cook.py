@@ -1,12 +1,13 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.home.cook.asset import (
-    COOK_CHECK, COOK_FINISHED, COOK_IDLE, COOK_PLUS, COOK_START, RECIPE_BISCUIT, RECIPE_BISCUIT_CELL)
-from module.base.button import get_button
-from module.ocr.ocr import Digit
+from assets.home.cook.asset import COOK_FINISHED, COOK_IDLE, COOK_PLUS, COOK_START
+from module.base.button import ClickButton, get_button
+from module.ocr.keyword import normalize
+from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_cook
 from tasks.home.base import HomeUI
+from tasks.home.keywords import HomeCooking
 from tasks.home.ocr import MaterialCounter
 
 # "拥有数量: 4" on the recipe card
@@ -20,10 +21,22 @@ COOK_QUEUE_ROWS = 4
 # Longest wait for a started batch to finish in the same run, in seconds
 COOK_WAIT_LIMIT = 240
 
-# Recipe option -> (name on the recipe card, cell in the recipe grid, record of the material)
-RECIPES = {
-    'SmallBiscuit': (RECIPE_BISCUIT, RECIPE_BISCUIT_CELL, 'HomeWheat'),
-}
+# Recipe name on the recipe card, with the quality: "普通小份波波饼"
+OCR_COOK_RECIPE = Ocr((866, 146, 1001, 169), name='OCR_COOK_RECIPE')
+# Captions of the recipe grid
+OCR_COOK_GRID = Ocr((345, 170, 825, 640), name='OCR_COOK_GRID')
+# Category tab 全部 above the recipe grid
+COOK_TAB_ALL = ClickButton((460, 115, 520, 165), name='COOK_TAB_ALL')
+# Items of 金麦 in all qualities, the material shown on the dashboard
+WHEAT_ITEMS = (400101, 400102, 400103, 400104, 400105)
+
+
+def cook_recipes():
+    """
+    Returns:
+        list[HomeCooking]: Recipes of the cooking pot that have materials
+    """
+    return [r for r in HomeCooking.all() if r.materials and r.time > 0]
 
 
 class HomeCook(HomeUI):
@@ -55,9 +68,7 @@ class HomeCook(HomeUI):
         collected = 0
         timer = Timer(1.5, count=3)
         for _ in self.loop(skip_first=False):
-            if self.ui_additional():
-                continue
-            if not self.appear(COOK_CHECK):
+            if not self.on_page(page_home_cook):
                 continue
             rows = self.cook_finished_rows()
             if not rows:
@@ -77,9 +88,40 @@ class HomeCook(HomeUI):
             collected += 1
         return collected
 
-    def cook_select_recipe(self, name, cell):
+    def is_recipe_selected(self, recipe):
         """
-        Make sure the recipe card shows the recipe.
+        Args:
+            recipe (HomeCooking):
+        """
+        name = normalize(OCR_COOK_RECIPE.ocr_single_line(self.device.image))
+        # the card shows the quality in front: 普通 / 优质 / ...
+        return name.endswith(normalize(recipe.cn))
+
+    def find_recipe_cell(self, recipe):
+        """
+        Returns:
+            ClickButton | None: The recipe cell in the grid
+        """
+        target = normalize(recipe.cn)
+        for result in OCR_COOK_GRID.detect_and_ocr(self.device.image):
+            # neighbouring captions may come back as one line, "大块头炭烤肉 红萝排骨汤"
+            parts = result.ocr_text.split()
+            for index, part in enumerate(parts):
+                if normalize(part) != target:
+                    continue
+                x1, y1, x2, y2 = result.box
+                width = (x2 - x1) / len(parts)
+                x = int(x1 + width * (index + 0.5))
+                # the cell picture is above its caption
+                return ClickButton((x - 30, y1 - 70, x + 30, y1 - 20), name=f'RECIPE_{recipe.cn}')
+        return None
+
+    def cook_select_recipe(self, recipe):
+        """
+        Make sure the recipe card shows the recipe, look for it in the tab 全部.
+
+        Args:
+            recipe (HomeCooking):
 
         Returns:
             bool: If selected
@@ -87,12 +129,28 @@ class HomeCook(HomeUI):
         Pages:
             in: page_home_cook
         """
-        for _ in self.loop(skip_first=False, timeout=6):
-            if self.appear(name):
-                return True
-            if self.appear_then_click(cell, interval=2):
-                continue
-        logger.warning(f'Recipe {name} not found')
+        if self.is_recipe_selected(recipe):
+            return True
+        logger.info(f'Select recipe {recipe.cn}')
+        self.device.click(COOK_TAB_ALL)
+        for _ in self.loop(skip_first=False, timeout=1):
+            pass
+        # back to the top of the grid
+        self.device.swipe((585, 260), (585, 600), duration=(0.3, 0.4), name='COOK_GRID_TOP')
+        self.device.swipe((585, 260), (585, 600), duration=(0.3, 0.4), name='COOK_GRID_TOP')
+        for _ in range(6):
+            for _ in self.loop(skip_first=False, timeout=1):
+                pass
+            cell = self.find_recipe_cell(recipe)
+            if cell is not None:
+                self.device.click(cell)
+                for _ in self.loop(skip_first=False, timeout=3):
+                    if self.is_recipe_selected(recipe):
+                        return True
+                break
+            # about two rows per page
+            self.device.swipe((585, 520), (585, 280), duration=(0.6, 0.7), name='COOK_GRID_DOWN')
+        logger.warning(f'Recipe {recipe.cn} not found')
         return False
 
     def cook_set_quantity(self, quantity):
@@ -106,7 +164,7 @@ class HomeCook(HomeUI):
         last = -1
         stuck = 0
         for _ in self.loop(skip_first=False):
-            if not self.appear(COOK_START):
+            if not self.on_page(page_home_cook):
                 continue
             current = OCR_COOK_QUANTITY.ocr_single_line(self.device.image)
             if current >= quantity or stuck >= 3:
@@ -136,9 +194,7 @@ class HomeCook(HomeUI):
             if timeout.reached():
                 logger.info('Cooking takes too long, leave it for the next run')
                 break
-            if not self.appear(COOK_CHECK):
-                if self.ui_additional():
-                    continue
+            if not self.on_page(page_home_cook):
                 continue
             if self.cook_finished_rows():
                 self.cook_collect()
@@ -161,26 +217,29 @@ class HomeCook(HomeUI):
         """
         logger.hr('Home cook', level=1)
         conf = self.config.HomeCook
-        name, cell, record = RECIPES[conf.Recipe]
+        recipe = HomeCooking.find(conf.Recipe)
         self.ui_ensure(page_home_cook)
         for _ in self.loop(skip_first=False, timeout=3):
             if self.appear(COOK_START):
                 break
         self.cook_collect()
-        if not self.cook_select_recipe(name, cell):
+        if not self.cook_select_recipe(recipe):
             return 0
 
         # the card fades in the new numbers
         for _ in self.loop(skip_first=False, timeout=1):
             pass
         stock = OCR_COOK_STOCK.ocr_single_line(self.device.image)
-        owned, _, need = OCR_COOK_MATERIAL.ocr_single_line(self.device.image)
+        owned, _, total = OCR_COOK_MATERIAL.ocr_single_line(self.device.image)
+        # the counter shows the need of the whole batch (the quantity stays from the last batch),
+        # the need of one is in the recipe table
+        need = recipe.materials[0].amount if total > 0 else 0
         idle = self.cook_idle_rows()
         logger.attr('CookStock', stock)
         logger.attr('CookMaterial', f'{owned}/{need}')
         logger.attr('CookIdleRows', idle)
-        if need > 0:
-            getattr(self.config, record).set(owned)
+        if need > 0 and recipe.materials[0].items == WHEAT_ITEMS:
+            self.config.HomeWheat.set(owned)
         if stock >= conf.TargetStock:
             logger.info(f'Stock {stock} reached target {conf.TargetStock}')
             return 0

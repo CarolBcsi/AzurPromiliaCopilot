@@ -15,11 +15,23 @@ ORDER_VIEW = (420, 100, 1250, 612)
 
 
 class HomeOrder(HomeUI):
-    def get_order_coin(self):
+    def get_order_coin(self, record=True):
         coin = OCR_ORDER_COIN.ocr_single_line(self.device.image)
-        if coin > 0:
+        if record and coin > 0:
             self.config.HomeCoin.set(coin)
         return coin
+
+    def is_order_submit_at(self, button):
+        """
+        Returns:
+            bool: If a 提交订单 button is still near the position of `button`
+        """
+        x, y = button.area.center()
+        for other in self.iter_order_submit():
+            ox, oy = other.area.center()
+            if abs(ox - x) < 40 and abs(oy - y) < 40:
+                return True
+        return False
 
     def iter_order_submit(self):
         """
@@ -42,20 +54,24 @@ class HomeOrder(HomeUI):
             out: page_home_order
         """
         logger.info(f'Submit order at {button.area}')
-        coin = self.get_order_coin()
+        coin = self.get_order_coin(record=False)
         self.device.click(button)
         timeout = Timer(5, count=10).start()
+        changed = False
         for _ in self.loop(skip_first=False):
             if timeout.reached():
                 logger.warning('Order submit timeout')
                 break
-            if self.ui_additional():
+            if not self.on_page(page_home_order):
                 continue
-            if not self.appear(ORDER_CHECK):
-                continue
-            new = self.get_order_coin()
-            if new != coin and new > 0:
-                logger.info(f'Home coin {coin} -> {new}')
+            if not changed:
+                new = self.get_order_coin(record=False)
+                if new != coin and new > 0:
+                    logger.info(f'Home coin {coin} -> {new}')
+                    self.config.HomeCoin.set(new)
+                    changed = True
+            # the card fades out after the coins change
+            if changed and not self.is_order_submit_at(button):
                 break
         # Each card has its own button, the same position may be clicked again for another card
         self.device.click_record_clear()
@@ -102,9 +118,7 @@ class HomeOrder(HomeUI):
             if submitted >= limit:
                 logger.info(f'Reached the submit limit {limit}')
                 break
-            if self.ui_additional():
-                continue
-            if not self.appear(ORDER_CHECK):
+            if not self.on_page(page_home_order):
                 continue
             buttons = self.iter_order_submit()
             if buttons:

@@ -1,6 +1,6 @@
 from alasio.testing.screenshot import image
 
-from assets.home.cook.asset import COOK_START, RECIPE_BISCUIT
+from assets.home.cook.asset import COOK_START
 from assets.home.farm.asset import FARM_COLLECT, SEED_DEPOSIT, SEED_SLOT_EMPTY, SEED_WHEAT, SEED_WHEAT_TITLE
 from assets.home.food.asset import FOOD_BREAD, FOOD_MUSHROOM
 from assets.home.hub.asset import HOME_COLLECT, HOME_COLLECT_RANCH
@@ -134,7 +134,6 @@ class TestCook:
         x, y = rows[0].button.center()
         assert abs(x - 316) < 8 and abs(y - 386) < 8
         assert main.cook_idle_rows() == 3
-        assert main.appear(RECIPE_BISCUIT)
         assert main.appear(COOK_START)
         assert ocr(main, OCR_COOK_STOCK) == 0
         assert ocr(main, OCR_COOK_QUANTITY) == 1
@@ -152,3 +151,32 @@ class TestCook:
         assert ocr(main, OCR_COOK_STOCK) == 2
         # read as "7674" on the plain area
         assert ocr(main, OCR_COOK_MATERIAL)[::2] == (76, 4)
+
+
+class TestLive:
+    @image('home/hub_no_basket.webp')
+    def test_hub_no_basket(self, main: Home):
+        # the baskets are gone when there is nothing to collect
+        assert main.ui_get_current_page() == page_home
+        assert not main.appear(HOME_COLLECT)
+        assert not main.appear(HOME_COLLECT_RANCH)
+        assert main.get_hub_satiety() == (50, 17700)
+
+    @image('home/cook_tab_all.webp')
+    def test_recipe_grid(self, main: Home):
+        from tasks.home.keywords import HomeCooking
+        biscuit = HomeCooking.find('小份波波饼')
+        assert not main.is_recipe_selected(biscuit)
+        assert main.is_recipe_selected(HomeCooking.find('玉米煎饼'))
+        cell = main.find_recipe_cell(biscuit)
+        x, y = cell.button.center()
+        assert abs(x - 429) < 20 and abs(y - 475) < 25
+        # a caption merged with its neighbour by the detector
+        cell = main.find_recipe_cell(HomeCooking.find('红萝排骨汤'))
+        x, _ = cell.button.center()
+        assert abs(x - 745) < 25
+
+    @image('home/food_fed.webp')
+    def test_food_fed(self, main: Home):
+        assert ocr(main, OCR_FOOD_SATIETY)[::2] == (500, 17700)
+        assert main.find_food([FOOD_BREAD]) is None

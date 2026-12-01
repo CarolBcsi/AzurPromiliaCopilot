@@ -1,11 +1,20 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.home.food.asset import FOOD_APPLE, FOOD_BLUEBERRY, FOOD_BREAD, FOOD_CHECK, FOOD_MUSHROOM, FOOD_SPROUT
+from assets.home.food.asset import FOOD_APPLE, FOOD_BLUEBERRY, FOOD_BREAD, FOOD_MUSHROOM, FOOD_SPROUT
 from module.ocr.ocr import DigitCounter
 from tasks.base.page import page_home, page_home_food
 from tasks.home.base import HomeUI
 
+# Foods recognised on the table inventory: HomeFood keyword name -> template.
+# Every quality of a food has the same picture, the template matches all of them.
+FOODS = {
+    'HomeFood_9002901': FOOD_BREAD,  # 小份波波饼
+    'HomeFood_306006': FOOD_MUSHROOM,  # 斑红菇
+    'HomeFood_306004': FOOD_BLUEBERRY,  # 汁石
+    'HomeFood_306001': FOOD_SPROUT,  # 清月果
+    'HomeFood_306000': FOOD_APPLE,  # 红果
+}
 # "饱腹值 25/12400" at the top of the food table
 OCR_FOOD_SATIETY = DigitCounter((585, 149, 696, 176), name='OCR_FOOD_SATIETY')
 
@@ -16,19 +25,7 @@ class HomeFeed(HomeUI):
         Returns:
             list: Food assets the user allows, in the order they are used
         """
-        conf = self.config.HomeFeed
-        foods = []
-        if conf.UseBiscuit:
-            foods.append(FOOD_BREAD)
-        if conf.UseMushroom:
-            foods.append(FOOD_MUSHROOM)
-        if conf.UseBlueberry:
-            foods.append(FOOD_BLUEBERRY)
-        if conf.UseSprout:
-            foods.append(FOOD_SPROUT)
-        if conf.UseApple:
-            foods.append(FOOD_APPLE)
-        return foods
+        return [FOODS[name] for name in self.config.HomeFeed.Foods if name in FOODS]
 
     def get_food_satiety(self):
         """
@@ -36,7 +33,6 @@ class HomeFeed(HomeUI):
             tuple[int, int]: (current, capacity)
         """
         current, _, total = OCR_FOOD_SATIETY.ocr_single_line(self.device.image)
-        self.record_satiety(current, total)
         return current, total
 
     def find_food(self, foods):
@@ -62,9 +58,7 @@ class HomeFeed(HomeUI):
         satiety = None
         wait = Timer(5, count=10)
         for _ in self.loop(skip_first=False):
-            if self.ui_additional():
-                continue
-            if not self.appear(FOOD_CHECK):
+            if not self.on_page(page_home_food):
                 continue
             current, total = self.get_food_satiety()
             if total <= 0:
@@ -85,6 +79,7 @@ class HomeFeed(HomeUI):
             fed += 1
             satiety = current
             wait.reset()
+        self.record_satiety(current, total)
         return fed
 
     def feed(self):
