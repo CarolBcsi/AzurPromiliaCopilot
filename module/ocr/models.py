@@ -22,8 +22,8 @@ class OcrModel:
         import onnxruntime
         onnxruntime.set_default_logger_severity(3)
         from rapidocr import RapidOCR
-        cores = os.cpu_count() or 2
-        threads = 4 if cores >= 8 else 2
+        # More threads barely help the small models and steal CPU from the game on a single board device
+        threads = 2
         return RapidOCR(params={
             'Global.use_cls': False,
             'Global.log_level': 'error',
