@@ -239,3 +239,19 @@ class TestArrival:
         view = locate_texture(main.device.image, VALLEY)
         found = locate_texture(main.device.image, VALLEY, prior=view.moved(60, -40))
         assert found is not None and distance(found.origin, view.origin) < 1
+
+
+class TestDrag:
+    @image('map/bigmap/open.webp')
+    def test_drag(self, main: BigMap):
+        # The content moves 2/3 of the finger's way: 300 px left is a 450 px drag
+        moved = main._bigmap_drag(-300, 0)
+        assert moved == (-300, 0)
+        (p1, p2), = [drag[:2] for drag in main.device.drags]
+        assert abs((p2[0] - p1[0]) - (-450)) < 1 and abs(p2[1] - p1[1]) < 1
+
+    @image('map/bigmap/open.webp')
+    def test_drag_clamped(self, main: BigMap):
+        # One drag goes at most across the drag area
+        dx, dy = main._bigmap_drag(-2000, 900)
+        assert -680 < dx < -650 and 320 < dy < 330

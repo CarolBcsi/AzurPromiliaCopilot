@@ -52,6 +52,8 @@ MAP_TAP_AREA_WIDE = (150, 75, 1170, 630)
 DRAG_AREA = (150, 110, 1150, 600)
 # The map moves this much of the finger's way
 DRAG_RATIO = 2 / 3
+# Drags to try when the map shows nothing but fog, map px: east, south, west, north
+BLIND_DRAGS = ((-600, 0), (0, -300), (600, 0), (600, 0), (0, 300), (0, 300), (-600, 0), (-600, 0))
 # Slider knob x: 501 at the smallest zoom, 779 at the largest, the map opens in the middle
 ZOOM_KNOB_DEFAULT = 640
 ZOOM_KNOB_Y = 661
@@ -249,23 +251,20 @@ class BigMap(UI):
             self.view = view
         return view
 
-    def _bigmap_drag(self, view, target):
+    def _bigmap_drag(self, dx, dy):
         """
-        Drag the map so that the screen point `target` moves to the centre.
+        Drag the map content by (dx, dy) screen px, as far as one drag goes.
 
         Returns:
-            BigmapView: Predicted view after the drag
+            tuple[float, float]: How far the content should have moved
         """
-        dx = (SCREEN_CENTRE[0] - target[0]) / DRAG_RATIO
-        dy = (SCREEN_CENTRE[1] - target[1]) / DRAG_RATIO
         x1, y1, x2, y2 = DRAG_AREA
-        dx = float(np.clip(dx, x1 - x2, x2 - x1))
-        dy = float(np.clip(dy, y1 - y2, y2 - y1))
+        fx = float(np.clip(dx / DRAG_RATIO, x1 - x2, x2 - x1))
+        fy = float(np.clip(dy / DRAG_RATIO, y1 - y2, y2 - y1))
         cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
-        start = (cx - dx / 2, cy - dy / 2)
-        end = (cx + dx / 2, cy + dy / 2)
-        self.device.drag(start, end, point_random=(0, 0, 0, 0), name='BIGMAP_DRAG')
-        return view.moved(dx * DRAG_RATIO, dy * DRAG_RATIO)
+        self.device.drag((cx - fx / 2, cy - fy / 2), (cx + fx / 2, cy + fy / 2), point_random=(0, 0, 0, 0),
+                         name='BIGMAP_DRAG')
+        return fx * DRAG_RATIO, fy * DRAG_RATIO
 
     def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8):
         """
@@ -289,12 +288,20 @@ class BigMap(UI):
         last = None
         count = 0
         moved = None
+        blind = 0
         for _ in self.loop():
             view = self.bigmap_locate(prior=prior, labels=prior is None)
             if view is None:
                 if prior is None:
-                    logger.warning('Bigmap cannot be localised')
-                    return None
+                    # Nothing but fog, look around for the explored part of the map
+                    if blind >= len(BLIND_DRAGS):
+                        logger.warning('Bigmap cannot be localised')
+                        return None
+                    logger.info('Bigmap cannot be localised, drag to look around')
+                    self._bigmap_drag(*BLIND_DRAGS[blind])
+                    blind += 1
+                    last = None
+                    continue
                 # Under the fog of war the drag tells where the map is
                 logger.info('Bigmap under the fog, use the predicted view')
                 view = prior
@@ -321,7 +328,7 @@ class BigMap(UI):
                 logger.warning(f'Bigmap goto {position}: too many drags')
                 return None
             moved = point
-            prior = self._bigmap_drag(view, point)
+            prior = view.moved(*self._bigmap_drag(SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1]))
             last = None
             count += 1
 
@@ -369,7 +376,8 @@ class BigMap(UI):
         Tap the teleport on the map until its detail opens.
 
         Returns:
-            bool: If selected, False if nothing with its name could be selected
+            bool | None: If selected, False if nothing with its name could be selected,
+                None if the map could not be localised
 
         Pages:
             in: page_bigmap
@@ -406,7 +414,7 @@ class BigMap(UI):
                     return False
                 point = self.bigmap_goto(teleport.position)
                 if point is None:
-                    return False
+                    return None
                 x, y = (int(round(v)) for v in point)
                 self.device.click(ClickButton((x - 2, y - 2, x + 3, y + 3), name='BIGMAP_TELEPORT_NODE'))
                 self.interval_reset(BIGMAP_GOTO_WORLD, interval=3)
@@ -470,7 +478,12 @@ class BigMap(UI):
             return False
         self.bigmap_zoom_reset()
 
-        if not self._teleport_select(teleport):
+        selected = self._teleport_select(teleport)
+        if selected is None:
+            logger.warning(f'Teleport {teleport.cn}: the big map is not localised')
+            return False
+        if not selected:
+            # Not drawn on the map: not unlocked yet, e.g. by 星识等级
             self.teleport_locked.add(teleport)
             return False
         unlocked = None
