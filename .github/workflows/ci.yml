@@ -46,6 +46,9 @@ jobs:
       - name: Requirements have wheels on every target
         run: python deploy/lock_requirements.py --check
 
+      - name: Installed Alasio is the pinned build with every patch
+        run: python deploy/check_alasio.py
+
       - name: Config generation is up to date
         run: |
           python -m module.config.gen
