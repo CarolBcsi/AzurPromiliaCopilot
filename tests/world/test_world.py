@@ -95,6 +95,11 @@ class TestRouteRun:
         assert run.locked == ['locked'] and run.done == 1
         # The nearest activated teleport replaces it, the walk starts at its landing
         assert ('nearest', (10., 10.)) in script.calls and ('init', (5., 5.)) in script.calls
+        # No activated teleport on the map at all: the route stops
+        script.nearest = None
+        plan.legs.append(RouteLeg(teleport=FakeTeleport(2, 'two', (0., 0.)), stops=stops(target(2, 20, 20))))
+        run = main.route_run(plan, lambda stop: DONE)
+        assert (run.done, run.skipped, run.legs, run.aborted) == (0, 1, 1, 'teleports')
 
     @image('base/world_day.webp')
     def test_interrupt_resumes(self, main: World):

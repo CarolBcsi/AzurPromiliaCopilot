@@ -76,6 +76,9 @@ class Gather(World, GatherInteract):
         logger.attr('GatherTargets', f'{MapPlane.find(plane).cn}: {len(available)} of {len(targets)}')
         if not available:
             return None
+        if not self.bigmap_plane_set(plane):
+            logger.warning(f'Gather: {MapPlane.find(plane).cn} is not reachable yet')
+            return None
         plan = plan_route(available, self.world_teleports(plane), plane=plane)
         plan.legs.sort(key=leg_value, reverse=True)
         return self.route_run(plan, self.gather_stop, record=record, deadline=deadline)

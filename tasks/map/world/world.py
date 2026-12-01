@@ -47,7 +47,8 @@ class RouteRun:
     legs: int = 0
     # Teleports of legs that were not activated
     locked: list = field(default_factory=list)
-    # Why the run stopped before the end: 'time', 'failures', '' if it ran to the end
+    # Why the run stopped before the end: 'time', 'failures', 'teleports' (none activated on the map),
+    # '' if it ran to the end
     aborted: str = ''
     started: float = field(default_factory=time.time)
 
@@ -283,7 +284,9 @@ class World(MapControl, BigMap):
             first = targets[0].position if targets else teleport.landing
             teleport = self.teleport_nearest(teleport.arrival_plane, first)
             if teleport is None:
+                # No activated teleport on the map, the other legs would not get further
                 run.skipped += len(targets)
+                run.aborted = 'teleports'
                 return
         self.map_init(teleport.arrival_plane, teleport.landing)
         failures = 0
@@ -298,10 +301,12 @@ class World(MapControl, BigMap):
                 via = []
                 run.skipped += 1
                 continue
+            start, started = self.minimap.position, time.time()
             result = self.route_walk(via, stop)
             via = []
             if result == 'lost':
                 result = self.route_reteleport(teleport, stop)
+            self.route_walk_log(stop, result, start, started)
             if result == 'arrive':
                 outcome = handler(stop)
             elif result == 'lost':
@@ -328,6 +333,16 @@ class World(MapControl, BigMap):
                     return
             else:
                 run.skipped += 1
+
+    def route_walk_log(self, stop, result, start, started):
+        """One line per walk: time, straight distance, where it ended and how far from the stop"""
+        end = self.minimap.position
+        text = f'Walk {result} in {time.time() - started:.1f}s'
+        if start is not None and end is not None:
+            text += f', {math.dist(start, end):.1f} m straight'
+        if end is not None:
+            text += f', at ({end[0]:.1f}, {end[1]:.1f}), {math.dist(end, stop.position):.2f} m off'
+        logger.info(text)
 
     def route_reteleport(self, teleport, stop):
         """
