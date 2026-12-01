@@ -3,6 +3,7 @@ from alasio.logger import logger
 
 from assets.home.cook.asset import (
     COOK_CHECK, COOK_FINISHED, COOK_IDLE, COOK_PLUS, COOK_START, RECIPE_BISCUIT, RECIPE_BISCUIT_CELL)
+from module.base.button import get_button
 from module.ocr.ocr import Digit
 from tasks.base.page import page_home_cook
 from tasks.home.base import HomeUI
@@ -116,7 +117,7 @@ class HomeCook(HomeUI):
                 stuck = 0
             last = current
             self.device.click(COOK_PLUS)
-            self.device.click_record_remove(COOK_PLUS)
+            self.device.click_record_remove(get_button(COOK_PLUS))
         return current
 
     def cook_wait(self, seconds):

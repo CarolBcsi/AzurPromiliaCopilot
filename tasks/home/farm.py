@@ -104,7 +104,7 @@ class HomeFarm(HomeUI):
             last = current
             self.device.click(SEED_PLUS)
             # + is clicked once per seed
-            self.device.click_record_remove(SEED_PLUS)
+            self.device.click_record_remove(get_button(SEED_PLUS))
         return current if deposited else 0
 
     def farm_plant(self):
@@ -126,7 +126,9 @@ class HomeFarm(HomeUI):
         for _ in self.loop(skip_first=False, timeout=3):
             if self.appear(SEED_CHECK) and self.appear(icon):
                 break
-        if not self.appear(SEED_SLOT_EMPTY):
+        # a quantity card left open by an interrupted run covers the first slot
+        card_open = self.appear(SEED_DEPOSIT) and self.appear(title)
+        if not card_open and not self.appear(SEED_SLOT_EMPTY):
             logger.info('Seed queue is not empty, skip planting')
             return 0
         if not self.appear(icon):
@@ -156,6 +158,8 @@ class HomeFarm(HomeUI):
             out: page_home_seed or page_home_farm
         """
         logger.hr('Home farm', level=1)
-        self.ui_ensure(page_home_farm)
-        self.farm_collect()
+        # finish a quantity card left open by an interrupted run first
+        if not (self.ui_get_current_page() == page_home_seed and self.appear(SEED_DEPOSIT)):
+            self.ui_goto(page_home_farm)
+            self.farm_collect()
         return self.farm_plant()

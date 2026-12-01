@@ -1,7 +1,7 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.home.hub.asset import HARVEST_CHECK, HOME_CHECK, HOME_COLLECT, HOME_COLLECT_RANCH, UPGRADE_CHECK
+from assets.home.hub.asset import HOME_CHECK, HOME_COLLECT, HOME_COLLECT_RANCH
 from tasks.base.page import page_home
 from tasks.home.base import HomeUI
 
@@ -21,27 +21,35 @@ class HomeCollect(HomeUI):
             in: page_home
             out: page_home
         """
-        logger.hr(f'Collect {basket}', level=2)
+        logger.hr(f'Collect {basket.name}', level=2)
         collected = False
         clicked = False
         # The basket pops in a moment after the hub opens
         missing_timer = Timer(2, count=4)
         # The basket is always there, nothing to collect if no receipt comes up shortly after the click
         empty_timer = Timer(3, count=6)
+        # A level up popup may follow the receipt after a short animation
+        confirm_timer = Timer(1.5, count=3)
         self.interval_clear(basket)
-        for _ in self.loop():
-            if self.appear(HARVEST_CHECK) or self.appear(UPGRADE_CHECK):
-                collected = True
+        for _ in self.loop(skip_first=False):
             if self.handle_home_popup():
+                if clicked:
+                    collected = True
+                confirm_timer.clear()
                 continue
             if not self.appear(HOME_CHECK):
+                confirm_timer.clear()
                 if self.ui_additional():
                     continue
                 continue
             # On the hub
             if collected:
-                logger.info('Collected')
-                break
+                if not confirm_timer.started():
+                    confirm_timer.start()
+                if confirm_timer.reached():
+                    logger.info('Collected')
+                    break
+                continue
             if clicked:
                 if not empty_timer.started():
                     empty_timer.start()
@@ -55,7 +63,7 @@ class HomeCollect(HomeUI):
             if not missing_timer.started():
                 missing_timer.start()
             if missing_timer.reached():
-                logger.info(f'No {basket} on the hub')
+                logger.info(f'No {basket.name} on the hub')
                 break
         return collected
 
