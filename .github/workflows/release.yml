@@ -74,7 +74,7 @@ jobs:
           - { platform: win, arch: x64, os: windows-2022 }
           - { platform: linux, arch: x64, os: ubuntu-22.04 }
           - { platform: linux, arch: arm64, os: ubuntu-22.04-arm }
-          - { platform: mac, arch: arm64, os: macos-14 }
+          - { platform: mac, arch: arm64, os: macos-15 }
     env:
       VERSION: ${{ needs.alasio.outputs.version }}
     defaults:
