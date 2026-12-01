@@ -1,7 +1,7 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.page.asset import MAIN_GOTO_MENU, MENU_CLOSE
+from assets.base.page.asset import MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
 from module.exception import GameNotRunningError, GameStuckError
 from tasks.base.page import Page, page_main
 from tasks.base.popup import PopupHandler
@@ -67,9 +67,16 @@ class UI(PopupHandler):
             if self.ui_additional():
                 timeout.reset()
                 continue
-            # Most full screen pages have the same X at the top right,
+            # A confirm dialog nobody asked for, e.g. 是否要进入家园 after a misclick
+            if self.handle_popup_cancel():
+                timeout.reset()
+                continue
+            # Most full screen pages have the same X at the top right, sub pages have a return arrow there,
             # closing them one by one ends on a known page
             if self.appear_then_click(MENU_CLOSE, interval=2):
+                timeout.reset()
+                continue
+            if self.appear_then_click(MENU_BACK, interval=2):
                 timeout.reset()
                 continue
 
@@ -84,7 +91,7 @@ class UI(PopupHandler):
         logger.attr('EMULATOR__SCREENSHOT_METHOD', self.config.Emulator.ScreenshotMethod)
         logger.attr('EMULATOR__CONTROL_METHOD', self.config.Emulator.ControlMethod)
         logger.warning(f'Supported page: {[str(page) for page in Page.iter_pages()]}')
-        logger.warning('Supported page: Any page with an X at the upper-right')
+        logger.warning('Supported page: Any page with an X or a return arrow at the upper-right')
         raise GameStuckError('Unknown ui page')
 
     def ui_goto(self, destination, skip_first_screenshot=True):

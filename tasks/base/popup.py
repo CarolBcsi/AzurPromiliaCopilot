@@ -3,7 +3,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import GET_REWARD
+from assets.base.popup.asset import GET_REWARD, POPUP_CANCEL, POPUP_CONFIRM
 from assets.freebies.asset import SIGNIN_CHECK
 from module.base.base import ModuleBase
 from module.base.button import ClickButton
@@ -21,6 +21,29 @@ class PopupHandler(ModuleBase):
             bool: If clicked
         """
         if self.appear_then_click(GET_REWARD, interval=interval):
+            return True
+        return False
+
+    def handle_popup_confirm(self, interval=2):
+        """
+        The confirm dialog 提示 with 取消 and 确认, click 确认.
+        Call it where a task expects the dialog, e.g. leaving a dungeon.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear_then_click(POPUP_CONFIRM, interval=interval):
+            return True
+        return False
+
+    def handle_popup_cancel(self, interval=2):
+        """
+        The confirm dialog 提示 with 取消 and 确认, click 取消
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear_then_click(POPUP_CANCEL, interval=interval):
             return True
         return False
 
