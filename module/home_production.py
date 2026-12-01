@@ -28,11 +28,13 @@ ASSETS = Path(__file__).resolve().parents[1] / "assets" / "home_production"
 BUILDINGS_ENTRY = (175, 430)
 COOKING_ENTRY = (540, 515)
 START = (1076, 609)
-COLLECT = (247, 411)
+COLLECT = (316, 386)
 BISCUIT = "\u666e\u901a\u5c0f\u4efd\u6ce2\u6ce2\u997c"
 _CONFIDENCE = 0.90
 _POLLS = 20
 _MAX_FRAME_AGE = 10.0
+_MAX_COLLECT_DELIVERIES = 3
+_COLLECT_RETRY_DELAY = 5.0
 _QUEUE_BOXES = [(156, 374 + 65*i, 330, 435 + 65*i) for i in range(4)]
 
 
@@ -140,28 +142,33 @@ def _cooking(rgb):
 
 
 def _material_counter(rgb):
-    raw = _line(rgb, (869, 266, 921, 287))
-    counter = parse_progress(raw) if raw else None
-    if counter is not None:
-        return counter
-    short = _line(rgb, (874, 269, 902, 283))
-    short = parse_progress(short) if short else None
-    if short is not None and short[0] < 10:
-        excluded = np.concatenate((rgb[270:283, 845:874], rgb[270:283, 902:940]), axis=1)
-        if not np.any(excluded.max(2) < 170):
-            return short
-    # Tight line crops disambiguate the slash from 7. Check the excluded
-    # horizontal margins before accepting them, so leading digits cannot vanish.
-    margins = np.concatenate((rgb[270:284, 845:876], rgb[270:284, 914:940]), axis=1).astype(int)
-    dark = margins.max(2) < 170
-    red = (margins[:, :, 0] > margins[:, :, 1]+50) & (margins[:, :, 0] > margins[:, :, 2]+30)
-    if np.any(dark | red):
+    # Bound all glyphs, including red insufficient-stock digits, before trimming
+    # background. Fixed narrow crops can silently remove a leading digit.
+    region = rgb[269:285, 845:940]
+    values = region.astype(int)
+    red = (values[:, :, 0] > values[:, :, 1]+50) & (values[:, :, 0] > values[:, :, 2]+30)
+    ink = (values.max(2) < 170) | red
+    ys, xs = np.where(ink)
+    if not len(xs) or (xs.min() == 0 or xs.max() == region.shape[1]-1
+                       or ys.min() == 0 or ys.max() == region.shape[0]-1):
         return None
+    x0, x1 = max(0, xs.min()-2), min(region.shape[1], xs.max()+3)
+    y0, y1 = max(0, ys.min()-2), min(region.shape[0], ys.max()+3)
+    crop = region[y0:y1, x0:x1]
+    gray = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
+    red = red[y0:y1, x0:x1]
+    variants = [crop] + [np.repeat(np.where((gray < threshold) | red, 0, 255)
+                                  .astype(np.uint8)[:, :, None], 3, axis=2)
+                         for threshold in (170, 190)]
     readings = []
-    for box in ((876, 270, 914, 284), (876, 270, 915, 284)):
-        raw = _line(rgb, box)
-        readings.append(parse_progress(raw) if raw else None)
-    return readings[0] if readings[0] is not None and readings[0] == readings[1] else None
+    for variant in variants:
+        raw = _line(variant, (0, 0, variant.shape[1], variant.shape[0]))
+        counter = parse_progress(raw) if raw else None
+        if counter is not None:
+            readings.append(counter)
+    # Malformed slash reads abstain; any conflicting complete read rejects the
+    # observation. Never repair digits using the expected recipe cost.
+    return readings[0] if len(readings) >= 2 and len(set(readings)) == 1 else None
 
 
 def detect_production(rgb):
@@ -360,6 +367,9 @@ class _Run:
                          and _recipe_evidence(flight["before"]) and isinstance(cycle, dict) and not cycle["complete"]
                          and flight.get("settings_key") == cycle["settings_key"]
                          and flight.get("request_key") == _request_key({"building": "cooking", "recipe": BISCUIT})
+                         and type(flight.get("deliveries", 1)) is int
+                         and 1 <= flight.get("deliveries", 1) <= _MAX_COLLECT_DELIVERIES
+                         and ("last_delivery_at" not in flight or _date(flight["last_delivery_at"]))
                          and ((_idle(flight["before"]) and flight["before"]["materials"][0]["owned"] >= 4)
                               if flight["kind"] == "start" else _ready(flight["before"])))
             except (TypeError, ValueError, KeyError, AttributeError):
@@ -492,10 +502,48 @@ class _Run:
     def reconcile(self, obs):
         flight = self.progress["in_flight"]
         predicate = lambda current: _transition_verified(flight["kind"], flight["before"], current)
+        retry = None
+        if (not predicate(obs) and flight["kind"] == "collect"
+                and _same_ready_job({"ready_observation": flight["before"]}, obs)
+                and obs["queues"][0].get("collect_visible") is True
+                and (self.now()-datetime.fromisoformat(flight.get("last_delivery_at", flight["at"])))
+                .total_seconds() >= _COLLECT_RETRY_DELAY):
+            retry = self.redeliver_collect(obs)
         if not predicate(obs):
             obs = self.observe({"production_cooking"}, predicate)
         self.commit_action(obs)
+        if retry is not None:
+            retry["outcome"] = "collect_verified"
         return obs
+
+    def redeliver_collect(self, obs):
+        flight = self.progress["in_flight"]
+        if (flight["kind"] != "collect"
+                or not _same_ready_job({"ready_observation": flight["before"]}, obs)
+                or obs["queues"][0].get("collect_visible") is not True):
+            raise _Stop("collection_precondition_unverified")
+        if flight.get("deliveries", 1) >= _MAX_COLLECT_DELIVERIES:
+            raise _Stop("collection_delivery_limit")
+        if self.last != obs:
+            raise _Stop("unconfirmed_source")
+        self.require_fresh_source()
+        # Retain the original receipt and job identity. A failed write or lost
+        # input acknowledgement consumes this attempt, never another recipe.
+        flight["deliveries"] = flight.get("deliveries", 1)+1
+        flight["last_delivery_at"] = self.now().isoformat()
+        self.save(required=True)
+        self.require_fresh_source()
+        action = {"name": "retry_collect_biscuit", "xy": list(COLLECT), "outcome": "unconfirmed",
+                  "delivery": flight["deliveries"],
+                  "source_state_index": len(self.result["evidence"]["states"])-1}
+        self.result["evidence"]["actions"].append(action)
+        self.last = self.last_capture_at = None
+        try:
+            self.device.tap(*COLLECT)
+        except Exception as exc:
+            action["outcome"] = "tap_error"
+            raise _Stop("tap_error") from exc
+        return action
 
     def act(self, kind, obs, request):
         if self.progress["in_flight"] is not None:
@@ -523,7 +571,7 @@ class _Run:
         self.progress["cycle"]["complete"] = False
         self.progress["in_flight"] = {"kind": kind, "job_id": job_id, "before": copy.deepcopy(obs),
                                       "settings_key": self.progress["cycle"]["settings_key"], "request_key": _request_key(request),
-                                      "at": self.now().isoformat()}
+                                      "at": self.now().isoformat(), "deliveries": 1}
         if not self.progress.get("next_run") or datetime.fromisoformat(self.progress["next_run"]) <= self.now():
             self.progress["next_run"] = (self.now()+timedelta(seconds=300)).isoformat()
         if kind == "start":
@@ -581,6 +629,9 @@ def run_home_production(device, *, progress=None, checkpoint=None, settings=None
     Collection of existing completed output does not spend either budget.
     A completed invocation has a persisted five-minute recheck deadline.
     A synchronous checkpoint is required before every start/collect input.
+    Collection may be redelivered on resume only for the same unchanged ready
+    output after five seconds, with at most three durable deliveries per job.
+    Production starts are never redelivered.
     Matching observations and input sources must be at most ten seconds old;
     screenshot/OCR time and checkpoint latency count toward that limit.
     This function does not feed, purchase, refresh, or claim timer verification

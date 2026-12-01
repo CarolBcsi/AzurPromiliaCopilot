@@ -105,6 +105,15 @@ def _window(kind):
     return reset_window("WeeklyRoutine" if kind == "weekly" else "DailyRoutine", _now())
 
 
+def _production_collection_pending(state):
+    # This is an ownership hint, not validation of a job or its collection.
+    if not isinstance(state, dict):
+        return False
+    jobs = state.get("jobs", [])
+    return not isinstance(jobs, list) or any(
+        not isinstance(job, dict) or job.get("status") != "collected" for job in jobs)
+
+
 def recover_to_world(device):
     from module import recovery
     function = getattr(recovery, "recover_to_world", None) or recovery.recovery_to_world
@@ -956,7 +965,9 @@ class Routine:
         if (not isinstance(progress, dict) or progress.get("task") != actor
                 or progress.get("serial") != str(self.device.serial) or "in_flight" not in progress
                 or progress["in_flight"] is not None or not isinstance(saved, dict)
-                or saved.get("in_flight") is not None):
+                or saved.get("in_flight") is not None
+                or (actor == "home_production" and any(
+                    _production_collection_pending(state) for state in (progress, saved)))):
             raise _Stop(actor, {"ok": False, "reason": "actor_reconciliation_required", "actor": report})
         page = report.get("final_page")
         if page not in {"world", "home_hub", "home_food", "home_farm", "farm_seeds",
@@ -1183,12 +1194,15 @@ class Routine:
                 if (task == "monthly_card" and self.kind == "daily" and self.option("MonthlyCard", True)
                         and task not in self.required):
                     self.required.append(task)
-            # Reconcile a saved receipt before generic recovery can close it.
-            for actor, state in list(getattr(self.config, "routine_state", {}).items()):
+            # Production owns retained output before collect-all can consume it.
+            actor_states = list(getattr(self.config, "routine_state", {}).items())
+            actor_states.sort(key=lambda item: item[0] != "home_production")
+            for actor, state in actor_states:
                 if actor in HOME_ACTOR_GROUPS:
                     if not isinstance(state, dict):
                         raise _Stop(actor, {"ok": False, "reason": "invalid_actor_checkpoint"})
-                    if state.get("in_flight") is not None:
+                    if (state.get("in_flight") is not None
+                            or (actor == "home_production" and _production_collection_pending(state))):
                         if not self.home_policies[actor]["Enabled"]:
                             raise _Stop(actor, {"ok": False, "retryable": True,
                                                 "reason": "actor_reconciliation_disabled", "progress": state})

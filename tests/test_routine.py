@@ -609,6 +609,141 @@ def test_upkeep_inflight_reconciles_before_recovery_and_runs_once(rig, monkeypat
     assert results(report)["home_production"]["evidence"]["actor"]["final_page"] == "production_cooking"
 
 
+@pytest.fixture
+def retained_production(rig, monkeypatch):
+    from module import home_production
+
+    enable_upkeep(rig, "home_production")
+    rig.config.HomeProduction.TargetCycles = 2
+    rig.config.HomeProduction.MaxMaterial = 4
+    rig.config.HomeProduction.MaxOutput = 2
+    before = {"page": "production_cooking", "reason": "matched", "recipe": home_production.BISCUIT,
+              "recipe_verified": True, "quantity": 1, "owned_product": 0,
+              "materials": [{"key": "biscuit_material", "owned": 9, "required": 4}],
+              "queues": [{"slot": i, "status": "idle"} for i in range(1, 5)],
+              "queue_verified": True, "start_visible": True}
+    ready = copy.deepcopy(before)
+    ready["materials"][0]["owned"] = 5
+    ready["queues"][0] = {"slot": 1, "status": "ready", "recipe": home_production.BISCUIT,
+                           "count": [1, 1], "collect_visible": True}
+    after = {**copy.deepcopy(before), "owned_product": 1, "materials": copy.deepcopy(ready["materials"])}
+    frames = iter([copy.deepcopy(obs) for obs in (before, ready) for _ in range(2)])
+    rig.device = SimpleNamespace(serial="offline", screenshot=lambda: next(frames), tap=Mock())
+    monkeypatch.setattr(home_production, "detect_production", lambda frame: frame)
+    native = home_production.run_home_production
+    monkeypatch.setattr(home_production, "run_home_production", lambda device, **kwargs: native(
+        device, sleep=lambda _: None, now=lambda: rig.now, **kwargs))
+    saved = []
+
+    class Interrupted(BaseException):
+        pass
+
+    def checkpoint(state):
+        saved.append(copy.deepcopy(state))
+        if state["in_flight"] is None and state["jobs"]:
+            raise Interrupted
+
+    with pytest.raises(Interrupted):
+        routine.invoke_home_actor(rig.config, "home_production", rig.device, checkpoint=checkpoint)
+    rig.device.tap.assert_called_once_with(*home_production.START)
+    previous = saved[-1]
+    assert previous["in_flight"] is None and previous["jobs"][0]["status"] == "ready"
+    assert not previous["cycle"]["complete"] and len(previous["cycle"]["started"]) == 1
+    rig.config.routine_state["home_production"] = copy.deepcopy(previous)
+    rig.device.screenshot = Mock(side_effect=[copy.deepcopy(obs) for obs in (ready, after) for _ in range(2)])
+    rig.device.tap.reset_mock()
+    return SimpleNamespace(previous=previous, ready=ready, after=after)
+
+
+@pytest.mark.parametrize("kind", ["daily", "weekly"])
+@pytest.mark.parametrize("maintenance_first", [False, True])
+def test_retained_production_collects_before_maintenance(rig, monkeypatch, retained_production,
+                                                        kind, maintenance_first):
+    from module import home_production
+
+    if maintenance_first:
+        rig.config.routine_state = {"home_maintenance": {"in_flight": {"kind": "collect"}},
+                                    **rig.config.routine_state}
+
+    def maintenance(*args, **kwargs):
+        saved = rig.config.routine_state["home_production"]
+        assert saved["jobs"][0]["status"] == "collected" and saved["in_flight"] is None
+        return home_receipt(rig.now)
+
+    rig.mocks["run_home_maintenance"].side_effect = maintenance
+    invoke = Mock(wraps=routine.invoke_home_actor)
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    report = execute(rig, kind)
+    assert report["ok"] and invoke.call_count == 1
+    assert report["dispatches"][0]["task"] == "home_production"
+    assert report["recoveries"][0]["after"] == "home_production"
+    assert rig.mocks["run_home_maintenance"].call_count == int(kind == "daily" or maintenance_first)
+    rig.device.tap.assert_called_once_with(*home_production.COLLECT)
+    actor = results(report)["home_production"]["evidence"]["actor"]
+    assert actor["verified"] and not actor["completed"]
+    assert actor["budget_used"] == {"material": 4, "output": 1} and actor["started"] == []
+    assert actor["pending"][0]["reason"] == "material_budget_exhausted"
+    assert actor["collected"][0]["id"] == retained_production.previous["jobs"][0]["id"]
+
+
+def test_disabled_retained_production_blocks_maintenance(rig, monkeypatch, retained_production):
+    rig.config.HomeProduction.Enabled = False
+    invoke = Mock()
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    report = execute(rig)
+    assert not report["ok"] and report["reason"] == "actor_reconciliation_disabled"
+    invoke.assert_not_called()
+    rig.device.screenshot.assert_not_called()
+    rig.device.tap.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.mocks["run_home_maintenance"].assert_not_called()
+    assert rig.config.routine_state["home_production"] == retained_production.previous
+
+
+@pytest.mark.parametrize("corruption", ["recipe", "origin", "counters", "status", "jobs"])
+def test_invalid_retained_production_is_rejected_by_actor_before_maintenance(
+        rig, monkeypatch, retained_production, corruption):
+    state = rig.config.routine_state["home_production"]
+    if corruption in {"recipe", "origin", "status"}:
+        state["jobs"][0][corruption] = "unknown"
+    elif corruption == "counters":
+        del state["jobs"][0]["ready_observation"]
+    else:
+        state["jobs"] = {"status": "ready"}
+    previous = copy.deepcopy(state)
+    invoke = Mock(wraps=routine.invoke_home_actor)
+    monkeypatch.setattr(routine, "invoke_home_actor", invoke)
+    report = execute(rig)
+    assert not report["ok"] and report["reason"] == "invalid_checkpoint"
+    invoke.assert_called_once()
+    actor = results(report)["home_production"]["evidence"]["actor"]
+    assert not actor["verified"] and not actor["completed"]
+    assert actor["progress"] == previous
+    rig.device.screenshot.assert_not_called()
+    rig.device.tap.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.mocks["run_home_maintenance"].assert_not_called()
+
+
+@pytest.mark.parametrize("deferred", ["unreadable_recipe", "zero_target"])
+def test_retained_production_pending_receipt_cannot_release_ownership(
+        rig, retained_production, deferred):
+    if deferred == "zero_target":
+        rig.config.HomeProduction.TargetCycles = 0
+    else:
+        observation = {**retained_production.ready, "recipe_verified": False}
+        rig.device.screenshot.side_effect = [copy.deepcopy(observation) for _ in range(2)]
+    report = execute(rig)
+    assert not report["ok"] and report["reason"] == "actor_reconciliation_required"
+    actor = results(report)["home_production"]["evidence"]["actor"]
+    assert actor["ok"] and not actor["completed"]
+    assert actor["progress"]["jobs"][0]["status"] == "ready"
+    rig.device.tap.assert_not_called()
+    rig.mocks["recover_to_world"].assert_not_called()
+    rig.mocks["run_home_maintenance"].assert_not_called()
+    assert "home_upkeep:home_production" not in rig.config.routine_state
+
+
 def test_disabled_upkeep_inflight_cannot_be_closed_by_recovery(rig, monkeypatch):
     rig.config.routine_state["home_farm"] = {"in_flight": {"kind": "deposit"}}
     invoke = Mock()

@@ -322,6 +322,8 @@ def test_fresh_weekly_counter_is_independent_of_stamina(page, name, text, remain
 def test_i_assets_are_exact_traced_crops_and_do_not_change_originals(tmp_path):
     manifest = json.loads((ASSETS / "anchors_i.json").read_text())
     assert not set(manifest) & weekly.load_anchors().keys()
+    for spec in manifest.values():
+        capture(spec["capture"])
     outputs = weekly.build_templates(STORE, destination=tmp_path / "combat", manifest=manifest)
     assert len(outputs) == len(manifest)
     for name, spec in manifest.items():

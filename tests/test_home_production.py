@@ -536,6 +536,104 @@ def test_uncertain_collect_reconciles_without_second_collect_or_refill(monkeypat
     assert result["completed"] and device.taps == [] and len(result["collected"]) == 1
 
 
+def missed_collection(monkeypatch):
+    first, _ = run(monkeypatch, [], device=Replay(twice(cooking(), ready()), tap_error=2),
+                   settings=settings(), checkpoint=lambda _: None)
+    progress = first["progress"]
+    progress["in_flight"]["at"] = (NOW-timedelta(seconds=6)).isoformat()
+    return progress
+
+
+def test_unchanged_ready_collection_retries_with_same_durable_job(monkeypatch):
+    progress = missed_collection(monkeypatch)
+    saved = []
+    result, device = run(monkeypatch, twice(ready(), idle(stock=1)), progress=progress,
+                         settings=settings(), checkpoint=saved.append)
+    assert result["completed"] and device.taps == [production.COLLECT]
+    assert saved[0]["in_flight"]["deliveries"] == 2
+    assert saved[0]["in_flight"]["before"] == progress["in_flight"]["before"]
+    assert saved[0]["in_flight"]["job_id"] == progress["in_flight"]["job_id"]
+    assert result["progress"]["in_flight"] is None and len(result["collected"]) == 1
+    assert result["budget_used"] == {"material": 4, "output": 1}
+    assert result["evidence"]["actions"][0]["outcome"] == "collect_verified"
+
+
+def test_legacy_collect_intent_counts_original_delivery(monkeypatch):
+    progress = missed_collection(monkeypatch)
+    progress["in_flight"].pop("deliveries")
+    saved = []
+    result, device = run(monkeypatch, twice(ready(), idle(stock=1)), progress=progress,
+                         settings=settings(), checkpoint=saved.append)
+    assert result["completed"] and device.taps == [production.COLLECT]
+    assert saved[0]["in_flight"]["deliveries"] == 2
+
+
+def test_collection_retry_lost_ack_reconciles_without_another_delivery(monkeypatch):
+    saved = []
+    first, device = run(monkeypatch, [], device=Replay(twice(ready()), tap_error=True),
+                        progress=missed_collection(monkeypatch), settings=settings(), checkpoint=saved.append)
+    assert first["reason"] == "tap_error" and device.taps == [production.COLLECT]
+    assert saved[0]["in_flight"]["deliveries"] == 2
+    result, resumed = run(monkeypatch, twice(idle(stock=1)), progress=saved[0],
+                          settings=settings(), checkpoint=lambda _: None)
+    assert result["completed"] and resumed.taps == []
+
+
+@pytest.mark.parametrize("bad", [ready(wheat=4), ready(stock=1), ready(collect_visible=False), idle(),
+                                 ready() | {"recipe_verified": False}])
+def test_collection_retry_rejects_changed_or_incomplete_evidence(monkeypatch, bad):
+    progress = missed_collection(monkeypatch)
+    result, device = run(monkeypatch, [bad]*(production._POLLS+2), progress=progress,
+                         settings=settings(), checkpoint=lambda _: None)
+    assert not result["completed"] and device.taps == []
+    assert result["progress"]["in_flight"] == progress["in_flight"]
+
+
+def test_collection_retry_delivery_limit_survives_restart(monkeypatch):
+    progress = missed_collection(monkeypatch)
+    progress["in_flight"]["deliveries"] = production._MAX_COLLECT_DELIVERIES
+    result, device = run(monkeypatch, twice(ready()), progress=progress,
+                         settings=settings(), checkpoint=lambda _: None)
+    assert result["reason"] == "collection_delivery_limit" and device.taps == []
+    assert result["progress"]["in_flight"] == progress["in_flight"]
+
+
+@pytest.mark.parametrize("age", [-10, 0, 4.999])
+def test_collection_retry_waits_after_last_delivery(monkeypatch, age):
+    progress = missed_collection(monkeypatch)
+    progress["in_flight"]["deliveries"] = 2
+    progress["in_flight"]["last_delivery_at"] = (NOW-timedelta(seconds=age)).isoformat()
+    result, device = run(monkeypatch, [ready()]*(production._POLLS+2), progress=progress,
+                         settings=settings(), checkpoint=lambda _: None)
+    assert result["reason"] == "unconfirmed_page" and device.taps == []
+
+
+@pytest.mark.parametrize("count", [0, -1, 4, True, 1.0, "1"])
+def test_invalid_delivery_count_cannot_reset_retry_budget(monkeypatch, count):
+    progress = missed_collection(monkeypatch)
+    progress["in_flight"]["deliveries"] = count
+    result, device = run(monkeypatch, [], progress=progress, settings=settings())
+    assert result["reason"] == "uncertain_action_requires_reconciliation" and device.taps == []
+
+
+@pytest.mark.parametrize("failure", ["write", "stale"])
+def test_collection_retry_persists_attempt_before_input(monkeypatch, failure):
+    progress = missed_collection(monkeypatch)
+    clock, saved = [100.0], []
+    monkeypatch.setattr(production.time, "monotonic", lambda: clock[0])
+
+    def save(state):
+        saved.append(state)
+        if failure == "write":
+            raise OSError("acknowledgement lost")
+        clock[0] += production._MAX_FRAME_AGE+1
+
+    result, device = run(monkeypatch, twice(ready()), progress=progress,
+                         settings=settings(), checkpoint=save)
+    assert result["reason"] == ("checkpoint_error" if failure == "write" else "stale_source")
+    assert device.taps == [] and saved[0]["in_flight"]["deliveries"] == 2
+
+
 @pytest.mark.parametrize("fail_on", [2, 4])
 def test_commit_failure_preserves_intent_and_resume_is_idempotent(monkeypatch, fail_on):
     saved = []
@@ -845,31 +943,63 @@ def test_real_capture_lifecycle_replay():
     assert saved[-1]["jobs"][0]["status"] == "collected"
 
 
-def test_real_two_digit_wheat_slash_does_not_become_a_digit():
-    frame = capture("74adb62214b0e8b51e5b5ced40c4289e626f08cd3d6505e45613f3ceba201df4")
+@pytest.mark.parametrize("digest,wheat", [
+    ("74adb62214b0e8b51e5b5ced40c4289e626f08cd3d6505e45613f3ceba201df4", 72),
+    ("64d9e1a03f5bcd53a1c0a9c5bf4986547ebb20c0ac14eef87b459be071025cc5", 68),
+    ("ad68b0f5fccb93226b0ab9705163d51db84962eca4a98793308cc645091a516d", 76),
+    ("ff5d20455ed8cc12770cedab758acf0208b71c73aeb518546adf2ef4e5dbc518", 1),
+    ("a6e8fc831e0de6f391e81f334e185fcfc7f71360f1d1e050dc7b583e7ef2ca78", 64),
+    ("f9d320692e361baab91139c01f7d188c16fa93aeab43ae5374c4d79046e9a001", 56),
+])
+def test_real_wheat_slash_does_not_become_a_digit(digest, wheat):
+    frame = capture(digest)
     obs = production.detect_production(frame)
-    assert obs["materials"] == [{"key": "biscuit_material", "owned": 72, "required": 4}]
+    assert obs["materials"] == [{"key": "biscuit_material", "owned": wheat, "required": 4}]
 
 
 @pytest.mark.parametrize("readings,expected", [
-    (["7274", None, "72/4", "72/4"], (72, 4)),
-    (["7274", None, "72/4", "12/4"], None),
-    (["7274", None, None, "72/4"], None),
+    (["7274", "72/4", "72/4"], (72, 4)),
+    (["68/4", "68/4", "68/4"], (68, 4)),
+    (["72/4", "72/4", "12/4"], None),
+    ([None, None, "72/4"], None),
+    ([None, "72/0", "72/0"], None),
+    (["72/5", "72/5", "72/5"], (72, 5)),
 ])
 def test_material_counter_fallback_requires_matching_complete_reads(monkeypatch, readings, expected):
     frame = np.full((720, 1280, 3), 255, dtype=np.uint8)
+    frame[271:281, 875:905] = 80
     values = iter(readings)
     monkeypatch.setattr(production, "_line", lambda *args: next(values))
     assert production._material_counter(frame) == expected
 
 
-def test_material_counter_cannot_crop_away_a_leading_digit(monkeypatch):
+@pytest.mark.parametrize("color", [80, [240, 90, 60]])
+def test_material_counter_cannot_crop_away_a_leading_digit(monkeypatch, color):
     frame = np.full((720, 1280, 3), 255, dtype=np.uint8)
-    frame[275, 870] = 80
-    read = Mock(return_value="7274")
+    frame[271:281, 875:905] = 80
+    frame[275, 855] = color
+    crops = []
+
+    def read(rgb, box):
+        crops.append(rgb.copy())
+        return "172/4"
+
+    monkeypatch.setattr(production, "_line", read)
+    assert production._material_counter(frame) == (172, 4)
+    assert len(crops) == 3 and all(crop.shape[1] == 54 for crop in crops)
+    assert np.array_equal(crops[0][6, 2], frame[275, 855])
+    assert all(np.array_equal(crop[6, 2], [0, 0, 0]) for crop in crops[1:])
+
+
+@pytest.mark.parametrize("pixel", [None, (269, 875), (284, 875), (275, 845), (275, 939)])
+def test_material_counter_blank_or_clipped_glyphs_reject_before_ocr(monkeypatch, pixel):
+    frame = np.full((720, 1280, 3), 255, dtype=np.uint8)
+    if pixel:
+        frame[pixel] = 80
+    read = Mock(return_value="72/4")
     monkeypatch.setattr(production, "_line", read)
     assert production._material_counter(frame) is None
-    assert read.call_count == 2
+    read.assert_not_called()
 
 
 def test_modal_veil_never_matches_production_controls():
