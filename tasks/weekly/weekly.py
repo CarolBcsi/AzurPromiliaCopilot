@@ -1,12 +1,14 @@
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from module.base.button import ClickButton
-from module.ocr.ocr import Digit, DigitCounter
+from alasio.base.timer import Timer
+
+from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_weekly_remnant
 from tasks.combat.combat import Combat
-from tasks.combat.difficulty import CombatDifficulty, DifficultyBar
+from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.stamina import STAMINA_MINUTES
+from tasks.weekly.keywords import WeeklyBoss
 
 WEEKLY_DIFFICULTY = DifficultyBar('WeeklyDifficulty', first=(891, 268))
 # Pill 本周剩余次数：N/3 left of the stamina, it moves with the digit count of the stamina
@@ -15,12 +17,11 @@ OCR_WEEKLY_REMAIN = (815, 26, 1008, 52)
 OCR_WEEKLY_REMAIN_CHEST = (870, 30, 1080, 62)
 # 领取奖励需消耗 [icon] 40
 OCR_WEEKLY_COST = (960, 466, 1000, 494)
-WEEKLY_COST_DEFAULT = 40
 WEEKLY_TOTAL = 3
-# Boss cards at the bottom left
-WEEKLY_BOSSES = {
-    'DarkFlameBeast': ClickButton((120, 625, 265, 660), name='WEEKLY_DARK_FLAME_BEAST'),
-}
+# Boss cards at the bottom left, one per unlocked boss
+OCR_WEEKLY_CARDS = (30, 560, 330, 665)
+# Boss name in the detail panel
+OCR_WEEKLY_TITLE = (930, 155, 1120, 200)
 
 
 class WeeklyRemainCounter(DigitCounter):
@@ -50,23 +51,40 @@ class Weekly(Combat, CombatDifficulty):
         logger.warning('Weekly remain not readable')
         return None
 
-    def weekly_get_cost(self):
+    def weekly_get_cost(self, boss, difficulty):
+        expected = boss.stage(difficulty).cost[0][2]
         cost = Digit(OCR_WEEKLY_COST, name='WeeklyCost').ocr_single_line(self.device.image)
-        if cost not in (20, 30, 40, 50, 60):
-            logger.warning(f'Unexpected weekly cost {cost}, assume {WEEKLY_COST_DEFAULT}')
-            cost = WEEKLY_COST_DEFAULT
+        if cost != expected:
+            logger.warning(f'Weekly cost on screen is {cost}, the game data says {expected}')
+            cost = expected
         logger.attr('WeeklyCost', cost)
         return cost
 
-    def weekly_select(self):
+    def weekly_boss_set(self, boss, skip_first_screenshot=True):
         """
+        Args:
+            boss (WeeklyBoss):
+
+        Returns:
+            bool: If selected, False if the boss is not unlocked
+
         Pages:
             in: page_weekly_remnant
-            out: page_weekly_remnant, boss and difficulty selected
         """
-        boss = WEEKLY_BOSSES[self.config.Weekly.Boss]
-        self.device.click(boss)
-        self.difficulty_set(WEEKLY_DIFFICULTY, self.config.Weekly.Difficulty, skip_first_screenshot=False)
+        click_timer = Timer(2, count=3)
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=15):
+            title = Ocr(OCR_WEEKLY_TITLE, name='WeeklyTitle').ocr_single_line(self.device.image)
+            if title.replace(' ', '') == boss.cn:
+                logger.info(f'Boss selected: {boss.cn}')
+                return True
+            if click_timer.reached():
+                for card in Ocr(OCR_WEEKLY_CARDS, name='WeeklyCards').detect_and_ocr(self.device.image):
+                    if WeeklyBoss.find_ocr(card.ocr_text) == boss:
+                        self.device.click(card.button)
+                        break
+                click_timer.reset()
+        logger.warning(f'Boss {boss.cn} not found')
+        return False
 
     def _combat_chest_decide(self):
         # Re-check the claims on the chest, a claim of another device may have used one
@@ -90,15 +108,16 @@ class Weekly(Combat, CombatDifficulty):
             self.weekly_delay_monday()
             return
 
-        self.weekly_select()
-        cost = self.weekly_get_cost()
+        boss = WeeklyBoss.find(self.config.Weekly.Boss)
+        if not self.weekly_boss_set(boss):
+            logger.error(f'Weekly boss {boss.cn} is not unlocked, please choose another one')
+            self.config.task_delay(server_update='weekday1-04:00')
+            return
+        name = self.difficulty_set(WEEKLY_DIFFICULTY, self.config.Weekly.Difficulty)
+        cost = self.weekly_get_cost(boss, DIFFICULTY_NAMES.index(name) + 1)
         done = self.combat(cost=cost, limit=remain or WEEKLY_TOTAL)
         if done:
-            for task in ['DailyQuest', 'BattlePass']:
-                try:
-                    self.config.task_call(task, force_call=False)
-                except Exception as e:
-                    logger.warning(f'Cannot call {task}: {e}')
+            self.combat_call_quests()
         if self.combat_defeated:
             logger.error(f'Lost the fight of the weekly remnant {self.config.Weekly.Difficulty}, '
                          f'the team is not strong enough, please choose a lower difficulty')

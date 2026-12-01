@@ -332,6 +332,17 @@ class Combat(CombatState, CombatStamina):
                 clicked = True
                 continue
 
+    def combat_call_quests(self):
+        """
+        Runs earn activity and battle pass exp, let their tasks claim it.
+        Both calls do nothing when the task is disabled or does not exist.
+        """
+        for task in ['DailyQuest', 'BattlePass']:
+            try:
+                self.config.task_call(task, force_call=False)
+            except Exception as e:
+                logger.warning(f'Cannot call {task}: {e}')
+
     """
     Main loop
     """

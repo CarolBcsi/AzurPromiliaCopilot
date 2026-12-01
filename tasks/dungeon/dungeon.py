@@ -163,14 +163,6 @@ class Dungeon(Combat, CombatDifficulty):
         logger.info(f'Stamina {stamina}, next run needs {cost + reserve}, wait {minute} min')
         self.config.task_delay(minute=minute, server_update=True)
 
-    def combat_call_quests(self):
-        # Runs earn activity and battle pass exp, both tasks are no-ops when disabled
-        for task in ['DailyQuest', 'BattlePass']:
-            try:
-                self.config.task_call(task, force_call=False)
-            except Exception as e:
-                logger.warning(f'Cannot call {task}: {e}')
-
     @alasio_task('Dungeon')
     def run(self):
         dungeon = DailyDungeon.find(self.config.Dungeon.Stage)

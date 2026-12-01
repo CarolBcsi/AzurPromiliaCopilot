@@ -190,3 +190,10 @@ class TestDifficulty:
         from tasks.combat.difficulty import CombatDifficulty
         assert CombatDifficulty.difficulty_selected(main, SETUP_BAR) == 1
         assert CombatDifficulty.difficulty_unlocked(main, SETUP_BAR) == 2
+
+
+class TestHubStar:
+    @image('combat/hub_star.webp')
+    def test_hub_star(self, main: Combat):
+        from tasks.base.page import page_commission_star
+        only_page(main, page_commission_star)

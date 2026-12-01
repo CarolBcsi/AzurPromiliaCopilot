@@ -184,11 +184,7 @@ class Crisis(Combat):
         cost = self.crisis_stage.cost[0][2]
         done = self.combat(cost=cost, limit=self.config.Crisis.Runs)
         if done:
-            for task in ['DailyQuest', 'BattlePass']:
-                try:
-                    self.config.task_call(task, force_call=False)
-                except Exception as e:
-                    logger.warning(f'Cannot call {task}: {e}')
+            self.combat_call_quests()
         if self.combat_defeated:
             logger.error(f'Lost the fight of {self.crisis_stage.cn}, the team is not strong enough, '
                          f'please choose a stage of a lower tier')
