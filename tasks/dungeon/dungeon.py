@@ -10,11 +10,12 @@ from assets.dungeon.page.asset import (
 )
 from module.ocr.ocr import Digit, Ocr
 from module.ui.switch import Switch
-from tasks.base.page import page_dungeon_daily
+from tasks.base.page import page_dungeon_daily, page_main
 from tasks.combat.combat import Combat
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.potion import StaminaPotion
 from tasks.combat.stamina import STAMINA_MINUTES
+from tasks.combat.team import CombatTeam
 from tasks.dungeon.keywords import DailyDungeon
 
 DUNGEON_TAB = Switch('DungeonTab', is_selector=True)
@@ -35,7 +36,25 @@ OCR_DUNGEON_TITLE = (930, 150, 1140, 198)
 OCR_DUNGEON_COST = (985, 409, 1030, 437)
 
 
-class Dungeon(Combat, CombatDifficulty, StaminaPotion):
+def difficulty_lower(losses, fallback, losses_per_step):
+    """
+    How far below the configured difficulty to fight after lost fights: one step
+    every `losses_per_step` losses of the day.
+
+    Args:
+        losses (int): Fights lost today
+        fallback (bool): The setting to lower the difficulty, False to never lower it
+        losses_per_step (int):
+
+    Returns:
+        int: Difficulties below the configured one
+    """
+    if not fallback:
+        return 0
+    return losses // max(losses_per_step, 1)
+
+
+class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
     def dungeon_title(self):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
@@ -100,26 +119,33 @@ class Dungeon(Combat, CombatDifficulty, StaminaPotion):
         return DifficultyBar('DungeonDifficulty', first=(int(round(first)), DIFFICULTY_Y),
                              pitch=DIFFICULTY_PITCH, count=count)
 
-    def dungeon_difficulty_set(self, dungeon, difficulty):
+    def dungeon_difficulty_set(self, dungeon, difficulty, lower=0):
         """
         Args:
             dungeon (DailyDungeon):
             difficulty (str): 'highest' or I, II ... VI
+            lower (int): Use the difficulty this many below it, after lost fights
 
         Returns:
-            int: Difficulty selected, 1 is I
+            int | None: Difficulty selected, 1 is I. None if `lower` goes below the lowest one
         """
         bar = self.dungeon_difficulty_bar(dungeon)
-        if difficulty != 'highest':
+        unlocked = self.difficulty_unlocked(bar)
+        if difficulty == 'highest':
+            index = unlocked - 1
+        else:
             # Slot index of the bar, some stages start at II or IV
             wanted = DIFFICULTY_NAMES.index(difficulty) + 1
-            available = [d for d in dungeon.difficulties if d <= wanted]
+            available = [i for i, d in enumerate(dungeon.difficulties) if d <= wanted]
             if not available:
                 logger.warning(f'{dungeon.cn} has no difficulty {difficulty}, '
                                f'use {DIFFICULTY_NAMES[dungeon.difficulties[0] - 1]}')
-                available = [dungeon.difficulties[0]]
-            difficulty = DIFFICULTY_NAMES[dungeon.difficulties.index(available[-1])]
-        selected = self.difficulty_set(bar, difficulty)
+                available = [0]
+            index = min(available[-1], unlocked - 1)
+        index = max(index, 0) - lower
+        if index < 0:
+            return None
+        selected = self.difficulty_set(bar, DIFFICULTY_NAMES[index])
         return dungeon.difficulties[DIFFICULTY_NAMES.index(selected)]
 
     def dungeon_get_cost(self, dungeon, difficulty):
@@ -187,6 +213,7 @@ class Dungeon(Combat, CombatDifficulty, StaminaPotion):
         dungeon = DailyDungeon.find(self.config.Dungeon.Stage)
         logger.attr('DungeonStage', dungeon.cn)
         self.config.DungeonRunsToday.update()
+        self.config.DungeonLossesToday.update()
         limit = 0
         if self.config.Dungeon.MaxRuns:
             limit = self.config.Dungeon.MaxRuns - self.config.DungeonRunsToday.Value
@@ -200,15 +227,32 @@ class Dungeon(Combat, CombatDifficulty, StaminaPotion):
         # What a run costs before the catalog tells: the difficulties of a stage cost the same
         cost = max(dungeon.stage(d).stamina for d in dungeon.difficulties)
         quest = False
+        # Lost too often today, nothing more to do before the reset
+        tomorrow = False
         while 1:
             # Potions first, the bag is another page. Fights follow as long as potions were used
             self.potion_run(need=cost + reserve)
+            # A commission starts with the character on the field in the world
+            if self.config.Dungeon.ActiveSlot:
+                self.ui_ensure(page_main)
+                self.team_active_set(self.config.Dungeon.ActiveSlot)
             self.ui_ensure(page_dungeon_daily)
             if not self.dungeon_stage_set(dungeon):
                 logger.error(f'Stage {dungeon.cn} is not available, please choose another one')
                 self.config.task_delay(server_update=True)
                 return
-            difficulty = self.dungeon_difficulty_set(dungeon, self.config.Dungeon.Difficulty)
+            losses = self.config.DungeonLossesToday.Value
+            lower = difficulty_lower(losses, self.config.Dungeon.Fallback, self.config.Dungeon.FallbackLosses)
+            difficulty = self.dungeon_difficulty_set(dungeon, self.config.Dungeon.Difficulty, lower=lower)
+            if difficulty is None:
+                logger.error(f'Lost {losses} fights of {dungeon.cn} today down to its lowest difficulty, '
+                             f'try again tomorrow')
+                tomorrow = True
+                break
+            name = DIFFICULTY_NAMES[difficulty - 1]
+            if lower:
+                logger.warning(f'Lost {losses} fights of {dungeon.cn} today, use difficulty {name} '
+                               f'for the rest of the day')
             cost = self.dungeon_get_cost(dungeon, difficulty)
 
             done = self.combat(cost=cost, limit=limit, reserve=reserve)
@@ -217,9 +261,16 @@ class Dungeon(Combat, CombatDifficulty, StaminaPotion):
             if done:
                 quest = True
             if self.combat_defeated:
-                logger.error(f'Lost the fight of {dungeon.cn} {DIFFICULTY_NAMES[difficulty - 1]}, '
-                             f'the team is not strong enough, please choose a lower difficulty')
-                break
+                self.config.DungeonLossesToday.add()
+                losses = self.config.DungeonLossesToday.Value
+                logger.warning(f'Lost the fight of {dungeon.cn} {name}, {losses} lost today')
+                if not self.config.Dungeon.Fallback:
+                    logger.error(f'Lost the fight of {dungeon.cn} {name}, the team is not strong enough, '
+                                 f'please choose a lower difficulty')
+                    tomorrow = True
+                    break
+                # Again, at a lower difficulty once the losses ask for it
+                continue
             if limit:
                 limit -= done
                 if limit <= 0:
@@ -229,7 +280,7 @@ class Dungeon(Combat, CombatDifficulty, StaminaPotion):
 
         if quest:
             self.combat_call_quests()
-        if self.combat_defeated:
+        if tomorrow:
             self.config.task_delay(server_update=True)
             return
         if self.config.Dungeon.MaxRuns and self.config.DungeonRunsToday.Value >= self.config.Dungeon.MaxRuns:

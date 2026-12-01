@@ -15,6 +15,7 @@ LITERAL_Dungeon_Stage = t.Literal[
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
 ]
 LITERAL_Dungeon_Difficulty = t.Literal['highest', 'I', 'II', 'III', 'IV', 'V', 'VI']
+LITERAL_Dungeon_ActiveSlot = t.Literal[0, 1, 2, 3]
 
 
 class Dungeon(a.GroupBase):
@@ -22,6 +23,9 @@ class Dungeon(a.GroupBase):
     Difficulty: LITERAL_Dungeon_Difficulty = 'highest'
     StaminaReserve: e.Annotated[int, m.Meta(ge=0, le=300)] = 0
     MaxRuns: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
+    ActiveSlot: LITERAL_Dungeon_ActiveSlot = 1
+    Fallback: bool = True
+    FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
 
 
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
@@ -44,6 +48,10 @@ class PotionUsedToday(a.DashboardAmount):
 
 
 class DungeonRunsToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
+class DungeonLossesToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
