@@ -1,0 +1,4 @@
+# Pinned Alasio build used by every APC package (read by deploy/build_alasio.py)
+repo = https://github.com/LmeSzinc/Alasio
+# v2.0.7-34-g591a8ac, 2026-11-27
+commit = 591a8ac2173bcb83f101aba7e837ed39a79ca4d5

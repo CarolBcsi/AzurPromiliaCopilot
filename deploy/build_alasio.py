@@ -1,0 +1,196 @@
+"""
+Build the pinned, APC-branded Alasio wheel.
+
+    python deploy/build_alasio.py [--repo URL] [--commit SHA] [--work DIR] [--out DIR]
+
+Steps:
+    1. clone / fetch the Alasio repo at the pinned commit (deploy/alasio.lock) into --work
+       and reset it to a clean tree (node_modules folders are kept as a cache)
+    2. apply the APC branding (deploy/branding/apply_branding.py)
+    3. build the frontend (frontend/build) and the webapp (webapp/dist, webapp/release/app.asar)
+       with pnpm --frozen-lockfile
+    4. build the wheel with `python -m alasio.deploy_dev.wheel build --require-static`, so the
+       branded app.asar is carried inside the wheel at alasio/deploy_data/webapp/app.asar.
+       The shell self-update compares the installed resources/app.asar with that file: an
+       app.asar that is not the one in the wheel is reverted to the wheel's on first start.
+    5. verify the wheel, copy it to --out together with the extracted app.asar and a
+       build-info.json (commit, sha256 of both files)
+
+Requirements: git, node >= 22.22 with pnpm 10 (corepack), python >= 3.9 with uv or venv+pip.
+The python package of the wheel is read from the git objects of the commit by the
+upstream builder, so the branding (frontend / webapp only) never touches alasio/*.py.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(HERE)
+ASAR_IN_WHEEL = 'alasio/deploy_data/webapp/app.asar'
+
+
+def read_lock():
+    out = {}
+    with open(os.path.join(HERE, 'alasio.lock'), encoding='utf-8') as f:
+        for line in f:
+            line = line.split('#', 1)[0].strip()
+            if '=' in line:
+                k, v = line.split('=', 1)
+                out[k.strip()] = v.strip()
+    return out
+
+
+def run(cmd, cwd=None, env=None, check=True):
+    print(f'+ {" ".join(cmd)}' + (f'   (cwd={cwd})' if cwd else ''), flush=True)
+    return subprocess.run(cmd, cwd=cwd, env=env, check=check)
+
+
+def git(args, cwd, check=True, capture=False):
+    if capture:
+        return subprocess.run(['git', *args], cwd=cwd, check=check, capture_output=True, text=True).stdout.strip()
+    return run(['git', *args], cwd=cwd, check=check)
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def checkout(repo, commit, work):
+    if not os.path.isdir(os.path.join(work, '.git')):
+        os.makedirs(work, exist_ok=True)
+        git(['init', '-q'], work)
+        git(['remote', 'add', 'origin', repo], work)
+    else:
+        git(['remote', 'set-url', 'origin', repo], work)
+    have = subprocess.run(['git', 'cat-file', '-e', f'{commit}^{{commit}}'], cwd=work, capture_output=True)
+    if have.returncode != 0:
+        # GitHub serves a commit by sha; fall back to a full fetch for servers that do not
+        if git(['fetch', '--depth', '1', 'origin', commit], work, check=False).returncode != 0:
+            git(['fetch', 'origin'], work)
+    git(['checkout', '-q', '-f', '--detach', commit], work)
+    # clean every untracked / ignored file, keep the dependency caches
+    git(['clean', '-ffdxq', '-e', 'node_modules'], work)
+    head = git(['rev-parse', 'HEAD'], work, capture=True)
+    if head != commit:
+        raise SystemExit(f'Checked out {head}, expected {commit}')
+
+
+def pnpm_cmd():
+    for name in ('pnpm', 'pnpm.cmd'):
+        path = shutil.which(name)
+        if path:
+            return [path]
+    corepack = shutil.which('corepack') or shutil.which('corepack.cmd')
+    if corepack:
+        return [corepack, 'pnpm']
+    raise SystemExit('pnpm not found, install pnpm 10 or enable corepack')
+
+
+def build_js(work):
+    pnpm = pnpm_cmd()
+    env = dict(os.environ)
+    # The electron binary is not needed to build app.asar, the shell is packaged separately
+    env['ELECTRON_SKIP_BINARY_DOWNLOAD'] = '1'
+    env.setdefault('CI', 'true')
+    for sub in ('frontend', 'webapp'):
+        cwd = os.path.join(work, sub)
+        run([*pnpm, 'install', '--frozen-lockfile'], cwd=cwd, env=env)
+        run([*pnpm, 'run', 'build'], cwd=cwd, env=env)
+
+
+def build_python(work, python):
+    if python is None:
+        venv = os.path.join(work, '.venv-build')
+        exe = os.path.join(venv, 'Scripts', 'python.exe') if os.name == 'nt' else os.path.join(venv, 'bin', 'python')
+        if not os.path.isfile(exe):
+            if shutil.which('uv'):
+                run(['uv', 'venv', '-q', '--python', f'{sys.version_info[0]}.{sys.version_info[1]}', venv])
+            else:
+                run([sys.executable, '-m', 'venv', venv])
+        python = exe
+    # install the dependencies of the builder; the package itself is imported from the checkout (cwd)
+    if shutil.which('uv'):
+        run(['uv', 'pip', 'install', '-q', '--python', python, f'{work}[pack]'])
+    else:
+        run([python, '-m', 'pip', 'install', '-q', f'{work}[pack]'])
+    env = dict(os.environ)
+    env.pop('PYTHONPATH', None)
+    dist = os.path.join(work, 'dist')
+    shutil.rmtree(dist, ignore_errors=True)
+    run([python, '-m', 'alasio.deploy_dev.wheel', 'build', '--root', '.', '--folder', 'alasio', '--require-static'],
+        cwd=work, env=env)
+    run([python, '-m', 'alasio.deploy_dev.wheel', 'verify', 'dist'], cwd=work, env=env)
+    wheels = [f for f in os.listdir(dist) if f.endswith('.whl')]
+    if len(wheels) != 1:
+        raise SystemExit(f'Expected one wheel in {dist}, found {wheels}')
+    return os.path.join(dist, wheels[0])
+
+
+def main():
+    lock = read_lock()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--repo', default=lock['repo'], help='Alasio git URL, default from deploy/alasio.lock')
+    parser.add_argument('--commit', default=lock['commit'], help='full commit sha, default from deploy/alasio.lock')
+    parser.add_argument('--work', default=os.path.join(REPO_ROOT, 'deploy', '.build', 'alasio'),
+                        help='checkout / build directory')
+    parser.add_argument('--out', default=os.path.join(REPO_ROOT, 'deploy', '.build', 'wheelhouse'),
+                        help='output directory for the wheel, app.asar and build-info.json')
+    parser.add_argument('--python', default=None, help='python used to run the wheel builder, default: a venv in --work')
+    parser.add_argument('--skip-js', action='store_true', help='reuse frontend/build and webapp/dist (dev only)')
+    args = parser.parse_args()
+
+    work = os.path.abspath(args.work)
+    out = os.path.abspath(args.out)
+    if args.skip_js:
+        print('[build_alasio] --skip-js: reusing the existing JS build output, no checkout reset')
+    else:
+        checkout(args.repo, args.commit, work)
+        run([sys.executable, os.path.join(HERE, 'branding', 'apply_branding.py'), work])
+        build_js(work)
+    wheel = build_python(work, args.python)
+
+    # The asar the wheel carries is the one the shell must ship
+    os.makedirs(out, exist_ok=True)
+    for f in os.listdir(out):
+        if f.endswith('.whl'):
+            os.remove(os.path.join(out, f))
+    wheel_out = os.path.join(out, os.path.basename(wheel))
+    shutil.copyfile(wheel, wheel_out)
+    asar_out = os.path.join(out, 'app.asar')
+    with zipfile.ZipFile(wheel_out) as z:
+        names = set(z.namelist())
+        for required in (ASAR_IN_WHEEL, 'alasio/deploy_data/frontend/index.html'):
+            if required not in names:
+                raise SystemExit(f'{required} is missing from the wheel')
+        with z.open(ASAR_IN_WHEEL) as src, open(asar_out, 'wb') as dst:
+            shutil.copyfileobj(src, dst)
+        index = z.read('alasio/deploy_data/frontend/index.html').decode('utf-8')
+        if '<title>AzurPromiliaCopilot</title>' not in index:
+            raise SystemExit('The frontend in the wheel is not branded')
+    with open(asar_out, 'rb') as f:
+        if b'AzurPromiliaCopilot' not in f.read():
+            raise SystemExit('The app.asar in the wheel is not branded')
+    info = {
+        'repo': args.repo,
+        'commit': git(['rev-parse', 'HEAD'], work, capture=True),
+        'describe': git(['describe', '--tags', '--always'], work, capture=True, check=False),
+        'wheel': os.path.basename(wheel_out),
+        'wheel_sha256': sha256(wheel_out),
+        'app_asar_sha256': sha256(asar_out),
+    }
+    with open(os.path.join(out, 'build-info.json'), 'w', encoding='utf-8') as f:
+        json.dump(info, f, indent=2)
+    print(json.dumps(info, indent=2))
+
+
+if __name__ == '__main__':
+    main()
