@@ -130,21 +130,25 @@ class HomeHatch(HomeUI):
         """
         logger.hr('Hatch collect', level=2)
         taken = 0
+        showcase = False
         ready_last = -1
         # no 孵化完成! row on a few settled frames, the rows fade in after the showcase
         empty = Timer(1.5, count=3)
         for _ in self.loop(skip_first=False):
             if self.appear(SHOWCASE_CLOSE):
-                # a click on the blank bottom, away from 一键放生
-                if self.appear_then_click(SHOWCASE_CLOSE, interval=2):
-                    taken += 1
-                    logger.info(f'Took kibo {taken}')
+                # the new kibo; a click on the blank bottom, away from 一键放生
+                showcase = True
+                self.appear_then_click(SHOWCASE_CLOSE, interval=2)
                 empty.clear()
                 continue
             if not self.on_page(page_home_hatch):
                 # the animation of the hatching
                 empty.clear()
                 continue
+            if showcase:
+                showcase = False
+                taken += 1
+                logger.info(f'Took kibo {taken}')
             ready = self.hatch_ready_rows()
             if ready != ready_last:
                 logger.attr('HatchReady', ready)
