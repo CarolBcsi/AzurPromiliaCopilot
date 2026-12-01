@@ -20,6 +20,22 @@
     },
     "config": {"task": ["RestartGame"], "group": []}
   },
+  "Alas": {
+    "group": {
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
+    },
+    "config": {"task": ["Alas"], "group": []}
+  },
+  "Dashboard": {
+    "group": {
+      "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
+      "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
+      "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
+      "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
+      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
+    },
+    "config": {"task": ["Dashboard"], "group": []}
+  },
   "DailyQuest": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "DailyQuest"}
@@ -38,22 +54,6 @@
       "Freebies": {"file": "reward/reward_model.py", "cls": "Freebies", "task": "Freebies"}
     },
     "config": {"task": ["Freebies"], "group": []}
-  },
-  "Alas": {
-    "group": {
-      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
-    },
-    "config": {"task": ["Alas"], "group": []}
-  },
-  "Dashboard": {
-    "group": {
-      "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
-      "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
-      "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},
-      "WeeklyRemnant": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyRemnant", "task": "Dashboard"},
-      "BattlePassLevel": {"file": "dashboard/dashboard_model.py", "cls": "BattlePassLevel", "task": "Dashboard"}
-    },
-    "config": {"task": ["Dashboard"], "group": []}
   },
   "_global_bind": {
     "group": {

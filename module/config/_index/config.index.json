@@ -1,15 +1,4 @@
 {
-  "reward": {
-    "file": "reward/reward_config.json",
-    "i18n": [
-      "alasio/alasio_i18n.json",
-      "reward/reward_i18n.json"
-    ],
-    "config": {
-      "task": ["DailyQuest", "BattlePass", "Freebies"],
-      "group": []
-    }
-  },
   "alas": {
     "file": "alas/alas_config.json",
     "i18n": [
@@ -30,6 +19,17 @@
     ],
     "config": {
       "task": ["Dashboard"],
+      "group": []
+    }
+  },
+  "reward": {
+    "file": "reward/reward_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "reward/reward_i18n.json"
+    ],
+    "config": {
+      "task": ["DailyQuest", "BattlePass", "Freebies"],
       "group": []
     }
   }
