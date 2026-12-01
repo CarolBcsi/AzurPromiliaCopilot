@@ -178,6 +178,17 @@ SHOP_DAY_CLAIM = Asset(
         ),
     )
 )
+# Shop: the X of the dialog of a pack, opened by the button of its card
+SHOP_DIALOG_CLOSE = Asset(
+    path=_path_, name='SHOP_DIALOG_CLOSE',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1174, 178, 1202, 206), color=(99, 97, 98)
+            # source='~live_shop_end.webp'
+        ),
+    )
+)
 # Shop: the gold button 免费领取 of a free pack, the only shop button ever clicked besides 可领取
 SHOP_FREE_CLAIM = Asset(
     path=_path_, name='SHOP_FREE_CLAIM',
