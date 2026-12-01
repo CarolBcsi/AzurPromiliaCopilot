@@ -34,7 +34,12 @@ rebuild of the same version (a new APC patch) reaches the installs through the i
 the tree records for alasio: the client validates its files against the new index and
 replaces the ones that differ.
 
-Requirements: git, a python with that alasio wheel installed with the [pack,backend] extras.
+The pack server is a tool of the Alasio source tree: it reads the builtin .gitattributes of the
+library checkout (env.ALASIO_ROOT), which an installed wheel does not have. It runs from --alasio,
+the checkout deploy/build_alasio.py builds the wheel from (the pinned commit + APC patches).
+
+Requirements: git, that checkout, a python with the dependencies of alasio[pack,backend] (e.g. the
+wheel installed with those extras).
 """
 import argparse
 import hashlib
@@ -334,6 +339,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--wheelhouse', default=os.path.join(HERE, '.build', 'wheelhouse'),
                         help='output of deploy/build_alasio.py, the alasio wheel the channel serves')
+    parser.add_argument('--alasio', default=os.path.join(HERE, '.build', 'alasio'),
+                        help='Alasio checkout the pack server runs from, the --work folder of deploy/build_alasio.py')
     parser.add_argument('--out', default=os.path.join(HERE, '.build', 'packs'), help='output directory')
     parser.add_argument('--work', default=os.path.join(HERE, '.build', 'packs-work'),
                         help='run directory of the pack server, recreated on every run')
@@ -346,6 +353,10 @@ def main():
         raise SystemExit(f'Expected one alasio wheel in {wheelhouse}, found {wheels}')
     wheel = os.path.join(wheelhouse, wheels[0])
     wheel_version = wheels[0].split('-')[1]
+    alasio = os.path.abspath(args.alasio)
+    if not os.path.isfile(os.path.join(alasio, '.gitattributes')) or not os.path.isfile(
+            os.path.join(alasio, 'alasio', 'deploy_dev', 'pack_server', 'main.py')):
+        raise SystemExit(f'{alasio} is not an Alasio checkout, run deploy/build_alasio.py first')
     out = os.path.abspath(args.out)
     work = os.path.abspath(args.work)
     shutil.rmtree(work, ignore_errors=True)
@@ -361,8 +372,9 @@ def main():
     workspace = os.path.join(root, 'pack', WORKSPACE)
     write_config(root, line_git)
     seed_wheel(workspace, wheel, wheel_version)
-    log(f'+ {sys.executable} -m alasio.deploy_dev.pack_server.main --root {root}')
+    log(f'+ PYTHONPATH={alasio} {sys.executable} -m alasio.deploy_dev.pack_server.main --root {root}')
     env = {k: v for k, v in os.environ.items() if not k.startswith('PYTHON')}
+    env['PYTHONPATH'] = alasio
     subprocess.run([sys.executable, '-m', 'alasio.deploy_dev.pack_server.main', '--root', root],
                    cwd=root, env=env, check=True)
     check_alasio_pack(workspace, wheel)

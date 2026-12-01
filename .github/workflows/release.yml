@@ -25,13 +25,16 @@ permissions:
 
 jobs:
   alasio:
-    name: Alasio wheel (branded, pinned)
+    name: Alasio wheel (branded, pinned) and update packs
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # every release tag and its history, for the update packs
+          fetch-depth: 0
 
       - name: Version
         id: version
@@ -66,41 +69,17 @@ jobs:
           path: wheelhouse/
           if-no-files-found: error
 
-  # The update channel (deploy/build_packs.py): every release tag as one commit of a release line,
-  # packed by Alasio's pack server. site/ is what the packs branch serves, release-tree.tar is the
-  # mod tree + update ledger of this version, the packages ship it
-  packs:
-    name: Update packs
-    needs: alasio
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # every release tag and its history
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.13'
-
-      - uses: astral-sh/setup-uv@v6
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: wheelhouse
-          path: wheelhouse
-
-      - name: Pack server
+      # The update channel (deploy/build_packs.py): every release tag as one commit of a release
+      # line, packed by Alasio's pack server, which runs from the Alasio checkout of the build above
+      # and serves this very wheel as packdep/alasio. site/ is what the packs branch holds,
+      # release-tree.tar the mod tree + update ledger of this version that the packages ship
+      - name: Update packs
         run: |
           uv venv "$RUNNER_TEMP/pack" --python 3.13
           wheel="$(ls "$PWD"/wheelhouse/alasio-*.whl)"
           uv pip install --python "$RUNNER_TEMP/pack" "alasio[pack,backend] @ file://$wheel" -c requirements.txt
-
-      - name: Build
-        run: >-
-          "$RUNNER_TEMP/pack/bin/python" deploy/build_packs.py --wheelhouse wheelhouse
-          --out packs --work "$RUNNER_TEMP/packs-work"
+          "$RUNNER_TEMP/pack/bin/python" deploy/build_packs.py --alasio "$RUNNER_TEMP/alasio" \
+            --wheelhouse wheelhouse --out packs --work "$RUNNER_TEMP/packs-work"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -119,7 +98,7 @@ jobs:
 
   package:
     name: Package ${{ matrix.platform }}-${{ matrix.arch }}
-    needs: [alasio, packs]
+    needs: alasio
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -193,7 +172,7 @@ jobs:
   # Published only when every package passed its smoke test
   publish-packs:
     name: Publish update packs
-    needs: [packs, package]
+    needs: [alasio, package]
     if: github.ref_type == 'tag' && (github.event_name == 'push' || inputs.publish_packs)
     runs-on: ubuntu-24.04
     permissions:

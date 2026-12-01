@@ -177,7 +177,8 @@ class TestMail:
 ## 发布与更新
 
 发布：改 `deploy/VERSION`，提交后推送标签 `v<版本号>`。`Release` 工作流依次构建 Alasio、更新包和四个平台的
-安装包，安装包都通过冒烟测试后把更新包推到 `packs` 分支，最后建草稿 Release。
+安装包，安装包都通过冒烟测试后把更新包推到 `packs` 分支，并建草稿 Release。更新包推上去就生效（草稿未发布也一样），
+预发布版本号也会推给所有安装。
 
 应用内更新是 Alasio 的 pack 更新，不走 git：
 
@@ -200,10 +201,11 @@ class TestMail:
 手动发布更新包（工作流用不了时），在要发布的标签上：
 
 ```bash
-python deploy/build_alasio.py --out deploy/.build/wheelhouse    # 或用 Release 附带的 alasio-*.whl
+# wheel -> deploy/.build/wheelhouse，构建用的 Alasio 检出 -> deploy/.build/alasio（pack server 从检出运行）
+python deploy/build_alasio.py
 uv venv /tmp/pack --python 3.13
 uv pip install --python /tmp/pack "alasio[pack,backend] @ file://$PWD/deploy/.build/wheelhouse/alasio-2.0.7-py3-none-any.whl" -c requirements.txt
-/tmp/pack/bin/python deploy/build_packs.py --wheelhouse deploy/.build/wheelhouse --out deploy/.build/packs
+/tmp/pack/bin/python deploy/build_packs.py    # 输出 deploy/.build/packs：site/、release-tree.tar、channel.json
 # 本地看一眼：把 site/ 的内容放进 <目录>/pack/，python -m alasio.deploy_dev.pack_server.serve --root <目录>
 cd deploy/.build/packs/site && git init -q -b packs && git add -A && git commit -qm "Update packs v<版本号>"
 git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
