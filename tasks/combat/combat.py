@@ -158,8 +158,8 @@ class Combat(CombatState, CombatStamina):
                         return False
                 if self.handle_combat_ready():
                     continue
-            # Still on the result page after 再次挑战
-            if self.appear_then_click(RESULT_AGAIN, interval=5):
+            # Still on the result page after 再次挑战, same interval as combat_finish()
+            if self.appear_then_click(RESULT_AGAIN, interval=3):
                 continue
         return True
 
@@ -335,13 +335,10 @@ class Combat(CombatState, CombatStamina):
     def combat_call_quests(self):
         """
         Runs earn activity and battle pass exp, let their tasks claim it.
-        Both calls do nothing when the task is disabled or does not exist.
+        Both calls do nothing when the task is disabled.
         """
-        for task in ['DailyQuest', 'BattlePass']:
-            try:
-                self.config.task_call(task, force_call=False)
-            except Exception as e:
-                logger.warning(f'Cannot call {task}: {e}')
+        self.config.task_call('DailyQuest', force_call=False)
+        self.config.task_call('BattlePass', force_call=False)
 
     """
     Main loop

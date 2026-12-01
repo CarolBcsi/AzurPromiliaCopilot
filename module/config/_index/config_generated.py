@@ -40,6 +40,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Crisis -----
     # Scheduler: "alasio.SchedulerU04"
     Crisis: "combat.Crisis"
+    CrisisRunsToday: "combat.CrisisRunsToday"
 
     """
     ========== nav: dashboard ==========

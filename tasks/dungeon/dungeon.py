@@ -157,7 +157,9 @@ class Dungeon(Combat, CombatDifficulty):
             stamina = 0
         need = cost + reserve - stamina
         if need <= 0:
-            self.config.task_delay(server_update=True)
+            # Enough stamina but no run, the counter or the chest was misread, retry soon
+            logger.warning(f'Stamina {stamina} is enough for a run but none was done, retry later')
+            self.config.task_delay(minute=30)
             return
         minute = need * STAMINA_MINUTES
         logger.info(f'Stamina {stamina}, next run needs {cost + reserve}, wait {minute} min')

@@ -48,3 +48,11 @@ Crisis:
     Runs:
       value: 1
       range: 0~10
+
+CrisisRunsToday:
+  parent: DashboardAmount
+  dashboard_color: "#e9743f"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"

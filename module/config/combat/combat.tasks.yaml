@@ -17,5 +17,6 @@ Crisis:
   groups:
     Scheduler: SchedulerU04
     Crisis:
+    CrisisRunsToday:
   displays:
-    - [ Crisis, Scheduler ]
+    - [ Crisis, Scheduler, CrisisRunsToday ]

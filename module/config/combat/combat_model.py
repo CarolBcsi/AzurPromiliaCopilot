@@ -65,3 +65,7 @@ LITERAL_Crisis_Stage = t.Literal[
 class Crisis(a.GroupBase):
     Stage: LITERAL_Crisis_Stage = 'CrisisStage_10201'
     Runs: e.Annotated[int, m.Meta(ge=0, le=10)] = 1
+
+
+class CrisisRunsToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_DungeonRunsToday_ServerUpdate = '04:00'

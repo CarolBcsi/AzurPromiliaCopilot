@@ -20,6 +20,12 @@
     },
     "config": {"task": ["RestartGame"], "group": []}
   },
+  "Alas": {
+    "group": {
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
+    },
+    "config": {"task": ["Alas"], "group": []}
+  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -38,15 +44,10 @@
   "Crisis": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Crisis"},
-      "Crisis": {"file": "combat/combat_model.py", "cls": "Crisis", "task": "Crisis"}
+      "Crisis": {"file": "combat/combat_model.py", "cls": "Crisis", "task": "Crisis"},
+      "CrisisRunsToday": {"file": "combat/combat_model.py", "cls": "CrisisRunsToday", "task": "Crisis"}
     },
     "config": {"task": ["Crisis"], "group": []}
-  },
-  "Alas": {
-    "group": {
-      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
-    },
-    "config": {"task": ["Alas"], "group": []}
   },
   "Dashboard": {
     "group": {

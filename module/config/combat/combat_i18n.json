@@ -324,5 +324,17 @@
         "help": "0 to spend all keys"
       }
     }
+  },
+  "CrisisRunsToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日已刷次数",
+        "help": "今天领取过奖励的次数，04:00 重置"
+      },
+      "en-US": {
+        "name": "Runs today",
+        "help": "Rewards claimed today, resets at 04:00"
+      }
+    }
   }
 }

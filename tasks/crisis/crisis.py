@@ -6,7 +6,7 @@ from alasio.logger import logger
 
 from assets.crisis.page.asset import CRISIS_TIER_SELECTED
 from module.base.button import get_button
-from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_crisis
 from tasks.combat.combat import Combat
 from tasks.crisis.keywords import CrisisStage
@@ -163,17 +163,18 @@ class Crisis(Combat):
     def combat_resource_get_chest(self):
         return self.ticket_get('chest')
 
-    def crisis_get_cost(self):
-        cost = Digit(OCR_CRISIS_COST, name='CrisisCost').ocr_single_line(self.device.image)
-        if cost not in (1, 2, 3):
-            logger.warning(f'Unexpected crisis cost {cost}, assume 1')
-            cost = 1
-        return cost
-
     @alasio_task('Crisis')
     def run(self):
         self.crisis_stage = CrisisStage.find(self.config.Crisis.Stage)
         logger.attr('CrisisStage', self.crisis_stage.name)
+        self.config.CrisisRunsToday.update()
+        limit = 0
+        if self.config.Crisis.Runs:
+            limit = self.config.Crisis.Runs - self.config.CrisisRunsToday.Value
+            if limit <= 0:
+                logger.info('Reached the runs of today')
+                self.config.task_delay(server_update=True)
+                return
         self.combat_leftover()
         self.ui_ensure(page_crisis)
         if not self.crisis_tier_set(self.crisis_tier) or not self.crisis_stage_set(self.crisis_stage):
@@ -182,7 +183,9 @@ class Crisis(Combat):
             self.config.task_delay(server_update=True)
             return
         cost = self.crisis_stage.cost[0][2]
-        done = self.combat(cost=cost, limit=self.config.Crisis.Runs)
+        done = self.combat(cost=cost, limit=limit)
+        if self.combat_claimed:
+            self.config.CrisisRunsToday.add(self.combat_claimed)
         if done:
             self.combat_call_quests()
         if self.combat_defeated:
