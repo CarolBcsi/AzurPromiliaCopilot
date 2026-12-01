@@ -20,6 +20,7 @@ from alasio.logger import logger
 from assets.map.bigmap.asset import (
     BIGMAP_DETAIL_CHECK,
     BIGMAP_GOTO_WORLD,
+    BIGMAP_MARK_CHECK,
     BIGMAP_TELEPORT,
     BIGMAP_TRACK,
     BIGMAP_ZOOM_KNOB,
@@ -32,7 +33,7 @@ from tasks.base.page import page_bigmap, page_worldmap
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import (
-    SCREEN_CENTRE, BigmapView, NodeIcon, find_player, locate_labels, locate_texture)
+    SCREEN_CENTRE, BigmapView, NodeIcon, find_player, fog_ratio, locate_labels, locate_texture)
 
 # Map name at the top centre of the big map
 OCR_PLANE = Ocr((560, 26, 720, 64), name='OCR_BIGMAP_PLANE')
@@ -53,6 +54,10 @@ MAP_TAP_AREA_WIDE = (150, 75, 1170, 630)
 DRAG_AREA = (150, 110, 1150, 600)
 # The map moves this much of the finger's way
 DRAG_RATIO = 2 / 3
+# Where a drag that did not move the map starts again, from the centre of DRAG_AREA
+DRAG_RETRY_SHIFT = ((-180, -110), (180, 110), (180, -110), (-180, 110))
+# The map is under the fog of war if this much of it is black
+FOG_MIN = 0.3
 # Drags to try when the map shows nothing but fog, map px: east, south, west, north
 BLIND_DRAGS = ((-600, 0), (0, -300), (600, 0), (600, 0), (0, 300), (0, 300), (-600, 0), (-600, 0))
 # Slider knob x: 501 at the smallest zoom, 779 at the largest, the map opens in the middle
@@ -200,29 +205,25 @@ class BigMap(UI):
         self.view = None
         return True
 
-    def bigmap_zoom_reset(self):
+    def bigmap_zoom_changed(self):
         """
-        Put the zoom back to the one the map opens with, the slider knob in the middle.
-        The localisation assumes this zoom.
+        Returns:
+            bool: If the zoom is not the one the map opens with, the slider knob is off the middle.
+                The localisation assumes the opening zoom.
 
         Pages:
             in: page_bigmap
-            out: page_bigmap
         """
         knob = get_button(BIGMAP_ZOOM_KNOB)
-        drag = Timer(2, count=3)
-        for _ in self.loop():
-            if not self.match_template(BIGMAP_ZOOM_KNOB, similarity=0.7):
-                continue
-            x = (knob.area[0] + knob.area[2]) / 2
-            if abs(x - ZOOM_KNOB_DEFAULT) <= 2:
-                break
-            if drag.reached():
-                logger.info(f'Bigmap zoom knob at {x:.0f}, reset to {ZOOM_KNOB_DEFAULT}')
-                self.device.drag((x, ZOOM_KNOB_Y), (ZOOM_KNOB_DEFAULT, ZOOM_KNOB_Y), point_random=(0, 0, 0, 0),
-                                 name='BIGMAP_ZOOM_KNOB')
-                self.view = None
-                drag.reset()
+        for _ in self.loop(timeout=3):
+            if self.match_template(BIGMAP_ZOOM_KNOB, similarity=0.7):
+                x = (knob.area[0] + knob.area[2]) / 2
+                if abs(x - ZOOM_KNOB_DEFAULT) <= 2:
+                    return False
+                logger.info(f'Bigmap zoom changed, slider knob at {x:.0f}')
+                return True
+        logger.warning('Bigmap zoom slider not found')
+        return True
 
     """
     Localisation
@@ -252,17 +253,29 @@ class BigMap(UI):
             self.view = view
         return view
 
-    def _bigmap_drag(self, dx, dy):
+    def _bigmap_drag(self, dx, dy, retry=0):
         """
         Drag the map content by (dx, dy) screen px, as far as one drag goes.
+
+        Args:
+            dx, dy: Screen px
+            retry (int): A drag that starts on a marker does not move the map, a retry starts elsewhere
+                with a shorter drag
 
         Returns:
             tuple[float, float]: How far the content should have moved
         """
         x1, y1, x2, y2 = DRAG_AREA
-        fx = float(np.clip(dx / DRAG_RATIO, x1 - x2, x2 - x1))
-        fy = float(np.clip(dy / DRAG_RATIO, y1 - y2, y2 - y1))
         cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+        length = 1.
+        if retry:
+            sx, sy = DRAG_RETRY_SHIFT[(retry - 1) % len(DRAG_RETRY_SHIFT)]
+            cx, cy, length = cx + sx, cy + sy, 0.6
+        fx = float(np.clip(dx / DRAG_RATIO, (x1 - x2) * length, (x2 - x1) * length))
+        fy = float(np.clip(dy / DRAG_RATIO, (y1 - y2) * length, (y2 - y1) * length))
+        # Keep both ends inside the drag area
+        cx = float(np.clip(cx, x1 + abs(fx) / 2, x2 - abs(fx) / 2))
+        cy = float(np.clip(cy, y1 + abs(fy) / 2, y2 - abs(fy) / 2))
         self.device.drag((cx - fx / 2, cy - fy / 2), (cx + fx / 2, cy + fy / 2), point_random=(0, 0, 0, 0),
                          name='BIGMAP_DRAG')
         return fx * DRAG_RATIO, fy * DRAG_RATIO
@@ -281,19 +294,33 @@ class BigMap(UI):
                 or the position cannot be brought there
 
         Pages:
-            in: page_bigmap or page_bigmap_detail
-            out: page_bigmap or page_bigmap_detail
+            in: page_bigmap, page_bigmap_detail or page_bigmap_mark
+            out: page_bigmap
         """
         logger.info(f'Bigmap goto {position}')
         prior = None
         last = None
         count = 0
+        # Target on screen before the last drag, and where the drag should have put it
         moved = None
+        expected = None
+        retry = 0
         blind = 0
         for _ in self.loop():
+            # A panel open on the right turns a drag into a tap that closes it
+            if self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK):
+                self.ui_goto(page_bigmap)
+                last = None
+                continue
             # Search near the last reading or the prediction of the drag, the whole map the first time
             near = prior if prior is not None else last
             view = self.bigmap_locate(prior=near, labels=near is None)
+            if view is None and prior is not None and fog_ratio(self.device.image) < FOG_MIN:
+                # Not the fog: the map is still moving, or the prediction is off, find it on the whole map
+                logger.info('Bigmap lost after a drag, search the whole map')
+                prior = None
+                last = None
+                continue
             if view is None:
                 if prior is None:
                     # Nothing but fog, look around for the explored part of the map
@@ -319,8 +346,17 @@ class BigMap(UI):
             x1, y1, x2, y2 = area
             if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
                 return point
-            # At the edge of the map the drag does nothing
             if moved is not None and np.hypot(point[0] - moved[0], point[1] - moved[1]) < 10:
+                if np.hypot(expected[0] - moved[0], expected[1] - moved[1]) >= 30 and retry < len(DRAG_RETRY_SHIFT):
+                    # The drag should have moved the map: it started on a marker, drag again elsewhere
+                    retry += 1
+                    logger.info('Bigmap did not move, drag again from another place')
+                    prior = view.moved(*self._bigmap_drag(
+                        SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1], retry=retry)).clamped()
+                    expected = prior.screen(*position)
+                    last = None
+                    continue
+                # At the edge of the map the drag does nothing
                 x1, y1, x2, y2 = MAP_TAP_AREA_WIDE
                 if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
                     logger.info('Bigmap at its edge, target near the edge of the screen')
@@ -331,7 +367,9 @@ class BigMap(UI):
                 logger.warning(f'Bigmap goto {position}: too many drags')
                 return None
             moved = point
-            prior = view.moved(*self._bigmap_drag(SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1]))
+            prior = view.moved(*self._bigmap_drag(SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1])).clamped()
+            expected = prior.screen(*position)
+            retry = 0
             last = None
             count += 1
 
@@ -406,6 +444,12 @@ class BigMap(UI):
                     confirm.clear()
                 continue
             confirm.clear()
+            # The tap hit the empty map: nothing is drawn there
+            if self.appear(BIGMAP_MARK_CHECK):
+                logger.info('Tapped the empty map, close 标记点')
+                self.bigmap_detail_close()
+                logger.warning(f'{teleport.cn} is not drawn on the map')
+                return False
 
             # The map without a selection, 3 s after the last tap
             if self.appear(BIGMAP_GOTO_WORLD, interval=3):
@@ -433,7 +477,7 @@ class BigMap(UI):
     def _teleport_icon(self, teleport, point):
         """
         Wait for the icon of the teleport where the map draws it, markers far from the player show up
-        a moment after the map opens.
+        a few seconds after the map opens.
 
         Args:
             teleport (Teleport):
@@ -444,7 +488,7 @@ class BigMap(UI):
         """
         icon = NodeIcon.get(teleport.icon_file)
         similarity = 0.
-        for _ in self.loop(timeout=3):
+        for _ in self.loop(timeout=6):
             similarity, centre = icon.find(self.device.image, point)
             if similarity >= NodeIcon.SIMILARITY:
                 logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
@@ -506,7 +550,10 @@ class BigMap(UI):
         if not self.bigmap_plane_set(teleport.plane):
             self.teleport_locked.add(teleport)
             return False
-        self.bigmap_zoom_reset()
+        if self.bigmap_zoom_changed():
+            # The map opens at its own zoom, dragging the knob back is not as exact
+            self.ui_goto_main()
+            self.bigmap_plane_set(teleport.plane)
 
         selected = self._teleport_select(teleport)
         if selected is None:
@@ -585,8 +632,8 @@ class BigMap(UI):
         else:
             return None
         arrow = find_player(self.device.image)
-        if arrow is not None and np.hypot(arrow[0] - SCREEN_CENTRE[0], arrow[1] - SCREEN_CENTRE[1]) > 8:
-            # Near the edge of the map the player cannot be centred
+        if arrow is not None and view.at_edge():
+            # The map stops at its edge, it cannot centre a player near it: read the arrow
             position = view.world(*arrow)
         else:
             position = view.centre

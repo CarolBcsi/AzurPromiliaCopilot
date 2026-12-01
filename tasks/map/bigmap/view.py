@@ -131,6 +131,29 @@ class BigmapView:
         """
         return BigmapView(self.plane, self.scale, (self.origin[0] + dx, self.origin[1] + dy), method=method)
 
+    def clamped(self):
+        """
+        The map does not scroll past the edges of its texture: the view a drag ends in near an edge.
+
+        Returns:
+            BigmapView:
+        """
+        width, height = self.plane.texture_size
+        ox = min(max(self.origin[0], 1280 - self.scale * width), 0)
+        oy = min(max(self.origin[1], 720 - self.scale * height), 0)
+        return BigmapView(self.plane, self.scale, (ox, oy), similarity=self.similarity, method=self.method,
+                          residual=self.residual)
+
+    def at_edge(self, tolerance=3):
+        """
+        Returns:
+            bool: If the map is scrolled to one of its edges, where it cannot centre what it should
+        """
+        width, height = self.plane.texture_size
+        ox, oy = self.origin
+        return (ox <= 1280 - self.scale * width + tolerance or ox >= -tolerance
+                or oy <= 720 - self.scale * height + tolerance or oy >= -tolerance)
+
     def contains(self, x, z, area):
         """
         Args:
@@ -154,6 +177,15 @@ def map_mask(panel=False):
         x1, y1, x2, y2 = PANEL_AREA
         mask[y1:y2, x1:x2] = 0
     return mask
+
+
+def fog_ratio(image, panel=False):
+    """
+    Returns:
+        float: Fraction of the map on screen under the fog of war, black
+    """
+    mask = map_mask(panel=panel) > 0
+    return float((image.max(axis=2)[mask] < FOG_THRESHOLD).mean())
 
 
 class BigmapTexture:

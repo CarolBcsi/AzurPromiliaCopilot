@@ -27,6 +27,16 @@ BIGMAP_GOTO_WORLD = Asset(
         ),
     )
 )
+# Big map: title 标记点 of the panel to place a marker of one's own, opened by a tap on the empty map
+BIGMAP_MARK_CHECK = Asset(
+    path=_path_, name='BIGMAP_MARK_CHECK',
+    template=lambda: (
+        Template(
+            area=(903, 44, 976, 70), color=(195, 187, 172)
+            # source='~s2_mark_panel.webp'
+        ),
+    )
+)
 # Big map detail of an activated teleport: the 传送 button
 BIGMAP_TELEPORT = Asset(
     path=_path_, name='BIGMAP_TELEPORT',

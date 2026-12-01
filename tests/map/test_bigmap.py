@@ -1,6 +1,6 @@
 from alasio.testing.screenshot import image
 
-from tasks.base.page import page_bigmap, page_bigmap_detail, page_worldmap
+from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
 from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import BigmapView, NodeIcon, default_scale, find_player, locate_labels, locate_texture
@@ -32,6 +32,13 @@ class TestPage:
     @image('map/bigmap/worldmap.webp')
     def test_worldmap(self, main: BigMap):
         assert main.ui_get_current_page() == page_worldmap
+
+    @image('map/bigmap/mark.webp')
+    def test_mark(self, main: BigMap):
+        # 标记点 after a tap on the empty map: not a marker detail, closed by a tap on the map
+        assert not main.ui_page_appear(page_bigmap_detail)
+        assert main.ui_get_current_page() == page_bigmap_mark
+        assert main.bigmap_title() == ''
 
     @image('map/bigmap/village.webp')
     def test_village(self, main: BigMap):
@@ -75,8 +82,11 @@ class TestPlane:
 class TestZoom:
     @image('map/bigmap/open.webp')
     def test_default(self, main: BigMap):
-        main.bigmap_zoom_reset()
-        assert not main.device.drags and not main.device.clicks
+        assert not main.bigmap_zoom_changed()
+
+    @image('map/bigmap/zoom_max.webp')
+    def test_changed(self, main: BigMap):
+        assert main.bigmap_zoom_changed()
 
     @image('map/bigmap/zoom_max.webp')
     def test_max(self, main: BigMap):
@@ -159,6 +169,19 @@ class TestLocate:
         assert abs(view.scale - default_scale(VILLAGE)) < 1e-6
         node = view.screen(*Teleport.find(2000001).position)
         assert distance(node, (717, 358)) < 4
+
+    @image('map/bigmap/detail_cross.webp')
+    def test_clamped(self, main: BigMap):
+        # The map stops where its texture ends at the edge of the screen: at the south edge here
+        view = main.bigmap_locate(labels=False)
+        assert distance(view.clamped().origin, view.origin) < 2
+        far = view.moved(0, -500).clamped()
+        assert distance(far.origin, view.origin) < 2
+        assert view.at_edge()
+
+    @image('map/bigmap/open.webp')
+    def test_not_at_edge(self, main: BigMap):
+        assert not main.bigmap_locate(labels=False).at_edge()
 
     def test_view(self):
         view = BigmapView(VALLEY, default_scale(VALLEY), (839.5, -727.4))
