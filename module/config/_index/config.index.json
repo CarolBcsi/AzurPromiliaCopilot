@@ -1,4 +1,39 @@
 {
+  "alas": {
+    "file": "alas/alas_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alasio/device_i18n.json",
+      "alas/alas_i18n.json"
+    ],
+    "config": {
+      "task": ["Alas", "RestartGame", "DataUpdate"],
+      "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
+    }
+  },
+  "combat": {
+    "file": "combat/combat_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alasio/store_i18n.json",
+      "combat/combat_i18n.json"
+    ],
+    "config": {
+      "task": ["Dungeon", "Weekly", "Crisis"],
+      "group": []
+    }
+  },
+  "dashboard": {
+    "file": "dashboard/dashboard_config.json",
+    "i18n": [
+      "alasio/store_i18n.json",
+      "dashboard/dashboard_i18n.json"
+    ],
+    "config": {
+      "task": ["Dashboard"],
+      "group": []
+    }
+  },
   "home": {
     "file": "home/home_config.json",
     "i18n": [
@@ -18,29 +53,6 @@
     ],
     "config": {
       "task": ["DailyQuest", "BattlePass", "Freebies"],
-      "group": []
-    }
-  },
-  "alas": {
-    "file": "alas/alas_config.json",
-    "i18n": [
-      "alasio/alasio_i18n.json",
-      "alasio/device_i18n.json",
-      "alas/alas_i18n.json"
-    ],
-    "config": {
-      "task": ["Alas", "RestartGame"],
-      "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
-    }
-  },
-  "dashboard": {
-    "file": "dashboard/dashboard_config.json",
-    "i18n": [
-      "alasio/store_i18n.json",
-      "dashboard/dashboard_i18n.json"
-    ],
-    "config": {
-      "task": ["Dashboard"],
       "group": []
     }
   }

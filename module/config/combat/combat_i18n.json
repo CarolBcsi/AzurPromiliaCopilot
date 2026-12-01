@@ -1,0 +1,438 @@
+{
+  "Dungeon": {
+    "_info": {
+      "zh-CN": {
+        "name": "日常委托",
+        "help": "用原初之流（体力）刷日常委托，开启游戏内自动战斗打完后领取宝箱"
+      },
+      "en-US": {
+        "name": "Daily Commissions",
+        "help": "Spend stamina on a daily commission stage, fought with the in-game auto battle"
+      }
+    },
+    "Stage": {
+      "zh-CN": {
+        "name": "关卡",
+        "help": "三个分页（基础材料 / 首领挑战 / 武备获取）里的关卡",
+        "option_i18n": {
+          "DailyDungeon_101": "基础材料 - 银光闪闪",
+          "DailyDungeon_102": "基础材料 - 结晶萃取",
+          "DailyDungeon_103": "基础材料 - 千锤百炼",
+          "DailyDungeon_201": "首领挑战 - 无惧之战砧",
+          "DailyDungeon_203": "首领挑战 - 温和的雷鸣",
+          "DailyDungeon_205": "首领挑战 - 林间幻梦",
+          "DailyDungeon_202": "首领挑战 - 凋零的挽歌",
+          "DailyDungeon_204": "首领挑战 - 深巢梦魇",
+          "DailyDungeon_206": "首领挑战 - 吞噬之渊",
+          "DailyDungeon_207": "首领挑战 - 焚灼之域",
+          "DailyDungeon_301": "武备获取 - 苍雷之卫",
+          "DailyDungeon_302": "武备获取 - 烈炎之佑",
+          "DailyDungeon_305": "武备获取 - 常青之庇",
+          "DailyDungeon_306": "武备获取 - 湍流之守",
+          "DailyDungeon_310": "武备获取 - 丘薮之陲",
+          "DailyDungeon_303": "武备获取 - 长风之护",
+          "DailyDungeon_304": "武备获取 - 厚岩之盾",
+          "DailyDungeon_307": "武备获取 - 严寒之屏",
+          "DailyDungeon_308": "武备获取 - 日月之捍",
+          "DailyDungeon_309": "武备获取 - 急炽之御"
+        }
+      },
+      "en-US": {
+        "name": "Stage",
+        "help": "Stage of the three tabs (Materials / Boss / Gear)",
+        "option_i18n": {
+          "DailyDungeon_101": "基础材料 - 银光闪闪",
+          "DailyDungeon_102": "基础材料 - 结晶萃取",
+          "DailyDungeon_103": "基础材料 - 千锤百炼",
+          "DailyDungeon_201": "首领挑战 - 无惧之战砧",
+          "DailyDungeon_203": "首领挑战 - 温和的雷鸣",
+          "DailyDungeon_205": "首领挑战 - 林间幻梦",
+          "DailyDungeon_202": "首领挑战 - 凋零的挽歌",
+          "DailyDungeon_204": "首领挑战 - 深巢梦魇",
+          "DailyDungeon_206": "首领挑战 - 吞噬之渊",
+          "DailyDungeon_207": "首领挑战 - 焚灼之域",
+          "DailyDungeon_301": "武备获取 - 苍雷之卫",
+          "DailyDungeon_302": "武备获取 - 烈炎之佑",
+          "DailyDungeon_305": "武备获取 - 常青之庇",
+          "DailyDungeon_306": "武备获取 - 湍流之守",
+          "DailyDungeon_310": "武备获取 - 丘薮之陲",
+          "DailyDungeon_303": "武备获取 - 长风之护",
+          "DailyDungeon_304": "武备获取 - 厚岩之盾",
+          "DailyDungeon_307": "武备获取 - 严寒之屏",
+          "DailyDungeon_308": "武备获取 - 日月之捍",
+          "DailyDungeon_309": "武备获取 - 急炽之御"
+        }
+      }
+    },
+    "Difficulty": {
+      "zh-CN": {
+        "name": "难度",
+        "help": "队伍打不过时请选低一点的难度；选择未解锁的难度时使用已解锁的最高难度",
+        "option_i18n": {
+          "highest": "已解锁的最高难度",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      },
+      "en-US": {
+        "name": "Difficulty",
+        "help": "Pick a lower one if the team loses; a locked difficulty falls back to the highest unlocked",
+        "option_i18n": {
+          "highest": "Highest unlocked",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      }
+    },
+    "StaminaReserve": {
+      "zh-CN": {
+        "name": "保留体力",
+        "help": "不会把体力用到低于这个值"
+      },
+      "en-US": {
+        "name": "Keep stamina",
+        "help": "Never spend stamina below this"
+      }
+    },
+    "MaxRuns": {
+      "zh-CN": {
+        "name": "每日次数上限",
+        "help": "0 为不限，把体力用完"
+      },
+      "en-US": {
+        "name": "Max runs per day",
+        "help": "0 for no limit, spend all stamina"
+      }
+    }
+  },
+  "StaminaPotion": {
+    "_info": {
+      "zh-CN": {
+        "name": "体力药",
+        "help": "原初水滴和会消散的凝萃原初水滴，每个恢复 60 体力。在运行日常委托时使用"
+      },
+      "en-US": {
+        "name": "Stamina Potions",
+        "help": "原初水滴 and the expiring 凝萃原初水滴 restore 60 stamina each. They are used when Daily Commissions runs"
+      }
+    },
+    "Expiring": {
+      "zh-CN": {
+        "name": "限时体力药（凝萃原初水滴）",
+        "help": [
+          "快过期时使用：剩余时间少于下面的小时数才用，不看体力，也不受每日上限限制",
+          "体力不足时使用：体力不够再打一次时使用，优先于原初水滴；快过期的同样会被用掉"
+        ],
+        "option_i18n": {
+          "do_not_use": "不使用",
+          "before_expire": "快过期时使用",
+          "when_short": "体力不足时使用"
+        }
+      },
+      "en-US": {
+        "name": "Expiring potions (凝萃原初水滴)",
+        "help": [
+          "Before they expire: used only when the time left is below the hours set below, whatever the stamina and the daily limit are",
+          "When out of stamina: used when the stamina is not enough for one more run, before 原初水滴; those about to expire are used as well"
+        ],
+        "option_i18n": {
+          "do_not_use": "Do not use",
+          "before_expire": "Before they expire",
+          "when_short": "When out of stamina"
+        }
+      }
+    },
+    "ExpireHours": {
+      "zh-CN": {
+        "name": "剩余多少小时算快过期",
+        "help": "限时体力药的剩余时间少于这个小时数时会被用掉"
+      },
+      "en-US": {
+        "name": "Hours left to count as expiring",
+        "help": "Expiring potions are used when their time left is below this many hours"
+      }
+    },
+    "Normal": {
+      "zh-CN": {
+        "name": "常驻体力药（原初水滴）",
+        "help": "体力不足时使用：体力不够再打一次时使用，一次最多补到 300",
+        "option_i18n": {
+          "do_not_use": "不使用",
+          "when_short": "体力不足时使用"
+        }
+      },
+      "en-US": {
+        "name": "Potions (原初水滴)",
+        "help": "When out of stamina: used when the stamina is not enough for one more run, up to 300 stamina at a time",
+        "option_i18n": {
+          "do_not_use": "Do not use",
+          "when_short": "When out of stamina"
+        }
+      }
+    },
+    "NormalReserve": {
+      "zh-CN": {
+        "name": "保留原初水滴数量",
+        "help": "原初水滴不会用到少于这个数量"
+      },
+      "en-US": {
+        "name": "原初水滴 to keep",
+        "help": "Never use 原初水滴 below this number"
+      }
+    },
+    "DailyLimit": {
+      "zh-CN": {
+        "name": "每天最多使用个数",
+        "help": "两种体力药合计，0 为不限，04:00 重置。快过期的限时体力药不受此限制"
+      },
+      "en-US": {
+        "name": "Potions per day",
+        "help": "Both kinds together, 0 for no limit, resets at 04:00. Potions about to expire are used anyway"
+      }
+    }
+  },
+  "PotionUsedToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日已用体力药",
+        "help": "今天使用的体力药个数，04:00 重置"
+      },
+      "en-US": {
+        "name": "Potions used today",
+        "help": "Stamina potions used today, resets at 04:00"
+      }
+    }
+  },
+  "DungeonRunsToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日已刷次数",
+        "help": "今天领取过宝箱的次数，04:00 重置"
+      },
+      "en-US": {
+        "name": "Runs today",
+        "help": "Chests claimed today, resets at 04:00"
+      }
+    }
+  },
+  "Weekly": {
+    "_info": {
+      "zh-CN": {
+        "name": "往厄残影",
+        "help": "每周 3 次领取奖励，每次 40 体力，次数用完等到下周一 04:00"
+      },
+      "en-US": {
+        "name": "Weekly Remnant",
+        "help": "3 reward claims per week, 40 stamina each, then waits for Monday 04:00"
+      }
+    },
+    "Boss": {
+      "zh-CN": {
+        "name": "首领",
+        "help": "首领未解锁时会失败，请选择已解锁的首领",
+        "option_i18n": {
+          "WeeklyBoss_1": "暗焰兽",
+          "WeeklyBoss_2": "双翼之舞",
+          "WeeklyBoss_3": "灾陨者"
+        }
+      },
+      "en-US": {
+        "name": "Boss",
+        "help": "Choose a boss that is unlocked",
+        "option_i18n": {
+          "WeeklyBoss_1": "暗焰兽",
+          "WeeklyBoss_2": "双翼之舞",
+          "WeeklyBoss_3": "灾陨者"
+        }
+      }
+    },
+    "Difficulty": {
+      "zh-CN": {
+        "name": "难度",
+        "help": "队伍打不过时请选低一点的难度；难度 II 起可能没有自动战斗",
+        "option_i18n": {
+          "highest": "已解锁的最高难度",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      },
+      "en-US": {
+        "name": "Difficulty",
+        "help": "Pick a lower one if the team loses; higher difficulties may have no auto battle",
+        "option_i18n": {
+          "highest": "Highest unlocked",
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI"
+        }
+      }
+    }
+  },
+  "Crisis": {
+    "_info": {
+      "zh-CN": {
+        "name": "危机讨伐",
+        "help": "在星协集会的危机讨伐用晶钥石刷关卡，每天运行一次"
+      },
+      "en-US": {
+        "name": "Crisis",
+        "help": "Run a crisis stage of 星协集会 with its keys, once a day"
+      }
+    },
+    "Stage": {
+      "zh-CN": {
+        "name": "关卡",
+        "help": "普通关卡消耗晶钥石，惊喜关卡消耗异辉晶钥石；惊喜关卡只在限时开放时可选",
+        "option_i18n": {
+          "CrisisTier1": "难度I",
+          "CrisisTier2": "难度II",
+          "CrisisTier3": "难度III",
+          "CrisisTier4": "难度IV",
+          "CrisisTier5": "难度V",
+          "CrisisTier6": "难度VI",
+          "CrisisStage_10101": "声音太吵了",
+          "CrisisStage_10102": "危险的运输路线",
+          "CrisisStage_20101": "码头大危机（惊喜）",
+          "CrisisStage_30101": "紧急悬赏（惊喜）",
+          "CrisisStage_10201": "管管奇波，救救草药",
+          "CrisisStage_10202": "被阻截的路线",
+          "CrisisStage_20201": "电光闪闪（惊喜）",
+          "CrisisStage_30201": "先把蝶群拨开（惊喜）",
+          "CrisisStage_10302": "顺路帮个忙",
+          "CrisisStage_10305": "我踩错地方了",
+          "CrisisStage_10301": "迷幻之舞",
+          "CrisisStage_10303": "猪王争霸",
+          "CrisisStage_10304": "好机会",
+          "CrisisStage_20301": "雷鸣阵阵（惊喜）",
+          "CrisisStage_30301": "逐风舞步（惊喜）",
+          "CrisisStage_10402": "锤子啊！！！",
+          "CrisisStage_10405": "想去那边",
+          "CrisisStage_10401": "新人的第一次",
+          "CrisisStage_10403": "吓唬一下就好",
+          "CrisisStage_10404": "抓住机会",
+          "CrisisStage_20401": "猪猪别撞我呀（惊喜）",
+          "CrisisStage_30401": "光线聚集（惊喜）",
+          "CrisisStage_10501": "像样的猎物",
+          "CrisisStage_10502": "前段勘路",
+          "CrisisStage_10503": "……能不能留几只",
+          "CrisisStage_10504": "影响训练",
+          "CrisisStage_10505": "谁准你们乱跑",
+          "CrisisStage_10506": "机会难得",
+          "CrisisStage_10507": "太多光点",
+          "CrisisStage_10508": "按照书上所说",
+          "CrisisStage_10509": "我就是笑了它一下",
+          "CrisisStage_10510": "安静处理",
+          "CrisisStage_20501": "其实是我先惹的（惊喜）",
+          "CrisisStage_30501": "锤子啊！！！（惊喜）",
+          "CrisisStage_10601": "外围清扫",
+          "CrisisStage_10602": "顺便采点草",
+          "CrisisStage_10603": "拿蝶练手",
+          "CrisisStage_10604": "太烫了，但我想吃",
+          "CrisisStage_10605": "……本来想捡海草",
+          "CrisisStage_10606": "别怪我没拦着",
+          "CrisisStage_10607": "暗焰兽太坏了",
+          "CrisisStage_10608": "白费了阳光",
+          "CrisisStage_10609": "卷土重来",
+          "CrisisStage_10610": "别惊扰太多",
+          "CrisisStage_20601": "拿它们热身（惊喜）",
+          "CrisisStage_30601": "已确认目标（惊喜）"
+        }
+      },
+      "en-US": {
+        "name": "Stage",
+        "help": "Regular stages cost 晶钥石, surprise stages cost 异辉晶钥石 and are only open for a limited time",
+        "option_i18n": {
+          "CrisisTier1": "Tier I",
+          "CrisisTier2": "Tier II",
+          "CrisisTier3": "Tier III",
+          "CrisisTier4": "Tier IV",
+          "CrisisTier5": "Tier V",
+          "CrisisTier6": "Tier VI",
+          "CrisisStage_10101": "声音太吵了",
+          "CrisisStage_10102": "危险的运输路线",
+          "CrisisStage_20101": "码头大危机 (surprise)",
+          "CrisisStage_30101": "紧急悬赏 (surprise)",
+          "CrisisStage_10201": "管管奇波，救救草药",
+          "CrisisStage_10202": "被阻截的路线",
+          "CrisisStage_20201": "电光闪闪 (surprise)",
+          "CrisisStage_30201": "先把蝶群拨开 (surprise)",
+          "CrisisStage_10302": "顺路帮个忙",
+          "CrisisStage_10305": "我踩错地方了",
+          "CrisisStage_10301": "迷幻之舞",
+          "CrisisStage_10303": "猪王争霸",
+          "CrisisStage_10304": "好机会",
+          "CrisisStage_20301": "雷鸣阵阵 (surprise)",
+          "CrisisStage_30301": "逐风舞步 (surprise)",
+          "CrisisStage_10402": "锤子啊！！！",
+          "CrisisStage_10405": "想去那边",
+          "CrisisStage_10401": "新人的第一次",
+          "CrisisStage_10403": "吓唬一下就好",
+          "CrisisStage_10404": "抓住机会",
+          "CrisisStage_20401": "猪猪别撞我呀 (surprise)",
+          "CrisisStage_30401": "光线聚集 (surprise)",
+          "CrisisStage_10501": "像样的猎物",
+          "CrisisStage_10502": "前段勘路",
+          "CrisisStage_10503": "……能不能留几只",
+          "CrisisStage_10504": "影响训练",
+          "CrisisStage_10505": "谁准你们乱跑",
+          "CrisisStage_10506": "机会难得",
+          "CrisisStage_10507": "太多光点",
+          "CrisisStage_10508": "按照书上所说",
+          "CrisisStage_10509": "我就是笑了它一下",
+          "CrisisStage_10510": "安静处理",
+          "CrisisStage_20501": "其实是我先惹的 (surprise)",
+          "CrisisStage_30501": "锤子啊！！！ (surprise)",
+          "CrisisStage_10601": "外围清扫",
+          "CrisisStage_10602": "顺便采点草",
+          "CrisisStage_10603": "拿蝶练手",
+          "CrisisStage_10604": "太烫了，但我想吃",
+          "CrisisStage_10605": "……本来想捡海草",
+          "CrisisStage_10606": "别怪我没拦着",
+          "CrisisStage_10607": "暗焰兽太坏了",
+          "CrisisStage_10608": "白费了阳光",
+          "CrisisStage_10609": "卷土重来",
+          "CrisisStage_10610": "别惊扰太多",
+          "CrisisStage_20601": "拿它们热身 (surprise)",
+          "CrisisStage_30601": "已确认目标 (surprise)"
+        }
+      }
+    },
+    "Runs": {
+      "zh-CN": {
+        "name": "每天次数",
+        "help": "0 为把钥石用完"
+      },
+      "en-US": {
+        "name": "Runs per day",
+        "help": "0 to spend all keys"
+      }
+    }
+  },
+  "CrisisRunsToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日已刷次数",
+        "help": "今天领取过奖励的次数，04:00 重置"
+      },
+      "en-US": {
+        "name": "Runs today",
+        "help": "Rewards claimed today, resets at 04:00"
+      }
+    }
+  }
+}

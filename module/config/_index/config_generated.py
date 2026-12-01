@@ -6,6 +6,7 @@ from .mod_entry import MOD_ENTRY
 
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
+    from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..home import home_model as home
     from ..reward import reward_model as reward
@@ -25,6 +26,28 @@ class ConfigGenerated(AlasioConfigBase):
     """
     # ----- Alas -----
     Game: "alas.Game"
+
+    # ----- DataUpdate -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+
+    """
+    ========== nav: combat ==========
+    """
+    # ----- Dungeon -----
+    # Scheduler: "alasio.SchedulerU04"
+    Dungeon: "combat.Dungeon"
+    DungeonRunsToday: "combat.DungeonRunsToday"
+    StaminaPotion: "combat.StaminaPotion"
+    PotionUsedToday: "combat.PotionUsedToday"
+
+    # ----- Weekly -----
+    # Scheduler: "combat.SchedulerWeekly"
+    Weekly: "combat.Weekly"
+
+    # ----- Crisis -----
+    # Scheduler: "alasio.SchedulerU04"
+    Crisis: "combat.Crisis"
+    CrisisRunsToday: "combat.CrisisRunsToday"
 
     """
     ========== nav: reward ==========
@@ -60,6 +83,12 @@ class ConfigGenerated(AlasioConfigBase):
     WeeklyActivity: "dashboard.WeeklyActivity"
     WeeklyRemnant: "dashboard.WeeklyRemnant"
     BattlePassLevel: "dashboard.BattlePassLevel"
+    CrisisKey: "dashboard.CrisisKey"
+    CrisisKeySurprise: "dashboard.CrisisKeySurprise"
+    Crystal: "dashboard.Crystal"
+    Uni: "dashboard.Uni"
+    Potion: "dashboard.Potion"
+    PotionExpiring: "dashboard.PotionExpiring"
     HomeCoin: "dashboard.HomeCoin"
     HomeSatiety: "dashboard.HomeSatiety"
     HomeWheat: "dashboard.HomeWheat"

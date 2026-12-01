@@ -3,6 +3,7 @@ from .classes import HomeCooking, Material
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 # Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
 
 # 金麦面包
 HomeCooking_1001 = HomeCooking(
@@ -10,7 +11,7 @@ HomeCooking_1001 = HomeCooking(
     name='HomeCooking_1001',
     cn='金麦面包',
     en='',
-    jp='',
+    jp='金麦パン',
     materials=(Material(amount=6, items=(1400101, 1400102, 1400103, 1400104, 1400105)),),
     variants=(
         (1, 9100101, 9000101),
@@ -27,7 +28,7 @@ HomeCooking_1002 = HomeCooking(
     name='HomeCooking_1002',
     cn='玉米煎饼',
     en='',
-    jp='',
+    jp='コーンクラッカー',
     materials=(
         Material(amount=6, items=(400101, 400102, 400103, 400104, 400105)),
         Material(amount=6, items=(400301, 400302, 400303, 400304, 400305)),
@@ -47,7 +48,7 @@ HomeCooking_1003 = HomeCooking(
     name='HomeCooking_1003',
     cn='惊奇爆谷',
     en='',
-    jp='',
+    jp='弾けるどっきりコーン',
     materials=(Material(amount=6, items=(400301, 400302, 400303, 400304, 400305)),),
     variants=(
         (1, 9100301, 9000301),
@@ -64,7 +65,7 @@ HomeCooking_1004 = HomeCooking(
     name='HomeCooking_1004',
     cn='禽肉卷饼',
     en='',
-    jp='',
+    jp='若鳥のブリトー',
     materials=(Material(amount=4, items=(400301, 400302, 400303, 400304, 400305)),),
     variants=(
         (1, 9100401, 9000401),
@@ -81,7 +82,7 @@ HomeCooking_1005 = HomeCooking(
     name='HomeCooking_1005',
     cn='大块头炭烤肉',
     en='',
-    jp='',
+    jp='がっつり炭火炙り肉',
     materials=(Material(amount=2, items=(400201, 400202, 400203, 400204, 400205)),),
     variants=(
         (1, 9100501, 9000601),
@@ -98,7 +99,7 @@ HomeCooking_1006 = HomeCooking(
     name='HomeCooking_1006',
     cn='卷卷蛋饼',
     en='',
-    jp='',
+    jp='卵くるくる巻き',
     materials=(Material(amount=6, items=(1400101, 1400102, 1400103, 1400104, 1400105)),),
     variants=(
         (1, 9100601, 9000701),
@@ -115,7 +116,7 @@ HomeCooking_1007 = HomeCooking(
     name='HomeCooking_1007',
     cn='奶香薯泥',
     en='',
-    jp='',
+    jp='クリーミーポテト',
     materials=(Material(amount=4, items=(1400201, 1400202, 1400203, 1400204, 1400205)),),
     variants=(
         (1, 9100701, 9001001),
@@ -132,7 +133,7 @@ HomeCooking_1008 = HomeCooking(
     name='HomeCooking_1008',
     cn='红茄汁',
     en='',
-    jp='',
+    jp='潤いトマトジュース',
     materials=(
         Material(amount=2, items=(1400401, 1400402, 1400403, 1400404, 1400405)),
         Material(amount=2, items=(1400301, 1400302, 1400303, 1400304, 1400305)),
@@ -152,7 +153,7 @@ HomeCooking_1009 = HomeCooking(
     name='HomeCooking_1009',
     cn='茄红肉丸',
     en='',
-    jp='',
+    jp='トマトミートボール',
     materials=(
         Material(amount=2, items=(1400401, 1400402, 1400403, 1400404, 1400405)),
         Material(amount=4, items=(400601, 400602, 400603, 400604, 400605)),
@@ -172,7 +173,7 @@ HomeCooking_1010 = HomeCooking(
     name='HomeCooking_1010',
     cn='暖洋洋炖菜',
     en='',
-    jp='',
+    jp='ポカポカポトフ',
     materials=(
         Material(amount=2, items=(1400501, 1400502, 1400503, 1400504, 1400505)),
         Material(amount=4, items=(1400401, 1400402, 1400403, 1400404, 1400405)),
@@ -194,7 +195,7 @@ HomeCooking_1011 = HomeCooking(
     name='HomeCooking_1011',
     cn='红烩肉排',
     en='',
-    jp='',
+    jp='トマトと肉のシチュー',
     materials=(Material(amount=2, items=(1400401, 1400402, 1400403, 1400404, 1400405)),),
     variants=(
         (1, 9101101, 9001501),
@@ -211,7 +212,7 @@ HomeCooking_1012 = HomeCooking(
     name='HomeCooking_1012',
     cn='新月炖肉',
     en='',
-    jp='',
+    jp='シンゲツイモの煮込み',
     materials=(Material(amount=4, items=(1400201, 1400202, 1400203, 1400204, 1400205)),),
     variants=(
         (1, 9101201, 9001601),
@@ -228,7 +229,7 @@ HomeCooking_1013 = HomeCooking(
     name='HomeCooking_1013',
     cn='狼牙月薯',
     en='',
-    jp='',
+    jp='ウルフリット',
     materials=(
         Material(amount=2, items=(1400301, 1400302, 1400303, 1400304, 1400305)),
         Material(amount=4, items=(400201, 400202, 400203, 400204, 400205)),
@@ -248,7 +249,7 @@ HomeCooking_1014 = HomeCooking(
     name='HomeCooking_1014',
     cn='夏露露风味烤串',
     en='',
-    jp='',
+    jp='シャルル流串焼き',
     materials=(Material(amount=2, items=(1400301, 1400302, 1400303, 1400304, 1400305)),),
     variants=(
         (1, 9101401, 9001801),
@@ -265,7 +266,7 @@ HomeCooking_1015 = HomeCooking(
     name='HomeCooking_1015',
     cn='甘味酱菜',
     en='',
-    jp='',
+    jp='蜜漬けピクルス',
     materials=(Material(amount=6, items=(400401, 400402, 400403, 400404, 400405)),),
     variants=(
         (1, 9101501, 9002101),
@@ -282,7 +283,7 @@ HomeCooking_1016 = HomeCooking(
     name='HomeCooking_1016',
     cn='浓郁茄汁烩面',
     en='',
-    jp='',
+    jp='濃厚トマトパスタ',
     materials=(
         Material(amount=2, items=(1400401, 1400402, 1400403, 1400404, 1400405)),
         Material(amount=6, items=(1400101, 1400102, 1400103, 1400104, 1400105)),
@@ -302,7 +303,7 @@ HomeCooking_1017 = HomeCooking(
     name='HomeCooking_1017',
     cn='红萝排骨汤',
     en='',
-    jp='',
+    jp='紅あまコンソメスープ',
     materials=(Material(amount=4, items=(400401, 400402, 400403, 400404, 400405)),),
     variants=(
         (1, 9101701, 9002501),
@@ -319,7 +320,7 @@ HomeCooking_1018 = HomeCooking(
     name='HomeCooking_1018',
     cn='金麦腿扒千层',
     en='',
-    jp='',
+    jp='金麦とハムのサンド',
     materials=(
         Material(amount=4, items=(1400601, 1400602, 1400603, 1400604, 1400605)),
         Material(amount=6, items=(1400101, 1400102, 1400103, 1400104, 1400105)),
@@ -340,7 +341,7 @@ HomeCooking_1019 = HomeCooking(
     name='HomeCooking_1019',
     cn='蛋烧满味',
     en='',
-    jp='',
+    jp='たっぷり卵トースト',
     materials=(
         Material(amount=2, items=(1400101, 1400102, 1400103, 1400104, 1400105)),
         Material(amount=6, items=(400501, 400502, 400503, 400504, 400505)),
@@ -360,7 +361,7 @@ HomeCooking_1020 = HomeCooking(
     name='HomeCooking_1020',
     cn='清爽沙拉',
     en='',
-    jp='',
+    jp='さっぱりリーフサラダ',
     materials=(Material(amount=6, items=(400601, 400602, 400603, 400604, 400605)),),
     variants=(
         (1, 9102401, 9003001),
@@ -377,7 +378,7 @@ HomeCooking_1021 = HomeCooking(
     name='HomeCooking_1021',
     cn='风拂麦田',
     en='',
-    jp='',
+    jp='ウィンドフィールパイ',
     materials=(
         Material(amount=4, items=(400601, 400602, 400603, 400604, 400605)),
         Material(amount=6, items=(1400501, 1400502, 1400503, 1400504, 1400505)),
@@ -397,7 +398,7 @@ HomeCooking_1022 = HomeCooking(
     name='HomeCooking_1022',
     cn='丰获恩典',
     en='',
-    jp='',
+    jp='ハーベストグリル',
     materials=(
         Material(amount=2, items=(1400401, 1400402, 1400403, 1400404, 1400405)),
         Material(amount=4, items=(400601, 400602, 400603, 400604, 400605)),
@@ -418,7 +419,7 @@ HomeCooking_1023 = HomeCooking(
     name='HomeCooking_1023',
     cn='南瓜杰克蛋糕',
     en='',
-    jp='',
+    jp='カボチャ霊のケーキ',
     materials=(
         Material(amount=2, items=(1400101, 1400102, 1400103, 1400104, 1400105)),
         Material(amount=2, items=(1400501, 1400502, 1400503, 1400504, 1400505)),
@@ -439,7 +440,7 @@ HomeCooking_1024 = HomeCooking(
     name='HomeCooking_1024',
     cn='浮浮云朵糖',
     en='',
-    jp='',
+    jp='クロディキャンディ',
     materials=(Material(amount=2, items=(400801, 400802, 400803, 400804, 400805)),),
     variants=(
         (1, 9102801, 9003401),
@@ -456,7 +457,7 @@ HomeCooking_1025 = HomeCooking(
     name='HomeCooking_1025',
     cn='秋日田园派',
     en='',
-    jp='',
+    jp='ハニーハーベスト',
     materials=(
         Material(amount=2, items=(400901, 400902, 400903, 400904, 400905)),
         Material(amount=6, items=(1400101, 1400102, 1400103, 1400104, 1400105)),
@@ -476,7 +477,7 @@ HomeCooking_1026 = HomeCooking(
     name='HomeCooking_1026',
     cn='圆滚滚南瓜包',
     en='',
-    jp='',
+    jp='うっとりカボチャパン',
     materials=(
         Material(amount=2, items=(400901, 400902, 400903, 400904, 400905)),
         Material(amount=4, items=(1400501, 1400502, 1400503, 1400504, 1400505)),
@@ -496,7 +497,7 @@ HomeCooking_1027 = HomeCooking(
     name='HomeCooking_1027',
     cn='双色派派糖',
     en='',
-    jp='',
+    jp='二色のペペアメ',
     materials=(
         Material(amount=2, items=(400901, 400902, 400903, 400904, 400905)),
         Material(amount=2, items=(400801, 400802, 400803, 400804, 400805)),
@@ -517,7 +518,7 @@ HomeCooking_1028 = HomeCooking(
     name='HomeCooking_1028',
     cn='金麦面粉',
     en='',
-    jp='',
+    jp='金麦粉',
     materials=(Material(amount=3, items=(400101, 400102, 400103, 400104, 400105)),),
     variants=(
         (1, 400101, 1400101),
@@ -534,7 +535,7 @@ HomeCooking_1029 = HomeCooking(
     name='HomeCooking_1029',
     cn='新月薯泥',
     en='',
-    jp='',
+    jp='イモペースト',
     materials=(Material(amount=3, items=(400201, 400202, 400203, 400204, 400205)),),
     variants=(
         (1, 400201, 1400201),
@@ -551,7 +552,7 @@ HomeCooking_1030 = HomeCooking(
     name='HomeCooking_1030',
     cn='狼椒粉',
     en='',
-    jp='',
+    jp='レッチルフの粉',
     materials=(Material(amount=3, items=(400701, 400702, 400703, 400704, 400705)),),
     variants=(
         (1, 400301, 1400301),
@@ -568,7 +569,7 @@ HomeCooking_1031 = HomeCooking(
     name='HomeCooking_1031',
     cn='红茄酱',
     en='',
-    jp='',
+    jp='潤いトマトソース',
     materials=(Material(amount=3, items=(400501, 400502, 400503, 400504, 400505)),),
     variants=(
         (1, 400401, 1400401),
@@ -585,7 +586,7 @@ HomeCooking_1032 = HomeCooking(
     name='HomeCooking_1032',
     cn='玉米粉',
     en='',
-    jp='',
+    jp='コーンミール',
     materials=(Material(amount=3, items=(400301, 400302, 400303, 400304, 400305)),),
     variants=(
         (1, 400501, 1400501),
@@ -602,7 +603,7 @@ HomeCooking_1033 = HomeCooking(
     name='HomeCooking_1033',
     cn='派派粉',
     en='',
-    jp='',
+    jp='ペペパウダー',
     materials=(Material(amount=3, items=(401001, 401002, 401003, 401004, 401005)),),
     variants=(
         (1, 400601, 1400601),
@@ -619,7 +620,7 @@ HomeCooking_1034 = HomeCooking(
     name='HomeCooking_1034',
     cn='友爱团子',
     en='',
-    jp='',
+    jp='友愛団子',
     materials=(Material(amount=4, items=(400101, 400102, 400103, 400104, 400105)),),
     variants=(
         (1, 9103201, 9006301),
@@ -636,7 +637,7 @@ HomeCooking_1035 = HomeCooking(
     name='HomeCooking_1035',
     cn='幸运甜糕',
     en='',
-    jp='',
+    jp='幸運の蒸しパン',
     materials=(
         Material(amount=6, items=(1400501, 1400502, 1400503, 1400504, 1400505)),
         Material(amount=2, items=(400601, 400602, 400603, 400604, 400605)),
@@ -656,7 +657,7 @@ HomeCooking_1036 = HomeCooking(
     name='HomeCooking_1036',
     cn='璐璐卡爱心药膳(改)',
     en='',
-    jp='',
+    jp='ルルカの真心薬膳（改）',
     materials=(),
     variants=((0, 9102101, 9004001),),
     time=0,
@@ -667,7 +668,7 @@ HomeCooking_1037 = HomeCooking(
     name='HomeCooking_1037',
     cn='璐璐卡营养餐',
     en='',
-    jp='',
+    jp='ルルカの特製料理',
     materials=(Material(amount=2, items=(400401, 400402, 400403, 400404, 400405)),),
     variants=(
         (1, 9102201, 9004101),
@@ -684,7 +685,7 @@ HomeCooking_1038 = HomeCooking(
     name='HomeCooking_1038',
     cn='星临者素肉丸',
     en='',
-    jp='',
+    jp='星臨者の野菜肉団子',
     materials=(
         Material(amount=1, items=(400201, 400202, 400203, 400204, 400205)),
         Material(amount=1, items=(400501, 400502, 400503, 400504, 400505)),
@@ -705,7 +706,7 @@ HomeCooking_1039 = HomeCooking(
     name='HomeCooking_1039',
     cn='红茄蜜',
     en='',
-    jp='',
+    jp='蜜焼き潤いトマト',
     materials=(Material(amount=2, items=(400501, 400502, 400503, 400504, 400505)),),
     variants=(
         (1, 9103401, 9004301),
@@ -722,7 +723,7 @@ HomeCooking_1040 = HomeCooking(
     name='HomeCooking_1040',
     cn='金红蜜语',
     en='',
-    jp='',
+    jp='金紅のスウィーティ',
     materials=(),
     variants=((0, 9103501, 9004501),),
     time=0,
@@ -733,7 +734,7 @@ HomeCooking_1041 = HomeCooking(
     name='HomeCooking_1041',
     cn='汁汁炖肉',
     en='',
-    jp='',
+    jp='ホロホロ肉煮込み',
     materials=(Material(amount=2, items=(1400301, 1400302, 1400303, 1400304, 1400305)),),
     variants=(
         (1, 9103601, 9004601),
@@ -750,7 +751,7 @@ HomeCooking_1042 = HomeCooking(
     name='HomeCooking_1042',
     cn='飞燕舒芙蕾',
     en='',
-    jp='',
+    jp='スイフトスフレ',
     materials=(),
     variants=((0, 9103701, 9004801),),
     time=0,
@@ -761,7 +762,7 @@ HomeCooking_1043 = HomeCooking(
     name='HomeCooking_1043',
     cn='派派酥',
     en='',
-    jp='',
+    jp='ペペパイ',
     materials=(
         Material(amount=6, items=(401001, 401002, 401003, 401004, 401005)),
         Material(amount=6, items=(1400101, 1400102, 1400103, 1400104, 1400105)),
@@ -781,7 +782,7 @@ HomeCooking_1044 = HomeCooking(
     name='HomeCooking_1044',
     cn='珍珠薯泥',
     en='',
-    jp='',
+    jp='真珠ポテトピュレ',
     materials=(
         Material(amount=6, items=(1400501, 1400502, 1400503, 1400504, 1400505)),
         Material(amount=6, items=(1400201, 1400202, 1400203, 1400204, 1400205)),
@@ -801,7 +802,7 @@ HomeCooking_1045 = HomeCooking(
     name='HomeCooking_1045',
     cn='跑得快',
     en='',
-    jp='',
+    jp='俊足焼き',
     materials=(Material(amount=2, items=(1400301, 1400302, 1400303, 1400304, 1400305)),),
     variants=(
         (1, 9104001, 9005301),
@@ -818,7 +819,7 @@ HomeCooking_1046 = HomeCooking(
     name='HomeCooking_1046',
     cn='蜜汁新月薯',
     en='',
-    jp='',
+    jp='蜜がけシンゲツイモ',
     materials=(Material(amount=4, items=(400201, 400202, 400203, 400204, 400205)),),
     variants=(
         (1, 9104101, 9005501),
@@ -835,7 +836,7 @@ HomeCooking_1047 = HomeCooking(
     name='HomeCooking_1047',
     cn='三花露',
     en='',
-    jp='',
+    jp='スリーフラワーデュー',
     materials=(),
     variants=((0, 9104201, 9005601),),
     time=0,
@@ -846,7 +847,7 @@ HomeCooking_1048 = HomeCooking(
     name='HomeCooking_1048',
     cn='火辣辣辣红果',
     en='',
-    jp='',
+    jp='超激辛エイプル',
     materials=(
         Material(amount=2, items=(400701, 400702, 400703, 400704, 400705)),
         Material(amount=2, items=(1400301, 1400302, 1400303, 1400304, 1400305)),
@@ -866,7 +867,7 @@ HomeCooking_1049 = HomeCooking(
     name='HomeCooking_1049',
     cn='谷仓满溢',
     en='',
-    jp='',
+    jp='豊作の悦び',
     materials=(
         Material(amount=4, items=(400101, 400102, 400103, 400104, 400105)),
         Material(amount=4, items=(400301, 400302, 400303, 400304, 400305)),
@@ -888,7 +889,7 @@ HomeCooking_1050 = HomeCooking(
     name='HomeCooking_1050',
     cn='滋滋盐焗肉',
     en='',
-    jp='',
+    jp='ジュージュー塩焼き肉',
     materials=(),
     variants=((0, 9104501, 9006201),),
     time=0,
@@ -899,7 +900,7 @@ HomeCooking_1051 = HomeCooking(
     name='HomeCooking_1051',
     cn='小份波波饼',
     en='',
-    jp='',
+    jp='ポポクッキー（小）',
     materials=(Material(amount=4, items=(400101, 400102, 400103, 400104, 400105)),),
     variants=(
         (1, 9102001, 9002901),
@@ -916,7 +917,7 @@ HomeCooking_1054 = HomeCooking(
     name='HomeCooking_1054',
     cn='隔夜金麦',
     en='',
-    jp='',
+    jp='宵越しの金麦',
     materials=(
         Material(amount=4, items=(400101, 400102, 400103, 400104, 400105)),
         Material(amount=1, items=(1400601, 1400602, 1400603, 1400604, 1400605)),
@@ -936,7 +937,7 @@ HomeCooking_1055 = HomeCooking(
     name='HomeCooking_1055',
     cn='红茄烘蛋',
     en='',
-    jp='',
+    jp='潤いトマトのオムレツ',
     materials=(
         Material(amount=1, items=(1400401, 1400402, 1400403, 1400404, 1400405)),
         Material(amount=1, items=(1400601, 1400602, 1400603, 1400604, 1400605)),
@@ -956,7 +957,7 @@ HomeCooking_1062 = HomeCooking(
     name='HomeCooking_1062',
     cn='蜂蜜松饼',
     en='',
-    jp='',
+    jp='ハチミツパンケーキ',
     materials=(Material(amount=5, items=(1400101, 1400102, 1400103, 1400104, 1400105)),),
     variants=(
         (1, 9105601, 9007401),
@@ -973,7 +974,7 @@ HomeCooking_1063 = HomeCooking(
     name='HomeCooking_1063',
     cn='金麦奶早餐',
     en='',
-    jp='',
+    jp='金麦ミルクの朝食',
     materials=(
         Material(amount=2, items=(400101, 400102, 400103, 400104, 400105)),
         Material(amount=1, items=(1400201, 1400202, 1400203, 1400204, 1400205)),

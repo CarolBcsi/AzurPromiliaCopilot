@@ -1,0 +1,240 @@
+from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.combat.prepare.asset import DIFFICULTY_LOCK
+from assets.dungeon.page.asset import (
+    DUNGEON_TAB_BOSS,
+    DUNGEON_TAB_MATERIAL,
+    DUNGEON_TAB_WEAPON,
+)
+from module.ocr.ocr import Digit, Ocr
+from module.ui.switch import Switch
+from tasks.base.page import page_dungeon_daily
+from tasks.combat.combat import Combat
+from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
+from tasks.combat.potion import StaminaPotion
+from tasks.combat.stamina import STAMINA_MINUTES
+from tasks.dungeon.keywords import DailyDungeon
+
+DUNGEON_TAB = Switch('DungeonTab', is_selector=True)
+DUNGEON_TAB.add_state('DailyDungeonTab_1', DUNGEON_TAB_MATERIAL)
+DUNGEON_TAB.add_state('DailyDungeonTab_2', DUNGEON_TAB_BOSS)
+DUNGEON_TAB.add_state('DailyDungeonTab_3', DUNGEON_TAB_WEAPON)
+
+# Difficulty bar of the detail panel, I of a 6-difficulty stage is at x=893, the bar
+# is shorter for stages with fewer difficulties
+DIFFICULTY_AREA = (850, 215, 1235, 258)
+DIFFICULTY_PITCH = 55.6
+DIFFICULTY_Y = 235
+# Stage names on the capsule cards, the card list scrolls horizontally
+OCR_DUNGEON_CARDS = (40, 385, 710, 525)
+# Detail panel on the right of the catalog
+OCR_DUNGEON_TITLE = (930, 150, 1140, 198)
+# 领取奖励需要消耗 [icon] 30
+OCR_DUNGEON_COST = (985, 409, 1030, 437)
+
+
+class Dungeon(Combat, CombatDifficulty, StaminaPotion):
+    def dungeon_title(self):
+        text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
+        return text.replace(' ', '')
+
+    def dungeon_cards(self, dungeon):
+        """
+        Returns:
+            dict[DailyDungeon, BoxedResult]: Visible cards of the tab of `dungeon`
+        """
+        candidates = [d for d in DailyDungeon.all() if d.tab == dungeon.tab]
+        cards = {}
+        for result in Ocr(OCR_DUNGEON_CARDS, name='DungeonCards').detect_and_ocr(self.device.image):
+            keyword = DailyDungeon.find_ocr(result.ocr_text, candidates=candidates)
+            if keyword is not None:
+                cards[keyword] = result
+        return cards
+
+    def dungeon_stage_set(self, dungeon, skip_first_screenshot=True):
+        """
+        Args:
+            dungeon (DailyDungeon):
+
+        Pages:
+            in: page_dungeon_daily
+            out: page_dungeon_daily, stage selected
+        """
+        logger.hr('Dungeon stage set', level=2)
+        DUNGEON_TAB.set(dungeon.tab_keyword.name, main=self)
+        order = sorted([d for d in DailyDungeon.all() if d.tab == dungeon.tab], key=lambda d: d.sort)
+        click_timer = Timer(2, count=3)
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
+            if self.dungeon_title() == dungeon.cn:
+                logger.info(f'Stage selected: {dungeon.cn}')
+                return True
+            if not click_timer.reached():
+                continue
+            cards = self.dungeon_cards(dungeon)
+            if dungeon in cards:
+                self.device.click(cards[dungeon].button)
+            elif cards:
+                # Scroll the card list toward the target
+                visible = [order.index(d) for d in cards]
+                if order.index(dungeon) > max(visible):
+                    self.device.drag((600, 300), (150, 300), name='DUNGEON_CARD_NEXT')
+                else:
+                    self.device.drag((150, 300), (600, 300), name='DUNGEON_CARD_PREV')
+            click_timer.reset()
+        logger.warning(f'Stage {dungeon.cn} not selected')
+        return False
+
+    def dungeon_difficulty_bar(self, dungeon):
+        """
+        The bar has one slot per difficulty of the stage, the locked ones are at its right end
+        """
+        count = len(dungeon.difficulties)
+        locks = [(lock.area[0] + lock.area[2]) / 2
+                 for lock in self.match_multi(DIFFICULTY_LOCK, search=DIFFICULTY_AREA)]
+        if locks:
+            first = max(locks) - (count - 1) * DIFFICULTY_PITCH
+        else:
+            first = 893 + (6 - count) * 22
+        return DifficultyBar('DungeonDifficulty', first=(int(round(first)), DIFFICULTY_Y),
+                             pitch=DIFFICULTY_PITCH, count=count)
+
+    def dungeon_difficulty_set(self, dungeon, difficulty):
+        """
+        Args:
+            dungeon (DailyDungeon):
+            difficulty (str): 'highest' or I, II ... VI
+
+        Returns:
+            int: Difficulty selected, 1 is I
+        """
+        bar = self.dungeon_difficulty_bar(dungeon)
+        if difficulty != 'highest':
+            # Slot index of the bar, some stages start at II or IV
+            wanted = DIFFICULTY_NAMES.index(difficulty) + 1
+            available = [d for d in dungeon.difficulties if d <= wanted]
+            if not available:
+                logger.warning(f'{dungeon.cn} has no difficulty {difficulty}, '
+                               f'use {DIFFICULTY_NAMES[dungeon.difficulties[0] - 1]}')
+                available = [dungeon.difficulties[0]]
+            difficulty = DIFFICULTY_NAMES[dungeon.difficulties.index(available[-1])]
+        selected = self.difficulty_set(bar, difficulty)
+        return dungeon.difficulties[DIFFICULTY_NAMES.index(selected)]
+
+    def dungeon_get_cost(self, dungeon, difficulty):
+        """
+        Returns:
+            int: Stamina of one claim
+        """
+        expected = dungeon.stage(difficulty).stamina
+        cost = Digit(OCR_DUNGEON_COST, name='DungeonCost').ocr_single_line(self.device.image)
+        if cost != expected:
+            logger.warning(f'Dungeon cost on screen is {cost}, the game data says {expected}')
+            cost = expected
+        logger.attr('DungeonCost', cost)
+        return cost
+
+    def dungeon_weekly_reserve(self):
+        """
+        Keep the stamina of the weekly remnant while it still has claims this week,
+        Weekly runs before Dungeon when both are due.
+
+        Returns:
+            int:
+        """
+        if not self.config.is_task_enabled('Weekly'):
+            return 0
+        self.config.WeeklyRemnant.update()
+        if self.config.WeeklyRemnant.Value <= 0:
+            return 0
+        return 40
+
+    def dungeon_potion_left(self):
+        """
+        Returns:
+            bool: If the settings may use another potion when the stamina ran out,
+                from the counts of the last look into the bag
+        """
+        conf = self.config.StaminaPotion
+        self.config.PotionUsedToday.update()
+        if conf.DailyLimit > 0 and self.config.PotionUsedToday.Value >= conf.DailyLimit:
+            return False
+        if conf.Expiring == 'when_short' and self.config.PotionExpiring.Value > 0:
+            return True
+        if conf.Normal == 'when_short' and self.config.Potion.Value > conf.NormalReserve:
+            return True
+        return False
+
+    def dungeon_stamina_delay(self, stamina, cost, reserve):
+        """
+        Wait until the next run is affordable, or the daily reset if sooner.
+        """
+        if stamina is None:
+            stamina = 0
+        need = cost + reserve - stamina
+        if need <= 0:
+            # Enough stamina but no run, the counter or the chest was misread, retry soon
+            logger.warning(f'Stamina {stamina} is enough for a run but none was done, retry later')
+            self.config.task_delay(minute=30)
+            return
+        minute = need * STAMINA_MINUTES
+        logger.info(f'Stamina {stamina}, next run needs {cost + reserve}, wait {minute} min')
+        self.config.task_delay(minute=minute, server_update=True)
+
+    @alasio_task('Dungeon')
+    def run(self):
+        dungeon = DailyDungeon.find(self.config.Dungeon.Stage)
+        logger.attr('DungeonStage', dungeon.cn)
+        self.config.DungeonRunsToday.update()
+        limit = 0
+        if self.config.Dungeon.MaxRuns:
+            limit = self.config.Dungeon.MaxRuns - self.config.DungeonRunsToday.Value
+            if limit <= 0:
+                logger.info('Reached the max runs of today')
+                self.config.task_delay(server_update=True)
+                return
+
+        self.combat_leftover()
+        reserve = self.config.Dungeon.StaminaReserve + self.dungeon_weekly_reserve()
+        # What a run costs before the catalog tells: the difficulties of a stage cost the same
+        cost = max(dungeon.stage(d).stamina for d in dungeon.difficulties)
+        quest = False
+        while 1:
+            # Potions first, the bag is another page. Fights follow as long as potions were used
+            self.potion_run(need=cost + reserve)
+            self.ui_ensure(page_dungeon_daily)
+            if not self.dungeon_stage_set(dungeon):
+                logger.error(f'Stage {dungeon.cn} is not available, please choose another one')
+                self.config.task_delay(server_update=True)
+                return
+            difficulty = self.dungeon_difficulty_set(dungeon, self.config.Dungeon.Difficulty)
+            cost = self.dungeon_get_cost(dungeon, difficulty)
+
+            done = self.combat(cost=cost, limit=limit, reserve=reserve)
+            if self.combat_claimed:
+                self.config.DungeonRunsToday.add(self.combat_claimed)
+            if done:
+                quest = True
+            if self.combat_defeated:
+                logger.error(f'Lost the fight of {dungeon.cn} {DIFFICULTY_NAMES[difficulty - 1]}, '
+                             f'the team is not strong enough, please choose a lower difficulty')
+                break
+            if limit:
+                limit -= done
+                if limit <= 0:
+                    break
+            if not self.combat_claimed or not self.dungeon_potion_left():
+                break
+
+        if quest:
+            self.combat_call_quests()
+        if self.combat_defeated:
+            self.config.task_delay(server_update=True)
+            return
+        if self.config.Dungeon.MaxRuns and self.config.DungeonRunsToday.Value >= self.config.Dungeon.MaxRuns:
+            self.config.task_delay(server_update=True)
+            return
+        self.ui_ensure(page_dungeon_daily)
+        stamina = self.stamina_get()
+        self.dungeon_stamina_delay(stamina, cost=cost, reserve=reserve)

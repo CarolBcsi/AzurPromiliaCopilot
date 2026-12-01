@@ -40,6 +40,18 @@ def to_area(value):
     return Area(tuple(value))
 
 
+def white_mask(image, threshold=215):
+    """
+    Args:
+        image: RGB image
+        threshold (int): A pixel is white if all of its channels reach this
+
+    Returns:
+        np.ndarray: uint8 image, 255 where the pixel is near white
+    """
+    return np.where(image.min(axis=2) >= threshold, np.uint8(255), np.uint8(0))
+
+
 class TemplateState:
     """
     One template of an asset with its matching parameters resolved
@@ -91,6 +103,7 @@ class TemplateState:
 
         self._image = None
         self._image_luma = None
+        self._image_white = {}
 
     def __str__(self):
         return f'TemplateState({self.file})'
@@ -108,9 +121,21 @@ class TemplateState:
             self._image_luma = rgb2luma(self.image)
         return self._image_luma
 
+    def image_white(self, threshold):
+        """
+        The template reduced to its near-white pixels, see match_template_white()
+        """
+        try:
+            return self._image_white[threshold]
+        except KeyError:
+            image = white_mask(self.image, threshold)
+            self._image_white[threshold] = image
+            return image
+
     def release(self):
         self._image = None
         self._image_luma = None
+        self._image_white = {}
 
     def _search_area(self, image, search=None) -> Area:
         """
@@ -188,6 +213,44 @@ class TemplateState:
             return MatchResult(match=True, area=area, move=move, button=button,
                                similarity=sim, colordiff=diff)
         return MatchResult(match=True, area=area, move=move, button=button, similarity=sim)
+
+    def match_template_white(self, image, similarity=None, search=None, threshold=215) -> MatchResult:
+        """
+        Match the shape of a white glyph only: the template and the screenshot are both
+        reduced to their near-white pixels first.
+
+        For white icons drawn over the 3D scene, where a template with its background baked in
+        stops matching when the place or the time of day changes. The template has to come from
+        a screenshot with a dark background; on a white page the glyph has no shape left and
+        nothing matches.
+
+        Args:
+            image: Screenshot in RGB
+            similarity (float): 0 to 1
+            search: See _search_area()
+            threshold (int): A pixel is white if all of its channels reach this
+        """
+        similarity = self.similarity if similarity is None else similarity
+        search = self._search_area(image, search)
+        cropped = white_mask(crop(image, search, copy=False), threshold)
+        template = self.image_white(threshold)
+
+        height, width = cropped.shape[:2]
+        t_height, t_width = template.shape[:2]
+        if width < t_width or height < t_height:
+            return self._false(error=MatchResult.ERROR_IMAGE_TOO_SMALL)
+        # A flat template or a flat search area has no shape to compare
+        if not template.any() or template.all() or not cropped.any() or cropped.all():
+            return self._false(similarity=0.)
+
+        res = cv2.matchTemplate(template, cropped, cv2.TM_CCOEFF_NORMED)
+        _, sim, _, point = cv2.minMaxLoc(res)
+        if not sim >= similarity:
+            return self._false(similarity=float(sim))
+
+        move = Point(point) + search.upperleft - self.area.upperleft
+        return MatchResult(match=True, area=self.area.move(move), move=move, button=self.button.move(move),
+                           similarity=float(sim))
 
     def match(self, image, similarity=None, colordiff=None, search=None) -> MatchResult:
         method = self.method
@@ -335,6 +398,18 @@ class Button:
         result = None
         for template in self.templates:
             result = template.match_template(image, similarity=similarity, search=search)
+            if result:
+                self._result = result
+                return result
+        return result
+
+    def match_template_white(self, image, similarity=None, search=None, threshold=215) -> MatchResult:
+        """
+        Shape of the white glyph only, whatever is behind it. See TemplateState.match_template_white()
+        """
+        result = None
+        for template in self.templates:
+            result = template.match_template_white(image, similarity=similarity, search=search, threshold=threshold)
             if result:
                 self._result = result
                 return result

@@ -120,6 +120,23 @@ python -m dev_tools.crop bbox shot.png:1000,620,1220,700 --thr 200
 - 压在 3D 场景上的半透明图标和文字（世界 HUD、主菜单、标题页）用 `--match match_template_luma`，只比形状不比颜色。
 - 同一按钮有可点 / 不可点两种颜色、需要区分时用默认方式；只关心“这个按钮在不在”时用 `match_template_luma`。
 - 模板尽量小而有特征，相似度默认 0.85；确实需要再调 `--similarity`。
+- 压在 3D 场景上的**纯白图标**（返回箭头等），背景会随地点和昼夜变化，带背景的模板会失配：
+  代码里用 `self.match_white(ASSET)`，只比较白色字形的形状。模板要从深色背景的截图上裁。
+
+道具图标不用裁素材。游戏数据里导出了全部用到的道具图标（见 [DATA.md](DATA.md)），直接拿来在屏幕上找：
+
+```python
+from tasks.item.icon import SCALE_HOME_STRIP, ItemIcon, item_find
+from tasks.item.keywords import Item
+
+icons = [ItemIcon(Item.find(i)) for i in (310001, 310006)]      # 金麦种子、玉米种子
+found = item_find(self.device.image, icons, area=SEED_STRIP, scale=SCALE_HOME_STRIP)
+if icons[0] in found:
+    self.device.click(found[icons[0]])
+```
+
+- `scale` 是屏幕像素与贴图原始像素之比，同一种格子是固定值（背包 `SCALE_BAG`，家园的种子 / 食物栏 `SCALE_HOME_STRIP`），新的格子量一次即可。
+- 同一类图标互相很像（种子都是“布袋 + 作物”），查找时把该页面可能出现的同类图标一起传给 `item_find`，由它取最像的；只差品质的道具共用一张图，图标分不出品质。
 
 ## OCR
 
