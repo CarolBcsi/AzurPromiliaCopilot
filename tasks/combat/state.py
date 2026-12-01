@@ -5,6 +5,7 @@ from assets.combat.state.asset import (
     AUTO_COLLECT_CHECK,
     AUTO_COLLECT_CLOSE,
     COMBAT_APPROACH,
+    COMBAT_STANDBY,
     COMBAT_AUTO_OFF,
     COMBAT_AUTO_ON,
     COMBAT_EXIT,
@@ -16,6 +17,13 @@ from tasks.base.ui import UI
 # Virtual joystick at the bottom left of the dungeon HUD
 JOYSTICK_CENTER = (200, 533)
 JOYSTICK_RADIUS = 85
+# Walks while native auto battle has nothing in reach: (dx, dy) of the joystick, seconds.
+# An outward spiral from where the character stands, forward first: the next wave is usually ahead.
+WALK_SPIRAL = [
+    (0, -1, 3), (1, 0, 3), (0, 1, 4.5), (-1, 0, 4.5),
+    (0, -1, 6), (1, 0, 6), (0, 1, 7.5), (-1, 0, 7.5),
+    (0, -1, 9), (1, 0, 9),
+]
 
 
 class CombatState(UI):
@@ -93,13 +101,22 @@ class CombatState(UI):
         return self.appear(CUTSCENE_SKIP)
 
     def combat_approach_reset(self):
-        self._approach_timer = Timer(25, count=10)
+        self._approach_timer = Timer(15, count=6)
         self._approach_holds = 0
+
+    def is_combat_waiting(self):
+        """
+        Native auto battle has nothing to fight: still walking to the arena (objective 前往调查),
+        or standing by (banner 待机中) because the next wave is out of its reach.
+        """
+        return self.appear(COMBAT_APPROACH) or self.appear(COMBAT_STANDBY)
 
     def handle_combat_approach(self):
         """
-        Native auto walks to the arena by itself. If the HUD still says 前往调查 a while
-        after auto battle was turned on, push the joystick forward for a few seconds.
+        Native auto battle only fights what is in reach. When it keeps waiting, walk with the
+        joystick in an outward spiral (forward, right, back, left, a little longer each time)
+        until the next wave is in reach. Without this, a wave that spawned out of reach is never
+        fought and the fight fails on its timer.
 
         Pages:
             in: dungeon HUD
@@ -109,7 +126,7 @@ class CombatState(UI):
         """
         if self._approach_timer is None:
             self.combat_approach_reset()
-        if not self.appear(COMBAT_APPROACH) or not self.is_combat_auto_on():
+        if not self.is_combat_waiting() or not self.is_combat_auto_on():
             self._approach_timer.clear()
             return False
         if not self._approach_timer.started():
@@ -117,13 +134,16 @@ class CombatState(UI):
             return False
         if not self._approach_timer.reached():
             return False
-        if self._approach_holds >= 4:
+        if self._approach_holds >= len(WALK_SPIRAL):
             return False
 
+        dx, dy, duration = WALK_SPIRAL[self._approach_holds]
         self._approach_holds += 1
-        logger.info(f'Still walking to the arena, hold the joystick forward ({self._approach_holds})')
-        self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=3)
-        self._approach_timer.reset()
+        logger.info(f'Native auto battle keeps waiting, walk ({dx}, {dy}) for {duration}s '
+                    f'({self._approach_holds}/{len(WALK_SPIRAL)})')
+        self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
+        # Look again soon after a walk, the banner changes as soon as a wave is in reach
+        self._approach_timer = Timer(5, count=3).start()
         return True
 
     def joystick_hold(self, dx, dy, duration=2.0):

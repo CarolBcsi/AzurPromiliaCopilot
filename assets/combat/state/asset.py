@@ -83,6 +83,18 @@ COMBAT_GOAL = Asset(
         ),
     )
 )
+# Dungeon HUD: the status banner 待机中 under the character, native auto battle waits with no enemy in reach
+COMBAT_STANDBY = Asset(
+    path=_path_, name='COMBAT_STANDBY',
+    search=(600, 530, 720, 590),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(625, 551, 677, 570), color=(125, 140, 190)
+            # source='~d_041510.webp'
+        ),
+    )
+)
 # Boss entrance cutscene: the SKIP pill at the top right
 CUTSCENE_SKIP = Asset(
     path=_path_, name='CUTSCENE_SKIP',

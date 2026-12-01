@@ -16,6 +16,7 @@ from assets.combat.state.asset import AUTO_COLLECT_CHECK, COMBAT_APPROACH
 from tasks.base.page import page_commission, page_dungeon_daily, page_main, page_weekly_remnant
 from tasks.combat.combat import Combat
 from tasks.combat.difficulty import DifficultyBar
+from tasks.combat.state import CombatState
 
 DAILY_BAR = DifficultyBar('Daily', first=(893, 235))
 WEEKLY_BAR = DifficultyBar('Weekly', first=(891, 268))
@@ -197,3 +198,17 @@ class TestHubStar:
     def test_hub_star(self, main: Combat):
         from tasks.base.page import page_commission_star
         only_page(main, page_commission_star)
+
+
+class TestCombatStandby:
+    @image('combat/hud_standby.webp')
+    def test_standby_is_waiting(self, main: CombatState):
+        # Wave 1 of 2 done, the next wave is out of reach, native auto stands by
+        assert main.is_combat_executing()
+        assert main.is_combat_auto_on()
+        assert main.is_combat_waiting()
+
+    @image('combat/hud_auto_on.webp')
+    def test_fighting_is_not_waiting(self, main: CombatState):
+        assert main.is_combat_executing()
+        assert not main.is_combat_waiting()
