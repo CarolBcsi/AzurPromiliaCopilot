@@ -65,8 +65,22 @@ class AppControl(Connection):
 
     def app_start(self):
         logger.info(f'App start: {self.package}')
-        # monkey starts the launcher activity whatever its name is
-        self.adb_shell(f'monkey -p {self.package} -c android.intent.category.LAUNCHER 1')
+        # monkey starts the launcher activity whatever its name is.
+        # --pct-syskeys 0: on a device without physical keys monkey refuses to run otherwise
+        # (** SYS_KEYS has no physical keys but with factor 2.0%.)
+        output = self.adb_shell(
+            f'monkey -p {self.package} -c android.intent.category.LAUNCHER --pct-syskeys 0 1')
+        if 'Events injected: 1' in output:
+            return
+        logger.warning(f'monkey did not start the game: {output.strip()[-200:]}')
+        # Start the launcher activity by its name
+        output = self.adb_shell(
+            f'cmd package resolve-activity --brief -c android.intent.category.LAUNCHER {self.package}')
+        res = re.search(r'^([\w.]+/[\w.$]+)\s*$', output, re.MULTILINE)
+        if not res:
+            logger.critical(f'Cannot find the launcher activity of {self.package}')
+            raise RequestHumanTakeover
+        self.adb_shell(f'am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {res.group(1)}')
 
     def app_stop(self):
         logger.info(f'App stop: {self.package}')

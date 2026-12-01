@@ -1,0 +1,256 @@
+{
+  "card-Dungeon-Dungeon": {
+    "_info": {"group": "Dungeon", "arg": "_info", "card": "card-Dungeon-Dungeon"},
+    "Dungeon": {
+      "Stage": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "Stage",
+        "dt": "select",
+        "value": "DailyDungeon_101",
+        "option": ["DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103", "DailyDungeon_201", "DailyDungeon_203", "DailyDungeon_205", "DailyDungeon_202", "DailyDungeon_204", "DailyDungeon_206", "DailyDungeon_207", "DailyDungeon_301", "DailyDungeon_302", "DailyDungeon_305", "DailyDungeon_306", "DailyDungeon_310", "DailyDungeon_303", "DailyDungeon_304", "DailyDungeon_307", "DailyDungeon_308", "DailyDungeon_309"]
+      },
+      "Difficulty": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "highest",
+        "option": ["highest", "I", "II", "III", "IV", "V", "VI"]
+      },
+      "StaminaReserve": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "StaminaReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 300
+      },
+      "MaxRuns": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "MaxRuns",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 99
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Dungeon",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Dungeon",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "DungeonRunsToday": {
+      "_info": {"group": "DungeonRunsToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#5ab4f0"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "DungeonRunsToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "DungeonRunsToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-Dungeon-StaminaPotion": {
+    "_info": {"group": "StaminaPotion", "arg": "_info", "card": "card-Dungeon-StaminaPotion"},
+    "StaminaPotion": {
+      "Expiring": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "Expiring",
+        "dt": "select",
+        "value": "before_expire",
+        "option": ["do_not_use", "before_expire", "when_short"]
+      },
+      "ExpireHours": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "ExpireHours",
+        "dt": "input-int",
+        "value": 24,
+        "ge": 1,
+        "le": 720
+      },
+      "Normal": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "Normal",
+        "dt": "select",
+        "value": "do_not_use",
+        "option": ["do_not_use", "when_short"]
+      },
+      "NormalReserve": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "NormalReserve",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 9999
+      },
+      "DailyLimit": {
+        "task": "Dungeon",
+        "group": "StaminaPotion",
+        "arg": "DailyLimit",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 99
+      }
+    },
+    "PotionUsedToday": {
+      "_info": {"group": "PotionUsedToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#9ad1f5"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "PotionUsedToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "PotionUsedToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-Weekly-Weekly": {
+    "_info": {"group": "Weekly", "arg": "_info", "card": "card-Weekly-Weekly"},
+    "Weekly": {
+      "Boss": {
+        "task": "Weekly",
+        "group": "Weekly",
+        "arg": "Boss",
+        "dt": "select",
+        "value": "WeeklyBoss_1",
+        "option": ["WeeklyBoss_1", "WeeklyBoss_2", "WeeklyBoss_3"]
+      },
+      "Difficulty": {
+        "task": "Weekly",
+        "group": "Weekly",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "I",
+        "option": ["highest", "I", "II", "III", "IV", "V", "VI"]
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Weekly",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerWeekly",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Weekly",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerWeekly",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Crisis-Crisis": {
+    "_info": {"group": "Crisis", "arg": "_info", "card": "card-Crisis-Crisis"},
+    "Crisis": {
+      "Stage": {
+        "task": "Crisis",
+        "group": "Crisis",
+        "arg": "Stage",
+        "dt": "secondary-select",
+        "value": "CrisisStage_10201",
+        "option_dict": {
+          "CrisisTier1": ["CrisisStage_10101", "CrisisStage_10102", "CrisisStage_20101", "CrisisStage_30101"],
+          "CrisisTier2": ["CrisisStage_10201", "CrisisStage_10202", "CrisisStage_20201", "CrisisStage_30201"],
+          "CrisisTier3": ["CrisisStage_10302", "CrisisStage_10305", "CrisisStage_10301", "CrisisStage_10303", "CrisisStage_10304", "CrisisStage_20301", "CrisisStage_30301"],
+          "CrisisTier4": ["CrisisStage_10402", "CrisisStage_10405", "CrisisStage_10401", "CrisisStage_10403", "CrisisStage_10404", "CrisisStage_20401", "CrisisStage_30401"],
+          "CrisisTier5": ["CrisisStage_10501", "CrisisStage_10502", "CrisisStage_10503", "CrisisStage_10504", "CrisisStage_10505", "CrisisStage_10506", "CrisisStage_10507", "CrisisStage_10508", "CrisisStage_10509", "CrisisStage_10510", "CrisisStage_20501", "CrisisStage_30501"],
+          "CrisisTier6": ["CrisisStage_10601", "CrisisStage_10602", "CrisisStage_10603", "CrisisStage_10604", "CrisisStage_10605", "CrisisStage_10606", "CrisisStage_10607", "CrisisStage_10608", "CrisisStage_10609", "CrisisStage_10610", "CrisisStage_20601", "CrisisStage_30601"]
+        }
+      },
+      "Runs": {
+        "task": "Crisis",
+        "group": "Crisis",
+        "arg": "Runs",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 10
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Crisis",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Crisis",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "CrisisRunsToday": {
+      "_info": {"group": "CrisisRunsToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e9743f"},
+      "Time": {
+        "task": "Crisis",
+        "group": "CrisisRunsToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Crisis",
+        "group": "CrisisRunsToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  }
+}

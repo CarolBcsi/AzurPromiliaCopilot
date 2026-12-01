@@ -1,0 +1,25 @@
+Dungeon:
+  groups:
+    Scheduler: SchedulerU04
+    Dungeon:
+    DungeonRunsToday:
+    StaminaPotion:
+    PotionUsedToday:
+  displays:
+    - [ Dungeon, Scheduler, DungeonRunsToday ]
+    - [ StaminaPotion, PotionUsedToday ]
+
+Weekly:
+  groups:
+    Scheduler: SchedulerWeekly
+    Weekly:
+  displays:
+    - [ Weekly, Scheduler ]
+
+Crisis:
+  groups:
+    Scheduler: SchedulerU04
+    Crisis:
+    CrisisRunsToday:
+  displays:
+    - [ Crisis, Scheduler, CrisisRunsToday ]

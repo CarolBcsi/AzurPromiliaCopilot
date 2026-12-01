@@ -1,0 +1,87 @@
+import typing as t
+
+import alasio.config.alasio.group_export as a
+import msgspec as m
+import typing_extensions as e
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m module.config.gen ```
+
+LITERAL_Dungeon_Stage = t.Literal[
+    'DailyDungeon_101', 'DailyDungeon_102', 'DailyDungeon_103', 'DailyDungeon_201', 'DailyDungeon_203',
+    'DailyDungeon_205', 'DailyDungeon_202', 'DailyDungeon_204', 'DailyDungeon_206', 'DailyDungeon_207',
+    'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
+    'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
+]
+LITERAL_Dungeon_Difficulty = t.Literal['highest', 'I', 'II', 'III', 'IV', 'V', 'VI']
+
+
+class Dungeon(a.GroupBase):
+    Stage: LITERAL_Dungeon_Stage = 'DailyDungeon_101'
+    Difficulty: LITERAL_Dungeon_Difficulty = 'highest'
+    StaminaReserve: e.Annotated[int, m.Meta(ge=0, le=300)] = 0
+    MaxRuns: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
+
+
+LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
+LITERAL_StaminaPotion_Normal = t.Literal['do_not_use', 'when_short']
+
+
+class StaminaPotion(a.GroupBase):
+    Expiring: LITERAL_StaminaPotion_Expiring = 'before_expire'
+    ExpireHours: e.Annotated[int, m.Meta(ge=1, le=720)] = 24
+    Normal: LITERAL_StaminaPotion_Normal = 'do_not_use'
+    NormalReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 5
+    DailyLimit: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
+
+
+LITERAL_PotionUsedToday_ServerUpdate = t.Literal['04:00']
+
+
+class PotionUsedToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
+class DungeonRunsToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
+LITERAL_SchedulerWeekly_ServerUpdate = t.Literal['weekday1-04:00']
+
+
+class SchedulerWeekly(a.Future1weekMixin, a.Scheduler):
+    ServerUpdate: LITERAL_SchedulerWeekly_ServerUpdate = 'weekday1-04:00'
+
+
+LITERAL_Weekly_Boss = t.Literal['WeeklyBoss_1', 'WeeklyBoss_2', 'WeeklyBoss_3']
+
+
+class Weekly(a.GroupBase):
+    Boss: LITERAL_Weekly_Boss = 'WeeklyBoss_1'
+    Difficulty: LITERAL_Dungeon_Difficulty = 'I'
+
+
+LITERAL_Crisis_Stage = t.Literal[
+    'CrisisStage_10101', 'CrisisStage_10102', 'CrisisStage_20101', 'CrisisStage_30101',
+    'CrisisStage_10201', 'CrisisStage_10202', 'CrisisStage_20201', 'CrisisStage_30201',
+    'CrisisStage_10302', 'CrisisStage_10305', 'CrisisStage_10301', 'CrisisStage_10303', 'CrisisStage_10304',
+    'CrisisStage_20301', 'CrisisStage_30301',
+    'CrisisStage_10402', 'CrisisStage_10405', 'CrisisStage_10401', 'CrisisStage_10403', 'CrisisStage_10404',
+    'CrisisStage_20401', 'CrisisStage_30401',
+    'CrisisStage_10501', 'CrisisStage_10502', 'CrisisStage_10503', 'CrisisStage_10504', 'CrisisStage_10505',
+    'CrisisStage_10506', 'CrisisStage_10507', 'CrisisStage_10508', 'CrisisStage_10509', 'CrisisStage_10510',
+    'CrisisStage_20501', 'CrisisStage_30501',
+    'CrisisStage_10601', 'CrisisStage_10602', 'CrisisStage_10603', 'CrisisStage_10604', 'CrisisStage_10605',
+    'CrisisStage_10606', 'CrisisStage_10607', 'CrisisStage_10608', 'CrisisStage_10609', 'CrisisStage_10610',
+    'CrisisStage_20601', 'CrisisStage_30601',
+]
+
+
+class Crisis(a.GroupBase):
+    Stage: LITERAL_Crisis_Stage = 'CrisisStage_10201'
+    Runs: e.Annotated[int, m.Meta(ge=0, le=10)] = 1
+
+
+class CrisisRunsToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'

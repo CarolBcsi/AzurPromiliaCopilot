@@ -46,3 +46,41 @@ WeeklyRemnant:
 BattlePassLevel:
   parent: DashboardAmount
   dashboard_color: "#3cc7a5"
+
+# 晶钥石, the keys of the regular crisis stages
+CrisisKey:
+  parent: DashboardTotal
+  dashboard_color: "#e7c35a"
+  args:
+    Value:
+      value: 0
+      range: "0~10"
+
+# 异辉晶钥石, the keys of the surprise crisis stages
+CrisisKeySurprise:
+  parent: DashboardTotal
+  dashboard_color: "#57c7e3"
+  args:
+    Value:
+      value: 0
+      range: "0~5"
+
+# 秘虹晶
+Crystal:
+  parent: DashboardAmount
+  dashboard_color: "#c98df5"
+
+# 尤尼
+Uni:
+  parent: DashboardAmount
+  dashboard_color: "#b9c2cc"
+
+# 原初水滴, the stamina potion
+Potion:
+  parent: DashboardAmount
+  dashboard_color: "#6fb7ff"
+
+# 凝萃原初水滴, the stamina potion that expires
+PotionExpiring:
+  parent: DashboardAmount
+  dashboard_color: "#f0a45d"

@@ -3,12 +3,61 @@ import sys
 
 from alasio.config.entry.mod_entry import ModEntry
 from alasio.config_dev.gen_index import IndexGenerator
+from alasio.config_dev.parse.base import args_yaml_postprocess, i18n_json_postprocess
+from alasio.ext.deep import deep_set
 from alasio.ext.env import set_project_root
 from alasio.logger import logger
 
+LANGS = ('zh-CN', 'en-US')
+ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
+
+
+def _daily_dungeons():
+    from tasks.dungeon.keywords import DailyDungeon
+    return sorted(DailyDungeon.all(), key=lambda d: (d.tab_keyword.sort, d.sort))
+
+
+def _crisis_stages():
+    from tasks.crisis.keywords import CrisisStage
+    return sorted(CrisisStage.all(), key=lambda s: (s.difficulty, s.kind != 'regular', s.sort))
+
 
 class Generator(IndexGenerator):
-    pass
+    """
+    Option lists of the stage selects come from the game data keywords, see docs/DATA.md
+    """
+
+    @args_yaml_postprocess('combat')
+    def combat_options(cls, data):
+        from tasks.weekly.keywords import WeeklyBoss
+        data = deep_set(data, keys='Dungeon.args.Stage.option', value=[d.name for d in _daily_dungeons()])
+        bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
+        data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
+        groups = {}
+        for stage in _crisis_stages():
+            groups.setdefault(f'CrisisTier{stage.difficulty}', []).append(stage.name)
+        data = deep_set(data, keys='Crisis.args.Stage.option_dict', value=groups)
+        return data
+
+    @i18n_json_postprocess('combat')
+    def combat_i18n(cls, data):
+        from tasks.weekly.keywords import WeeklyBoss
+        for lang in LANGS:
+            for d in _daily_dungeons():
+                label = f'{d.tab_keyword.text(lang)} - {d.text(lang)}'
+                data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', d.name], value=label)
+            for b in WeeklyBoss.all():
+                data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
+            surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
+            tier = '难度' if lang == 'zh-CN' else 'Tier '
+            for stage in _crisis_stages():
+                label = stage.text(lang).strip()
+                if stage.kind != 'regular':
+                    label += surprise
+                data = deep_set(data, keys=['Crisis', 'Stage', lang, 'option_i18n', stage.name], value=label)
+                data = deep_set(data, keys=['Crisis', 'Stage', lang, 'option_i18n', f'CrisisTier{stage.difficulty}'],
+                                value=f'{tier}{ROMAN[stage.difficulty]}')
+        return data
 
 
 def check_alasio():
