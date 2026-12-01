@@ -236,6 +236,20 @@ def test_incomplete_cached_results_are_never_reused(rig):
     assert all(c.args[0]["task"] != "sign_in" for c in rig.config.routine_checkpoint.call_args_list)
 
 
+def test_verified_signin_availability_does_not_claim_future_days(rig):
+    native = receipt(completed=False, reason="deferred_until_reset", claimed_this_run=False,
+                     after={"page": "sign_in", "layout_verified": True, "claimed_prefix": 5,
+                            "ready_day": None, "eligible_claim_detected": False,
+                            "days": [{"state": state} for state in ["claimed"]*5 + ["future"]*2]})
+    rig.mocks["run_daily_sign_in"].side_effect = lambda *a, **k: copy.deepcopy(native)
+    report = execute(rig)
+    signin = results(report)["sign_in"]
+    assert signin["completed"] and signin["verified"]
+    assert signin["evidence"]["scope"] == "available_signin_rewards"
+    assert not signin["evidence"]["actor"]["claimed_this_run"]
+    assert not signin["evidence"]["actor"]["completed"]
+
+
 @pytest.mark.parametrize("field,value", [("coverage", ["top"]), ("deferred", [{"reason": "order_limit"}]),
                                         ("pending", [{"status": "ready", "verified": True}]),
                                         ("pending", [{"status": "insufficient", "verified": False}])])

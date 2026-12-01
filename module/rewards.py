@@ -192,7 +192,7 @@ def _signin(rgb, observation):
         number = _line(rgb, (x - 14, 550, x + 14, 571)) == f"{day:02d}"
         fill = _crop(rgb, (x - 20, 623, x + 20, 632)).astype(np.int16)
         gray = ((fill.min(axis=2) >= 40) & (fill.max(axis=2) <= 160)
-                & (np.ptp(fill, axis=2) < 40)).mean() > 0.9
+                & (np.ptp(fill, axis=2) < 40)).mean() > 0.75
         white = (fill.min(axis=2) >= 205).mean() > 0.9
         tick = _signin_tick(rgb, x)
         highlight = _signin_highlight(rgb, x)

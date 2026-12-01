@@ -1641,3 +1641,312 @@ def test_current_nested_observation_guard_precedes_retry_flag(page):
 def test_unreconciled_victory_is_not_a_zero_cost_read_failure():
     actor = combat_observation_failure(victories=1)
     assert not main._transient_failure(actor)
+
+
+@pytest.fixture
+def login_popup_chain(rig, monkeypatch, wall):
+    """Real popup controllers with observed-state doubles, never screenshots/ADB."""
+    scheduler, device = rig
+
+    def monthly_observation(frame):
+        return {'page': frame if frame in ('home', 'title', 'world', 'login_reward_bundle') else 'unknown',
+                'reason': 'mock_contract', 'identity_verified': False,
+                'layout_verified': frame == 'login_reward_bundle',
+                'bundle_verified': frame == 'login_reward_bundle',
+                'profile': 'login_90_1_20' if frame == 'login_reward_bundle' else None,
+                'bundle': {'red_gems': 90, 'stamina_item': 1, 'bread': 20},
+                'claim_button': 'unknown', 'claim_box': None,
+                'received': frame == 'login_reward_bundle', 'dismiss_box': None}
+
+    def signin_observation(frame):
+        if frame not in ('signin_ready', 'signin_claimed'):
+            return {'page': frame if frame in ('world', 'title') else 'unknown', 'reason': 'mock_contract'}
+        claimed = frame == 'signin_claimed'
+        return {'page': 'sign_in', 'reason': 'mock_contract', 'layout_verified': True,
+                'close_visible': True, 'claimed_prefix': int(claimed), 'all_claimed': False,
+                'ready_day': None if claimed else 1, 'eligible_claim_detected': not claimed,
+                'today_claimed_detected': claimed,
+                'days': [{'state': 'claimed' if claimed else 'ready', 'tick': claimed,
+                          'highlight': not claimed}] + [
+                              {'state': 'locked', 'tick': False, 'highlight': False} for _ in range(6)]}
+
+    original_tap = device.tap
+
+    def tap(x, y):
+        if device.page == 'title':
+            original_tap(x, y)
+            device.page = 'login_reward_bundle'
+        elif device.page == 'login_reward_bundle':
+            assert (x, y) == (640, 670)
+            device.actions.append('dismiss_monthly')
+            device.page = 'signin_ready'
+        elif device.page == 'signin_ready':
+            assert (x, y) == (rewards._SIGNIN_DAYS[0], 605)
+            device.actions.append('claim_signin')
+            device.page = 'signin_claimed'
+        else:
+            assert device.page == 'signin_claimed' and (x, y) == rewards._CLOSE
+            device.actions.append('close_signin')
+            device.page = 'world'
+
+    monkeypatch.setattr(device, 'tap', tap)
+    monkeypatch.setattr(monthly_card, 'detect_monthly_card', monthly_observation)
+    monkeypatch.setattr(monthly_card, '_templates', lambda: {
+        'login_safe_dismiss': ({'box': [560, 650, 720, 690]}, None)})
+    monkeypatch.setattr(rewards, 'detect_rewards', signin_observation)
+    monkeypatch.setattr(monthly_card, 'handle_monthly_card', partial(
+        monthly_card.handle_monthly_card, sleep=lambda _: None, clock=lambda: wall[0].timestamp()))
+    monkeypatch.setattr(rewards, 'handle_login_signin', partial(rewards.handle_login_signin, sleep=lambda _: None))
+    return scheduler, device
+
+
+@pytest.mark.parametrize(('hook', 'initial'), [
+    ('GotoMain', 'home'), ('GotoMain', 'title'), ('RestartGame', 'home'), ('RestartGame', 'world'),
+])
+def test_manual_hooks_use_real_login_popup_chain_without_routine_attrs(login_popup_chain, monkeypatch, hook, initial):
+    scheduler, device = login_popup_chain
+    device.page = initial
+    reset_state = {'period': '2026-11-30', 'ready_for_startup': True, 'startup_complete': True,
+                   'stop_requested': True, 'reason': 'reset_stop_confirmed'}
+    scheduler.ledger.save_actor_state('127.0.0.1:15562', '_reset_restart', reset_state)
+    before_queue = {task: Config('apc_replay', task).Scheduler.NextRun for task in ROUTINES}
+    calls = []
+    ensure = lifecycle.ensure_world
+    entered = [False]
+
+    def world(device, **kwargs):
+        assert not entered[0], 'Popup helpers must not recursively invoke lifecycle'
+        entered[0] = True
+        calls.append(kwargs)
+        try:
+            return ensure(device, **kwargs)
+        finally:
+            entered[0] = False
+
+    monkeypatch.setattr(lifecycle, 'ensure_world', world)
+    report = scheduler.run_once(hook)
+    assert report['ok'] and report['final_page'] == 'world'
+    assert report['startup_login_context'] == 'start_title'
+    monthly = report['monthly_card']
+    assert monthly['auto_granted'] and monthly['login_context_verified'] and monthly['receipt_verified']
+    assert monthly['handled'] and monthly['completed'] and not monthly['claimed_this_run']
+    assert monthly['evidence']['states'][0]['bundle'] == {'red_gems': 90, 'stamina_item': 1, 'bread': 20}
+    assert report['sign_in']['handled'] and report['sign_in']['completed']
+    assert report['sign_in']['claim_day'] == 1 and report['sign_in']['final_page'] == 'world'
+    prefix = ['stop', 'launch', 'enter'] if hook == 'RestartGame' else (
+        ['enter'] if initial == 'title' else ['launch', 'enter'])
+    assert device.actions == prefix + ['dismiss_monthly', 'claim_signin', 'close_signin']
+    assert calls == ([{'restart': True}] if hook == 'RestartGame' else [{}])
+    assert not hasattr(scheduler.config, 'routine_checkpoint')
+    assert not hasattr(scheduler.config, 'routine_startup_results')
+    assert scheduler.ledger.reset_restart('127.0.0.1:15562', '2026-11-30') == reset_state
+    for task in ROUTINES:
+        assert Config('apc_replay', task).Scheduler.NextRun == before_queue[task]
+        assert scheduler.ledger.get('127.0.0.1:15562', task, '2026-11-30') is None
+
+
+@pytest.mark.parametrize('hook', ['GotoMain', 'RestartGame'])
+@pytest.mark.parametrize('monthly_enabled', [False, True])
+def test_manual_hook_reads_persisted_shared_preferences(rig, monkeypatch, hook, monthly_enabled):
+    scheduler, device = rig
+    settings = Config('apc_replay', 'DailyRoutine').RoutineSettings
+    settings.MonthlyCard = monthly_enabled
+    settings.SignIn = not monthly_enabled
+    calls = []
+
+    def monthly(*args, **kwargs):
+        calls.append('monthly')
+        return {'ok': True, 'handled': False}
+
+    def signin(*args, **kwargs):
+        calls.append('signin')
+        return {'ok': True, 'handled': False}
+
+    monkeypatch.setattr(monthly_card, 'handle_monthly_card', monthly)
+    monkeypatch.setattr(rewards, 'handle_login_signin', signin)
+    assert scheduler.run_once(hook)['ok']
+    assert calls and set(calls) == ({'monthly'} if monthly_enabled else {'signin'})
+
+
+@pytest.mark.parametrize('hook', ['GotoMain', 'RestartGame'])
+def test_manual_hooks_no_popup_options_keep_plain_lifecycle_mock(rig, monkeypatch, hook):
+    scheduler, device = rig
+    settings = Config('apc_replay', 'DailyRoutine').RoutineSettings
+    settings.MonthlyCard = settings.SignIn = False
+    calls = []
+
+    def world(adapter, **kwargs):
+        assert adapter is scheduler.device
+        calls.append(kwargs)
+        return {'ok': True, 'reason': 'world_confirmed', 'final_page': 'world'}
+
+    monkeypatch.setattr(lifecycle, 'ensure_world', world)
+    monkeypatch.setattr(monthly_card, 'handle_monthly_card', lambda *a, **k: pytest.fail('Monthly disabled'))
+    monkeypatch.setattr(rewards, 'handle_login_signin', lambda *a, **k: pytest.fail('Sign-in disabled'))
+    assert scheduler.run_once(hook)['ok']
+    assert calls == ([{'restart': True}] if hook == 'RestartGame' else [{}])
+
+
+def test_explicit_restart_failure_never_force_stops_again(rig, monkeypatch):
+    scheduler, device = rig
+    device.page = 'world'
+    device.crashes = 1
+    with pytest.raises(RequestHumanTakeover) as error:
+        scheduler.run_once('RestartGame')
+    assert json.loads(str(error.value))['final_page'] == 'home'
+    assert device.actions == ['stop', 'launch']
+
+
+def test_manual_start_does_not_attribute_existing_generic_bundle_to_login(login_popup_chain):
+    scheduler, device = login_popup_chain
+    device.page = 'login_reward_bundle'
+    with pytest.raises(RequestHumanTakeover):
+        scheduler.run_once('GotoMain')
+    assert not device.actions
+
+
+def test_manual_popup_failure_keeps_receipts_and_does_not_retry(rig, monkeypatch):
+    scheduler, device = rig
+    original_tap = device.tap
+    calls = []
+
+    def tap(x, y):
+        original_tap(x, y)
+        if (x, y) == (640, 555):
+            device.page = 'monthly_card'
+
+    def monthly(adapter, observed_frame=None, **kwargs):
+        if observed_frame != 'monthly_card':
+            return {'ok': True, 'handled': False}
+        calls.append('monthly')
+        return {'ok': False, 'handled': True, 'completed': False, 'verified': False,
+                'reason': 'receipt_unconfirmed', 'final_page': 'monthly_card',
+                'evidence': {'observed': 'monthly_card'}}
+
+    monkeypatch.setattr(device, 'tap', tap)
+    monkeypatch.setattr(monthly_card, 'handle_monthly_card', monthly)
+    with pytest.raises(RequestHumanTakeover) as error:
+        scheduler.run_once('RestartGame')
+    report = json.loads(str(error.value))
+    assert report['monthly_card']['reason'] == 'receipt_unconfirmed'
+    assert calls == ['monthly'] and device.actions.count('stop') == 1
+
+
+@pytest.mark.parametrize('status', ['retry', 'pending', 'deferred', 'blocked', 'interrupted'])
+def test_retry_now_only_reschedules_unfinished_work_retaining_all_state(rig, monkeypatch, wall, status):
+    scheduler, device = rig
+    future = wall[0] + timedelta(hours=2)
+    row = dict(serial='127.0.0.1:15562', task='DailyRoutine', period='2026-11-30',
+               status=status, attempts=7, failures=3, progress={'claim_reward': action()},
+               report={'ok': False, 'completed': False, 'reason': 'old_failure',
+                       'status': status, 'next_run': future.isoformat()}, next_run=future)
+    scheduler.ledger.save(row)
+    actor = {'attempts_reserved': 2, 'resource_reserved': 40, 'in_flight': {'attempt': 2}}
+    reset = {'period': '2026-11-30', 'stop_requested': True, 'ready_for_startup': True}
+    scheduler.ledger.save_actor_state('127.0.0.1:15562', 'silver_budget', actor)
+    scheduler.ledger.save_actor_state('127.0.0.1:15562', '_reset_restart', reset)
+    Config('apc_replay', 'DailyRoutine').Scheduler.Enable = False
+    Config('apc_replay', 'DailyRoutine').Scheduler.NextRun = future
+    before_weekly = Config('apc_replay', 'WeeklyRoutine').Scheduler.NextRun
+    monkeypatch.setattr(scheduler, 'create_device', lambda: pytest.fail('retry_now must be device-free'))
+    result = scheduler.retry_now('DailyRoutine')
+    assert result['changed'] and result['next_run'] == wall[0].isoformat()
+    saved = scheduler.ledger.get('127.0.0.1:15562', 'DailyRoutine', '2026-11-30')
+    assert saved['status'] == 'retry' and saved['next_run'] == wall[0]
+    assert saved['attempts'] == 7 and saved['failures'] == 3 and saved['progress'] == row['progress']
+    assert saved['report']['reason'] == 'old_failure' and not saved['report']['completed']
+    assert scheduler.ledger.actor_states('127.0.0.1:15562') == {'silver_budget': actor, '_reset_restart': reset}
+    config = Config('apc_replay', 'DailyRoutine')
+    assert config.Scheduler.NextRun == wall[0] and not config.Scheduler.Enable
+    assert Config('apc_replay', 'WeeklyRoutine').Scheduler.NextRun == before_weekly
+    assert not device.actions
+
+
+def test_retry_now_completed_period_is_a_noop(rig):
+    scheduler, device = rig
+    scheduler.run_once()
+    before = scheduler.ledger.get('127.0.0.1:15562', 'DailyRoutine', '2026-11-30')
+    actions = list(device.actions)
+    result = scheduler.retry_now('DailyRoutine')
+    assert not result['changed'] and result['reason'] == 'already_completed'
+    assert scheduler.ledger.get('127.0.0.1:15562', 'DailyRoutine', '2026-11-30') == before
+    assert device.actions == actions
+
+
+def test_retry_now_rejects_old_uncertain_latch_without_mutation(rig, wall):
+    scheduler, device = rig
+    row = dict(serial='127.0.0.1:15562', task='DailyRoutine', period='2026-11-29',
+               status='uncertain', attempts=1, failures=0, progress={}, next_run=None,
+               report={'ok': False, 'completed': False, 'uncertain': {
+                   'action': 'irreversible_action', 'effect': 'irreversible', 'evidence': {'sent': True}}})
+    scheduler.ledger.save(row)
+    before = Config('apc_replay', 'DailyRoutine').Scheduler.NextRun
+    with pytest.raises(RequestHumanTakeover, match='routine_takeover_latched'):
+        scheduler.retry_now('DailyRoutine')
+    assert scheduler.ledger.get('127.0.0.1:15562', 'DailyRoutine', '2026-11-29') == row
+    assert Config('apc_replay', 'DailyRoutine').Scheduler.NextRun == before
+    assert not device.actions
+
+
+def test_retry_now_rejects_busy_worker_and_nonroutine_task(rig):
+    scheduler, device = rig
+    with scheduler.ledger.lock():
+        with pytest.raises(RequestHumanTakeover, match='routine_worker_busy'):
+            scheduler.retry_now('DailyRoutine')
+    with pytest.raises(ValueError, match='Not a routine'):
+        scheduler.retry_now('RestartGame')
+    assert not device.actions
+
+
+def test_retry_now_after_fix_runs_without_resetting_reserved_budget(rig, routine, monkeypatch, wall):
+    scheduler, device = rig
+
+    def fail(self):
+        self.config.routine_save_state('silver_budget', {'attempts_reserved': 1, 'resource_reserved': 20})
+        return {'ok': False, 'completed': False, 'reason': 'unconfirmed_page',
+                'required': ['claim_reward'], 'results': []}
+
+    monkeypatch.setattr(routine, 'run', fail)
+    assert scheduler.run_once()['status'] == 'retry'
+    scheduler.retry_now('DailyRoutine')
+
+    def fixed(self):
+        assert self.config.routine_state['silver_budget'] == {'attempts_reserved': 1, 'resource_reserved': 20}
+        return completed_report()
+
+    monkeypatch.setattr(routine, 'run', fixed)
+    result = scheduler.run_once()
+    assert result['completed'] and result['attempt'] == 2
+    assert device.actions.count('launch') == 1 and device.actions.count('stop') == 0
+
+
+@pytest.mark.parametrize(('command', 'stops'), [('start', 0), ('restart-game', 1)])
+def test_cli_manual_hooks_capture_login_popup_receipts(login_popup_chain, monkeypatch, command, stops):
+    import apc
+
+    scheduler, device = login_popup_chain
+    monkeypatch.setattr(main, 'Scheduler', lambda name: scheduler)
+    monkeypatch.setattr(apc, 'ROOT', Path(str(env.PROJECT_ROOT)))
+    monkeypatch.setattr(sys, 'argv', ['apc.py', '--serial', '127.0.0.1:15562', command])
+    result = apc.execute(apc.cli(), [])
+    assert result['lifecycle']['ok'] and result['lifecycle']['final_page'] == 'world'
+    assert result['lifecycle']['monthly_card']['auto_granted']
+    assert result['lifecycle']['sign_in']['completed']
+    assert device.actions.count('stop') == stops
+    json.dumps(result, allow_nan=False)
+
+
+def test_retry_now_on_new_period_does_not_modify_prior_history(rig, monkeypatch, wall):
+    scheduler, device = rig
+    scheduler.run_once()
+    prior = scheduler.ledger.get('127.0.0.1:15562', 'DailyRoutine', '2026-11-30')
+    old_states = scheduler.ledger.actor_states('127.0.0.1:15562')
+    device.actions.clear()
+    wall[0] = datetime(2026, 12, 1, 4, tzinfo=CHINA)
+    result = scheduler.retry_now('DailyRoutine')
+    assert result['changed'] and result['period'] == '2026-12-01'
+    assert scheduler.ledger.get('127.0.0.1:15562', 'DailyRoutine', '2026-11-30') == prior
+    assert scheduler.ledger.get('127.0.0.1:15562', 'DailyRoutine', '2026-12-01') is None
+    assert scheduler.ledger.actor_states('127.0.0.1:15562') == old_states
+    assert Config('apc_replay', 'DailyRoutine').Scheduler.NextRun == wall[0]
+    assert not device.actions

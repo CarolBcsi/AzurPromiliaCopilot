@@ -131,9 +131,12 @@ def _claim_button(rgb, *, cards=None):
     # states for all three slots and no claim label/notice, not an artwork match.
     if cards is not None and not notice and _nonclaimable_cards(cards):
         return "not_visible"
+    if (cards is None and not notice and not claim_label
+            and _line(rgb, (1040, 559, 1212, 591)) == "\u5df2\u89e3\u9501\u6e38\u8bb0\u62fe\u9057"):
+        return "disabled"
     if (not notice and text != "\u4e00\u952e\u9886\u53d6"
             and all(_match(rgb, n) for n in ("claim_replaced_left", "claim_replaced_right"))):
-        return "not_visible"
+        return "disabled" if cards is None else "not_visible"
     return "unknown"
 
 

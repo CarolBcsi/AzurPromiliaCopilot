@@ -558,7 +558,9 @@ def test_night_dimmed_overlay_never_authorizes(night):
 
 
 @pytest.fixture
-def card_sample():
+def card_sample(monkeypatch):
+    # These are OCR-row unit tests, not rendered title glyphs or model tests.
+    monkeypatch.setattr(home, "_line", lambda *_: None)
     image = np.zeros((720, 1280, 3), dtype=np.uint8)
     image[382:402, 869:1004] = (240, 200, 120)
     texts = [("\u666e\u901a", [910, 205, 954, 228]),
@@ -620,3 +622,123 @@ def test_actual_gathering_harvest_category(actual):
     assert observed["page"] == "home_harvest" and observed["reward_verified"]
     assert observed["sections"][0]["category"] == "gathering"
     assert 135 in observed["sections"][0]["quantities"]
+
+
+@pytest.fixture(scope="module")
+def ten_order_capture(actual):
+    frame = capture("routine_current_1796087719831")
+    return frame, home.detect_home(frame)
+
+
+def test_ten_order_capture_retries_only_the_complete_card_heading(ten_order_capture):
+    frame, observed = ten_order_capture
+    assert not home._match(frame, "orders_limit")
+    assert home._match(frame, "orders_limit", drift=8)
+    assert observed["page"] == "home_orders"
+    assert observed["count"] == [10, 15] and observed["coins"] == 40690
+    assert observed["issues"] == []
+    full = [row for row in observed["orders"] if not row["partial"]]
+    assert len(full) == 4 and all(row["verified"] for row in full)
+    assert full[1]["title"] == "\u5c18\u77f3\u7816\u4f9b\u5e94"
+    assert full[1]["title_source"] == "focused_line"
+    assert (full[1]["owned"], full[1]["required"], full[1]["reward"]) == (0, 70, 16000)
+    repeated = [row for row in observed["orders"] if row["title"] == full[1]["title"]]
+    assert len(repeated) == 2 and repeated[0]["box"] != repeated[1]["box"]
+    assert repeated[1]["partial"] and repeated[1]["required"] is None and not repeated[1]["verified"]
+
+
+def test_ten_order_replay_waits_for_stable_readout_without_count_gate(monkeypatch, ten_order_capture):
+    _, observed = ten_order_capture
+    drifted = copy.deepcopy(observed)
+    drifted["count"] = [9, 15]
+    result, device = run(monkeypatch, [drifted, observed]+twice(observed), trade=True)
+    assert result["ok"] and result["before"]["count"] == [10, 15]
+    assert len(result["pending"]) == 4 and all(r["status"] == "insufficient" for r in result["pending"])
+    assert not any(d.get("reason") == "partial_readout" for d in result["deferred"])
+    assert not result["completed"] and device.taps == []
+
+
+def test_focused_title_retry_does_not_depend_on_another_matching_order(monkeypatch, ten_order_capture):
+    frame, _ = ten_order_capture
+    real = home.recognize
+
+    def single_card(rgb, **kwargs):
+        rows = real(rgb, **kwargs)
+        if kwargs.get("region") == (420, 100, 1240, 616):
+            return [r for r in rows if r["box"][1] < 430
+                    and not (631 <= home._center(r)[0] <= 839 and 220 <= home._center(r)[1] <= 280)]
+        return rows
+
+    monkeypatch.setattr(home, "recognize", single_card)
+    observed = home.detect_home(frame)
+    row = next(r for r in observed["orders"] if r["box"] == [631, 114, 839, 427])
+    assert row["title"] == "\u5c18\u77f3\u7816\u4f9b\u5e94" and row["verified"]
+    assert row["title_source"] == "focused_line" and row["required"] == 70
+
+
+def test_focused_title_retry_uses_only_this_card_box(monkeypatch, card_sample):
+    image, rows, box = card_sample
+    rows.pop(1)
+    calls = []
+
+    def line(rgb, region):
+        calls.append(region)
+        return "\u871c\u6c41\u5f81\u96c6"
+
+    monkeypatch.setattr(home, "_line", line)
+    result = home._read_order(rows, box, image)
+    assert result["verified"] and result["title_source"] == "focused_line"
+    assert calls == [(853, 224, 1019, 258)]
+    assert result["owned"] == result["required"] == 200 and result["reward"] == 8000
+
+
+@pytest.mark.parametrize("missing", [2, 3, 4, 5])
+def test_focused_title_retry_cannot_replace_missing_action_guards(monkeypatch, card_sample, missing):
+    image, rows, box = card_sample
+    rows = [r for i, r in enumerate(rows) if i not in (1, missing)]
+    calls = []
+
+    def line(rgb, region):
+        calls.append(region)
+        return "\u871c\u6c41\u5f81\u96c6"
+
+    monkeypatch.setattr(home, "_line", line)
+    result = home._read_order(rows, box, image)
+    assert not result["verified"]
+    # Missing material gets a bounded retry, but a title string cannot satisfy it.
+    assert len(calls) == (1 if missing == 2 else 0)
+
+
+@pytest.mark.parametrize("reply", [None, "100", "\u4e2d\u7ea7", "\u63d0\u4ea4\u6750\u6599", "\u63d0\u4ea4\u8ba2\u5355"])
+def test_focused_title_retry_rejects_non_titles(monkeypatch, card_sample, reply):
+    image, rows, box = card_sample
+    rows.pop(1)
+    monkeypatch.setattr(home, "_line", lambda *_: reply)
+    assert not home._read_order(rows, box, image)["verified"]
+
+
+def test_focused_title_retry_cannot_override_a_conflicting_title(monkeypatch, card_sample):
+    image, rows, box = card_sample
+    rows.pop(2)
+    replies = iter(["\u63d0\u4ea4\u6750\u6599", "\u5176\u4ed6\u8ba2\u5355"])
+    monkeypatch.setattr(home, "_line", lambda *_: next(replies))
+    assert not home._read_order(rows, box, image)["verified"]
+
+
+def test_focused_title_retry_never_reads_a_clipped_card(monkeypatch, card_sample):
+    image, rows, box = card_sample
+    rows.pop(1)
+    box[1] = 100
+
+    def fail(*_):
+        raise AssertionError("Clipped title must not be reconstructed")
+
+    monkeypatch.setattr(home, "_line", fail)
+    assert not home._read_order(rows, box, image)["verified"]
+
+
+def test_main_transition_source_change_is_preserved(monkeypatch):
+    frames = twice(page("world"), page("world"), page("main_menu", home_entry=True), hub(),
+                   harvest(), harvest(), hub())
+    result, device = run(monkeypatch, frames)
+    assert result["ok"] and device.taps == [home.MENU, home.HOME, (320, 431), home.HARVEST_CLOSE]

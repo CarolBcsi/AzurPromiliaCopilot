@@ -653,6 +653,17 @@ class BattlePassTests(unittest.TestCase):
         self.assertEqual(observed["cards"][2]["status"], "in_progress")
         self.assertEqual(observed["cards"][2]["progress"], [0, 1])
 
+    def test_captured_reward_replacement_is_positive_exhaustion(self):
+        path = STORE / "captures/battle_pass_rewards_exhausted_1796087556159.json"
+        if not path.exists():
+            self.skipTest("Private capture unavailable")
+        meta = json.loads(path.read_text())
+        with Image.open(STORE / meta["original"]) as raw:
+            frame = np.asarray(raw.convert("RGB"))
+        observed = battle_pass.detect_battle_pass(frame)
+        self.assertEqual(observed["page"], "battle_pass_rewards")
+        self.assertEqual(observed["claim_button"], "disabled")
+
 
 if __name__ == "__main__":
     unittest.main()

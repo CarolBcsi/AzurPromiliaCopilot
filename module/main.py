@@ -194,6 +194,35 @@ def _report_next_run(report):
     return target
 
 
+def _login_popup_handler(config):
+    """Use shared task preferences even when a manual hook has no routine binding."""
+    if config.task in ROUTINES:
+        enabled = config.RoutineSettings.MonthlyCard
+        signin_enabled = getattr(config.RoutineSettings, 'SignIn', False)
+    else:
+        config.config_cache()
+        enabled = config.cross_get('DailyRoutine', 'RoutineSettings', 'MonthlyCard', default=True)
+        signin_enabled = config.cross_get('DailyRoutine', 'RoutineSettings', 'SignIn', default=True)
+    if enabled:
+        from module.monthly_card import handle_monthly_card
+    if signin_enabled:
+        from module.rewards import handle_login_signin
+    if not (enabled or signin_enabled):
+        return enabled, None
+
+    def handler(device, observed_frame=None, *, login_context=False):
+        if enabled:
+            receipt = handle_monthly_card(device, observed_frame=observed_frame,
+                                          login_context=login_context)
+            if receipt.get('handled') is True or receipt.get('ok') is not True:
+                return receipt
+        if signin_enabled:
+            return handle_login_signin(device, observed_frame=observed_frame)
+        return receipt
+
+    return enabled, handler
+
+
 def validate_routine_report(report):
     """Fail closed: returning normally is not proof of task or claim completion."""
     try:
@@ -445,14 +474,16 @@ class Scheduler(TaskEntryGenerated):
         return state
 
     def RestartGame(self):
-        self._check_stop()
-        from module.lifecycle import ensure_world
-        return self._checked(ensure_world(self.device, restart=True))
+        return self.GotoMain(restart=True)
 
-    def GotoMain(self, *, popup_handler=None):
+    def GotoMain(self, *, popup_handler=None, restart=False):
         self._check_stop()
         from module.lifecycle import classify, ensure_world
         from module.recovery import detect_recovery, recover_to_world
+        if type(restart) is not bool:
+            raise ValueError('restart must be a boolean')
+        if popup_handler is None:
+            _, popup_handler = _login_popup_handler(self.config)
         popup_reports = []
         login_source = None
 
@@ -534,7 +565,7 @@ class Scheduler(TaskEntryGenerated):
 
         lifecycle_device = PopupDevice(self.device) if popup_handler is not None else self.device
         try:
-            if self.device.foreground_package() == 'com.manjuu.promilia':
+            if not restart and self.device.foreground_package() == 'com.manjuu.promilia':
                 try:
                     frame = lifecycle_device.screenshot()
                 except RuntimeError:
@@ -544,12 +575,12 @@ class Scheduler(TaskEntryGenerated):
                 observed = detect_recovery(frame)
                 if observed.get('page') not in ('unknown', 'loading', 'title', 'world'):
                     return finish(recover_to_world(self.device))
-            report = ensure_world(lifecycle_device)
+            report = ensure_world(lifecycle_device, restart=True) if restart else ensure_world(lifecycle_device)
         except StartupContinuation:
             return finish(recover_to_world(self.device))
         # A return to HOME plus a missing process is positive evidence of an exit.
         # Never restart for an unknown UI, external auth activity, or a live background game.
-        if (not report['ok'] and report.get('final_page') == 'home'
+        if (not restart and not report['ok'] and report.get('final_page') == 'home'
                 and report['reason'] in {'unexpected_foreground', 'deadline'}
                 and not self.device.game_running()):
             self._check_stop()
@@ -566,27 +597,9 @@ class Scheduler(TaskEntryGenerated):
 
     def _routine_startup(self):
         """Launch normally; a recognized monthly popup may finish world entry."""
-        enabled = self.config.RoutineSettings.MonthlyCard
-        signin_enabled = getattr(self.config.RoutineSettings, 'SignIn', False)
-        handler = None
+        enabled, handler = _login_popup_handler(self.config)
         if enabled:
-            from module.monthly_card import (
-                detect_monthly_card,
-                handle_monthly_card,
-                run_monthly_card,
-            )
-        if signin_enabled:
-            from module.rewards import handle_login_signin
-        if enabled or signin_enabled:
-            def handler(device, observed_frame=None, *, login_context=False):
-                if enabled:
-                    receipt = handle_monthly_card(device, observed_frame=observed_frame,
-                                                  login_context=login_context)
-                    if receipt.get('handled') is True or receipt.get('ok') is not True:
-                        return receipt
-                if signin_enabled:
-                    return handle_login_signin(device, observed_frame=observed_frame)
-                return receipt
+            from module.monthly_card import detect_monthly_card, run_monthly_card
         options = {'popup_handler': handler} if handler is not None else {}
         try:
             report = self.GotoMain(**options)
@@ -637,8 +650,11 @@ class Scheduler(TaskEntryGenerated):
                                'ok': report['ok'], 'final_page': report['final_page'],
                                'sign_in': report.get('sign_in') if key == 'monthly_card' else None}}}
             result = {'task': key, 'completed': True, 'verified': True, 'evidence': receipt}
-            self.config.routine_startup_results.append(result)
-            self.config.routine_checkpoint(result)
+            results = getattr(self.config, 'routine_startup_results', None)
+            checkpoint = getattr(self.config, 'routine_checkpoint', None)
+            if self.config.task in ROUTINES and isinstance(results, list) and callable(checkpoint):
+                results.append(result)
+                checkpoint(result)
         return report
 
     def StopGame(self):
@@ -687,6 +703,34 @@ class Scheduler(TaskEntryGenerated):
                 row.update(status='retry', failures=0, next_run=getnow())
                 self.ledger.save(row)
             self.config.cross_set(task, 'Scheduler', 'NextRun', getnow())
+
+    def retry_now(self, task):
+        """Make unfinished work due without clearing attempts, budgets, or uncertainty."""
+        if task not in ROUTINES:
+            raise ValueError(f'Not a routine: {task!r}')
+        self._check_stop()
+        with self.ledger.lock():
+            self.config.release()
+            self.config.init_task()
+            serial = self._configured_serial()
+            blocked = self.ledger.blocked(serial, task)
+            if blocked:
+                raise RequestHumanTakeover(_json({
+                    'ok': False, 'reason': 'routine_takeover_latched', 'task': task,
+                    'period': blocked['period'], 'previous': blocked['report']}))
+            now = getnow()
+            period, _ = reset_window(task, now)
+            row = self.ledger.get(serial, task, period)
+            if row and row['status'] == 'completed':
+                return {'ok': True, 'task': task, 'period': period, 'changed': False,
+                        'reason': 'already_completed', 'next_run': row['next_run'].isoformat()}
+            if row:
+                row.update(status='retry', next_run=now)
+                row['report'].update(completed=False, status='retry', next_run=now.isoformat())
+                self.ledger.save(row)
+            self.config.cross_set(task, 'Scheduler', 'NextRun', now)
+        return {'ok': True, 'task': task, 'period': period, 'changed': True,
+                'reason': 'retry_requested', 'next_run': now.isoformat()}
 
     def _routine(self, task):
         with self.ledger.lock():

@@ -298,6 +298,10 @@ def read_activity(rgb, *, ocr=recognize):
                "remaining": max(0, total - current), "verified": status != "unknown" and award is not None,
                "claim_xy": [1180, round(center)],
                "evidence": {"title": title, "progress": p, "status": status_tokens, "points": awards}}
+        if not row["verified"] and (title["box"][1] <= 126 or p["box"][3] >= 548
+                                    or any(t["box"][3] >= 548 for t in awards)):
+            out["partial_rows"].append(title)
+            continue
         if current > total or (status in ("claimed", "claimable") and current != total):
             row["verified"] = False
             out["issues"].append({"reason": "inconsistent_row", "title": title["text"]})
@@ -308,7 +312,8 @@ def read_activity(rgb, *, ocr=recognize):
         if 165 < _center(p)[1] < 510 and not any(r["evidence"]["progress"] == p for r in out["rows"]):
             out["issues"].append({"reason": "row_title_unreadable", "evidence": p})
     for award in points_tokens:
-        if 160 < _center(award)[1] < 535 and not any(award in r["evidence"]["points"] for r in out["rows"]):
+        if (160 < _center(award)[1] < 535 and award["box"][3] < 548
+                and not any(award in r["evidence"]["points"] for r in out["rows"])):
             out["issues"].append({"reason": "row_unreadable", "evidence": award})
     for status in statuses:
         if 160 < _center(status)[1] < 510 and not any(status in r["evidence"]["status"] for r in out["rows"]):

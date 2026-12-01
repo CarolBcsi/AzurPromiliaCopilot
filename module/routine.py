@@ -665,7 +665,17 @@ class Routine:
             if self.option("MailRewards", True):
                 self.accept("mail_rewards", self.dispatch("mail_rewards", run_mail_rewards, self.device))
             if self.option("SignIn", True):
-                self.accept("sign_in", self.dispatch("sign_in", run_daily_sign_in, self.device))
+                signin = self.accept("sign_in", self.dispatch("sign_in", run_daily_sign_in, self.device))
+                after = signin.get("after") or {}
+                days = after.get("days", [])
+                prefix = after.get("claimed_prefix")
+                if (signin.get("ok") is True and signin.get("verified") is True
+                        and after.get("page") == "sign_in" and after.get("layout_verified") is True
+                        and type(prefix) is int and 0 < prefix <= 7 and len(days) == 7
+                        and after.get("ready_day") is None and not after.get("eligible_claim_detected")
+                        and [day.get("state") for day in days] == ["claimed"]*prefix + ["future"]*(7-prefix)):
+                    self.put("sign_in", signin, completed=True, verified=True,
+                             scope="available_signin_rewards")
             if callable(self.monthly) and "monthly_card" not in self.receipts:
                 monthly = self.accept("monthly_card", self.dispatch("monthly_card", self.monthly, self.device))
                 if self.kind == "daily" and monthly.get("handled") is not False:

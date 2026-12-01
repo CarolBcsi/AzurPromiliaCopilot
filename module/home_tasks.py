@@ -133,14 +133,19 @@ def _card_boxes(rgb):
     return sorted(boxes, key=lambda b: (b[1], b[0]))
 
 
-def _order_title(content, material):
-    # Rank labels and counters are not order identities. Accept one title line
-    # above the material label, including adjacent OCR fragments on that line.
-    cx, cy = _center(material)
-    names = [r for r in content if 8 <= cy-_center(r)[1] <= 65
+def _order_title_candidates(content, material):
+    cy = _center(material)[1]
+    return [r for r in content if 8 <= cy-_center(r)[1] <= 65
              and r["box"][3] <= material["box"][1]+4
              and re.search(r"[\u3400-\u9fff]", _text(r["text"]))
              and _text(r["text"]) not in ("\u666e\u901a", "\u4e2d\u7ea7", "\u9ad8\u7ea7")]
+
+
+def _order_title(content, material):
+    # Rank labels and counters are not order identities. Accept one title line
+    # above the material label, including adjacent OCR fragments on that line.
+    cx = _center(material)[0]
+    names = _order_title_candidates(content, material)
     if not names:
         return None
     names.sort(key=lambda r: r["box"][0])
@@ -173,6 +178,38 @@ def _read_order(rows, box, rgb):
     status = labels[_text(controls[0]["text"])] if len(controls) == 1 else "unverified"
     counter = parse_progress(_text(counters[0]["text"])) if len(counters) == 1 else None
     xy = _center(controls[0]) if len(controls) == 1 else None
+    title_source = "detected" if title else "unverified"
+    sufficient = bool(counter and counter[0] >= counter[1])
+    control_verified = bool(xy and ((status == "ready" and sufficient
+                                    and _gold_button(rgb, *xy, box[2]-box[0]))
+                                   or (status == "insufficient" and counter and not sufficient)))
+    # Retry only a complete, otherwise coherent card. Both small crops stay
+    # inside this paper; another order with the same name supplies no evidence.
+    if (title is None and 101 < box[1] < box[3] < 615 and len(materials) <= 1
+            and len(counters) == len(rewards) == len(controls) == 1 and control_verified
+            and int(_text(rewards[0]["text"])[1:]) > 0
+            and _center(counters[0])[1] < _center(rewards[0])[1] < xy[1]):
+        x0, y0, x1, y1 = box
+        width, height = x1-x0, y1-y0
+        title_box = (x0+round(width*.10), y0+round(height*.35),
+                     x1-round(width*.10), y0+round(height*.46))
+        material_box = (x0+round(width*.30), y0+round(height*.46),
+                        x1-round(width*.30), y0+round(height*.55))
+        material = materials[0] if materials else None
+        if material is None:
+            text = _line(rgb, material_box)
+            if text and text.strip("+\u00b7") == "\u63d0\u4ea4\u6750\u6599":
+                material = {"text": text, "box": list(material_box), "confidence": _CONFIDENCE}
+        if material is not None:
+            prior_title = _order_title(content, material)
+            candidates = _order_title_candidates(content, material)
+            if prior_title is not None or not candidates:
+                focused = _line(rgb, title_box)
+                if (focused and re.fullmatch(r"[\u3400-\u9fff]{2,24}", focused)
+                        and focused not in labels and focused not in
+                        ("\u666e\u901a", "\u4e2d\u7ea7", "\u9ad8\u7ea7", "\u63d0\u4ea4\u6750\u6599")
+                        and (prior_title is None or focused == prior_title)):
+                    title, title_source, materials = focused, "focused_line", [material]
     partial = (box[1] <= 101 or box[3] >= 615) and (title is None or xy is None)
     geometry = (len(materials) == 1 and len(counters) == 1 and xy is not None
                 and _center(materials[0])[1] < _center(counters[0])[1] < xy[1]
@@ -181,14 +218,11 @@ def _read_order(rows, box, rgb):
                 and abs(_center(counters[0])[0]-_center(materials[0])[0]) <= (box[2]-box[0])*0.20
                 and abs(xy[0]-_center(materials[0])[0]) <= (box[2]-box[0])*0.20
                 and box[0]+25 < xy[0] < box[2]-25 and box[1]+10 < xy[1] < box[3]-10)
-    sufficient = bool(counter and counter[0] >= counter[1])
-    verified = bool(title and geometry and not partial and
-                    ((status == "ready" and sufficient and _gold_button(rgb, *xy, box[2]-box[0]))
-                     or (status == "insufficient" and not sufficient)))
+    verified = bool(title and geometry and not partial and control_verified)
     reward = _text(rewards[0]["text"])[1:] if len(rewards) == 1 else None
     key = hashlib.sha256(json.dumps([title, counter[1] if counter else None, reward],
                                     ensure_ascii=True).encode()).hexdigest()[:20]
-    return {"key": key, "title": title, "title_verified": title is not None,
+    return {"key": key, "title": title, "title_verified": title is not None, "title_source": title_source,
             "status": status, "box": box, "partial": partial,
             "owned": counter[0] if counter else None, "required": counter[1] if counter else None,
             "reward": int(reward) if reward else None, "verified": verified, "submit_xy": xy}
@@ -301,7 +335,8 @@ def detect_home(rgb):
         return {"page": "home_hub", "reason": "matched", "close_visible": True,
                 "food": list(counter) if counter else None, "baskets": baskets}
     # The title overlays the moving world; its text is verified in _orders.
-    if all(_match(rgb, name) for name in ("orders_limit", "orders_close", "orders_board")):
+    if (_match(rgb, "orders_limit", drift=8)
+            and all(_match(rgb, name) for name in ("orders_close", "orders_board"))):
         return _orders(rgb)
     base = classify(rgb)
     if base["page"] in ("world", "main_menu"):

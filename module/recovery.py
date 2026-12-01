@@ -39,7 +39,7 @@ _ROUTES = {
     "home_hub": ("close_home", _CLOSE, {"main_menu", "world"}),
     "mail": ("close_mail", _CLOSE, {"main_menu", "world"}),
     "events": ("close_events", _CLOSE, {"main_menu", "world"}),
-    "sign_in": ("close_signin", _CLOSE, {"events"}),
+    "sign_in": ("close_signin", _CLOSE, {"events", "world"}),
     "crisis_catalog": ("back_crisis_catalog", (1238, 34), {"commissions_hub"}),
     "crisis_preparation": ("close_crisis_preparation", _CLOSE, {"crisis_catalog"}),
     "commissions_hub": ("close_commissions", _CLOSE, {"main_menu", "world"}),
@@ -60,10 +60,10 @@ _ONGOING = {
     "combat_victory": "combat_reward_pending",
 }
 _HOME_ANCHORS = (
-    ("harvest_title", "harvest_close", "harvest_building"),
+    ("harvest_title", "harvest_close"),
     ("upgrade_title", "upgrade_rewards"),
     ("hub_title", "hub_orders", "hub_farm", "hub_close"),
-    ("orders_title", "orders_limit", "orders_close", "orders_board"),
+    ("orders_close", "orders_board"),
 )
 _REWARD_ANCHORS = (("mail_title", "mail_all_tab"), ("events_header", "events_guide"),
                    ("signin_title", "signin_subtitle"))
@@ -264,10 +264,14 @@ def detect_recovery(rgb):
     obs = activity.classify_activity(rgb)
     if obs["page"] in {"daily", "weekly"}:
         return {"page": "activity_" + obs["page"], "reason": "matched", "close_visible": True}
+    if (all(home_tasks._match(rgb, name) for name in ("orders_close", "orders_board"))
+            and home_tasks._line(rgb, (75, 26, 165, 55)) == "\u8ba2\u5355\u770b\u677f"):
+        return {"page": "home_orders", "reason": "matched", "close_visible": True}
     if any(all(home_tasks._match(rgb, name) for name in group) for group in _HOME_ANCHORS):
         obs = home_tasks.detect_home(rgb)
         return {k: obs[k] for k in ("page", "reason", "close_visible") if k in obs}
-    if any(all(rewards._matches(rgb, name) for name in group) for group in _REWARD_ANCHORS):
+    if (any(all(rewards._matches(rgb, name) for name in group) for group in _REWARD_ANCHORS)
+            or all(rewards._glyph_matches(rgb, name) for name in ("signin_title", "signin_subtitle"))):
         obs = rewards.detect_rewards(rgb)
         return {k: obs[k] for k in ("page", "reason", "close_visible", "signin_link") if k in obs}
     if close:
