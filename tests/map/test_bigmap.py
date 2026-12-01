@@ -3,7 +3,7 @@ from alasio.testing.screenshot import image
 from tasks.base.page import page_bigmap, page_bigmap_detail, page_worldmap
 from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
 from tasks.map.keywords import MapPlane, Teleport
-from tasks.map.bigmap.view import BigmapView, default_scale, find_player, locate_labels, locate_texture
+from tasks.map.bigmap.view import BigmapView, NodeIcon, default_scale, find_player, locate_labels, locate_texture
 
 VALLEY = MapPlane.find(100000)
 VILLAGE = MapPlane.find(200000)
@@ -255,3 +255,33 @@ class TestDrag:
         # One drag goes at most across the drag area
         dx, dy = main._bigmap_drag(-2000, 900)
         assert -680 < dx < -650 and 320 < dy < 330
+
+
+class TestNodeIcon:
+    @image('map/bigmap/open.webp')
+    def test_icons(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        for teleport in (Teleport.find(1000001), Teleport.find(1000012)):
+            point = view.screen(*teleport.position)
+            similarity, centre = NodeIcon.get(teleport.icon_file).find(main.device.image, point)
+            assert similarity > 0.8
+            assert distance(centre, point) < 6
+
+    @image('map/bigmap/arrival.webp')
+    def test_not_drawn(self, main: BigMap):
+        # Right after the map opened, 残迹深涧·简易节点 (not activated, far from the player) is not drawn yet
+        view = locate_texture(main.device.image, VALLEY)
+        teleport = Teleport.find(1000012)
+        similarity, _ = NodeIcon.get(teleport.icon_file).find(main.device.image, view.screen(*teleport.position))
+        assert similarity < NodeIcon.SIMILARITY
+        # The player's arrow over the icon of 狼嚎平原·星脉节点 still lets it match
+        teleport = Teleport.find(1000001)
+        similarity, _ = NodeIcon.get(teleport.icon_file).find(main.device.image, view.screen(*teleport.position))
+        assert similarity >= NodeIcon.SIMILARITY
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_in_fog(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        teleport = Teleport.find(1000003)
+        similarity, centre = NodeIcon.get(teleport.icon_file).find(main.device.image, view.screen(*teleport.position))
+        assert similarity >= NodeIcon.SIMILARITY

@@ -31,7 +31,8 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import page_bigmap, page_worldmap
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
-from tasks.map.bigmap.view import SCREEN_CENTRE, BigmapView, find_player, locate_labels, locate_texture
+from tasks.map.bigmap.view import (
+    SCREEN_CENTRE, BigmapView, NodeIcon, find_player, locate_labels, locate_texture)
 
 # Map name at the top centre of the big map
 OCR_PLANE = Ocr((560, 26, 720, 64), name='OCR_BIGMAP_PLANE')
@@ -417,12 +418,39 @@ class BigMap(UI):
                 point = self.bigmap_goto(teleport.position)
                 if point is None:
                     return None
+                # Tap the icon, never the empty map: a tap there opens a panel to place a marker of one's own
+                if teleport.icon_file:
+                    point = self._teleport_icon(teleport, point)
+                    if point is None:
+                        return False
                 x, y = (int(round(v)) for v in point)
                 self.device.click(ClickButton((x - 2, y - 2, x + 3, y + 3), name='BIGMAP_TELEPORT_NODE'))
                 self.interval_reset(BIGMAP_GOTO_WORLD, interval=3)
                 clicked += 1
                 opened = False
                 continue
+
+    def _teleport_icon(self, teleport, point):
+        """
+        Wait for the icon of the teleport where the map draws it, markers far from the player show up
+        a moment after the map opens.
+
+        Args:
+            teleport (Teleport):
+            point (tuple[float, float]): Projected position on screen
+
+        Returns:
+            tuple[float, float] | None: Centre of the icon, None if it is not drawn (not unlocked yet)
+        """
+        icon = NodeIcon.get(teleport.icon_file)
+        similarity = 0.
+        for _ in self.loop(timeout=3):
+            similarity, centre = icon.find(self.device.image, point)
+            if similarity >= NodeIcon.SIMILARITY:
+                logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
+                return centre
+        logger.warning(f'{teleport.cn} is not drawn at ({point[0]:.0f}, {point[1]:.0f}), similarity {similarity:.3f}')
+        return None
 
     def _teleport_overlap(self, teleport):
         """

@@ -415,3 +415,60 @@ def find_player(image):
         return None
     found.sort(key=lambda row: -row[0])
     return found[0][1]
+
+
+class NodeIcon:
+    """
+    The icon of a teleport on the big map: the game's sprite (Teleport.icon_file) on a white disc,
+    drawn at 0.67 of its size at any zoom. Markers far from the player show up a moment after the map opens.
+    """
+    # Screen px per sprite px
+    SCALES = (0.66, 0.68)
+    SIMILARITY = 0.65
+    _cache = {}
+
+    def __init__(self, file):
+        data = cv2.imread(os.path.join(str(env.PROJECT_ROOT), file), cv2.IMREAD_UNCHANGED)
+        if data is None:
+            raise FileNotFoundError(file)
+        rgb = cv2.cvtColor(data[:, :, :3], cv2.COLOR_BGR2RGB)
+        self.templates = []
+        for scale in self.SCALES:
+            size = (round(rgb.shape[1] * scale), round(rgb.shape[0] * scale))
+            mask = (cv2.resize(data[:, :, 3], size, interpolation=cv2.INTER_AREA) >= 250).astype(np.uint8)
+            self.templates.append((cv2.resize(rgb, size, interpolation=cv2.INTER_AREA), cv2.merge([mask] * 3)))
+
+    @classmethod
+    def get(cls, file):
+        try:
+            return cls._cache[file]
+        except KeyError:
+            icon = cls(file)
+            cls._cache[file] = icon
+            return icon
+
+    def find(self, image, point, radius=24):
+        """
+        Args:
+            image (np.ndarray): Screenshot, RGB
+            point (tuple[float, float]): Where the icon is expected, its centre
+            radius (int): Search radius, px
+
+        Returns:
+            tuple[float, tuple[float, float]]: Similarity and the centre of the best match
+        """
+        best = (0., point)
+        for template, mask in self.templates:
+            h, w = template.shape[:2]
+            x1, y1 = int(point[0] - w / 2 - radius), int(point[1] - h / 2 - radius)
+            x2, y2 = x1 + w + 2 * radius, y1 + h + 2 * radius
+            ox, oy = max(0, x1), max(0, y1)
+            crop = image[oy:min(image.shape[0], y2), ox:min(image.shape[1], x2)]
+            if crop.shape[0] < h or crop.shape[1] < w:
+                continue
+            result = cv2.matchTemplate(crop, template, cv2.TM_CCOEFF_NORMED, mask=mask)
+            result[~np.isfinite(result)] = 0
+            _, similarity, _, loc = cv2.minMaxLoc(result)
+            if similarity > best[0]:
+                best = (float(similarity), (ox + loc[0] + w / 2, oy + loc[1] + h / 2))
+        return best
