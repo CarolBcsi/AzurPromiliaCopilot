@@ -26,7 +26,7 @@ class DailyQuest(ActivityUI):
         logger.hr(f'Activity {tab}', level=2)
         self.activity_tab_set(tab)
         points = self.activity_points()
-        rows = self.activity_rows()
+        rows = self.activity_rows(tab=tab)
         # Claimable quests are sorted to the top of the list, the list needs no scan
         # when the points are full and the first row has nothing to claim
         if points >= 100 and not any(row.state == 'claimable' for row in rows):

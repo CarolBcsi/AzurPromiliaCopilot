@@ -33,6 +33,8 @@ class TestActivityRows:
         assert rows[0].title == '提升1次角色等级'
         assert (rows[0].current, rows[0].total) == (1, 1)
         assert rows[3].title == '星结1只奇波'
+        assert rows[0].quest.cn == '提升1次角色等级'
+        assert rows[0].quest.target == rows[0].total
         # The claim button of the first row
         x1, y1, x2, y2 = rows[0].button.button
         assert y1 < 182 < y2
@@ -56,6 +58,9 @@ class TestActivityRows:
         assert [row.state for row in rows] == ['goto', 'goto', 'claimed', 'claimed']
         # "2/3" was read as "213" in a wider crop
         assert (rows[1].title, rows[1].current, rows[1].total) == ('完成3次危机讨伐', 2, 3)
+        assert rows[1].quest.tab == 'weekly'
+        rows = main.activity_rows(tab='weekly')
+        assert all(row.quest is not None and row.quest.tab == 'weekly' for row in rows)
         assert main.is_list_bottom()
 
 

@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -7,10 +8,11 @@ from alasio.logger import logger
 from assets.daily.asset import (
     ACTIVITY_CHECK, ACTIVITY_DAILY_ON, ACTIVITY_WEEKLY_ON, ROW_CLAIM, ROW_CLAIMED, ROW_GOTO, ROW_PROGRESS)
 from module.base.button import ClickButton
-from module.ocr.ocr import Digit, DigitCounter, Ocr
+from module.ocr.ocr import Digit, Ocr
 from module.ui.switch import Switch
 from tasks.base.page import page_activity
 from tasks.base.ui import UI
+from tasks.daily.keywords import ActivityQuest
 
 ACTIVITY_TAB = Switch('ActivityTab', is_selector=True)
 ACTIVITY_TAB.add_state('daily', check_button=ACTIVITY_DAILY_ON)
@@ -46,6 +48,30 @@ def red_count(image, area):
     return int(((r > 180) & (r - g > 60) & (r - b > 50)).sum())
 
 
+def parse_progress(text, target=0):
+    """
+    Args:
+        text (str): OCR result of the progress, e.g. "2/3"
+        target (int): Total of the quest from the game data, 0 if unknown
+
+    Returns:
+        tuple[int, int]: current, total
+    """
+    text = text.replace(' ', '').replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1')
+    res = re.search(r'(\d+)/(\d+)', text)
+    if res:
+        return int(res.group(1)), int(res.group(2))
+    # The slash is sometimes read as "1": "2/3" -> "213"
+    res = re.search(r'(\d+)', text)
+    if res and target:
+        digits, total = res.group(1), str(target)
+        if digits.endswith(total) and len(digits) > len(total) + 1 and digits[-len(total) - 1] in '17':
+            return int(digits[:-len(total) - 1]), target
+    if text:
+        logger.warning(f'No progress found in {text!r}')
+    return 0, target
+
+
 @dataclass
 class QuestRow:
     title: str
@@ -54,9 +80,12 @@ class QuestRow:
     # claimable, claimed, goto, in_progress
     state: str
     button: ClickButton
+    # The quest in the game data, None if the title is unreadable
+    quest: 'ActivityQuest | None' = None
 
     def __str__(self):
-        return f'{self.title} {self.current}/{self.total} {self.state}'
+        name = self.quest.name if self.quest is not None else 'unknown'
+        return f'{self.title} {self.current}/{self.total} {self.state} ({name})'
 
 
 class ActivityUI(UI):
@@ -84,13 +113,14 @@ class ActivityUI(UI):
             points = 0
         return points
 
-    def activity_rows(self, ocr=True):
+    def activity_rows(self, ocr=True, tab=None):
         """
         Rows of the quest list visible on screen, from top to bottom.
         Each row is found by its status button, title and progress are read beside it.
 
         Args:
             ocr (bool): False to skip reading title and progress
+            tab (str): daily, weekly, to match the titles among the quests of the tab only
 
         Returns:
             list[QuestRow]:
@@ -112,11 +142,17 @@ class ActivityUI(UI):
             button = ClickButton((1130, y - 22, 1230, y + 22), name=f'ROW_{state.upper()}')
             if ocr:
                 title = Ocr((650, y - 21, 1090, y + 1), name='OCR_QUEST_TITLE').ocr_single_line(self.device.image)
-                current, _, total = DigitCounter(
-                    (655, y + 4, 745, y + 23), name='OCR_QUEST_PROGRESS').ocr_single_line(self.device.image)
+                progress = Ocr((655, y + 4, 745, y + 23), name='OCR_QUEST_PROGRESS').ocr_single_line(
+                    self.device.image)
             else:
-                title, current, total = '', 0, 0
-            rows.append(QuestRow(title=title, current=current, total=total, state=state, button=button))
+                title, progress = '', ''
+            quest = None
+            if title:
+                candidates = [q for q in ActivityQuest.all() if q.tab == tab] if tab else None
+                quest = ActivityQuest.find_ocr(title, candidates=candidates)
+            current, total = parse_progress(progress, quest.target if quest is not None else 0)
+            rows.append(QuestRow(title=title, current=current, total=total, state=state, button=button,
+                                 quest=quest))
         return rows
 
     def is_list_top(self):
@@ -196,7 +232,7 @@ class ActivityUI(UI):
         claims = 0
         for _ in range(12):
             self.device.screenshot()
-            rows = self.activity_rows()
+            rows = self.activity_rows(tab=tab)
             claimable = [row for row in rows if row.state == 'claimable']
             if claimable and claims < 15:
                 self.activity_claim_row(claimable[0])
@@ -206,7 +242,7 @@ class ActivityUI(UI):
                 quests = {}
                 continue
             for row in rows:
-                quests.setdefault(row.title, row)
+                quests.setdefault(row.quest.name if row.quest is not None else row.title, row)
             if self.is_list_bottom():
                 break
             self.activity_list_scroll('down')
