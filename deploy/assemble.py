@@ -318,7 +318,7 @@ def build_shell(stage, plat, arch, app_asar, work, wheel_info):
         'productName': PRODUCT,
         'copyright': 'AzurPromiliaCopilot contributors; built on Alasio by LmeSzinc',
         'electronVersion': ELECTRON_VERSION,
-        'directories': {'app': app_dir, 'output': output, 'buildResources': icons},
+        'directories': {'output': output, 'buildResources': icons},
         'files': ['**/*'],
         'asar': True,
         'npmRebuild': False,
@@ -337,7 +337,8 @@ def build_shell(stage, plat, arch, app_asar, work, wheel_info):
     flag = {'win': '--win', 'linux': '--linux', 'mac': '--mac'}[plat]
     env = dict(os.environ)
     env['CSC_IDENTITY_AUTO_DISCOVERY'] = 'false'
-    run([builder, flag, 'dir', f'--{arch}', '--config', cfg_path, '--projectDir', project,
+    # projectDir is the extracted app itself (a package.json with no dependencies)
+    run([builder, flag, 'dir', f'--{arch}', '--config', cfg_path, '--projectDir', app_dir,
          '--publish', 'never'], cwd=project, env=env)
 
     unpacked = [d for d in os.listdir(output) if os.path.isdir(os.path.join(output, d)) and
@@ -361,7 +362,8 @@ def build_shell(stage, plat, arch, app_asar, work, wheel_info):
         raise SystemExit(f'Electron executable not found: {exe}')
     # same bytes as alasio/deploy_data/webapp/app.asar, or the shell self-update reverts it
     shutil.copyfile(app_asar, os.path.join(resources, 'app.asar'))
-    for leftover in ('default_app.asar',):
+    # default_app.asar: electron's fallback app; app-update.yml: electron-updater config, unused
+    for leftover in ('default_app.asar', 'app-update.yml'):
         path = os.path.join(resources, leftover)
         if os.path.exists(path):
             os.remove(path)

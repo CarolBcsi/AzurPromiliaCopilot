@@ -6,7 +6,9 @@ Build the pinned, APC-branded Alasio wheel.
 Steps:
     1. clone / fetch the Alasio repo at the pinned commit (deploy/alasio.lock) into --work
        and reset it to a clean tree (node_modules folders are kept as a cache)
-    2. apply the APC branding (deploy/branding/apply_branding.py)
+    2. apply deploy/patches/*.patch (python fixes, committed locally so the wheel builder,
+       which reads git objects, picks them up) and the APC branding
+       (deploy/branding/apply_branding.py, frontend / webapp working tree only)
     3. build the frontend (frontend/build) and the webapp (webapp/dist, webapp/release/app.asar)
        with pnpm --frozen-lockfile
     4. build the wheel with `python -m alasio.deploy_dev.wheel build --require-static`, so the
@@ -17,8 +19,8 @@ Steps:
        build-info.json (commit, sha256 of both files)
 
 Requirements: git, node >= 22.22 with pnpm 10 (corepack), python >= 3.9 with uv or venv+pip.
-The python package of the wheel is read from the git objects of the commit by the
-upstream builder, so the branding (frontend / webapp only) never touches alasio/*.py.
+The python package of the wheel is read from the git objects of HEAD by the upstream
+builder: patches are committed, the branding (frontend / webapp only) is not.
 """
 import argparse
 import hashlib
@@ -82,6 +84,31 @@ def checkout(repo, commit, work):
     head = git(['rev-parse', 'HEAD'], work, capture=True)
     if head != commit:
         raise SystemExit(f'Checked out {head}, expected {commit}')
+
+
+def apply_patches(work, commit):
+    """
+    Apply deploy/patches/*.patch to the python package and commit them on a detached HEAD.
+
+    The upstream wheel builder reads the python files from the git objects of HEAD, not from
+    the working tree, so a patch of alasio/*.py only reaches the wheel as a commit. Author,
+    committer and dates are fixed to the base commit, so the patched commit (and the wheel)
+    are reproducible.
+    """
+    patches = sorted(f for f in os.listdir(os.path.join(HERE, 'patches')) if f.endswith('.patch'))
+    if not patches:
+        return commit, []
+    for name in patches:
+        git(['apply', '--index', '--whitespace=nowarn', os.path.join(HERE, 'patches', name)], work)
+    date = git(['show', '-s', '--format=%cI', commit], work, capture=True)
+    env = dict(os.environ, GIT_AUTHOR_NAME='APC build', GIT_AUTHOR_EMAIL='apc-build@localhost',
+               GIT_COMMITTER_NAME='APC build', GIT_COMMITTER_EMAIL='apc-build@localhost',
+               GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+    message = 'APC patches on top of ' + commit + '\n\n' + '\n'.join(patches)
+    run(['git', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', message], cwd=work, env=env)
+    patched = git(['rev-parse', 'HEAD'], work, capture=True)
+    print(f'[build_alasio] patched commit {patched}: {patches}')
+    return patched, patches
 
 
 def pnpm_cmd():
@@ -154,6 +181,7 @@ def main():
         print('[build_alasio] --skip-js: reusing the existing JS build output, no checkout reset')
     else:
         checkout(args.repo, args.commit, work)
+        apply_patches(work, args.commit)
         run([sys.executable, os.path.join(HERE, 'branding', 'apply_branding.py'), work])
         build_js(work)
     wheel = build_python(work, args.python)
@@ -179,9 +207,12 @@ def main():
     with open(asar_out, 'rb') as f:
         if b'AzurPromiliaCopilot' not in f.read():
             raise SystemExit('The app.asar in the wheel is not branded')
+    patches = sorted(f for f in os.listdir(os.path.join(HERE, 'patches')) if f.endswith('.patch'))
     info = {
         'repo': args.repo,
-        'commit': git(['rev-parse', 'HEAD'], work, capture=True),
+        'commit': args.commit,
+        'patches': patches,
+        'patched_commit': git(['rev-parse', 'HEAD'], work, capture=True),
         'describe': git(['describe', '--tags', '--always'], work, capture=True, check=False),
         'wheel': os.path.basename(wheel_out),
         'wheel_sha256': sha256(wheel_out),

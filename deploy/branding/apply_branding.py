@@ -30,6 +30,7 @@ frontend (the web UI served by the backend, embedded in the window):
     src/app.html            <title>AzurPromiliaCopilot</title> (upstream has no title,
                             a browser tab showed the URL)
     static/favicon.png      APC icon
+    static/static/icon/apc.svg  sidebar mod icon, served at /static/icon/apc.svg
 Everything else of the frontend is left as upstream on purpose: the framework
 pages ("Login to Alasio", "Alasio Tools", "Alasio Settings") describe the Alasio
 framework APC runs on, and they double as the upstream attribution.
@@ -97,6 +98,14 @@ ICON_FILES = [
     ('favicon.png', 'frontend/static/favicon.png'),
 ]
 
+# files upstream does not have
+# The sidebar loads /static/icon/{mod name}.svg (frontend ModIcon.svelte); the backend
+# mounts no mod static files, so the icon ships inside the frontend build:
+# frontend/static/static/icon/apc.svg -> build/static/icon/apc.svg -> /static/icon/apc.svg
+NEW_FILES = [
+    ('apc.svg', 'frontend/static/static/icon/apc.svg'),
+]
+
 
 def apply(root):
     errors = []
@@ -119,6 +128,11 @@ def apply(root):
             continue
         shutil.copyfile(os.path.join(ICONS, src), dst_path)
         print(f'[branding] {dst} <- icons/{src}')
+    for src, dst in NEW_FILES:
+        dst_path = os.path.join(root, dst)
+        os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+        shutil.copyfile(os.path.join(ICONS, src), dst_path)
+        print(f'[branding] {dst} <- icons/{src} (new)')
     if errors:
         for e in errors:
             print(f'[branding] ERROR {e}', file=sys.stderr)
