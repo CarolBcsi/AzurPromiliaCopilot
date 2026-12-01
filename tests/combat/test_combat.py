@@ -257,3 +257,42 @@ class TestProgress:
         assert main.appear(POPUP_CONFIRM)
         assert not main.is_combat_executing()
         assert main.handle_popup_confirm()
+
+
+class TestHudState:
+    @image('combat/stall_28404.webp')
+    def test_standby(self, main: CombatState):
+        assert main.is_auto_standby()
+        assert not main.is_auto_fighting()
+        assert not main.is_player_takeover()
+        # 2638/3608
+        assert abs(main.hp_ratio() - 0.731) < 0.01
+
+    @image('combat/stall_golem.webp')
+    def test_fighting(self, main: CombatState):
+        assert main.is_auto_fighting()
+        assert not main.is_auto_standby()
+        assert main.hp_ratio() == 1.
+
+    @image('combat/takeover.webp')
+    def test_takeover(self, main: CombatState):
+        # The joystick was held, auto battle hands the control over for a moment
+        assert main.is_player_takeover()
+        assert not main.is_auto_fighting()
+        assert not main.is_auto_standby()
+        assert abs(main.hp_ratio() - 0.731) < 0.01
+
+    @image('combat/team_s1_start.webp')
+    def test_world_standby(self, main: CombatState):
+        # The world HUD shows the same banner while native auto battle is on
+        assert main.is_auto_standby()
+        assert not main.is_combat_executing()
+        # The slot badge covers the end of a full bar
+        assert main.hp_ratio() == 1.
+
+    @image('combat/team_s1_switch1.webp')
+    def test_world_no_banner(self, main: CombatState):
+        assert not main.is_auto_standby()
+        assert not main.is_auto_fighting()
+        assert not main.is_player_takeover()
+        assert main.hp_ratio() == 1.
