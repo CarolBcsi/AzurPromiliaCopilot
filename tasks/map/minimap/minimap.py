@@ -428,11 +428,12 @@ class MinimapTracker:
     Public
     """
 
-    def update(self, image, now=None):
+    def update(self, image, now=None, rotation=True):
         """
         Args:
             image: Screenshot, RGB 1280x720
             now: Time of the screenshot, default time.time()
+            rotation: False to skip the arrow (about 25 ms)
 
         Returns:
             MinimapResult: Never raises on a bad frame, `position` is None when unknown
@@ -491,9 +492,10 @@ class MinimapTracker:
             camera = self.update_camera(fix)
             if camera is not None:
                 result.camera = round(self.map.screen_to_bearing(camera), 1)
-        rotation = self.update_rotation(image)
-        if rotation is not None:
-            result.rotation = round(self.map.screen_to_bearing(rotation), 1)
+        if rotation:
+            arrow = self.update_rotation(image)
+            if arrow is not None:
+                result.rotation = round(self.map.screen_to_bearing(arrow), 1)
         self.result = result
         return result
 

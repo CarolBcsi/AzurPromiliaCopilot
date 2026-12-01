@@ -81,7 +81,7 @@ class MapControl(UI):
                     continue
                 continue
 
-            result = self.minimap.update(self.device.image, now=now)
+            result = self.minimap.update(self.device.image, now=now, rotation=False)
             controller.camera_hint(result.camera)
             command = controller.step(result.position, now, age=time.time() - now, local=result.local)
             logger.info(f'{result} -> {command.action} {command.bearing:.0f} run={command.run} '
