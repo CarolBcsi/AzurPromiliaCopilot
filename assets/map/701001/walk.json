@@ -18,7 +18,7 @@
   "4": "steep"
  },
  "generator": {
-  "version": 1,
+  "version": 2,
   "playable_m": 120.0,
   "sparse_m": 40.0,
   "water_free_m": 25.0,

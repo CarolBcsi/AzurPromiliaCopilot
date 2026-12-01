@@ -18,7 +18,7 @@
   "4": "steep"
  },
  "generator": {
-  "version": 1,
+  "version": 2,
   "playable_m": 120.0,
   "sparse_m": 40.0,
   "water_free_m": 25.0,
@@ -28,13 +28,13 @@
   "texture_px_per_m": 1.0
  },
  "data": "client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
- "sources": "cf7855b2cd35a1174dd4b5a565b9d77b15ff2255f3cea566f393d6ce001f153b",
+ "sources": "70ebef7ea62e7c3c11ddb0ca7fc6e34ea3a786478a8cc093a5791d97d0faf0b3",
  "share": {
-  "blocked": 0.5384,
-  "land": 0.3248,
-  "water": 0.0298,
-  "sparse": 0.0464,
-  "steep": 0.0606
+  "blocked": 0.532,
+  "land": 0.3264,
+  "water": 0.0299,
+  "sparse": 0.049,
+  "steep": 0.0626
  },
  "check": {
   "astraxiom": {

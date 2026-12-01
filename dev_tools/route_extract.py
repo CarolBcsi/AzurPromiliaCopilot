@@ -8,7 +8,8 @@ AzurPromiliaData projection, map_textures.json) and the placements of assets/map
         --out /private/folder                                          # route statistics and plots
 
 A cell is CELL metres, its value a class (walk.json `classes`), the planner turns classes into costs:
-- blocked: farther than PLAYABLE_M from every known point, or outside the boundary SDF of the plane
+- blocked: farther than PLAYABLE_M from every known point, or outside the boundary and air-wall SDFs of the
+  plane (and farther than 30 m from a known point)
 - water: a colour model of the map texture trained on the plane itself. Objects stand on land; water-coloured
   areas farther than WATER_FREE_M from any known point are water. A histogram of colour and local texture over
   those labels classifies every pixel: lakes and rivers, not the teal forests the hue alone would take.
@@ -29,7 +30,7 @@ import numpy as np
 
 from dev_tools.keyword_extract import ROOT, Data
 
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
 CELL = 4.
 PLAYABLE_M = 120.
 SPARSE_M = 40.
@@ -93,12 +94,23 @@ class Source:
         size = (int(round(image.shape[1] * scale)), int(round(image.shape[0] * scale)))
         return cv2.resize(image, size, interpolation=cv2.INTER_AREA), [record['sha256']], size[0] / image.shape[1]
 
-    def boundary(self, plane):
-        """Boundary SDF of the plane (playable area < 128), None if the plane has none"""
+    def boundaries(self, plane):
+        """
+        SDFs of the playable area of a plane, aligned with its texture (< 128 inside): the boundary of 100000 and
+        the air wall of the plane (world_area.areaBorderLine), which is stored turned by 180 degrees against the
+        map texture (98-99 % of the objects are inside once turned back, 44-90 % without).
+
+        Returns:
+            list[tuple[np.ndarray, str]]: (sdf, sha256)
+        """
+        out = []
         for record in self.records.values():
             if record['kind'] == 'sdf' and record['plane'] == plane.id and 'boundary' in record['asset_path']:
-                return self.image(record)[..., 0], record['sha256']
-        return None, None
+                out.append((self.image(record)[..., 0], record['sha256']))
+        record = self.records.get('Assets/ResourcesAssets/' + plane.border) if plane.border else None
+        if record is not None:
+            out.append((np.ascontiguousarray(np.rot90(self.image(record)[..., 0], 2)), record['sha256']))
+        return out
 
 
 class Grid:
@@ -221,11 +233,13 @@ def build_grid(source: Source, plane, objects):
     known = mark(grid, (grid.height, grid.width))
     dist = cv2.distanceTransform((known == 0).astype(np.uint8), cv2.DIST_L2, 5) * CELL
     blocked = dist > PLAYABLE_M
-    sdf, sdf_sha = source.boundary(plane)
-    if sdf is not None:
-        outside = grid.sample(sdf, sdf.shape[1] / plane.texture_size[0]) >= 128
-        blocked |= outside & (dist > 30)
-        shas.append(sdf_sha)
+    boundaries = source.boundaries(plane)
+    if boundaries:
+        inside = np.zeros((grid.height, grid.width), bool)
+        for sdf, sha in boundaries:
+            inside |= grid.sample(sdf, sdf.shape[1] / plane.texture_size[0]) < 128
+            shas.append(sha)
+        blocked |= ~inside & (dist > 30)
     # Height field from the objects: mean per cell, filled and smoothed, slope = |gradient|
     total = np.zeros((grid.height, grid.width), np.float32)
     count = np.zeros_like(total)

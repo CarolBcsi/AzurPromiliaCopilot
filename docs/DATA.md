@@ -42,7 +42,7 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/gather/keywords` | `GatherCategory`、`GatherItem`、`CollectionBuilding` | 采集物页签 5 个、采集物 48 种（道具、产出它的 spawner、各地图节点数）、野外采集建筑 36 座（`world_collecting`、`home_collection_world`） |
 | `tasks/kibo/keywords` | `KiboSpecies`、`KiboEgg`、`KiboLabour` | 奇波 258 种（属性、阶别、可否捕捉、栖息地点、劳作工种与评分、野外摆放数）、奇波蛋 94 种（孵化时间、能确定时孵出的奇波）、工种 9 个（`pet`、`pet_home_talent`、`pet_egg`、`home_labor_type`） |
 | `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点）；文件头还有刷新规则 `reborn`（spawner → `spawnerReborn`）和出现条件 `appear`（物件 → `appearCond`） |
-| `assets/map/<plane>/walk.{png,json}` | — | 路线规划用的可走网格，4 m 一格：不可达 / 陆地 / 水 / 稀疏 / 陡坡，由 `dev_tools/route_extract.py` 从地图贴图（水的颜色模型用本图的物件训练）、物件位置和高度、边界 SDF 生成 |
+| `assets/map/<plane>/walk.{png,json}` | — | 路线规划用的可走网格，4 m 一格：不可达 / 陆地 / 水 / 稀疏 / 陡坡，由 `dev_tools/route_extract.py` 从地图贴图（水的颜色模型用本图的物件训练）、物件位置和高度、边界和空气墙 SDF（空气墙 SDF 相对贴图转了 180°）生成 |
 | `assets/map/icons/` | — | 上面关键字用到的地图图标，格式同道具图标；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的关键字 |
 
 道具引用统一为 `(table, id, amount)`，如 `('currency', 3, 30)` = 30 原初之流，用 `resolve_item(ref)` 取对象。
