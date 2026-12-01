@@ -109,6 +109,25 @@ Tests include the unchanged source captures, shifted paper rows, delayed/missing
 header counts, two-counter ambiguity, checkpoint failures, deadline preservation,
 restart reconciliation, static baskets, harvest quantities, and verified exits.
 
+Harvest section bands and counter footers are located from native pixels, then
+read with focused line OCR. Header identity must match a supported category;
+every detected footer in each visible section must have a positive integer.
+The result records `header_box` and `counter_boxes` alongside live quantities.
+The coverage remains `visible_items_only`: clipped rows and content below the
+scroll viewport are not inferred. No whole-panel numeric OCR or fixed reward
+value authorizes dismissal. Receipt checkpoint rejection, asynchronous callbacks,
+and save failures prevent closing and preserve the original pending intent.
+
+The dynamic-layout regression source is the private immutable capture
+`home_harvest_full_goal_1796123500000`, SHA-256
+`b95af35f4017f67cec0f6b453031a1e34e0dbc32fd16cc0ab972671e52e10294`.
+Its gold section bands span `(250,237,1030,255)` and `(250,372,1030,391)`;
+focused header boxes are `(596,235,685,259)` and `(596,370,685,395)`.
+The farming footers lie at y=337..353; gathering footers at y=472..488 and
+y=569..585. The bottom gathering row is clipped. These coordinates document
+the source, not a hardcoded section order or counter value. Earlier animated
+production/cooking/farming captures remain covered by the same geometry reader.
+
 ```sh
 .venv/bin/python assets/home/build.py ../state/script-assets
 .venv/bin/python -m pytest -q tests/test_home_tasks.py

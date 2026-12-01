@@ -69,6 +69,7 @@ class Keeper:
         self.receipt_path = self.supervisor.directory / "daemon-schedule.json"
         self.ready_path = self.supervisor.directory / "daemon-dashboard.json"
         self.receipt = d.read_json(self.receipt_path)
+        self.awaiting_takeover = False
 
     def request(self, method="GET", action=None):
         # A foreign listener at the configured port must not receive control requests.
@@ -109,9 +110,55 @@ class Keeper:
         with self.d.file_lock(self.supervisor.control_lock):
             return self.supervisor._read_state()
 
+    def failed_owned(self, state):
+        return (self.owns(state) and state.get("status") == "exited"
+                and state.get("reason") == "worker_failed"
+                and not state.get("stop_requested_at")
+                and type(state.get("exit_code")) is int and state["exit_code"] == 1)
+
+    def takeover_exit(self, snapshot, state):
+        """Only a live authenticated snapshot of this failed run can justify standing down."""
+        if not self.failed_owned(state) or snapshot.get("serial") != self.serial:
+            return False
+        status = snapshot.get("supervisor")
+        if (not isinstance(status, dict) or not state.get("started_at") or not state.get("ended_at")
+                or any(status.get(key) != state.get(key) for key in
+                       ("status", "mode", "started_at", "ended_at", "reason", "exit_code"))):
+            return False
+        routines = snapshot.get("routines")
+        if not isinstance(routines, dict):
+            return False
+        for kind in ("daily", "weekly"):
+            row = routines.get(kind)
+            # Run files may outlive recovery. Only the ledger summary represents the current decision.
+            # A metrics overlay retains ledger-only attempts; metrics-only summaries have no attempts.
+            # An uncertain transaction remains latched across resets; ordinary blocked rows do not.
+            if (isinstance(row, dict)
+                    and (row.get("source") == "ledger"
+                         or row.get("source") == "metrics" and type(row.get("attempts")) is int
+                         and row["attempts"] > 0)
+                    and row.get("completed") is False and row.get("next_run") is None
+                    and (row.get("status") == "uncertain"
+                         or row.get("status") == "blocked" and row.get("historical") is False)):
+                self.awaiting_takeover = True
+                print(f"Routine {kind} requires human takeover; owned schedule left stopped", flush=True)
+                return True
+        return False
+
     def start(self):
-        status = self.request()["supervisor"]
+        snapshot = self.request()
         state = self.state()
+        if self.takeover_exit(snapshot, state):
+            return False
+        if self.failed_owned(state):
+            # Dashboard routine summaries have a four-second cache, unlike supervisor status.
+            if self.shutdown.wait(5):
+                return False
+            snapshot = self.request()
+            state = self.state()
+            if self.takeover_exit(snapshot, state):
+                return False
+        status = snapshot["supervisor"]
         if state.get("status") in self.d.ACTIVE:
             if self.owns(state):
                 if state.get("expires_at") is not None:
@@ -181,9 +228,10 @@ class Keeper:
             if not self.start():
                 return 0
             unavailable_since = None
+            failed_exit = None
             while not self.shutdown.wait(5):
                 try:
-                    self.request()
+                    snapshot = self.request()
                     unavailable_since = None
                 except (OSError, TypeError, ValueError, RuntimeError, http.client.HTTPException):
                     unavailable_since = unavailable_since or time.monotonic()
@@ -196,12 +244,18 @@ class Keeper:
                     return 0
                 if state.get("stop_requested_at") or state.get("status") == "stopping" or state.get("reason") in ("stopped", "stopped_before_start"):
                     return 0
+                if self.takeover_exit(snapshot, state):
+                    return 0
+                if self.failed_owned(state) and failed_exit != state.get("ended_at"):
+                    failed_exit = state.get("ended_at")
+                    continue
                 if state.get("status") not in self.d.ACTIVE or not self.d.alive(state.get("supervisor")):
                     raise RuntimeError("Owned scheduler stopped unexpectedly")
             return 0
         finally:
             self.stop_owned()
-            if self.d.read_json(self.receipt_path) == self.receipt:
+            # Preserve ownership of the stopped run until its explicit takeover decision is resolved.
+            if not self.awaiting_takeover and self.d.read_json(self.receipt_path) == self.receipt:
                 self.receipt_path.unlink(missing_ok=True)
 
 

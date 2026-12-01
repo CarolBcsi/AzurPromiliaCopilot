@@ -361,11 +361,8 @@ def test_invalid_saved_policy_fails_before_device_access(rig, monkeypatch, actor
 
 
 def test_legacy_home_still_dispatches_maintenance_and_trade(rig, monkeypatch):
-    from module import home_tasks, main, recovery
+    from module import home_tasks, recovery
 
-    monkeypatch.setattr(main, "Scheduler", Mock())
-    recovered = Mock(return_value={"ok": True})
-    monkeypatch.setattr(recovery, "recover_to_world", recovered)
     maintenance = Mock(return_value={"ok": True, "completed": False, "collected": ["building"]})
     orders = Mock(return_value={"ok": True, "completed": False, "submitted": 1})
     monkeypatch.setattr(home_tasks, "run_home_maintenance", maintenance)
@@ -373,12 +370,198 @@ def test_legacy_home_still_dispatches_maintenance_and_trade(rig, monkeypatch):
 
     result = rig.dispatch("home")
 
-    recovered.assert_called_once_with(rig.device)
-    maintenance.assert_called_once_with(rig.device)
-    orders.assert_called_once_with(rig.device)
+    recovery.recover_to_world.assert_not_called()
+    assert maintenance.call_args.args == orders.call_args.args == (rig.device,)
+    assert maintenance.call_args.kwargs["progress"] is orders.call_args.kwargs["progress"] is None
+    assert callable(maintenance.call_args.kwargs["checkpoint"])
+    assert callable(orders.call_args.kwargs["checkpoint"])
+    assert orders.call_args.kwargs["max_orders"] == 8
     assert result["report"] == {"maintenance": maintenance.return_value, "orders": orders.return_value}
     assert result["ok"] and not result["completed"]
-    assert rig.events == []
+    assert rig.events == ["lock", "load", "unlock"]
+
+
+def legacy_policy(*, maintenance=True, trade=True, maximum=8):
+    from module.config.config import Config
+
+    config = Config(CONFIG_NAME, "DailyRoutine")
+    config.RoutineSettings.HomeMaintenance = maintenance
+    config.RoutineSettings.HomeTrade = trade
+    config.RoutineSettings.MaxOrders = maximum
+    config.release()
+
+
+def test_legacy_home_persists_each_shared_actor_before_next_input(rig, monkeypatch):
+    from module import home_tasks
+
+    initial = {"version": 2, "serial": SERIAL, "in_flight": {"kind": "collect", "receipt_seen": False}}
+    rig.seed("home_maintenance", initial)
+    rig.seed("home_trade", {"version": 2, "serial": SERIAL, "in_flight": None, "old_orders": True})
+    calls = []
+
+    def maintenance(device, *, progress, checkpoint):
+        calls.append("maintenance")
+        assert progress == initial and device is rig.device
+        seen = {**progress, "in_flight": {"kind": "collect", "receipt_seen": True}}
+        checkpoint(seen)
+        assert rig.states()["home_maintenance"] == seen
+        checkpoint({**progress, "in_flight": None, "last_harvest": [16, 92, 92, 2, 3]})
+        return {"ok": True, "completed": False}
+
+    def trade(device, *, progress, checkpoint, max_orders):
+        calls.append("orders")
+        assert rig.states()["home_maintenance"]["in_flight"] is None
+        assert progress["old_orders"] and max_orders == 3
+        flight = {**progress, "in_flight": {"kind": "fulfill"}}
+        checkpoint(flight)
+        assert rig.states()["home_trade"] == flight
+        flight["in_flight"]["kind"] = "mutated"
+        assert rig.states()["home_trade"]["in_flight"]["kind"] == "fulfill"
+        checkpoint({**progress, "in_flight": None})
+        return {"ok": True, "completed": False}
+
+    legacy_policy(maximum=3)
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", maintenance)
+    monkeypatch.setattr(home_tasks, "run_home_trade", trade)
+    result = rig.dispatch("home")
+    assert result["ok"] and calls == ["maintenance", "orders"]
+    assert rig.events == ["lock", "load", "save", "save", "save", "save", "unlock"]
+    assert rig.states()["home_maintenance"]["last_harvest"] == [16, 92, 92, 2, 3]
+
+
+@pytest.mark.parametrize("maintenance,trade,maximum", [(False, False, 8), (False, True, 0),
+                                                       (True, False, 8), (False, True, 2), (True, True, 15)])
+def test_legacy_home_honors_saved_enables_and_native_order_limit(rig, monkeypatch, maintenance, trade, maximum):
+    from module import home_tasks
+
+    legacy_policy(maintenance=maintenance, trade=trade, maximum=maximum)
+    collect = Mock(return_value={"ok": True, "completed": False})
+    orders = Mock(return_value={"ok": True, "completed": False})
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", collect)
+    monkeypatch.setattr(home_tasks, "run_home_trade", orders)
+    result = rig.dispatch("home")
+    assert result["ok"] and not result["completed"]
+    assert collect.call_count == int(maintenance)
+    assert orders.call_count == int(trade and maximum > 0)
+    if orders.called:
+        assert orders.call_args.kwargs["max_orders"] == min(8, maximum)
+    assert rig.factory.call_count == int(maintenance or trade and maximum > 0)
+
+
+@pytest.mark.parametrize("report", [{"ok": False, "reason": "harvest_reward_unverified"},
+                                   {"ok": True, "human_takeover": True},
+                                   {"ok": True, "uncertain": {"kind": "collect"}}])
+def test_legacy_home_stops_before_trade_when_maintenance_blocks(rig, monkeypatch, report):
+    from module import home_tasks
+
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", Mock(return_value=report))
+    orders = Mock(side_effect=AssertionError("must not leave an uncertain receipt"))
+    monkeypatch.setattr(home_tasks, "run_home_trade", orders)
+    result = rig.dispatch("home")
+    assert not result["ok"] and result["report"]["maintenance"] == report
+    orders.assert_not_called()
+
+
+def test_legacy_home_success_without_durable_intent_clear_cannot_run_trade(rig, monkeypatch):
+    from module import home_tasks
+
+    initial = {"in_flight": {"kind": "collect", "receipt_seen": False}}
+    rig.seed("home_maintenance", initial)
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", Mock(return_value={"ok": True}))
+    orders = Mock(side_effect=AssertionError("pending owner must finish first"))
+    monkeypatch.setattr(home_tasks, "run_home_trade", orders)
+    result = rig.dispatch("home")
+    assert not result["ok"] and result["report"]["maintenance"]["reason"] == "actor_reconciliation_required"
+    assert rig.states()["home_maintenance"] == initial
+    orders.assert_not_called()
+
+
+def test_legacy_home_pending_trade_reconciles_before_maintenance_navigation(rig, monkeypatch):
+    from module import home_tasks
+
+    pending = {"in_flight": {"kind": "fulfill"}}
+    rig.seed("home_trade", pending)
+    calls = []
+
+    def trade(device, *, progress, checkpoint, max_orders):
+        assert progress == pending
+        calls.append("trade")
+        checkpoint({"in_flight": None})
+        return {"ok": True}
+
+    def maintenance(device, **kwargs):
+        assert calls == ["trade"] and rig.states()["home_trade"]["in_flight"] is None
+        calls.append("maintenance")
+        return {"ok": True}
+
+    monkeypatch.setattr(home_tasks, "run_home_trade", trade)
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", maintenance)
+    assert rig.dispatch("home")["ok"] and calls == ["trade", "maintenance"]
+
+
+@pytest.mark.parametrize("actor,state", [("home_farm", {"in_flight": {"kind": "deposit"}}),
+                                         ("home_food", {"in_flight": {"kind": "feed"}}),
+                                         ("home_production", {"in_flight": None, "jobs": [{"status": "ready"}]}),
+                                         ("home_maintenance", {"in_flight": {"kind": "collect"}}),
+                                         ("home_trade", {"in_flight": {"kind": "fulfill"}})])
+def test_legacy_home_never_navigates_over_disabled_or_foreign_pending_actor(rig, actor, state):
+    legacy_policy(maintenance=False, trade=False)
+    rig.seed(actor, state)
+    result = rig.dispatch("home")
+    assert not result["ok"] and rig.states()[actor] == state
+    rig.factory.assert_not_called()
+
+
+def test_legacy_home_multiple_pending_owners_fail_closed(rig):
+    for actor in ("home_maintenance", "home_trade"):
+        rig.seed(actor, {"in_flight": {"kind": "unknown"}})
+    result = rig.dispatch("home")
+    assert not result["ok"]
+    assert result["report"]["maintenance"]["reason"] == "multiple_pending_home_actors"
+    rig.factory.assert_not_called()
+
+
+def test_legacy_home_interruption_resumes_shared_checkpoint(rig, monkeypatch):
+    from module import home_tasks
+
+    pending = {"in_flight": {"kind": "collect", "receipt_seen": False}}
+
+    def interrupted(device, *, progress, checkpoint):
+        checkpoint(pending)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        rig.dispatch("home")
+    assert rig.states()["home_maintenance"] == pending
+    resumed = Mock(return_value={"ok": False, "reason": "harvest_reward_unverified"})
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", resumed)
+    assert not rig.dispatch("home")["ok"]
+    assert resumed.call_args.kwargs["progress"] == pending
+
+
+def test_legacy_home_failed_checkpoint_prevents_receipt_dismissal(rig, monkeypatch):
+    from module import home_tasks, main
+
+    def maintenance(device, *, progress, checkpoint):
+        checkpoint({"in_flight": {"kind": "collect", "receipt_seen": True}})
+        pytest.fail("must not authorize dismissal after failed persistence")
+
+    monkeypatch.setattr(home_tasks, "run_home_maintenance", maintenance)
+    monkeypatch.setattr(main.RoutineLedger, "save_actor_state", Mock(side_effect=OSError("disk full")))
+    with pytest.raises(OSError, match="disk full"):
+        rig.dispatch("home")
+    assert rig.states() == {}
+
+
+def test_legacy_home_shared_lock_prevents_any_actor_or_device(rig):
+    from alasio.base.exception import RequestHumanTakeover
+
+    with rig.ledger.path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(RequestHumanTakeover, match="routine_worker_busy"):
+            rig.dispatch("home")
+    rig.factory.assert_not_called()
 
 
 @pytest.mark.parametrize("command", COMMANDS)

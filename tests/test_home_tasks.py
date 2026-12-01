@@ -143,6 +143,49 @@ def test_harvest_title_without_reward_is_not_success(monkeypatch):
     assert result["progress"]["in_flight"]["receipt_seen"] is False
 
 
+@pytest.mark.parametrize("mutation", ["empty", "unknown_category", "unverified", "missing_quantity",
+                                     "zero", "boolean", "close_missing"])
+def test_harvest_reward_flag_alone_never_authorizes_dismissal(monkeypatch, mutation):
+    obs = harvest()
+    if mutation == "empty":
+        obs["sections"] = []
+    elif mutation == "unknown_category":
+        obs["sections"][0]["category"] = "unknown"
+    elif mutation == "unverified":
+        obs["sections"][0]["quantity_verified"] = False
+    elif mutation == "missing_quantity":
+        obs["sections"][0]["quantities"] = []
+    elif mutation in {"zero", "boolean"}:
+        obs["sections"][0]["quantities"] = [0 if mutation == "zero" else True]
+    else:
+        obs["close_visible"] = False
+    original = progress(in_flight={"kind": "collect", "key": "building", "receipt_seen": False})
+    result, device = run(monkeypatch, twice(obs), progress=original,
+                         checkpoint=lambda _: pytest.fail("must not save invalid receipt"))
+    assert result["reason"] == "harvest_reward_unverified" and device.taps == []
+    assert result["progress"] == original
+
+
+@pytest.mark.parametrize("failure", ["raise", "false", "async", "awaitable"])
+def test_receipt_persistence_failure_preserves_pending_and_never_closes(monkeypatch, failure):
+    original = progress(in_flight={"kind": "collect", "key": "building", "receipt_seen": False},
+                        last_harvest=[{"old": True}])
+
+    async def asynchronous(_):
+        pytest.fail("async checkpoint must not execute")
+
+    def save(snapshot):
+        assert snapshot["in_flight"]["receipt_seen"] is True
+        if failure == "raise":
+            raise OSError("save failed")
+        return False if failure == "false" else asynchronous(snapshot)
+
+    result, device = run(monkeypatch, twice(harvest()), progress=original,
+                         checkpoint=asynchronous if failure == "async" else save)
+    assert result["reason"] == "checkpoint_error" and device.taps == []
+    assert result["progress"] == original
+
+
 def test_existing_upgrade_does_not_repeat_collection(monkeypatch):
     result, device = run(monkeypatch, twice(page("home_upgrade"), hub()))
     assert result["ok"] and device.taps == [home.UPGRADE_DISMISS]
@@ -633,6 +676,127 @@ def test_large_harvest_reads_small_item_counts_without_modifying_original(actual
     assert sections["farming"]["quantities"] == [4]
     assert 189 in sections["gathering"]["quantities"]
     assert np.array_equal(frame, before)
+
+
+@pytest.fixture(scope="module")
+def full_goal_harvest():
+    name = "home_harvest_full_goal_1796123500000"
+    frame = capture(name)
+    meta = json.loads((STORE / "captures" / (name+".json")).read_text())
+    assert meta["sha256"] == "b95af35f4017f67cec0f6b453031a1e34e0dbc32fd16cc0ab972671e52e10294"
+    return frame, home.detect_home(frame)
+
+
+def test_full_goal_harvest_reads_dynamic_headers_and_every_visible_counter(full_goal_harvest):
+    frame, observed = full_goal_harvest
+    assert observed["page"] == "home_harvest" and observed["reward_verified"]
+    assert observed["coverage"] == "visible_items_only"
+    assert [s["category"] for s in observed["sections"]] == ["farming", "gathering"]
+    assert observed["sections"][0]["quantities"] == [16, 92, 92, 2, 3]
+    assert observed["sections"][1]["quantities"] == [14]*7+[5, 5, 1, 8, 10, 108, 52, 273, 7, 92, 7]
+    assert [len(s["counter_boxes"]) for s in observed["sections"]] == [5, 18]
+    assert all(box[3] < 650 for s in observed["sections"] for box in s["counter_boxes"])
+    assert np.array_equal(frame, capture("home_harvest_full_goal_1796123500000"))
+
+
+def test_full_goal_raw_restart_saves_exact_receipt_before_close_without_collecting_again(monkeypatch,
+                                                                                        full_goal_harvest):
+    frame, observed = full_goal_harvest
+    before = progress(in_flight={"kind": "collect", "key": "building", "receipt_seen": False},
+                      collect_after="2026-12-01T11:36:03.853025+00:00",
+                      last_harvest=[{"category": "farming", "quantities": [10, 64, 32, 168, 56],
+                                     "quantity_verified": True, "status": "harvested"}],
+                      last_harvest_at="2026-12-01T10:05:19.876262+00:00")
+    saved = []
+    device = Replay(twice(frame, capture("home_post_upgrade_1796057216159")))
+    tap = device.tap
+
+    def close(x, y):
+        assert (x, y) == home.HARVEST_CLOSE
+        assert saved[-1]["in_flight"]["receipt_seen"] is True
+        assert saved[-1]["last_harvest"] == observed["sections"]
+        tap(x, y)
+
+    device.tap = close
+    result = home.run_home_maintenance(device, progress=before, checkpoint=saved.append,
+                                      sleep=lambda _: None, now=lambda: NOW, return_world=False)
+    assert result["ok"] and result["verified"] and device.taps == [home.HARVEST_CLOSE]
+    assert result["collected"] == [] and result["production"]["harvest"] == observed["sections"]
+    assert saved[-1]["in_flight"] is None and saved[-1]["collect_after"] == before["collect_after"]
+    assert before["in_flight"]["receipt_seen"] is False
+    again, replay = run(monkeypatch, twice(hub()), progress=saved[-1])
+    assert again["ok"] and replay.taps == []
+
+
+@pytest.mark.parametrize("offset", [-7, 9])
+def test_harvest_section_and_counter_locations_follow_bands_not_fixed_rows(full_goal_harvest, offset):
+    frame, expected = full_goal_harvest
+    shifted = frame.copy()
+    shifted[225:650, 235:1045] = [243, 241, 231]
+    shifted[237+offset:640+offset, 235:1045] = frame[237:640, 235:1045]
+    observed = home.detect_home(shifted)
+    assert observed["reward_verified"]
+    assert [(s["category"], s["quantities"]) for s in observed["sections"]] == [
+        (s["category"], s["quantities"]) for s in expected["sections"]]
+    assert observed["sections"][0]["header_box"][1] == expected["sections"][0]["header_box"][1]+offset
+
+
+def test_harvest_counter_values_are_read_live_not_from_capture_or_template(full_goal_harvest):
+    frame, _ = full_goal_harvest
+    changed = frame.copy()
+    changed[337:353, 254:323] = frame[337:353, 341:410]
+    observed = home.detect_home(changed)
+    assert observed["reward_verified"] and observed["sections"][0]["quantities"] == [92, 92, 92, 2, 3]
+
+
+@pytest.mark.parametrize("section", [0, 1])
+def test_unreadable_visible_counter_blocks_entire_receipt_without_dismissal(monkeypatch, full_goal_harvest,
+                                                                         section):
+    frame, expected = full_goal_harvest
+    changed = frame.copy()
+    x0, y0, x1, y1 = expected["sections"][section]["counter_boxes"][0]
+    changed[y0:y1, x0:x1] = [77, 83, 84]
+    observed = home.detect_home(changed)
+    assert not observed["reward_verified"] and not observed["sections"][section]["quantity_verified"]
+    assert observed["sections"][section]["quantities"][0] is None
+    state = progress(in_flight={"kind": "collect", "key": "building", "receipt_seen": False})
+    result, device = run(monkeypatch, twice(observed), progress=state)
+    assert result["reason"] == "harvest_reward_unverified" and device.taps == []
+    assert result["progress"] == state
+
+
+@pytest.mark.parametrize("header", ["\u8015\u4f5c\u5c0f", "unrecognized", None])
+def test_harvest_section_still_requires_exact_focused_header(monkeypatch, full_goal_harvest, header):
+    frame, expected = full_goal_harvest
+    real = home._line
+
+    def line(rgb, box):
+        if list(box) == expected["sections"][0]["header_box"]:
+            return header
+        return real(rgb, box)
+
+    monkeypatch.setattr(home, "_line", line)
+    observed = home.detect_home(frame)
+    assert not observed["reward_verified"] and observed["sections"][0]["category"] is None
+
+
+def test_harvest_header_without_counter_geometry_is_not_reward_proof(full_goal_harvest):
+    frame, _ = full_goal_harvest
+    changed = frame.copy()
+    changed[260:365, 245:1035] = [243, 241, 231]
+    changed[396:650, 245:1035] = [243, 241, 231]
+    observed = home.detect_home(changed)
+    assert not observed["reward_verified"]
+    assert all(s["quantities"] == [] for s in observed["sections"])
+
+
+def test_harvest_title_without_section_bands_does_not_read_incidental_numbers(full_goal_harvest):
+    frame, _ = full_goal_harvest
+    changed = frame.copy()
+    changed[237:255, 245:1035] = [243, 241, 231]
+    changed[372:391, 245:1035] = [243, 241, 231]
+    observed = home.detect_home(changed)
+    assert observed["sections"] == [] and not observed["reward_verified"]
 
 
 @pytest.fixture(scope="module")

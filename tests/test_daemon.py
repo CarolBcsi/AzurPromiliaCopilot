@@ -1,5 +1,6 @@
 """Offline deployment tests. All supervisor workers are inert temporary scripts."""
 import fcntl
+import copy
 import http.client
 import os
 import pwd
@@ -10,6 +11,8 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -363,3 +366,197 @@ def test_launch_failure_is_retryable_not_mistaken_for_busy(server, root):
     with pytest.raises(RuntimeError, match="HTTP 409"):
         keeper.start()
     assert not keeper.receipt_path.exists()
+
+
+@pytest.fixture
+def failed_keeper(tmp_path, monkeypatch):
+    keeper = daemon.Keeper(d, tmp_path, SERIAL, 22467, threading.Event())
+    state = {"serial": SERIAL, "token": "owned-test-token", "mode": "schedule",
+             "started_at": "2026-12-01T10:00:00+00:00", "ended_at": "2026-12-01T10:01:00+00:00",
+             "status": "exited", "reason": "worker_failed", "exit_code": 1,
+             "worker": None, "supervisor": None, "expires_at": None}
+    keeper.receipt = {key: state[key] for key in ("serial", "token", "mode", "started_at")}
+    d.atomic_json(keeper.receipt_path, keeper.receipt)
+    d.atomic_json(keeper.supervisor.state_path, state)
+    snapshot = {"serial": SERIAL, "supervisor": {
+        **{key: state[key] for key in ("status", "mode", "started_at", "ended_at", "reason", "exit_code")},
+        "external_busy": False}, "routines": {
+            "daily": {"status": "blocked", "reason": "uncertain_action", "source": "ledger",
+                      "historical": False, "completed": False, "next_run": None, "attempts": 37}}}
+
+    def request(method="GET", action=None):
+        assert method == "GET" and action is None, "Takeover must never send a control request"
+        return copy.deepcopy(snapshot)
+
+    request_mock = Mock(side_effect=request)
+    monkeypatch.setattr(keeper, "request", request_mock)
+    monkeypatch.setattr(keeper.shutdown, "wait", Mock(return_value=False))
+    return SimpleNamespace(keeper=keeper, state=state, snapshot=snapshot, request=request_mock)
+
+
+@pytest.mark.parametrize("kind,status,historical", [
+    ("daily", "blocked", False), ("weekly", "blocked", False),
+    ("daily", "uncertain", False), ("weekly", "uncertain", True),
+])
+def test_owned_takeover_stands_down_before_launch_and_preserves_receipt(failed_keeper, kind, status, historical):
+    case = failed_keeper
+    case.snapshot["routines"] = {kind: {**case.snapshot["routines"]["daily"],
+                                       "status": status, "historical": historical}}
+    original = case.keeper.supervisor.state_path.read_bytes()
+    assert case.keeper.run() == 0
+    assert case.keeper.awaiting_takeover
+    assert case.keeper.receipt_path.exists()
+    assert case.keeper.supervisor.state_path.read_bytes() == original
+    assert case.request.call_count == 1
+
+
+def test_running_keeper_exits_cleanly_on_new_owned_takeover(failed_keeper, monkeypatch):
+    case = failed_keeper
+    monkeypatch.setattr(case.keeper, "start", lambda: True)
+    assert case.keeper.run() == 0
+    assert case.keeper.receipt_path.exists()
+    assert case.request.call_count == 1
+
+
+@pytest.mark.parametrize("phase", ["start", "run"])
+def test_takeover_waits_one_poll_for_dashboard_routine_cache(failed_keeper, monkeypatch, phase):
+    case = failed_keeper
+    stale = copy.deepcopy(case.snapshot)
+    stale["routines"]["daily"].update(status="pending", next_run="2026-12-01T10:05:00+00:00")
+    case.request.side_effect = [stale, case.snapshot]
+    if phase == "run":
+        monkeypatch.setattr(case.keeper, "start", lambda: True)
+    assert case.keeper.run() == 0
+    assert case.keeper.awaiting_takeover
+    assert case.request.call_count == 2
+    assert all(call.args == () for call in case.request.call_args_list)
+
+
+@pytest.mark.parametrize("change", [
+    {"status": "retry"}, {"status": "deferred"}, {"status": "pending"},
+    {"status": "completed", "completed": True}, {"status": None, "reason": "uncertain_action"},
+    {"source": "run"}, {"source": "metrics", "attempts": None}, {"historical": True},
+    {"next_run": "2026-12-01T10:05:00+00:00"}, {"completed": True},
+])
+def test_noncurrent_or_retryable_evidence_keeps_unexpected_exit_restartable(failed_keeper, monkeypatch, change):
+    case = failed_keeper
+    case.snapshot["routines"]["daily"].update(change)
+    monkeypatch.setattr(case.keeper, "start", lambda: True)
+    with pytest.raises(RuntimeError, match="stopped unexpectedly"):
+        case.keeper.run()
+    assert case.request.call_count == 2
+    assert not case.keeper.awaiting_takeover
+    assert not case.keeper.receipt_path.exists()
+
+
+@pytest.mark.parametrize("change", [
+    {"reason": "process_disappeared"}, {"reason": "supervisor_error"},
+    {"reason": "worker_exited", "exit_code": 0}, {"exit_code": -9}, {"exit_code": 2},
+    {"exit_code": True}, {"status": "running"},
+])
+def test_true_crashes_never_hidden_by_blocked_routine(failed_keeper, monkeypatch, change):
+    case = failed_keeper
+    case.state.update(change)
+    d.atomic_json(case.keeper.supervisor.state_path, case.state)
+    case.snapshot["supervisor"].update(change)
+    monkeypatch.setattr(case.keeper, "start", lambda: True)
+    monkeypatch.setattr(case.keeper, "stop_owned", Mock())
+    with pytest.raises(RuntimeError, match="stopped unexpectedly"):
+        case.keeper.run()
+    assert not case.keeper.awaiting_takeover
+
+
+@pytest.mark.parametrize("key,value", [
+    ("started_at", "2026-12-01T09:00:00+00:00"), ("ended_at", None),
+    ("mode", "all"), ("status", "running"), ("reason", "supervisor_error"), ("exit_code", 0),
+])
+def test_takeover_requires_same_dashboard_exit_record(failed_keeper, key, value):
+    case = failed_keeper
+    case.snapshot["supervisor"][key] = value
+    assert not case.keeper.takeover_exit(case.snapshot, case.state)
+    assert not case.keeper.awaiting_takeover
+
+
+def test_takeover_requires_same_serial_and_owned_token(failed_keeper):
+    case = failed_keeper
+    case.snapshot["serial"] = "127.0.0.1:15563"
+    assert not case.keeper.takeover_exit(case.snapshot, case.state)
+    case.snapshot["serial"] = SERIAL
+    case.state["token"] = "foreign"
+    assert not case.keeper.takeover_exit(case.snapshot, case.state)
+
+
+def test_metrics_overlay_retains_explicit_ledger_takeover(failed_keeper):
+    case = failed_keeper
+    case.snapshot["routines"]["daily"].update(source="metrics", attempts=41)
+    assert case.keeper.run() == 0
+    assert case.keeper.awaiting_takeover
+    assert case.request.call_count == 1
+
+
+def test_nested_old_takeover_cannot_override_current_retry(failed_keeper, monkeypatch):
+    case = failed_keeper
+    case.snapshot["routines"]["daily"].update(
+        status="retry", next_run="2026-12-01T10:05:00+00:00",
+        operations=[{"status": "blocked", "human_takeover": True, "reason": "unconfirmed_page"}])
+    monkeypatch.setattr(case.keeper, "start", lambda: True)
+    with pytest.raises(RuntimeError, match="stopped unexpectedly"):
+        case.keeper.run()
+    assert not case.keeper.awaiting_takeover
+
+
+def test_next_keeper_still_recognizes_same_takeover_without_launch(failed_keeper, monkeypatch):
+    case = failed_keeper
+    assert case.keeper.run() == 0
+    replacement = daemon.Keeper(d, case.keeper.root, SERIAL, 22467, threading.Event())
+    monkeypatch.setattr(replacement, "request", case.request)
+    assert replacement.run() == 0
+    assert replacement.awaiting_takeover
+    assert replacement.receipt_path.exists()
+    assert case.request.call_count == 2
+
+
+def test_resolved_takeover_allows_new_owned_schedule(failed_keeper):
+    case = failed_keeper
+    assert case.keeper.run() == 0
+    replacement = daemon.Keeper(d, case.keeper.root, SERIAL, 22467, threading.Event())
+    replacement.shutdown.wait = Mock(return_value=False)
+    case.snapshot["routines"]["daily"].update(status="retry", next_run="2026-12-01T10:05:00+00:00")
+
+    def request(method="GET", action=None):
+        if method == "GET":
+            return copy.deepcopy(case.snapshot)
+        assert (method, action) == ("POST", "schedule")
+        state = {**case.state, "token": "new-owned-token", "status": "starting",
+                 "started_at": "2026-12-01T10:05:00+00:00", "ended_at": None}
+        d.atomic_json(replacement.supervisor.state_path, state)
+        return {"process": {"started_at": state["started_at"]}}
+
+    replacement.request = Mock(side_effect=request)
+    assert replacement.start()
+    assert replacement.receipt["token"] == "new-owned-token"
+    assert not replacement.awaiting_takeover
+    assert replacement.request.call_count == 3
+
+
+def test_foreign_replacement_during_takeover_poll_is_untouched(failed_keeper, monkeypatch):
+    case = failed_keeper
+    case.state.update(token="replacement-token", status="running")
+    d.atomic_json(case.keeper.supervisor.state_path, case.state)
+    before = case.keeper.supervisor.state_path.read_bytes()
+    monkeypatch.setattr(case.keeper, "start", lambda: True)
+    assert case.keeper.run() == 0
+    assert not case.keeper.awaiting_takeover
+    assert case.keeper.supervisor.state_path.read_bytes() == before
+
+
+@pytest.mark.parametrize("phase", ["start", "run"])
+def test_ui_stop_has_priority_over_takeover_and_clears_receipt(failed_keeper, monkeypatch, phase):
+    case = failed_keeper
+    case.state["stop_requested_at"] = "2026-12-01T10:00:30+00:00"
+    d.atomic_json(case.keeper.supervisor.state_path, case.state)
+    if phase == "run":
+        monkeypatch.setattr(case.keeper, "start", lambda: True)
+    assert case.keeper.run() == 0
+    assert not case.keeper.awaiting_takeover
+    assert not case.keeper.receipt_path.exists()

@@ -1,6 +1,6 @@
 """Captured wheat seed stocking and harvest; no lifecycle or config ownership.
 
-Only the first wheat slot and empty warehouse slots are captured. Stock debit
+The captured wheat icon is checked at each fixed warehouse slot. Stock debit
 alone is NOT proof of queued seeds or growth. No purchase, seed-add-all, seed
 removal, rare seed selection or automatic seed-return toggle is authorized.
 """
@@ -36,6 +36,7 @@ _HARVEST_COUNTS = ((276, 337, 302, 354), (362, 337, 391, 354),
                    (450, 337, 479, 354), (538, 337, 565, 354))
 _READY_ICON_LEFTS = (215, 292, 370)
 _HARVEST_ICON_LEFTS = (266, 354, 442, 530)
+_SEED_SLOT_OFFSETS = tuple((x, y) for y in (0, 134) for x in (0, 130, 260, 390, 519, 649))
 
 
 def _integer(value, minimum=0):
@@ -75,10 +76,12 @@ def _templates():
     return result
 
 
-def _match(rgb, name, *, left=None):
+def _match(rgb, name, *, left=None, top=None):
     (x0, y0, x1, y1), template = _templates()[name]
     if left is not None:
         x0, x1 = left, left+x1-x0
+    if top is not None:
+        y0, y1 = top, top+y1-y0
     crop = rgb[max(0, y0-2):min(720, y1+2), max(0, x0-2):min(1280, x1+2)]
     _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(crop, template, cv2.TM_CCOEFF_NORMED))
     matched = crop[y:y+template.shape[0], x:x+template.shape[1]]
@@ -146,10 +149,10 @@ def _harvest_items(rgb, *, receipt):
 
 def _slots(rgb):
     slots = []
-    for index in range(12):
+    for index, (dx, dy) in enumerate(_SEED_SLOT_OFFSETS):
         empty = _match(rgb, f"empty_{index}")
-        wheat = index == 0 and _match(rgb, "queued_wheat")
-        quantity = _number(rgb, (298, 289, 331, 309)) if wheat else None
+        wheat = _match(rgb, "queued_wheat", left=287+dx, top=220+dy)
+        quantity = _number(rgb, (298+dx, 289+dy, 331+dx, 309+dy)) if wheat else None
         if empty and not wheat:
             slots.append({"slot": index+1, "seed": None, "quantity": 0, "verified": True})
         elif wheat and not empty and _integer(quantity, 1):
@@ -247,10 +250,13 @@ def _warehouse(obs):
             return False
         if slot.get("seed") is None and type(slot.get("quantity")) is int and slot["quantity"] == 0:
             continue
-        if index != 1 or slot.get("seed") != "wheat" or not _integer(slot.get("quantity"), 1):
+        if slot.get("seed") != "wheat" or not _integer(slot.get("quantity"), 1):
             return False
         expected.append({"slot": index, "seed": "wheat", "quantity": slot["quantity"]})
-    return obs.get("queuedseeds") == expected
+    queued = obs.get("queuedseeds")
+    return (isinstance(queued, list) and queued == expected
+            and all(isinstance(item, dict) and _integer(item.get("slot"), 1)
+                    and _integer(item.get("quantity"), 1) for item in queued))
 
 
 def _popup(obs, owned, quantity):
@@ -345,7 +351,7 @@ class _FarmRun:
                        "verified": False, "completed": False, "status": "blocked", "reason": None,
                        "human_takeover": False, "retryable": False, "final_page": "unknown",
                        "pending": [], "deferred": [], "next_run": None, "queuedseeds": [],
-                       "deposited": [], "collected": [], "progress": self.progress,
+                       "deposited": [], "reconciled": [], "collected": [], "progress": self.progress,
                        "evidence": {"states": [], "actions": []}}
         self.last = self.last_at = None
         self._live_deposit = None
@@ -386,7 +392,7 @@ class _FarmRun:
         except Exception as exc:
             raise _Stop("checkpoint_error") from exc
 
-    def wait(self, phase, allowed):
+    def wait(self, phase, allowed, *, settle_warehouse=False):
         previous = previous_at = None
         for poll in range(_POLLS):
             if poll:
@@ -406,8 +412,12 @@ class _FarmRun:
                 raise _Stop("invalid_rgb")
             if (obs["page"] in allowed and obs == previous and previous_at is not None
                     and 0 <= time.monotonic()-previous_at <= _MAX_FRAME_AGE):
-                self.last, self.last_at = obs, captured_at
-                return obs
+                # Workers can obscure multiple slots while moving seeds. Spend
+                # recovery gets the same bounded poll budget, never extra input.
+                unsettled = settle_warehouse and obs["page"] == "farm_seeds" and not _warehouse(obs)
+                if not unsettled or poll == _POLLS-1:
+                    self.last, self.last_at = obs, captured_at
+                    return obs
             previous, previous_at = obs, captured_at
         raise _Stop("unconfirmed_page")
 
@@ -450,7 +460,7 @@ class _FarmRun:
             else:
                 raise _Stop("farm_entry_unconfirmed")
             self.tap(name, xy)
-            obs = self.wait(name, allowed)
+            obs = self.wait(name, allowed, settle_warehouse=self.progress["in_flight"] is not None)
         raise _Stop("navigation_limit")
 
     def resume_collection(self, obs):
@@ -531,27 +541,36 @@ class _FarmRun:
         self.result["spend_observed"] = {"seed": "wheat", "quantity": quantity,
                                          "owned_before": before["owned"], "owned_after": obs["owned"]}
         queued = obs["queuedseeds"]
-        queue_verified = (len(queued) == 1 and queued[0]["slot"] == 1
-                          and queued[0]["seed"] == "wheat"
-                          and _integer(queued[0]["quantity"], 1) and queued[0]["quantity"] <= quantity)
+        # A deposit can occupy multiple stacks. Account for every verified slot,
+        # including a partially consumed stack, without treating unknowns as empty.
+        queued_quantity = sum(item["quantity"] for item in queued)
+        queue_verified = 0 < queued_quantity <= quantity
         elapsed = time.monotonic()-live[1] if live is not None else None
-        # This single-use acknowledgment exists only in this invocation. An old
-        # counter or serialized receipt cannot establish worker consumption.
+        # Only the single-use live acknowledgment can establish immediate
+        # consumption. Interrupted empty-queue recovery accounts for spend only.
         consumed = (not queue_verified and obs["queuedseeds"] == [] and live is not None
                     and live[0] is flight and _valid_intent(flight) and self.last is obs
                     and self.last_at is not None and live[1] <= self.last_at
                     and 0 <= elapsed <= _MAX_LIVE_DEPOSIT_AGE)
-        if not queue_verified and not consumed:
+        accounted = (not queue_verified and not consumed and queued == [] and live is None
+                     and _valid_intent(flight) and self.last is obs and obs.get("close_visible") is True
+                     and self.last_at is not None
+                     and 0 <= time.monotonic()-self.last_at <= _MAX_FRAME_AGE)
+        if not queue_verified and not consumed and not accounted:
             raise _Stop("debit_observed_queue_unverified")
         receipt = {"seed": "wheat", "quantity": quantity, "period_id": flight["period_id"],
                    "before": copy.deepcopy(before), "after": copy.deepcopy(obs),
-                   "queue_verified": queue_verified, "growth_verified": False, "harvest_verified": False}
+                   "deposit_verified": not accounted, "queue_verified": queue_verified,
+                   "growth_verified": False, "harvest_verified": False}
         if queue_verified:
-            receipt["queued_quantity_after"] = queued[0]["quantity"]
+            receipt["queued_quantity_after"] = queued_quantity
         if consumed:
             receipt.update(queue_consumed_before_observation=True, live_elapsed_seconds=elapsed)
+        if accounted:
+            receipt.update(kind="deposit_spend_reconciliation", resolution="exact_debit_empty_queue",
+                           intent=copy.deepcopy(flight), spend_verified=True, empty_warehouse_verified=True)
         previous = copy.deepcopy(self.progress)
-        self.progress["last_receipt"] = receipt
+        self.progress["last_reconciliation" if accounted else "last_receipt"] = receipt
         self.progress["in_flight"] = None
         try:
             self.save()
@@ -559,7 +578,7 @@ class _FarmRun:
             self.progress.clear()
             self.progress.update(previous)
             raise
-        self.result["deposited"].append(receipt)
+        self.result["reconciled" if accounted else "deposited"].append(receipt)
         return True
 
     def deposit(self, before, quantity):
@@ -600,7 +619,7 @@ class _FarmRun:
         # Set only after the one guarded tap returns successfully; include tap
         # latency and the observation wait in the deadline, never persist it.
         self._live_deposit = (flight, started_at)
-        after = self.wait("after_deposit", {"farm_seeds"})
+        after = self.wait("after_deposit", {"farm_seeds"}, settle_warehouse=True)
         self.reconcile(after)
         self.result["evidence"]["actions"][-1]["outcome"] = "deposit_verified"
         return after
@@ -631,7 +650,12 @@ def run_home_farm(device, *, progress=None, checkpoint=None, settings=None, slee
     A successfully acknowledged live tap may verify a deposit from an exact
     wheat debit and empty warehouse within ten seconds (workers can consume
     immediately). That receipt does not verify growth or harvest. Persisted
-    in-flight replay still requires the exact visible queued quantity.
+    in-flight replay verifies a deposit only with the exact debit and a fully
+    verified wheat queue whose positive total is no larger than the batch.
+    If all slots are verified empty instead, recovery archives the intent as
+    spent-but-deposit-unverified in last_reconciliation, retaining the period
+    charge. It reports reconciled, not deposited, and never claims consumption,
+    growth or harvest. Recovery never submits another deposit in this visit.
     Farm overview harvest is collected using its exact receipt and verified
     empty return. A collection intent resumes before any warehouse navigation;
     it never repeats the claim. Direct warehouse starts only observe/deposit.
@@ -640,8 +664,8 @@ def run_home_farm(device, *, progress=None, checkpoint=None, settings=None, slee
     run = _FarmRun(device, config, progress, checkpoint, sleep)
     try:
         run.validate()
-        obs = run.wait("initial", _PAGES)
         flight = run.progress["in_flight"]
+        obs = run.wait("initial", _PAGES, settle_warehouse=flight is not None and flight["kind"] == "deposit")
         if flight is not None and flight["kind"] == "collect":
             obs = run.resume_collection(obs)
         elif obs["page"] == "farm_harvest":
@@ -671,7 +695,8 @@ def run_home_farm(device, *, progress=None, checkpoint=None, settings=None, slee
         run.progress["last_observation"] = copy.deepcopy(obs)
         if checkpoint is not None:
             run.save()
-        return run.finish("home_farm_observed", ok=True)
+        return run.finish("farm_deposit_spend_reconciled" if run.result["reconciled"]
+                          else "home_farm_observed", ok=True)
     except _Stop as exc:
         if isinstance(run.last, dict) and run.last.get("page") == "farm_seeds":
             run.result["queuedseeds"] = copy.deepcopy(run.last.get("queuedseeds", []))

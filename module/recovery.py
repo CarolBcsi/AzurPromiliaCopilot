@@ -370,8 +370,20 @@ def detect_recovery(rgb):
     if (all(home_farm._match(rgb, name) for name in ("harvest_title", "harvest_band"))
             and _line(rgb, (602, 192, 681, 214)) == "\u6536\u83b7\u7269\u54c1"
             and _line(rgb, (608, 237, 675, 255)) == "\u8015\u4f5c\u5c0f\u5c4b"):
-        return {"page": "farm_harvest", "reason": "matched",
-                "close_visible": home_farm._match(rgb, "harvest_close")}
+        # Collect-all can start with the same farming band. Only the complete
+        # farm-specific receipt establishes its different return destination.
+        farm = home_farm.detect_farm(rgb)
+        if (farm.get("page") == "farm_harvest" and farm.get("reward_verified") is True
+                and len(home_tasks._harvest_bands(rgb)) == 1):
+            return {"page": "farm_harvest", "reason": "matched", "reward_verified": True,
+                    "close_visible": farm.get("close_visible") is True}
+        mixed = home_tasks.detect_home(rgb)
+        if (mixed.get("page") == "home_harvest" and mixed.get("reward_verified") is True
+                and any(s.get("category") in {"production", "cooking", "gathering"}
+                        for s in mixed.get("sections", []))):
+            return {"page": "home_harvest", "reason": "matched",
+                    "close_visible": mixed.get("close_visible") is True}
+        return {"page": "unknown", "reason": "harvest_route_unverified"}
     if (all(home_tasks._match(rgb, name) for name in ("orders_close", "orders_board"))
             and home_tasks._line(rgb, (75, 26, 165, 55)) == "\u8ba2\u5355\u770b\u677f"):
         return {"page": "home_orders", "reason": "matched", "close_visible": True}
@@ -527,6 +539,7 @@ _GUARDS = {
     "farm_seeds_close": lambda rgb, obs: obs.get("close_visible") is True
         and home_farm._match(rgb, "close") and not _farm_quantity_visible(rgb),
     "farm_harvest_close": lambda rgb, obs: obs.get("close_visible") is True
+        and obs.get("reward_verified") is True
         and home_farm._match(rgb, "harvest_close"),
     "events_signin": lambda rgb, obs: obs.get("signin_link") is True,
     "pass_tasks": lambda rgb, obs: _line(rgb, (775, 680, 818, 703)) == "\u4efb\u52a1",

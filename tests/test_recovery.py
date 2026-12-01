@@ -1064,6 +1064,54 @@ def test_farm_harvest_returns_to_farm_not_home_hub():
     assert not recovery.guard_edge(edge, rgb, obs)
 
 
+def test_mixed_collect_all_receipt_returns_to_hub_not_farm():
+    rgb = capture("home_harvest_full_goal_1796123500000")
+    obs = recovery.detect_recovery(rgb)
+    assert obs == {"page": "home_harvest", "reason": "matched", "close_visible": True}
+    edge = recovery.PAGE_GRAPH.policy({"world"})[obs["page"]]
+    assert set(edge.destinations) == {"home_hub", "home_upgrade"}
+    assert edge.xy == (1231, 130) and recovery.guard_edge(edge, rgb, obs)
+    farm_edge = recovery.PAGE_GRAPH.policy({"world"})["farm_harvest"]
+    assert not recovery.guard_edge(farm_edge, rgb, obs)
+
+
+@pytest.mark.parametrize("name", ["farm_live_harvest_receipt_1796111362472",
+                                  "farm_live_subset_receipt_1796116214292",
+                                  "farm_harvest_scheduler_mismatch_1796119200000"])
+def test_pure_farm_receipt_keeps_farm_route_only_with_verified_rewards(name):
+    rgb = capture(name)
+    obs = recovery.detect_recovery(rgb)
+    assert obs["page"] == "farm_harvest" and obs["reward_verified"] is True
+    edge = recovery.PAGE_GRAPH.policy({"world"})["farm_harvest"]
+    assert edge.destinations == ("home_farm",)
+    assert not recovery.guard_edge(edge, rgb, {**obs, "reward_verified": False})
+
+
+def test_farming_header_alone_cannot_choose_receipt_destination(monkeypatch):
+    rgb = capture("farm_live_harvest_receipt_1796111362472")
+    monkeypatch.setattr(recovery.home_farm, "detect_farm", Mock(return_value={
+        "page": "farm_harvest", "reward_verified": False, "close_visible": True}))
+    monkeypatch.setattr(recovery.home_tasks, "detect_home", Mock(return_value={
+        "page": "home_harvest", "reward_verified": True, "close_visible": True,
+        "sections": [{"category": "farming", "quantities": [16]}]}))
+    assert recovery.detect_recovery(rgb) == {"page": "unknown", "reason": "harvest_route_unverified"}
+
+
+def test_unverified_mixed_receipt_is_not_sent_down_farm_return_path(monkeypatch):
+    rgb = capture("home_harvest_full_goal_1796123500000")
+    monkeypatch.setattr(recovery.home_tasks, "detect_home", Mock(return_value={
+        "page": "home_harvest", "reward_verified": False, "close_visible": True,
+        "sections": [{"category": "farming"}, {"category": "gathering"}]}))
+    assert recovery.detect_recovery(rgb) == {"page": "unknown", "reason": "harvest_route_unverified"}
+
+
+def test_extra_section_band_overrides_even_a_verified_first_farm_row(monkeypatch):
+    rgb = capture("home_harvest_full_goal_1796123500000")
+    monkeypatch.setattr(recovery.home_farm, "detect_farm", Mock(return_value={
+        "page": "farm_harvest", "reward_verified": True, "close_visible": True}))
+    assert recovery.detect_recovery(rgb)["page"] == "home_harvest"
+
+
 @pytest.mark.parametrize("name", ["daily_silver_return_verified_1796067450336",
                                   "silver_setup_shimmer_variant_1796070802923"])
 def test_daily_resource_back_cannot_be_authorized_by_stale_metadata(name):

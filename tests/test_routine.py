@@ -1457,7 +1457,8 @@ def test_real_home_receipt_reconciliation_precedes_recovery(rig, monkeypatch):
     hub = {"page": "home_hub", "reason": "matched", "close_visible": True,
            "food": [25, 100], "baskets": {"building": "entry_visible"}}
     harvest = {"page": "home_harvest", "reason": "matched", "close_visible": True,
-               "reward_verified": True, "sections": [{"category": "production", "status": "harvested"}]}
+               "reward_verified": True, "sections": [{"category": "production", "status": "harvested",
+                                                      "quantities": [1], "quantity_verified": True}]}
     world = {"page": "world", "reason": "matched"}
     frames = iter([harvest, harvest, hub, hub, world, world])
     taps = []

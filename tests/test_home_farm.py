@@ -50,6 +50,15 @@ def warehouse(owned=448, queued=0, **kwargs):
                 icon_verified=True, owned=owned, slots=slots, queue_verified=True, queuedseeds=seeds) | kwargs
 
 
+def stacked_warehouse(owned, stacks):
+    obs = warehouse(owned)
+    for slot, quantity in stacks:
+        obs["slots"][slot-1] = {"slot": slot, "seed": "wheat", "quantity": quantity, "verified": True}
+    obs["queuedseeds"] = [{k: row[k] for k in ("slot", "seed", "quantity")}
+                          for row in obs["slots"] if row["seed"] is not None]
+    return obs
+
+
 def popup(quantity=1, owned=448, **kwargs):
     return page("farm_quantity", destination_verified=True, close_visible=True, seed="wheat",
                 icon_verified=True, owned=owned, title=farm.WHEAT_TITLE, title_verified=True,
@@ -99,6 +108,11 @@ def in_flight(quantity=16):
     return state(in_flight=intent(quantity), periods={"period-1": quantity})
 
 
+def reserved_fifteen():
+    return state(in_flight=intent(15, before=warehouse(383), popup=popup(15, 383),
+                                 charged_before=49, reserve=100, limit=64), periods={"period-1": 64})
+
+
 def twice(*observations):
     return [copy.deepcopy(obs) for obs in observations for _ in range(2)]
 
@@ -120,7 +134,10 @@ def run(monkeypatch, observations, *, fail_tap=None, **kwargs):
 
 def capture(name):
     manifest = json.loads((farm.ASSETS / "manifest.json").read_text())
-    digest = manifest["sources"][name]
+    return captured_original(manifest["sources"][name])
+
+
+def captured_original(digest):
     path = STORE / "originals" / (digest+".png")
     if not path.is_file():
         pytest.skip("private immutable capture unavailable")
@@ -417,8 +434,7 @@ def test_restart_reconciles_old_intent_even_when_disabled_or_new_period(monkeypa
 @pytest.mark.parametrize("obs,reason", [(warehouse(448), "uncertain_action_requires_reconciliation"),
     (popup(16), "uncertain_action_requires_reconciliation"),
     (warehouse(433, 16), "uncertain_action_requires_reconciliation"),
-    (warehouse(432, 17), "debit_observed_queue_unverified"),
-    (warehouse(432), "debit_observed_queue_unverified")])
+    (warehouse(432, 17), "debit_observed_queue_unverified")])
 def test_ambiguous_intent_never_repeats(monkeypatch, obs, reason):
     original = in_flight()
     result, device = run(monkeypatch, twice(obs), progress=original,
@@ -482,7 +498,8 @@ def test_live_empty_queue_receipt_deadline_includes_tap_and_observation(monkeypa
 @pytest.mark.parametrize("after", [warehouse(449), warehouse(447), warehouse(448, icon_verified=False),
     warehouse(448, destination_verified=False), warehouse(448, queue_verified=False), warehouse(448, seed="corn")])
 def test_live_empty_queue_still_requires_exact_verified_wheat_debit(monkeypatch, after):
-    result, device = run(monkeypatch, deposit_frames(1, owned=449, after=after),
+    frames = deposit_frames(1, owned=449, after=after)+[after]*(farm._POLLS-2)
+    result, device = run(monkeypatch, frames,
                          settings=settings(1), checkpoint=lambda _: None)
     assert result["reason"] == "uncertain_action_requires_reconciliation"
     assert not result["verified"] and result["deposited"] == [] and result["progress"]["in_flight"] is not None
@@ -507,8 +524,145 @@ def test_saved_deposit_with_positive_remaining_queue_never_repeats(monkeypatch):
     assert device.taps == []
 
 
+@pytest.mark.parametrize("config", [None, settings(max_per_period=64),
+                                  settings(max_per_period=64, period_id="new")])
+def test_interrupted_fifteen_accounts_exact_debit_and_empty_slots_without_new_deposit(monkeypatch, config):
+    original, saved = reserved_fifteen(), []
+    original["last_receipt"] = {"previous_verified_receipt": True}
+    result, device = run(monkeypatch, twice(warehouse(368)), progress=original,
+                         settings=config, checkpoint=saved.append)
+    assert result["ok"] and not result["verified"] and not result["human_takeover"]
+    assert result["reason"] == "farm_deposit_spend_reconciled" and device.taps == []
+    assert result["deposited"] == result["collected"] == []
+    receipt, = result["reconciled"]
+    assert receipt["resolution"] == "exact_debit_empty_queue"
+    assert receipt["intent"] == original["in_flight"] and receipt["intent"]["receipt_seen"] is False
+    assert receipt["before"]["owned"] == 383 and receipt["after"] == warehouse(368)
+    assert receipt["quantity"] == 15 and receipt["spend_verified"] and receipt["empty_warehouse_verified"]
+    assert all(receipt[key] is False for key in
+               ("deposit_verified", "queue_verified", "growth_verified", "harvest_verified"))
+    assert "queue_consumed_before_observation" not in receipt
+    assert result["progress"]["in_flight"] is None and result["progress"]["periods"] == {"period-1": 64}
+    assert result["progress"]["last_receipt"] == original["last_receipt"]
+    assert result["progress"]["last_reconciliation"] == receipt == saved[0]["last_reconciliation"]
+    assert original["in_flight"] is not None
+    replayed, replay = run(monkeypatch, twice(warehouse(368)), progress=saved[-1],
+                           settings=settings(max_per_period=64), checkpoint=saved.append)
+    assert replayed["ok"] and replay.taps == [] and replayed["reconciled"] == replayed["deposited"] == []
+    assert replayed["progress"]["periods"] == {"period-1": 64}
+
+
+@pytest.mark.parametrize("stacks", [((1, 1), (2, 14)), ((1, 1), (2, 13)),
+                                   ((2, 15),), ((7, 5), (12, 9)), tuple((i, 1) for i in range(1, 13))])
+def test_interrupted_fifteen_verifies_bounded_total_across_all_wheat_slots(monkeypatch, stacks):
+    after = stacked_warehouse(368, stacks)
+    result, device = run(monkeypatch, twice(after), progress=reserved_fifteen(),
+                         settings=settings(period_id="new", max_per_period=64), checkpoint=lambda _: None)
+    assert result["ok"] and result["verified"] and device.taps == []
+    receipt, = result["deposited"]
+    assert receipt["deposit_verified"] and receipt["queue_verified"]
+    assert receipt["queued_quantity_after"] == sum(n for _, n in stacks)
+    assert receipt["after"] == after and not receipt["growth_verified"] and not receipt["harvest_verified"]
+    assert result["reconciled"] == [] and result["progress"]["periods"] == {"period-1": 64}
+
+
+@pytest.mark.parametrize("stacks", [((1, 1), (2, 15)), ((1, 15), (12, 15))])
+def test_interrupted_queue_total_cannot_exceed_reserved_batch(monkeypatch, stacks):
+    original = reserved_fifteen()
+    result, device = run(monkeypatch, twice(stacked_warehouse(368, stacks)), progress=original,
+                         settings=settings(), checkpoint=lambda _: None)
+    assert result["reason"] == "debit_observed_queue_unverified" and device.taps == []
+    assert result["progress"] == original and result["reconciled"] == result["deposited"] == []
+
+
+@pytest.mark.parametrize("owned", [383, 369, 367, None, True])
+def test_interrupted_empty_queue_never_accounts_inexact_or_unreadable_debit(monkeypatch, owned):
+    original = reserved_fifteen()
+    result, device = run(monkeypatch, [warehouse(owned)]*farm._POLLS, progress=original,
+                         checkpoint=lambda _: pytest.fail("must not save ambiguous spend"))
+    assert result["reason"] == "uncertain_action_requires_reconciliation"
+    assert result["progress"] == original and device.taps == []
+
+
+@pytest.mark.parametrize("index", range(12))
+def test_interrupted_debit_requires_every_slot_recognized_with_bounded_polls(monkeypatch, index):
+    after, original = warehouse(368), reserved_fifteen()
+    after["slots"][index].update(verified=False, quantity=None)
+    after["queue_verified"] = False
+    result, device = run(monkeypatch, [after]*farm._POLLS, progress=original,
+                         checkpoint=lambda _: pytest.fail("must not save unknown slots"))
+    assert result["reason"] == "uncertain_action_requires_reconciliation" and device.taps == []
+    assert len(result["evidence"]["states"]) == farm._POLLS
+    assert result["progress"] == original and result["reconciled"] == result["deposited"] == []
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_occluded_slots_settle_within_original_poll_budget_without_another_deposit(monkeypatch, live):
+    occluded = warehouse(368)
+    occluded["slots"][0].update(verified=False, quantity=None)
+    occluded["slots"][1].update(verified=False, quantity=None)
+    occluded["queue_verified"] = False
+    frames = [occluded]*4+twice(stacked_warehouse(368, ((1, 1), (2, 14))))
+    original = state(periods={"period-1": 49}) if live else reserved_fifteen()
+    if live:
+        frames = deposit_frames(15, owned=383)[:-2]+frames
+    result, device = run(monkeypatch, frames, progress=original,
+                         settings=settings(max_per_period=64, material_reserve=100), checkpoint=lambda _: None)
+    assert result["verified"] and result["progress"]["periods"] == {"period-1": 64}
+    assert device.taps.count((165, 515)) == int(live)
+    assert result["deposited"][0]["queued_quantity_after"] == 15
+    phase = "after_deposit" if live else "initial"
+    assert len([s for s in result["evidence"]["states"] if s["phase"] == phase]) == 6
+
+
+@pytest.mark.parametrize("field,value", [("queue_verified", False), ("destination_verified", False),
+                                       ("icon_verified", False), ("seed", "corn"), ("close_visible", False)])
+def test_interrupted_empty_queue_requires_verified_identity_and_page(monkeypatch, field, value):
+    original = reserved_fifteen()
+    result, device = run(monkeypatch, [warehouse(368, **{field: value})]*farm._POLLS,
+                         progress=original, checkpoint=lambda _: pytest.fail("must not reconcile"))
+    assert not result["ok"] and result["progress"] == original and device.taps == []
+
+
+@pytest.mark.parametrize("mutation", ["boolean_quantity", "boolean_slot", "missing_stack", "unknown_seed",
+                                     "duplicate_slot", "negative_quantity"])
+def test_inconsistent_multi_slot_queue_is_not_reconciliation_evidence(monkeypatch, mutation):
+    after = stacked_warehouse(368, ((1, 1), (2, 14)))
+    if mutation == "boolean_quantity":
+        after["queuedseeds"][0]["quantity"] = True
+    elif mutation == "boolean_slot":
+        after["queuedseeds"][0]["slot"] = True
+    elif mutation == "missing_stack":
+        after["queuedseeds"].pop()
+    elif mutation == "unknown_seed":
+        after["slots"][1]["seed"] = after["queuedseeds"][1]["seed"] = "corn"
+    elif mutation == "duplicate_slot":
+        after["slots"][1]["slot"] = after["queuedseeds"][1]["slot"] = 1
+    else:
+        after["slots"][1]["quantity"] = after["queuedseeds"][1]["quantity"] = -1
+    original = reserved_fifteen()
+    result, device = run(monkeypatch, [after]*farm._POLLS, progress=original,
+                         checkpoint=lambda _: pytest.fail("must not save contradictory slots"))
+    assert result["reason"] == "uncertain_action_requires_reconciliation"
+    assert result["progress"] == original and device.taps == []
+
+
+def test_interrupted_empty_queue_without_checkpoint_cannot_release_intent(monkeypatch):
+    original = reserved_fifteen()
+    result, device = run(monkeypatch, twice(warehouse(368)), progress=original)
+    assert result["reason"] == "checkpoint_required" and result["progress"] == original
+    assert result["reconciled"] == result["deposited"] == [] and device.taps == []
+
+
+def test_interrupted_empty_queue_needs_two_matching_observations(monkeypatch):
+    original = reserved_fifteen()
+    result, device = run(monkeypatch, [warehouse(368), warehouse(369)]*(farm._POLLS//2), progress=original,
+                         checkpoint=lambda _: pytest.fail("must not save unstable observation"))
+    assert result["reason"] == "unconfirmed_page" and result["progress"] == original and device.taps == []
+
+
 @pytest.mark.parametrize("failure", ["tap", "screenshot"])
-def test_uncertain_live_action_cannot_use_empty_queue_on_resume(monkeypatch, failure):
+def test_uncertain_live_action_resume_accounts_spend_without_verifying_deposit(monkeypatch, failure):
     frames = deposit_frames(1, after=warehouse(447))
     if failure == "screenshot":
         frames = frames[:-2]+[OSError("lost capture")]
@@ -518,21 +672,25 @@ def test_uncertain_live_action_cannot_use_empty_queue_on_resume(monkeypatch, fai
     assert result["progress"]["in_flight"] is not None and device.taps.count((165, 515)) == 1
     resumed, replay = run(monkeypatch, twice(warehouse(447)), progress=result["progress"],
                           settings=settings(1), checkpoint=lambda _: None)
-    assert resumed["reason"] == "debit_observed_queue_unverified" and not resumed["verified"]
-    assert resumed["progress"]["in_flight"] is not None and replay.taps == []
+    assert resumed["reason"] == "farm_deposit_spend_reconciled" and not resumed["verified"]
+    assert resumed["progress"]["in_flight"] is None and replay.taps == []
+    assert resumed["deposited"] == [] and resumed["progress"]["periods"] == {"period-1": 1}
+    assert resumed["reconciled"][0]["intent"] == result["progress"]["in_flight"]
 
 
-def test_persisted_live_receipt_flags_cannot_authorize_reconciliation(monkeypatch):
+def test_persisted_live_receipt_flags_cannot_verify_deposit(monkeypatch):
     progress = in_flight(1)
     progress["in_flight"].update(queue_consumed_before_observation=True, live_elapsed_seconds=0)
     progress["_live_deposit"] = {"acknowledged": True, "started_at": 0}
     result, device = run(monkeypatch, twice(warehouse(447)), progress=progress,
                          settings=settings(1), checkpoint=lambda _: None)
-    assert result["reason"] == "debit_observed_queue_unverified" and result["progress"] == progress
+    assert result["reason"] == "farm_deposit_spend_reconciled" and not result["verified"]
     assert result["deposited"] == [] and device.taps == []
+    assert result["reconciled"][0]["deposit_verified"] is False
+    assert "queue_consumed_before_observation" not in result["reconciled"][0]
 
 
-def test_live_receipt_save_failure_retains_intent_and_resume_stays_strict(monkeypatch):
+def test_live_receipt_save_failure_retains_intent_and_resume_only_accounts_spend(monkeypatch):
     saved = []
 
     def save(snapshot):
@@ -547,17 +705,20 @@ def test_live_receipt_save_failure_retains_intent_and_resume_stays_strict(monkey
     assert device.taps.count((165, 515)) == 1
     resumed, replay = run(monkeypatch, twice(warehouse(447)), progress=result["progress"],
                           settings=settings(1), checkpoint=lambda _: None)
-    assert resumed["reason"] == "debit_observed_queue_unverified" and replay.taps == []
+    assert resumed["reason"] == "farm_deposit_spend_reconciled" and replay.taps == []
+    assert not resumed["verified"] and resumed["deposited"] == []
+    assert resumed["reconciled"][0]["intent"] == saved[0]["in_flight"]
 
 
-def test_receipt_persistence_failure_restores_in_flight(monkeypatch):
+@pytest.mark.parametrize("queued", [0, 16])
+def test_receipt_persistence_failure_restores_in_flight(monkeypatch, queued):
     def reject(_):
         return False
 
     original = in_flight()
-    result, device = run(monkeypatch, twice(warehouse(432, 16)), progress=original, checkpoint=reject)
+    result, device = run(monkeypatch, twice(warehouse(432, queued)), progress=original, checkpoint=reject)
     assert result["reason"] == "checkpoint_error" and result["progress"] == original
-    assert result["deposited"] == [] and device.taps == []
+    assert result["deposited"] == result["reconciled"] == [] and device.taps == []
 
 
 def test_after_checkpoint_changed_popup_never_spends(monkeypatch):
@@ -687,6 +848,53 @@ def test_real_sixteen_deposit_is_exact_queue_proof():
     assert result["verified"] and result["progress"]["in_flight"] is None
 
 
+def test_current_383_to_368_capture_reconciles_spend_without_verifying_deposit():
+    # farm_goal_deposit_pending_1796122200000, captured 2026-12-01T10:53:26Z.
+    frame = captured_original("681bbf5622871d98a7b08f89900237cfac1ce7f769def94adf85d58752f8acb3")
+    observed = farm.detect_farm(frame)
+    assert farm._warehouse(observed) and observed["owned"] == 368 and observed["queuedseeds"] == []
+    progress, saved = reserved_fifteen(), []
+    progress["in_flight"]["period_id"] = "2026-12-01"
+    progress["periods"] = {"2026-12-01": 64}
+    device = Replay(twice(frame))
+    result = farm.run_home_farm(device, progress=progress, checkpoint=saved.append,
+                                settings=settings(period_id="2026-12-01", max_per_period=64, material_reserve=100),
+                                sleep=lambda _: None)
+    assert result["ok"] and not result["verified"] and device.taps == []
+    assert result["deposited"] == result["collected"] == []
+    assert result["reconciled"][0]["intent"] == progress["in_flight"]
+    assert result["reconciled"][0]["after"] == observed
+    assert saved[-1]["in_flight"] is None and saved[-1]["periods"] == {"2026-12-01": 64}
+
+
+@pytest.mark.parametrize("index", range(12))
+def test_captured_wheat_icon_and_quantity_translate_to_each_warehouse_slot(index):
+    original = capture("farm_sixteen_deposit_1796107564887")
+    frame = capture("farm_seeds_open_1796107401262").copy()
+    dx, dy = farm._SEED_SLOT_OFFSETS[index]
+    for x0, y0, x1, y1 in ((287, 220, 350, 284), (298, 289, 331, 309)):
+        frame[y0+dy:y1+dy, x0+dx:x1+dx] = original[y0:y1, x0:x1]
+    observed = farm.detect_farm(frame)
+    assert farm._warehouse(observed)
+    assert observed["queuedseeds"] == [{"slot": index+1, "seed": "wheat", "quantity": 16}]
+    assert observed["slots"][index] == {"slot": index+1, "seed": "wheat", "quantity": 16, "verified": True}
+
+
+@pytest.mark.parametrize("index", [0, 1, 6, 11])
+@pytest.mark.parametrize("occlude", ["icon", "quantity"])
+def test_translated_unknown_icon_or_counter_never_becomes_verified_wheat_or_empty(index, occlude):
+    original = capture("farm_sixteen_deposit_1796107564887")
+    frame = capture("farm_seeds_open_1796107401262").copy()
+    dx, dy = farm._SEED_SLOT_OFFSETS[index]
+    boxes = ((287, 220, 350, 284), (298, 289, 331, 309))
+    for x0, y0, x1, y1 in boxes:
+        frame[y0+dy:y1+dy, x0+dx:x1+dx] = original[y0:y1, x0:x1]
+    x0, y0, x1, y1 = boxes[occlude == "quantity"]
+    frame[y0+dy:y1+dy, x0+dx:x1+dx] = 0
+    observed = farm.detect_farm(frame)
+    assert not observed["slots"][index]["verified"] and not farm._warehouse(observed)
+
+
 def test_real_one_seed_live_debit_and_empty_queue_is_deposit_only():
     before = capture("farm_seeds_open_1796107401262")
     quantity = capture("farm_wheat_add_1796107449726")
@@ -703,13 +911,14 @@ def test_real_one_seed_live_debit_and_empty_queue_is_deposit_only():
     assert not receipt["queue_verified"] and not receipt["growth_verified"] and not receipt["harvest_verified"]
     assert result["queuedseeds"] == result["collected"] == []
     assert saved[-1]["in_flight"] is None and saved[-1]["periods"] == {"period-1": 1}
-    # Even the captured later empty screen cannot prove a previously uncertain
-    # action. Only this invocation's successfully returned tap permits it.
+    # A later empty screen can account for the exact debit, but cannot prove
+    # that the interrupted action was a deposit or that workers consumed it.
     replay = Replay(twice(capture("farm_wheat_queued_1796107503537")))
     resumed = farm.run_home_farm(replay, progress=saved[0], settings=config,
                                  checkpoint=lambda _: None, sleep=lambda _: None)
-    assert resumed["reason"] == "debit_observed_queue_unverified" and replay.taps == []
-    assert resumed["progress"]["in_flight"] == saved[0]["in_flight"]
+    assert resumed["reason"] == "farm_deposit_spend_reconciled" and replay.taps == []
+    assert not resumed["verified"] and resumed["deposited"] == []
+    assert resumed["reconciled"][0]["intent"] == saved[0]["in_flight"]
 
 
 @pytest.mark.parametrize("name", ["farm_quantity_sixteen_1796107544032", "farm_seeds_open_1796107401262"])

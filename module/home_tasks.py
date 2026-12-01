@@ -8,6 +8,7 @@ authorizes a purchase, refresh, automatic refill or repeated uncertain input.
 
 import copy
 import hashlib
+import inspect
 import json
 import math
 import re
@@ -261,47 +262,71 @@ def _orders(rgb):
     return result
 
 
+def _harvest_bands(rgb):
+    # Full-width gold bands locate headers even when panel OCR drops glyphs.
+    r, g, b = rgb[225:650, 250:1030].astype(int).transpose(2, 0, 1)
+    gold = ((r > 140) & (r < 230) & (g > 120) & (g < 205) & (b > 70) & (b < 170)
+            & (r > g+8) & (g > b+15))
+    ys = np.flatnonzero(gold.mean(axis=1) > 0.90)+225
+    runs = np.split(ys, np.flatnonzero(np.diff(ys) > 1)+1)
+    return [(int(run[0]), int(run[-1])+1) for run in runs if 14 <= len(run) <= 23]
+
+
+def _harvest_counters(rgb, top, bottom):
+    # Tile footer geometry, not recognized numbers, determines counter locations.
+    # Brightness variants cover the captured reward entrance animation.
+    patch = rgb[top:bottom, 245:1035].astype(int)
+    low, high = patch.min(axis=2), patch.max(axis=2)
+    boxes = []
+    for limit in (125, 160, 190):
+        mask = ((high < limit) & (high-low < 35)).astype(np.uint8)
+        _, _, stats, _ = cv2.connectedComponentsWithStats(mask)
+        for x, y, width, height, area in stats[1:]:
+            if not (55 <= width <= 86 and 10 <= height <= 24 and area/(width*height) > 0.65):
+                continue
+            box = [int(x+245), int(y+top), int(x+width+245), int(y+height+top)]
+            if box[1] < top+50 or box[3] >= bottom-2:
+                continue
+            if any(abs(box[0]-old[0]) <= 5 and abs(box[3]-old[3]) <= 5 for old in boxes):
+                continue
+            boxes.append(box)
+    rows = []
+    for box in sorted(boxes, key=lambda box: (box[3], box[0])):
+        if not rows or abs(rows[-1][0][3]-box[3]) > 4:
+            rows.append([])
+        rows[-1].append(box)
+    return [box for row in rows for box in sorted(row)]
+
+
+def _harvest_quantity(rgb, box):
+    value = _line(rgb, box)
+    quantity = parse_integer(value) if value else None
+    if quantity is None:
+        x0, y0, x1, y1 = box
+        enlarged = cv2.resize(rgb[y0:y1, x0:x1], None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        value = _line(enlarged, (0, 0, enlarged.shape[1], enlarged.shape[0]))
+        quantity = parse_integer(value) if value else None
+    return quantity
+
+
 def _harvest(rgb):
     categories = {"\u751f\u4ea7\u5efa\u7b51": "production", "\u70f9\u996a": "cooking",
                   "\u8015\u4f5c\u5c0f\u5c4b": "farming", "\u5bb6\u56ed\u91c7\u96c6": "gathering"}
-    rows = recognize(rgb, region=(235, 225, 1045, 650), min_confidence=_CONFIDENCE)
-    headers = sorted([r for r in rows if _text(r["text"]) in categories],
-                     key=lambda r: r["box"][1])
+    bands = _harvest_bands(rgb)
     sections = []
-    for index, row in enumerate(headers):
-        cy = _center(row)[1]
-        bottom = headers[index+1]["box"][1] if index+1 < len(headers) else 650
-        quantities = [parse_integer(_text(r["text"])) for r in rows
-                      if cy < _center(r)[1] < bottom and parse_integer(_text(r["text"])) is not None]
-        # Source-traced first-tile counters are tiny. Magnification helps OCR,
-        # but their value is always read live, never template-matched to "1".
-        quantity_asset = "harvest_"+categories[_text(row["text"])]+"_quantity"
-        quantity_spec = _templates().get(quantity_asset)
-        if not quantities and quantity_spec and cy < quantity_spec["box"][1] < bottom:
-            box = quantity_spec["box"]
-            value = _line(rgb, box)
-            quantity = parse_integer(value) if value else None
-            if quantity is None:
-                x0, y0, x1, y1 = box
-                enlarged = cv2.resize(rgb[y0:y1, x0:x1], None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
-                found = recognize(enlarged, line=True, min_confidence=_CONFIDENCE)
-                if len(found) == 1 and _CONFIDENCE <= found[0]["confidence"] <= 1:
-                    quantity = parse_integer(_text(found[0]["text"]))
-            if quantity is not None:
-                quantities.append(quantity)
-        if not quantities:
-            top = int(row["box"][3]) + 3
-            enlarged = cv2.resize(rgb[top:bottom, 245:1035], None, fx=3, fy=3,
-                                  interpolation=cv2.INTER_CUBIC)
-            found = recognize(enlarged, min_confidence=_CONFIDENCE)
-            quantities = [value for token in found if _CONFIDENCE <= token["confidence"] <= 1
-                          and (value := parse_integer(_text(token["text"]))) is not None]
-        sections.append({"category": categories[_text(row["text"])],
-                         "quantities": quantities, "quantity_verified": bool(quantities),
-                         "status": "harvested" if any(q > 0 for q in quantities) else "quantity_unreadable"})
+    for index, (top, end) in enumerate(bands):
+        header_box = [596, top-2, 685, end+4]
+        category = categories.get(_line(rgb, header_box))
+        bottom = bands[index+1][0] if index+1 < len(bands) else 650
+        boxes = _harvest_counters(rgb, end, bottom)
+        quantities = [_harvest_quantity(rgb, box) for box in boxes]
+        verified = bool(category and quantities and all(type(q) is int and q > 0 for q in quantities))
+        sections.append({"category": category, "header_box": header_box, "counter_boxes": boxes,
+                         "quantities": quantities, "quantity_verified": verified,
+                         "status": "harvested" if verified else "quantity_unreadable"})
     return {"page": "home_harvest", "reason": "matched", "close_visible": True,
             "sections": sections, "coverage": "visible_items_only",
-            "reward_verified": any(s["status"] == "harvested" for s in sections)}
+            "reward_verified": bool(sections) and all(s["quantity_verified"] for s in sections)}
 
 
 def food_state(counter, *, minimum_ratio=0.10):
@@ -459,7 +484,15 @@ class _Run:
     def save(self):
         if self.checkpoint is not None:
             try:
-                self.checkpoint(copy.deepcopy(self.progress))
+                if inspect.iscoroutinefunction(self.checkpoint):
+                    raise ValueError("checkpoint must persist synchronously")
+                result = self.checkpoint(copy.deepcopy(self.progress))
+                if inspect.isawaitable(result):
+                    if inspect.iscoroutine(result):
+                        result.close()
+                    raise ValueError("checkpoint must persist synchronously")
+                if result is False:
+                    raise ValueError("checkpoint rejected")
             except Exception as exc:
                 raise _Stop("checkpoint_error") from exc
 
@@ -516,8 +549,16 @@ class _Run:
         self.sleep(1.0)
 
     def receipt(self, obs):
-        if not obs.get("reward_verified"):
+        sections = obs.get("sections")
+        if (obs.get("page") != "home_harvest" or obs.get("close_visible") is not True
+                or obs.get("reward_verified") is not True or not isinstance(sections, list) or not sections
+                or any(not isinstance(s, dict) or s.get("category") not in
+                       {"production", "cooking", "farming", "gathering"}
+                       or s.get("quantity_verified") is not True or s.get("status") != "harvested"
+                       or not isinstance(s.get("quantities"), list) or not s["quantities"]
+                       or any(type(q) is not int or q <= 0 for q in s["quantities"]) for s in sections)):
             raise _Stop("harvest_reward_unverified")
+        previous = copy.deepcopy(self.progress)
         if (not self.progress.get("collect_after")
                 or datetime.fromisoformat(self.progress["collect_after"]) <= self.now()):
             self.progress["collect_after"] = (self.now()+timedelta(seconds=self.collect_interval)).isoformat()
@@ -526,7 +567,12 @@ class _Run:
         if (self.progress["in_flight"] is not None
                 and self.progress["in_flight"]["kind"] == "collect"):
             self.progress["in_flight"]["receipt_seen"] = True
-        self.save()
+        try:
+            self.save()
+        except _Stop:
+            self.progress.clear()
+            self.progress.update(previous)
+            raise
 
     def scroll_orders(self, direction, scroll):
         if self.last is None or self.last["page"] != "home_orders":

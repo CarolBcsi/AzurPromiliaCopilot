@@ -14,7 +14,7 @@ from module import content_catalog as content
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = Path(os.environ.get("APC_CAPTURE_STORE", ROOT.parent / "state/script-assets"))
-HISTORICAL = Path(os.environ.get("APC_HISTORICAL_DATA", "/root/game-script-refs/AzurPromiliaData-historical"))
+HISTORICAL = Path(os.environ.get("APC_HISTORICAL_DATA", Path.home() / "game-script-refs/AzurPromiliaData-historical"))
 
 
 def write_json(path, value):

@@ -21,6 +21,11 @@ def cli():
     cmd = p.add_subparsers(dest="command")
     from tools.import_metadata import add_arguments
     add_arguments(cmd.add_parser("metadata", help="inspect a versioned offline metadata export; no device access"))
+    catalog = cmd.add_parser("catalog", help="inspect captured content names and existing profile bindings; no device access")
+    catalog.add_argument("--name")
+    catalog.add_argument("--kind")
+    catalog.add_argument("--difficulty")
+    catalog.add_argument("--include-historical", action="store_true")
     cmd.add_parser("status", help="read the current game page without input")
     cmd.add_parser("track", help="measure relative minimap motion from two fresh frames without input")
     cmd.add_parser("walk-probe", help="verify one short out-and-back movement against the minimap")
@@ -101,7 +106,101 @@ def execute_home_actor(args):
         return result
 
 
+def execute_home(args):
+    import copy
+
+    from module.config.config import Config
+    from module.device import PromiliaDevice
+    from module.home_tasks import run_home_maintenance, run_home_trade
+    from module.main import RoutineLedger
+    from module.metrics import observed_values, record_metrics
+    from module.routine import _production_collection_pending
+
+    config_name = "apc_" + args.serial.rsplit(":", 1)[1]
+    ledger = RoutineLedger(config_name)
+    with ledger.lock():
+        policy = Config(config_name, "DailyRoutine").RoutineSettings
+        if (type(policy.HomeMaintenance) is not bool or type(policy.HomeTrade) is not bool
+                or type(policy.MaxOrders) is not int or not 0 <= policy.MaxOrders <= 15):
+            raise ValueError("invalid saved home policy")
+        actors = {"home_maintenance": ("maintenance", policy.HomeMaintenance, run_home_maintenance),
+                  "home_trade": ("orders", policy.HomeTrade and policy.MaxOrders > 0, run_home_trade)}
+        states = ledger.actor_states(args.serial)
+        reports = {key: {"task": actor, "ok": True, "completed": False, "verified": False,
+                         "status": "disabled" if not enabled else "skipped",
+                         "reason": "home_actor_disabled" if not enabled else "previous_actor_blocked"}
+                   for actor, (key, enabled, _) in actors.items()}
+        blocked = None
+        pending = []
+        for actor in (*HOME_ACTORS.values(), *actors):
+            state = states.get(actor)
+            if actor in states and not isinstance(state, dict):
+                blocked = (actor, "invalid_actor_checkpoint")
+                break
+            if state is not None and (state.get("in_flight") is not None
+                    or actor == "home_production" and _production_collection_pending(state)):
+                if actor not in actors:
+                    blocked = (actor, "actor_reconciliation_required")
+                    break
+                if not actors[actor][1]:
+                    blocked = (actor, "actor_reconciliation_disabled")
+                    break
+                pending.append(actor)
+        if len(pending) > 1:
+            blocked = (pending[0], "multiple_pending_home_actors")
+        if blocked:
+            actor, reason = blocked
+            key = actors.get(actor, ("maintenance",))[0]
+            reports[key] = {"task": actor, "ok": False, "completed": False, "verified": False,
+                            "status": "blocked", "reason": reason, "progress": copy.deepcopy(states.get(actor))}
+        else:
+            device = None
+            # Resume the owner before any other actor can close its receipt.
+            # Ordinary visits remain maintenance then trade, once per actor.
+            order = pending+[actor for actor in actors if actor not in pending]
+            for actor in order:
+                key, enabled, function = actors[actor]
+                if not enabled:
+                    continue
+                if device is None:
+                    device = PromiliaDevice(args.serial)
+
+                def checkpoint(state, owner=actor):
+                    snapshot = copy.deepcopy(state)
+                    ledger.save_actor_state(args.serial, owner, snapshot)
+                    states[owner] = snapshot
+
+                kwargs = {"progress": copy.deepcopy(states.get(actor)), "checkpoint": checkpoint}
+                if actor == "home_trade":
+                    kwargs["max_orders"] = min(8, policy.MaxOrders)
+                report = function(device, **kwargs)
+                reports[key] = report
+                if report.get("ok") is not True or report.get("human_takeover") is True or report.get("uncertain") is not None:
+                    break
+                if (states.get(actor, {}).get("in_flight") is not None
+                        or (report.get("progress") or {}).get("in_flight") is not None):
+                    reports[key] = {**report, "ok": False, "completed": False,
+                                    "reason": "actor_reconciliation_required"}
+                    break
+        result = {"serial": args.serial, "report": reports,
+                  "ok": all(r.get("ok") is True and r.get("human_takeover") is not True
+                            and r.get("uncertain") is None for r in reports.values()),
+                  "completed": all(r.get("completed") is True for r in reports.values())}
+        try:
+            record_metrics(args.serial, args.command, observed_values(reports))
+        except OSError as exc:
+            result["metrics_error"] = type(exc).__name__
+        return result
+
+
 def execute(args, trace):
+    if args.command == "catalog":
+        from module.content_catalog import load_catalog
+        catalog = load_catalog()
+        rows = (catalog.get_by_name(args.name, kind=args.kind, difficulty=args.difficulty,
+                                    include_historical=args.include_historical) if args.name else
+                catalog.records(kind=args.kind, include_historical=args.include_historical))
+        return {"ok": True, "content": rows, "authorizes_execution": False}
     if args.command == "metadata":
         from tools.import_metadata import inspect_catalog
         return inspect_catalog(args)
@@ -110,6 +209,8 @@ def execute(args, trace):
     os.environ["APC_SERIAL"] = args.serial
     if args.command in HOME_ACTORS:
         return execute_home_actor(args)
+    if args.command == "home":
+        return execute_home(args)
     from module.device import PromiliaDevice
     from module.vision import classify
     if args.command in ("status", "track"):
@@ -145,7 +246,7 @@ def execute(args, trace):
             trace.append({"task": task, **report})
         return {"serial": args.serial, "routines": trace, "ok": all(r["ok"] for r in trace),
                 "completed": all(r.get("completed") is True for r in trace)}
-    if args.command in ("activity", "mail", "home", "battle-pass"):
+    if args.command in ("activity", "mail", "battle-pass"):
         from module.recovery import recover_to_world
         device = PromiliaDevice(args.serial)
         recovery = recover_to_world(device)
@@ -157,15 +258,12 @@ def execute(args, trace):
         elif args.command == "mail":
             from module.rewards import run_mail_rewards
             report = run_mail_rewards(device)
-        elif args.command == "home":
-            from module.home_tasks import run_home_maintenance, run_home_trade
-            report = {"maintenance": run_home_maintenance(device), "orders": run_home_trade(device)}
         else:
             from module.battle_pass import run_battle_pass
             report = run_battle_pass(device)
         from module.metrics import observed_values, record_metrics
         record_metrics(args.serial, args.command, observed_values(report))
-        reports = list(report.values()) if args.command in ("activity", "home") else [report]
+        reports = list(report.values()) if args.command == "activity" else [report]
         return {"serial": args.serial, "report": report,
                 "ok": all(item.get("ok") is True for item in reports),
                 "completed": all(item.get("completed", item.get("done")) is True for item in reports)}
@@ -191,6 +289,14 @@ def execute(args, trace):
 
 def main():
     args = cli()
+    if args.command == "catalog":
+        from module.content_catalog import CatalogError
+        try:
+            print(json.dumps(execute(args, []), ensure_ascii=False))
+            return 0
+        except CatalogError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            return 1
     if args.command == "metadata":
         from module.metadata import MetadataError
         from tools.import_metadata import inspect_catalog
