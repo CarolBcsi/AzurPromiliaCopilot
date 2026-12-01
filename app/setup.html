@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>AzurPromiliaCopilot</title>
+  <link rel="stylesheet" href="setup.css">
+  <script src="setup-renderer.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="mark" aria-hidden="true">APC</span><div><h1>AzurPromiliaCopilot</h1><p id="version"></p></div></header>
+    <form id="settings">
+      <fieldset class="modes"><legend>运行模式</legend>
+        <label><input id="local-mode" type="radio" name="mode" value="bundled">本地运行</label>
+        <label><input id="remote-mode" type="radio" name="mode" value="remote" checked>连接服务</label>
+      </fieldset>
+      <div id="remote-fields"><label for="url">服务地址</label><input id="url" type="url" value="http://127.0.0.1:22467/" spellcheck="false" required></div>
+      <div id="local-fields" hidden>
+        <label for="serial">ADB 地址</label><input id="serial" value="127.0.0.1:15562" spellcheck="false">
+        <label for="port">Web 端口</label><input id="port" type="number" min="1" max="65535" value="22467">
+        <label class="toggle"><input id="control" type="checkbox" checked>允许执行任务</label>
+      </div>
+      <p id="error" role="alert"></p>
+      <button id="start" type="submit">启动</button>
+    </form>
+    <section id="progress" aria-live="polite" hidden><progress></progress><h2 id="phase">正在准备</h2><p id="message"></p></section>
+  </main>
+</body>
+</html>

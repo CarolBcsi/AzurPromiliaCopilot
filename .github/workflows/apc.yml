@@ -1,21 +1,33 @@
-name: APC tests and desktop artifacts
+name: APC tests and desktop packages
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Validated release version, without v
+        required: true
+        type: string
   push:
+    branches: ['**']
   pull_request:
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       ALASIO_SOURCE: ${{ github.workspace }}/.ci/Alasio
       PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -34,6 +46,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
+      - name: Validate package and lock versions
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const pkg = require('./app/package.json');
+          const lock = require('./app/package-lock.json');
+          assert.equal(lock.version, pkg.version);
+          assert.equal(lock.packages[''].version, pkg.version);
+          if (process.env.RELEASE_VERSION) assert.equal(pkg.version, process.env.RELEASE_VERSION);
+          NODE
       - name: Bootstrap native ARM64 environment and hashed OCR dependencies
         run: |
           ./bootstrap.sh
@@ -45,11 +67,26 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
+      - name: Build relocatable Linux ARM64 backend
+        if: github.event_name != 'pull_request'
+        run: |
+          version=$(node -p "require('./app/package.json').version")
+          .venv/bin/python -E -s -B tools/build_desktop_backend.py --version "$version" --output app/build/backend --smoke-test
+          tar -C app/build -cf .ci/backend.tar backend
+      - name: Preserve backend executable modes between jobs
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: apc-backend-linux-arm64
+          path: .ci/backend.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   desktop:
     if: github.event_name != 'pull_request'
     needs: test
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -57,23 +94,32 @@ jobs:
           - os: ubuntu-24.04
             platform: linux
             arch: x64
+            edition: remote-client
           - os: ubuntu-24.04-arm
             platform: linux
             arch: arm64
+            edition: desktop
           - os: windows-2022
             platform: win
             arch: x64
+            edition: remote-client
           - os: macos-15
             platform: mac
             arch: arm64
+            edition: remote-client
           - os: macos-15-intel
             platform: mac
             arch: x64
+            edition: remote-client
     runs-on: ${{ matrix.os }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      APC_PLATFORM: ${{ matrix.platform }}
+      APC_ARCH: ${{ matrix.arch }}
+      APC_EDITION: ${{ matrix.edition }}
     defaults:
       run:
+        shell: bash
         working-directory: app
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -84,17 +130,153 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: app/package-lock.json
+      - name: Download Linux ARM64 backend only
+        if: matrix.edition == 'desktop'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apc-backend-linux-arm64
+          path: .ci
+      - name: Unpack backend preserving modes and links
+        if: matrix.edition == 'desktop'
+        run: |
+          mkdir -p build
+          tar -C build -xf ../.ci/backend.tar
       - run: npm ci --no-audit --no-fund
       - run: npm test
-      - name: Build unsigned desktop client only
-        run: npm run dist -- --${{ matrix.platform }} --${{ matrix.arch }}
-      - name: Upload packages (never publish releases or stores)
+      - name: Configure explicit desktop or remote-client package
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const pkg = require('./package.json');
+          const config = { ...pkg.build, extends: null };
+          const bundled = process.env.APC_EDITION === 'desktop';
+          assert.equal(bundled, process.env.APC_PLATFORM === 'linux' && process.env.APC_ARCH === 'arm64');
+          assert.equal(process.platform, { linux: 'linux', win: 'win32', mac: 'darwin' }[process.env.APC_PLATFORM]);
+          assert.equal(process.arch, process.env.APC_ARCH, 'Build on the native target architecture');
+          config.artifactName = '${productName}-${version}-${os}-${arch}-' + process.env.APC_EDITION + '.${ext}';
+          config.extraResources = bundled ? [{ from: 'build/backend', to: 'backend', filter: ['**/*'] }] : [];
+          if (bundled) {
+            const manifest = JSON.parse(fs.readFileSync('build/backend/manifest.json', 'utf8'));
+            assert.equal(manifest.schemaVersion, 1);
+            assert.equal(manifest.version, pkg.version);
+            assert.equal(manifest.target, 'linux-arm64');
+          }
+          fs.writeFileSync('release-builder.json', JSON.stringify(config, null, 2));
+          NODE
+      - name: Build unsigned desktop package (publishing is a separate gated job)
+        run: npm run dist -- --${{ matrix.platform }} --${{ matrix.arch }} --config release-builder.json
+      - name: Verify packaged application and bundled backend lifecycle
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const os = require('node:os');
+          const path = require('node:path');
+          const net = require('node:net');
+          const { spawnSync } = require('node:child_process');
+          const asar = require('@electron/asar');
+          const pkg = require('./package.json');
+          const archives = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const file = path.join(dir, entry.name);
+              if (entry.isDirectory()) walk(file);
+              else if (entry.name === 'app.asar') archives.push(file);
+            }
+          }
+          (async () => {
+            walk('dist');
+            assert.equal(archives.length, 1, 'Expected exactly one packaged application');
+            const archive = archives[0];
+            const installed = JSON.parse(asar.extractFile(archive, 'package.json'));
+            assert.equal(installed.version, pkg.version);
+            for (const name of pkg.build.files) {
+              assert(asar.extractFile(archive, name).length > 0, `Missing ${name}`);
+            }
+            assert.equal(JSON.parse(asar.extractFile(archive, 'node_modules/semver/package.json')).version, pkg.dependencies.semver);
+            const resources = path.resolve(path.dirname(archive));
+            const bundled = process.env.APC_EDITION === 'desktop';
+            assert.equal(fs.existsSync(path.join(resources, 'backend/manifest.json')), bundled);
+            if (!bundled) return;
+            const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'apc-packaged-smoke-'));
+            let backend;
+            try {
+              // Exercise the shipped JS and resource tree, not the source virtualenv.
+              const extracted = path.join(temp, 'application');
+              asar.extractAll(archive, extracted);
+              const { prepareBundledBackend } = require(path.join(extracted, 'backend.js'));
+              const { launchBackend, readStatus } = require(path.join(extracted, 'runtime.js'));
+              const prepared = await prepareBundledBackend({ resourcesPath: resources,
+                userData: path.join(temp, 'user-data'), version: pkg.version });
+              assert(prepared.backendDir.startsWith(temp + path.sep));
+              assert(fs.existsSync(prepared.pythonPath));
+              const check = spawnSync(prepared.pythonPath, ['-E', '-s', '-B', '-c',
+                'import alasio, cv2, numpy, onnxruntime; from module.ocr import verify_models; verify_models()'],
+                { cwd: prepared.backendDir, env: { ...process.env, ...prepared.env }, encoding: 'utf8' });
+              assert.equal(check.status, 0, check.stderr || 'Bundled Python/OCR import failed');
+              const server = net.createServer();
+              await new Promise((resolve, reject) => {
+                server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
+              });
+              const port = server.address().port;
+              await new Promise(resolve => server.close(resolve));
+              const options = { ...prepared, backendEnv: prepared.env, port, serial: '127.0.0.1:15562', allowControl: false,
+                url: `http://127.0.0.1:${port}/` };
+              backend = launchBackend(options, { env: { ...process.env, ...prepared.env } });
+              await backend.ready;
+              const status = await readStatus(options.url);
+              assert.equal(status.serial, options.serial);
+              assert.equal(typeof status.csrf, 'string');
+              assert.equal((await fetch(options.url)).status, 200);
+              const denied = await fetch(new URL('/api/control', options.url), { method: 'POST',
+                headers: { 'Content-Type': 'application/json', Origin: new URL(options.url).origin,
+                  'X-CSRF-Token': status.csrf }, body: JSON.stringify({ action: 'daily' }) });
+              assert.equal(denied.status, 403, 'Desktop must start read-only');
+              await backend.stop();
+              await assert.rejects(readStatus(options.url));
+            } finally {
+              if (backend) await backend.stop();
+              fs.rmSync(temp, { recursive: true, force: true });
+            }
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
+      - name: Stage verified packages and target manifest
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const { execFileSync } = require('node:child_process');
+          const pkg = require('./package.json');
+          const platform = process.env.APC_PLATFORM;
+          const arch = process.env.APC_ARCH;
+          const edition = process.env.APC_EDITION;
+          const formats = platform === 'linux' ? ['AppImage', 'zip'] : platform === 'win' ? ['exe', 'zip'] : ['zip'];
+          (async () => {
+            fs.mkdirSync('dist/release', { recursive: true });
+            const assets = [];
+            for (const format of formats) {
+              const name = `${pkg.build.productName}-${pkg.version}-${platform}-${arch}-${edition}.${format}`;
+              const source = `dist/${name}`;
+              const size = fs.statSync(source).size;
+              assert(size > 1_000_000, `Suspiciously small package: ${name}`);
+              const hash = crypto.createHash('sha256');
+              for await (const chunk of fs.createReadStream(source)) hash.update(chunk);
+              assets.push({ name, format, size, sha256: hash.digest('hex') });
+              fs.copyFileSync(source, `dist/release/${name}`);
+            }
+            const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+            const manifest = { schemaVersion: 1, version: pkg.version, commit,
+              platform, arch, edition, bundledBackend: edition === 'desktop', signed: false, assets };
+            fs.writeFileSync(`dist/release/target-${platform}-${arch}.json`, JSON.stringify(manifest, null, 2) + '\n');
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE
+      - name: Upload verified packages for release assembly
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: APC-${{ matrix.platform }}-${{ matrix.arch }}
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
-          path: |
-            app/dist/*.zip
-            app/dist/*.AppImage
-            app/dist/*.exe
+          path: app/dist/release/*

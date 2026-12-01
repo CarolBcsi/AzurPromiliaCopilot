@@ -1,0 +1,1085 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "daily_catalog": {
+      "kind": "capture",
+      "capture": "daily_resource_catalog_ready_1796066830060",
+      "sha256": "9ed0cc7744cca9a8ce81de84d4c1bd88e23e8f42e0067e0e136e2dd195f23c9b",
+      "manifest_sha256": "006f2fe90d96ae30322800103f2675a3a55f5213567ecf71f596900078be7441",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T19:27:11.720974+00:00"
+    },
+    "crisis_ii": {
+      "kind": "capture",
+      "capture": "crisis_tier2_1796058529464",
+      "sha256": "d7564eba4fac826d5355e468998577ac9cd3c0b9677f443d0ecd4dfd9b25e5e6",
+      "manifest_sha256": "f2f89fa13e99ee15098c191d1dd68682ab6e57ea34056f3364687c23f750cc14",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T17:08:51.093874+00:00"
+    },
+    "crisis_iii": {
+      "kind": "capture",
+      "capture": "crisis_ready_1796057704106",
+      "sha256": "d4e13d992acfb1079f844da160ed41fc34ce31bb44595d22988e4e94c4facced",
+      "manifest_sha256": "e288d123578dd6982fd98473493b6927131982c58b34509f2ac91d2a4fa2ddb8",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:55:05.540916+00:00"
+    },
+    "remnant_i": {
+      "kind": "capture",
+      "capture": "weekly_darkflame_i_1796108256490",
+      "sha256": "be2ab377fb7194b3c87d715dc1959babb14c0594e7eb72dce5e718450e2c852f",
+      "manifest_sha256": "0b183c2fa9ff189bb8cc0ae29127f58851d9a8e4ed850c33ba2b97114e09fe95",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-12-01T06:57:37.814251+00:00"
+    },
+    "remnant_ii": {
+      "kind": "capture",
+      "capture": "weekly_catalog_ready_1796108214323",
+      "sha256": "29d81eeb733442d109153fc5c91cadc8b3b2a2d2078a491a53f4de7b51393fe6",
+      "manifest_sha256": "8768fd13108c374baa5d3a421f73f65cee2df8dd98ab618ea56a9fbcfaccb16d",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-12-01T06:56:55.824773+00:00"
+    },
+    "buildings": {
+      "kind": "capture",
+      "capture": "production_buildings_1796101080245",
+      "sha256": "3568c2185afe8ea477696e610f20ec92ef23a2b3a2463b4a29a0bd6481f9938e",
+      "manifest_sha256": "645bc135a0b7e41f23bb95072f118a85c32842147092022df329e9455d85b136",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-12-01T04:58:03.062492+00:00"
+    },
+    "cooking": {
+      "kind": "capture",
+      "capture": "cooking_cauldron_ready_1796101192307",
+      "sha256": "983b1f21612420759deb19710dec7031ee707d4f4b45a4bbcaa64aa223346a97",
+      "manifest_sha256": "97c148518987a1ea1825ea0a89070e8faf0260111d3525811a34746c9571a6c1",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-12-01T04:59:55.615331+00:00"
+    },
+    "daily_head": {
+      "kind": "capture",
+      "capture": "active_ready_1796056306402",
+      "sha256": "4ffb9bb99a3ab447292bd498c9ad1dc62abc68917ef2c128a137605f4b805dc1",
+      "manifest_sha256": "61221bd9ecb6abb69bc3733f788502f4b1f25c87d5a775b6e6c3bc33f5f9a0be",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:31:47.619392+00:00"
+    },
+    "daily_middle": {
+      "kind": "capture",
+      "capture": "daily_end_1796056578400",
+      "sha256": "dffed4644ec460b541d2d19daf44a1a430f8093b2b54c359ed839871d16cf565",
+      "manifest_sha256": "b72d86c521d649ea121a0bcd601171a504a1f09300d582397363211fe031d054",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:36:19.579789+00:00"
+    },
+    "daily_tail": {
+      "kind": "capture",
+      "capture": "daily_tail_1796056603833",
+      "sha256": "7e72daed02b5a41130428aababb85d44606f18532b5dce455280c4db8b1ff5a0",
+      "manifest_sha256": "530642cdf6536eeef1ab479231a4f66e971ab534cac6cc67a430f73f17cbd5df",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:36:45.041626+00:00"
+    },
+    "weekly_head": {
+      "kind": "capture",
+      "capture": "weekly_active_1796056420183",
+      "sha256": "e6ce45b738aa414006bf720e4beb1ff9dcdd0fd2230f9cc9ac0cea515fe5ea46",
+      "manifest_sha256": "67524e698c9f538dc355993b4eda66c90671e3cd88468ab637192582f8ac591d",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:33:41.362596+00:00"
+    },
+    "weekly_middle": {
+      "kind": "capture",
+      "capture": "weekly_middle_1796056494064",
+      "sha256": "1887041a939e8541b106f589fba95eea87b30f5a2faf2eb2d2d144a819cdcebb",
+      "manifest_sha256": "ff12e6417bd00e8a0768c5e1f1b14ee2a659a0c207ccdb5b25c2a3a298f871cc",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:34:55.262827+00:00"
+    },
+    "weekly_tail": {
+      "kind": "capture",
+      "capture": "weekly_end_1796056520447",
+      "sha256": "798acb057f281576705b27507974cbace0b28c6a517d529208b8bca3a342fb2d",
+      "manifest_sha256": "95d4b415447f28f10a44d9c82d086147724687fd3805b76e3257a796d4884572",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:35:21.632565+00:00"
+    },
+    "orders_top": {
+      "kind": "capture",
+      "capture": "orders_ready_1796057274664",
+      "sha256": "44b71fd87070d2ac4198d41d2195e4279fe7dd3668622d713376fc50425a7a07",
+      "manifest_sha256": "1a75d8e27ebd27379df911a91376938bbde7367a27433706b896debdadb24b78",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:47:56.198186+00:00"
+    },
+    "orders_bottom": {
+      "kind": "capture",
+      "capture": "orders_bottom_1796057343113",
+      "sha256": "67f3bdc59de9a5d7f5609e7eeeeb85d2745408e9e5d2cc58e2d3668847f14faa",
+      "manifest_sha256": "37eaf4a88da5a02d32d9d3d9cc268679f7f08055744a3d8c80876d52edca2341",
+      "client_version": "1.0.1",
+      "captured_at_utc": "2026-11-30T16:49:04.569192+00:00"
+    },
+    "weekly_report": {
+      "kind": "report",
+      "path": "20261201T101123-536723Z-oz0vbafg.json",
+      "sha256": "e5a37e53e9b079ee9be0276e6bb318f6bdbe6a19ae60dc48c74d5828436c862a"
+    },
+    "historical_products": {
+      "kind": "historical",
+      "repository": "PotRooms/AzurPromiliaData",
+      "commit": "422f7d9a2550f0b83af335edfd0ea7b1d2e2318c",
+      "files": [
+        {
+          "path": "NewTable/products.json",
+          "sha256": "c28e6ce6de7c4c45fb5577a9df167193050e2eee694588b37d35ebab25e52a0f"
+        },
+        {
+          "path": "NewTable/common_item.json",
+          "sha256": "15a56b44b2915411a81fd8f7efda877b73fc1d8f5276f00e030c90a91d9df5b3"
+        },
+        {
+          "path": "TableLang/common_item.json",
+          "sha256": "33c8be31125a545b090cf946808b451c81ac27ad2382e7e4cabe7dc84adc7eb5"
+        }
+      ]
+    },
+    "historical_buildings": {
+      "kind": "historical",
+      "repository": "PotRooms/AzurPromiliaData",
+      "commit": "422f7d9a2550f0b83af335edfd0ea7b1d2e2318c",
+      "files": [
+        {
+          "path": "NewTable/home_building.json",
+          "sha256": "ea434ac29860f4cc7f0a10a8b0e4a341e23f226a2f41d3b0fbdd6c27d53bb200"
+        },
+        {
+          "path": "TableLang/home_building.json",
+          "sha256": "964a1e1a86bdd489977ed100eaf8c4fef561bc22048afbd1869a616bda287077"
+        }
+      ]
+    }
+  },
+  "entries": [
+    {
+      "id": "stage:daily_silver:ii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u94f6\u5149\u95ea\u95ea",
+      "aliases": [],
+      "page": "daily_catalog",
+      "tab": "\u57fa\u7840\u6750\u6599",
+      "difficulty": "II",
+      "source_refs": [
+        "daily_catalog"
+      ],
+      "profile_id": "daily_silver_ii",
+      "game_ids": {}
+    },
+    {
+      "id": "stage:daily_crystal:ii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u7ed3\u6676\u8403\u53d6",
+      "aliases": [],
+      "page": "daily_catalog",
+      "tab": "\u57fa\u7840\u6750\u6599",
+      "difficulty": "II",
+      "source_refs": [
+        "daily_catalog"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:daily_temper:ii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u5343\u9524\u767e\u70bc",
+      "aliases": [],
+      "page": "daily_catalog",
+      "tab": "\u57fa\u7840\u6750\u6599",
+      "difficulty": "II",
+      "source_refs": [
+        "daily_catalog"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_blocked_route:ii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u88ab\u963b\u622a\u7684\u8def\u7ebf",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "II",
+      "source_refs": [
+        "crisis_ii"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_herbs:ii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u7ba1\u7ba1\u5947\u6ce2\uff0c\u6551\u6551\u8349\u836f",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "II",
+      "source_refs": [
+        "crisis_ii"
+      ],
+      "profile_id": "crisis_herbs_ii",
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_wind:iii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u9010\u98ce\u821e\u6b65",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "III",
+      "source_refs": [
+        "crisis_iii"
+      ],
+      "profile_id": "crisis_wind_iii",
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_help:iii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u987a\u8def\u5e2e\u4e2a\u5fd9",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "III",
+      "source_refs": [
+        "crisis_iii"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_boar_king:iii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u732a\u738b\u4e89\u9738",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "III",
+      "source_refs": [
+        "crisis_iii"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_opportunity:iii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u597d\u673a\u4f1a",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "III",
+      "source_refs": [
+        "crisis_iii"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_wrong_place:iii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u6211\u8e29\u9519\u5730\u65b9\u4e86",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "III",
+      "source_refs": [
+        "crisis_iii"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:crisis_illusion:iii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u8ff7\u5e7b\u4e4b\u821e",
+      "aliases": [],
+      "page": "crisis_catalog",
+      "tab": null,
+      "difficulty": "III",
+      "source_refs": [
+        "crisis_iii"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "stage:weekly_darkflame:i",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u6697\u7130\u517d",
+      "aliases": [],
+      "page": "weekly_catalog",
+      "tab": null,
+      "difficulty": "I",
+      "source_refs": [
+        "remnant_i"
+      ],
+      "profile_id": "weekly_remnant_darkflame_i",
+      "game_ids": {}
+    },
+    {
+      "id": "stage:weekly_darkflame:ii",
+      "kind": "stage",
+      "provenance": "observed",
+      "name": "\u6697\u7130\u517d",
+      "aliases": [],
+      "page": "weekly_catalog",
+      "tab": null,
+      "difficulty": "II",
+      "source_refs": [
+        "remnant_ii"
+      ],
+      "profile_id": "weekly_remnant_darkflame_ii",
+      "game_ids": {}
+    },
+    {
+      "id": "building:workbench",
+      "kind": "building",
+      "provenance": "observed",
+      "name": "\u5de5\u4f5c\u53f0",
+      "aliases": [],
+      "page": "production_buildings",
+      "tab": "\u751f\u4ea7\u5efa\u7b51",
+      "difficulty": null,
+      "source_refs": [
+        "buildings"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "building:resonance",
+      "kind": "building",
+      "provenance": "observed",
+      "name": "\u5171\u9e23\u77f3\u53f0",
+      "aliases": [],
+      "page": "production_buildings",
+      "tab": "\u751f\u4ea7\u5efa\u7b51",
+      "difficulty": null,
+      "source_refs": [
+        "buildings"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "building:cooking",
+      "kind": "building",
+      "provenance": "observed",
+      "name": "\u70f9\u996a\u9505",
+      "aliases": [],
+      "page": "production_buildings",
+      "tab": "\u751f\u4ea7\u5efa\u7b51",
+      "difficulty": null,
+      "source_refs": [
+        "buildings"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "building_tab:farming",
+      "kind": "building_tab",
+      "provenance": "observed",
+      "name": "\u8015\u4f5c\u5c0f\u5c4b",
+      "aliases": [],
+      "page": "production_buildings",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "buildings"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "recipe:biscuit_small",
+      "kind": "recipe",
+      "provenance": "observed",
+      "name": "\u666e\u901a\u5c0f\u4efd\u6ce2\u6ce2\u997c",
+      "aliases": [
+        "\u5c0f\u4efd\u6ce2\u6ce2\u997c"
+      ],
+      "page": "production_cooking",
+      "tab": "\u8fd1\u671f",
+      "difficulty": null,
+      "source_refs": [
+        "cooking"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:wind_chime",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u6d6e\u97f3\u98ce\u94c3\u59d4\u6258",
+      "aliases": [
+        "\u6d6e\u97f3\u98ce\u94c3"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "orders_top",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:dust_brick",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u5c18\u77f3\u7816\u4f9b\u5e94",
+      "aliases": [
+        "\u5c18\u77f3\u7816"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "orders_top",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:peach_lychee",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u6843\u8354\u5b50\u5f81\u96c6",
+      "aliases": [
+        "\u6843\u8354\u5b50"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "orders_top",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:wood_carving",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u82d7\u9e21\u6728\u96d5\u59d4\u6258",
+      "aliases": [
+        "\u82d7\u9e21\u6728\u96d5"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "orders_bottom",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:eggs",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u65b0\u9c9c\u7684\u86cb\u5f81\u96c6",
+      "aliases": [
+        "\u65b0\u9c9c\u7684\u86cb"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "orders_bottom",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:wolf_statue",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u72fc\u795e\u77f3\u4fd1\u6279\u91cf\u59d4\u6258",
+      "aliases": [
+        "\u72fc\u795e\u77f3\u4fd1"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:moon_cloth",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u6708\u9ebb\u5e03\u8ba2\u5355",
+      "aliases": [
+        "\u6708\u9ebb\u5e03"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:honey",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u871c\u6c41\u5f81\u96c6",
+      "aliases": [
+        "\u871c\u6c41"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "orders_top"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "order:red_mushroom",
+      "kind": "order",
+      "provenance": "observed",
+      "name": "\u6591\u7ea2\u83c7\u5f81\u96c6",
+      "aliases": [
+        "\u6591\u7ea2\u83c7"
+      ],
+      "page": "home_orders",
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "orders_bottom"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:login",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u6bcf\u65e5\u767b\u5f55",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_head"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:stamina",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u6d88\u8017200\u70b9\u539f\u521d\u4e4b\u6d41",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_head"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:enemies",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u7d2f\u8ba1\u51fb\u8d2530\u4e2a\u654c\u4eba",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_head"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:duel",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u53c2\u4e0e1\u6b21\u4efb\u610f\u6a21\u5f0f\u7684\u5947\u6ce2\u5bf9\u51b3",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_head"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:hero_upgrade",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u63d0\u53471\u6b21\u89d2\u8272\u7b49\u7ea7",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_middle"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:spirit_upgrade",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u63d0\u53471\u6b21\u7075\u5b50\u7b49\u7ea7",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_middle"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:kibo_upgrade",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u63d0\u53471\u6b21\u5947\u6ce2\u7b49\u7ea7",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_middle"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:capture",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u661f\u7ed31\u53ea\u5947\u6ce2",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_middle"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:crisis",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u5b8c\u62101\u6b21\u5371\u673a\u8ba8\u4f10",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_tail"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:production",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u8fdb\u884c1\u6b21\u5bb6\u56ed\u5236\u9020/\u70f9\u996a",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_tail"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:daily:boss",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u51fb\u8d25\u6216\u661f\u7ed31\u53ea\u5934\u76ee\u6216\u7279\u5f02\u4f53\u5947\u6ce2",
+      "aliases": [],
+      "page": "daily",
+      "tab": "\u65e5\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "daily_tail"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:login",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u7d2f\u8ba1\u767b\u5f555\u5929",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_head",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:stamina",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u6d88\u80171000\u70b9\u539f\u521d\u4e4b\u6d41",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_head",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:duel",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u53c2\u4e0e3\u6b21\u4efb\u610f\u6a21\u5f0f\u7684\u5947\u6ce2\u5bf9\u51b3",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_head",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:orders",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u5b8c\u62105\u7b14\u5bb6\u56ed\u4ea4\u6613\u7ad9\u8ba2\u5355",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_head",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:remnant",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u5b8c\u62102\u6b21\u5f80\u5384\u6b8b\u5f71\u59d4\u6258",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_middle",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:chests",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u5f00\u542f10\u4e2a\u91ce\u5916\u968f\u673a\u5b9d\u7bb1",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_middle",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:crisis",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u5b8c\u62103\u6b21\u5371\u673a\u8ba8\u4f10",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_tail",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:capture",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u661f\u7ed310\u53ea\u5947\u6ce2",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_tail",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "activity:weekly:boss",
+      "kind": "activity",
+      "provenance": "observed",
+      "name": "\u51fb\u8d25\u6216\u661f\u7ed33\u53ea\u5934\u76ee\u6216\u7279\u5f02\u4f53\u5947\u6ce2",
+      "aliases": [],
+      "page": "weekly",
+      "tab": "\u5468\u5e38\u6d3b\u8dc3",
+      "difficulty": null,
+      "source_refs": [
+        "weekly_tail",
+        "weekly_report"
+      ],
+      "profile_id": null,
+      "game_ids": {}
+    },
+    {
+      "id": "historical:recipe:products:120001",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u5c18\u77f3\u7816",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "120001",
+        "common_item": "351000"
+      }
+    },
+    {
+      "id": "historical:recipe:products:170003",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u6708\u9ebb\u5e03",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "170003",
+        "common_item": "313013"
+      }
+    },
+    {
+      "id": "historical:recipe:products:180001",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u82d7\u9e21\u6728\u96d5",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "180001",
+        "common_item": "1200001"
+      }
+    },
+    {
+      "id": "historical:recipe:products:910141",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u5c0f\u4efd\u6ce2\u6ce2\u997c",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "910141",
+        "common_item": "355140"
+      }
+    },
+    {
+      "id": "historical:recipe:products:910142",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u4e2d\u4efd\u6ce2\u6ce2\u997c",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "910142",
+        "common_item": "355141"
+      }
+    },
+    {
+      "id": "historical:recipe:products:910143",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u5927\u4efd\u6ce2\u6ce2\u997c",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "910143",
+        "common_item": "355142"
+      }
+    },
+    {
+      "id": "historical:recipe:products:910144",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u8c6a\u534e\u6ce2\u6ce2\u997c",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "910144",
+        "common_item": "355143"
+      }
+    },
+    {
+      "id": "historical:recipe:products:910145",
+      "kind": "recipe",
+      "provenance": "historical",
+      "name": "\u81f3\u5c0a\u6ce2\u6ce2\u997c",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_products"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "products": "910145",
+        "common_item": "355144"
+      }
+    },
+    {
+      "id": "historical:building:home_building:10000",
+      "kind": "building",
+      "provenance": "historical",
+      "name": "\u5de5\u4f5c\u53f0",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_buildings"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "home_building": "10000",
+        "home_building_group": "1000"
+      }
+    },
+    {
+      "id": "historical:building:home_building:100011",
+      "kind": "building",
+      "provenance": "historical",
+      "name": "\u70f9\u996a\u9505 Lv.1",
+      "aliases": [],
+      "page": null,
+      "tab": null,
+      "difficulty": null,
+      "source_refs": [
+        "historical_buildings"
+      ],
+      "profile_id": null,
+      "game_ids": {
+        "home_building": "100011",
+        "home_building_group": "10001"
+      }
+    }
+  ]
+}

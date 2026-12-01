@@ -43,7 +43,8 @@ function loadOptions(argv, env, defaultConfig, defaultBackendDir) {
   if (configPath && fs.existsSync(configPath)) {
     config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     if (!config || Array.isArray(config) || typeof config !== "object" ||
-        Object.keys(config).some(key => !["url", "backendDir", "serial", "port", "allowControl"].includes(key))) {
+        Object.keys(config).some(key => !["mode", "url", "backendDir", "serial", "port", "allowControl"].includes(key)) ||
+        (config.mode !== undefined && config.mode !== "bundled")) {
       throw new Error("Invalid desktop configuration fields.");
     }
   } else if (values.config || env.APC_APP_CONFIG) {
@@ -89,6 +90,11 @@ function backendCommand(options, env = process.env, platform = process.platform)
     if (env[key] !== undefined) cleanEnv[key] = env[key];
   }
   cleanEnv.PYTHONUNBUFFERED = "1";
+  if (options.backendEnv) {
+    for (const key of ["PATH", "LD_LIBRARY_PATH", "APC_ADB", "APC_SCRCPY_SERVER", "PYTHONNOUSERSITE"]) {
+      if (typeof options.backendEnv[key] === "string") cleanEnv[key] = options.backendEnv[key];
+    }
+  }
   const args = ["-E", "-s", "-B", "-u", dashboard, "--host", "127.0.0.1",
     "--port", String(options.port), "--serial", options.serial];
   if (options.allowControl) args.push("--allow-control");
@@ -115,6 +121,26 @@ function readStatus(url, timeoutMs = 3000) {
     });
     req.on("timeout", () => req.destroy(new Error("Dashboard API timed out.")));
     req.on("error", reject);
+  });
+}
+
+function connectDevice(options, { spawnProcess = spawn, env = process.env } = {}) {
+  const command = backendCommand(options, env);
+  const adb = options.backendEnv?.APC_ADB || "adb";
+  return new Promise((resolve, reject) => {
+    const child = spawnProcess(adb, ["connect", options.serial], { ...command.options, stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    const timer = setTimeout(() => child.kill("SIGTERM"), 12000);
+    child.stdout.on("data", chunk => { output = (output + chunk.toString()).slice(-8192); });
+    child.stderr.on("data", () => {});
+    child.once("error", error => { clearTimeout(timer); reject(error); });
+    child.once("exit", code => {
+      clearTimeout(timer);
+      const verified = output.split(/\r?\n/).some(line =>
+        line === `connected to ${options.serial}` || line === `already connected to ${options.serial}`);
+      if (code === 0 && verified) resolve();
+      else reject(new Error(`Unable to connect Android at ${options.serial}. Check the emulator and ADB address.`));
+    });
   });
 }
 
@@ -166,4 +192,4 @@ function launchBackend(options, { spawnProcess = spawn, timeoutMs = 20000, env =
   return { child, ready, stop };
 }
 
-module.exports = { dashboardURL, loadOptions, sameOrigin, backendCommand, launchBackend, readStatus };
+module.exports = { dashboardURL, loadOptions, sameOrigin, backendCommand, launchBackend, readStatus, connectDevice };

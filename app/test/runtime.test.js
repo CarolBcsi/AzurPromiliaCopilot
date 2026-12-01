@@ -8,7 +8,7 @@ const net = require("node:net");
 const { EventEmitter } = require("node:events");
 const { PassThrough } = require("node:stream");
 const { test } = require("node:test");
-const { dashboardURL, loadOptions, sameOrigin, backendCommand, launchBackend, readStatus } = require("../runtime");
+const { dashboardURL, loadOptions, sameOrigin, backendCommand, launchBackend, readStatus, connectDevice } = require("../runtime");
 
 const source = path.resolve(__dirname, "../..");
 
@@ -25,6 +25,37 @@ function backendFixture(t) {
   fs.writeFileSync(path.join(dir, "dashboard.py"), "");
   return loadOptions([], {}, undefined, dir);
 }
+
+test("bundled environment retains native runtime paths without injecting Python overrides", t => {
+  const options = backendFixture(t);
+  options.backendEnv = { PATH: "/bundle/bin:/usr/bin", LD_LIBRARY_PATH: "/bundle/lib/native",
+    APC_ADB: "/bundle/bin/adb", APC_SCRCPY_SERVER: "/bundle/server", PYTHONPATH: "/unsafe" };
+  const env = backendCommand(options, {}).options.env;
+  assert.equal(env.LD_LIBRARY_PATH, options.backendEnv.LD_LIBRARY_PATH);
+  assert.equal(env.PATH, options.backendEnv.PATH);
+  assert.equal(env.APC_SCRCPY_SERVER, options.backendEnv.APC_SCRCPY_SERVER);
+  assert.equal(env.PYTHONPATH, undefined);
+});
+
+test("bundled ADB connection verifies the selected transport without game commands", async t => {
+  const options = backendFixture(t);
+  options.backendEnv = { APC_ADB: "/bundle/bin/adb", PATH: "/bundle/bin:/usr/bin" };
+  for (const [response, accepted] of [[`connected to ${options.serial}`, true],
+    [`already connected to ${options.serial}`, true], ["failed to connect", false]]) {
+    const request = connectDevice(options, { spawnProcess: (file, args, settings) => {
+      assert.equal(file, "/bundle/bin/adb");
+      assert.deepEqual(args, ["connect", options.serial]);
+      assert.equal(settings.shell, false);
+      const child = new EventEmitter();
+      child.stdout = new PassThrough(); child.stderr = new PassThrough();
+      child.kill = () => {};
+      setImmediate(() => { child.stdout.write(response+"\n"); child.emit("exit", 0); });
+      return child;
+    } });
+    if (accepted) await request;
+    else await assert.rejects(request, /Unable to connect Android/);
+  }
+});
 
 test("URL policy allows HTTPS and explicit loopback HTTP only", () => {
   for (const url of ["http://127.0.0.1:22467", "http://localhost:22467/", "http://[::1]:22467", "https://apc.example.org"]) {

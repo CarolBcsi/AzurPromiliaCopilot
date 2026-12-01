@@ -1,8 +1,8 @@
 {
   "name": "azur-promilia-copilot",
-  "version": "0.1.0",
+  "version": "0.2.0-beta.1",
   "private": true,
-  "description": "Native desktop client for the APC dashboard",
+  "description": "APC desktop with a bundled Linux ARM64 backend and remote clients for other platforms",
   "author": "AzurPromiliaCopilot contributors",
   "main": "main.js",
   "engines": { "node": ">=22" },
@@ -13,7 +13,8 @@
     "pack": "electron-builder --dir --publish never"
   },
   "dependencies": {
-    "js-yaml": "4.3.2"
+    "js-yaml": "4.3.2",
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -25,7 +26,7 @@
     "asar": true,
     "npmRebuild": false,
     "directories": { "output": "dist" },
-    "files": ["main.js", "runtime.js", "package.json"],
+    "files": ["main.js", "runtime.js", "backend.js", "setup.js", "setup-preload.js", "setup.html", "setup-renderer.js", "setup.css", "console-sc.woff", "OFL.txt", "updates.js", "package.json"],
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
     "linux": { "target": ["AppImage", "zip"], "category": "Utility" },
     "win": { "target": ["portable", "zip"], "signAndEditExecutable": false },

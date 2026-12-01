@@ -1,118 +1,63 @@
 # APC Desktop
 
-Electron opens the existing APC dashboard and its real `/api/status`,
-`/api/config`, and `/api/control` endpoints. It does not duplicate the web UI,
-bundle a Python runtime, install a backend, or run game commands on launch.
+## 下载与启动
 
-## Local backend (Linux ARM64)
+从 [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) 下载对应平台文件，解压或运行安装包。Linux AppImage 需先授予可执行权限：
 
-Requires a graphical Linux desktop, Node.js 22+ and the existing bootstrapped
-`AzurPromiliaCopilot/.venv`. Run as a regular desktop user, not root. Do not
-disable Chromium's sandbox.
-
-```sh
-cd /path/to/AzurPromiliaCopilot/app
-npm ci
-npm start
+```bash
+chmod +x AzurPromiliaCopilot-*-linux-arm64-desktop.AppImage
+./AzurPromiliaCopilot-*-linux-arm64-desktop.AppImage
 ```
 
-This starts `.venv/bin/python -E -s -B -u dashboard.py` on
-`http://127.0.0.1:22467/` by default. Local mode reads `Webui.WebuiPort` from
-the backend's `config/deploy.yaml` (falling back to `config/deploy.template.yaml`
-and then 22467), matching the ALAS/SRC deployment convention. It always binds
-to loopback. It waits for the child's successful bind and actual
-API response before opening the window. An occupied port is an error; no
-existing process is adopted, replaced, or stopped. Closing the app terminates
-only its own dashboard child, never a process group, game, or external server.
-Already-started automation remains under the dashboard supervisor's own
-stop/TTL policy; use the dashboard Stop command before closing to stop a task.
+使用普通桌面用户启动，不以 root 运行，不关闭 Chromium 沙箱。安装包未签名；macOS 未公证。
 
-Local startup is read-only. Controls require an explicit opt-in:
+## 本地版
 
-```sh
-npm start -- --allow-control --serial 127.0.0.1:15562 --port 22468
-```
+Linux ARM64 的 `desktop` 包内置 CPython 3.13、固定版本 Alasio、OCR 和模型、ADB、scrcpy 以及 APC 后端。要求 glibc 2.35+。首次打开选择“本地运行”，填写 ADB 地址，程序自动解包到用户数据目录并启动控制台；不调用系统 Python，不在线安装依赖。
 
-No input is sent until the user actually invokes a control in the dashboard.
-The Python backend is Linux-only; its wheel locks are Linux ARM64-only.
+“允许执行任务”决定是否开放控制按钮。打开 App 本身不会点击游戏；必须在控制台开始任务。端口占用会报告错误，不接管或停止已有服务。
 
-## Client mode (Linux, Windows, macOS)
+运行环境位于用户数据目录的 `backends/<version>/`，持久数据位于 `backend-state/{config,log,runs,state}`。换版本共享持久数据，不覆盖配置。关闭 App 只结束它自己启动的控制台；停止已启动的自动化任务应先点控制台“停止”。
 
-```sh
-npm ci
-npm start -- --url http://127.0.0.1:22467
-```
+## 远程客户端
 
-This opens an already-running dashboard and never launches or stops a backend.
-For a remote Linux host, an SSH forward preserves the backend's loopback and
-origin protections without exposing its unauthenticated control API:
+Windows、macOS 和 Linux x64 的 `remote-client` 包不包含本地 Python 后端。首次选择“连接服务”，填写已有 APC 服务地址。
 
-```sh
+后端默认仅监听回环地址。远程访问可先建立 SSH 转发：
+
+```bash
 ssh -N -L 22467:127.0.0.1:22467 user@backend-host
 ```
 
-`https://your-dashboard.example/` is also accepted, but deployment must provide
-authentication and a correctly configured reverse proxy. The current backend
-deliberately rejects non-loopback Host and Origin headers; merely placing a
-public HTTPS URL in this config does not deploy or authorize a remote server.
-Never expose the raw dashboard publicly. Non-loopback HTTP, URL credentials,
-query tokens, fragments, and subpaths are rejected. Certificates are verified.
+App 连接 `http://127.0.0.1:22467/`。不要直接把未认证的控制接口开放到公网。
 
-Config precedence is CLI, environment, then JSON config. Environment variables:
-`APC_DASHBOARD_URL`, `APC_BACKEND_DIR` (absolute project path), `APC_SERIAL`,
-`APC_APP_PORT`, and `APC_APP_CONFIG` (JSON file). Pass `--config /path/config.json`
-or place `config.json` in Electron's user-data directory:
+## 设置与更新
 
-- Linux: `${XDG_CONFIG_HOME:-~/.config}/azur-promilia-copilot/config.json`
-- Windows: `%APPDATA%/azur-promilia-copilot/config.json`
-- macOS: `~/Library/Application Support/azur-promilia-copilot/config.json`
+“帮助 → 连接设置”更换连接方式；“帮助 → 检查更新”检查当前稳定版或测试版通道，并打开 Release 下载页。更新是下载新安装包后替换应用，任务数据不随包删除。
 
-```json
-{"url": "http://127.0.0.1:22467/"}
-```
+用户数据目录：
 
-For local mode the JSON fields are `backendDir`, `serial`, `port`, and
-`allowControl` (boolean). Packaged clients need either `url` or `backendDir`;
-source launches default to the parent project directory. For example:
+- Linux：`${XDG_CONFIG_HOME:-~/.config}/azur-promilia-copilot/`
+- Windows：`%APPDATA%/azur-promilia-copilot/`
+- macOS：`~/Library/Application Support/azur-promilia-copilot/`
 
-```sh
-./AzurPromiliaCopilot-0.1.0-linux-arm64.AppImage --backend-dir /absolute/path/AzurPromiliaCopilot
-```
+高级用法支持 `--url`、`--backend-dir`、`--serial`、`--port`、`--allow-control`、`--config`。优先级为命令行、环境变量、用户配置。`APC_DASHBOARD_URL` 和 `APC_BACKEND_DIR` 可选择外部服务或已有源码安装。
 
-The renderer is sandboxed with no Node integration or preload bridge. Network
-requests and navigation are restricted to the configured origin. Popups,
-downloads, webviews, and permission requests are denied.
+## 构建
 
-## Tests and packages
-
-Policy/lifecycle tests use Node and the small npm dependencies, not Electron.
-On Linux with `.venv` present they
-also launch a real dashboard in a disposable directory, call its API, and
-verify read-only behavior, port conflicts, and process ownership. No ADB,
-game, private screenshots, or Electron SDK is needed for these tests:
-
-```sh
-ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund
+```bash
+npm ci
 npm test
 ```
 
-On each corresponding native build host, install normally with `npm ci`, then:
+Linux ARM64 完整包先从仓库根目录构建后端：
 
-```sh
-npm run dist -- --linux --arm64
-npm run dist -- --linux --x64
-npm run dist -- --win --x64
-npm run dist -- --mac --arm64
-npm run dist -- --mac --x64
+```bash
+.venv/bin/python tools/build_desktop_backend.py --version 0.2.0-beta.1 --output app/build/backend --smoke-test
 ```
 
-The commands create AppImage/ZIP (Linux), portable EXE/ZIP (Windows), and ZIP
-(macOS) in `dist/`. Packages contain the client only, not `.venv`, captured
-images, credentials, or runtime data. They are unsigned; platform trust
-warnings are expected. Signing/notarization and store distribution are not set up.
+正式平台矩阵由 `.github/workflows/apc.yml` 生成。它在安装包中验证后端解包、Python/OCR 导入、控制台启动与只读状态。其他平台不会带入 ARM64 后端。
 
-`.github/workflows/apc.yml` tests on native `ubuntu-24.04-arm` using the pinned
-public Alasio commit, base hashed lock, and hashed OCR lock. Private replay tests
-skip on public checkouts. Pushes and manual dispatch build native artifacts;
-pull requests run tests only. Artifacts expire after 14 days. The workflow has
-only `contents: read` permission and does not create releases or publish to stores.
+推送与 `package.json` 一致的 `v<version>` 标签触发 `release.yml`：构建全部平台、生成清单和 SHA256、上传草稿、核对服务器端文件摘要，最后发布。手工 dry-run 只生成产物，不创建 Release；测试版本标记为 prerelease。
+
+完整后端、远程客户端的差异写入每个 Release 的 `manifest.json`，不根据文件名猜测兼容性。

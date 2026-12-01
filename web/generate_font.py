@@ -14,6 +14,8 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parent
     text = "".join((root / name).read_text() for name in ("app.js", "index.html", "manifest.webmanifest"))
     text += (root.parent / "dashboard.py").read_text()
+    for name in ("setup.html", "setup-renderer.js", "updates.js"):
+        text += (root.parent / "app" / name).read_text()
     stages = root.parent / "module/config/routine/native_auto_stages.json"
     text += json.dumps(json.loads(stages.read_text()), ensure_ascii=False)
     font = TTFont(args.source, fontNumber=2)
