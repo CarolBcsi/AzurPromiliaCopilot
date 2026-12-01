@@ -43,7 +43,9 @@ Update:
   # Update source of the mod, the mirrors of its update server
   # A single url, name to url, group to mirrors, or the flat/nested mix
   # An empty value declares no update source, the mod is never checked
-  mirrors: ''
+  mirrors:
+    global:
+      github: https://raw.githubusercontent.com/X-Zero-L/AzurPromiliaCopilot/refs/heads/packs/packrepo
   # Mirrors of the PyPI simple index the distributions are downloaded from
   # The same forms as 'mirrors'; remove the key to use the default mirrors
   pypi_mirrors:

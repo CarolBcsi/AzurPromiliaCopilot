@@ -1,5 +1,20 @@
 {
  "icons": {
+  "UI/Icon/Currency/tex_icon_currency_diamond.png": {
+   "file": "c4d1b107752ce0ab.webp",
+   "items": [
+    "currency:1"
+   ],
+   "size": [
+    121,
+    128
+   ],
+   "source_sha256": "c4d1b107752ce0abd48ea2f5b13b1ea82bfef28f3fc4a5dcf5c090191e7effd1",
+   "source_size": [
+    186,
+    196
+   ]
+  },
   "UI/Icon/Currency/tex_icon_currency_gold.png": {
    "file": "5d723d3efdb95afd.webp",
    "items": [
@@ -345,6 +360,66 @@
    "source_size": [
     195,
     223
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_collection036.png": {
+   "file": "a66e1ba12149e6d3.webp",
+   "items": [
+    "common_item:314001"
+   ],
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "a66e1ba12149e6d364f73496aa97cb5f2a9a20bfa970720dc5917bd8f739103c",
+   "source_size": [
+    206,
+    205
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_collection037.png": {
+   "file": "29569fa46b9ccf96.webp",
+   "items": [
+    "common_item:314002"
+   ],
+   "size": [
+    122,
+    128
+   ],
+   "source_sha256": "29569fa46b9ccf968e291b2de07d6db12e5a85322cbc9fd9ca3952022825034b",
+   "source_size": [
+    209,
+    219
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_collection038.png": {
+   "file": "bc1e5c7b3218ca95.webp",
+   "items": [
+    "common_item:314003"
+   ],
+   "size": [
+    128,
+    117
+   ],
+   "source_sha256": "bc1e5c7b3218ca95aafbd0cdb3c2b06abf5247e2dcc027d482b66b82b99613f0",
+   "source_size": [
+    223,
+    204
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_collection039.png": {
+   "file": "c353d90de2c1e34a.webp",
+   "items": [
+    "common_item:314004"
+   ],
+   "size": [
+    128,
+    119
+   ],
+   "source_sha256": "c353d90de2c1e34a1ae51b2b6ab4f5d3812b81eced42fdfc3388db76557263be",
+   "source_size": [
+    217,
+    201
    ]
   },
   "UI/Icon/Item/tex_icon_item_crop01.png": {
@@ -1742,6 +1817,21 @@
     202
    ]
   },
+  "UI/Icon/Item/tex_icon_item_expitempet02.png": {
+   "file": "e2ab1df5c809e813.webp",
+   "items": [
+    "common_item:402001"
+   ],
+   "size": [
+    117,
+    128
+   ],
+   "source_sha256": "e2ab1df5c809e813e9dfc73158429ddd1bd66a7e4bc3640dc3dd6df2f64fe29c",
+   "source_size": [
+    179,
+    196
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_explore_01.png": {
    "file": "5995d96112ae6432.webp",
    "items": [
@@ -1965,6 +2055,81 @@
    "source_size": [
     191,
     211
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_gift_1_050.png": {
+   "file": "eaa42eb7247815cc.webp",
+   "items": [
+    "common_item:1531010"
+   ],
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "eaa42eb7247815cce5e8b517365c42b7c9bee84f23713db8c766a3bcca596d68",
+   "source_size": [
+    219,
+    218
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_gift_1_055.png": {
+   "file": "fb5b7e6bc3c6de9f.webp",
+   "items": [
+    "common_item:1531015"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "fb5b7e6bc3c6de9f5c0d74904854b1d4799a3cdb9bf891de0c70a07ecf00b951",
+   "source_size": [
+    213,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_gift_2_051.png": {
+   "file": "f3df87554be5be75.webp",
+   "items": [
+    "common_item:1532016"
+   ],
+   "size": [
+    122,
+    128
+   ],
+   "source_sha256": "f3df87554be5be75d8602fb4fd2e9e236d273a9a0e89287d800eed7e5d7618a9",
+   "source_size": [
+    207,
+    217
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_gift_2_053.png": {
+   "file": "ab6b4e1379888b2f.webp",
+   "items": [
+    "common_item:1532018"
+   ],
+   "size": [
+    110,
+    128
+   ],
+   "source_sha256": "ab6b4e1379888b2f9f982832f6fdf2361895112b79b51da33b06f0f2fb963959",
+   "source_size": [
+    188,
+    218
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_gift_2_054.png": {
+   "file": "0ed8fc4ef0dd51bf.webp",
+   "items": [
+    "common_item:1532019"
+   ],
+   "size": [
+    114,
+    128
+   ],
+   "source_sha256": "0ed8fc4ef0dd51bf826195b18258de84c10fcc65540a29e0a667d41e919221cf",
+   "source_size": [
+    197,
+    221
    ]
   },
   "UI/Icon/Item/tex_icon_item_gift_3_050.png": {
@@ -3026,6 +3191,21 @@
    "source_size": [
     203,
     192
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_ore13.png": {
+   "file": "39a0e711cd80c0f6.webp",
+   "items": [
+    "common_item:303014"
+   ],
+   "size": [
+    128,
+    116
+   ],
+   "source_sha256": "39a0e711cd80c0f6fe550f82c350ddc049213a1b17044bf988b3d7a182128a35",
+   "source_size": [
+    221,
+    201
    ]
   },
   "UI/Icon/Item/tex_icon_item_ore16.png": {

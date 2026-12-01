@@ -1,5 +1,6 @@
 """
-Generate tasks/<feature>/keywords/*.py and assets/item/icons/ from game data.
+Generate tasks/<feature>/keywords/*.py, assets/item/icons/, assets/map/icons/ and assets/map/<plane>/objects.json
+from game data.
 
 The input is a projection made by AzurPromiliaData (`promilia-data project-current`), the
 data repo is not a runtime dependency of APC. See docs/DATA.md.
@@ -19,6 +20,16 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON_DIR = 'assets/item/icons'
 ICON_SIZE = 128
+# Map icons (MapNode / MapFilter) used by the map, world and gather keywords, same format as the item icons
+MAP_ICON_DIR = 'assets/map/icons'
+TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
+# Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
+OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')
+OBJECT_REFS = {
+    'enemy_fixed': 'world_enemy_group id', 'enemy_random': 'world_enemy_group id', 'boss': 'world_enemy_group id',
+    'kibo': 'KiboSpecies id', 'kibo_egg': 'KiboEgg id, 0 where the egg model is shared by several eggs',
+    'other categories': 'world_filter_mark id of the object (Teleport, CollectionBuilding marker ...), 0 if none',
+}
 
 
 def _cn(record, field='name'):
@@ -39,6 +50,18 @@ def _ref(entry):
 
 def _refs(entries, tables=('common_item', 'currency')):
     return tuple(_ref(e) for e in entries or () if e.get('parsed', True) and e.get('table') in tables)
+
+
+def _xz(position):
+    """[x, y, z] or [x, z] -> (x, z) metres, () if absent"""
+    if not position:
+        return ()
+    return (position[0], position[2]) if len(position) == 3 else (position[0], position[1])
+
+
+def _round(value, digits=1):
+    value = round(value, digits)
+    return int(value) if value == int(value) else value
 
 
 class Data:
@@ -130,6 +153,8 @@ class Generator:
         self.files = {}  # path -> content (str or bytes)
         self.items_used = set()  # (table, id)
         self.icon_index = {}
+        self.map_icon_index = {}
+        self._map_textures = None
 
     def module(self, feature, name, classes):
         return Module(f'tasks/{feature}/keywords/{name}.py', classes, self.data.version)
@@ -322,6 +347,278 @@ class Generator:
         modules.append(order)
         self.finish('home', modules)
 
+    """
+    Open world
+    """
+
+    @property
+    def map_textures(self):
+        """Exported map textures of the projection (map_textures.json) by asset path"""
+        if self._map_textures is None:
+            path = os.path.join(self.data.folder, 'map_textures.json')
+            if not os.path.exists(path):
+                raise SystemExit(f'No map_textures.json in {self.data.folder}, '
+                                 f'make the projection with project-current --map-textures')
+            self._map_textures = {r['asset_path']: r for r in self.data.load('map_textures')
+                                  if r['status'] == 'exported'}
+        return self._map_textures
+
+    def map_icon(self, icon, user):
+        """Convert an exported map icon to a content-addressed webp template (longest side ICON_SIZE), returns its
+        repo path or ''"""
+        if not icon:
+            return ''
+        record = self.map_textures.get('Assets/Arts/' + icon) or self.map_textures.get('Assets/ResourcesAssets/' + icon)
+        if record is None:
+            return ''
+        name = record['sha256'][:16] + '.webp'
+        path = f'{MAP_ICON_DIR}/{name}'
+        entry = self.map_icon_index.get(icon)
+        if entry is None:
+            from PIL import Image
+            with Image.open(os.path.join(self.data.folder, record['file'])) as image:
+                image = image.convert('RGBA')
+                image.thumbnail((ICON_SIZE, ICON_SIZE), Image.LANCZOS)
+                buffer = io.BytesIO()
+                image.save(buffer, format='WEBP', lossless=True, exact=True)
+                size = image.size
+            self.files[path] = buffer.getvalue()
+            entry = self.map_icon_index[icon] = {
+                'file': name, 'source_sha256': record['sha256'], 'source_size': [record['width'], record['height']],
+                'size': list(size), 'used_by': []}
+        if user not in entry['used_by']:
+            entry['used_by'].append(user)
+        return path
+
+    def gen_map(self):
+        planes = {}
+        module = self.module('map', 'plane', ['MapPlane'])
+        for row in sorted(self.data.load('world_planes'), key=lambda r: _int(r['id'])):
+            if not row['texture_size']:
+                # The texture is missing in the client (6400001 ...)
+                continue
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'MapPlane', ident)
+            tiles = row['tiles']
+            kwargs.update(
+                scene=row['scene'], parent_id=row['parent'] or 0, texture=row['texture'],
+                tiles=(tiles['rows'], tiles['cols'], row['texture_size'][0] // tiles['cols']) if tiles else (),
+                texture_size=tuple(row['texture_size']), map_size=tuple(_int(v) for v in row['map_size']),
+                centre=tuple(row['map_offset']), scene_size=tuple(row['scene_size']),
+                rotation=round(row['rotation'], 4), north=row['north_angle'], border=row['border'] or '',
+                enter_scale=round(row['enter_scale'], 4))
+            planes[ident] = row
+            module.add('MapPlane', kwargs['name'], comment=kwargs['cn'] or row['texture'], **kwargs)
+        modules = [module]
+
+        # Regions, zones and places
+        region = self.module('map', 'region', ['MapPlace', 'MapRegion', 'MapZone'])
+        classes = {'region': 'MapRegion', 'zone': 'MapZone', 'place': 'MapPlace'}
+        rows = [r for r in self.data.load('world_regions') if r['kind'] in classes and r['plane'] in planes]
+        for kind in ('region', 'zone', 'place'):
+            for row in sorted((r for r in rows if r['kind'] == kind), key=lambda r: _int(r['id'])):
+                cls = classes[kind]
+                kwargs = self.kw(row, cls, _int(row['id']))
+                kwargs.update(plane_id=row['plane'], parent_id=row['parent'] or 0,
+                              polygon=tuple(tuple(p) for p in row['polygon']))
+                if kind == 'region':
+                    kwargs.update(exp=row['exp'] or 0)
+                elif kind == 'zone':
+                    kwargs.update(city=row['city'])
+                else:
+                    kwargs.update(label_id=_int(row['label']) or 0)
+                region.add(cls, kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(region)
+
+        # Big-map area labels
+        label = self.module('map', 'label', ['MapLabel'])
+        for row in sorted(self.data.load('world_labels'), key=lambda r: _int(r['id'])):
+            if row['plane'] not in planes:
+                continue
+            kwargs = self.kw(row, 'MapLabel', _int(row['id']))
+            kwargs.update(plane_id=row['plane'], position=_xz(row['position']), place_id=row['place'] or 0,
+                          region_id=row['region'] or 0)
+            label.add('MapLabel', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(label)
+
+        # Teleports and gates. A gate has no landing, it leads to the map of the scene it is named after.
+        markers = self.data.load('world_markers')
+        by_scene_name = defaultdict(list)
+        for ident, row in planes.items():
+            if not row['parent']:
+                by_scene_name[_cn(row, 'scene_name')].append(ident)
+        teleport = self.module('map', 'teleport', ['Teleport'])
+        for row in sorted(markers, key=lambda r: _int(r['id'])):
+            kind = TELEPORT_KINDS.get(row['type'])
+            if kind is None or row['plane'] not in planes or not row['position']:
+                continue
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'Teleport', ident)
+            landing = row['landing']
+            if kind == 'gate':
+                arrival = by_scene_name.get(kwargs['cn'], [])
+                arrival = arrival[0] if len(arrival) == 1 else 0
+            else:
+                arrival = landing['plane'] if landing else 0
+            kwargs.update(kind=kind, plane_id=row['plane'], region_id=row['region'] or 0,
+                          position=_xz(row['position']), landing=_xz(landing['position']) if landing else (),
+                          arrival_plane_id=arrival or 0, unlock=row['unlock'] or '', icon=row['icon'] or '',
+                          icon_file=self.map_icon(row['icon'], f'Teleport_{ident}'), fog_mask=row['fog_mask'] or '',
+                          object=row['object'] or 0)
+            teleport.add('Teleport', kwargs['name'], comment=f'{kwargs["cn"]} / {kind}', **kwargs)
+        modules.append(teleport)
+
+        # Marker types of the big-map filter, with the icons of their markers
+        icons = defaultdict(list)
+        for row in sorted(markers, key=lambda r: _int(r['id'])):
+            if row['icon'] and row['icon'] not in icons[row['type']]:
+                icons[row['type']].append(row['icon'])
+        marker = self.module('map', 'marker', ['MapMarkerType'])
+        for row in sorted(self.data.load('world_marker_types'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'MapMarkerType', ident)
+            user = f'MapMarkerType_{ident}'
+            paths = tuple(icons.get(ident, ()))
+            kwargs.update(icons=paths, icon_files=tuple(self.map_icon(p, user) for p in paths),
+                          filter_icon=row['filter_icon'] or '',
+                          filter_icon_file=self.map_icon(row['filter_icon'], user),
+                          filter=row['filter_show'], dynamic=row['dynamic'], zoom=tuple(row['zoom'] or ()))
+            marker.add('MapMarkerType', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(marker)
+        self.finish('map', modules)
+        self.gen_objects(planes)
+
+    def gen_objects(self, planes):
+        """assets/map/<plane>/objects.json: placed objects by category, one row per line"""
+        for block in self.data.load('world_objects'):
+            if block['plane'] not in planes:
+                continue
+            cols = {name: i for i, name in enumerate(block['columns'])}
+            categories = defaultdict(list)
+            for row in block['rows']:
+                category = row[cols['category']]
+                if category in ('enemy_fixed', 'enemy_random', 'boss'):
+                    ref = row[cols['group']]
+                elif category == 'kibo':
+                    ref = row[cols['pet']]
+                elif category == 'kibo_egg':
+                    ref = row[cols['egg']]
+                else:
+                    ref = row[cols['marker']]
+                if row[cols['x']] is None:
+                    continue
+                categories[category].append([
+                    _round(row[cols['x']]), _round(row[cols['z']]), _round(row[cols['y']]), row[cols['id']],
+                    row[cols['spawner']], row[cols['region']] or 0, ref or 0])
+            header = {'plane': block['plane'], 'scene': block['scene'],
+                      'data': self.data.version.replace('\n# Data: ', '; '),
+                      'columns': list(OBJECT_COLUMNS), 'ref': OBJECT_REFS,
+                      'counts': {k: len(v) for k, v in sorted(categories.items())}}
+            lines = ['{']
+            for key, value in header.items():
+                lines.append(f' {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)},')
+            lines.append(' "objects": {')
+            names = sorted(categories)
+            for i, category in enumerate(names):
+                lines.append(f'  {json.dumps(category)}: [')
+                rows = categories[category]
+                for j, row in enumerate(rows):
+                    lines.append('   ' + json.dumps(row, separators=(',', ':')) + (',' if j < len(rows) - 1 else ''))
+                lines.append('  ]' + (',' if i < len(names) - 1 else ''))
+            lines.append(' }')
+            lines.append('}')
+            self.files[f'assets/map/{block["plane"]}/objects.json'] = '\n'.join(lines) + '\n'
+
+    def gen_world(self):
+        module = self.module('world', 'boss', ['WorldBoss'])
+        for row in sorted(self.data.load('world_bosses'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'WorldBoss', ident)
+            chest = row['first_chest']
+            kwargs.update(
+                kind=row['kind'], plane_id=row['plane'], region_id=row['region'] or 0, zone_id=row['zone'] or 0,
+                position=_xz(row['position']), landing=_xz(row['landing']['position']) if row['landing'] else (),
+                enemy_group=row['enemy_group'] or 0, enemies=tuple(row['enemies']), enemy=row['enemy'] or 0,
+                pet=row['pet'] or 0, element=tuple(row['element']), appear=row['appear'] or '',
+                unlock=row['unlock'] or '', first_chest=chest['id'] if chest else 0,
+                first_chest_reward=self.use(_refs(chest['reward_display'])) if chest else (),
+                reborn=row['reborn'] or '', icon=row['icon'] or '',
+                icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'))
+            module.add('WorldBoss', kwargs['name'], comment=f'{kwargs["cn"]} / {row["kind"]}', **kwargs)
+        self.finish('world', [module])
+
+    def gen_gather(self):
+        scene_planes = {r['scene']: _int(r['id']) for r in self.data.load('world_planes') if not r['parent']}
+        rows = sorted(self.data.load('gather_items'), key=lambda r: _int(r['id']))
+        category = self.module('gather', 'category', ['GatherCategory'])
+        seen = set()
+        for row in sorted(rows, key=lambda r: r['category']):
+            if row['category'] in seen:
+                continue
+            seen.add(row['category'])
+            kwargs = dict(id=row['category'], name=f'GatherCategory_{row["category"]}',
+                          **self.data.texts(row, 'category_name'))
+            category.add('GatherCategory', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        item = self.module('gather', 'item', ['GatherItem'])
+        for row in rows:
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'GatherItem', ident)
+            table, item_id = row['item'].split(':')
+            self.use(((table, _int(item_id), None),))
+            kwargs.update(category=row['category'], item=_int(item_id), spawners=tuple(row['spawners']),
+                          planes=tuple((scene_planes[_int(s)], n) for s, n in row['placed'].items()
+                                       if _int(s) in scene_planes))
+            item.add('GatherItem', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        building = self.module('gather', 'building', ['CollectionBuilding'])
+        markers = {_int(m['id']): m for m in self.data.load('world_markers')}
+        for row in sorted(self.data.load('collection_buildings'), key=lambda r: _int(r['id'])):
+            if not row['object_found']:
+                continue
+            ident = _int(row['id'])
+            marker = markers.get(row['marker'])
+            # The marker title (狼嚎平原伐木场) is unique, the building name (伐木场) is not
+            kwargs = self.kw(marker or row, 'CollectionBuilding', ident)
+            kwargs.update(collection_type=row['collection_type'], plane_id=row['plane'], region_id=row['region'] or 0,
+                          position=_xz(row['position']), object=row['object'],
+                          levels=tuple(lv['id'] for lv in row['levels']), marker=row['marker'] or 0,
+                          icon=row['icon'] or '', icon_file=self.map_icon(row['icon'], f'CollectionBuilding_{ident}'))
+            building.add('CollectionBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('gather', [category, item, building])
+
+    def gen_kibo(self):
+        scene_planes = {r['scene']: _int(r['id']) for r in self.data.load('world_planes') if not r['parent']}
+        rows = sorted(self.data.load('kibo_species'), key=lambda r: _int(r['id']))
+        labours = {}
+        for row in rows:
+            for work in (row['labour'] or {}).get('types', []):
+                labours.setdefault(work['type'], work)
+        labour = self.module('kibo', 'labour', ['KiboLabour'])
+        for ident, work in sorted(labours.items()):
+            kwargs = dict(id=ident, name=f'KiboLabour_{ident}', **self.data.texts(work))
+            labour.add('KiboLabour', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        species = self.module('kibo', 'species', ['Habitat', 'KiboEgg', 'KiboSpecies', 'KiboWork'])
+        for row in rows:
+            kwargs = self.kw(row, 'KiboSpecies', _int(row['id']))
+            work = row['labour'] or {}
+            kwargs.update(
+                element=tuple(row['element']), rarity=row['rarity'], catchable=row['catchable'],
+                catch_hp=row['catch_hp'] or 0, catch_modulus=row['catch_modulus'] or 0, icon=row['icon'] or '',
+                habitat=tuple(_Call('Habitat', dict(point=h['id'], plane=h['plane'] or 0, position=tuple(h['position']),
+                                                    place=h['place'] or 0, region=h['region'] or 0))
+                              for h in row['habitat'] if h.get('found')),
+                labour=tuple(_Call('KiboWork', dict(labour=w['type'], score=tuple(w['score'] or ())))
+                             for w in work.get('types', [])),
+                size=work.get('size') or 0,
+                wild=tuple((scene_planes[_int(s)], n) for s, n in row['wild'].items() if _int(s) in scene_planes),
+                enemies=tuple(row['enemies']))
+            species.add('KiboSpecies', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('kibo_eggs'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'KiboEgg', _int(row['id']))
+            kwargs.update(rarity=row['rarity'], element=row['element'], icon=row['icon'] or '', pet=row['pet'] or 0,
+                          hatch_seconds=row['hatch_seconds'] or 0, world_item=row['world_item'] or 0)
+            species.add('KiboEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('kibo', [labour, species])
+
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""
         icons = {}
@@ -382,7 +679,14 @@ class Generator:
         self.gen_daily()
         self.gen_battle_pass()
         self.gen_home()
+        self.gen_map()
+        self.gen_world()
+        self.gen_gather()
+        self.gen_kibo()
         self.gen_items()
+        index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
+        self.files[f'{MAP_ICON_DIR}/index.json'] = json.dumps(
+            index, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
         return self.files
 
 
@@ -403,10 +707,12 @@ def write(files, root=ROOT, check=False):
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, 'wb') as f:
                 f.write(data)
-    icon_dir = os.path.join(root, ICON_DIR)
-    if os.path.isdir(icon_dir):
+    for folder in (ICON_DIR, MAP_ICON_DIR):
+        icon_dir = os.path.join(root, folder)
+        if not os.path.isdir(icon_dir):
+            continue
         for name in sorted(os.listdir(icon_dir)):
-            path = f'{ICON_DIR}/{name}'
+            path = f'{folder}/{name}'
             if name.endswith('.webp') and path not in files:
                 changed.append(path)
                 if not check:

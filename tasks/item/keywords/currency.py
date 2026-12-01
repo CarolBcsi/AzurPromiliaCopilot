@@ -5,6 +5,18 @@ from .classes import Currency
 # Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
 # Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
 
+# 秘虹晶
+Currency_1 = Currency(
+    id=1,
+    name='Currency_1',
+    cn='秘虹晶',
+    en='',
+    jp='秘虹晶',
+    quality=4,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_diamond.png',
+    icon_file='assets/item/icons/c4d1b107752ce0ab.webp',
+)
 # 尤尼
 Currency_2 = Currency(
     id=2,

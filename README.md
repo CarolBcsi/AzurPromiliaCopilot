@@ -11,18 +11,22 @@ Azur Promilia auto script | APC，蓝色星原：旅谣脚本，基于下一代 
 
 ![gui](docs/images/gui_cn.png)
 
+[![04:00 换日全自动](docs/media/showcase.webp)](docs/media/apc-0400.mp4)
+
+04:00 换日后，调度器重启游戏，依次完成登录奖励、免费福利、家园、危机讨伐、活跃和游记，全程无人操作（实机录制，[完整视频](docs/media/apc-0400.mp4) 2 分 32 秒）。
+
 ## 功能
 
 - **委托**：日常委托清体力（选关卡和难度，再次挑战连刷），往厄残影每周奖励，危机讨伐，用游戏自带的自动战斗。
 - **体力药**：快过期的凝萃原初水滴自动用掉，原初水滴可以设为体力不够时再用，有保留数量和每天上限。
 - **收获**：日常 / 周常活跃，普罗米利亚游记，邮件，每日签到，月卡，星之旅录，活动任务，星临图志，商城免费礼包。
-- **家园**：一键收取，耕作补种，烹饪，奇波投喂，提交订单。
+- **家园**：一键收取，耕作补种，烹饪，奇波投喂，提交订单。种子和食物任选，按游戏自己的图标识别。
 - **后台托管**：自动启动游戏，04:00 换日后重启领月卡和签到，卡死自动重启重跑，通过仪表盘了解体力、活跃、钥石和货币。
 - **Web 与桌面**：Alasio 界面，Windows / macOS / Linux（包括 arm64 开发板）桌面包，也可以只开网页放在服务器上跑。
 
 ## 安装 [![](https://img.shields.io/github/downloads/X-Zero-L/AzurPromiliaCopilot/total?color=4e4c97)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)
 
-在 [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) 下载对应系统的压缩包，解压后打开 `AzurPromiliaCopilot`，不需要另外安装 Python 和 ADB。
+在 [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases) 下载对应系统的压缩包，解压后打开 `AzurPromiliaCopilot`，不需要另外安装 Python 和 ADB。之后的版本在软件里自动更新（0.3.0 需要手动升级一次）。
 
 [安装教程](docs/INSTALL.md)，包含桌面版、网页模式和从源码运行。
 

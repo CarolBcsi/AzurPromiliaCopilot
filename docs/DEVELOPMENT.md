@@ -174,6 +174,57 @@ class TestMail:
 - 界面文字在生成的 `<nav>_i18n.json`（`name` / `help` / `option_i18n`）、`_index/nav.index.json`、`_index/queue.index.json` 里填写，重新生成不会丢。
 - 资源面板的数值是 `dashboard` nav 里 `parent: Dashboard*` 的组，任务里 `self.config.Stamina.set(120)` 写入。
 
+## 发布与更新
+
+发布：改 `deploy/VERSION`，提交后推送标签 `v<版本号>`。`Release` 工作流依次构建 Alasio、更新包和四个平台的
+安装包，安装包都通过冒烟测试后把更新包推到 `packs` 分支，并建草稿 Release。更新包推上去就生效（草稿未发布也一样），
+预发布版本号也会推给所有安装。
+
+应用内更新是 Alasio 的 pack 更新，不走 git：
+
+- 更新源是 `module/config/_index/mod_entry.yaml` 的 `Update.mirrors`，即 `packs` 分支经
+  raw.githubusercontent.com 的地址（以 `/packrepo` 结尾）。客户端用 Range 请求读 `packrepo/latest.pack`、
+  `packrepo/<版本>/full.pack`、`packrepo/<新>/update_<旧>.pack`，依赖读同级的 `packdep/<名字>/`。
+  `packs` 分支每次发布被换成一个孤立提交，只有当前这一套包。
+- 版本号是“发布线”上的提交：`deploy/build_packs.py` 把每个发布标签做成一个提交，树是安装包里的 mod 文件
+  （不含 `tests/`、`collection/`、`deploy/` 等，规则在 `deploy/assemble.py`），作者和时间取自标签，同一个标签每次
+  得到同一个版本号。最近 10 个发布有到最新版的增量包，更老的从完整包重建。
+- 通道只更新 mod 文件和 `pack_deps`（alasio、msgspecerror）。alasio 是 APC 自己构建的 wheel：构建时放进 pack
+  server 的缓存，代替 PyPI 上的同版本号发行，产物逐文件与 wheel 比对；补丁变了而版本号没变，客户端按新的索引
+  校验并替换文件。`requirements.txt` 里其他依赖变了，通过更新升级的安装里仍是旧包，这种发布要让用户下载新安装包
+  （构建时会警告）。
+- 安装包里的 mod 文件和 `.pack/` 账本来自同一次构建（`assemble.py --release-tree`），装好就是对应的发布版本；
+  打包时不要改受管的文件（例如 `config/deploy.template.yaml`），否则首次启动会被还原。
+- **开发用的检出**在 `config/deploy.yaml` 设 `Update: AutoUpdate: false`。否则后端每次启动和每天 03:50 都会把已跟踪的
+  文件校验成最新的发布版本，未提交和未发布的改动会被覆盖。
+
+手动发布更新包（工作流用不了时），在要发布的标签上：
+
+```bash
+# wheel -> deploy/.build/wheelhouse，构建用的 Alasio 检出 -> deploy/.build/alasio（pack server 从检出运行）
+python deploy/build_alasio.py
+uv venv /tmp/pack --python 3.13
+uv pip install --python /tmp/pack "alasio[pack,backend] @ file://$PWD/deploy/.build/wheelhouse/alasio-2.0.7-py3-none-any.whl" -c requirements.txt
+/tmp/pack/bin/python deploy/build_packs.py    # 输出 deploy/.build/packs：site/、release-tree.tar、channel.json
+# 本地看一眼：把 site/ 的内容放进 <目录>/pack/，python -m alasio.deploy_dev.pack_server.serve --root <目录>
+cd deploy/.build/packs/site && git init -q -b packs && git add -A && git commit -qm "Update packs v<版本号>"
+git push -f https://github.com/X-Zero-L/AzurPromiliaCopilot.git packs
+```
+
+第二个更新源（国内）：把同一份 `site/` 传到能对 Range 请求回 206 的静态存储（jsDelivr 不行），`latest.pack` 和
+`manifest.json` 最后传；腾讯云 COS 可以直接用 pack server 自带的发布（`build_packs.py` 写的配置里加 `Publish` 段，
+见 `alasio/deploy_dev/pack_server/model.py`，密钥走环境变量），它会先传包、最后换 `latest.pack`，旧版本的包保留一段时间。
+然后在 `Update.mirrors` 里加一组，各组并行探测，客户端记住先响应的那个。`mod_entry.yaml` 会被 `gen` 重写，不能留注释，
+工作流里上传步骤的位置见 `release.yml` 的 `publish-packs` 末尾。
+
+```yaml
+  mirrors:
+    global:
+      github: https://raw.githubusercontent.com/X-Zero-L/AzurPromiliaCopilot/refs/heads/packs/packrepo
+    cn:
+      <名字>: https://<国内地址>/packrepo
+```
+
 ## 提交前
 
 ```bash
