@@ -158,7 +158,7 @@ class Connection(DeviceBase):
         # Emulators installed on this computer, found by Alasio (Windows only)
         try:
             from alasio.device.search.search import EmulatorSearch
-            for found_serial in EmulatorSearch().all_emulator_serials():
+            for found_serial in EmulatorSearch().all_emulator_serials:
                 found_serial = revise_serial(found_serial)
                 if re.fullmatch(r'127\.0\.0\.1:\d{1,5}', found_serial):
                     candidates.append(int(found_serial.rpartition(':')[2]))
