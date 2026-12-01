@@ -69,20 +69,19 @@ class Crisis(Combat):
                 tiers[tier] = result
         return tiers
 
-    def crisis_tier_selected(self, tiers):
+    def crisis_tier_selected(self):
         """
-        The selected tier has a thumbs-up level badge right under it
+        The selected tier is a white disc with a thumbs-up level badge right under it,
+        detection OCR does not see its numeral, read it as a single line above the badge
 
         Returns:
             str | None:
         """
         if not self.appear(CRISIS_TIER_SELECTED):
             return None
-        badge_y = get_button(CRISIS_TIER_SELECTED).area[1]
-        for tier, result in tiers.items():
-            if 0 < badge_y - result.center[1] < 60:
-                return tier
-        return None
+        y = get_button(CRISIS_TIER_SELECTED).area[1]
+        text = Ocr((28, y - 46, 92, y - 6), name='CrisisTierSelected').ocr_single_line(self.device.image)
+        return normalize_tier(text) or None
 
     def crisis_tier_set(self, tier, skip_first_screenshot=True):
         """
@@ -95,7 +94,7 @@ class Crisis(Combat):
         swipe_timer = Timer(3, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
             tiers = self.crisis_tiers()
-            selected = self.crisis_tier_selected(tiers)
+            selected = self.crisis_tier_selected()
             logger.attr('CrisisTier', selected)
             if selected == tier:
                 return True

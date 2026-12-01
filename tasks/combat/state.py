@@ -26,6 +26,8 @@ class CombatState(UI):
     # Time the HUD has shown 前往调查 with auto battle on, see handle_combat_approach()
     _approach_timer = None
     _approach_holds = 0
+    # Auto battle seen off for a while, see handle_combat_auto()
+    _auto_off_timer = None
 
     def is_combat_executing(self):
         """
@@ -50,11 +52,22 @@ class CombatState(UI):
         Returns:
             bool: If clicked
         """
-        if self.is_combat_auto_on():
+        if self._auto_off_timer is None:
+            self._auto_off_timer = Timer(2.5, count=3)
+        if self.is_combat_auto_on() or not self.appear(COMBAT_AUTO_OFF):
+            self._auto_off_timer.clear()
+            return False
+        # The toggle also shows its off look for a moment when the last wave is cleared,
+        # right before the chest popup, only act if it stays off
+        if not self._auto_off_timer.started():
+            self._auto_off_timer.start()
+            return False
+        if not self._auto_off_timer.reached():
             return False
         if self.appear(COMBAT_AUTO_OFF, interval=interval):
             logger.info('Native auto battle is off, turn it on')
             self.device.click(COMBAT_AUTO_OFF)
+            self._auto_off_timer.clear()
             return True
         return False
 

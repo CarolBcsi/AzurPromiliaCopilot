@@ -2,6 +2,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.combat.prepare.asset import DIFFICULTY_LOCK
 from assets.dungeon.page.asset import (
     DUNGEON_TAB_BOSS,
     DUNGEON_TAB_MATERIAL,
@@ -11,21 +12,26 @@ from module.ocr.ocr import Digit, Ocr
 from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily
 from tasks.combat.combat import Combat
-from tasks.combat.difficulty import CombatDifficulty, DifficultyBar
+from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.stamina import STAMINA_MINUTES
-from tasks.dungeon.stage import find_stage
+from tasks.dungeon.keywords import DailyDungeon
 
 DUNGEON_TAB = Switch('DungeonTab', is_selector=True)
-DUNGEON_TAB.add_state('material', DUNGEON_TAB_MATERIAL)
-DUNGEON_TAB.add_state('boss', DUNGEON_TAB_BOSS)
-DUNGEON_TAB.add_state('weapon', DUNGEON_TAB_WEAPON)
+DUNGEON_TAB.add_state('DailyDungeonTab_1', DUNGEON_TAB_MATERIAL)
+DUNGEON_TAB.add_state('DailyDungeonTab_2', DUNGEON_TAB_BOSS)
+DUNGEON_TAB.add_state('DailyDungeonTab_3', DUNGEON_TAB_WEAPON)
 
-DUNGEON_DIFFICULTY = DifficultyBar('DungeonDifficulty', first=(893, 235))
+# Difficulty bar of the detail panel, I of a 6-difficulty stage is at x=893, the bar
+# is shorter for stages with fewer difficulties
+DIFFICULTY_AREA = (850, 215, 1235, 258)
+DIFFICULTY_PITCH = 55.6
+DIFFICULTY_Y = 235
+# Stage names on the capsule cards, the card list scrolls horizontally
+OCR_DUNGEON_CARDS = (40, 385, 710, 525)
 # Detail panel on the right of the catalog
 OCR_DUNGEON_TITLE = (930, 150, 1140, 198)
 # 领取奖励需要消耗 [icon] 30
-OCR_DUNGEON_COST = (986, 409, 1030, 437)
-DUNGEON_COST_DEFAULT = 30
+OCR_DUNGEON_COST = (985, 409, 1030, 437)
 
 
 class Dungeon(Combat, CombatDifficulty):
@@ -33,36 +39,98 @@ class Dungeon(Combat, CombatDifficulty):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
 
-    def dungeon_stage_set(self, stage, skip_first_screenshot=True):
+    def dungeon_cards(self, dungeon):
+        """
+        Returns:
+            dict[DailyDungeon, BoxedResult]: Visible cards of the tab of `dungeon`
+        """
+        candidates = [d for d in DailyDungeon.all() if d.tab == dungeon.tab]
+        cards = {}
+        for result in Ocr(OCR_DUNGEON_CARDS, name='DungeonCards').detect_and_ocr(self.device.image):
+            keyword = DailyDungeon.find_ocr(result.ocr_text, candidates=candidates)
+            if keyword is not None:
+                cards[keyword] = result
+        return cards
+
+    def dungeon_stage_set(self, dungeon, skip_first_screenshot=True):
         """
         Args:
-            stage (DungeonStage):
+            dungeon (DailyDungeon):
 
         Pages:
             in: page_dungeon_daily
             out: page_dungeon_daily, stage selected
         """
         logger.hr('Dungeon stage set', level=2)
-        DUNGEON_TAB.set(stage.tab, main=self)
+        DUNGEON_TAB.set(dungeon.tab_keyword.name, main=self)
+        order = sorted([d for d in DailyDungeon.all() if d.tab == dungeon.tab], key=lambda d: d.sort)
         click_timer = Timer(2, count=3)
-        for _ in self.loop(skip_first=skip_first_screenshot):
-            if self.dungeon_title() == stage.cn:
-                logger.info(f'Stage selected: {stage.name}')
-                break
-            if click_timer.reached():
-                self.device.click(stage.card)
-                click_timer.reset()
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
+            if self.dungeon_title() == dungeon.cn:
+                logger.info(f'Stage selected: {dungeon.cn}')
+                return True
+            if not click_timer.reached():
                 continue
+            cards = self.dungeon_cards(dungeon)
+            if dungeon in cards:
+                self.device.click(cards[dungeon].button)
+            elif cards:
+                # Scroll the card list toward the target
+                visible = [order.index(d) for d in cards]
+                if order.index(dungeon) > max(visible):
+                    self.device.drag((600, 300), (150, 300), name='DUNGEON_CARD_NEXT')
+                else:
+                    self.device.drag((150, 300), (600, 300), name='DUNGEON_CARD_PREV')
+            click_timer.reset()
+        logger.warning(f'Stage {dungeon.cn} not selected')
+        return False
 
-    def dungeon_get_cost(self):
+    def dungeon_difficulty_bar(self, dungeon):
+        """
+        The bar has one slot per difficulty of the stage, the locked ones are at its right end
+        """
+        count = len(dungeon.difficulties)
+        locks = [(lock.area[0] + lock.area[2]) / 2
+                 for lock in self.match_multi(DIFFICULTY_LOCK, search=DIFFICULTY_AREA)]
+        if locks:
+            first = max(locks) - (count - 1) * DIFFICULTY_PITCH
+        else:
+            first = 893 + (6 - count) * 22
+        return DifficultyBar('DungeonDifficulty', first=(int(round(first)), DIFFICULTY_Y),
+                             pitch=DIFFICULTY_PITCH, count=count)
+
+    def dungeon_difficulty_set(self, dungeon, difficulty):
+        """
+        Args:
+            dungeon (DailyDungeon):
+            difficulty (str): 'highest' or I, II ... VI
+
+        Returns:
+            int: Difficulty selected, 1 is I
+        """
+        bar = self.dungeon_difficulty_bar(dungeon)
+        if difficulty != 'highest':
+            # Slot index of the bar, some stages start at II or IV
+            wanted = DIFFICULTY_NAMES.index(difficulty) + 1
+            available = [d for d in dungeon.difficulties if d <= wanted]
+            if not available:
+                logger.warning(f'{dungeon.cn} has no difficulty {difficulty}, '
+                               f'use {DIFFICULTY_NAMES[dungeon.difficulties[0] - 1]}')
+                available = [dungeon.difficulties[0]]
+            difficulty = DIFFICULTY_NAMES[dungeon.difficulties.index(available[-1])]
+        selected = self.difficulty_set(bar, difficulty)
+        return dungeon.difficulties[DIFFICULTY_NAMES.index(selected)]
+
+    def dungeon_get_cost(self, dungeon, difficulty):
         """
         Returns:
             int: Stamina of one claim
         """
+        expected = dungeon.stage(difficulty).stamina
         cost = Digit(OCR_DUNGEON_COST, name='DungeonCost').ocr_single_line(self.device.image)
-        if cost not in (10, 20, 30, 40, 50, 60):
-            logger.warning(f'Unexpected dungeon cost {cost}, assume {DUNGEON_COST_DEFAULT}')
-            cost = DUNGEON_COST_DEFAULT
+        if cost != expected:
+            logger.warning(f'Dungeon cost on screen is {cost}, the game data says {expected}')
+            cost = expected
         logger.attr('DungeonCost', cost)
         return cost
 
@@ -89,15 +157,14 @@ class Dungeon(Combat, CombatDifficulty):
             stamina = 0
         need = cost + reserve - stamina
         if need <= 0:
-            # Affordable but not wanted, the daily limit is reached
             self.config.task_delay(server_update=True)
             return
         minute = need * STAMINA_MINUTES
         logger.info(f'Stamina {stamina}, next run needs {cost + reserve}, wait {minute} min')
         self.config.task_delay(minute=minute, server_update=True)
 
-    def dungeon_call_quests(self):
-        # Runs earn activity, let the reward tasks claim it when they exist
+    def combat_call_quests(self):
+        # Runs earn activity and battle pass exp, both tasks are no-ops when disabled
         for task in ['DailyQuest', 'BattlePass']:
             try:
                 self.config.task_call(task, force_call=False)
@@ -106,8 +173,8 @@ class Dungeon(Combat, CombatDifficulty):
 
     @alasio_task('Dungeon')
     def run(self):
-        stage = find_stage(self.config.Dungeon.Stage)
-        logger.attr('DungeonStage', stage.name)
+        dungeon = DailyDungeon.find(self.config.Dungeon.Stage)
+        logger.attr('DungeonStage', dungeon.cn)
         self.config.DungeonRunsToday.update()
         limit = 0
         if self.config.Dungeon.MaxRuns:
@@ -119,17 +186,21 @@ class Dungeon(Combat, CombatDifficulty):
 
         self.combat_leftover()
         self.ui_ensure(page_dungeon_daily)
-        self.dungeon_stage_set(stage)
-        self.difficulty_set(DUNGEON_DIFFICULTY, self.config.Dungeon.Difficulty)
-        cost = self.dungeon_get_cost()
+        if not self.dungeon_stage_set(dungeon):
+            logger.error(f'Stage {dungeon.cn} is not available, please choose another one')
+            self.config.task_delay(server_update=True)
+            return
+        difficulty = self.dungeon_difficulty_set(dungeon, self.config.Dungeon.Difficulty)
+        cost = self.dungeon_get_cost(dungeon, difficulty)
         reserve = self.config.Dungeon.StaminaReserve + self.dungeon_weekly_reserve()
 
         done = self.combat(cost=cost, limit=limit, reserve=reserve)
+        if self.combat_claimed:
+            self.config.DungeonRunsToday.add(self.combat_claimed)
         if done:
-            self.config.DungeonRunsToday.add(done)
-            self.dungeon_call_quests()
+            self.combat_call_quests()
         if self.combat_defeated:
-            logger.error(f'Lost the fight of {stage.name} {self.config.Dungeon.Difficulty}, '
+            logger.error(f'Lost the fight of {dungeon.cn} {DIFFICULTY_NAMES[difficulty - 1]}, '
                          f'the team is not strong enough, please choose a lower difficulty')
             self.config.task_delay(server_update=True)
             return

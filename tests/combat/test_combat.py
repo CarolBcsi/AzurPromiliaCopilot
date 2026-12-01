@@ -73,6 +73,10 @@ class TestHud:
         assert not main.is_combat_auto_on()
         assert main.appear(COMBAT_APPROACH)
         assert not main.ui_page_appear(page_main)
+        # Acts only when the toggle stays off
+        assert not main.handle_combat_auto()
+        from alasio.base.timer import Timer
+        main._auto_off_timer = Timer(0).start()
         assert main.handle_combat_auto()
 
     @image('combat/hud_auto_on.webp')

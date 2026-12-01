@@ -17,3 +17,39 @@ DAILY_CHECK = Asset(
         ),
     )
 )
+# Daily catalog: the arrow over the selected tab 首领挑战
+DUNGEON_TAB_BOSS = Asset(
+    path=_path_, name='DUNGEON_TAB_BOSS',
+    button=(600, 655, 700, 695),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(637, 604, 660, 648), color=(188, 203, 188)
+            # source='~daily_boss.webp'
+        ),
+    )
+)
+# Daily catalog: the arrow over the selected tab 基础材料
+DUNGEON_TAB_MATERIAL = Asset(
+    path=_path_, name='DUNGEON_TAB_MATERIAL',
+    button=(290, 655, 390, 695),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(327, 604, 350, 648), color=(182, 201, 179)
+            # source='~daily_1.webp'
+        ),
+    )
+)
+# Daily catalog: the arrow over the selected tab 武备获取
+DUNGEON_TAB_WEAPON = Asset(
+    path=_path_, name='DUNGEON_TAB_WEAPON',
+    button=(910, 655, 1010, 695),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(947, 604, 970, 648), color=(198, 212, 202)
+            # source='~daily_weapon.webp'
+        ),
+    )
+)
