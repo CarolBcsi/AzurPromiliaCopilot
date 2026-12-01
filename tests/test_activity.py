@@ -344,6 +344,13 @@ def test_goal_requires_every_verified_claimed_box():
     assert not activity.goal_verified(observed)
 
 
+def test_weekly_go_arrow_ocr_variant_is_not_a_claim(live_ocr):
+    observed = activity.read_activity(capture("weekly_order_progress_1796094006906"), ocr=live_ocr)
+    order = next(row for row in observed["rows"] if row["key"] == "\u5b8c\u62105\u7b14\u5bb6\u56ed\u4ea4\u6613\u7ad9\u8ba2\u5355")
+    assert order["status"] == "go" and order["verified"]
+    assert (order["current"], order["total"]) == (4, 5)
+
+
 def test_reward_claim_needs_post_claim_open_state(replay):
     before = snapshot(top=True, bottom=True)
     before["rewards"][-1].update(state="claimable", xy=[1129, 640])

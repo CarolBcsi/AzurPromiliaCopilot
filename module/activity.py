@@ -286,7 +286,7 @@ def read_activity(rgb, *, ocr=recognize):
         status_tokens = [s for s in statuses if abs(_center(s)[1] - center) <= 18]
         status = "unknown"
         text = "".join(_text(t["text"]) for t in sorted(status_tokens, key=lambda t: t["box"][0]))
-        status = "go" if text in ("\u524d\u5f80>", "\u524d\u5f80\u203a") else _STATUS.get(text, "unknown")
+        status = "go" if text in ("\u524d\u5f80>", "\u524d\u5f80\u203a", "\u524d\u5f80\u300b") else _STATUS.get(text, "unknown")
         awards = [t for t in points_tokens if abs(_center(t)[1] - _center(p)[1]) <= 15]
         award = None
         if len(awards) == 1:

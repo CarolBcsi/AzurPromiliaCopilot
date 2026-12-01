@@ -84,6 +84,9 @@ sudo systemctl enable --now apc-scheduler.service
 
 Both enabled units start on boot without a desktop login. Enabling the
 scheduler is the explicit authorization to start configured tasks at boot.
+The scheduler connects its explicit loopback ADB endpoint and waits up to 45
+seconds for that device before starting the keeper; failure uses systemd's
+bounded restart policy and sends no game input.
 No game/emulator startup service is installed here; those must be available
 separately. Task cadence and next-run times remain in the existing scheduler
 configuration, not in a second systemd timer or cron loop.
