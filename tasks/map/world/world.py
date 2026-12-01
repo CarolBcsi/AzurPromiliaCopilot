@@ -11,7 +11,8 @@ route planner (tasks/map/route) together, in world metres (x, z):
 
 A route runs leg by leg: teleport to the landing of the leg, then walk to each stop through its via points and
 let the handler act there ('done', 'failed' or 'skip', see RouteRecord). A lost position is found again on the
-big map; a teleport that is not activated is replaced by the nearest one that is.
+big map, or by teleporting to the landing of the leg again; a teleport that is not activated is replaced by the
+nearest one that is.
 
 Interruptions are extension points for the other features, override them in a subclass or a mixin:
 - A dialog or a story scene covers the HUD: the walk hands it to ui_additional() (popup handling, where the
@@ -299,6 +300,8 @@ class World(MapControl, BigMap):
                 continue
             result = self.route_walk(via, stop)
             via = []
+            if result == 'lost':
+                result = self.route_reteleport(teleport, stop)
             if result == 'arrive':
                 outcome = handler(stop)
             elif result == 'lost':
@@ -325,6 +328,22 @@ class World(MapControl, BigMap):
                     return
             else:
                 run.skipped += 1
+
+    def route_reteleport(self, teleport, stop):
+        """
+        The position is lost and the big map did not find it: teleport to the landing of the leg again and walk
+        to the stop from there.
+
+        Returns:
+            str: Result of the walk, 'lost' if the teleport failed too
+        """
+        logger.warning(f'Position lost, teleport to {teleport.cn} again')
+        if not self.teleport(teleport):
+            return 'lost'
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        walk = load_walk(teleport.arrival_plane)
+        points = walk.path(teleport.landing, stop.position) if walk is not None else [stop.position]
+        return self.route_walk(points[:-1], stop)
 
     """
     Interruptions, extension points

@@ -117,8 +117,13 @@ class TestRouteRun:
             unreachable=[])
         run = main.route_run(plan, lambda stop: DONE)
         assert (run.failed, run.aborted) == (main.FAILURES_IN_ROW, 'failures')
-        # Lost and not found again: the rest of the leg is skipped
-        Script(main, goto=[['lost']], relocate=False)
+        # Lost and not found on the big map: teleport again and walk from the landing
+        script = Script(main, goto=[['lost']], relocate=False)
+        run = main.route_run(plan, lambda stop: DONE)
+        assert (run.done, run.failed) == (7, 0)
+        assert [c for c in script.calls if c[0] == 'teleport'] == [('teleport', 1), ('teleport', 1)]
+        # Lost again after that: the rest of the leg is skipped
+        Script(main, goto=[['lost'], ['lost']], relocate=False)
         run = main.route_run(plan, lambda stop: DONE)
         assert (run.done, run.failed) == (0, 1)
         # Lost and found again: the walk goes on
