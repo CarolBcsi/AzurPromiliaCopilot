@@ -34,6 +34,7 @@ import platform as _platform
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -159,6 +160,34 @@ def export_mod(stage, ref):
         if not os.path.isfile(os.path.join(stage, required)):
             raise SystemExit(f'{required} is not tracked at {ref}')
     return commit
+
+
+def _msgpack_str(text):
+    data = text.encode('utf-8')
+    if len(data) < 32:
+        return bytes([0xa0 | len(data)]) + data
+    if len(data) < 256:
+        return b'\xd9' + bytes([len(data)]) + data
+    return b'\xda' + struct.pack('>H', len(data)) + data
+
+
+def write_history(stage, version, commit):
+    """
+    .pack/history.pack, the release history the updater page shows (Alasio HistoryObj:
+    a msgpack list of [version, author, time, title, detail]). The package is not updated
+    through the pack channel, so it holds the one entry of this release: the updater shows
+    the version instead of "local version unavailable".
+    """
+    when = int(subprocess.run(['git', 'show', '-s', '--format=%ct', commit], cwd=REPO_ROOT, check=True,
+                              capture_output=True, text=True).stdout.strip())
+    row = [f'v{version}', PRODUCT, when, f'{PRODUCT} v{version}', f'commit {commit[:10]}']
+    data = b'\x91\x95' + b''.join(
+        b'\xce' + struct.pack('>I', value) if isinstance(value, int) else _msgpack_str(value) for value in row)
+    path = os.path.join(stage, '.pack', 'history.pack')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(data)
+    log(f'.pack/history.pack: v{version}')
 
 
 def write_deploy_config(stage, plat):
@@ -485,6 +514,7 @@ def main():
 
     commit = export_mod(stage, args.ref)
     write_deploy_config(stage, args.platform)
+    write_history(stage, version, commit)
     toolkit = install_python(stage, triple, os.path.abspath(args.cache))
     install_requirements(stage, toolkit, args.platform, uv_platform, macos, wheel)
     cleanup_python(toolkit, args.platform)

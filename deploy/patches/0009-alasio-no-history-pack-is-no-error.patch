@@ -1,0 +1,27 @@
+Show a mod without .pack/history.pack as "no history", not as an error
+
+The updater page (ModHistory topic, alasio/backend/topic/mod.py) reads
+<mod>/.pack/history.pack and reports any failure as the error of the mod, so a mod run
+from a git checkout, or released without the pack channel, shows a red
+"FileNotFoundError: [Errno 2] No such file or directory: '.../.pack/history.pack'" under
+its card. A missing file now gives an empty history (the card shows "No commit history");
+a broken file is still reported.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/topic/mod.py b/alasio/backend/topic/mod.py
+index 6f174f3..bee9c0e 100644
+--- a/alasio/backend/topic/mod.py
++++ b/alasio/backend/topic/mod.py
+@@ -76,6 +76,11 @@ def on_init(self):
+             file = mod.root.joinpath('.pack/history.pack')
+             try:
+                 history = decode_history(atomic_read_bytes(file))
++            except FileNotFoundError:
++                # No packed history is not an error: a git checkout, or a mod
++                # released without the pack channel, has none
++                out[name] = {'data': []}
++                continue
+             except Exception as e:
+                 logger.warning(f'Failed to load mod history "{file}": {e}')
+                 out[name] = {'data': [], 'error': f'{e.__class__.__name__}: {e}'}
