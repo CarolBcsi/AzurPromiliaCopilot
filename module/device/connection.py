@@ -154,7 +154,20 @@ class Connection(DeviceBase):
             return serial
 
         logger.info('Serial is "auto", searching local devices')
-        found = [port for port in KNOWN_PORTS if port_open('127.0.0.1', port)]
+        candidates = []
+        # Emulators installed on this computer, found by Alasio (Windows only)
+        try:
+            from alasio.device.search.search import EmulatorSearch
+            for found_serial in EmulatorSearch().all_emulator_serials():
+                found_serial = revise_serial(found_serial)
+                if re.fullmatch(r'127\.0\.0\.1:\d{1,5}', found_serial):
+                    candidates.append(int(found_serial.rpartition(':')[2]))
+        except Exception as e:
+            logger.warning(f'Emulator search failed: {type(e).__name__}: {e}')
+        for port in KNOWN_PORTS:
+            if port not in candidates:
+                candidates.append(port)
+        found = [port for port in candidates if port_open('127.0.0.1', port)]
         logger.attr('LocalDevices', found)
         if len(found) == 1:
             serial = f'127.0.0.1:{found[0]}'
