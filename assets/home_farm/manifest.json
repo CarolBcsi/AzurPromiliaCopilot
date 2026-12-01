@@ -5,6 +5,7 @@
     720
   ],
   "sources": {
+    "farm_harvest_scheduler_mismatch_1796119200000": "fedf50f17773147eeb484dd11055adfcbd8f52015a039d24f91aeb988fc8bb1e",
     "farm_live_subset_receipt_1796116214292": "199162e41d2db79ffad73a6dbbcc3a943e74c485903594bd4e86455718405572",
     "farm_live_chest_animation_1796115696106": "8100d8f212201648bd5bb6775e077b21a1c9a7ec35002da880efcb4fc368cdea",
     "farm_live_subset_1796115251236": "d21cb367bd6c2cea7cf255c422010bf0139a8dc22210fd3b1d9f0b1edce06265",
@@ -24,6 +25,12 @@
     "farm_close_1796107616937": "2e0dd7420f091b93c2fae977906fd88cd3fb0adc54101de7b5bc25f418c5c346"
   },
   "anchors": {
+    "harvest_extra_2": {
+      "capture": "farm_harvest_scheduler_mismatch_1796119200000",
+      "box": [459, 274, 497, 288],
+      "sha256": "fedf50f17773147eeb484dd11055adfcbd8f52015a039d24f91aeb988fc8bb1e",
+      "png_sha256": "c3b61b6d635937f96c98fc8c0707995c1547e40f16ad011666b011e4faf68924"
+    },
     "harvest_quality_2_first": {
       "capture": "farm_live_subset_receipt_1796116214292",
       "box": [266, 289, 314, 336],

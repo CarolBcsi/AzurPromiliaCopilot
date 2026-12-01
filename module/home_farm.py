@@ -132,7 +132,8 @@ def _harvest_items(rgb, *, receipt):
         item = {"item": "wheat", "quality": qualities[0], "quantity": quantity}
         valid = valid and _integer(quantity, 1)
         if receipt:
-            extra = _match(rgb, "harvest_extra", left=left+17)
+            extra = any(_match(rgb, name, left=left+17)
+                        for name in ("harvest_extra", "harvest_extra_2"))
             normal = any(_background(rgb, name, left=left+17)
                          for name in ("harvest_no_extra", "harvest_no_extra_2", "harvest_no_extra_3"))
             valid = valid and extra != normal

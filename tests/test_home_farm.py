@@ -926,6 +926,58 @@ def test_actual_harvest_chain_and_blank_transition():
     assert saved[-1]["in_flight"] is None
 
 
+def test_actual_scheduler_harvest_reconciles_exact_quantities_and_experience():
+    frame = capture("farm_harvest_scheduler_mismatch_1796119200000")
+    before = farm_overview(experience=640, items=[
+        {"item": "wheat", "quality": 1, "quantity": 114},
+        {"item": "wheat", "quality": 2, "quantity": 48}])
+    receipt = farm.detect_farm(frame)
+    assert receipt["reward_verified"] and receipt["experience"] == 640
+    assert receipt["items"] == [
+        {"item": "wheat", "quality": 2, "quantity": 48, "extra": False},
+        {"item": "wheat", "quality": 1, "quantity": 112, "extra": False},
+        {"item": "wheat", "quality": 1, "quantity": 2, "extra": True}]
+    assert farm._harvest_matches(receipt, before)
+    for index in range(3):
+        changed = copy.deepcopy(receipt)
+        changed["items"][index]["quantity"] += 1
+        assert not farm._harvest_matches(changed, before)
+    assert not farm._harvest_matches({**receipt, "experience": 641}, before)
+    after = capture("farm_live_harvest_close_1796111451911")
+    seeds = capture("farm_wheat_queued_1796107503537")
+    device = Replay(twice(frame, frame, after, seeds))
+    saved = []
+    progress = state(in_flight={"kind": "collect", "before": before, "receipt": None})
+    result = farm.run_home_farm(device, progress=progress, checkpoint=saved.append, sleep=lambda _: None)
+    assert result["ok"] and result["verified"]
+    assert device.taps == [(1231, 130), (1160, 642)]
+    assert result["collected"][0]["items"] == before["items"]
+    assert result["collected"][0]["receipt"] == receipt
+    assert saved[-1]["in_flight"] is None
+
+
+@pytest.mark.parametrize("badge", ["missing", "unknown", "normal"])
+def test_scheduler_harvest_missing_or_unknown_extra_badge_cannot_reconcile(badge):
+    frame = capture("farm_harvest_scheduler_mismatch_1796119200000").copy()
+    if badge == "normal":
+        frame[274:288, 459:497] = farm._templates()["harvest_no_extra"][1]
+    else:
+        frame[274:288, 459:497] = 0 if badge == "missing" else [80, 175, 245]
+    before = farm_overview(experience=640, items=[
+        {"item": "wheat", "quality": 1, "quantity": 114},
+        {"item": "wheat", "quality": 2, "quantity": 48}])
+    receipt = farm.detect_farm(frame)
+    assert not receipt["items"][-1]["extra"]
+    if badge != "normal":
+        assert not receipt["reward_verified"]
+    assert not farm._harvest_matches(receipt, before)
+    progress = state(in_flight={"kind": "collect", "before": before, "receipt": None})
+    device = Replay(twice(frame))
+    result = farm.run_home_farm(device, progress=progress, checkpoint=lambda _: None, sleep=lambda _: None)
+    assert not result["verified"] and device.taps == []
+    assert result["progress"]["in_flight"] == progress["in_flight"]
+
+
 @pytest.mark.parametrize("anchor", ["harvest_title", "harvest_band", "harvest_close", "harvest_extra",
                                     "harvest_wheat_0", "harvest_wheat_1", "harvest_wheat_2", "harvest_wheat_3"])
 def test_harvest_missing_anchor_cannot_verify_receipt(anchor):
@@ -995,6 +1047,18 @@ def test_receipt_translated_quality_icons_optional_extra_and_empty_slots(items):
     assert [(item["quality"], item["extra"]) for item in obs["items"]] == list(items)
     assert [item["quantity"] for item in obs["items"]] == [7 if extra else {1: 72, 2: 36, 3: 8}[q]
                                                          for q, extra in items]
+
+
+@pytest.mark.parametrize("slot", range(4))
+def test_scheduler_extra_badge_translates_to_every_receipt_slot(slot):
+    items = tuple((1, index == slot) for index in range(4))
+    frame = composite_harvest(items, receipt=True)
+    source = capture("farm_harvest_scheduler_mismatch_1796119200000")
+    left = farm._HARVEST_ICON_LEFTS[slot]+17
+    frame[274:288, left:left+38] = source[274:288, 459:497]
+    receipt = farm.detect_farm(frame)
+    assert receipt["reward_verified"]
+    assert [(item["quality"], item["extra"]) for item in receipt["items"]] == list(items)
 
 
 @pytest.mark.parametrize("receipt", [False, True])
