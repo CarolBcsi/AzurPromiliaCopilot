@@ -624,6 +624,17 @@ def test_actual_gathering_harvest_category(actual):
     assert 135 in observed["sections"][0]["quantities"]
 
 
+def test_large_harvest_reads_small_item_counts_without_modifying_original(actual):
+    frame = capture("harvest_final_current_1796093269254")
+    before = frame.copy()
+    observed = home.detect_home(frame)
+    assert observed["reward_verified"]
+    sections = {section["category"]: section for section in observed["sections"]}
+    assert sections["farming"]["quantities"] == [4]
+    assert 189 in sections["gathering"]["quantities"]
+    assert np.array_equal(frame, before)
+
+
 @pytest.fixture(scope="module")
 def ten_order_capture(actual):
     frame = capture("routine_current_1796087719831")

@@ -289,6 +289,13 @@ def _harvest(rgb):
                     quantity = parse_integer(_text(found[0]["text"]))
             if quantity is not None:
                 quantities.append(quantity)
+        if not quantities:
+            top = int(row["box"][3]) + 3
+            enlarged = cv2.resize(rgb[top:bottom, 245:1035], None, fx=3, fy=3,
+                                  interpolation=cv2.INTER_CUBIC)
+            found = recognize(enlarged, min_confidence=_CONFIDENCE)
+            quantities = [value for token in found if _CONFIDENCE <= token["confidence"] <= 1
+                          and (value := parse_integer(_text(token["text"]))) is not None]
         sections.append({"category": categories[_text(row["text"])],
                          "quantities": quantities, "quantity_verified": bool(quantities),
                          "status": "harvested" if any(q > 0 for q in quantities) else "quantity_unreadable"})
