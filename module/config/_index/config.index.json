@@ -11,6 +11,18 @@
       "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
     }
   },
+  "combat": {
+    "file": "combat/combat_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alasio/store_i18n.json",
+      "combat/combat_i18n.json"
+    ],
+    "config": {
+      "task": ["Dungeon", "Weekly", "Crisis"],
+      "group": []
+    }
+  },
   "dashboard": {
     "file": "dashboard/dashboard_config.json",
     "i18n": [

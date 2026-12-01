@@ -1,0 +1,199 @@
+from alasio.testing.screenshot import image
+
+from assets.combat.finish.asset import (
+    CHEST_CHECK,
+    CHEST_CLAIM,
+    CHEST_DECLINE,
+    CRISIS_RESULT_BACK,
+    CRISIS_STATISTICS,
+    DEFEAT_CHECK,
+    DEFEAT_EXIT,
+    RESULT_AGAIN,
+    RESULT_BACK,
+)
+from assets.combat.prepare.asset import COMBAT_SOLO, CRISIS_SOLO, SETUP_CHECK, SETUP_START
+from assets.combat.state.asset import AUTO_COLLECT_CHECK, COMBAT_APPROACH
+from tasks.base.page import page_commission, page_dungeon_daily, page_main, page_weekly_remnant
+from tasks.combat.combat import Combat
+from tasks.combat.difficulty import DifficultyBar
+
+DAILY_BAR = DifficultyBar('Daily', first=(893, 235))
+WEEKLY_BAR = DifficultyBar('Weekly', first=(891, 268))
+SETUP_BAR = DifficultyBar('Setup', first=(176, 195), pitch=55)
+
+
+def only_page(main, page):
+    """
+    The page is recognized, and no other page is
+    """
+    from tasks.base.page import Page
+    matched = [p for p in Page.iter_pages() if main.ui_page_appear(p)]
+    assert matched == [page], matched
+
+
+class TestPages:
+    @image('combat/hub.webp')
+    def test_hub(self, main: Combat):
+        only_page(main, page_commission)
+        assert main.ui_get_current_page() == page_commission
+
+    @image('dungeon/catalog.webp')
+    def test_daily_catalog(self, main: Combat):
+        only_page(main, page_dungeon_daily)
+        assert main.is_combat_ready()
+        assert main.appear(COMBAT_SOLO)
+        assert not main.appear(CRISIS_SOLO)
+
+    @image('weekly/catalog.webp')
+    def test_weekly_catalog(self, main: Combat):
+        only_page(main, page_weekly_remnant)
+        assert main.appear(COMBAT_SOLO)
+        from module.base.button import get_button
+        assert get_button(COMBAT_SOLO).area[1] > 600
+
+    @image('crisis/catalog.webp')
+    def test_crisis_catalog(self, main: Combat):
+        assert main.is_combat_ready()
+        assert main.appear(CRISIS_SOLO)
+        assert not main.appear(COMBAT_SOLO)
+
+    @image('combat/setup.webp')
+    def test_setup(self, main: Combat):
+        assert main.appear(SETUP_CHECK)
+        assert main.appear(SETUP_START)
+        assert not main.is_combat_ready()
+        for page in (page_main, page_commission, page_dungeon_daily, page_weekly_remnant):
+            assert not main.ui_page_appear(page)
+
+
+class TestHud:
+    @image('combat/hud_auto_off.webp')
+    def test_auto_off(self, main: Combat):
+        assert main.is_combat_executing()
+        assert not main.is_combat_auto_on()
+        assert main.appear(COMBAT_APPROACH)
+        assert not main.ui_page_appear(page_main)
+        # Acts only when the toggle stays off
+        assert not main.handle_combat_auto()
+        from alasio.base.timer import Timer
+        main._auto_off_timer = Timer(0).start()
+        assert main.handle_combat_auto()
+
+    @image('combat/hud_auto_on.webp')
+    def test_auto_on(self, main: Combat):
+        assert main.is_combat_executing()
+        assert main.is_combat_auto_on()
+        assert not main.appear(COMBAT_APPROACH)
+        assert not main.handle_combat_auto()
+
+    @image('combat/cutscene.webp')
+    def test_cutscene(self, main: Combat):
+        assert main.is_combat_cutscene()
+        assert not main.is_combat_executing()
+
+    @image('combat/auto_collect.webp')
+    def test_auto_collect(self, main: Combat):
+        assert main.appear(AUTO_COLLECT_CHECK)
+        assert main.handle_auto_collect_popup()
+
+    @image('weekly/settlement.webp')
+    def test_settlement(self, main: Combat):
+        # After a claim the HUD shows again with a countdown, it is still the HUD
+        assert main.is_combat_executing()
+        assert not main.appear(CHEST_CHECK)
+
+
+class TestFinish:
+    @image('combat/chest.webp')
+    def test_chest(self, main: Combat):
+        assert main.appear(CHEST_CHECK)
+        assert main.appear(CHEST_CLAIM)
+        assert main.appear(CHEST_DECLINE)
+        assert not main.is_combat_executing()
+        assert main.stamina_read_chest() == 251
+        assert main.chest_get_cost(default=0) == 30
+
+    @image('combat/chest_dark.webp')
+    def test_chest_dark(self, main: Combat):
+        assert main.appear(CHEST_CHECK)
+        assert main.stamina_read_chest() == 133
+        assert main.chest_get_cost(default=0) == 30
+
+    @image('weekly/chest.webp')
+    def test_chest_weekly(self, main: Combat):
+        assert main.appear(CHEST_CHECK)
+        assert main.stamina_read_chest() == 36
+        assert main.chest_get_cost(default=0) == 40
+
+    @image('combat/result.webp')
+    def test_result(self, main: Combat):
+        assert main.appear(RESULT_AGAIN)
+        assert main.appear(RESULT_BACK)
+        assert not main.appear(CHEST_CHECK)
+        assert not main.is_combat_ready()
+
+    @image('combat/result_weekly.webp')
+    def test_result_weekly(self, main: Combat):
+        assert main.appear(RESULT_AGAIN)
+        assert main.appear(RESULT_BACK)
+
+    @image('combat/defeat.webp')
+    def test_defeat(self, main: Combat):
+        assert main.appear(DEFEAT_CHECK)
+        assert main.appear(DEFEAT_EXIT)
+        assert not main.appear(CHEST_CHECK)
+
+    @image('crisis/mvp.webp')
+    def test_crisis_mvp(self, main: Combat):
+        assert main.appear(CRISIS_STATISTICS)
+        assert not main.appear(CRISIS_RESULT_BACK)
+
+    @image('crisis/result.webp')
+    def test_crisis_result(self, main: Combat):
+        assert main.appear(CRISIS_STATISTICS)
+        assert main.appear(CRISIS_RESULT_BACK)
+
+
+class TestResource:
+    @image('dungeon/catalog.webp')
+    def test_stamina_250(self, main: Combat):
+        assert main.stamina_read_top() == 250
+
+    @image('dungeon/catalog_low.webp')
+    def test_stamina_22(self, main: Combat):
+        assert main.stamina_read_top() == 22
+
+    @image('weekly/catalog.webp')
+    def test_stamina_weekly(self, main: Combat):
+        assert main.stamina_read_top() == 35
+
+    @image('combat/setup.webp')
+    def test_stamina_setup(self, main: Combat):
+        assert main.stamina_read_top() == 250
+
+
+class TestDifficulty:
+    @image('dungeon/catalog.webp')
+    def test_daily(self, main: Combat):
+        from tasks.combat.difficulty import CombatDifficulty
+        assert CombatDifficulty.difficulty_selected(main, DAILY_BAR) == 1
+        assert CombatDifficulty.difficulty_unlocked(main, DAILY_BAR) == 2
+
+    @image('weekly/catalog.webp')
+    def test_weekly(self, main: Combat):
+        from tasks.combat.difficulty import CombatDifficulty
+        assert CombatDifficulty.difficulty_selected(main, WEEKLY_BAR) == 0
+        assert CombatDifficulty.difficulty_unlocked(main, WEEKLY_BAR) == 2
+
+    @image('combat/setup.webp')
+    def test_setup(self, main: Combat):
+        from tasks.combat.difficulty import CombatDifficulty
+        assert CombatDifficulty.difficulty_selected(main, SETUP_BAR) == 1
+        assert CombatDifficulty.difficulty_unlocked(main, SETUP_BAR) == 2
+
+
+class TestHubStar:
+    @image('combat/hub_star.webp')
+    def test_hub_star(self, main: Combat):
+        from tasks.base.page import page_commission_star
+        only_page(main, page_commission_star)

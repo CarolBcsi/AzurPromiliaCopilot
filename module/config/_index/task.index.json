@@ -26,6 +26,29 @@
     },
     "config": {"task": ["Alas"], "group": []}
   },
+  "Dungeon": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
+      "Dungeon": {"file": "combat/combat_model.py", "cls": "Dungeon", "task": "Dungeon"},
+      "DungeonRunsToday": {"file": "combat/combat_model.py", "cls": "DungeonRunsToday", "task": "Dungeon"}
+    },
+    "config": {"task": ["Dungeon"], "group": []}
+  },
+  "Weekly": {
+    "group": {
+      "Scheduler": {"file": "combat/combat_model.py", "cls": "SchedulerWeekly", "task": "Weekly"},
+      "Weekly": {"file": "combat/combat_model.py", "cls": "Weekly", "task": "Weekly"}
+    },
+    "config": {"task": ["Weekly"], "group": []}
+  },
+  "Crisis": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Crisis"},
+      "Crisis": {"file": "combat/combat_model.py", "cls": "Crisis", "task": "Crisis"},
+      "CrisisRunsToday": {"file": "combat/combat_model.py", "cls": "CrisisRunsToday", "task": "Crisis"}
+    },
+    "config": {"task": ["Crisis"], "group": []}
+  },
   "Dashboard": {
     "group": {
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},

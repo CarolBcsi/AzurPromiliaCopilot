@@ -66,5 +66,34 @@
         "en-US": "Freebies"
       }
     }
+  },
+  "combat": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "委托",
+        "en-US": "Commissions"
+      }
+    },
+    "card-Dungeon-Dungeon": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "日常委托",
+        "en-US": "Daily Commissions"
+      }
+    },
+    "card-Weekly-Weekly": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "往厄残影",
+        "en-US": "Weekly Remnant"
+      }
+    },
+    "card-Crisis-Crisis": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "危机讨伐",
+        "en-US": "Crisis"
+      }
+    }
   }
 }

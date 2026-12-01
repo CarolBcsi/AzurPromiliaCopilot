@@ -128,3 +128,41 @@ page_mail.link(MENU_CLOSE, destination=page_menu)
 page_event = Page(EVENT_CHECK)
 page_menu.link(MENU_GOTO_EVENT, destination=page_event)
 page_event.link(MENU_CLOSE, destination=page_menu)
+
+"""
+Commissions (combat), owned by tasks/combat, tasks/dungeon, tasks/weekly, tasks/crisis.
+
+The 委托 hub has two tabs, each one is a page: 地区委托 (daily commissions, weekly
+remnant) and 星协集会 (crisis). The catalogs have a back arrow instead of the X.
+"""
+from assets.combat.page.asset import (  # noqa: E402
+    COMMISSION_BACK,
+    COMMISSION_GOTO_CRISIS,
+    COMMISSION_GOTO_DAILY,
+    COMMISSION_GOTO_WEEKLY,
+    COMMISSION_REGIONAL_ON,
+    COMMISSION_STAR_ON,
+)
+from assets.crisis.page.asset import CRISIS_CHECK  # noqa: E402
+from assets.dungeon.page.asset import DAILY_CHECK  # noqa: E402
+from assets.weekly.page.asset import WEEKLY_CHECK  # noqa: E402
+
+page_commission = Page(COMMISSION_REGIONAL_ON)
+page_commission.link(MENU_CLOSE, destination=page_menu)
+page_menu.link(MENU_CHECK, destination=page_commission)
+page_commission_star = Page(COMMISSION_STAR_ON)
+page_commission_star.link(MENU_CLOSE, destination=page_menu)
+page_commission.link(COMMISSION_STAR_ON, destination=page_commission_star)
+page_commission_star.link(COMMISSION_REGIONAL_ON, destination=page_commission)
+
+page_dungeon_daily = Page(DAILY_CHECK)
+page_dungeon_daily.link(COMMISSION_BACK, destination=page_commission)
+page_commission.link(COMMISSION_GOTO_DAILY, destination=page_dungeon_daily)
+
+page_weekly_remnant = Page(WEEKLY_CHECK)
+page_weekly_remnant.link(COMMISSION_BACK, destination=page_commission)
+page_commission.link(COMMISSION_GOTO_WEEKLY, destination=page_weekly_remnant)
+
+page_crisis = Page(CRISIS_CHECK)
+page_crisis.link(COMMISSION_BACK, destination=page_commission_star)
+page_commission_star.link(COMMISSION_GOTO_CRISIS, destination=page_crisis)

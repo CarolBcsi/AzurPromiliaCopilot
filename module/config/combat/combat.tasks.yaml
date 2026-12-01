@@ -1,0 +1,22 @@
+Dungeon:
+  groups:
+    Scheduler: SchedulerU04
+    Dungeon:
+    DungeonRunsToday:
+  displays:
+    - [ Dungeon, Scheduler, DungeonRunsToday ]
+
+Weekly:
+  groups:
+    Scheduler: SchedulerWeekly
+    Weekly:
+  displays:
+    - [ Weekly, Scheduler ]
+
+Crisis:
+  groups:
+    Scheduler: SchedulerU04
+    Crisis:
+    CrisisRunsToday:
+  displays:
+    - [ Crisis, Scheduler, CrisisRunsToday ]
