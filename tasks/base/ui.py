@@ -121,6 +121,10 @@ class UI(PopupHandler):
                     button = page.links[page.parent]
                     self.device.click(button)
                     self.interval_reset(button)
+                    # A screen can be two pages, e.g. the cooking pot is a production panel too. The other
+                    # one would be closed again while the panel fades out, closing what is under it.
+                    self.interval_reset([p.check_button for p in Page.iter_pages()
+                                         if p.check_button is not None and self.appear(p.check_button)], interval=4)
                     clicked = True
                     break
             if clicked:
