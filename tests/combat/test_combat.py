@@ -238,17 +238,21 @@ class TestProgress:
         # A single read does not count, particles may add a digit
         assert main.combat_progress_update() == 1.
         assert main._progress_damage == 0
+        # The damage is read every 3 s only
         now[0] = 1002.
+        assert main.combat_progress_update() == 2.
+        assert main._progress_damage == 0
+        now[0] = 1004.
         assert main.combat_progress_update() == 0.
         assert main._progress_damage == 28404
-        # No increase for 48 s
+        # No increase for 46 s
         now[0] = 1050.
-        assert main.combat_progress_update() == 48.
+        assert main.combat_progress_update() == 46.
         # The clock stops without the HUD (cutscene, cut-in, popup)
         now[0] = 1060.
-        assert main.combat_progress_update(hud=False) == 48.
+        assert main.combat_progress_update(hud=False) == 46.
         now[0] = 1070.
-        assert main.combat_progress_update() == 58.
+        assert main.combat_progress_update() == 56.
 
     @image('combat/leave_confirm.webp')
     def test_leave_confirm(self, main: Combat):
@@ -296,3 +300,15 @@ class TestHudState:
         assert not main.is_auto_fighting()
         assert not main.is_player_takeover()
         assert main.hp_ratio() == 1.
+
+
+class TestStaminaOcr:
+    def test_slash_read_as_one(self):
+        from tasks.combat.stamina import StaminaCounter
+        ocr = StaminaCounter((0, 0, 10, 10))
+        # Chest popup of 结晶萃取 II, 2026-12-02: 99/300 read as '991300'
+        assert ocr.format_result(ocr.after_process('991300')) == (99, 201, 300)
+        assert ocr.format_result(ocr.after_process('99/300')) == (99, 201, 300)
+        assert ocr.format_result(ocr.after_process('1001300')) == (100, 200, 300)
+        # A dropped slash is ambiguous, left unreadable
+        assert ocr.format_result(ocr.after_process('99300')) == (0, 0, 0)
