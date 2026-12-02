@@ -20,7 +20,11 @@ class StaminaCounter(DigitCounter):
     def after_process(self, result):
         result = super().after_process(result)
         # The drop icon may be read into the text, the counter is what is after it
-        return result.replace(' ', '')
+        result = result.replace(' ', '')
+        # The slash read as a 1 on the chest popup: '991300' for 99/300
+        if '/' not in result and result.endswith(f'1{STAMINA_TOTAL}') and len(result) > 4:
+            result = f'{result[:-4]}/{STAMINA_TOTAL}'
+        return result
 
 
 class CombatStamina(UI):

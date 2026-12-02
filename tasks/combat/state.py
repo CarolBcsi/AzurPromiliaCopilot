@@ -22,6 +22,8 @@ from tasks.base.ui import UI
 # The 1P row under the objectives: the player's name, then the damage dealt so far, right-aligned.
 # Only the digits are read
 OCR_COMBAT_DAMAGE = (182, 281, 248, 306)
+# Seconds between two reads of the damage, the stall it watches for lasts minutes
+DAMAGE_INTERVAL = 3
 # HP bar of the member on the field, the same on the dungeon HUD and the world HUD.
 # White fill from the left, the lost part dark (red for a moment after a hit), the HP text drawn over it.
 # On the world HUD the slot badge covers the last pixels
@@ -55,6 +57,8 @@ class CombatState(UI):
     _progress_read = None
     _progress_time = 0.
     _progress_seen = 0.
+    # When the damage is read next
+    _progress_next = 0.
 
     def is_combat_executing(self):
         """
@@ -208,6 +212,7 @@ class CombatState(UI):
         self._progress_damage = 0
         self._progress_read = None
         self._progress_time = self._progress_seen = time.time()
+        self._progress_next = 0.
 
     def combat_damage(self):
         """
@@ -236,6 +241,9 @@ class CombatState(UI):
             self._progress_read = None
             return now - self._progress_time
         self._progress_seen = now
+        if now < self._progress_next:
+            return now - self._progress_time
+        self._progress_next = now + DAMAGE_INTERVAL
         damage = self.combat_damage()
         if damage == self._progress_read and damage > self._progress_damage:
             self._progress_damage = damage
