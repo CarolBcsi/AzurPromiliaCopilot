@@ -19,8 +19,9 @@ from tasks.map.resource.resource import bearing, distance
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
 
-# Stop this far from where a kibo stands in the data, it wanders around that point; star-link reaches 26 m
-CATCH_DISTANCE = 8.
+# Stop this far from where a kibo stands in the data: it wanders around that point, star-link reaches 26 m,
+# and from there the kibo is near the level of the crosshair
+CATCH_DISTANCE = 14.
 # A leg walks at most this far from its landing point
 LEG_LENGTH = 300.
 # Hours before the next try when the kibo near the teleports ran out

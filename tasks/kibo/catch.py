@@ -67,10 +67,10 @@ OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
 OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
 
 
-def aim_sweep(width=120, step=10, rows=(0, 12)):
+def aim_sweep(width=120, step=10, rows=(0, 10, 20)):
     """
-    Finger offsets of the aim, from the view straight ahead outwards: right, then left, then a row
-    a bit lower for the kibo near the feet.
+    Finger offsets of the aim, from the view straight ahead outwards: right, then left, then the same
+    a bit lower and lower again, for the kibo closer to the feet.
 
     Yields:
         tuple[int, int]: (dx, dy) px from where the finger went down
