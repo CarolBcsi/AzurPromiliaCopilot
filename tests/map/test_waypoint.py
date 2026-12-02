@@ -171,6 +171,16 @@ class TestGoto:
         assert sum(c.action == 'jump' for _, _, c in log) == GotoController.JUMP_MAX
         assert character.p[0] < 10.
 
+    def test_blocked_close_enough(self):
+        # A gatherable on a bush: blocked 3 m before it is an arrival when the waypoint allows it
+        wall = Wall((27., -50.), (27., 50.), jumpable=False)
+        waypoint = Waypoint((30., 0.), blocked_threshold=4.)
+        character = Character((0., 0.), camera=0., walls=[wall])
+        action, log = simulate(GotoController(waypoint), character)
+        assert action == 'arrive'
+        assert not any(c.action == 'jump' for _, _, c in log)
+        assert 3. <= distance(character.p, waypoint.position) <= 4.
+
     def test_jump_over_low_wall(self):
         wall = Wall((10., -50.), (10., 50.), jumpable=True)
         waypoint = Waypoint((30., 0.))

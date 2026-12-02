@@ -1,6 +1,7 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.combat.finish.asset import (
     CHEST_CHECK,
     CHEST_CLAIM,
@@ -13,6 +14,7 @@ from assets.combat.finish.asset import (
     RESULT_BACK,
 )
 from assets.combat.prepare.asset import COMBAT_SOLO, CRISIS_SOLO, SETUP_START
+from assets.combat.state.asset import COMBAT_EXIT
 from module.base.button import ClickButton
 from tasks.base.page import Page
 from tasks.combat.stamina import CombatStamina
@@ -22,6 +24,9 @@ from tasks.combat.state import CombatState
 CRISIS_RESULT_NEXT = ClickButton((560, 640, 720, 690), name='CRISIS_RESULT_NEXT')
 # A fight longer than this is not progressing, let the stuck detector restart the game
 FIGHT_TIMEOUT = 20 * 60
+# No damage dealt for this long with the HUD up: an enemy that cannot be reached or hurt,
+# leave the fight instead of waiting for its timer. Leaving costs nothing, like a loss
+FIGHT_STALL = 120
 
 
 class Combat(CombatState, CombatStamina):
@@ -178,6 +183,7 @@ class Combat(CombatState, CombatStamina):
         logger.hr('Combat execute', level=2)
         self.device.screenshot_interval_set('combat')
         self.combat_approach_reset()
+        self.combat_progress_reset()
         stuck_timer = Timer(10).start()
         fight_timeout = Timer(FIGHT_TIMEOUT).start()
         win = True
@@ -196,11 +202,18 @@ class Combat(CombatState, CombatStamina):
                 if stuck_timer.reached() and not fight_timeout.reached():
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
+                stalled = self.combat_progress_update()
+                if stalled > FIGHT_STALL:
+                    logger.warning(f'No damage dealt for {int(stalled)}s, the fight does not progress, leave it')
+                    self.combat_leave()
+                    win = False
+                    break
                 if self.handle_combat_auto():
                     continue
                 if self.handle_combat_approach():
                     continue
                 continue
+            self.combat_progress_update(hud=False)
             if self.is_combat_cutscene():
                 if stuck_timer.reached() and not fight_timeout.reached():
                     self.device.stuck_record_clear()
@@ -313,22 +326,41 @@ class Combat(CombatState, CombatStamina):
                 continue
         return True
 
+    def combat_leave(self, skip_first_screenshot=True):
+        """
+        Leave the fight: the door at the top left, then 确认 on 确定退出副本?
+
+        Pages:
+            in: dungeon HUD
+            out: loading out of the dungeon, see combat_defeat_exit()
+        """
+        logger.hr('Combat leave', level=2)
+        confirmed = False
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            # End
+            if confirmed and not self.is_combat_executing() and not self.appear(POPUP_CONFIRM):
+                break
+
+            if self.handle_popup_confirm():
+                confirmed = True
+                continue
+            if not confirmed and self.appear_then_click(COMBAT_EXIT, interval=3):
+                continue
+
     def combat_defeat_exit(self, skip_first_screenshot=True):
         """
         Pages:
-            in: CHALLENGE FAILED page
+            in: CHALLENGE FAILED page, or the loading after combat_leave()
             out: wherever the game goes after it, the world or the catalog
         """
         logger.hr('Combat defeat exit', level=2)
-        clicked = False
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
-            if clicked and not self.appear(DEFEAT_CHECK):
+            if not self.appear(DEFEAT_CHECK):
                 if self.is_combat_ready() or any(self.ui_page_appear(page) for page in Page.iter_pages()):
                     break
 
             if self.appear_then_click(DEFEAT_EXIT, interval=3):
-                clicked = True
                 continue
 
     def combat_call_quests(self):

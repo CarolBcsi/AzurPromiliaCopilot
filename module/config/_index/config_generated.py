@@ -38,6 +38,7 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerU04"
     Dungeon: "combat.Dungeon"
     DungeonRunsToday: "combat.DungeonRunsToday"
+    DungeonLossesToday: "combat.DungeonLossesToday"
     StaminaPotion: "combat.StaminaPotion"
     PotionUsedToday: "combat.PotionUsedToday"
 
@@ -60,6 +61,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeFarm: "home.HomeFarm"
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
+    HomeHatch: "home.HomeHatch"
     HomeOrder: "home.HomeOrder"
 
     """
@@ -100,3 +102,5 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCoin: "dashboard.HomeCoin"
     HomeSatiety: "dashboard.HomeSatiety"
     HomeWheat: "dashboard.HomeWheat"
+    HomeEgg: "dashboard.HomeEgg"
+    HomeHatching: "dashboard.HomeHatching"

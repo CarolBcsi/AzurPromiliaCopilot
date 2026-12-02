@@ -29,12 +29,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT = 'assets/map'
 GENERATOR_VERSION = 1
 
-# Minimap pixels per texture pixel, the minimap draws the map texture at this scale (at rest).
-# 100000: fitted on captures at known positions, see tasks/map/minimap/minimap.py
-MINIMAP_SCALE = {
-    100000: 0.368,
-    101000: 0.368,
-}
+# Minimap pixels per pixel of the declared map size (world_area.mapSize), the same for every map:
+# fitted on captures of 100000 and 701001 (8192 declared, 8192 decoded) and 200000 (2048 declared, 1024 decoded).
+# The minimap does not zoom while moving.
+MINIMAP_SCALE = 0.368
+# The planes to generate
+PLANES = (100000, 101000, 200000, 701001)
 # Walkable area of a plane, the union of SDF textures: 128 is the edge, < 128 inside.
 # The air walls (`world_area.areaBorderLine`, MapPlane.border) are stored rotated by 180 degrees against the map
 # texture, fitted against the teleport landings and the terrain.
@@ -147,7 +147,8 @@ class ProjectionSource(TextureSource):
                     id=int(row['id']), name=name,
                     scene=int(row['scene']), texture=row['texture'], tiles=row.get('tiles'),
                     map_offset=_pair(row['map_offset']), scene_size=_pair(row['scene_size']),
-                    rotation=float(row.get('rotation') or 0), border=row.get('border') or '')
+                    map_size=_pair(row['map_size']), rotation=float(row.get('rotation') or 0),
+                    border=row.get('border') or '')
         manifest = os.path.join(self.folder, 'manifest.json')
         if os.path.exists(manifest):
             with open(manifest, encoding='utf-8') as f:
@@ -189,7 +190,8 @@ class WorkspaceSource(TextureSource):
                 self.planes[int(row['id'])] = dict(
                     id=int(row['id']), name=row['name'], scene=int(row['scene']), texture=row['texture'],
                     tiles=tiles, map_offset=_pair(row['map_offset']), scene_size=_pair(row['scene_size']),
-                    rotation=float(row.get('rotation') or 0), border=self.BORDER.get(int(row['id']), ''))
+                    map_size=_pair(row['map_size']), rotation=float(row.get('rotation') or 0),
+                    border=self.BORDER.get(int(row['id']), ''))
         version = os.path.join(self.folder, 'minimap/version.json')
         if os.path.exists(version):
             with open(version, encoding='utf-8') as f:
@@ -302,7 +304,8 @@ class PlaneGenerator:
         texture_px_per_m = width / scene_w
         if abs(height / scene_h - texture_px_per_m) > 1e-6:
             raise SystemExit(f'Plane {self.plane}: texture is not square in metres')
-        scale = MINIMAP_SCALE[self.plane]
+        # Minimap px per decoded texture px
+        scale = MINIMAP_SCALE * info['map_size'][0] / width
 
         # The map at the scale of the minimap
         full_w = int(round(width * scale))
@@ -344,8 +347,8 @@ class PlaneGenerator:
                               area_dilate_m=AREA_DILATE_M, color_quality=COLOR_QUALITY),
             'texture': dict(size=[width, height], px_per_m=round(texture_px_per_m, 9),
                             map_offset=[cx, cz], scene_size=[scene_w, scene_h], rotation=info['rotation']),
-            # Minimap pixels per texture pixel at rest
-            'minimap_scale': scale,
+            # Minimap pixels per decoded texture pixel
+            'minimap_scale': round(scale, 9),
             # The image is the texture, the world turned clockwise by `rotation` (game convention, mapRotation):
             # du = (x - centre_x) * px_per_m, dv = (centre_z - z) * px_per_m,
             # u = centre_u + du * cos - dv * sin, v = centre_v + du * sin + dv * cos,
@@ -410,7 +413,7 @@ def main(argv=None):
         source = WorkspaceSource(args.workspace)
     else:
         parser.error('--data or --workspace is required')
-    planes = args.plane or sorted(MINIMAP_SCALE)
+    planes = args.plane or PLANES
     files = generate_arrow(source)
     for plane in planes:
         print(f'Plane {plane}', flush=True)

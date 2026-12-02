@@ -45,6 +45,11 @@ HomeFeed:
       value: HomeFood_9002901
       option: [ HomeFood_9002901 ]
 
+HomeHatch:
+  args:
+    Enable: true
+    Incubate: false
+
 HomeOrder:
   args:
     Enable: true

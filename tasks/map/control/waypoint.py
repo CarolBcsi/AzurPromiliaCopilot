@@ -30,6 +30,8 @@ class Waypoint:
     endpoint_threshold: float = 1.5
     # Max move speed, 'run' or 'walk'
     speed: str = 'run'
+    # Blocked by something this close to the target is an arrival too: a gatherable on a bush or a ledge
+    blocked_threshold: float = 0.
     # A list of expected events at the end, e.g. ['item']; callables that return True to stop
     expected_end: list = field(default_factory=list)
     # Seconds allowed, None for an estimate from the distance
@@ -115,7 +117,7 @@ class GotoController:
     # Closer than this, walk
     WALK_DISTANCE = 5.
     # Release the joystick when the last fix is older than this
-    DEADMAN = 0.8
+    DEADMAN = 0.5
     # Give up when no fix for this long
     LOST_TIMEOUT = 12.
     # Learn the camera from moves longer than this between two fixes, held this long at the same angle
@@ -385,6 +387,10 @@ class GotoController:
                 self.jumps = 0
                 self.jump_best = None
         elif self.down and now - self.best_time > self.STALL_TIME and now - self.down_time > self.STALL_TIME:
+            if remain <= self.waypoint.blocked_threshold:
+                logger.info(f'Goto {self.waypoint}: blocked at {remain:.1f}m, close enough')
+                self.down = False
+                return Command('arrive')
             if self.jumps >= self.JUMP_MAX:
                 logger.warning(f'Goto {self.waypoint} stuck at {remain:.1f}m after {self.jumps} jumps')
                 return Command('stuck')
@@ -404,7 +410,7 @@ class GotoController:
                 self.settling = True
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold
-        run = self.waypoint.speed == 'run' and remain > self.walk_distance()
+        run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())
         return self._steer(target_bearing, run, now, age=age)
 
     def walk_distance(self):

@@ -35,3 +35,70 @@ class TestDungeon:
         assert main.difficulty_selected(bar) == 0
         assert main.difficulty_unlocked(bar) == 1
         assert main.dungeon_get_cost(dungeon, 1) == 40
+
+
+class TestFallback:
+    def test_difficulty_lower(self):
+        from tasks.dungeon.dungeon import difficulty_lower
+        # Two losses per step
+        assert [difficulty_lower(n, True, 2) for n in range(6)] == [0, 0, 1, 1, 2, 2]
+        assert [difficulty_lower(n, True, 1) for n in range(3)] == [0, 1, 2]
+        # Option off: never lower, the task waits for tomorrow after a loss instead
+        assert difficulty_lower(5, False, 2) == 0
+
+    @image('dungeon/catalog.webp')
+    def test_lower_difficulty(self, main: Dungeon):
+        import pytest
+        from alasio.testing.screenshot_device import ScreenshotNotProvided
+        dungeon = DailyDungeon.find('DailyDungeon_101')
+        # II is the highest unlocked and selected
+        assert main.dungeon_difficulty_set(dungeon, 'highest') == 2
+        assert main.dungeon_difficulty_set(dungeon, 'II') == 2
+        # III is not unlocked, II is used
+        assert main.dungeon_difficulty_set(dungeon, 'III') == 2
+        # Below I there is nothing left
+        assert main.dungeon_difficulty_set(dungeon, 'highest', lower=2) is None
+        assert main.dungeon_difficulty_set(dungeon, 'I', lower=1) is None
+        # One lower than II is I: click it, the next screenshot confirms
+        with pytest.raises(ScreenshotNotProvided):
+            main.dungeon_difficulty_set(dungeon, 'highest', lower=1)
+        assert str(main.device.clicks[-1]) == 'DungeonDifficulty_I'
+
+    @image('dungeon/catalog_weapon.webp')
+    def test_lower_difficulty_one_unlocked(self, main: Dungeon):
+        # Only I unlocked: no lower difficulty
+        dungeon = DailyDungeon.find('DailyDungeon_301')
+        assert main.dungeon_difficulty_set(dungeon, 'highest') == 1
+        assert main.dungeon_difficulty_set(dungeon, 'highest', lower=1) is None
+
+
+class TestSelect:
+    @image('dungeon/catalog.webp')
+    def test_fallback_stage(self, main: Dungeon):
+        # Default: the next stage of the same tab
+        assert main.dungeon_fallback_stage(DailyDungeon.find('DailyDungeon_101')).cn == '结晶萃取'
+        assert main.dungeon_fallback_stage(DailyDungeon.find('DailyDungeon_103')).cn == '银光闪闪'
+
+    @image('dungeon/catalog.webp')
+    def test_select(self, main: Dungeon):
+        import pytest
+        from alasio.testing.screenshot_device import ScreenshotNotProvided
+        dungeon = DailyDungeon.find('DailyDungeon_101')
+        # No loss: the highest unlocked, II, already selected
+        stage, difficulty = main.dungeon_select(dungeon, losses=0)
+        assert stage == dungeon and difficulty == 2
+        assert main.dungeon_select(dungeon, losses=1) == (dungeon, 2)
+        # Two losses: I
+        with pytest.raises(ScreenshotNotProvided):
+            main.dungeon_select(dungeon, losses=2)
+        assert str(main.device.clicks[-1]) == 'DungeonDifficulty_I'
+
+    @image('dungeon/catalog.webp')
+    def test_select_fallback_stage(self, main: Dungeon):
+        import pytest
+        from alasio.testing.screenshot_device import ScreenshotNotProvided
+        dungeon = DailyDungeon.find('DailyDungeon_101')
+        # Four losses: II and I lost twice each, the next stage of the tab is selected
+        with pytest.raises(ScreenshotNotProvided):
+            main.dungeon_select(dungeon, losses=4)
+        assert str(main.device.clicks[-1]) == 'OCR_结晶萃取'
