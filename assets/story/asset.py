@@ -30,10 +30,10 @@ STORY_HIDE = Asset(
         ),
     )
 )
-# Unticked checkbox 本次登录不再提示 of the skip dialog
+# Unticked checkbox 本次登录不再提示 of the skip dialog, only the circle takes the tap, its label does not
 STORY_REMIND_OFF = Asset(
     path=_path_, name='STORY_REMIND_OFF',
-    button=(555, 360, 710, 388),
+    button=(562, 366, 578, 381),
     similarity=0.92,
     template=lambda: (
         Template(
