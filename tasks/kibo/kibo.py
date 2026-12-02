@@ -111,6 +111,19 @@ class KiboCatch(KiboCatchUI, World):
             self.kibo_log.add(spot)
             self.kibo_log.save()
 
+    def kibo_turn_around(self):
+        """
+        Turn the camera to the other half of the circle, closed loop on the view cone of the minimap
+
+        Pages:
+            in: page_main
+        """
+        result = self.minimap.update(self.device.screenshot())
+        if result.camera is not None and self.camera_set((result.camera + 180) % 360, threshold=25):
+            return
+        logger.info('Turn around without the view cone')
+        self.joystick.camera_turn(180)
+
     def kibo_stop(self, stop):
         """
         Route handler at a spot: look around for kibo and catch them, then turn around and look again.
@@ -131,8 +144,7 @@ class KiboCatch(KiboCatchUI, World):
         caught = 0
         for look in range(2):
             if look:
-                # The other half of the circle
-                self.joystick.camera_turn(180)
+                self.kibo_turn_around()
             result = None
             while caught < SPOT_CATCHES:
                 result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)

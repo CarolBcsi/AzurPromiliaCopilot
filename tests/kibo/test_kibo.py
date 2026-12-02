@@ -47,12 +47,8 @@ class StubKibo(KiboCatch):
     def catch(self, card='cheapest', reserve=0, throws=3, skip_first_screenshot=True):
         return self.results.pop(0) if self.results else 'none'
 
-    @property
-    def joystick(self):
-        return self
-
-    def camera_turn(self, degree):
-        self.turns.append(degree)
+    def kibo_turn_around(self):
+        self.turns.append(180)
 
 
 def record_at(tmp_path):
