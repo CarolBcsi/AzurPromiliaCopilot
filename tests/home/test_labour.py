@@ -69,3 +69,23 @@ class TestPage:
         # an interrupted run left the popup open: it is closed with its own X before anything else
         assert main.ui_additional()
         assert [str(c) for c in main.device.clicks] == ['LABOUR_FILTER_CLOSE']
+
+
+class TestSwap:
+    def test_swap(self):
+        from tasks.home.labour import labour_swap
+        # best first: a free kibo above the last pooled one swaps with it
+        tiles = [(0, 0, True, False), (0, 1, False, False), (0, 2, True, False), (0, 3, False, False)]
+        assert labour_swap(tiles) == ((0, 2), (0, 1))
+        # busy kibo (ranch, squads) never come in
+        tiles = [(0, 0, True, False), (0, 1, False, True), (0, 2, True, False)]
+        assert labour_swap(tiles) is None
+        # the pooled ones are the best already
+        assert labour_swap([(0, 0, True, False), (0, 1, True, False), (0, 2, False, False)]) is None
+        assert labour_swap([(0, 0, False, False)]) is None
+
+    @image('home/labour_element.webp')
+    def test_swap_element(self, main: Home):
+        from tasks.home.labour import labour_swap
+        # 元素: tiles 1 (29) and 3 ... the free 29 at (0, 1) ranks above the pooled (0, 2) and (0, 3)
+        assert labour_swap(main.labour_tiles()) == ((0, 3), (0, 1))

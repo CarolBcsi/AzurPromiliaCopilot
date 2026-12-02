@@ -4,10 +4,11 @@
 The labour pool (劳作管理手册, used/places of the home level) is what the game sends to the buildings: a kibo of the
 pool works by itself (自由派驻) at a building of one of its work types. A tap on a kibo of the grid on the left adds
 it to the pool and shows its card (work type, score, talent); the grid filtered by a work type lists the kibo of
-that type, best score of the type first. A kibo of a riding or battle squad, or on the ranch (放牧中), is never taken,
-and none is ever removed from the pool here.
+that type, best score of the type first. A kibo of a riding or battle squad, or on the ranch (放牧中), is never taken.
 
 The plan fills the free places of the pool: the work type whose buildings have the fewest kibo for them first.
+A full pool takes a better kibo in for the last one of its type when a free one ranks above it (scores are fixed at
+catch or hatch, better kibo only come new), unless the one taken out is needed for another of its work types.
 """
 from collections import Counter
 
@@ -39,6 +40,11 @@ LABOUR_GRID = (20, 90, 420, 640)
 TILE_X0, TILE_DX = 71, 96
 TILE_Y0, TILE_DY = 95, 97
 TILE_COLUMNS, TILE_ROWS = 4, 5
+# Work types a full pool upgrades, in the order they limit the homestead most (浇水 waters every crop, 锻造 sets the
+# quality of the forged gear, 燃火 and 手工 run the order chains, 照料 the hatcheries)
+UPGRADE_ORDER = (6, 11, 1, 2, 9, 4, 5, 7, 3)
+# Work types with so few kibo that a kibo having them is never taken out for another type
+SCARCE = (6, 11)
 # Tags under a kibo that is busy elsewhere: 放牧中 (ranch), 骑乘小队, 战斗小队; misreads seen: 共放收中
 BUSY_TAGS = ('放牧', '牧中', '收中', '小队', '骑乘', '战斗')
 # Places of the work types at a building without a production group: the farm and the gathering ones
@@ -72,6 +78,27 @@ def labour_demand(buildings):
             if building.cn.endswith(suffix):
                 demand[labor] += 1
     return demand
+
+
+def labour_swap(tiles):
+    """
+    In the grid filtered by a work type (best score of the type first), a free kibo above the last one of the pool
+    is better than it.
+
+    Args:
+        tiles (list[tuple[int, int, bool, bool]]): See HomeLabour.labour_tiles()
+
+    Returns:
+        tuple[tuple[int, int], tuple[int, int]] | None: (tile to take out of the pool, tile to put in)
+    """
+    pooled = [i for i, (_, _, p, _) in enumerate(tiles) if p]
+    if not pooled:
+        return None
+    last = pooled[-1]
+    better = [i for i, (_, _, p, busy) in enumerate(tiles[:last]) if not p and not busy]
+    if not better:
+        return None
+    return tiles[last][:2], tiles[better[0]][:2]
 
 
 def labour_next(demand, counts):
@@ -217,6 +244,73 @@ class HomeLabour(HomeBuildingList):
         self.labour_filter_clear()
         return added
 
+    def labour_tile_tap(self, tile, change, name):
+        """
+        Tap a kibo of the grid, its minus to take it out of the pool, its body to put it in.
+
+        Args:
+            tile (tuple[int, int]): (row, column)
+            change (int): The change of the pool counter the tap makes, -1 or 1
+
+        Returns:
+            bool: If the pool counter changed so
+        """
+        row, column = tile
+        x, top = tile_center(row, column)
+        if change < 0:
+            button = ClickButton((x - 52, top - 5, x - 36, top + 11), name=f'LABOUR_OUT_{row}_{column}')
+        else:
+            button = ClickButton((x - 30, top + 20, x + 30, top + 60), name=f'LABOUR_TILE_{row}_{column}')
+        used = self.labour_pool()[0]
+        timer = Timer(3, count=6).start()
+        self.device.click(button)
+        for _ in self.loop(skip_first=False):
+            if self.labour_pool()[0] == used + change:
+                return True
+            if timer.reached():
+                logger.warning(f'{name}: the tap on {tile} did not change the pool')
+                return False
+
+    def labour_upgrade(self, labor, demand):
+        """
+        With the pool full: put a free kibo of a work type in for the last one of the pool it ranks above,
+        unless the one taken out is needed for another of its work types.
+
+        Args:
+            labor (int): Work type
+            demand (dict[int, int]): Work type -> places at the buildings
+
+        Returns:
+            bool: If swapped
+
+        Pages:
+            in: page_home_labour, no filter
+            out: page_home_labour, no filter
+        """
+        name = HomeLaborType.find(labor).cn
+        self.labour_filter(labor)
+        swap = labour_swap(self.labour_tiles())
+        done = False
+        if swap is not None:
+            out, new = swap
+            logger.info(f'A free kibo of {name} at {new} ranks above {out} of the pool, swap them')
+            before = self.labour_counts()
+            if self.labour_tile_tap(out, -1, name):
+                after = self.labour_counts()
+                # the NUM column tells the other work types of the one taken out
+                lost = [t for t in before if after.get(t, 0) < before[t] and t != labor]
+                needed = [t for t in lost if after.get(t, 0) < demand.get(t, 0) or t in SCARCE]
+                if needed:
+                    logger.info(f'It is needed for {[HomeLaborType.find(t).cn for t in needed]}, keep it')
+                    self.labour_tile_tap(out, 1, name)
+                else:
+                    done = self.labour_tile_tap(new, 1, name)
+                    if not done:
+                        # never leave the place empty: the one taken out goes back
+                        self.labour_tile_tap(out, 1, name)
+        self.labour_filter_clear()
+        return done
+
     def labour(self):
         """
         Fill the free places of the labour pool, the work types the buildings are short of first.
@@ -242,6 +336,10 @@ class HomeLabour(HomeBuildingList):
             used, total = self.labour_pool()
             if total <= 0 or used >= total:
                 logger.info(f'Labour pool {used}/{total}')
+                # a full pool takes better kibo in for weaker ones, the most wanted work types first
+                for labor in UPGRADE_ORDER:
+                    if demand.get(labor):
+                        added += self.labour_upgrade(labor, demand)
                 break
             counts = self.labour_counts()
             logger.attr('LabourCounts', {HomeLaborType.find(t).cn: n for t, n in counts.items()})
