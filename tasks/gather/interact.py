@@ -3,11 +3,13 @@ The 采集 interaction at a node.
 
 On the world HUD the interactions in range are listed right of the character, one light row each, centred on
 y 364, 49 px apart: an icon and a name. A hand (GATHER_PICK) picks a plant at once; a pickaxe (GATHER_HIT)
-swings at a stone, an ore or a tree until it breaks, about 4 s. A single tap does either and the row goes away;
-what was gathered then shows as a toast left of the character for a second or two: 岚灵花x1, 尘石x10.
+swings at a stone or an ore, an axe (GATHER_CHOP) at a tree, until it breaks, about 5 s. A single tap does any
+of them and the row goes away; what was gathered then shows as toasts left of the character, stacking upwards:
+岚灵花x1, 尘石x10; a tree drops for 5 s more (软木x6, 纤维x3 ...), an ore crystal too (细碎的星结之辉x8 ...).
 Several nodes in range make several rows (狼椒, 岚灵花, 狼椒): the one with the node's name is tapped. The row
-shows the name of the plant, which can be shorter than the item (狼椒 for 普通狼椒); a tree's row is the only
-pickaxe row when its name is none of its items. Wild eggs have the row 神秘的蛋？？.
+shows the name of the plant, which can be shorter than the item (狼椒 for 普通狼椒); a tree (悠荡树) or an ore
+(星辉矿) is named after itself, not its items: the only row of its tool is its row. Wild eggs have the row
+神秘的蛋？？.
 """
 import re
 from dataclasses import dataclass
@@ -15,7 +17,7 @@ from dataclasses import dataclass
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.gather.asset import GATHER_HIT, GATHER_PICK
+from assets.gather.asset import GATHER_CHOP, GATHER_HIT, GATHER_PICK
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
@@ -30,7 +32,7 @@ GATHER_TOAST = (160, 548, 345, 578)
 @dataclass
 class GatherRow:
     button: ClickButton
-    # 'pick' or 'hit'
+    # 'pick' (hand), 'hit' (pickaxe) or 'chop' (axe)
     kind: str
     # Name on the row, e.g. 岚灵花
     name: str
@@ -52,8 +54,10 @@ SPAWNER_ITEMS = _spawner_items()
 
 # Names of a wild egg on its row and its toast, e.g. 神秘的蛋？？, 普通的恩赞奇波蛋x1
 EGG_NAMES = ['神秘的蛋', '奇波蛋']
-# Categories of nodes that take the pickaxe (world_interact 67 / 320): their single pickaxe row is theirs
-HIT_KINDS = ('stone', 'ore', 'tree', 'fruit')
+# Tools of the categories whose rows are not named after their items: a single row of that tool is theirs
+NODE_TOOLS = {'stone': ('hit',), 'ore': ('hit',), 'tree': ('chop',), 'fruit': ('hit', 'chop')}
+# Rows of these tools go on dropping after the first toast
+SWING_TOOLS = ('hit', 'chop')
 
 
 def node_names(stop):
@@ -92,10 +96,10 @@ def node_row(rows, names, kind=''):
             the pickaxe
     """
     row = next((row for row in rows if name_match(row.name, names)), None)
-    if row is None and kind in HIT_KINDS:
-        hits = [row for row in rows if row.kind == 'hit']
-        if len(hits) == 1:
-            row = hits[0]
+    if row is None and kind in NODE_TOOLS:
+        tools = [row for row in rows if row.kind in NODE_TOOLS[kind]]
+        if len(tools) == 1:
+            row = tools[0]
     return row
 
 
@@ -115,10 +119,14 @@ class GatherInteract(UI):
     # Seconds to wait for the rows after arriving
     GATHER_ROW_WAIT = 2
     # Seconds from the tap to the toast, a pickaxe swings about 4 s
-    GATHER_TOAST_WAIT = 8
+    GATHER_TOAST_WAIT = 10
     # A row still there this many seconds after a tap is tapped again, GATHER_TAPS times at most
     GATHER_RETAP = 2.5
     GATHER_TAPS = 3
+    # After the first toast of a swing, wait until no toast showed for GATHER_SETTLE seconds, the drops of a
+    # tree or a crystal are picked up one after another; GATHER_SETTLE_MAX at most
+    GATHER_SETTLE = 2
+    GATHER_SETTLE_MAX = 10
 
     def gather_rows(self):
         """
@@ -126,7 +134,7 @@ class GatherInteract(UI):
             list[GatherRow]: 采集 rows on screen, from top to bottom
         """
         rows = []
-        for asset, kind in ((GATHER_PICK, 'pick'), (GATHER_HIT, 'hit')):
+        for asset, kind in ((GATHER_PICK, 'pick'), (GATHER_HIT, 'hit'), (GATHER_CHOP, 'chop')):
             for icon in self.match_multi(asset, search=GATHER_ROWS):
                 x1, y1, x2, y2 = icon.area
                 name = Ocr((x2 + 14, y1 - 6, x2 + 170, y2 + 6)).ocr_single_line(self.device.image)
@@ -168,6 +176,9 @@ class GatherInteract(UI):
         appear = Timer(self.GATHER_ROW_WAIT, count=3).start()
         toast = Timer(self.GATHER_TOAST_WAIT)
         retap = Timer(self.GATHER_RETAP)
+        settle = Timer(self.GATHER_SETTLE)
+        settled = Timer(self.GATHER_SETTLE_MAX)
+        tapped = None
         taps = 0
         # The toast of the node before, e.g. two 岚灵花 side by side, has to go before this one counts
         stale = False
@@ -177,9 +188,21 @@ class GatherInteract(UI):
                 shown = self.gather_toast(names)
                 if stale:
                     stale = shown
+                elif settle.started():
+                    if shown:
+                        settle.reset()
+                    if settle.reached() or settled.reached():
+                        logger.info(f'Gathered {names}, last {self.gather_toast_text}')
+                        return 'done'
+                    continue
                 elif shown:
-                    logger.info(f'Gathered {names}')
-                    return 'done'
+                    if tapped.kind not in SWING_TOOLS:
+                        logger.info(f'Gathered {names}')
+                        return 'done'
+                    # The drops follow
+                    settle.start()
+                    settled.start()
+                    continue
 
             if not self.is_in_main():
                 if self.ui_additional():
@@ -196,6 +219,7 @@ class GatherInteract(UI):
                     return 'failed'
                 stale = self.gather_toast(names)
                 self.device.click(row.button)
+                tapped = row
                 taps += 1
                 retap.reset()
                 toast.reset()
