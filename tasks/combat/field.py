@@ -172,6 +172,8 @@ class FieldCombat(CombatState, CombatTeam):
         idle = Timer(FIELD_END, count=3)
         engage = Timer(FIELD_ENGAGE, count=6).start()
         holds = 0
+        # Bars of the last frame: a bar alone counts from its second frame, a red effect may look like one
+        last_bars = []
         result = 'timeout'
         # Native auto battle fights without a click, the stuck detector must not count it as stuck
         stuck_timer = Timer(10).start()
@@ -186,7 +188,8 @@ class FieldCombat(CombatState, CombatTeam):
             bars = enemy_bars(self.device.image)
             auto = self.is_auto_fighting()
             combo = self.is_combo()
-            if bars or auto or combo:
+            seen, last_bars = bars and last_bars, bars
+            if seen or auto or combo:
                 fought = True
                 idle.clear()
                 hp = self.hp_ratio() if self.is_hp_bar() else None

@@ -55,14 +55,28 @@ class WorldFight(FieldCombat, World):
             out: page_main
         """
         logger.hr(f'World fight {target.name} ({target.position[0]:.0f}, {target.position[1]:.0f})', level=1)
-        if not self.world_goto(target.plane, target.position, threshold=ELITE_THRESHOLD):
-            here = self.minimap.position
-            distance = math.dist(here, target.position) if here is not None else math.inf
+        arrived = self.world_goto(target.plane, target.position, threshold=ELITE_THRESHOLD)
+        if not arrived and self.world_fight_distance(target) > ELITE_NEAR:
+            # Stuck on the way, in a building or a nook the walk grid does not know (飞翔高台 of 倚风林地):
+            # once more from the landing nearest to the target
+            logger.info(f'{target.name} not reached, again from the nearest landing')
+            if self.teleport_nearest(target.plane, target.position) is not None:
+                arrived = self.world_goto(target.plane, target.position, threshold=ELITE_THRESHOLD)
+        if not arrived:
+            distance = self.world_fight_distance(target)
             if distance > ELITE_NEAR:
                 logger.warning(f'{target.name} not reached')
                 return 'unreachable'
             logger.info(f'{target.name} is {distance:.1f} m away, fight from here')
         return self.field_fight()
+
+    def world_fight_distance(self, target):
+        """
+        Returns:
+            float: Metres from the last position of the minimap tracker to the target, inf if unknown
+        """
+        here = self.minimap.position
+        return math.dist(here, target.position) if here is not None else math.inf
 
     def world_fight_fixed(self):
         """
@@ -85,20 +99,19 @@ class WorldFight(FieldCombat, World):
             return math.inf
         return math.dist(teleport.landing, target.position)
 
-    def world_fight_targets(self):
+    def world_fight_markers(self):
         """
         Returns:
-            list[FightTarget]: Elites to visit, in order: the ones the server placed, found on the big map of
-                the maps of the settings, then the fixed ones of the settings
+            list[FightTarget]: Elites the server placed (未知气息), found on the big maps of the maps of the
+                settings, the shortest walk from a landing first
 
         Pages:
             in: Any
             out: page_bigmap
         """
-        fixed = self.world_fight_fixed()
         kinds = [MapMarkerType.find(k) for k in RANDOM_ELITE_MARKERS]
         targets = []
-        for plane in sorted({t.plane for t in fixed}):
+        for plane in sorted({t.plane for t in self.world_fight_fixed()}):
             for marker in self.bigmap_scan(MapPlane.find(plane), kinds=kinds):
                 # The scan also returns the static markers of its views and overlays it cannot name.
                 # 头目 and 影 alike: a name label at the edge of a view can make one look like the other
@@ -106,21 +119,26 @@ class WorldFight(FieldCombat, World):
                     continue
                 targets.append(FightTarget(marker.kind.cn, plane, marker.position))
         logger.attr('WorldFightMarkers', len(targets))
-        # The server places them anywhere, the one with the shortest walk first
         targets.sort(key=self.world_fight_reach)
-        return targets + fixed
+        return targets
 
     @alasio_task('WorldFight')
     def run(self):
         wanted = self.config.WorldFight.Count
         beaten = 0
-        for target in self.world_fight_targets():
-            result = self.world_fight_target(target)
-            logger.attr(f'WorldFight {target.name}', result)
-            if result == 'win':
-                beaten += 1
+        # The elites of the settings first, they stand where the data says. The big map is scanned for the
+        # ones the server placed only when those were not enough: beaten already, out of reach. A 未知气息·影
+        # seen live (12-02) had nothing to fight at its marker
+        for targets in (self.world_fight_fixed, self.world_fight_markers):
+            for target in targets():
+                result = self.world_fight_target(target)
+                logger.attr(f'WorldFight {target.name}', result)
+                if result == 'win':
+                    beaten += 1
                 if beaten >= wanted:
                     break
+            if beaten >= wanted:
+                break
         logger.attr('WorldFightBeaten', beaten)
         self.ui_goto_main()
         if beaten:
