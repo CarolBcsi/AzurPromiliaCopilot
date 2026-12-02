@@ -37,6 +37,7 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerU04"
     Dungeon: "combat.Dungeon"
     DungeonRunsToday: "combat.DungeonRunsToday"
+    DungeonLossesToday: "combat.DungeonLossesToday"
     StaminaPotion: "combat.StaminaPotion"
     PotionUsedToday: "combat.PotionUsedToday"
 
