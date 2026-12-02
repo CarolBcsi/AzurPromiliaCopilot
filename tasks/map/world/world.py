@@ -65,9 +65,9 @@ class RouteRun:
 
 class World(MapControl, BigMap):
     # Walk instead of teleporting when the target is this close, or when walking there is shorter than walking
-    # from the nearest landing plus TELEPORT_METRES (a teleport takes about 10 s, 60 m of running)
+    # from the nearest landing plus TELEPORT_METRES (a teleport takes 15-28 s, about 90 m of running)
     WALK_LIMIT = 80.
-    TELEPORT_METRES = 60.
+    TELEPORT_METRES = 90.
     # Metres from a stop that count as arrived
     STOP_THRESHOLD = 2.
     # A route stops after this many failed stops in a row
