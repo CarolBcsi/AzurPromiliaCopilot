@@ -35,6 +35,8 @@ def main():
     parser.add_argument('--out', default=os.path.join(ROOT, 'log', 'nav_soak'))
     parser.add_argument('--baseline', action='store_true',
                         help='the straight walk only: no walk grid via points, no detours, no mount')
+    parser.add_argument('--no-roads', action='store_true',
+                        help='the walk grid without its roads and object obstacles')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -49,6 +51,8 @@ def main():
     class NavSoak(MapControl, BigMap):
         pass
 
+    if args.no_roads:
+        NavSoak.NAV_ROADS = False
     if args.baseline:
         NavSoak.NAV_GRID = False
         NavSoak.REPLAN_MAX = 0
@@ -178,7 +182,8 @@ def main():
     walking = sum(w['seconds'] for w in walk_entries)
     elapsed = time.time() - start
     summary = dict(
-        run=run, baseline=args.baseline, seed=args.seed, minutes=round(elapsed / 60, 1), tours=tours,
+        run=run, baseline=args.baseline, roads=not args.no_roads, seed=args.seed,
+        minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
         teleports_failed=sum(1 for w in teleport_entries if w['result'] != 'ok'),
         walks=len(walk_entries), arrived=len(arrived),

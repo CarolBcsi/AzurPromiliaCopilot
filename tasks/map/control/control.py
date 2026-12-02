@@ -25,7 +25,7 @@ from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
-from tasks.map.route.walk import BLOCKED, WalkGrid, load_walk
+from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, load_walk
 
 
 class MountMotion(MotionModel):
@@ -60,6 +60,8 @@ class MapControl(NavState):
     LEARN_SAVE_METRES = 200.
     # Walk through the via points of the walk grid where the straight line is bad
     NAV_GRID = True
+    # Use the roads and the object obstacles of the walk grid (off: the plain terrain classes, for comparisons)
+    NAV_ROADS = True
 
     @cached_property
     def minimap(self) -> MinimapTracker:
@@ -157,10 +159,12 @@ class MapControl(NavState):
         if walk is None:
             return None
         blocked = self.nav_blocked_cells(walk.plane)
-        if not blocked:
+        if not blocked and self.NAV_ROADS:
             return walk
         classes = walk.classes.copy()
         walked = walk.walked.copy()
+        if not self.NAV_ROADS:
+            classes[(classes == ROAD) | (classes == OBSTACLE)] = LAND
         for i, j in blocked:
             classes[j, i] = BLOCKED
             walked[j, i] = False
