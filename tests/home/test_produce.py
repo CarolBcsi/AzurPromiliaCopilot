@@ -82,6 +82,12 @@ class TestPanel:
         x, y = center(main.recipe_cell(item_recipe(STONE_BRICK)))
         assert 600 < x < 660 and 165 < y < 185
 
+    @image('home/produce_bronze_counters.webp')
+    def test_bronze_counters(self, main: Home):
+        # "67/1" of 木炭 read as "6771" on the loose box
+        assert main.is_product_selected(item_recipe(BRONZE))
+        assert main.produce_materials() == [(134, 2), (67, 1), (6421, 1)]
+
     @image('home/produce_furnace_charcoal.webp')
     def test_furnace_charcoal(self, main: Home):
         # 木炭 from 软木, shown in 万
@@ -107,12 +113,15 @@ class TestPanel:
     def test_working(self, main: Home):
         assert not main.appear(COOK_FINISHED)
         assert main.produce_idle_rows() == 3
+        # the first row makes 10 尘石砖, 1 done, 09秒 left
+        assert main.produce_busy_seconds() == 9
 
     @image('home/produce_stove.webp')
     def test_stove_no_kibo(self, main: Home):
         # 元素石炉 with nobody stationed: no 生产效率 label, the start bar tells the panel
         assert main.ui_get_current_page() == page_home_produce
         assert main.produce_idle_rows() == 4
+        assert main.produce_busy_seconds() == 0
         # 细碎的星结之辉: the element particle (a choice) comes before the fixed material
         assert main.produce_materials() == [(1393, 1), (3436, 15)]
         x, y = center(main.recipe_cell(item_recipe(('common_item', 303001))))  # 闪锡矿

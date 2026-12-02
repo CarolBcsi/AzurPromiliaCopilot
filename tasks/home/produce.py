@@ -21,10 +21,11 @@ from assets.home.cook.asset import COOK_FINISHED, COOK_IDLE, COOK_START
 from assets.home.order.asset import ORDER_CHECK
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
-from module.ocr.ocr import Digit, Ocr
+from module.ocr.ocr import Digit, Duration, Ocr
 from tasks.base.page import page_home_building, page_home_order, page_home_produce
 from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeProduct
+from tasks.home.ocr import NeedCounter
 from tasks.home.order import HomeOrder
 from tasks.item.keywords import resolve_item
 
@@ -67,8 +68,10 @@ OCR_PRODUCT_QUANTITY = Digit((961, 538, 1047, 563), name='OCR_PRODUCT_QUANTITY')
 # The quantity between - and +; a tap opens a number input of Android
 PRODUCT_QUANTITY = ClickButton((955, 545, 1050, 578), name='PRODUCT_QUANTITY')
 PRODUCT_MIN = ClickButton((862, 548, 900, 574), name='PRODUCT_MIN')
-# Rows of the production queue
+# Rows of the production queue, 空闲中 of the first at y=395; a working row shows made/total and the time left
 PRODUCE_ROWS = 4
+PRODUCE_ROW_Y = 395
+PRODUCE_ROW_PITCH = 66
 # Most of one product per run, whatever the orders and the stock allow
 PRODUCE_BATCH = 200
 
@@ -232,6 +235,24 @@ class HomeProduce(HomeBuildingList, HomeOrder):
     def produce_idle_rows(self):
         return len(self.match_multi(COOK_IDLE, search=None))
 
+    def produce_busy_seconds(self):
+        """
+        Returns:
+            int: Seconds until the working rows of the queue are done, 0 if every row is idle
+
+        Pages:
+            in: page_home_produce, finished goods taken
+        """
+        idle = [b.area[1] for b in self.match_multi(COOK_IDLE, search=None)]
+        seconds = 0
+        for row in range(PRODUCE_ROWS):
+            y = PRODUCE_ROW_Y + PRODUCE_ROW_PITCH * row
+            if any(abs(y - i) < 15 for i in idle):
+                continue
+            left = Duration((236, y + 10, 330, y + 32), name='OCR_ROW_TIME').ocr_single_line(self.device.image)
+            seconds = max(seconds, int(left.total_seconds()) or 60)
+        return seconds
+
     def is_product_selected(self, recipe):
         return normalize(OCR_PRODUCT_NAME.ocr_single_line(self.device.image)) == normalize(recipe.cn)
 
@@ -281,14 +302,24 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             return ClickButton(cell, name=f'RECIPE_{recipe.cn}')
         return None
 
-    def produce_materials(self):
+    def produce_materials(self, needs=()):
         """
+        Args:
+            needs (list[int]): The amounts the recipe may need of one material, to read counters missing their slash
+
         Returns:
             list[tuple[int, int]]: (owned, needed) of each material of the card, along its path
         """
         out = []
         for result in sorted(OCR_PRODUCT_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0]):
-            counter = parse_material(result.ocr_text)
+            if '万' in result.ocr_text or not re.search(r'\d', result.ocr_text):
+                counter = parse_material(result.ocr_text)
+            else:
+                # the loose read may take the slash for a digit ("67/1" -> "6771"), the ink is read again tightly
+                x1, y1, x2, y2 = result.box
+                ocr = NeedCounter((x1, y1 - 1, x2, y2 + 1), needs=needs, name='OCR_MATERIAL')
+                owned, _, need = ocr.ocr_single_line(self.device.image)
+                counter = (owned, need) if need else None
             if counter is not None:
                 out.append(counter)
         return out
@@ -334,11 +365,10 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             if self.ui_additional():
                 continue
 
-    def produce_recipe(self, building, recipe, want, reserve, net=False):
+    def produce_recipe(self, building, recipe, want, reserve):
         """
-        Make up to `want` of a recipe from the materials in stock, keeping `reserve` of each.
-        `want` is what the plan needs; the stock of the product is taken off it unless it is
-        `net` already, the shortfall of an order counts the stock the board shows.
+        Make what the stock of a product misses of `want`, from the materials in stock,
+        keeping `reserve` of each raw material.
 
         Returns:
             tuple[int, int, list[tuple[int, int]]]: Made, stock before, (owned, needed) of the materials
@@ -354,8 +384,8 @@ class HomeProduce(HomeBuildingList, HomeOrder):
         for _ in self.loop(skip_first=False, timeout=1):
             pass
         stock = OCR_PRODUCT_STOCK.ocr_single_line(self.device.image)
-        materials = self.produce_materials()
         expected = sorted(m[2] for m in recipe.materials) + sorted(c[0][2] for c in recipe.choices)
+        materials = self.produce_materials(expected)
         logger.attr('Product', f'{recipe.cn} stock {stock}, materials {materials}')
         if sorted(need for _, need in materials) != sorted(expected):
             logger.warning(f'Materials of {recipe.cn} unreadable: {materials}, expect {expected}')
@@ -364,8 +394,7 @@ class HomeProduce(HomeBuildingList, HomeOrder):
         keys = material_keys(recipe, materials)
         keep = [reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0 for key in keys]
         can = min((owned - k) // need for (owned, need), k in zip(materials, keep)) if materials else 0
-        short = want if net else want - stock
-        make = min(short, can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
+        make = min(want - stock, can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
         if make <= 0:
             logger.info(f'Make no {recipe.cn}: want {want}, stock {stock}, materials allow {max(can, 0)}')
             return 0, stock, materials
@@ -385,21 +414,24 @@ class HomeProduce(HomeBuildingList, HomeOrder):
 
         Args:
             building (HomeBuilding):
-            plan (list[tuple[HomeProduct, int, bool]]): Recipes of the building, the amounts to make for the
-                orders and if the amount counts the stock already
+            plan (list[tuple[HomeProduct, int]]): Recipes of the building, the stock the orders and the
+                products made of them need
             reserve (int):
             stock (dict[tuple[str, int], int]): Filled with the stock of the materials the cards show
 
         Returns:
-            int: Seconds of production started, base time
+            int: Seconds of production started (base time), or until the rows still working are done
 
         Pages:
             in: page_home_building
             out: page_home_building
         """
         logger.hr(f'Produce {building.cn}', level=2)
+        self.building_collect()
         tile = self.building_find(building)
         if tile is None:
+            # the search ends at the bottom, the next one starts at the top
+            self.building_list_enter()
             return 0
         for _ in self.loop(skip_first=False):
             if self.ui_page_appear(page_home_produce):
@@ -414,9 +446,13 @@ class HomeProduce(HomeBuildingList, HomeOrder):
                 continue
         self.wait_until_stable(ClickButton((150, 370, 345, 645), name='PRODUCE_QUEUE'))
         self.produce_collect()
-        seconds = 0
-        for recipe, want, net in plan:
-            made, _, materials = self.produce_recipe(building, recipe, want, reserve, net=net)
+        seconds = self.produce_busy_seconds()
+        if seconds:
+            # what the rows make is not in stock yet, making it again would waste the materials
+            logger.info(f'{building.cn} is still producing, done in {seconds}s')
+            plan = []
+        for recipe, want in plan:
+            made, _, materials = self.produce_recipe(building, recipe, want, reserve)
             seconds += made * recipe.time
             for key, (owned, need) in zip(material_keys(recipe, materials), materials):
                 if key is not None:
@@ -457,12 +493,13 @@ class HomeProduce(HomeBuildingList, HomeOrder):
         make, raw = production_needs(missing)
         logger.attr('ProduceMake', {resolve_item(k).cn: v for k, v in make.items()})
         logger.attr('ProduceRaw', {getattr(resolve_item(k), 'cn', k): v for k, v in raw.items()})
-        # the buildings of the products, the deepest material first
+        # the buildings of the products, the deepest material first; the stock an order misses
+        # is counted again on the card, goods taken from the queue of its building are in it
         plan = {}
         for key, amount in make.items():
             recipe = item_recipe(key)
             building = recipe_buildings(recipe)[0]
-            plan.setdefault(building.id, (building, []))[1].append((recipe, amount, key in missing))
+            plan.setdefault(building.id, (building, []))[1].append((recipe, amount + have.get(key, 0)))
         seconds = 0
         stock = {}
         if plan:

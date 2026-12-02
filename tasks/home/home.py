@@ -1,4 +1,5 @@
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import getnow
 from alasio.logger import logger
 
 from tasks.home.collect import HomeCollect
@@ -44,5 +45,13 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeProduce, Ho
         if produce:
             # back when the goods are done, the buildings work faster than the base time of the recipes
             minutes = min(minutes, max(5, produce // 60 + 2))
-        logger.info(f'Home done, next run in {minutes} min or after the server update')
-        self.config.task_delay(minute=minutes, server_update=True)
+        target = None
+        if self.config.HomeProduce.Enable:
+            # A run before the goods of an earlier one are done (server update, started by hand) finds the
+            # buildings busy, their names under bubbles; the time the earlier run set stays if it is sooner.
+            previous = self.config.Scheduler.NextRun
+            if previous is not None and previous > getnow():
+                target = previous
+        logger.info(f'Home done, next run in {minutes} min or after the server update'
+                    + (f' or at {target.astimezone()}' if target else ''))
+        self.config.task_delay(minute=minutes, server_update=True, target=target)

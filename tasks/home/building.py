@@ -1,6 +1,8 @@
 import numpy as np
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.home.produce.asset import BUILDING_COLLECT
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -61,6 +63,50 @@ class HomeBuildingList(HomeUI):
             # the list opens at its top
             self.ui_goto(page_home_building)
             self.wait_until_stable(ClickButton(BUILDING_LIST, name='BUILDING_LIST'))
+
+    def building_collect(self):
+        """
+        Take the goods of every building at once with 一键收取, a bubble of finished goods hides the
+        name of its building.
+
+        Returns:
+            bool: If anything was collected
+
+        Pages:
+            in: page_home_building
+            out: page_home_building
+        """
+        if not self.appear(BUILDING_COLLECT):
+            return False
+        logger.hr('Building collect', level=2)
+        # Click once: goods still in production bring the label back every few seconds.
+        # The receipt comes a moment after the click, a level up popup may follow it.
+        clicked = False
+        collected = False
+        receipt = Timer(3, count=6)
+        confirm = Timer(1.5, count=3)
+        for _ in self.loop(skip_first=False):
+            if self.handle_home_popup():
+                collected = True
+                confirm.clear()
+                continue
+            if not self.ui_page_appear(page_home_building):
+                confirm.clear()
+                continue
+            if not clicked:
+                if not self.appear_then_click(BUILDING_COLLECT):
+                    break
+                clicked = True
+                receipt.start()
+                continue
+            if not collected and not receipt.reached():
+                continue
+            if not confirm.started():
+                confirm.start()
+            if confirm.reached():
+                break
+        logger.attr('BuildingCollected', collected)
+        return collected
 
     def building_names(self):
         """
