@@ -87,8 +87,9 @@ class World(MapControl, BigmapScan):
     # across country from 缘岩山地 got stuck)
     FALLBACK_OFFROAD = 60.
     FALLBACK_METRES = 300.
-    # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up
-    DETOUR_SIDES = (1, -1)
+    # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up. Off:
+    # MapControl.goto goes around obstacles on the walk grid itself (feat-nav), (1, -1) to add these steps
+    DETOUR_SIDES = ()
     DETOUR_BACK = 3.
     DETOUR_SIDE = 6.
 
