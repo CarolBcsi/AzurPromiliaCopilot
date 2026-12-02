@@ -80,8 +80,11 @@ class TestKiboPlans:
         main = StubKibo()
         plans = main.kibo_plans(record_at(tmp_path), need=1)
         assert plans
+        # 新芽山谷 first, the open ground of 狼嚎平原 first there
+        assert [plan.plane for plan in plans] == [100000, 200000, 101000]
+        assert plans[0].legs[0].teleport == Teleport.find(WOLF_NODE)
         for plan in plans:
-            values = [len(leg.targets) / max(leg.length, 30.) for leg in plan.legs]
+            values = [len(leg.targets) / (leg.length / 6 + 20 + len(leg.targets) * 30) for leg in plan.legs]
             assert values == sorted(values, reverse=True)
             assert all(leg.teleport.arrival_plane_id == plan.plane for leg in plan.legs)
 

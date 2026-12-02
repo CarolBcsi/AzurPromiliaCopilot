@@ -14,8 +14,9 @@ from tasks.kibo.keywords import KiboSpecies
 from tasks.map.keywords import Teleport
 from tasks.map.route.target import select_targets
 
-# Maps with wild kibo and teleports: 新芽山谷, 弗利斯城邦, 夏露露村
-KIBO_PLANES = (100000, 101000, 200000)
+# Maps with wild kibo and teleports, in the order they are hunted: 新芽山谷 (open ground around the landings),
+# 夏露露村, 弗利斯城邦 (from 星识等级 25)
+KIBO_PLANES = (100000, 200000, 101000)
 # Kibo farther than this from every landing point are left out, metres
 KIBO_RADIUS = 80.
 

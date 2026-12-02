@@ -20,6 +20,9 @@ from tasks.map.world.world import DONE, FAILED, World
 
 # A leg walks at most this far from its landing point
 LEG_LENGTH = 300.
+# Seconds of a teleport and of a catch, to rank the legs by kibo per minute
+TELEPORT_SECONDS = 20.
+CATCH_SECONDS = 30.
 # Hours before the next try when the kibo near the teleports ran out
 RETRY_HOURS = 6
 
@@ -71,12 +74,13 @@ class KiboCatch(KiboCatchUI, World):
             need (int): Kibo to catch, the plan takes a few times more of the nearest ones per map
 
         Returns:
-            list[RoutePlan]: One per map, its legs and the maps in the order of the most kibo per metre
+            list[RoutePlan]: One per map in the order of KIBO_PLANES, the legs with the most kibo per minute first
         """
         species = self.kibo_species()
 
         def value(leg):
-            return len(leg.targets) / max(leg.length, 30.)
+            seconds = leg.length / 6 + TELEPORT_SECONDS + len(leg.targets) * CATCH_SECONDS
+            return len(leg.targets) / seconds
 
         plans = []
         for plane in KIBO_PLANES:
@@ -89,7 +93,6 @@ class KiboCatch(KiboCatchUI, World):
             plan.legs.sort(key=value, reverse=True)
             if plan.legs:
                 plans.append(plan)
-        plans.sort(key=lambda p: value(p.legs[0]), reverse=True)
         logger.info(f'Kibo plans: {[(p.plane, p.legs[:3]) for p in plans]}')
         return plans
 
