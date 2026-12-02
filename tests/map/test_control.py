@@ -1,0 +1,322 @@
+"""
+MapControl.goto around what the walk grid does not know, and riding long walks, with the point to point walk
+replaced by a straight move that stops in front of walls.
+"""
+import math
+
+from alasio.testing.screenshot import image
+
+from tasks.map.control.control import MapControl, MountMotion
+from tasks.map.control.waypoint import Waypoint
+
+
+def crosses(p, q, a, b):
+    def ccw(u, v, w):
+        return (w[1] - u[1]) * (v[0] - u[0]) > (v[1] - u[1]) * (w[0] - u[0])
+    return ccw(p, a, b) != ccw(q, a, b) and ccw(p, q, a) != ccw(p, q, b)
+
+
+class FakeTracker:
+    plane = 100000
+
+    def __init__(self, position):
+        self.position = position
+
+
+class Walker:
+    """
+    Replaces MapControl._goto: the character goes straight to the waypoint and stops 1 m before a wall
+    """
+
+    def __init__(self, main, start, walls=()):
+        self.main = main
+        self.walls = list(walls)
+        self.visited = []
+        self.motions = []
+        self.mounts = []
+        self.riding = False
+        main.__dict__['minimap'] = FakeTracker(start)
+        main._goto = self.goto
+        main.mount_set = self.mount_set
+        main.nav_learn = lambda force=False: None
+        main.nav_back_off = self.back_off
+        main.device.screenshot_interval_set = lambda interval=None: None
+        self.backed = 0.5
+
+    def goto(self, waypoint, end=True, motion=None):
+        here = self.main.minimap.position
+        target = waypoint.position
+        self.visited.append(target)
+        self.motions.append(motion)
+        for a, b in self.walls:
+            if crosses(here, target, a, b):
+                # Stop just before the wall
+                d = math.dist(here, target)
+                t = 0.
+                while t < 1 and not crosses(here, (here[0] + (target[0] - here[0]) * t,
+                                                   here[1] + (target[1] - here[1]) * t), a, b):
+                    t += 0.5 / d
+                t = max(t - 1 / d, 0.)
+                self.main.minimap.position = (here[0] + (target[0] - here[0]) * t, here[1] + (target[1] - here[1]) * t)
+                return ['stuck']
+        self.main.minimap.position = target
+        return ['arrive']
+
+    def mount_set(self, ride):
+        self.mounts.append(ride)
+        self.riding = ride
+        self.main.nav_riding = ride
+        return True
+
+    def back_off(self, heading, seconds=0.8):
+        """Steps back 0.5 m, or not at all when trapped"""
+        here = self.main.minimap.position
+        rad = math.radians(heading + 180)
+        self.main.minimap.position = (here[0] + self.backed * math.sin(rad), here[1] + self.backed * math.cos(rad))
+        return self.backed
+
+
+class TestGotoAround:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_straight(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        assert main.goto(Waypoint((-220., -596.6))) == ['arrive']
+        assert walker.visited == [(-220., -596.6)]
+        assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_around_unknown_wall(self, main: MapControl):
+        # The wall the live demo ran into south of the camp: 12 m wide, across the straight line
+        wall = ((-213., -618.), (-201., -618.))
+        walker = Walker(main, (-207.1, -610.), walls=[wall])
+        result = main.goto(Waypoint((-204.6, -628.9)))
+        assert result == ['arrive']
+        assert main.minimap.position == (-204.6, -628.9)
+        # It went around: some via point lies beyond an end of the wall
+        assert any(p[0] < -213. or p[0] > -201. for p in walker.visited[1:-1])
+        assert main._nav_blocked[100000]
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_gives_up(self, main: MapControl):
+        # A closed box around the target: stuck after REPLAN_MAX detours
+        box = [((-210., -630.), (-200., -630.)), ((-200., -630.), (-200., -620.)),
+               ((-200., -620.), (-210., -620.)), ((-210., -620.), (-210., -630.))]
+        Walker(main, (-205., -605.), walls=box)
+        assert main.goto(Waypoint((-205., -625.))) == ['stuck']
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_trapped(self, main: MapControl):
+        # Stuck right away and stepping back does not move: trapped, no detour is tried
+        wall = ((-210., -611.), (-200., -611.))
+        walker = Walker(main, (-205., -610.5), walls=[wall])
+        walker.backed = 0.
+        assert main.goto(Waypoint((-205., -630.))) == ['stuck']
+        assert main.nav_stats.get('trapped') == 1
+        assert not main.nav_stats.get('replan', 0) > 1
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_stuck_riding_goes_on_foot(self, main: MapControl):
+        wall = ((-226., -560.), (-214., -560.))
+        walker = Walker(main, (-220., -640.), walls=[wall])
+        assert main.goto(Waypoint((-220., -540.))) == ['arrive']
+        # On, off at the wall, then around on foot
+        assert walker.mounts[:2] == [True, False]
+        assert main.minimap.position == (-220., -540.)
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_results_per_waypoint(self, main: MapControl):
+        # Hidden via points do not add results: one 'arrive' per waypoint of the caller
+        wall = ((-213., -618.), (-201., -618.))
+        Walker(main, (-207.1, -610.), walls=[wall])
+        result = main.goto(Waypoint((-207., -614.)), Waypoint((-204.6, -628.9)))
+        assert result == ['arrive', 'arrive']
+
+
+class TestMount:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_long_walk_rides(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        target = (-220., -540.)
+        assert main.goto(Waypoint(target)) == ['arrive']
+        # On, then off before the end, the last metres on foot
+        assert walker.mounts == [True, False]
+        assert walker.motions[-1] is not MountMotion
+        assert MountMotion in walker.motions
+        dismount = walker.visited[-2]
+        assert abs(math.dist(dismount, target) - main.DISMOUNT_DISTANCE) < 0.1
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_short_walk_on_foot(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+        assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_mount_when_disabled(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        main.map_mount = False
+        assert main.goto(Waypoint((-220., -500.))) == ['arrive']
+        assert walker.mounts == []
+
+
+class TestState:
+    @image('map/control/hud_on_foot.webp')
+    def test_on_foot(self, main: MapControl):
+        assert not main.is_mounted()
+        assert main.is_mount_available()
+
+    @image('map/control/hud_riding.webp')
+    def test_riding(self, main: MapControl):
+        assert main.is_mounted()
+        assert main.is_mount_available()
+
+    @image('map/control/hud_home.webp')
+    def test_no_mount_in_the_homestead(self, main: MapControl):
+        assert not main.is_mounted()
+        assert not main.is_mount_available()
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_masked(self, main: MapControl):
+        # The minimap captures black out the rest of the HUD: no mount button
+        assert not main.is_mount_available()
+
+
+class TestObstacleMemory:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_two_runs_needed(self, main: MapControl):
+        import tempfile
+        folder = tempfile.mkdtemp()
+        main._blocked_file = lambda plane: f'{folder}/nav_{plane}.json'
+        main.__dict__['minimap'] = FakeTracker((-207.1, -616.1))
+        main.nav_block((-207.1, -616.1), 180.)
+        cells = main.nav_blocked_cells(100000)
+        assert cells, 'blocked for the rest of this run'
+        main.nav_blocked_save()
+        main.nav_blocked_save()
+        assert main.nav_blocked_cells(100000) == cells, 'still blocked in this run after saving, counted once'
+
+        # The next run: one stuck walk is not enough to trust the obstacle
+        second = MapControl.__new__(type(main))
+        second.__dict__.update({k: v for k, v in main.__dict__.items()
+                                if not k.startswith('_nav') and k != 'nav_stats'})
+        second._blocked_file = main._blocked_file
+        second.__dict__['_nav_learned_planes'] = set()
+        second.nav_learned_load()
+        assert not second.nav_blocked_cells(100000)
+        # Stuck there again: blocked now, and saved with two hits
+        second.nav_block((-207.1, -616.1), 180.)
+        second.nav_blocked_save()
+        third = MapControl.__new__(type(main))
+        third.__dict__.update({k: v for k, v in second.__dict__.items()
+                               if not k.startswith('_nav') and k != 'nav_stats'})
+        third._blocked_file = main._blocked_file
+        third.__dict__['_nav_learned_planes'] = set()
+        third.nav_learned_load()
+        assert third.nav_blocked_cells(100000) == cells
+
+
+class TestWalkCombat:
+    @image('map/control/hud_on_foot.webp')
+    def test_hp_full(self, main: MapControl):
+        assert main.hp_ratio() == 1.
+        assert not main.is_field_combat()
+
+    @image('map/control/hud_on_foot.webp')
+    def test_hurt_twice_hands_over(self, main: MapControl):
+        readings = iter([0.98, 0.98, 0.9, 0.85, 0.85, 0.85, 0.3, 0.2])
+        main.hp_ratio = lambda: next(readings)
+        handled = []
+
+        def handle():
+            handled.append(now)
+            return len(handled) < 2
+
+        main.handle_walk_combat = handle
+        state = dict(hp=0., hurt=0, quiet=0.)
+        now = 0.
+        results = []
+        for _ in range(6):
+            now += 0.3
+            results.append(main._walk_combat(state, now))
+        # 0.9 and 0.85 are two drops in a row: handed over, the handler walks on (flees)
+        assert handled and results[:4] == [False, False, False, False]
+        # quiet for 3 s, then a further drop: the handler says stop
+        state['quiet'] = 0.
+        assert main._walk_combat(state, now + 0.3) is False
+        assert main._walk_combat(state, now + 0.6) is True
+
+    @image('map/control/hud_on_foot.webp')
+    def test_flee_while_healthy(self, main: MapControl):
+        assert main.handle_walk_combat() is True
+
+
+class TestMountButton:
+    @image('map/control/hud_riding_stuck.webp')
+    def test_riding_in_the_field(self, main: MapControl):
+        assert main.is_mounted()
+        assert main.is_mount_available()
+
+    @image('map/control/hud_on_foot_flowers.webp')
+    def test_on_foot_over_yellow_flowers(self, main: MapControl):
+        # Pink and yellow flowers behind the translucent button are not a yellow saddle
+        assert not main.is_mounted()
+        assert main.is_mount_available()
+
+
+class TestBackOff:
+    @image('map/control/hud_on_foot.webp')
+    def test_sides_when_the_way_back_is_blocked(self, main: MapControl):
+        """Straight back does not move (the follower kibo behind), the first side with a jump does"""
+        steps = []
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                steps.append(bearing)
+
+            def jump(self):
+                steps.append('jump')
+
+            def release(self):
+                pass
+
+        class Result:
+            def __init__(self, position):
+                self.position = position
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                # The step straight back goes nowhere, the side steps move 1 m
+                if len(steps) > 1:
+                    self.position = (self.position[0] + 1., self.position[1])
+                return Result(self.position)
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        assert main.nav_back_off(0., seconds=0.) == 1.
+        assert steps == [180., 90., 'jump']
+
+    @image('map/control/hud_on_foot.webp')
+    def test_trapped(self, main: MapControl):
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                return self
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        assert main.nav_back_off(90., seconds=0.) == 0.

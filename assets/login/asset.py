@@ -28,3 +28,28 @@ LOGIN_START = Asset(
         ),
     )
 )
+# 需要更新…的游戏资源: a game resource update before login, the size in the text moves its start
+LOGIN_UPDATE_CHECK = Asset(
+    path=_path_, name='LOGIN_UPDATE_CHECK',
+    search=(240, 330, 1040, 400),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(515, 355, 580, 378), color=(185, 187, 189)
+            # source='~resource_update.webp'
+        ),
+    )
+)
+# 确定 of the resource update dialog
+LOGIN_UPDATE_CONFIRM = Asset(
+    path=_path_, name='LOGIN_UPDATE_CONFIRM',
+    search=(780, 430, 1020, 500),
+    button=(792, 452, 998, 485),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(805, 457, 985, 481), color=(55, 59, 62)
+            # source='~resource_update.webp'
+        ),
+    )
+)

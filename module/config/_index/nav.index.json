@@ -131,6 +131,12 @@
         "en-US": "Hatchery"
       }
     },
+    "card-Home-HomeProduce": {
+      "i18n": {
+        "zh-CN": "生产订单材料",
+        "en-US": "Make order goods"
+      }
+    },
     "card-Home-HomeOrder": {
       "i18n": {
         "zh-CN": "订单看板",

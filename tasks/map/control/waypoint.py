@@ -5,7 +5,8 @@ Waypoints and the closed-loop walk to them, in world metres.
 (or None when unknown) and the time of the frame, and answers what the joystick should do. MapControl
 (control.py) runs it on the device. It is designed for 2 to 5 frames per second:
 
-- steer by the joystick angle, `bearing - camera`, and learn the camera from the measured travel;
+- steer by the joystick angle, `bearing - camera`; the camera is the view cone of the minimap, learnt from the
+  measured travel while the cone is not readable;
 - predictive stop: release when the travel during the age of the fix plus the coasting reaches the target;
 - stall detection: no progress for a while, jump (bounded), then give up;
 - dead-man: release the joystick when no fresh fix arrives;
@@ -111,6 +112,8 @@ class MotionModel:
     COAST_WALK = 0.45
     # From a touch command to the character reacting
     INPUT_LAG = 0.1
+    # A stall is jumped over once before it counts as stuck
+    JUMP = True
 
 
 class GotoController:
@@ -120,15 +123,27 @@ class GotoController:
     DEADMAN = 0.5
     # Give up when no fix for this long
     LOST_TIMEOUT = 12.
+    # The camera is the view cone of the minimap. The joystick's up is CONE_OFFSET from the cone: travel against
+    # cone on 1100 free runs of the nav soak, -2.9 deg, sd 6.9. A reading within CONE_JUMP of the camera
+    # moves it half way; one further off only counts when the reading before agrees with it within CONE_AGREE,
+    # the camera turned; else it is a misread (on water up to 3 of 5 readings were off by 60-110 deg).
+    # The travel only teaches the camera after CONE_FRAMES frames without a readable cone: learnt from the
+    # travel, a slide along a wall or the turn of a mount gave cameras 40-100 deg off for whole walks
+    CONE_OFFSET = -3.
+    CONE_JUMP = 25.
+    CONE_AGREE = 15.
+    CONE_FRAMES = 2
     # Learn the camera from moves longer than this between two fixes, held this long at the same angle
     LEARN_DISTANCE = 0.6
     LEARN_HOLD = 0.35
-    # A camera estimate off by more than this after learning is a side slide along a wall, not learnt
+    # A camera estimate off by more than this after learning, or after the cone, is a side slide along a wall,
+    # not learnt
     LEARN_OUTLIER = 50.
     # Stall: the best distance has to improve by STALL_PROGRESS within STALL_TIME
     STALL_PROGRESS = 0.6
     STALL_TIME = 1.6
-    JUMP_MAX = 2
+    # Jumps before the walk gives up as stuck: one clears a fence or a step, more rarely help, going around does
+    JUMP_MAX = 1
     # Progress that resets the jump counter
     JUMP_RESET_PROGRESS = 2.5
     # A fix further than this from the motion bound is a discontinuity
@@ -140,7 +155,7 @@ class GotoController:
     # no move at all this long after the finger went down, lift it and put it down again
     RETOUCH_TIME = 1.5
     RETOUCH_DISTANCE = 0.5
-    RETOUCH_MAX = 2
+    RETOUCH_MAX = 1
 
     def __init__(self, waypoint: Waypoint, end=True, camera=None, motion=MotionModel):
         self.waypoint = waypoint
@@ -150,6 +165,9 @@ class GotoController:
         # Bearing that the joystick up pushes to; None until the minimap cone or a move tells
         self.camera = camera
         self.camera_learnt = 0
+        # Last reading of the view cone as a camera, frames since it
+        self.cone_last = None
+        self.cone_age = self.CONE_FRAMES + 1
         self.start_time = None
         self.start_distance = None
         self.last_position = None
@@ -186,12 +204,24 @@ class GotoController:
 
     def camera_hint(self, camera):
         """
-        The view cone of the minimap, used until the travel says better
+        The view cone of the minimap, once per frame
+
+        Args:
+            camera (float): Bearing of the cone, None if not readable
         """
         if camera is None:
             return
-        if self.camera is None or self.camera_learnt == 0:
-            self.camera = camera % 360
+        camera = (camera + self.CONE_OFFSET) % 360
+        last, self.cone_last = self.cone_last, camera
+        self.cone_age = 0
+        if self.camera is None:
+            self.camera = camera
+            return
+        diff = angle_diff(camera, self.camera)
+        if abs(diff) <= self.CONE_JUMP:
+            self.camera = (self.camera + 0.5 * diff) % 360
+        elif last is not None and abs(angle_diff(camera, last)) <= self.CONE_AGREE:
+            self.camera = camera
 
     def screen_during(self, t0, t1):
         """
@@ -226,7 +256,7 @@ class GotoController:
         """
         Learn the camera from the travel between the last fix and this one
         """
-        if self.last_position is None:
+        if self.last_position is None or self.cone_age <= self.CONE_FRAMES:
             return
         # Past the acceleration, the direction only settles after a short hold
         if now - self.down_time < self.LEARN_HOLD:
@@ -244,7 +274,7 @@ class GotoController:
             self.camera_learnt = 1
             return
         diff = angle_diff(observed, self.camera)
-        if self.camera_learnt >= 2 and abs(diff) > self.LEARN_OUTLIER:
+        if (self.camera_learnt >= 2 or self.cone_last is not None) and abs(diff) > self.LEARN_OUTLIER:
             return
         weight = 0.6 if self.camera_learnt < 2 else 0.35
         self.camera = (self.camera + weight * diff) % 360
@@ -314,6 +344,7 @@ class GotoController:
         """
         if self.start_time is None:
             self.start_time = now
+        self.cone_age += 1
         if position is None:
             return self._step_unknown(now)
 
@@ -391,7 +422,7 @@ class GotoController:
                 logger.info(f'Goto {self.waypoint}: blocked at {remain:.1f}m, close enough')
                 self.down = False
                 return Command('arrive')
-            if self.jumps >= self.JUMP_MAX:
+            if self.jumps >= self.JUMP_MAX or not self.motion.JUMP:
                 logger.warning(f'Goto {self.waypoint} stuck at {remain:.1f}m after {self.jumps} jumps')
                 return Command('stuck')
             self.jumps += 1

@@ -7,6 +7,7 @@ Home:
     HomeCook:
     HomeFeed:
     HomeHatch:
+    HomeProduce:
     HomeOrder:
   displays:
     - [ Home, Scheduler ]
@@ -15,4 +16,5 @@ Home:
     - HomeCook
     - HomeFeed
     - HomeHatch
+    - HomeProduce
     - HomeOrder

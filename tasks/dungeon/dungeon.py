@@ -183,7 +183,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
 
         Args:
             dungeon (DailyDungeon): The configured stage
-            losses (int): Fights lost today
+            losses (int): Fights lost, see dungeon_losses()
 
         Returns:
             tuple[DailyDungeon, int] | None: Stage and difficulty (1 is I) selected,
@@ -207,7 +207,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             lower = difficulty_lower(losses, conf.Fallback, conf.FallbackLosses)
             if lower <= top:
                 if lower:
-                    logger.warning(f'Lost {losses} fights of {stage.cn} today, use difficulty '
+                    logger.warning(f'{losses} lost fights of {stage.cn} count, use difficulty '
                                    f'{DIFFICULTY_NAMES[top - lower]} for the rest of the day')
                 difficulty = self.dungeon_difficulty_set(stage, conf.Difficulty, lower=lower)
                 return stage, difficulty
@@ -215,6 +215,19 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             losses -= conf.FallbackLosses * (top + 1)
         logger.error(f'Lost the fights of {dungeon.cn} on every difficulty today, try again tomorrow')
         return None
+
+    def dungeon_losses(self):
+        """
+        Returns:
+            int: Losses that pick the stage and the difficulty (see dungeon_select): the fights lost today,
+                plus, from the first loss of a day on, the losses of the day of the last won fight. A stage
+                that keeps losing (银光闪闪 since 12-02) is tried once a day, then the fallback that won.
+        """
+        losses = self.config.DungeonLossesToday.Value
+        start = self.config.Dungeon.FallbackStart
+        if losses and start and self.config.Dungeon.Fallback:
+            return losses + start - 1
+        return losses
 
     def dungeon_prepare(self, dungeon, reserve):
         """
@@ -235,7 +248,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             out: page_dungeon_daily, stage and difficulty selected
         """
         self.ui_ensure(page_dungeon_daily)
-        selected = self.dungeon_select(dungeon, self.config.DungeonLossesToday.Value)
+        selected = self.dungeon_select(dungeon, self.dungeon_losses())
         if selected is None:
             return None
         stage, difficulty = selected
@@ -250,7 +263,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         self.team_active_set(slot)
         # The catalog keeps its selection, this only checks it again
         self.ui_ensure(page_dungeon_daily)
-        selected = self.dungeon_select(dungeon, self.config.DungeonLossesToday.Value)
+        selected = self.dungeon_select(dungeon, self.dungeon_losses())
         if selected is None:
             return None
         stage, difficulty = selected
@@ -364,9 +377,15 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
                                  f'please choose a lower difficulty')
                     tomorrow = True
                     break
+                if losses == 1 and self.config.Dungeon.FallbackStart > 1:
+                    logger.warning('Lost the first fight of the day, go on with the fallback that won last time '
+                                   f'({self.config.Dungeon.FallbackStart} losses)')
                 # Again, at a lower difficulty once the losses ask for it
                 potion = False
                 continue
+            if done and self.config.Dungeon.FallbackStart != self.dungeon_losses():
+                # Where tomorrow goes on after a lost first fight, 0 once the settings win again
+                self.config.Dungeon.FallbackStart = self.dungeon_losses()
             potion = True
             if limit:
                 limit -= done

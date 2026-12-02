@@ -121,6 +121,15 @@ class HomeHatch(a.GroupBase):
     Incubate: bool = False
 
 
+LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']
+
+
+class HomeProduce(a.GroupBase):
+    Enable: bool = False
+    Orders: t.Tuple[LITERAL_HomeProduce_Orders, ...] = ('high', 'middle', 'normal')
+    MaterialReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 100
+
+
 class HomeOrder(a.GroupBase):
     Enable: bool = True
     MaxSubmit: e.Annotated[int, m.Meta(ge=0, le=15)] = 15

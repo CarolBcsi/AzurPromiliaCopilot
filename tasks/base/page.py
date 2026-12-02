@@ -202,6 +202,7 @@ from assets.home.cook.asset import BUILDING_CHECK, BUILDING_GOTO_COOK, COOK_CHEC
 from assets.home.farm.asset import FARM_CHECK, FARM_GOTO_SEED, SEED_CHECK  # noqa: E402
 from assets.home.food.asset import FOOD_CHECK  # noqa: E402
 from assets.home.hatch.asset import HATCH_CHECK  # noqa: E402
+from assets.home.produce.asset import PRODUCE_CHECK  # noqa: E402
 from assets.home.hub.asset import (  # noqa: E402
     HOME_CHECK, HOME_GOTO_BUILDING, HOME_GOTO_FARM, HOME_GOTO_FOOD, HOME_GOTO_ORDER, MENU_GOTO_HOME)
 from assets.home.order.asset import ORDER_CHECK  # noqa: E402
@@ -235,6 +236,9 @@ page_home_cook.link(MENU_CLOSE, destination=page_home_building)
 # 孵化桩, one panel per hatchery; tasks/home/hatch.py finds the tiles in the building list
 page_home_hatch = Page(HATCH_CHECK)
 page_home_hatch.link(MENU_CLOSE, destination=page_home_building)
+# The panel of any production building (熔炉, 工作台 ...); the cooking pot is one too and is found first
+page_home_produce = Page(PRODUCE_CHECK)
+page_home_produce.link(MENU_CLOSE, destination=page_home_building)
 
 """
 Big map (tasks/map/bigmap): 冒险地图, opened by tapping the minimap, on the map the player is on.
