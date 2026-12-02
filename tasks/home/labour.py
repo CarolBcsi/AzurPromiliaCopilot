@@ -30,6 +30,8 @@ NUM_Y0, NUM_PITCH = 200, 39.2
 # Rows of the filter popup, in the order of WORK_TYPES
 FILTER_ROWS = ((450, 231), (850, 231), (450, 285), (850, 285), (450, 340), (850, 340), (450, 394), (850, 394),
                (450, 449))
+# "工种 0/9" of the filter popup, the types ticked
+OCR_FILTER_COUNT = DigitCounter((278, 172, 320, 192), name='OCR_FILTER_COUNT')
 # "22/29" under 劳作管理手册
 OCR_LABOUR_POOL = DigitCounter((1075, 165, 1150, 184), name='OCR_LABOUR_POOL')
 # The grid on the left: 4 columns, a row of tiles every 97 px; the scores of a kibo stack above its base
@@ -56,10 +58,10 @@ def labour_demand(buildings):
     Returns:
         Counter: Work type -> places at the buildings
     """
-    demand = Counter()
+    # every homestead has its 耕作小屋, a tab of its own beside the building list
+    demand = Counter(FARM)
     for building in buildings:
         if building.cn == '耕作小屋':
-            demand.update(FARM)
             continue
         types = [t for t in building.labor_types if t in WORK_TYPES]
         if types:
@@ -77,7 +79,7 @@ def labour_next(demand, counts):
     Returns:
         int | None: The work type to add a kibo of: the one with the fewest kibo for its places
     """
-    short = [(counts.get(t, 0) - places, -places, t) for t, places in demand.items() if places > 0]
+    short = [(counts.get(t, 0) - places, counts.get(t, 0) / places, t) for t, places in demand.items() if places > 0]
     if not short:
         return None
     return min(short)[2]
@@ -146,15 +148,17 @@ class HomeLabour(HomeBuildingList):
             out: page_home_labour, the grid filtered
         """
         row = FILTER_ROWS[WORK_TYPES.index(labor)]
-        ticked = False
+        tick = ClickButton((row[0] - 150, row[1] - 15, row[0] + 150, row[1] + 15), name=f'LABOUR_FILTER_{labor}')
         for _ in self.loop(skip_first=False):
-            if self.appear(LABOUR_FILTERED) and ticked:
+            if self.appear(LABOUR_FILTERED):
                 break
             if self.appear(LABOUR_FILTER_CHECK):
-                if not ticked:
-                    self.device.click(ClickButton((row[0] - 150, row[1] - 15, row[0] + 150, row[1] + 15),
-                                                  name=f'LABOUR_FILTER_{labor}'))
-                    ticked = True
+                # "工种 1/9" once the type is ticked; a tap while the popup slides in is lost
+                ticked, _, _ = OCR_FILTER_COUNT.ocr_single_line(self.device.image)
+                if ticked != 1:
+                    if self.get_interval_timer(tick, interval=2).reached():
+                        self.device.click(tick)
+                        self.get_interval_timer(tick, interval=2).reset()
                     continue
                 if self.appear_then_click(LABOUR_FILTER_CONFIRM, interval=2):
                     continue
@@ -193,11 +197,12 @@ class HomeLabour(HomeBuildingList):
         added = False
         if not free:
             logger.info(f'No free kibo of {name}')
-        else:
-            row, column = free[0]
+        # some kibo do not join though nothing shows why (seen: a crowned 浇水 30 照料 30), try the next ones
+        for row, column in free[:3]:
             x, top = tile_center(row, column)
             tile = ClickButton((x - 30, top + 20, x + 30, top + 60), name=f'LABOUR_TILE_{row}_{column}')
             timer = Timer(3, count=6).start()
+            self.device.click(tile)
             for _ in self.loop(skip_first=False):
                 if self.labour_pool()[0] > used:
                     added = True
@@ -205,12 +210,10 @@ class HomeLabour(HomeBuildingList):
                 if timer.reached():
                     logger.warning(f'Kibo of {name} at {(row, column)} did not join')
                     break
-                if self.get_interval_timer(tile, interval=3).reached():
-                    self.device.click(tile)
-                    self.get_interval_timer(tile, interval=3).reset()
             if added:
                 card = Ocr((595, 150, 770, 175), name='OCR_LABOUR_CARD').ocr_single_line(self.device.image)
                 logger.info(f'Labour pool {used + 1}/{total}: {card} for {name}')
+                break
         self.labour_filter_clear()
         return added
 

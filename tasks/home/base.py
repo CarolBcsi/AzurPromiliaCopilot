@@ -3,6 +3,8 @@ import re
 from alasio.logger import logger
 
 from assets.home.hub.asset import HARVEST_CHECK, HARVEST_CLOSE, UPGRADE_CHECK
+from assets.home.labour.asset import LABOUR_FILTER_CHECK
+from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
 from tasks.home.keywords import HomeLevel
@@ -12,13 +14,16 @@ OCR_HUB_SATIETY = DigitCounter((816, 565, 922, 591), name='OCR_HUB_SATIETY')
 # Chips at the top left of the hub while something is free: "未派驻:3" "未开垦:12" "未放养:3"
 OCR_HUB_CHIPS = Ocr((20, 85, 230, 240), name='OCR_HUB_CHIPS')
 HUB_CHIPS = {'未派驻': 'workers', '未开垦': 'plots', '未放养': 'pasture'}
+# The X of the filter popup of 劳作管理
+LABOUR_FILTER_CLOSE = ClickButton((1222, 105, 1255, 138), name='LABOUR_FILTER_CLOSE')
 # Level badge on top of the 收获物品 receipt
 OCR_HOME_LEVEL = Digit((610, 72, 670, 118), name='OCR_HOME_LEVEL')
 
 
 class HomeUI(UI):
-    # chips of the hub read on this run, see home_state()
+    # chips and table satiety of the hub read on this run, see home_state()
     hub_chips = {}
+    hub_satiety = (0, 0)
 
     def on_page(self, page):
         """
@@ -47,6 +52,11 @@ class HomeUI(UI):
             return True
         if self.appear_then_click(UPGRADE_CHECK, interval=interval):
             logger.info('Close homestead level up')
+            return True
+        # the filter of 劳作管理 left open by an interrupted run covers the page and its return arrow
+        if self.appear(LABOUR_FILTER_CHECK, interval=interval):
+            logger.info('Close the labour filter')
+            self.device.click(LABOUR_FILTER_CLOSE)
             return True
         return False
 
@@ -113,6 +123,8 @@ class HomeUI(UI):
             in: page_home
         """
         self.hub_chips = self.get_hub_chips()
+        self.hub_satiety = self.get_hub_satiety()
+        self.record_satiety(*self.hub_satiety)
         level = self.home_level()
         if level is not None:
             plots = level.cap(2016) + level.cap(2033)

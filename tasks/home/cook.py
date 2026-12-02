@@ -281,5 +281,9 @@ class HomeCook(HomeUI):
                 continue
             if self.ui_additional():
                 continue
-        self.cook_wait(min(COOK_WAIT_LIMIT, 10 + 10 * quantity))
+        # wait for the batch only if the table needs it in this run
+        if self.hub_satiety[1] <= 0 or not hasattr(self, 'feed_target') or self.hub_satiety[0] < self.feed_target():
+            self.cook_wait(min(COOK_WAIT_LIMIT, 10 + 10 * quantity))
+        else:
+            logger.info(f'Table satiety {self.hub_satiety[0]} needs no food now, leave the batch for the next run')
         return quantity

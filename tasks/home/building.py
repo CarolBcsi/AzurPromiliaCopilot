@@ -141,6 +141,8 @@ class HomeBuildingList(HomeUI):
             if not self.building_scroll(down=True):
                 break
         self.building_list_enter()
+        # the drags down and back up are no clicks between two buttons stuck on each other
+        self.device.click_record_clear()
         logger.attr('Buildings', [b.cn for b in found.values()])
         return list(found.values())
 

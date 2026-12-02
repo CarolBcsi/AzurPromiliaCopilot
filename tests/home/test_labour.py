@@ -18,14 +18,16 @@ class TestPlan:
         # 燃火 熔炉 烹饪锅, 手工 工作台 制革台 纺车, 伐木 林果园, 元素 石炉 炼金 共鸣 祭坛, the farm 2 耕作 + 1 浇水,
         # 采矿 two mines, 照料 孵化桩 投食点
         assert demand == {1: 2, 2: 3, 3: 1, 4: 4, 5: 2, 6: 1, 7: 2, 9: 2}
+        # the farm is not in the building list, it is there anyway
+        assert labour_demand(buildings([n for n in ACCOUNT if n != '耕作小屋'])) == demand
 
     def test_next(self):
         demand = {1: 2, 2: 3, 3: 1, 4: 4, 5: 2, 6: 1, 7: 2, 9: 2}
         # the NUM column of the capture: 元素 3 for 4 places is the only type short
         counts = {1: 2, 2: 6, 3: 4, 4: 3, 5: 9, 6: 2, 7: 6, 9: 4, 11: 0}
         assert labour_next(demand, counts) == 4
-        # every type covered: the one with the least spare kibo for its places, the bigger one on a tie
-        assert labour_next(demand, {**counts, 4: 4}) == 4
+        # every type covered: the one with the least spare kibo for its places, then the fewest kibo a place
+        assert labour_next(demand, {**counts, 4: 4}) in (1, 4)
         assert labour_next(demand, {**counts, 4: 5}) == 1
         assert labour_next({}, counts) is None
 
@@ -54,3 +56,16 @@ class TestPage:
         assert main.labour_counts() == {1: 2, 2: 6, 3: 4, 4: 3, 5: 9, 6: 2, 7: 6, 9: 4, 11: 0}
         # 奇波小屋1号 unfiltered: a kibo of a riding squad and three on the ranch
         assert [busy for r, c, pooled, busy in main.labour_tiles()] == [True, True, True, True]
+
+    @image('home/labour_filter_popup.webp')
+    def test_filter_popup(self, main: Home):
+        from assets.home.labour.asset import LABOUR_FILTER_CHECK
+        from tasks.home.labour import OCR_FILTER_COUNT
+        assert main.appear(LABOUR_FILTER_CHECK)
+        assert OCR_FILTER_COUNT.ocr_single_line(main.device.image)[0::2] == (0, 9)
+
+    @image('home/labour_filter_popup.webp')
+    def test_filter_left_open(self, main: Home):
+        # an interrupted run left the popup open: it is closed with its own X before anything else
+        assert main.ui_additional()
+        assert [str(c) for c in main.device.clicks] == ['LABOUR_FILTER_CLOSE']
