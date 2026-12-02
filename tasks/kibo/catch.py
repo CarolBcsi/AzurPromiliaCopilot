@@ -73,7 +73,7 @@ OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 
 
-def aim_sweep(left=300, right=210, step=12, rows=(0, 14)):
+def aim_sweep(left=300, right=210, step=12, rows=(0, 24)):
     """
     Finger offsets of the aim, one continuous stroke: from straight ahead to the right in the first row, back
     across to the left in the second row (a bit lower, for the kibo closer to the feet), then back to the middle.

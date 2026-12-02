@@ -144,7 +144,7 @@ class TestSweep:
         # From straight ahead to the right, across to the left a row lower, back to the middle
         assert points[0] == (0, 0)
         assert max(p[0] for p in points) == 210 and min(p[0] for p in points) == -300
-        assert {p[1] for p in points} == {0, 14}
+        assert {p[1] for p in points} == {0, 24}
         assert points[-1] == (0, 0)
         steps = [abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in zip(points, points[1:])]
         assert max(steps) <= 26
