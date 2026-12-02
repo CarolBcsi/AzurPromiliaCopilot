@@ -270,6 +270,7 @@ class TestHudState:
         assert not main.is_auto_fighting()
         assert not main.is_player_takeover()
         # 2638/3608
+        assert main.is_hp_bar()
         assert abs(main.hp_ratio() - 0.731) < 0.01
 
     @image('combat/stall_golem.webp')
@@ -300,6 +301,21 @@ class TestHudState:
         assert not main.is_auto_fighting()
         assert not main.is_player_takeover()
         assert main.hp_ratio() == 1.
+
+    @image('combat/field_combo.webp')
+    def test_field_hp(self, main: CombatState):
+        # A field fight, the fill a bit dimmer than on the dungeon HUD
+        assert main.is_hp_bar()
+        assert main.hp_ratio() == 1.
+
+    @image('combat/enemy_cutin.webp')
+    def test_no_bar_cutin(self, main: CombatState):
+        # A skill cut-in hides the HUD: no reading, not an empty bar
+        assert not main.is_hp_bar()
+
+    @image('combat/cutscene.webp')
+    def test_no_bar_cutscene(self, main: CombatState):
+        assert not main.is_hp_bar()
 
 
 class TestStaminaOcr:

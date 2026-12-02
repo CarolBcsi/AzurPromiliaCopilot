@@ -28,3 +28,22 @@ class TestWorldFightTargets:
         assert all(t.plane == 100000 for t in targets)
         # Fixed places of the elites in world metres
         assert abs(targets[0].position[0] - 307.3) < 1 and abs(targets[0].position[1] + 139.7) < 1
+
+
+class TestWorldFightNear:
+    from alasio.testing.screenshot import image
+
+    @image('combat/team_s1_start.webp')
+    def test_near(self, main: WorldFight):
+        from tasks.combat.world_fight import FightTarget
+        target = FightTarget('钻山蜥', 100000, (307.3, -139.7))
+        main.world_goto = lambda plane, position, threshold=None: False
+        main.field_fight = lambda: 'win'
+        # The walk stopped 6 m short: fight from there
+        main.minimap.position = (301.3, -139.7)
+        assert main.world_fight_target(target) == 'win'
+        # Far, or the position lost
+        main.minimap.position = (250., -139.7)
+        assert main.world_fight_target(target) == 'unreachable'
+        main.minimap.position = None
+        assert main.world_fight_target(target) == 'unreachable'

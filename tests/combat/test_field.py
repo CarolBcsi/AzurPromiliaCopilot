@@ -46,3 +46,39 @@ class TestCombo:
     @image('combat/stall_28404.webp')
     def test_no_hits(self, main: FieldCombat):
         assert not main.is_combo()
+
+
+class SwitchClock:
+    """Seconds since the last switch, for field_switch()"""
+
+    def __init__(self, since):
+        self.since = since
+        self.resets = 0
+
+    def current_time(self):
+        return self.since
+
+    def reset(self):
+        self.resets += 1
+
+
+class TestSwitch:
+    @image('combat/team_s1_start.webp')
+    def test_switch(self, main: FieldCombat):
+        from tasks.combat.field import SWITCH_INTERVAL
+        # The offline device keeps no record of repeated clicks
+        main.device.click_record_remove = lambda button: None
+        # Just switched: wait, whatever the HP
+        main._field_switch = SwitchClock(1)
+        assert not main.field_switch(0.1)
+        # HP fine, or not on screen: the next member at its time only
+        main._field_switch = SwitchClock(10)
+        assert not main.field_switch(0.9)
+        assert not main.field_switch(None)
+        main._field_switch = SwitchClock(SWITCH_INTERVAL + 1)
+        assert main.field_switch(None)
+        # Low: at once
+        main._field_switch = SwitchClock(10)
+        assert main.field_switch(0.3)
+        assert str(main.device.clicks[-1]) == 'TEAM_SIDE_TOP'
+        assert main._field_switch.resets == 1

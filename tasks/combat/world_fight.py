@@ -1,16 +1,18 @@
+import math
 from typing import NamedTuple
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.combat.field import FieldCombat
-from tasks.map.bigmap.scan import BigmapScan
 from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.world.world import World
 from tasks.world.keywords import WorldBoss
 
 # Elites start a fight within 3 m (world_enemy_group enterBattleRange), stop next to them
 ELITE_THRESHOLD = 3
+# A walk that ends this close fights from there: the last metres blocked, or the fight pushed the character
+ELITE_NEAR = 12
 # Big map markers of elites the server places (MapMarkerType): 未知气息·头目, 未知气息·影
 RANDOM_ELITE_MARKERS = (26, 28)
 
@@ -31,7 +33,7 @@ def elite_options():
     return sorted([b for b in WorldBoss.all() if b.kind == 'elite'], key=lambda b: (b.plane_id, b.id))
 
 
-class WorldFight(FieldCombat, World, BigmapScan):
+class WorldFight(FieldCombat, World):
     """
     Beat elites (头目) of the open world: what the daily 击败或星结1只头目或特异体奇波 asks for,
     and their drops.
@@ -53,8 +55,12 @@ class WorldFight(FieldCombat, World, BigmapScan):
         """
         logger.hr(f'World fight {target.name} ({target.position[0]:.0f}, {target.position[1]:.0f})', level=1)
         if not self.world_goto(target.plane, target.position, threshold=ELITE_THRESHOLD):
-            logger.warning(f'{target.name} not reached')
-            return 'unreachable'
+            here = self.minimap.position
+            distance = math.dist(here, target.position) if here is not None else math.inf
+            if distance > ELITE_NEAR:
+                logger.warning(f'{target.name} not reached')
+                return 'unreachable'
+            logger.info(f'{target.name} is {distance:.1f} m away, fight from here')
         return self.field_fight()
 
     def world_fight_fixed(self):
