@@ -84,6 +84,7 @@ def main():
     start = time.time()
     deadline = start + args.minutes * 60
     tours = 0
+    last_teleport = None
 
     def screenshot(name):
         file = os.path.join(out, f'{len(walks):03d}_{name}.png')
@@ -102,7 +103,10 @@ def main():
 
     while time.time() < deadline and teleports:
         tours += 1
-        teleport = rng.choice(teleports)
+        # Not the landing the character may still stand on: its own arrow covers the node on the big map
+        choices = [t for t in teleports if t.id != last_teleport] or teleports
+        teleport = rng.choice(choices)
+        last_teleport = teleport.id
         logger.hr(f'Soak tour {tours}: {teleport.cn}', level=1)
         t0 = time.time()
         try:
