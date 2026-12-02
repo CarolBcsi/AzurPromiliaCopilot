@@ -11,6 +11,7 @@ On top of the straight walk:
 - a long walk rides the mount and gets off before the end;
 - the positions walked are given to the walk grid (`WalkGrid.learn()`), saved per config.
 """
+import json
 import math
 import os
 import time
@@ -52,6 +53,8 @@ class MapControl(NavState):
     # than one cell of the grid (4 m)
     OBSTACLE_AHEAD = (2., 4.5)
     OBSTACLE_SIDE = (-4., 0., 4.)
+    # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
+    OBSTACLE_PERSIST = 2
     # Save the learned walk grid after this many metres walked
     LEARN_SAVE_METRES = 200.
     # Walk through the via points of the walk grid where the straight line is bad
@@ -98,7 +101,23 @@ class MapControl(NavState):
     def _nav_blocked(self):
         """
         Returns:
-            dict: plane -> set of (i, j) cells found blocked by stuck walks during this run
+            dict: plane -> {(i, j): count} cells found blocked by stuck walks during this run
+        """
+        return {}
+
+    @cached_property
+    def _nav_blocked_flushed(self):
+        """
+        Returns:
+            dict: plane -> {(i, j): count} of this run already added to the saved ones
+        """
+        return {}
+
+    @cached_property
+    def _nav_blocked_saved(self):
+        """
+        Returns:
+            dict: plane -> {(i, j): count} cells found blocked by the earlier runs of this config
         """
         return {}
 
@@ -134,15 +153,29 @@ class MapControl(NavState):
         walk = load_walk(plane) if plane else None
         if walk is None:
             return None
-        blocked = self._nav_blocked.get(walk.plane)
+        blocked = self.nav_blocked_cells(walk.plane)
         if not blocked:
             return walk
         classes = walk.classes.copy()
+        walked = walk.walked.copy()
         for i, j in blocked:
             classes[j, i] = BLOCKED
+            walked[j, i] = False
         grid = WalkGrid(classes, walk.cell, walk.origin, plane=walk.plane)
-        grid.walked = walk.walked
+        grid.walked = walked
         return grid
+
+    def nav_blocked_cells(self, plane):
+        """
+        Returns:
+            set: Cells blocked for the walks of this run: found this run, or found by OBSTACLE_PERSIST earlier stuck
+                walks of this config
+        """
+        cells = set(self._nav_blocked.get(plane, {}))
+        for cell, count in self._nav_blocked_saved.get(plane, {}).items():
+            if count >= self.OBSTACLE_PERSIST:
+                cells.add(cell)
+        return cells
 
     def nav_path(self, start, end, plane=None):
         """
@@ -164,21 +197,28 @@ class MapControl(NavState):
         walk = load_walk(self.minimap.plane)
         if walk is None:
             return
-        cells = self._nav_blocked.setdefault(walk.plane, set())
+        cells = self._nav_blocked.setdefault(walk.plane, {})
         here = walk.cell_of(*position)
         rad = math.radians(heading)
         forward = (math.sin(rad), math.cos(rad))
         right = (math.cos(rad), -math.sin(rad))
+        marked = set()
         for ahead in self.OBSTACLE_AHEAD:
             for side in self.OBSTACLE_SIDE:
                 cell = walk.cell_of(position[0] + ahead * forward[0] + side * right[0],
                                     position[1] + ahead * forward[1] + side * right[1])
                 if cell != here and walk.contains(*cell):
-                    cells.add(cell)
+                    marked.add(cell)
+        # One stuck walk counts once per cell
+        for cell in marked:
+            cells[cell] = cells.get(cell, 0) + 1
         logger.info(f'Obstacle at {position} heading {heading:.0f}, {len(cells)} cells blocked on {walk.plane}')
 
     def _learned_file(self, plane):
         return os.path.join(str(env.PROJECT_ROOT), 'config', f'{self.config.config_name}.walk_{plane}.json')
+
+    def _blocked_file(self, plane):
+        return os.path.join(str(env.PROJECT_ROOT), 'config', f'{self.config.config_name}.nav_{plane}.json')
 
     def nav_learned_load(self):
         """
@@ -193,6 +233,14 @@ class MapControl(NavState):
             count = walk.load_learned(self._learned_file(plane))
             if count:
                 logger.info(f'Walk grid {plane}: {count} walked cells learned')
+        file = self._blocked_file(plane)
+        if os.path.exists(file):
+            try:
+                with open(file, encoding='utf-8') as f:
+                    data = json.load(f)
+                self._nav_blocked_saved[plane] = {(int(i), int(j)): int(n) for i, j, n in data.get('blocked', [])}
+            except (OSError, ValueError, TypeError) as e:
+                logger.warning(f'Failed to read {file}: {e}')
 
     def nav_track_add(self, position):
         plane = self.minimap.plane
@@ -219,6 +267,32 @@ class MapControl(NavState):
             logger.info(f'Walk grid {plane}: learned {metres:.0f} m of walking, {added} new cells')
             track[0] = points[-1:]
             track[1] = 0.
+        self.nav_blocked_save()
+
+    def nav_blocked_save(self):
+        """
+        Add the obstacles found this run to the ones of earlier runs and save them; a cell the character walked
+        through since is not an obstacle
+        """
+        for plane, cells in self._nav_blocked.items():
+            walk = load_walk(plane)
+            if walk is None or not cells:
+                continue
+            saved = self._nav_blocked_saved.setdefault(plane, {})
+            flushed = self._nav_blocked_flushed.setdefault(plane, {})
+            for cell, count in cells.items():
+                new = count - flushed.get(cell, 0)
+                if new > 0:
+                    saved[cell] = saved.get(cell, 0) + new
+                    flushed[cell] = count
+            for cell in list(saved):
+                if walk.walked[cell[1], cell[0]] and cell not in cells:
+                    del saved[cell]
+            file = self._blocked_file(plane)
+            os.makedirs(os.path.dirname(file), exist_ok=True)
+            with open(file, 'w', encoding='utf-8') as f:
+                json.dump({'plane': plane, 'cell': walk.cell, 'origin': walk.origin,
+                           'blocked': [[i, j, n] for (i, j), n in sorted(saved.items())]}, f, separators=(',', ':'))
 
     """
     Mount

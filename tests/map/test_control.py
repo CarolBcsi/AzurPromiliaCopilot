@@ -150,3 +150,37 @@ class TestState:
     def test_masked(self, main: MapControl):
         # The minimap captures black out the rest of the HUD: no mount button
         assert not main.is_mount_available()
+
+
+class TestObstacleMemory:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_two_runs_needed(self, main: MapControl):
+        import tempfile
+        folder = tempfile.mkdtemp()
+        main._blocked_file = lambda plane: f'{folder}/nav_{plane}.json'
+        main.__dict__['minimap'] = FakeTracker((-207.1, -616.1))
+        main.nav_block((-207.1, -616.1), 180.)
+        cells = main.nav_blocked_cells(100000)
+        assert cells, 'blocked for the rest of this run'
+        main.nav_blocked_save()
+        main.nav_blocked_save()
+        assert main.nav_blocked_cells(100000) == cells, 'still blocked in this run after saving, counted once'
+
+        # The next run: one stuck walk is not enough to trust the obstacle
+        second = MapControl.__new__(type(main))
+        second.__dict__.update({k: v for k, v in main.__dict__.items()
+                                if not k.startswith('_nav') and k != 'nav_stats'})
+        second._blocked_file = main._blocked_file
+        second.__dict__['_nav_learned_planes'] = set()
+        second.nav_learned_load()
+        assert not second.nav_blocked_cells(100000)
+        # Stuck there again: blocked now, and saved with two hits
+        second.nav_block((-207.1, -616.1), 180.)
+        second.nav_blocked_save()
+        third = MapControl.__new__(type(main))
+        third.__dict__.update({k: v for k, v in second.__dict__.items()
+                               if not k.startswith('_nav') and k != 'nav_stats'})
+        third._blocked_file = main._blocked_file
+        third.__dict__['_nav_learned_planes'] = set()
+        third.nav_learned_load()
+        assert third.nav_blocked_cells(100000) == cells
