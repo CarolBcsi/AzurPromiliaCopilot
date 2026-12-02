@@ -9,20 +9,63 @@
 #   dev_tools/device_lock.sh status
 # A lock that was not touched for 30 minutes is considered abandoned. Prefer `run`, or start `keep` right after
 # `acquire`: a session that forgets to touch loses the device to the next one in line while still driving it.
+# Waiters queue: first come, first served. Each waiting `acquire` holds a ticket it refreshes on every poll; a ticket
+# not refreshed for 2 minutes belongs to a waiter that gave up and is dropped.
 set -uo pipefail
-LOCK=/tmp/apc-device.lock.d
+LOCK=${APC_DEVICE_LOCK:-/tmp/apc-device.lock.d}
+QUEUE=${APC_DEVICE_QUEUE:-/tmp/apc-device.queue.d}
 STALE=1800
+TICKET_STALE=120
+POLL=5
 cmd=${1:-status}; owner=${2:-}
 holder() { cat "$LOCK/owner" 2>/dev/null; }
 age() { echo $(( $(date +%s) - $(stat -c %Y "$LOCK/owner" 2>/dev/null || echo 0) )); }
+take() {
+  # Atomic: rename a prepared lock dir into place, it fails while the lock exists
+  local tmp
+  tmp=$(mktemp -d "$LOCK.new.XXXXXX") || return 1
+  echo "$owner" > "$tmp/owner"
+  if mv -T "$tmp" "$LOCK" 2>/dev/null; then
+    # mv replaces an empty dir: lost the race against an old-style mkdir that has not written its owner yet
+    [[ $(holder) == "$owner" ]] && return 0
+  fi
+  rm -rf "$tmp"; return 1
+}
+first_in_line() {
+  # Drop tickets of waiters that stopped polling, then check whether $ticket is the oldest
+  local now f first=""
+  now=$(date +%s)
+  for f in "$QUEUE"/*; do
+    [[ -e $f ]] || continue
+    if (( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) > TICKET_STALE )); then rm -f "$f"; continue; fi
+    [[ -z $first ]] && first=$f
+  done
+  [[ -z $first || $first == "$ticket" ]]
+}
+queue_list() {
+  local f names=()
+  for f in "$QUEUE"/*; do [[ -e $f ]] && names+=("${f##*.}"); done
+  echo "${names[*]:-}"
+}
 acquire() {
   local deadline=$(( $(date +%s) + ${1:-60} * 60 ))
+  mkdir -p "$QUEUE"
+  ticket="$QUEUE/$(date +%s%N).$owner"
+  touch "$ticket"
+  trap 'rm -f "$ticket"' EXIT
   while true; do
-    if mkdir "$LOCK" 2>/dev/null; then echo "$owner" > "$LOCK/owner"; echo "acquired by $owner"; return 0; fi
-    if [[ $(holder) == "$owner" ]]; then touch "$LOCK/owner"; echo "already held by $owner"; return 0; fi
-    if (( $(age) > STALE )); then echo "stale lock of $(holder), taking over"; rm -rf "$LOCK"; continue; fi
-    (( $(date +%s) < deadline )) || { echo "timeout, device held by $(holder)" >&2; return 1; }
-    sleep 15
+    if [[ $(holder) == "$owner" ]]; then
+      touch "$LOCK/owner"; rm -f "$ticket"; echo "already held by $owner"; return 0
+    fi
+    touch "$ticket"
+    if first_in_line; then
+      if take; then rm -f "$ticket"; echo "acquired by $owner"; return 0; fi
+      if [[ -d $LOCK ]] && (( $(age) > STALE )); then
+        echo "stale lock of $(holder), taking over"; rm -rf "$LOCK"; continue
+      fi
+    fi
+    (( $(date +%s) < deadline )) || { rm -f "$ticket"; echo "timeout, device held by $(holder)" >&2; return 1; }
+    sleep "$POLL"
   done
 }
 keep() { while [[ $(holder) == "$owner" ]]; do touch "$LOCK/owner"; sleep 60; done; }
@@ -40,12 +83,14 @@ case "$cmd" in
     if [[ ${1:-} != "--" ]]; then wait_minutes=$1; shift; fi
     [[ ${1:-} == "--" ]] && shift
     acquire "$wait_minutes" || exit 1
+    trap - EXIT
     keep & keeper=$!
     "$@"; code=$?
     kill "$keeper" 2>/dev/null
     release
     exit $code ;;
   status)
-    if [[ -d $LOCK ]]; then echo "held by $(holder), idle $(age)s"; else echo free; fi ;;
-  *) sed -n 2,9p "$0"; exit 2 ;;
+    mkdir -p "$QUEUE"; ticket=""; first_in_line >/dev/null
+    if [[ -d $LOCK ]]; then echo "held by $(holder), idle $(age)s; waiting: $(queue_list)"; else echo "free; waiting: $(queue_list)"; fi ;;
+  *) sed -n 2,13p "$0"; exit 2 ;;
 esac
