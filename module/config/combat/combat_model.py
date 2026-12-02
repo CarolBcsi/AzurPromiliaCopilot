@@ -33,6 +33,7 @@ class Dungeon(a.GroupBase):
     Fallback: bool = True
     FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
     FallbackStage: LITERAL_Dungeon_FallbackStage = 'next'
+    FallbackStart: int = 0
 
 
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
