@@ -8,13 +8,12 @@ linear picture of the texture:
 
 `scale` is screen px per decoded texture px, `origin` the screen position of the texture's top left
 corner. Rotated maps (夏露露村, 180) rotate in world_to_map(), the texture itself is drawn as is.
-On 新芽山谷 at the opening zoom this is 2.122 px per metre, the fit of the area labels in
-openworld-data.md 4.3.
+On 新芽山谷 at the opening zoom this is 2.1215 px per metre. The map does not scroll past its texture.
 
-Two ways to find `origin` (and `scale`) on a screenshot:
+Two ways to find `origin` (and `scale`) on a screenshot, they agree within 2 px:
 - match the screen against the plane's texture, assets/map/bigmap/texture/<plane>.webp (generate.py),
-  the fast way (~0.15 s, ~0.02 s near a prior). Fails where the map is under the fog of war (black).
-- fit the area labels the game writes on the map (MapLabel, OCR) to their known positions.
+  the fast way (~0.17 s, ~0.02 s near a prior). Fails where the map is under the fog of war (black).
+- fit the area labels the game writes on the map (MapLabel, OCR, ~4 s) to their known positions.
 """
 import os
 
@@ -131,6 +130,29 @@ class BigmapView:
         """
         return BigmapView(self.plane, self.scale, (self.origin[0] + dx, self.origin[1] + dy), method=method)
 
+    def clamped(self):
+        """
+        The map does not scroll past the edges of its texture: the view a drag ends in near an edge.
+
+        Returns:
+            BigmapView:
+        """
+        width, height = self.plane.texture_size
+        ox = min(max(self.origin[0], 1280 - self.scale * width), 0)
+        oy = min(max(self.origin[1], 720 - self.scale * height), 0)
+        return BigmapView(self.plane, self.scale, (ox, oy), similarity=self.similarity, method=self.method,
+                          residual=self.residual)
+
+    def at_edge(self, tolerance=3):
+        """
+        Returns:
+            bool: If the map is scrolled to one of its edges, where it cannot centre what it should
+        """
+        width, height = self.plane.texture_size
+        ox, oy = self.origin
+        return (ox <= 1280 - self.scale * width + tolerance or ox >= -tolerance
+                or oy <= 720 - self.scale * height + tolerance or oy >= -tolerance)
+
     def contains(self, x, z, area):
         """
         Args:
@@ -154,6 +176,15 @@ def map_mask(panel=False):
         x1, y1, x2, y2 = PANEL_AREA
         mask[y1:y2, x1:x2] = 0
     return mask
+
+
+def fog_ratio(image, panel=False):
+    """
+    Returns:
+        float: Fraction of the map on screen under the fog of war, black
+    """
+    mask = map_mask(panel=panel) > 0
+    return float((image.max(axis=2)[mask] < FOG_THRESHOLD).mean())
 
 
 class BigmapTexture:
