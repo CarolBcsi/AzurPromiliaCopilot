@@ -148,6 +148,21 @@ class TestRouteRun:
         assert (run.done, run.failed) == (6, 1)
 
     @image('base/world_day.webp')
+    def test_record_reached(self, main: World, tmp_path):
+        # The record learns from failures whether the walk got there
+        class Record(RouteRecord):
+            def failed(self, target, now=None, reached=False):
+                calls.append((target.object_id, reached))
+
+        calls = []
+        Script(main, goto=[['stuck'], ['arrive']])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        main.route_run(plan, lambda stop: FAILED, record=Record(str(tmp_path / 'apc.route.json')))
+        assert calls == [(1, False), (2, True)]
+
+    @image('base/world_day.webp')
     def test_deadline(self, main: World):
         Script(main)
         plan = RoutePlan(plane=100000, legs=[

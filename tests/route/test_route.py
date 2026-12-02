@@ -217,9 +217,62 @@ def test_record(tmp_path):
     record.save(now)
     again = RouteRecord(file)
     assert len(again) == 4 and not again.available(chest, now + 10 ** 7)
-    # Saving after the reset drops what is back
+    # What was taken stays in the record after it is back, available again, with its count
     again.save(unix(2026, 12, 3, 5, 0))
-    assert set(RouteRecord(file).entries) == {chest.key, missing.key}
+    kept = RouteRecord(file)
+    assert set(kept.entries) == {ore.key, chest.key, camp.key, missing.key}
+    assert kept.available(ore, unix(2026, 12, 3, 5, 0)) and kept.entries[ore.key]['taken'] == 1
+
+
+def test_record_learns(tmp_path, monkeypatch):
+    import tasks.map.route.record as module
+    data = {'version': 'resources 1'}
+    monkeypatch.setattr(module, 'plane_data', lambda plane: data['version'])
+    record = RouteRecord(str(tmp_path / 'apc.route.json'))
+    niche, known, fresh = target(1, 1, 1), target(2, 2, 2), target(3, 3, 3)
+    day1, day2 = unix(2026, 12, 2, 10, 0), unix(2026, 12, 3, 10, 0)
+    # Failed on one day: tried again, weighs less
+    record.failed(niche, day1)
+    assert record.available(niche, day1 + 1801) and record.weight(niche) == 0.6
+    # Failed again the next server day: unreachable for 14 days, plans leave it out
+    record.failed(niche, day2)
+    assert record.entries[niche.key]['status'] == 'unreachable' and record.entries[niche.key]['days'] == [
+        module.server_day(day1), module.server_day(day2)]
+    assert not record.available(niche, day2 + 13 * 86400) and record.available(niche, day2 + 14 * 86400 + 1)
+    assert record.filter([niche, fresh], day2 + 86400) == [fresh]
+    # Until the game data of its plane changes
+    data['version'] = 'resources 2'
+    assert record.available(niche, day2 + 86400)
+    # Taken in between: the failed days start over
+    record.done(known, day1)
+    record.failed(known, unix(2026, 12, 3, 5, 0))
+    record.done(known, unix(2026, 12, 3, 6, 0))
+    record.failed(known, unix(2026, 12, 4, 6, 0))
+    assert record.entries[known.key]['status'] == 'failed' and record.entries[known.key]['taken'] == 2
+    record.done(known, unix(2026, 12, 4, 7, 0))
+    assert (record.weight(known), record.weight(fresh)) == (1.5, 1.)
+    # Two failures on one day are not two days
+    same = target(4, 4, 4)
+    record.failed(same, day1)
+    record.failed(same, day1 + 3600)
+    assert record.entries[same.key]['status'] == 'failed'
+    data['version'] = 'resources 1'
+    assert record.summary([niche, known, fresh, same], day2 + 86400) == {
+        'available': 2, 'waiting': 1, 'unreachable': 1, 'known': 1}
+    # A wild kibo spot reached without a kibo is empty that day, not unreachable; the walks that did not get there
+    # count
+    spot = target(5, 5, 5, kind='kibo', reborn='')
+    record.failed(spot, day1, reached=True)
+    record.failed(spot, day2, reached=True)
+    assert record.entries[spot.key]['status'] == 'failed' and 'days' not in record.entries[spot.key]
+    assert record.weight(spot) == 1. and record.available(spot, unix(2026, 12, 4, 4, 1))
+    record.failed(spot, day1)
+    record.failed(spot, day2)
+    assert record.entries[spot.key]['status'] == 'unreachable'
+    # Other targets reached and not usable count: a node in a rock niche shows no row
+    record.failed(fresh, day1, reached=True)
+    record.failed(fresh, day2, reached=True)
+    assert record.entries[fresh.key]['status'] == 'unreachable'
 
 
 """

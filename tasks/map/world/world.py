@@ -298,6 +298,8 @@ class World(MapControl, BigmapScan):
         """
         logger.hr('Route run', level=1)
         logger.info(f'Route: {plan.stats()}')
+        if record is not None:
+            logger.attr('RouteRecord', record.summary(plan.targets))
         run = RouteRun()
         run.enough = enough
         try:
@@ -385,7 +387,7 @@ class World(MapControl, BigmapScan):
                 run.failed += 1
                 failures += 1
                 if record is not None:
-                    record.failed(stop.target)
+                    record.failed(stop.target, reached=result == 'arrive')
                 if failures >= self.FAILURES_IN_ROW:
                     run.aborted = 'failures'
                     return
