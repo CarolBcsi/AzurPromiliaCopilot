@@ -17,6 +17,18 @@ ORDER_CHECK = Asset(
         ),
     )
 )
+# Order card, the label 提交材料 above the material of a card; the title, the counter and the reward are read relative to it
+ORDER_MATERIAL = Asset(
+    path=_path_, name='ORDER_MATERIAL',
+    search=(420, 100, 1250, 612),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(502, 266, 557, 280), color=(195, 189, 179)
+            # source='~orders_ready.webp'
+        ),
+    )
+)
 # Order board: the gold 提交订单 button of an order that can be submitted
 ORDER_SUBMIT = Asset(
     path=_path_, name='ORDER_SUBMIT',

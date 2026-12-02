@@ -27,9 +27,9 @@ class EnemyBar(NamedTuple):
 
 def enemy_bars(image):
     """
-    HP bars over enemies: a horizontal red fill with the white "Lv.35" above it. Bars float over the
-    enemies in the scene, their size changes with the distance. Red particles of skills have no text
-    above them.
+    HP bars over enemies: a horizontal red fill in a dark frame with the white "Lv.35" above it. Bars float
+    over the enemies in the scene, their size changes with the distance; elites and bosses have theirs at
+    the top of the screen. Red particles of skills have no text above them.
 
     Args:
         image (np.ndarray): Screenshot in RGB
@@ -55,6 +55,12 @@ def enemy_bars(image):
         top = max(y - 20, 0)
         text = white[top:max(y - 2, 0), x:x + max(w * 3 // 4, 30)]
         if int(text.sum()) < 8:
+            continue
+        # A dark frame around the fill (40-190 darker), a streak of a red aura fades into more red
+        fill = image[y:y + h, x:x + w].max(axis=2).mean()
+        edge = min(image[max(y - 2, 0), x:x + w].max(axis=1).mean(),
+                   image[min(y + h + 1, image.shape[0] - 1), x:x + w].max(axis=1).mean())
+        if edge > fill - 40:
             continue
         bars.append(EnemyBar(x, y, w, h))
     bars.sort(key=lambda bar: -bar.w)

@@ -1,4 +1,3 @@
-import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -9,14 +8,11 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building, page_home_hatch
-from tasks.home.base import HomeUI
+from tasks.home.building import BUILDING_LIST, HomeBuildingList
 from tasks.home.keywords import HomeBuilding
 
 # 孵化桩. A 高级孵化桩 has a name that ends the same
 HATCHERY = HomeBuilding.find(3023)
-# Tiles of 建筑管理, tab 生产建筑
-BUILDING_LIST = (60, 85, 1040, 660)
-OCR_BUILDING_LIST = Ocr(BUILDING_LIST, name='OCR_BUILDING_LIST')
 # Name of the building on its panel, "孵化桩"
 OCR_HATCH_NAME = Ocr((100, 122, 330, 156), name='OCR_HATCH_NAME')
 # Question of a 提示 dialog
@@ -29,31 +25,10 @@ def area_overlap(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-class HomeHatch(HomeUI):
+class HomeHatch(HomeBuildingList):
     # Set for the rest of the run when the default 星结卡 is used up or no egg is left to start
     hatch_cards_out = False
     hatch_eggs_out = False
-
-    def building_scroll(self, down=True):
-        """
-        Drag the building list by about one row of tiles.
-
-        Returns:
-            bool: If the list moved, False at its end
-
-        Pages:
-            in: page_home_building
-        """
-        before = self.image_crop(BUILDING_LIST)
-        if down:
-            self.device.drag((560, 560), (560, 300), name='BUILDING_LIST_DOWN')
-        else:
-            self.device.drag((560, 300), (560, 560), name='BUILDING_LIST_UP')
-        self.wait_until_stable(ClickButton(BUILDING_LIST, name='BUILDING_LIST'))
-        diff = float(np.abs(before.astype(int) - self.image_crop(BUILDING_LIST).astype(int)).mean())
-        moved = diff > 5
-        logger.attr('BuildingListMoved', f'{moved} (diff {diff:.1f})')
-        return moved
 
     def hatch_tiles(self):
         """
@@ -70,7 +45,7 @@ class HomeHatch(HomeUI):
         tiles = [ClickButton(result.area, name='HATCH_TILE')
                  for result in self.match_multi(HATCH_TILE, search=BUILDING_LIST)]
         target = normalize(HATCHERY.cn)
-        for result in OCR_BUILDING_LIST.detect_and_ocr(self.device.image):
+        for result in self.building_names():
             if not normalize(result.ocr_text).endswith(target):
                 continue
             # the building is drawn under its name
@@ -293,14 +268,7 @@ class HomeHatch(HomeUI):
         incubate = self.config.HomeHatch.Incubate
         self.hatch_cards_out = False
         self.hatch_eggs_out = False
-        if self.ui_get_current_page() == page_home_building:
-            # left open by an earlier run, maybe dragged, back to its top
-            for _ in range(10):
-                if not self.building_scroll(down=False):
-                    break
-        else:
-            self.ui_goto(page_home_building)
-            self.wait_until_stable(ClickButton(BUILDING_LIST, name='BUILDING_LIST'))
+        self.building_list_enter()
 
         taken = 0
         eggs = None

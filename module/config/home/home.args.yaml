@@ -50,6 +50,17 @@ HomeHatch:
     Enable: true
     Incubate: false
 
+HomeProduce:
+  args:
+    Enable: false
+    Orders:
+      dt: filter-order
+      value: high > middle > normal
+      option: [ high, middle, normal ]
+    MaterialReserve:
+      value: 100
+      range: 0~99999
+
 HomeOrder:
   args:
     Enable: true

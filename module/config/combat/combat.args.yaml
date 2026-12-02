@@ -24,6 +24,10 @@ Dungeon:
       value: next
       # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
       option: [ next, none ]
+    # Losses of the day the last won fight was at: the next day goes on from there after one lost try
+    FallbackStart:
+      value: 0
+      hide: true
 
 StaminaPotion:
   args:

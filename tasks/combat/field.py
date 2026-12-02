@@ -28,8 +28,10 @@ SWITCH_INTERVAL = 25
 FIELD_END = 5
 # Seconds of attacks at the start to provoke what stands around
 FIELD_ENGAGE = 8
-# Leave the fight below this HP of the member on the field
+# Leave the fight below this HP of the member on the field, running back this many seconds: out of the
+# battle field of a field elite (20 m, world_enemy_group battleRadius), which ends its fight
 FIELD_RETREAT_HP = 0.2
+FIELD_RETREAT_RUN = 5
 # Switch to another member below this HP
 FIELD_SWITCH_HP = 0.45
 
@@ -119,18 +121,30 @@ class FieldCombat(CombatState, CombatTeam):
         """
         The next member comes in now and then, at once when the one on the field is low
 
+        Args:
+            hp (float | None): hp_ratio(), None if the bar is not on screen
+
         Returns:
             bool: If switched
         """
         since = self._field_switch.current_time()
         if since < 3:
             return False
-        if hp >= FIELD_SWITCH_HP and since < SWITCH_INTERVAL:
+        low = hp is not None and hp < FIELD_SWITCH_HP
+        if not low and since < SWITCH_INTERVAL:
             return False
-        logger.info(f'Switch the member on the field, HP {hp:.0%}')
+        text = 'unknown' if hp is None else f'{hp:.0%}'
+        logger.info(f'Switch the member on the field, HP {text}')
         self.field_tap(SIDE_PORTRAITS[0])
         self._field_switch.reset()
         return True
+
+    def field_retreat(self):
+        """
+        Run back, away from what the camera looks at: the enemy locked on
+        """
+        logger.info('Retreat')
+        self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
 
     def field_fight(self, timeout=240, skip_first_screenshot=True):
         """
@@ -158,6 +172,8 @@ class FieldCombat(CombatState, CombatTeam):
         idle = Timer(FIELD_END, count=3)
         engage = Timer(FIELD_ENGAGE, count=6).start()
         holds = 0
+        # Bars of the last frame: a bar alone counts from its second frame, a red effect may look like one
+        last_bars = []
         result = 'timeout'
         # Native auto battle fights without a click, the stuck detector must not count it as stuck
         stuck_timer = Timer(10).start()
@@ -172,16 +188,19 @@ class FieldCombat(CombatState, CombatTeam):
             bars = enemy_bars(self.device.image)
             auto = self.is_auto_fighting()
             combo = self.is_combo()
-            if bars or auto or combo:
+            seen, last_bars = bars and last_bars, bars
+            if seen or auto or combo:
                 fought = True
                 idle.clear()
-                hp = self.hp_ratio()
-                if hp < FIELD_RETREAT_HP:
-                    logger.warning(f'HP of the member on the field is {hp:.0%}, retreat')
-                    result = 'retreat'
-                    break
+                hp = self.hp_ratio() if self.is_hp_bar() else None
                 if self.field_switch(hp):
                     continue
+                # Low right after a switch: the next member is low too
+                if hp is not None and hp < FIELD_RETREAT_HP:
+                    logger.warning(f'HP of the member on the field is {hp:.0%}')
+                    self.field_retreat()
+                    result = 'retreat'
+                    break
                 if auto:
                     # Native auto battle has it
                     continue
@@ -199,6 +218,9 @@ class FieldCombat(CombatState, CombatTeam):
                     logger.info('Nothing left on screen, the fight is over')
                     result = 'win'
                     break
+                # Attacks go on: an enemy out of sight for a moment (a jump, a burrow, a phase change) shows up
+                # again in the COMBO counter, a dead one does not
+                self.field_attack()
                 continue
             # Creatures that are not fighting show a name label only, no HP bar: lock on to the nearest
             # one and attack, it starts the fight (a creature that does not attack ignores native auto)

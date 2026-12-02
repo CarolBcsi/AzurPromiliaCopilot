@@ -33,6 +33,9 @@ DAMAGE_INTERVAL = 3
 # On the world HUD the slot badge covers the last pixels
 HP_BAR = (501, 651, 778, 657)
 HP_BAR_BADGE = 758
+# The first pixels of the fill, inside the rounded end of the bar. Bright on every HUD frame (231-255),
+# darker in skill cut-ins, the boss entrance and dialogs, where the bar is not on screen
+HP_BAR_START = (505, 652, 510, 655)
 # Shape similarity of the gold COMBO glyphs, 0.57-1.0 with the counter on screen, 0.1-0.2 without
 COMBO_SIMILARITY = 0.45
 
@@ -115,6 +118,15 @@ class CombatState(UI):
         if not area.any():
             return False
         return float(cv2.matchTemplate(area, template, cv2.TM_CCOEFF_NORMED).max()) >= COMBO_SIMILARITY
+
+    def is_hp_bar(self):
+        """
+        Returns:
+            bool: If the HP bar of the member on the field is on screen, hp_ratio() reads anything otherwise
+        """
+        x1, y1, x2, y2 = HP_BAR_START
+        # The red channel, should the fill turn red when HP is low
+        return bool(self.device.image[y1:y2 + 1, x1:x2 + 1, 0].min() > 200)
 
     def hp_ratio(self):
         """

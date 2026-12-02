@@ -297,8 +297,13 @@ class Generator:
             if not output:
                 continue
             kwargs = self.kw(row, 'HomeProduct', _int(row['id']))
+            # one material of each choice slot, e.g. 木炭 from 软木 or 硬木
+            choices = tuple(self.use(_refs(options)) for _, options in sorted(
+                (row.get('material_choices') or {}).items(), key=lambda kv: _int(kv[0])))
             kwargs.update(output=self.use(output)[0], materials=self.use(_refs(row['materials'])),
-                          time=row['time_seconds'] or 0, tab=row['tab'], type=row['type'])
+                          time=row['time_seconds'] or 0, tab=row['tab'], type=row['type'],
+                          group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)),
+                          choices=tuple(c for c in choices if c), limit=_int(row.get('queue_limit')))
             product.add('HomeProduct', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(product)
         # Cooking
