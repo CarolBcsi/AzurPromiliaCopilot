@@ -280,6 +280,19 @@ class BigMap(UI):
                 return (knob.area[0] + knob.area[2]) / 2
         return None
 
+    def _bigmap_zoom_knob_settled(self):
+        """
+        Returns:
+            float | None: Knob x once two new screenshots agree, the map zooms for a moment after a drag
+        """
+        last = None
+        for _ in self.loop(skip_first=False, timeout=4):
+            x = self.bigmap_zoom_knob()
+            if x is not None and last is not None and abs(x - last) <= 1:
+                return x
+            last = x
+        return last
+
     def bigmap_zoom_set(self, percent):
         """
         Zoom out (or in) with the slider, to see more of the map at once. The markers of most types show from 33 %,
@@ -297,15 +310,19 @@ class BigMap(UI):
             out: page_bigmap
         """
         target = ZOOM_KNOB_MIN + (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN) * percent / 100
+        x = None
         for _ in range(3):
-            x = self.bigmap_zoom_knob()
+            x = self._bigmap_zoom_knob_settled()
             if x is None:
                 return False
             if abs(x - target) <= 2:
                 break
             self.device.drag((x, ZOOM_KNOB_Y), (target, ZOOM_KNOB_Y), point_random=(0, 0, 0, 0), name='BIGMAP_ZOOM')
-        x = self.bigmap_zoom_knob()
-        if x is None:
+            self.device.click_record_remove('BIGMAP_ZOOM')
+        else:
+            x = self._bigmap_zoom_knob_settled()
+        if x is None or abs(x - target) > 3:
+            logger.warning(f'Bigmap zoom knob at {x}, not at {target:.0f}')
             return False
         # Linear in the knob, measured on 新芽山谷: 0.168 screen px per texture px at the left end, 0.922 at the right
         ratio = (x - ZOOM_KNOB_MIN) / (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN)
@@ -396,7 +413,7 @@ class BigMap(UI):
         self.device.click_record_remove('BIGMAP_DRAG')
         return moved
 
-    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8):
+    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8, prior=None):
         """
         Drag the big map until a world position is inside an area of the screen.
 
@@ -404,6 +421,8 @@ class BigMap(UI):
             position (tuple[float, float]): World (x, z) on the current plane
             area (tuple): Screen area
             drags (int): At most
+            prior (BigmapView): Where the map is known to look, e.g. the end of the last goto: under the fog of
+                war it is the only way to know
 
         Returns:
             tuple[float, float] | None: Screen position, None if the map could not be localised
@@ -414,7 +433,6 @@ class BigMap(UI):
             out: page_bigmap
         """
         logger.info(f'Bigmap goto {position}')
-        prior = None
         last = None
         count = 0
         # Target on screen before the last drag, and where the drag should have put it
@@ -461,6 +479,7 @@ class BigMap(UI):
             logger.attr('BigmapTarget', f'({point[0]:.0f}, {point[1]:.0f})')
             x1, y1, x2, y2 = area
             if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
+                self.view = view
                 return point
             if moved is not None and np.hypot(point[0] - moved[0], point[1] - moved[1]) < 10:
                 if np.hypot(expected[0] - moved[0], expected[1] - moved[1]) >= 30 and retry < len(DRAG_RETRY_SHIFT):
@@ -476,6 +495,7 @@ class BigMap(UI):
                 x1, y1, x2, y2 = MAP_TAP_AREA_WIDE
                 if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
                     logger.info('Bigmap at its edge, target near the edge of the screen')
+                    self.view = view
                     return point
                 logger.warning(f'Bigmap cannot bring {position} on screen')
                 return None
