@@ -1,7 +1,7 @@
 {
  "plane": 101000,
  "scene": 101,
- "data": "client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
+ "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
  "columns": ["x", "z", "y", "id", "spawner", "region", "ref"],
  "ref": {"enemy_fixed": "world_enemy_group id", "enemy_random": "world_enemy_group id", "boss": "world_enemy_group id", "kibo": "KiboSpecies id", "kibo_egg": "KiboEgg id, 0 where the egg model is shared by several eggs", "other categories": "world_filter_mark id of the object (Teleport, CollectionBuilding marker ...), 0 if none"},
  "counts": {"astraxiom": 46, "boss": 12, "bush": 1685, "challenge": 200, "chest": 9, "collection_building": 17, "creature_puzzle": 13, "crop": 566, "enemy_fixed": 777, "enemy_random": 21, "fibre": 172, "flower": 406, "fruit": 224, "herb": 282, "kibo": 416, "kibo_egg": 5, "kibo_puzzle": 65, "mechanism": 81, "npc": 1136, "ore": 263, "other": 382, "portal": 13, "quest": 676, "readable": 31, "repair": 11, "simple_node": 9, "spirit_puzzle": 4, "star_node": 4, "stone": 209, "tree": 382, "unknown": 124, "wumi": 33},

@@ -2,7 +2,7 @@ from .classes import Item
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
 # Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
 
 # 原初水滴
@@ -63,7 +63,7 @@ Item_110001 = Item(
     quality=2,
     type=110,
     icon='UI/Icon/Item/tex_icon_item_gift_01.png',
-    icon_file='',
+    icon_file='assets/item/icons/4818a64f6ac72a04.webp',
 )
 # 皮革手帐本
 Item_110005 = Item(
@@ -75,7 +75,7 @@ Item_110005 = Item(
     quality=3,
     type=110,
     icon='UI/Icon/Item/tex_icon_item_gift_05.png',
-    icon_file='',
+    icon_file='assets/item/icons/821d575947bec267.webp',
 )
 # 水晶饰品套装
 Item_110009 = Item(
@@ -87,7 +87,7 @@ Item_110009 = Item(
     quality=4,
     type=110,
     icon='UI/Icon/Item/tex_icon_item_gift_09.png',
-    icon_file='',
+    icon_file='assets/item/icons/d3ed82c3480efd71.webp',
 )
 # 软木
 Item_300000 = Item(
@@ -471,7 +471,7 @@ Item_303018 = Item(
     quality=2,
     type=303,
     icon='UI/Icon/Item/tex_icon_item_ore06.png',
-    icon_file='',
+    icon_file='assets/item/icons/0624ff65c598c55d.webp',
 )
 # 月麻
 Item_305901 = Item(
@@ -1419,7 +1419,7 @@ Item_310970 = Item(
     quality=2,
     type=310,
     icon='UI/Icon/Item/tex_icon_item_seedex02.png',
-    icon_file='',
+    icon_file='assets/item/icons/13027b856b8a0f19.webp',
 )
 # 星语果树种子
 Item_310975 = Item(
@@ -1431,7 +1431,7 @@ Item_310975 = Item(
     quality=2,
     type=310,
     icon='UI/Icon/Item/tex_icon_item_seedex01.png',
-    icon_file='',
+    icon_file='assets/item/icons/0aa84fdcd6d1b514.webp',
 )
 # 普通派派种子
 Item_311909 = Item(
@@ -1503,7 +1503,7 @@ Item_311914 = Item(
     quality=2,
     type=310,
     icon='UI/Icon/Item/tex_icon_item_seedex04.png',
-    icon_file='',
+    icon_file='assets/item/icons/4b41d26bb6b8c6c7.webp',
 )
 # 细碎的星结之辉
 Item_312001 = Item(
@@ -1779,7 +1779,7 @@ Item_360004 = Item(
     quality=0,
     type=360,
     icon='UI/Icon/Item/tex_icon_item_homeproduct104.png',
-    icon_file='',
+    icon_file='assets/item/icons/a05b6b81371d755a.webp',
 )
 # 蜜汁
 Item_360005 = Item(
@@ -1911,7 +1911,7 @@ Item_400106 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop06.png',
-    icon_file='',
+    icon_file='assets/item/icons/3f8166e9d65837be.webp',
 )
 # 普通新月薯
 Item_400201 = Item(
@@ -1983,7 +1983,7 @@ Item_400206 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop05.png',
-    icon_file='',
+    icon_file='assets/item/icons/9c0ec1c6ce21efec.webp',
 )
 # 普通丰盈玉米
 Item_400301 = Item(
@@ -2055,7 +2055,7 @@ Item_400306 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop02.png',
-    icon_file='',
+    icon_file='assets/item/icons/840c3375d5904f21.webp',
 )
 # 普通脆心红萝
 Item_400401 = Item(
@@ -2127,7 +2127,7 @@ Item_400406 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop01.png',
-    icon_file='',
+    icon_file='assets/item/icons/39a61b29d2c188df.webp',
 )
 # 普通红茄
 Item_400501 = Item(
@@ -2199,7 +2199,7 @@ Item_400506 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop09.png',
-    icon_file='',
+    icon_file='assets/item/icons/daeb923ca844603a.webp',
 )
 # 普通糖心包菜
 Item_400601 = Item(
@@ -2271,7 +2271,7 @@ Item_400606 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop08.png',
-    icon_file='',
+    icon_file='assets/item/icons/faa8ba94b6c7ec82.webp',
 )
 # 普通狼椒
 Item_400701 = Item(
@@ -2343,7 +2343,7 @@ Item_400706 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop07.png',
-    icon_file='',
+    icon_file='assets/item/icons/9bd56a5d4e85e190.webp',
 )
 # 普通水灵瓜
 Item_400801 = Item(
@@ -2415,7 +2415,7 @@ Item_400806 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop03.png',
-    icon_file='',
+    icon_file='assets/item/icons/ff37223711e7b90f.webp',
 )
 # 普通金沙南瓜
 Item_400901 = Item(
@@ -2487,7 +2487,7 @@ Item_400906 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop04.png',
-    icon_file='',
+    icon_file='assets/item/icons/e423408413026a82.webp',
 )
 # 普通派派
 Item_401001 = Item(
@@ -2559,7 +2559,7 @@ Item_401006 = Item(
     quality=4,
     type=358,
     icon='UI/Icon/Item/tex_icon_item_goldcrop10.png',
-    icon_file='',
+    icon_file='assets/item/icons/ddd61a30edf8c18c.webp',
 )
 # 淡味星语果
 Item_402000 = Item(
@@ -2595,7 +2595,7 @@ Item_501000 = Item(
     quality=4,
     type=501,
     icon='UI/Icon/Item/tex_icon_item_regularticket.png',
-    icon_file='',
+    icon_file='assets/item/icons/3a67027c8419947a.webp',
 )
 # 雾荧蕈
 Item_602001 = Item(

@@ -2,7 +2,7 @@ from .classes import GatherItem
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
 # Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
 
 # 红果
