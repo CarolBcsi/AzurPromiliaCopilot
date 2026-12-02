@@ -75,7 +75,9 @@
       "HomeSatiety": {"file": "dashboard/dashboard_model.py", "cls": "HomeSatiety", "task": "Dashboard"},
       "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
-      "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"}
+      "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
+      "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -98,6 +100,13 @@
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
     "config": {"task": ["Home"], "group": []}
+  },
+  "KiboCatch": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboCatch"},
+      "KiboCatch": {"file": "kibo/kibo_model.py", "cls": "KiboCatch", "task": "KiboCatch"}
+    },
+    "config": {"task": ["KiboCatch"], "group": []}
   },
   "DailyQuest": {
     "group": {
@@ -140,7 +149,9 @@
       "HomeSatiety": {"file": "dashboard/dashboard_model.py", "cls": "HomeSatiety", "task": "Dashboard"},
       "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
-      "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"}
+      "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
+      "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }
