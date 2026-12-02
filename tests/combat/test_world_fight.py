@@ -47,3 +47,27 @@ class TestWorldFightNear:
         assert main.world_fight_target(target) == 'unreachable'
         main.minimap.position = None
         assert main.world_fight_target(target) == 'unreachable'
+
+
+class TestWorldFightScan:
+    from alasio.testing.screenshot import image
+
+    @image('combat/team_s1_start.webp')
+    def test_markers(self, main: WorldFight):
+        from tasks.map.bigmap.markers import Marker
+        from tasks.map.keywords import MapMarkerType
+        elite, shadow = MapMarkerType.find(26), MapMarkerType.find(28)
+        teleport = [k for k in MapMarkerType.instances.values() if k.id not in (26, 28)][0]
+        markers = [
+            Marker(kind=elite, point=(600, 300), position=(505.4, -376.5), similarity=0.93),
+            Marker(kind=shadow, point=(300, 200), position=(357.3, -316.5), similarity=0.71),
+            # A static marker of a view, an overlay nobody named, a marker without a world position
+            Marker(kind=teleport, point=(100, 100), position=(10., 10.), static=1001),
+            Marker(kind=None, point=(200, 100), position=(20., 20.)),
+            Marker(kind=elite, point=(200, 400)),
+        ]
+        main.bigmap_scan = lambda plane, kinds=None: markers
+        targets = main.world_fight_targets()
+        assert [t.name for t in targets] == [elite.cn, shadow.cn, '钻山蜥', '菜鸡']
+        assert targets[0].position == (505.4, -376.5)
+        assert targets[1].plane == 100000

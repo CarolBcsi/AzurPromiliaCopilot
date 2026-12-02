@@ -89,6 +89,10 @@ class WorldFight(FieldCombat, World):
         targets = []
         for plane in sorted({t.plane for t in fixed}):
             for marker in self.bigmap_scan(MapPlane.find(plane), kinds=kinds):
+                # The scan also returns the static markers of its views and overlays it cannot name.
+                # 头目 and 影 alike: a name label at the edge of a view can make one look like the other
+                if marker.kind is None or marker.kind.id not in RANDOM_ELITE_MARKERS or marker.position is None:
+                    continue
                 targets.append(FightTarget(marker.kind.cn, plane, marker.position))
         logger.attr('WorldFightMarkers', len(targets))
         return targets + fixed
