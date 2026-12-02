@@ -181,6 +181,27 @@ def parse_material(text):
     return int(owned), int(result.group(3))
 
 
+def material_keys(recipe, materials):
+    """
+    The items of the counters of a card: a card draws the choice slots first (闪锡矿: the element particle,
+    then 风铜矿), the fixed materials in the order of the data.
+
+    Args:
+        recipe (HomeProduct):
+        materials (list[tuple[int, int]]): (owned, needed) of one product, along the path of the card
+
+    Returns:
+        list[tuple[str, int] | None]: (table, id) of each counter, None if the needs do not fit the recipe
+    """
+    fixed = [m for m in recipe.materials]
+    choices = [c[0] for c in recipe.choices]
+    needs = [need for _, need in materials]
+    for refs in (choices + fixed, fixed + choices):
+        if [r[2] for r in refs] == needs:
+            return [tuple(r[:2]) for r in refs]
+    return [None] * len(materials)
+
+
 class HomeProduce(HomeBuildingList, HomeOrder):
     def produce_collect(self):
         """
@@ -339,7 +360,10 @@ class HomeProduce(HomeBuildingList, HomeOrder):
         if sorted(need for _, need in materials) != sorted(expected):
             logger.warning(f'Materials of {recipe.cn} unreadable: {materials}, expect {expected}')
             return 0, stock, materials
-        can = min((owned - reserve) // need for owned, need in materials) if materials else 0
+        # the reserve keeps raw materials, the goods the plan makes for the orders are for the orders
+        keys = material_keys(recipe, materials)
+        keep = [reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0 for key in keys]
+        can = min((owned - k) // need for (owned, need), k in zip(materials, keep)) if materials else 0
         short = want if net else want - stock
         make = min(short, can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
         if make <= 0:
@@ -394,11 +418,9 @@ class HomeProduce(HomeBuildingList, HomeOrder):
         for recipe, want, net in plan:
             made, _, materials = self.produce_recipe(building, recipe, want, reserve, net=net)
             seconds += made * recipe.time
-            # the counters follow the materials of the recipe, then its choices
-            keys = [m[:2] for m in recipe.materials] + [c[0][:2] for c in recipe.choices]
-            if len(keys) == len(materials):
-                for key, (owned, _) in zip(keys, materials):
-                    stock[tuple(key)] = owned - made * dict((k[:2], k[2]) for k in recipe.materials).get(key, 0)
+            for key, (owned, need) in zip(material_keys(recipe, materials), materials):
+                if key is not None:
+                    stock[key] = owned - made * need
         self.ui_goto(page_home_building)
         self.building_list_enter()
         return seconds

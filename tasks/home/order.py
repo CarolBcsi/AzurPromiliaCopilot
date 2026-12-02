@@ -47,15 +47,21 @@ class HomeOrder(HomeUI):
             cards.append((x, y, order, have, need))
         return cards
 
-    def order_drag(self):
+    def order_drag(self, down=True):
         """
-        Drag the board up by less than a row of cards, so the cards can be told apart after it.
+        Drag the board by less than a row of cards, so the cards can be told apart after it.
+
+        Args:
+            down (bool): True to see the cards below, False to go back towards the top
 
         Returns:
             int: How far the cards moved, 0 at the end of the board
         """
         before = [b.area[1] for b in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW)]
-        self.device.drag((980, 520), (980, 270), name='ORDER_DRAG')
+        if down:
+            self.device.drag((980, 520), (980, 270), name='ORDER_DRAG')
+        else:
+            self.device.drag((980, 270), (980, 520), name='ORDER_DRAG_UP')
         self.wait_until_stable(ClickButton(ORDER_VIEW, name='ORDER_VIEW'))
         after = [b.area[1] for b in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW)]
         if not before or not after:
@@ -75,9 +81,13 @@ class HomeOrder(HomeUI):
             list[tuple[OrderKeyword, int, int]]: (order, have, need)
 
         Pages:
-            in: page_home_order, at the top
+            in: page_home_order
             out: page_home_order, at the end
         """
+        # submitting orders leaves the board where it was dragged to
+        for _ in range(8):
+            if not self.order_drag(down=False):
+                break
         cards = {}
         offset = 0
         for _ in range(8):

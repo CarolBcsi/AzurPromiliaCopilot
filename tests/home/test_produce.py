@@ -1,5 +1,5 @@
 from tasks.home.keywords import HomeBuilding
-from tasks.home.produce import PRODUCTION_BUILDINGS, item_recipe, production_needs, recipe_buildings
+from tasks.home.produce import PRODUCTION_BUILDINGS, item_recipe, material_keys, production_needs, recipe_buildings
 from tasks.item.keywords import Item
 
 BRONZE = ('common_item', 353016)  # 青铜锭
@@ -108,6 +108,27 @@ class TestPanel:
         assert not main.appear(COOK_FINISHED)
         assert main.produce_idle_rows() == 3
 
+    @image('home/produce_stove.webp')
+    def test_stove_no_kibo(self, main: Home):
+        # 元素石炉 with nobody stationed: no 生产效率 label, the start bar tells the panel
+        assert main.ui_get_current_page() == page_home_produce
+        assert main.produce_idle_rows() == 4
+        # 细碎的星结之辉: the element particle (a choice) comes before the fixed material
+        assert main.produce_materials() == [(1393, 1), (3436, 15)]
+        x, y = center(main.recipe_cell(item_recipe(('common_item', 303001))))  # 闪锡矿
+        assert abs(x - 529) < 15 and abs(y - 200) < 30
+
     @image('home/cook_finished.webp')
     def test_cook_is_found_first(self, main: Home):
         assert main.ui_get_current_page() == page_home_cook
+
+
+class TestMaterialKeys:
+    def test_choice_first(self):
+        # 闪锡矿: the card shows the element particle (a choice) before 风铜矿 x3
+        recipe = item_recipe(('common_item', 303001))
+        assert material_keys(recipe, [(1395, 1), (6824, 3)]) == [('currency', 700), WIND_ORE]
+        # 青铜锭: fixed materials in the order of the data
+        assert material_keys(item_recipe(BRONZE), [(0, 2), (0, 1), (6422, 1)]) == [
+            ('common_item', 303001), CHARCOAL, WIND_ORE]
+        assert material_keys(item_recipe(BRONZE), [(0, 2)]) == [None]
