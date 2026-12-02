@@ -89,6 +89,16 @@ class TestZoom:
         assert main.bigmap_zoom_changed()
 
     @image('map/bigmap/zoom_max.webp')
+    def test_measured_scale(self, main: BigMap):
+        # At the largest zoom the texture matches at the scale the knob gives, 3.60 px/m
+        from tasks.map.bigmap.bigmap import ZOOM_KNOB_MAX, ZOOM_KNOB_MIN, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN
+        ratio = (main.bigmap_zoom_knob() - ZOOM_KNOB_MIN) / (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN)
+        scale = ZOOM_SCALE_MIN + (ZOOM_SCALE_MAX - ZOOM_SCALE_MIN) * ratio
+        view = locate_texture(main.device.image, VALLEY, scale=scale)
+        assert view is not None
+        assert abs(view.px_per_m - 3.60) < 0.05
+
+    @image('map/bigmap/zoom_max.webp')
     def test_max(self, main: BigMap):
         from assets.map.bigmap.asset import BIGMAP_ZOOM_KNOB
         from module.base.button import get_button

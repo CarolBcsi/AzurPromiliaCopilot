@@ -33,12 +33,12 @@ from module.base.button import ClickButton, get_button
 from module.exception import ScriptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
-from tasks.base.page import page_bigmap, page_worldmap
+from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.markers import overlays
 from tasks.map.bigmap.view import (
-    SCREEN_CENTRE, BigmapView, NodeIcon, find_player, fog_ratio, locate_labels, locate_texture)
+    SCREEN_CENTRE, BigmapView, NodeIcon, default_scale, find_player, fog_ratio, locate_labels, locate_texture)
 
 # Map name at the top centre of the big map
 OCR_PLANE = Ocr((560, 26, 720, 64), name='OCR_BIGMAP_PLANE')
@@ -66,6 +66,13 @@ FOG_MIN = 0.3
 BLIND_DRAGS = ((-600, 0), (0, -300), (600, 0), (600, 0), (0, 300), (0, 300), (-600, 0), (-600, 0))
 # Slider knob x: 501 at the smallest zoom, 779 at the largest, the map opens in the middle
 ZOOM_KNOB_DEFAULT = 640
+ZOOM_KNOB_MIN = 501
+ZOOM_KNOB_MAX = 779
+ZOOM_KNOB_Y = 661
+# Screen px per texture px of 新芽山谷 at the two ends of the slider and where the map opens
+ZOOM_SCALE_MIN = 0.168
+ZOOM_SCALE_MAX = 0.922
+ZOOM_SCALE_DEFAULT = 0.5438
 # A teleport not found on the map this many times in a row is taken as locked for the run
 TELEPORT_MISSES = 2
 
@@ -140,6 +147,8 @@ class BigMap(UI):
     plane: MapPlane = None
     # Last localisation
     view: BigmapView = None
+    # Screen px per texture px when the zoom was set by bigmap_zoom_set(), None at the opening zoom
+    bigmap_scale: float = None
     # Teleports found locked during this run of the scheduler, nearest_teleport() skips them
     teleport_locked = set()
     # Teleports not found on the map, by how many times in a row; locked after TELEPORT_MISSES
@@ -155,7 +164,9 @@ class BigMap(UI):
             in: Any
             out: page_bigmap, no marker selected
         """
-        self.ui_ensure(page_bigmap)
+        if self.ui_ensure(page_bigmap) and self.ui_current not in (page_bigmap_detail, page_bigmap_mark):
+            # Opened again: at the opening zoom
+            self.bigmap_scale = None
 
     def bigmap_plane(self):
         """
@@ -245,15 +256,80 @@ class BigMap(UI):
         Pages:
             in: page_bigmap
         """
+        x = self.bigmap_zoom_knob()
+        if x is None:
+            logger.warning('Bigmap zoom slider not found')
+            return True
+        if abs(x - ZOOM_KNOB_DEFAULT) <= 2:
+            self.bigmap_scale = None
+            return False
+        logger.info(f'Bigmap zoom changed, slider knob at {x:.0f}')
+        return True
+
+    def bigmap_zoom_knob(self):
+        """
+        Returns:
+            float | None: Screen x of the zoom slider knob, None if not found
+
+        Pages:
+            in: page_bigmap
+        """
         knob = get_button(BIGMAP_ZOOM_KNOB)
         for _ in self.loop(timeout=3):
             if self.match_template(BIGMAP_ZOOM_KNOB, similarity=0.7):
-                x = (knob.area[0] + knob.area[2]) / 2
-                if abs(x - ZOOM_KNOB_DEFAULT) <= 2:
-                    return False
-                logger.info(f'Bigmap zoom changed, slider knob at {x:.0f}')
-                return True
-        logger.warning('Bigmap zoom slider not found')
+                return (knob.area[0] + knob.area[2]) / 2
+        return None
+
+    def bigmap_zoom_set(self, percent):
+        """
+        Zoom out (or in) with the slider, to see more of the map at once. The markers of most types show from 33 %,
+        the map opens at 50 %. The scale of the new zoom is measured on the texture, bigmap_locate() then uses it.
+        A teleport opens the map again at its own zoom.
+
+        Args:
+            percent (float): 0 to 100
+
+        Returns:
+            bool: If the new zoom was measured
+
+        Pages:
+            in: page_bigmap
+            out: page_bigmap
+        """
+        target = ZOOM_KNOB_MIN + (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN) * percent / 100
+        for _ in range(3):
+            x = self.bigmap_zoom_knob()
+            if x is None:
+                return False
+            if abs(x - target) <= 2:
+                break
+            self.device.drag((x, ZOOM_KNOB_Y), (target, ZOOM_KNOB_Y), point_random=(0, 0, 0, 0), name='BIGMAP_ZOOM')
+        x = self.bigmap_zoom_knob()
+        if x is None:
+            return False
+        # Linear in the knob, measured on 新芽山谷: 0.168 screen px per texture px at the left end, 0.922 at the right
+        ratio = (x - ZOOM_KNOB_MIN) / (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN)
+        guess = ZOOM_SCALE_MIN + (ZOOM_SCALE_MAX - ZOOM_SCALE_MIN) * ratio
+        guess *= default_scale(self.plane) / ZOOM_SCALE_DEFAULT
+        best = None
+        for _ in self.loop(timeout=4):
+            for factor in (1.0, 0.98, 1.02, 0.96, 1.04):
+                view = locate_texture(self.device.image, self.plane, scale=guess * factor)
+                if view is not None and (best is None or view.similarity > best.similarity):
+                    best = view
+            if best is not None:
+                break
+        if best is None:
+            logger.warning(f'Bigmap zoom {percent}% not measured')
+            return False
+        # A finer step around the best one
+        for factor in (0.99, 1.01):
+            view = locate_texture(self.device.image, self.plane, scale=best.scale * factor)
+            if view is not None and view.similarity > best.similarity:
+                best = view
+        self.bigmap_scale = best.scale
+        self.view = best
+        logger.info(f'Bigmap zoom {percent}%: {best.px_per_m:.3f} px/m')
         return True
 
     """
@@ -277,9 +353,9 @@ class BigMap(UI):
         if self.plane is None and self.bigmap_plane() is None:
             return None
         panel = self.appear(BIGMAP_DETAIL_CHECK)
-        view = locate_texture(self.device.image, self.plane, panel=panel, prior=prior)
+        view = locate_texture(self.device.image, self.plane, scale=self.bigmap_scale, panel=panel, prior=prior)
         if view is None and labels:
-            view = locate_labels(OCR_LABELS.detect_and_ocr(self.device.image), self.plane)
+            view = locate_labels(OCR_LABELS.detect_and_ocr(self.device.image), self.plane, scale=self.bigmap_scale)
         if view is not None:
             self.view = view
         return view
@@ -310,6 +386,15 @@ class BigMap(UI):
         self.device.drag((cx - fx / 2, cy - fy / 2), (cx + fx / 2, cy + fy / 2), point_random=(0, 0, 0, 0),
                          name='BIGMAP_DRAG')
         return fx * DRAG_RATIO, fy * DRAG_RATIO
+
+    def _bigmap_drag_counted(self, *args, **kwargs):
+        """
+        A drag of bigmap_goto(). The goto limits its own drags, a scan makes many in a row: keep them out of the
+        record of repeated clicks
+        """
+        moved = self._bigmap_drag(*args, **kwargs)
+        self.device.click_record_remove('BIGMAP_DRAG')
+        return moved
 
     def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8):
         """
@@ -359,7 +444,7 @@ class BigMap(UI):
                         logger.warning('Bigmap cannot be localised')
                         return None
                     logger.info('Bigmap cannot be localised, drag to look around')
-                    self._bigmap_drag(*BLIND_DRAGS[blind])
+                    self._bigmap_drag_counted(*BLIND_DRAGS[blind])
                     blind += 1
                     last = None
                     continue
@@ -382,7 +467,7 @@ class BigMap(UI):
                     # The drag should have moved the map: it started on a marker, drag again elsewhere
                     retry += 1
                     logger.info('Bigmap did not move, drag again from another place')
-                    prior = view.moved(*self._bigmap_drag(
+                    prior = view.moved(*self._bigmap_drag_counted(
                         SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1], retry=retry)).clamped()
                     expected = prior.screen(*position)
                     last = None
@@ -398,7 +483,8 @@ class BigMap(UI):
                 logger.warning(f'Bigmap goto {position}: too many drags')
                 return None
             moved = point
-            prior = view.moved(*self._bigmap_drag(SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1])).clamped()
+            prior = view.moved(*self._bigmap_drag_counted(
+                SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1])).clamped()
             expected = prior.screen(*position)
             retry = 0
             last = None
@@ -587,6 +673,7 @@ class BigMap(UI):
         if self.bigmap_zoom_changed():
             # The map opens at its own zoom, dragging the knob back is not as exact
             self.ui_goto_main()
+            self.bigmap_scale = None
             self.bigmap_plane_set(teleport.plane)
 
         selected = self._teleport_select(teleport)
