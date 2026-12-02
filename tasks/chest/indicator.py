@@ -1,0 +1,79 @@
+"""
+The chest indicator of the world HUD: near a chest that is still closed, the HUD draws a chest in a dark disc with
+the distance below it ("20m"), where the chest is on screen, or at the edge of the screen with a green arrow
+beside the disc pointing to where the chest is.
+
+Chests are not on the big map, this is how a chest nearby shows: no indicator where a one-time chest of the data
+should be means it was opened.
+"""
+from dataclasses import dataclass
+
+import numpy as np
+
+from assets.chest.asset import CHEST_INDICATOR
+from module.ocr.ocr import Digit
+
+# Distance text below the disc, from the disc centre
+DISTANCE_OFFSET = (-24, 13, 26, 31)
+# Green of the arrow beside the disc
+ARROW_SEARCH = 30
+
+
+@dataclass
+class ChestIndicator:
+    # Screen centre of the disc
+    point: tuple
+    # Metres to the chest, 0 if unreadable
+    distance: int
+    # Where the arrow points: 'left', 'right', 'up', 'down', '' if the chest is on screen
+    side: str = ''
+
+    def __str__(self):
+        side = f', {self.side}' if self.side else ''
+        return f'ChestIndicator(({self.point[0]:.0f}, {self.point[1]:.0f}), {self.distance}m{side})'
+
+    __repr__ = __str__
+
+
+def arrow_side(image, point):
+    """
+    Returns:
+        str: Side of the disc the green arrow is on, '' if none
+    """
+    x, y = (int(v) for v in point)
+    best, side = 0, ''
+    boxes = {
+        'left': (x - ARROW_SEARCH, y - 10, x - 16, y + 10),
+        'right': (x + 16, y - 10, x + ARROW_SEARCH, y + 10),
+        'up': (x - 10, y - ARROW_SEARCH, x + 10, y - 16),
+        'down': (x - 10, y + 32, x + 10, y + 32 + ARROW_SEARCH - 16),
+    }
+    for name, (x1, y1, x2, y2) in boxes.items():
+        crop = image[max(0, y1):max(0, y2), max(0, x1):max(0, x2)].astype(np.int16)
+        if not crop.size:
+            continue
+        r, g, b = crop[..., 0], crop[..., 1], crop[..., 2]
+        count = int(((g > 180) & (g - r > 90) & (g - b > 60)).sum())
+        if count > best:
+            best, side = count, name
+    return side if best >= 8 else ''
+
+
+def chest_indicators(main):
+    """
+    Args:
+        main (ModuleBase): On the world HUD
+
+    Returns:
+        list[ChestIndicator]: Nearest first
+    """
+    out = []
+    for button in main.match_multi(CHEST_INDICATOR, similarity=0.8):
+        x1, y1, x2, y2 = button.area
+        point = ((x1 + x2) / 2, (y1 + y2) / 2)
+        dx1, dy1, dx2, dy2 = DISTANCE_OFFSET
+        area = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))
+        distance = Digit(area, name='OCR_CHEST_DISTANCE').ocr_single_line(main.device.image)
+        out.append(ChestIndicator(point=point, distance=distance, side=arrow_side(main.device.image, point)))
+    out.sort(key=lambda i: i.distance if i.distance else 999)
+    return out
