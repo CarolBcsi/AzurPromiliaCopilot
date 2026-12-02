@@ -106,5 +106,17 @@
       "zh-CN": {"name": "金麦", "help": ""},
       "en-US": {"name": "Golden wheat", "help": ""}
     }
+  },
+  "HomeEgg": {
+    "_info": {
+      "zh-CN": {"name": "待孵化奇波蛋", "help": ""},
+      "en-US": {"name": "Eggs to hatch", "help": ""}
+    }
+  },
+  "HomeHatching": {
+    "_info": {
+      "zh-CN": {"name": "孵化位", "help": ""},
+      "en-US": {"name": "Hatchery slots in use", "help": ""}
+    }
   }
 }

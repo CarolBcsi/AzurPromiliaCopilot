@@ -31,6 +31,8 @@ class Generator(IndexGenerator):
     def combat_options(cls, data):
         from tasks.weekly.keywords import WeeklyBoss
         data = deep_set(data, keys='Dungeon.args.Stage.option', value=[d.name for d in _daily_dungeons()])
+        data = deep_set(data, keys='Dungeon.args.FallbackStage.option',
+                        value=['next', 'none'] + [d.name for d in _daily_dungeons()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
         data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
         groups = {}
@@ -46,6 +48,7 @@ class Generator(IndexGenerator):
             for d in _daily_dungeons():
                 label = f'{d.tab_keyword.text(lang)} - {d.text(lang)}'
                 data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', d.name], value=label)
+                data = deep_set(data, keys=['Dungeon', 'FallbackStage', lang, 'option_i18n', d.name], value=label)
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
             surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'

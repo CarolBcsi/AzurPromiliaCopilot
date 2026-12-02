@@ -62,7 +62,7 @@ class TestMinimapPosition:
     @image('map/minimap/day_cone_east.webp')
     def test_day(self, main: UI):
         result = track(main.device.image, (-90., -510.))
-        assert_near(result.position, (-92.7, -511.4), 0.5)
+        assert_near(result.position, (-92.3, -510.9), 0.5)
         assert result.similarity > 0.95
         assert abs(angle_diff(result.rotation, 143)) <= 8
         assert abs(angle_diff(result.camera, 82)) <= 10
@@ -70,37 +70,37 @@ class TestMinimapPosition:
     @image('map/minimap/day_cone_east.webp')
     def test_day_global(self, main: UI):
         _, second = track_global(main.device.image)
-        assert_near(second.position, (-92.7, -511.4), 0.5)
+        assert_near(second.position, (-92.3, -510.9), 0.5)
 
     @image('map/minimap/night.webp')
     def test_night(self, main: UI):
         result = track(main.device.image, (-93., -512.))
-        assert_near(result.position, (-93.3, -512.0), 0.5)
-        assert abs(angle_diff(result.rotation, 232)) <= 8
+        assert_near(result.position, (-92.9, -511.5), 0.5)
+        assert abs(angle_diff(result.rotation, 235)) <= 8
         assert abs(angle_diff(result.camera, 142)) <= 10
 
     @image('map/minimap/running.webp')
     def test_running(self, main: UI):
         # The minimap does not zoom while running
         result = track(main.device.image, (-220.3, -611.0), radius=8)
-        assert_near(result.position, (-220.8, -612.4), 0.5)
+        assert_near(result.position, (-220.3, -611.9), 0.5)
         assert result.similarity > 0.85
 
     @image('map/minimap/riding.webp')
     def test_riding(self, main: UI):
         result = track(main.device.image, (-224.0, -616.0), radius=8)
-        assert_near(result.position, (-224.2, -618.6), 0.5)
+        assert_near(result.position, (-223.8, -618.1), 0.5)
         assert abs(angle_diff(result.rotation, 185)) <= 8
         assert abs(angle_diff(result.camera, 182)) <= 10
 
 
 class TestLandings:
     """
-    Landing points of the tables are the ground truth: position within 1 m, the arrow and the camera within
+    Landing points of the tables are the ground truth: position within 0.5 m, the arrow and the camera within
     10 degrees of the facing of the landing
     """
 
-    def check(self, image, teleport_id, metres=1.0, degrees=10, camera=True):
+    def check(self, image, teleport_id, metres=0.5, degrees=10, camera=True):
         teleport = Teleport.find(teleport_id)
         result = track(image, teleport.landing) if teleport.arrival_plane_id == PLANE else None
         if result is None:
@@ -204,3 +204,23 @@ class TestDetectPlane:
     @image('base/menu.webp')
     def test_detect_none(self, main: UI):
         assert MinimapTracker().detect_plane(main.device.image) is None
+
+
+class TestTurnedMaps:
+    @image('map/minimap/home.webp')
+    def test_home(self, main: UI):
+        # 家园 (701001): the texture is the world turned by 90 degrees, the minimap draws it as it is
+        tracker = MinimapTracker()
+        assert tracker.detect_plane(main.device.image) == 701001
+        result = tracker.update(main.device.image, now=10.)
+        assert_near(result.position, (-66.6, 0.0), 0.5)
+        # The joystick forward went to 184 degrees from here
+        assert abs(angle_diff(result.camera, 189)) <= 10
+
+    @image('map/minimap/village_running.webp')
+    def test_village_running(self, main: UI):
+        tracker = MinimapTracker(200000)
+        tracker.set_plane(200000, position=(-17.0, -57.5), radius=10)
+        result = tracker.update(main.device.image, now=10.)
+        assert_near(result.position, (-14.9, -57.7), 0.5)
+        assert result.similarity > 0.9

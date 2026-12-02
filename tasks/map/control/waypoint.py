@@ -30,6 +30,8 @@ class Waypoint:
     endpoint_threshold: float = 1.5
     # Max move speed, 'run' or 'walk'
     speed: str = 'run'
+    # Blocked by something this close to the target is an arrival too: a gatherable on a bush or a ledge
+    blocked_threshold: float = 0.
     # A list of expected events at the end, e.g. ['item']; callables that return True to stop
     expected_end: list = field(default_factory=list)
     # Seconds allowed, None for an estimate from the distance
@@ -385,6 +387,10 @@ class GotoController:
                 self.jumps = 0
                 self.jump_best = None
         elif self.down and now - self.best_time > self.STALL_TIME and now - self.down_time > self.STALL_TIME:
+            if remain <= self.waypoint.blocked_threshold:
+                logger.info(f'Goto {self.waypoint}: blocked at {remain:.1f}m, close enough')
+                self.down = False
+                return Command('arrive')
             if self.jumps >= self.JUMP_MAX:
                 logger.warning(f'Goto {self.waypoint} stuck at {remain:.1f}m after {self.jumps} jumps')
                 return Command('stuck')

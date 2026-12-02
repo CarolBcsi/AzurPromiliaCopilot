@@ -39,7 +39,13 @@ from tasks.map.minimap.utils import (
     rotate_icon,
     subpixel_peak,
 )
-from tasks.map.resource.const import ARROW_RADIUS, CONE_WIDTH, MINIMAP_CENTER, POSITION_RADIUS
+from tasks.map.resource.const import (
+    ARROW_RADIUS,
+    CONE_WIDTH,
+    MINIMAP_CENTER,
+    MINIMAP_CENTER_OFFSET,
+    POSITION_RADIUS,
+)
 from tasks.map.resource.resource import load_map, plane_id
 
 ARROW_ICON = 'assets/map/minimap/arrow.png'
@@ -320,8 +326,10 @@ class MinimapTracker:
         px, py = subpixel_peak(result2, loc2)
         px += sx1
         py += sy1
-        # Pixel (i, j) of the window is the top left of the crop, the crop centre is pixel R
-        position = self.map.image_to_world(x1 + px + R + 0.5, y1 + py + R + 0.5)
+        # Pixel (i, j) of the window is the top left of the crop, the crop centre is pixel R,
+        # the player is MINIMAP_CENTER_OFFSET from the centre of that pixel
+        dx, dy = MINIMAP_CENTER_OFFSET
+        position = self.map.image_to_world(x1 + px + R + 0.5 + dx, y1 + py + R + 0.5 + dy)
         fx, fy = sx1 + loc2[0], sy1 + loc2[1]
         patch = window[fy:fy + 2 * R + 1, fx:fx + 2 * R + 1]
         return _Fix(position=position, similarity=float(sim2), inlier=float(refined.sum() / self._disc_count),

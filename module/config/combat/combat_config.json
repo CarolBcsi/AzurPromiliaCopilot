@@ -35,6 +35,38 @@
         "value": 0,
         "ge": 0,
         "le": 99
+      },
+      "ActiveSlot": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "ActiveSlot",
+        "dt": "select",
+        "value": 1,
+        "option": [0, 1, 2, 3]
+      },
+      "Fallback": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "Fallback",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FallbackLosses": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "FallbackLosses",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 1,
+        "le": 10
+      },
+      "FallbackStage": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "FallbackStage",
+        "dt": "select",
+        "value": "next",
+        "option": ["next", "none", "DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103", "DailyDungeon_201", "DailyDungeon_203", "DailyDungeon_205", "DailyDungeon_202", "DailyDungeon_204", "DailyDungeon_206", "DailyDungeon_207", "DailyDungeon_301", "DailyDungeon_302", "DailyDungeon_305", "DailyDungeon_306", "DailyDungeon_310", "DailyDungeon_303", "DailyDungeon_304", "DailyDungeon_307", "DailyDungeon_308", "DailyDungeon_309"]
       }
     },
     "Scheduler": {
@@ -69,6 +101,26 @@
       "Value": {
         "task": "Dungeon",
         "group": "DungeonRunsToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "DungeonLossesToday": {
+      "_info": {"group": "DungeonLossesToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e05a5a"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "DungeonLossesToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "DungeonLossesToday",
         "arg": "Value",
         "i18ngroup": "DashboardAmount",
         "dt": "input-int",
