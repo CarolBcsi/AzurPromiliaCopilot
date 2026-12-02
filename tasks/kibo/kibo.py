@@ -1,37 +1,47 @@
 """
 KiboCatch: the daily 星结1只奇波 and the weekly 星结10只奇波, by catching wild kibo in the open world.
 
-The wild kibo near the landing points come from the game data (tasks/kibo/target.py) and the route planner
-orders them in legs (tasks/map/route): teleport to the landing of the densest leg, walk to each kibo, face it
-and star-link it (tasks/kibo/catch.py). The route record remembers the kibo caught (back at the daily reset)
-and the ones that failed (tried again later), so a rerun goes where kibo are left.
+The wild kibo near the landing points come from the game data (tasks/kibo/target.py), the route planner orders
+them in legs (tasks/map/route) and the world navigator runs the legs (tasks/map/world): teleport to the landing,
+walk to each kibo, then face it and star-link it (tasks/kibo/catch.py). The route record remembers the kibo
+caught (they come back at the daily reset) and the ones that failed (tried again later), so a rerun goes where
+kibo are left.
 """
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.target import KIBO_PLANES, kibo_targets, landing_teleports, target_species
-from tasks.map.bigmap.bigmap import BigMap
-from tasks.map.control.control import MapControl
-from tasks.map.control.waypoint import Waypoint
+from tasks.kibo.target import KIBO_PLANES, kibo_targets, target_species
 from tasks.map.resource.resource import bearing, distance
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
+from tasks.map.world.world import DONE, FAILED, World
 
-# Stop this far from where a kibo stands in the data: it wanders around that point, star-link reaches 26 m,
-# and from there the kibo is near the level of the crosshair
-CATCH_DISTANCE = 14.
-# Blocked on the way this close to the kibo is close enough
-BLOCKED_DISTANCE = 20.
 # A leg walks at most this far from its landing point
 LEG_LENGTH = 300.
 # Hours before the next try when the kibo near the teleports ran out
 RETRY_HOURS = 6
 
 
-class KiboCatch(KiboCatchUI, MapControl, BigMap):
-    def kibo_need(self):
+class KiboHuntOver(Exception):
+    """Enough kibo caught, or no card left to throw: the route stops"""
+    pass
+
+
+class KiboCatch(KiboCatchUI, World):
+    # Stop this far from where a kibo stands in the data: it wanders around that point, star-link reaches 26 m,
+    # and from there the kibo is near the level of the crosshair. Blocked on the way this close is close enough
+    STOP_THRESHOLD = 14.
+    STOP_BLOCKED = 20.
+
+    # Kibo to catch in this run, caught so far, and if the cards ran out
+    kibo_need = 0
+    kibo_caught = 0
+    kibo_no_card = False
+    kibo_record: RouteRecord = None
+
+    def kibo_missing(self):
         """
         Returns:
             int: Kibo still to catch for the daily and the weekly target
@@ -54,98 +64,69 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
             return None
         return [KiboSpecies.find(species)]
 
-    def kibo_legs(self, record, need):
+    def kibo_plans(self, record, need):
         """
         Args:
             record (RouteRecord):
             need (int): Kibo to catch, the plan takes a few times more of the nearest ones per map
 
         Returns:
-            list[RouteLeg]: Legs over the wild kibo near the landing points, the most kibo per metre first
+            list[RoutePlan]: One per map, its legs and the maps in the order of the most kibo per metre
         """
         species = self.kibo_species()
-        legs = []
+
+        def value(leg):
+            return len(leg.targets) / max(leg.length, 30.)
+
+        plans = []
         for plane in KIBO_PLANES:
-            teleports = landing_teleports(plane, exclude=self.teleport_locked)
+            teleports = self.world_teleports(plane)
             targets = record.filter(kibo_targets(plane, teleports, species=species))
             targets = targets[:max(need * 4, 20)]
             if not targets:
                 continue
             plan = plan_route(targets, teleports, plane=plane, max_leg_length=LEG_LENGTH)
-            legs += plan.legs
-        legs.sort(key=lambda leg: -len(leg.targets) / max(leg.length, 30.))
-        logger.info(f'Kibo legs: {legs[:5]}')
-        return legs
+            plan.legs.sort(key=value, reverse=True)
+            if plan.legs:
+                plans.append(plan)
+        plans.sort(key=lambda p: value(p.legs[0]), reverse=True)
+        logger.info(f'Kibo plans: {[(p.plane, p.legs[:3]) for p in plans]}')
+        return plans
 
     def kibo_stop(self, stop):
         """
-        Face the kibo of a stop and catch it.
+        Route handler at a wild kibo: face it, catch it.
 
         Returns:
-            str: Result of catch()
+            str: 'done' if caught, 'failed' if not
+
+        Raises:
+            KiboHuntOver: When enough kibo are caught, or no card is left above the reserve
 
         Pages:
-            in: page_main, near the stop
+            in: page_main, near the kibo
             out: page_main
         """
+        kibo = target_species(stop.target) if stop.target is not None else None
+        logger.hr(f'Kibo {kibo.cn if kibo else stop}', level=2)
         here = self.minimap.position
         if here is not None and distance(here, stop.position) > 1:
             self.camera_set(bearing(here, stop.position))
-        return self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
-
-    def kibo_leg(self, leg, record, need):
-        """
-        Teleport to the landing of a leg and catch the kibo along it.
-
-        Args:
-            leg (RouteLeg):
-            record (RouteRecord):
-            need (int): Kibo to catch
-
-        Returns:
-            tuple[int, bool]: Caught, and True if out of cards
-
-        Pages:
-            in: Any
-            out: page_main
-        """
-        logger.hr(f'Kibo leg {leg.teleport.cn}', level=1)
-        if not self.teleport(leg.teleport):
-            return 0, False
-        self.map_init(leg.teleport.arrival_plane_id, leg.teleport.landing)
-        caught = 0
-        via = []
-        for stop in leg.stops:
-            if stop.is_via:
-                via.append(Waypoint(stop.position))
-                continue
-            target = stop.target
-            kibo = target_species(target)
-            logger.hr(f'Kibo {kibo.cn if kibo else target.ref}', level=2)
-            end = Waypoint(stop.position, threshold=CATCH_DISTANCE, blocked_threshold=BLOCKED_DISTANCE)
-            result = self.goto(*via, end)
-            via = []
-            if result[-1:] != ['arrive']:
-                logger.warning(f'Kibo not reached: {result}')
-                record.failed(target)
-                record.save()
-                continue
-            result = self.kibo_stop(stop)
-            if result == 'caught':
-                caught += 1
-                with self.config.batch_set():
-                    self.config.KiboCaughtToday.add()
-                    self.config.KiboCaughtWeek.add()
-                record.done(target)
-            elif result == 'no_card':
-                logger.warning('Out of 星结卡 above the reserve, stop catching')
-                return caught, True
-            else:
-                record.failed(target)
-            record.save()
-            if caught >= need:
-                break
-        return caught, False
+        result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
+        if result == 'caught':
+            self.kibo_caught += 1
+            with self.config.batch_set():
+                self.config.KiboCaughtToday.add()
+                self.config.KiboCaughtWeek.add()
+            if self.kibo_caught >= self.kibo_need:
+                # The route stops here, the stop is not counted by route_run
+                self.kibo_record.done(stop.target)
+                raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
+            return DONE
+        if result == 'no_card':
+            self.kibo_no_card = True
+            raise KiboHuntOver('No 星结卡 left above the reserve')
+        return FAILED
 
     def kibo_hunt(self, need, record=None):
         """
@@ -154,7 +135,7 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
             record (RouteRecord): The route record of the config if None
 
         Returns:
-            tuple[int, bool]: Caught, and True if out of cards
+            int: Kibo caught
 
         Pages:
             in: Any
@@ -162,32 +143,39 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
         """
         if record is None:
             record = RouteRecord.for_config(self.config.config_name)
-        caught = 0
-        for leg in self.kibo_legs(record, need):
-            got, no_card = self.kibo_leg(leg, record, need - caught)
-            caught += got
-            if no_card:
-                return caught, True
-            if caught >= need:
-                return caught, False
-        logger.warning(f'Kibo left to catch: {need - caught}, none left near the teleports for now')
-        return caught, False
+        self.kibo_need = need
+        self.kibo_caught = 0
+        self.kibo_no_card = False
+        self.kibo_record = record
+        try:
+            for plan in self.kibo_plans(record, need):
+                run = self.route_run(plan, self.kibo_stop, record=record)
+                if run.aborted == 'failures':
+                    logger.warning('Too many kibo missed in a row, stop for now')
+                    break
+        except KiboHuntOver as e:
+            logger.info(f'Kibo hunt over: {e}')
+            record.save()
+            return self.kibo_caught
+        logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, none left near the teleports for now')
+        return self.kibo_caught
 
     @alasio_task('KiboCatch')
     def run(self):
-        need = self.kibo_need()
+        need = self.kibo_missing()
         if need <= 0:
             logger.info('Kibo targets reached')
             self.config.task_delay(server_update=True)
             return
 
         self.ui_goto_main()
-        caught, no_card = self.kibo_hunt(need)
+        caught = self.kibo_hunt(need)
         self.ui_goto_main()
         if caught:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
-        if no_card or caught >= need:
+        if caught >= need or self.kibo_no_card:
             self.config.task_delay(server_update=True)
         else:
+            # The kibo near the teleports ran out or got away, try again later
             self.config.task_delay(minute=RETRY_HOURS * 60, server_update=True)
