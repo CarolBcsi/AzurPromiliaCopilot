@@ -34,6 +34,17 @@
       "group": []
     }
   },
+  "gather": {
+    "file": "gather/gather_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "gather/gather_i18n.json"
+    ],
+    "config": {
+      "task": ["Gather"],
+      "group": []
+    }
+  },
   "home": {
     "file": "home/home_config.json",
     "i18n": [
