@@ -7,7 +7,12 @@ back once opened, the route record keeps the ones taken. The chests the server p
 in the data and are not on the big map; near one the world HUD shows the chest indicator (tasks/chest/indicator.py).
 
 At a chest the interaction list right of the character shows the row 宝箱: a tap opens it, the items it held show
-as a card and toasts on the left. A chest already opened is just not there: no row, no indicator.
+as a card and toasts on the left. A chest already opened is just not there: no row, no indicator; the record takes
+it as done, it does not count for this run.
+
+Only chests a short walk from an activated landing are planned (CHEST_WALK), a leg whose teleport turns out locked
+is skipped: measured live, the walks of 150-200 m across country to the chests of a locked area got stuck on cliffs
+and an air wall for half an hour without one chest.
 """
 import math
 import time
@@ -21,9 +26,11 @@ from module.ocr.ocr import Ocr
 from tasks.chest.indicator import chest_indicators
 from tasks.daily.activity import ActivityUI
 from tasks.map.keywords import MapPlane
-from tasks.map.route.planner import RoutePlan, plan_route
+from tasks.map.route.planner import RoutePlan, plan_route, route_points
 from tasks.map.route.record import RouteRecord
+from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
+from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED, World
 
 # The weekly quest 开启10个野外随机宝箱
@@ -36,6 +43,10 @@ CHEST_ROWS = (735, 110, 1000, 620)
 CHEST_HEIGHT_LIMIT = 25.
 # Chests planned beyond the ones the quest still needs, some are opened already or out of reach
 CHEST_SPARE = 4
+# Only chests a short walk from an activated landing: at most CHEST_WALK metres across country, an off-road metre
+# counted as OFFROAD road metres (longer along the roads). The far ones are where the walk gets stuck on cliffs and
+# air walls, and the quest needs 10 a week, not the hard ones
+CHEST_WALK = 60.
 
 
 def chest_row(results):
@@ -84,6 +95,27 @@ def reachable(target, teleports, heights, limit=CHEST_HEIGHT_LIMIT):
     return abs(target.height - height) <= limit
 
 
+def chest_walk(target, teleports, walk, roads):
+    """
+    Args:
+        target (RouteTarget):
+        teleports (list[Teleport]): Usable teleports of the plane
+        walk (WalkGrid | None):
+        roads (RoadNetwork | None):
+
+    Returns:
+        float: The way from the nearest landing in road metres, an off-road metre counts OFFROAD, inf if none is
+            within reach
+    """
+    best = math.inf
+    for teleport in teleports:
+        if math.dist(teleport.landing, target.position) > OFFROAD * CHEST_WALK:
+            continue
+        route = route_points(walk, roads, teleport.landing, target.position)
+        best = min(best, route.road + OFFROAD * route.offroad)
+    return best
+
+
 def cut_plan(plan, count):
     """
     The legs of a plan that hold the first `count` chests, the legs with the most chests per metre first
@@ -102,6 +134,8 @@ def cut_plan(plan, count):
 
 
 class ChestOpen(World):
+    # Chests opened by this run, the ones found opened before do not count
+    chest_count = 0
     # Seconds to wait for the row 宝箱 at a chest, the list fills in a moment after arriving
     CHEST_ROW_WAIT = 3
     # A row still there this long after a tap is tapped again, CHEST_TAPS times at most
@@ -148,6 +182,7 @@ class ChestOpen(World):
             if taps:
                 # The row went away with the tap: opened
                 logger.info(f'Chest opened at {stop}')
+                self.chest_count += 1
                 return DONE
 
             indicators = chest_indicators(self)
@@ -185,25 +220,40 @@ class ChestOpen(World):
 
 
 class Chest(ChestOpen, ActivityUI):
+    # A leg whose teleport turns out locked is skipped, not walked from another landing: the chests are planned
+    # near their landing
+    FALLBACK_METRES = 0.
+
     def chest_stop(self, stop):
         return self.chest_open(stop)
 
-    def chest_plane(self, plane, record, count, deadline):
+    def chest_targets(self, plane, record):
         """
         Returns:
-            int: Chests opened on the plane
+            list[RouteTarget]: One-time chests of a plane not taken yet, near an activated landing, about as high
         """
         teleports = self.world_teleports(plane)
         heights = node_heights(plane)
+        walk = load_walk(plane)
+        roads = load_roads(plane) if walk is not None else None
         targets = [t for t in record.filter(select_targets(plane, categories=['chest']))
-                   if reachable(t, teleports, heights)]
+                   if reachable(t, teleports, heights)
+                   and chest_walk(t, teleports, walk, roads) <= OFFROAD * CHEST_WALK]
         logger.attr('ChestTargets', f'{MapPlane.find(plane).cn}: {len(targets)}')
+        return targets
+
+    def chest_plane(self, plane, record, need, deadline):
+        """
+        Open chests on a plane until this run has opened `need`.
+        """
+        teleports = self.world_teleports(plane)
+        targets = self.chest_targets(plane, record)
         if not targets or not teleports:
-            return 0
-        plan = cut_plan(plan_route(targets, teleports, plane=plane), count + CHEST_SPARE)
-        run = self.route_run(plan, self.chest_stop, record=record, deadline=deadline)
+            return
+        plan = cut_plan(plan_route(targets, teleports, plane=plane), need - self.chest_count + CHEST_SPARE)
+        run = self.route_run(plan, self.chest_stop, record=record, deadline=deadline,
+                             enough=lambda: self.chest_count >= need)
         logger.info(f'Chests on {MapPlane.find(plane).cn}: {run}')
-        return run.done
 
     @alasio_task('Chest')
     def run(self):
@@ -222,20 +272,20 @@ class Chest(ChestOpen, ActivityUI):
         record = RouteRecord.for_config(self.config.config_name)
         teleports = self.world_teleports_load()
         deadline = time.time() + self.config.Chest.TimeLimit * 60
-        opened = 0
+        self.chest_count = 0
         for name in self.config.Chest.Planes:
             plane = MapPlane.find(name).id
-            if opened >= need or time.time() >= deadline:
+            if self.chest_count >= need or time.time() >= deadline:
                 break
             if plane not in CHEST_PLANES:
                 continue
             if not self.bigmap_plane_set(plane):
                 logger.warning(f'Chest: {MapPlane.find(plane).cn} is not reachable yet')
                 continue
-            opened += self.chest_plane(plane, record, need - opened, deadline)
+            self.chest_plane(plane, record, need, deadline)
         record.save()
         self.world_teleports_save(teleports)
-        logger.attr('ChestOpened', opened)
+        logger.attr('ChestOpened', self.chest_count)
 
         current, total = self.chest_weekly_progress()
         self.ui_goto_main()

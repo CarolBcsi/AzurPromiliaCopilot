@@ -1,10 +1,13 @@
 from alasio.testing.screenshot import image
 
-from tasks.chest.chest import Chest, chest_row, cut_plan, node_heights, reachable
+from tasks.chest.chest import CHEST_WALK, Chest, chest_row, chest_walk, cut_plan, node_heights, reachable
 from tasks.chest.indicator import chest_indicators
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
+from tasks.map.route.record import RouteRecord
+from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
+from tasks.map.route.walk import load_walk
 
 ACTIVATED = [Teleport.find(i) for i in (1000001, 1000002, 1000004, 1000011, 1000013)]
 
@@ -59,3 +62,26 @@ class TestTargets:
         cut = cut_plan(plan, 4)
         # The legs with the most chests per metre first: 2 in 100 m, then 3 in 300 m
         assert [len(leg.targets) for leg in cut.legs] == [2, 3]
+
+    def test_chest_walk(self):
+        walk = load_walk(100000)
+        roads = load_roads(100000)
+        chests = {t.object_id: t for t in select_targets(100000, categories=['chest'])}
+        limit = OFFROAD * CHEST_WALK
+        # The iron chest 401157 is 31 m from the landing of 灰石遗迹, the gold one 401152 on the boathouse 166 m
+        assert chest_walk(chests[401157], ACTIVATED, walk, roads) <= limit
+        assert chest_walk(chests[401152], ACTIVATED, walk, roads) > limit
+        # No landing within reach at all
+        assert chest_walk(chests[401157], [], walk, roads) == float('inf')
+
+    @image('base/world_day.webp')
+    def test_chest_targets(self, main: Chest, tmp_path):
+        record = RouteRecord(str(tmp_path / 'apc.route.json'))
+        chests = {t.object_id: t for t in select_targets(100000, categories=['chest'])}
+        objects = {t.object_id for t in main.chest_targets(100000, record)}
+        assert 401157 in objects
+        # Far from every landing, up a cliff
+        assert 401152 not in objects and 400359 not in objects
+        # Taken before: not planned again
+        record.done(chests[401157])
+        assert 401157 not in {t.object_id for t in main.chest_targets(100000, record)}
