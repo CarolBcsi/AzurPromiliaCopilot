@@ -123,3 +123,13 @@ KiboCaughtWeek:
     ServerUpdate:
       dt: static-hide
       value: "weekday1-04:00"
+
+# Grow: level of the weakest member of the commission team / the level it is raised to
+GrowTeamLevel:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#f07c9a"
+
+# Grow: experience in the 星脉结晶 of the bag (characters and 灵子)
+GrowCrystalExp:
+  parent: DashboardAmount
+  dashboard_color: "#7d9cf0"

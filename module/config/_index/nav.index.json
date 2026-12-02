@@ -87,6 +87,21 @@
       }
     }
   },
+  "grow": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "养成",
+        "en-US": "Growth"
+      }
+    },
+    "card-Grow-Grow": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "养成",
+        "en-US": "Growth"
+      }
+    }
+  },
   "home": {
     "_info": {
       "i18n": {

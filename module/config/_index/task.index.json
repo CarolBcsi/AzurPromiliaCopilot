@@ -87,7 +87,9 @@
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
       "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
-      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
+      "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -97,6 +99,13 @@
       "Gather": {"file": "gather/gather_model.py", "cls": "Gather", "task": "Gather"}
     },
     "config": {"task": ["Gather"], "group": []}
+  },
+  "Grow": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Grow"},
+      "Grow": {"file": "grow/grow_model.py", "cls": "Grow", "task": "Grow"}
+    },
+    "config": {"task": ["Grow"], "group": []}
   },
   "Home": {
     "group": {
@@ -169,7 +178,9 @@
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
       "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
-      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
+      "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

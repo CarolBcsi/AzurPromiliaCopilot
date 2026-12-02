@@ -9,6 +9,7 @@ if t.TYPE_CHECKING:
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..gather import gather_model as gather
+    from ..grow import grow_model as grow
     from ..home import home_model as home
     from ..kibo import kibo_model as kibo
     from ..redeem import redeem_model as redeem
@@ -59,6 +60,13 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- WorldFight -----
     # Scheduler: "alasio.SchedulerU04"
     WorldFight: "combat.WorldFight"
+
+    """
+    ========== nav: grow ==========
+    """
+    # ----- Grow -----
+    # Scheduler: "alasio.SchedulerU04"
+    Grow: "grow.Grow"
 
     """
     ========== nav: home ==========
@@ -130,3 +138,5 @@ class ConfigGenerated(AlasioConfigBase):
     HomeHatching: "dashboard.HomeHatching"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
+    GrowTeamLevel: "dashboard.GrowTeamLevel"
+    GrowCrystalExp: "dashboard.GrowCrystalExp"

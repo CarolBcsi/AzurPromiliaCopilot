@@ -61,6 +61,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.gather.gather import Gather
         Gather(config=self.config, device=self.device).run()
 
+    def Grow(self):
+        from tasks.grow.grow import Grow
+        Grow(config=self.config, device=self.device).run()
+
     def Home(self):
         from tasks.home.home import Home
         Home(config=self.config, device=self.device).run()

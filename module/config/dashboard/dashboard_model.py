@@ -87,3 +87,11 @@ class KiboCaughtToday(a.DashboardAmount):
 
 class KiboCaughtWeek(a.DashboardAmount):
     ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
+
+
+class GrowTeamLevel(a.DashboardDynamicTotal):
+    pass
+
+
+class GrowCrystalExp(a.DashboardAmount):
+    pass

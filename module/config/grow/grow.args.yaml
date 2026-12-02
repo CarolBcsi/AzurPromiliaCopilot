@@ -1,0 +1,20 @@
+Grow:
+  args:
+    # The activity quests 提升1次角色等级 / 灵子等级 / 奇波等级: one cheap level-up of each a day
+    DailyQuest: true
+    # Level the commission team, weakest member first, towards the highest member and the content the config runs
+    TeamLevel: true
+    # Level the team is raised to, 0: automatic (highest member, recommended level of the configured stages)
+    TargetLevel:
+      value: 0
+      range: 0~100
+    # Kept of each 星脉结晶 (characters, 灵子) and of each 星语果 (kibo)
+    CrystalReserve:
+      value: 2
+      range: 0~9999
+    FruitReserve:
+      value: 2
+      range: 0~9999
+    UniReserve:
+      value: 100000
+      range: 0~99999999

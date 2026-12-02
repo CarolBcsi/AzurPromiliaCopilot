@@ -1,0 +1,76 @@
+{
+  "card-Grow-Grow": {
+    "_info": {"group": "Grow", "arg": "_info", "card": "card-Grow-Grow"},
+    "Grow": {
+      "DailyQuest": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "DailyQuest",
+        "dt": "checkbox",
+        "value": true
+      },
+      "TeamLevel": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "TeamLevel",
+        "dt": "checkbox",
+        "value": true
+      },
+      "TargetLevel": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "TargetLevel",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "CrystalReserve": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "CrystalReserve",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 0,
+        "le": 9999
+      },
+      "FruitReserve": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "FruitReserve",
+        "dt": "input-int",
+        "value": 2,
+        "ge": 0,
+        "le": 9999
+      },
+      "UniReserve": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "UniReserve",
+        "dt": "input-int",
+        "value": 100000,
+        "ge": 0,
+        "le": 99999999
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Grow",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Grow",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}
