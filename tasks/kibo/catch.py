@@ -1,0 +1,475 @@
+"""
+星结: catch the wild kibo near the player.
+
+How it goes on the Android client (CN 1.0.1, 1280x720, found live on 2026-12-02):
+
+- The star-link button of the world HUD, the selected 星结卡 with its count, enters star-link mode at once,
+  with or without a kibo near. The world HUD hides (no spiral menu, no minimap), so it is not page_main.
+- Star-link mode: the cards in a column on the left, weakest first, the selected one drawn bigger with its
+  count under each card; the throw button 长按瞄准 at the bottom right; a red X leaves the mode. The crosshair
+  is the centre of the screen.
+- Aim: hold the throw button. The camera turns with the offset of the finger from where it went down, about
+  AIM_GAIN px of scene per px of finger, settled within 0.4 s, and turns back when the finger does.
+- With the crosshair on a kibo its success rate shows above the crosshair in white (「100%」) with a coloured
+  arc around it. The rate lingers a moment after the crosshair left the kibo, a lock is confirmed on a still
+  camera before throwing.
+- Releasing throws. A miss costs nothing, the card comes back. A hit plays the star-link for ~3 s and ends on
+  the showcase of the kibo (name, level, NEW for a new species, 一键放生 / 选择小屋 / 查看详情), closed by
+  tapping the blank area. Star-link mode is left by itself.
+"""
+import re
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.kibo.card.asset import CARD_BIG, CARD_SMALL
+from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT
+from module.base.button import ClickButton
+from module.device.control import TouchBuilder
+from module.ocr.ocr import Digit, Ocr
+from tasks.base.ui import UI
+from tasks.kibo.card import FAMILIES
+from tasks.kibo.keywords import KiboSpecies
+
+# Where the throw button is held, the centre of its glyph
+THROW_POINT = (1057, 527)
+# px of scene the camera turns per px the finger moves while the throw button is held
+AIM_GAIN = 4.1
+# The success rate of the target under the crosshair, white text above it
+RATE_AREA = (580, 300, 660, 345)
+# White pixels of the rate, ~330 with a target locked, < 150 without or while it fades out
+RATE_WHITE = 200
+
+
+class OcrRate(Ocr):
+    def pre_process(self, image):
+        # White digits over the scene, a fading rate is grey and reads as nothing
+        _, mask = cv2.threshold(image.min(axis=2), 215, 255, cv2.THRESH_BINARY_INV)
+        return cv2.cvtColor(mask, cv2.COLOR_GRAY2RGB)
+
+    def format_result(self, result):
+        """
+        Returns:
+            float: Success rate in percent, 0 if unreadable. 「100%」, 「48.3%」
+        """
+        res = re.search(r'(\d{1,3}(?:\.\d)?)', result.replace(',', '.'))
+        if res is None:
+            return 0.
+        rate = float(res.group(1))
+        return rate if rate <= 100 else 0.
+
+
+OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
+# Name of the kibo on its showcase, e.g. 嘟噜
+OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
+
+
+def aim_sweep(width=120, step=10, rows=(0, 12)):
+    """
+    Finger offsets of the aim, from the view straight ahead outwards: right, then left, then a row
+    a bit lower for the kibo near the feet.
+
+    Yields:
+        tuple[int, int]: (dx, dy) px from where the finger went down
+    """
+    for dy in rows:
+        for dx in range(0, width + 1, step):
+            yield dx, dy
+        for dx in range(-step, -width - 1, -step):
+            yield dx, dy
+
+
+@dataclass
+class CardSlot:
+    # Position in the column, 0 is the weakest card
+    index: int
+    # One of FAMILIES, '' if the colour is not known
+    family: str
+    count: int
+    selected: bool
+    button: ClickButton
+
+    def __str__(self):
+        mark = '*' if self.selected else ''
+        return f'CardSlot({self.index}{mark}, {self.family}, {self.count})'
+
+    __repr__ = __str__
+
+
+def card_family(image, area):
+    """
+    Colour of a card of the column by the median hue of its coloured pixels
+
+    Args:
+        image: Screenshot
+        area (tuple): The card, (x1, y1, x2, y2)
+
+    Returns:
+        str: One of FAMILIES, '' if none fits
+    """
+    x1, y1, x2, y2 = area
+    card = image[y1:y2, x1:x2]
+    hsv = cv2.cvtColor(card, cv2.COLOR_RGB2HSV)
+    coloured = (hsv[..., 1] > 80) & (card.max(axis=2) > 60)
+    if coloured.mean() < 0.1:
+        return 'white'
+    hue = float(np.median(hsv[..., 0][coloured]))
+    if 5 <= hue < 40:
+        return 'gold'
+    if 45 <= hue < 86:
+        return 'green'
+    if 86 <= hue < 121:
+        return 'blue'
+    if 121 <= hue < 165:
+        return 'purple'
+    return ''
+
+
+class KiboCatchUI(UI):
+    # Species of the last kibo caught, None if unknown
+    caught_kibo: 'KiboSpecies | None' = None
+
+    """
+    Star-link mode
+    """
+
+    def is_in_starlink(self, interval=0):
+        """
+        Returns:
+            bool: In star-link mode, the throw button not held
+        """
+        return self.appear(STARLINK_CHECK, interval=interval)
+
+    def is_target_locked(self):
+        """
+        Returns:
+            bool: If the success rate of a kibo shows above the crosshair
+        """
+        x1, y1, x2, y2 = RATE_AREA
+        white = int((self.device.image[y1:y2, x1:x2].min(axis=2) >= 230).sum())
+        return white >= RATE_WHITE
+
+    def starlink_rate(self):
+        """
+        Returns:
+            float: Success rate of the target under the crosshair in percent, 0 if none
+        """
+        if not self.is_target_locked():
+            return 0.
+        return OCR_RATE.ocr_single_line(self.device.image)
+
+    def handle_starlink_enter(self, interval=3):
+        """
+        Click the star-link button of the world HUD. It is the picture of the selected card,
+        clicked by its place.
+
+        Returns:
+            bool: If clicked
+        """
+        if not self.is_in_main():
+            return False
+        timer = self.get_interval_timer(STARLINK_ENTER, interval=interval)
+        if not timer.reached():
+            return False
+        self.device.click(STARLINK_ENTER)
+        timer.reset()
+        return True
+
+    def starlink_enter(self, skip_first_screenshot=True):
+        """
+        Pages:
+            in: page_main
+            out: star-link mode
+        """
+        logger.info('Star-link enter')
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if self.is_in_starlink():
+                break
+            if self.handle_starlink_enter():
+                continue
+            if self.ui_additional():
+                continue
+
+    def starlink_leave(self, skip_first_screenshot=True):
+        """
+        Pages:
+            in: star-link mode
+            out: page_main
+        """
+        logger.info('Star-link leave')
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if self.is_in_main():
+                break
+            if self.is_in_starlink(interval=3):
+                self.device.click(STARLINK_EXIT)
+                continue
+            if self.handle_get_pet():
+                continue
+
+    """
+    Cards
+    """
+
+    def starlink_cards(self):
+        """
+        The cards of the column, weakest first.
+
+        Returns:
+            list[CardSlot]:
+
+        Pages:
+            in: star-link mode
+        """
+        image = self.device.image
+        marks = [(button, False) for button in self.match_multi(CARD_SMALL, search=None)]
+        marks += [(button, True) for button in self.match_multi(CARD_BIG, search=None)]
+        marks.sort(key=lambda m: m[0].area[1])
+        slots = []
+        for index, (button, selected) in enumerate(marks):
+            x1, y1, x2, y2 = button.area
+            if selected:
+                card = (x1 - 11, y1 - 27, x2 + 10, y2 + 22)
+                count = (x1 + 1, y2 + 5, x2 - 1, y2 + 20)
+            else:
+                card = (x1 - 9, y1 - 17, x2 + 8, y2 + 12)
+                count = (x1 - 4, y2 + 3, x2 + 6, y2 + 19)
+            number = Digit(count, name=f'OCR_CARD_{index}').ocr_single_line(image)
+            slots.append(CardSlot(index=index, family=card_family(image, card), count=number, selected=selected,
+                                  button=ClickButton(card, name=f'CARD_SLOT_{index}')))
+        logger.attr('StarlinkCards', slots)
+        return slots
+
+    @staticmethod
+    def card_choose(slots, card='cheapest', reserve=0):
+        """
+        Args:
+            slots (list[CardSlot]): The column
+            card (str): 'cheapest' for the weakest card with more than the reserve,
+                or a family of FAMILIES for the weakest card of that colour
+            reserve (int): Cards of a kind to keep
+
+        Returns:
+            CardSlot | None: None if no card may be thrown
+        """
+        if card != 'cheapest' and card not in FAMILIES:
+            raise ValueError(f'Unknown card choice: {card}')
+        for slot in slots:
+            if card != 'cheapest' and slot.family != card:
+                continue
+            if slot.count > reserve:
+                return slot
+        return None
+
+    def starlink_card_set(self, card='cheapest', reserve=0, skip_first_screenshot=True):
+        """
+        Select the card to throw.
+
+        Returns:
+            CardSlot | None: The card selected, None if no card may be thrown
+
+        Pages:
+            in: star-link mode
+        """
+        logger.info(f'Star-link card: {card}, reserve {reserve}')
+        timeout = Timer(5, count=10).start()
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if timeout.reached():
+                logger.warning('Star-link card cannot be selected')
+                return None
+            slots = self.starlink_cards()
+            if not slots:
+                continue
+            want = self.card_choose(slots, card=card, reserve=reserve)
+            if want is None:
+                logger.warning(f'No {card} card with more than {reserve} left')
+                return None
+            if want.selected:
+                logger.info(f'Card selected: {want}')
+                return want
+            if self.get_interval_timer(want.button, interval=2).reached():
+                self.device.click(want.button)
+                self.interval_reset(want.button, interval=2)
+        return None
+
+    """
+    Aim and throw
+    """
+
+    def _aim_send(self, builder):
+        builder.send()
+        self.device.stuck_record_clear()
+
+    def starlink_aim(self, sweep=None, settle=250, confirm=350):
+        """
+        Hold the throw button and turn the camera until the crosshair is on a kibo, then release: the throw.
+        When no kibo comes under the crosshair the finger goes back and is released there, which throws at
+        nothing, a miss costs no card.
+
+        Args:
+            sweep: Finger offsets to try, see aim_sweep()
+            settle (int): ms to wait after each move for the camera
+            confirm (int): ms of still camera a lock has to last
+
+        Returns:
+            bool: If thrown at a kibo
+
+        Pages:
+            in: star-link mode, the throw button not held
+            out: star-link mode, the card thrown
+        """
+        if sweep is None:
+            sweep = aim_sweep()
+        logger.info('Star-link aim')
+        origin = THROW_POINT
+        point = origin
+        builder = TouchBuilder(self.device, contact=3)
+        locked = False
+        try:
+            builder.down(*origin).commit().wait(300)
+            self._aim_send(builder)
+            for dx, dy in sweep:
+                target = (origin[0] + dx, origin[1] + dy)
+                distance = np.hypot(target[0] - point[0], target[1] - point[1])
+                for i in range(1, max(int(distance // 20), 1) + 1):
+                    t = i / max(int(distance // 20), 1)
+                    builder.move(point[0] + (target[0] - point[0]) * t,
+                                 point[1] + (target[1] - point[1]) * t).commit().wait(20)
+                # A long swing of the camera takes a bit longer
+                builder.wait(settle + int(distance))
+                self._aim_send(builder)
+                point = target
+                self.device.screenshot()
+                if not self.is_target_locked():
+                    continue
+                # The rate lingers after the crosshair passed the kibo, it has to stay on a still camera
+                builder.wait(confirm)
+                self._aim_send(builder)
+                self.device.screenshot()
+                if self.is_target_locked():
+                    rate = OCR_RATE.ocr_single_line(self.device.image)
+                    logger.info(f'Star-link target locked at {dx:+d},{dy:+d}, rate {rate}%')
+                    locked = True
+                    break
+            if not locked:
+                logger.info('No kibo under the crosshair')
+                for i in range(1, 6):
+                    builder.move(point[0] + (origin[0] - point[0]) * i / 5,
+                                 point[1] + (origin[1] - point[1]) * i / 5).commit().wait(30)
+                builder.wait(300)
+                self._aim_send(builder)
+        finally:
+            builder.up().commit()
+            self._aim_send(builder)
+        return locked
+
+    """
+    Result
+    """
+
+    def is_get_pet(self):
+        return self.appear(GET_PET_CHECK)
+
+    def handle_get_pet(self, interval=3):
+        """
+        The showcase of a kibo just caught: remember which kibo, close it.
+
+        Returns:
+            bool: If handled
+        """
+        if not self.is_get_pet():
+            return False
+        if self.caught_kibo is None:
+            name = OCR_GET_PET_NAME.ocr_single_line(self.device.image)
+            try:
+                self.caught_kibo = KiboSpecies.find_ocr(name)
+            except Exception:
+                logger.warning(f'Unknown kibo caught: {name!r}')
+            logger.attr('KiboCaught', self.caught_kibo)
+        # Tap the blank area at the bottom, 一键放生 of the button row above must never be hit
+        if self.appear_then_click(GET_PET_CLOSE, interval=interval):
+            return True
+        return True
+
+    def catch(self, card='cheapest', reserve=0, throws=3, skip_first_screenshot=True):
+        """
+        Catch the kibo in front of the player.
+
+        Args:
+            card (str): 'cheapest' or a card family, see card_choose()
+            reserve (int): Cards of a kind to keep
+            throws (int): Throws at a kibo before giving up
+
+        Returns:
+            str: 'caught';
+                'missed' if no kibo came under the crosshair or every throw missed;
+                'no_card' if no card is left above the reserve;
+                'refused' if star-link mode does not open, e.g. in a fight
+
+        Pages:
+            in: page_main, a wild kibo in front of the player within ~25 m
+            out: page_main
+        """
+        logger.hr('Kibo catch', level=2)
+        self.caught_kibo = None
+        result = None
+        thrown = 0
+        entered = 0
+        card_checked = False
+        # After a hit the star-link plays ~6 s before the showcase, with ~2.5 s without the rate shown;
+        # after a miss the plain crosshair stays
+        miss_timer = Timer(4, count=8)
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if result is not None and self.is_in_main():
+                break
+            if self.handle_get_pet():
+                result = 'caught'
+                continue
+            if self.is_in_main():
+                if entered >= 3:
+                    logger.warning('Star-link mode does not open')
+                    result = 'refused'
+                    break
+                if self.handle_starlink_enter():
+                    entered += 1
+                continue
+            if not self.is_in_starlink():
+                # The star-link playing over the HUD, a popup
+                if self.ui_additional():
+                    continue
+                continue
+            # In star-link mode
+            entered = 0
+            if result is not None:
+                if self.appear_then_click(STARLINK_EXIT, interval=3):
+                    continue
+                continue
+            if thrown:
+                if self.is_target_locked():
+                    # The kibo is still under the crosshair, or the star-link plays
+                    miss_timer.clear()
+                    continue
+                if not miss_timer.started():
+                    miss_timer.start()
+                if not miss_timer.reached():
+                    continue
+                logger.info('Star-link missed')
+                miss_timer.clear()
+                if thrown >= throws:
+                    logger.warning(f'Kibo not caught after {thrown} throws')
+                    result = 'missed'
+                    continue
+            if not card_checked:
+                if self.starlink_card_set(card=card, reserve=reserve) is None:
+                    result = 'no_card'
+                    continue
+                card_checked = True
+            if not self.starlink_aim():
+                result = 'missed'
+                continue
+            thrown += 1
+
+        logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
+        return result

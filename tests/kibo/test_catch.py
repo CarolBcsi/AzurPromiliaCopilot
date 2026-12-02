@@ -1,0 +1,97 @@
+from alasio.testing.screenshot import image
+
+from tasks.base.page import page_get_pet, page_main, page_starlink
+from tasks.kibo.catch import KiboCatchUI
+from tasks.kibo.keywords import KiboSpecies
+
+# The cards of the account the screenshots were taken on, weakest first:
+# 奇特 (green) 73, 珍贵 (blue) 7, 出众 (blue, framed) 10, purple 4, gold 5
+COLUMN = [('green', 73), ('blue', 7), ('blue', 10), ('purple', 4), ('gold', 5)]
+
+
+def column(main):
+    slots = main.starlink_cards()
+    return [(slot.family, slot.count) for slot in slots], [slot.index for slot in slots if slot.selected]
+
+
+class TestStarlinkMode:
+    @image('kibo/starlink_day.webp')
+    def test_day(self, main: KiboCatchUI):
+        assert main.is_in_starlink()
+        assert not main.is_in_main()
+        assert main.ui_get_current_page() == page_starlink
+        assert not main.is_target_locked()
+        assert main.starlink_rate() == 0
+        assert column(main) == (COLUMN, [0])
+
+    @image('kibo/starlink_night.webp')
+    def test_night(self, main: KiboCatchUI):
+        assert main.is_in_starlink()
+        assert main.ui_get_current_page() == page_starlink
+        assert not main.is_target_locked()
+        assert column(main) == (COLUMN, [0])
+
+    @image('kibo/starlink_card2.webp')
+    def test_second_card_selected(self, main: KiboCatchUI):
+        # The selected card is drawn bigger, the cards before it move up
+        assert main.is_in_starlink()
+        assert column(main) == (COLUMN, [1])
+
+    @image('kibo/world_after_catch.webp')
+    def test_world(self, main: KiboCatchUI):
+        # The world HUD after a catch, with the 新发现 notice of the new species
+        assert not main.is_in_starlink()
+        assert main.is_in_main()
+        assert main.ui_get_current_page() == page_main
+
+
+class TestTarget:
+    @image('kibo/starlink_locked_day.webp')
+    def test_locked(self, main: KiboCatchUI):
+        assert main.is_target_locked()
+        assert main.starlink_rate() == 100
+
+    @image('kibo/starlink_locked_held.webp')
+    def test_locked_aiming(self, main: KiboCatchUI):
+        # While the throw button is held its glyph follows the finger, the column stays
+        assert not main.is_in_starlink()
+        assert main.is_target_locked()
+        assert main.starlink_rate() == 100
+        assert column(main) == (COLUMN, [0])
+
+    @image('kibo/starlink_lock_fading.webp')
+    def test_fading(self, main: KiboCatchUI):
+        # The crosshair left the kibo (behind a tree), the rate fades to grey: no throw here
+        assert not main.is_target_locked()
+        assert main.starlink_rate() == 0
+
+
+class TestCardChoice:
+    @image('kibo/starlink_day.webp')
+    def test_cheapest(self, main: KiboCatchUI):
+        slots = main.starlink_cards()
+        assert main.card_choose(slots).index == 0
+        assert main.card_choose(slots, reserve=72).index == 0
+        # 73 green cards kept, the next card above the reserve is the weakest blue one
+        assert main.card_choose(slots, reserve=73) is None
+        assert main.card_choose(slots, reserve=6).index == 0
+
+    @image('kibo/starlink_day.webp')
+    def test_family(self, main: KiboCatchUI):
+        slots = main.starlink_cards()
+        assert main.card_choose(slots, card='blue').index == 1
+        assert main.card_choose(slots, card='blue', reserve=7).index == 2
+        assert main.card_choose(slots, card='gold').index == 4
+        assert main.card_choose(slots, card='gold', reserve=5) is None
+        assert main.card_choose(slots, card='white') is None
+
+
+class TestGetPet:
+    @image('kibo/get_pet.webp')
+    def test_get_pet(self, main: KiboCatchUI):
+        assert main.is_get_pet()
+        assert not main.is_in_starlink()
+        assert main.ui_get_current_page() == page_get_pet
+        assert main.handle_get_pet()
+        assert main.caught_kibo == KiboSpecies.find('嘟噜')
+        assert [str(button) for button in main.device.clicks] == ['GET_PET_CLOSE']
