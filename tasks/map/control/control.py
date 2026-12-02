@@ -359,6 +359,7 @@ class MapControl(NavState):
         logger.info(f'Goto {waypoint}, end={end}')
         controller = GotoController(waypoint, end=end, camera=self.map_camera, motion=motion)
         joystick = self.joystick
+        combat = dict(hp=0., hurt=0, quiet=0.)
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -381,6 +382,9 @@ class MapControl(NavState):
             if interrupt:
                 joystick.release()
                 return [interrupt]
+            if self._walk_combat(combat, now):
+                joystick.release()
+                return ['combat']
 
             result = self.minimap.update(self.device.image, now=now, rotation=False)
             if result.position is not None:
@@ -408,6 +412,34 @@ class MapControl(NavState):
                     joystick.release()
                 logger.info(f'Goto {waypoint}: {command.action}, at {result.position}')
                 return [command.action]
+
+    def _walk_combat(self, state, now):
+        """
+        A fight during the walk: 自动战斗中, or HP going down twice in a row. The fight is handed to
+        handle_walk_combat(), which fights or flees.
+
+        Args:
+            state (dict): 'hp' highest HP of the walk, 'hurt' frames in a row with less, 'quiet' no check before
+
+        Returns:
+            bool: True to end the walk with 'combat'
+        """
+        hp = self.hp_fill()
+        if hp > state['hp']:
+            state['hp'] = hp
+        state['hurt'] = state['hurt'] + 1 if hp < state['hp'] - self.HURT_DROP else 0
+        if now < state['quiet']:
+            return False
+        if state['hurt'] < 2 and not self.is_field_combat():
+            return False
+        self._nav_count('combat')
+        if self.handle_walk_combat():
+            # Walk on, ask again only if HP keeps going down
+            state['hp'] = hp
+            state['hurt'] = 0
+            state['quiet'] = now + 3.
+            return False
+        return True
 
     def _goto_around(self, waypoint, end, motion):
         """

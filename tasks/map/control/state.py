@@ -1,9 +1,15 @@
 """
-What the character does, read from the world HUD: riding, and the checks that interrupt a walk.
+What the character does, read from the world HUD: riding, its HP, and the checks that interrupt a walk.
 
 The mount button at the bottom left shows a white kibo with an up arrow on foot and a yellow one with a down
 arrow while riding. The village and the homestead have no mount button.
+
+A fight in the field: native auto battle shows 自动战斗中 above the HP bar when something is in its reach (fight
+track, COMBAT_FIGHTING), but while the joystick is held the banner reads 玩家接管中 whatever happens. So a walk
+also watches the HP bar: HP going down while walking means something hits the character.
 """
+import numpy as np
+
 from alasio.logger import logger
 
 from tasks.base.ui import UI
@@ -11,6 +17,8 @@ from tasks.base.ui import UI
 # Mount button of the world HUD, tap to get on or off the riding kibo
 MOUNT_BUTTON = (68, 566)
 MOUNT_AREA = (48, 546, 88, 586)
+# HP bar of the world HUD, the white fill grows from the left
+HP_BAR = (501, 652, 767, 657)
 
 
 def _count(image, area, condition):
@@ -20,6 +28,11 @@ def _count(image, area, condition):
 
 
 class NavState(UI):
+    # The walk hands over to handle_walk_combat() when HP dropped this much since the walk started
+    HURT_DROP = 0.04
+    # Below this HP a fight is not fled on foot, the walk stops and its caller decides (teleport away)
+    FLEE_HP = 0.4
+
     def is_mounted(self):
         """
         Returns:
@@ -38,13 +51,48 @@ class NavState(UI):
         white = _count(self.device.image, MOUNT_AREA, lambda r, g, b: (r > 200) & (g > 200) & (b > 200))
         return white >= 150
 
+    def hp_fill(self):
+        """
+        Returns:
+            float: Share of the HP bar that is filled, read from the right: the HP text drawn in its middle does
+                not matter above 2/3. About 0.98 at full HP
+        """
+        x1, y1, x2, y2 = HP_BAR
+        band = self.device.image[y1:y2, x1:x2]
+        filled = (band.min(axis=2) >= 200).sum(axis=0) >= 3
+        columns = np.nonzero(filled)[0]
+        if not len(columns):
+            return 0.
+        return float((columns.max() + 1) / (x2 - x1))
+
     def is_field_combat(self):
         """
-        A fight started in the field: override with the field combat of the fight track.
+        A fight started in the field: 自动战斗中 of native auto battle. Override with the field combat of the fight
+        track for more.
 
         Returns:
             bool:
         """
+        try:
+            from assets.combat.state.asset import COMBAT_FIGHTING
+        except ImportError:
+            return False
+        return self.appear(COMBAT_FIGHTING)
+
+    def handle_walk_combat(self):
+        """
+        Something fights the character during a walk. Override with the field combat of the fight track: fight, then
+        return True to walk on. Until then the walk flees: it keeps running to its target while HP stays above
+        FLEE_HP, else it stops and its caller decides (teleport away).
+
+        Returns:
+            bool: True to walk on, False to end the walk with 'combat'
+        """
+        hp = self.hp_fill()
+        if hp >= self.FLEE_HP:
+            logger.info(f'Fight on the way, HP {hp:.2f}: keep running')
+            return True
+        logger.warning(f'Fight on the way, HP {hp:.2f}: stop the walk')
         return False
 
     def nav_interrupts(self):
@@ -55,7 +103,7 @@ class NavState(UI):
         Returns:
             list[callable]:
         """
-        return [self.is_field_combat]
+        return []
 
     def nav_interrupted(self):
         """
