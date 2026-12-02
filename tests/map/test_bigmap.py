@@ -1,0 +1,310 @@
+from alasio.testing.screenshot import image
+
+from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
+from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
+from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.bigmap.view import BigmapView, NodeIcon, default_scale, find_player, locate_labels, locate_texture
+
+VALLEY = MapPlane.find(100000)
+VILLAGE = MapPlane.find(200000)
+
+
+def distance(a, b):
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+
+class TestPage:
+    @image('map/bigmap/open.webp')
+    def test_bigmap(self, main: BigMap):
+        assert not main.is_in_main()
+        assert main.ui_get_current_page() == page_bigmap
+
+    @image('map/bigmap/detail.webp')
+    def test_detail(self, main: BigMap):
+        # The detail panel covers the 世界地图 button
+        assert not main.ui_page_appear(page_bigmap)
+        assert main.ui_get_current_page() == page_bigmap_detail
+
+    @image('map/bigmap/detail_locked.webp')
+    def test_detail_in_fog(self, main: BigMap):
+        assert main.ui_get_current_page() == page_bigmap_detail
+
+    @image('map/bigmap/worldmap.webp')
+    def test_worldmap(self, main: BigMap):
+        assert main.ui_get_current_page() == page_worldmap
+
+    @image('map/bigmap/mark.webp')
+    def test_mark(self, main: BigMap):
+        # 标记点 after a tap on the empty map: not a marker detail, closed by a tap on the map
+        assert not main.ui_page_appear(page_bigmap_detail)
+        assert main.ui_get_current_page() == page_bigmap_mark
+        assert main.bigmap_title() == ''
+
+    @image('map/bigmap/village.webp')
+    def test_village(self, main: BigMap):
+        assert main.ui_get_current_page() == page_bigmap
+
+    @image('base/world_day.webp')
+    def test_not_on_world(self, main: BigMap):
+        assert not main.ui_page_appear(page_bigmap)
+        assert not main.ui_page_appear(page_bigmap_detail)
+        assert not main.ui_page_appear(page_worldmap)
+
+
+class TestPlane:
+    @image('map/bigmap/open.webp')
+    def test_valley(self, main: BigMap):
+        assert main.bigmap_plane() == VALLEY
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_valley_over_fog(self, main: BigMap):
+        # The name is written over the black of the fog, OCR reads '。新芽山谷'
+        assert main.bigmap_plane() == VALLEY
+
+    @image('map/bigmap/village.webp')
+    def test_village(self, main: BigMap):
+        assert main.bigmap_plane() == VILLAGE
+
+    @image('map/bigmap/worldmap.webp')
+    def test_worldmap_entries(self, main: BigMap):
+        entry = main._worldmap_entry(VALLEY)
+        assert entry is not None
+        x1, y1, x2, y2 = entry.button
+        assert 540 < (x1 + x2) / 2 < 660 and 320 < (y1 + y2) / 2 < 360
+        entry = main._worldmap_entry(VILLAGE)
+        assert entry is not None
+        x1, y1, x2, y2 = entry.button
+        assert 480 < (x1 + x2) / 2 < 590 and 480 < (y1 + y2) / 2 < 520
+        # 弗利斯城邦 opens at 星识等级 25, the world map of this account does not have it yet
+        assert main._worldmap_entry(MapPlane.find(101000)) is None
+
+
+class TestZoom:
+    @image('map/bigmap/open.webp')
+    def test_default(self, main: BigMap):
+        assert not main.bigmap_zoom_changed()
+
+    @image('map/bigmap/zoom_max.webp')
+    def test_changed(self, main: BigMap):
+        assert main.bigmap_zoom_changed()
+
+    @image('map/bigmap/zoom_max.webp')
+    def test_max(self, main: BigMap):
+        from assets.map.bigmap.asset import BIGMAP_ZOOM_KNOB
+        from module.base.button import get_button
+        assert main.match_template(BIGMAP_ZOOM_KNOB, similarity=0.7)
+        x1, _, x2, _ = get_button(BIGMAP_ZOOM_KNOB).area
+        assert 775 <= (x1 + x2) / 2 <= 783
+
+
+class TestLocate:
+    @image('map/bigmap/open.webp')
+    def test_texture(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        assert view is not None and view.method == 'texture'
+        assert abs(view.px_per_m - 2.1215) < 0.001
+        # The map opens centred on the player, standing at 猎影丘陵
+        x, z = view.centre
+        assert abs(x - (-94.0)) < 1.5 and abs(z - (-512.5)) < 1.5
+        # Area labels on screen, OCR boxes: 灰石遗迹 (109,70,216,106), 风林遗迹 (1010,222,1123,265)
+        label = view.screen(-318.969, -385.088)
+        assert distance(label, (162.5, 88)) < 4
+        label = view.screen(106.8, -458.7)
+        assert distance(label, (1066.5, 243.5)) < 4
+
+    @image('map/bigmap/open.webp')
+    def test_labels(self, main: BigMap):
+        results = OCR_LABELS.detect_and_ocr(main.device.image)
+        view = locate_labels(results, VALLEY)
+        assert view is not None and view.method == 'label'
+        assert view.residual < 4
+        texture = locate_texture(main.device.image, VALLEY)
+        assert distance(view.origin, texture.origin) < 3
+        # The scale fitted too, from the 5 labels
+        free = locate_labels(results, VALLEY, scale=0)
+        assert abs(free.px_per_m - 2.1215) < 0.02
+        assert distance(free.screen(*free.centre), texture.screen(*free.centre)) < 3
+
+    @image('map/bigmap/zoom_max.webp')
+    def test_labels_other_zoom(self, main: BigMap):
+        # Largest zoom: the texture at the opening zoom does not match, two labels give the scale
+        assert locate_texture(main.device.image, VALLEY) is None
+        view = locate_labels(OCR_LABELS.detect_and_ocr(main.device.image), VALLEY, scale=0)
+        assert view is not None
+        assert abs(view.px_per_m - 3.60) < 0.05
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_fog_edge(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        assert view is not None
+        # The grey icon of 雾叶密林·星脉节点 (not activated) in the fog at (483, 258)
+        node = view.screen(*Teleport.find(1000003).position)
+        assert distance(node, (483, 258)) < 4
+
+    @image('map/bigmap/detail_locked.webp')
+    def test_fog(self, main: BigMap):
+        # All black, nothing to match
+        assert locate_texture(main.device.image, VALLEY, panel=True) is None
+
+    @image('map/bigmap/detail.webp')
+    def test_detail(self, main: BigMap):
+        view = main.bigmap_locate(labels=False)
+        assert view is not None
+        # The selected marker is centred
+        node = view.screen(*Teleport.find(1000001).position)
+        assert distance(node, (640, 360)) < 3
+
+    @image('map/bigmap/detail_cross.webp')
+    def test_edge(self, main: BigMap):
+        view = main.bigmap_locate(labels=False)
+        # At the south edge of the map the selected marker cannot be centred
+        node = view.screen(*Teleport.find(1000100).position)
+        assert distance(node, (640, 555)) < 4
+
+    @image('map/bigmap/village.webp')
+    def test_village(self, main: BigMap):
+        # 夏露露村 is turned by 180 degrees: north is down
+        view = locate_texture(main.device.image, VILLAGE)
+        assert view is not None
+        assert abs(view.scale - default_scale(VILLAGE)) < 1e-6
+        node = view.screen(*Teleport.find(2000001).position)
+        assert distance(node, (717, 358)) < 4
+
+    @image('map/bigmap/detail_cross.webp')
+    def test_clamped(self, main: BigMap):
+        # The map stops where its texture ends at the edge of the screen: at the south edge here
+        view = main.bigmap_locate(labels=False)
+        assert distance(view.clamped().origin, view.origin) < 2
+        far = view.moved(0, -500).clamped()
+        assert distance(far.origin, view.origin) < 2
+        assert view.at_edge()
+
+    @image('map/bigmap/open.webp')
+    def test_not_at_edge(self, main: BigMap):
+        assert not main.bigmap_locate(labels=False).at_edge()
+
+    def test_view(self):
+        view = BigmapView(VALLEY, default_scale(VALLEY), (839.5, -727.4))
+        for point in ((0, 0), (-227.322, -602.819), (443.4, -106.9)):
+            assert distance(view.world(*view.screen(*point)), point) < 1e-6
+        moved = view.moved(-200, 0)
+        assert distance(moved.screen(0, 0), (view.screen(0, 0)[0] - 200, view.screen(0, 0)[1])) < 1e-6
+
+
+class TestTeleport:
+    @image('map/bigmap/detail.webp')
+    def test_title(self, main: BigMap):
+        title = main.bigmap_title()
+        assert title == '狼嚎平原·星脉节点'
+        assert is_teleport_title(title, Teleport.find(1000001))
+        assert not is_teleport_title(title, Teleport.find(1000002))
+        assert main.teleport_unlocked() is True
+
+    @image('map/bigmap/detail_locked.webp')
+    def test_locked(self, main: BigMap):
+        assert is_teleport_title(main.bigmap_title(), Teleport.find(1000003))
+        # 追踪 instead of 传送
+        assert main.teleport_unlocked() is False
+
+    @image('map/bigmap/detail_cross.webp')
+    def test_title_is_whole(self, main: BigMap):
+        # The node of 新芽山谷 that goes to the village, not the node in the village
+        title = main.bigmap_title()
+        assert title == '夏露露村'
+        assert is_teleport_title(title, Teleport.find(1000100))
+        assert not is_teleport_title(title, Teleport.find(2000001))
+        assert is_teleport_title('夏露露村·星脉节点', Teleport.find(2000001))
+
+    @image('map/bigmap/open.webp')
+    def test_no_detail(self, main: BigMap):
+        assert main.bigmap_title() == ''
+        assert main.teleport_unlocked() is None
+
+    def test_nearest(self):
+        # From 猎影丘陵: 残迹深涧·简易节点 lands 95 m away, 狼嚎平原·星脉节点 162 m
+        position = (-92.7, -511.3)
+        assert nearest_teleport(VALLEY, position) == Teleport.find(1000012)
+        assert nearest_teleport(VALLEY, position, exclude=[Teleport.find(1000012)]) == Teleport.find(1000001)
+        # Two teleports land on the 星脉节点 of the village, the one on the map shown is preferred
+        assert nearest_teleport(VILLAGE, (0, 0), current=VALLEY) == Teleport.find(1000100)
+        assert nearest_teleport(VILLAGE, (0, 0), current=VILLAGE) == Teleport.find(2000001)
+        # Gates are not teleports
+        assert all(nearest_teleport(VALLEY, t.position).kind != 'gate' for t in VALLEY.teleports)
+
+
+class TestArrival:
+    @image('map/bigmap/arrival.webp')
+    def test_player_at_landing(self, main: BigMap):
+        # Opened right after teleporting to 狼嚎平原·星脉节点: the map is centred on the player,
+        # who stands on the landing point of the teleport
+        main.bigmap_plane()
+        view = main.bigmap_locate(labels=False)
+        assert distance(view.centre, Teleport.find(1000001).landing) < 1.5
+
+    @image('map/bigmap/arrival.webp')
+    def test_arrow(self, main: BigMap):
+        # The orange arrow, half hidden behind the icon of the node
+        assert distance(find_player(main.device.image), (640, 358)) < 3
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_arrow_off_screen(self, main: BigMap):
+        # The player is off screen, the arrow in a dark disc at the bottom only points to it
+        assert find_player(main.device.image) is None
+
+    @image('map/bigmap/open.webp')
+    def test_arrow_with_glow(self, main: BigMap):
+        # The arrow pulses, the glow around it is the same orange
+        assert distance(find_player(main.device.image), (638, 360)) < 3
+
+    @image('map/bigmap/arrival.webp')
+    def test_prior(self, main: BigMap):
+        # Near a prior the search is local, a prediction 60 px off is corrected
+        view = locate_texture(main.device.image, VALLEY)
+        found = locate_texture(main.device.image, VALLEY, prior=view.moved(60, -40))
+        assert found is not None and distance(found.origin, view.origin) < 1
+
+
+class TestDrag:
+    @image('map/bigmap/open.webp')
+    def test_drag(self, main: BigMap):
+        # The content moves 2/3 of the finger's way: 300 px left is a 450 px drag
+        moved = main._bigmap_drag(-300, 0)
+        assert moved == (-300, 0)
+        (p1, p2), = [drag[:2] for drag in main.device.drags]
+        assert abs((p2[0] - p1[0]) - (-450)) < 1 and abs(p2[1] - p1[1]) < 1
+
+    @image('map/bigmap/open.webp')
+    def test_drag_clamped(self, main: BigMap):
+        # One drag goes at most across the drag area
+        dx, dy = main._bigmap_drag(-2000, 900)
+        assert -680 < dx < -650 and 320 < dy < 330
+
+
+class TestNodeIcon:
+    @image('map/bigmap/open.webp')
+    def test_icons(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        for teleport in (Teleport.find(1000001), Teleport.find(1000012)):
+            point = view.screen(*teleport.position)
+            similarity, centre = NodeIcon.get(teleport.icon_file).find(main.device.image, point)
+            assert similarity > 0.8
+            assert distance(centre, point) < 6
+
+    @image('map/bigmap/arrival.webp')
+    def test_not_drawn(self, main: BigMap):
+        # Right after the map opened, 残迹深涧·简易节点 (not activated, far from the player) is not drawn yet
+        view = locate_texture(main.device.image, VALLEY)
+        teleport = Teleport.find(1000012)
+        similarity, _ = NodeIcon.get(teleport.icon_file).find(main.device.image, view.screen(*teleport.position))
+        assert similarity < NodeIcon.SIMILARITY
+        # The player's arrow over the icon of 狼嚎平原·星脉节点 still lets it match
+        teleport = Teleport.find(1000001)
+        similarity, _ = NodeIcon.get(teleport.icon_file).find(main.device.image, view.screen(*teleport.position))
+        assert similarity >= NodeIcon.SIMILARITY
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_in_fog(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        teleport = Teleport.find(1000003)
+        similarity, centre = NodeIcon.get(teleport.icon_file).find(main.device.image, view.screen(*teleport.position))
+        assert similarity >= NodeIcon.SIMILARITY

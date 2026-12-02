@@ -65,35 +65,31 @@ class Generator(IndexGenerator):
     @args_yaml_postprocess('home')
     def home_options(cls, data):
         from tasks.home.cook import cook_recipes
-        from tasks.home.farm import SEEDS
-        from tasks.home.feed import FOODS
+        from tasks.home.farm import seed_options
+        from tasks.home.feed import food_options
         data = deep_set(data, keys='HomeCook.args.Recipe.option', value=[r.name for r in cook_recipes()])
-        data = deep_set(data, keys='HomeFarm.args.Seed.option', value=list(SEEDS))
-        data = deep_set(data, keys='HomeFeed.args.Foods.option', value=list(FOODS))
+        # every seed and food the game data has an icon for, see tasks/home/strip.py
+        data = deep_set(data, keys='HomeFarm.args.Seed.option', value=[s.name for s in seed_options()])
+        data = deep_set(data, keys='HomeFeed.args.Foods.option', value=[f.name for f in food_options()])
         return data
 
     @i18n_json_postprocess('home')
     def home_i18n(cls, data):
         from tasks.home.cook import cook_recipes
-        from tasks.home.farm import SEEDS
-        from tasks.home.feed import FOODS
-        from tasks.home.keywords import HomeFood, HomeSeed
+        from tasks.home.farm import seed_options
+        from tasks.home.feed import food_options
         for lang in ('zh-CN', 'en-US'):
             # en is empty in the current client, text() falls back to Chinese
             for recipe in cook_recipes():
                 data = deep_set(data, keys=['HomeCook', 'Recipe', lang, 'option_i18n', recipe.name],
                                 value=recipe.text(lang))
-            for name in SEEDS:
-                data = deep_set(data, keys=['HomeFarm', 'Seed', lang, 'option_i18n', name],
-                                value=HomeSeed.find(name).text(lang))
-            for name in FOODS:
-                food = HomeFood.find(name)
-                # one picture for every quality, show the name without the quality
-                label = food.text(lang)
-                if label.startswith('普通'):
-                    label = label[2:]
-                data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', name],
-                                value=f'{label} (+{food.pet_satiety})')
+            for seed in seed_options():
+                data = deep_set(data, keys=['HomeFarm', 'Seed', lang, 'option_i18n', seed.name],
+                                value=seed.text(lang))
+            for food in food_options():
+                # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
+                data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],
+                                value=f'{food.text(lang)} (+{food.pet_satiety})')
         return data
 
 

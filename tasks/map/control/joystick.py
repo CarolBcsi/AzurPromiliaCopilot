@@ -1,0 +1,191 @@
+"""
+The virtual joystick of the world HUD, held by its own MaaTouch contact.
+
+A MaaTouch contact stays down between two sends, so the finger is put down once and then only moved:
+`steer()` as often as the loop likes, `release()` lifts it. Angles are world bearings in degrees, 0 is
+north, clockwise. The joystick pushes relative to the camera: screen angle = bearing - camera, where
+`camera` is the bearing the camera looks at (the view cone of the minimap, or learnt from the travel).
+
+    with Joystick(self.device) as joystick:
+        joystick.camera = result.camera
+        joystick.steer(bearing, run=True)
+        ...
+    # lifted here, also when an exception is raised
+"""
+import math
+import time
+
+import numpy as np
+
+from alasio.logger import logger
+
+from module.device.control import TouchBuilder
+
+# Idle knob of the joystick, bottom left of the world HUD
+JOYSTICK_CENTER = (200, 533)
+# Push radius, screen pixels. The character walks below the run radius and runs from it on
+RADIUS_WALK = 40
+RADIUS_RUN = 85
+# Contacts: 0 is used by clicks, the joystick and the camera have their own
+CONTACT_JOYSTICK = 1
+CONTACT_CAMERA = 2
+# Buttons of the world HUD
+JUMP_BUTTON = (1030, 662)
+SPRINT_BUTTON = (1075, 402)
+# Camera drag: an empty part of the scene right of the character, and the drag length per degree.
+# Measured: a drag to the right turns the camera clockwise, 212 px gave 38-88 degrees, 360 px 94 degrees:
+# the turn is not linear in the drag, close the loop with the view cone (MapControl.camera_set)
+CAMERA_DRAG_START = (900, 300)
+CAMERA_PX_PER_DEG = 4.
+CAMERA_DRAG_MAX = 360
+
+
+def angle_to_point(angle, radius, center=JOYSTICK_CENTER):
+    """
+    Args:
+        angle (float): Screen angle in degrees, 0 is up, clockwise
+        radius (float): Pixels
+
+    Returns:
+        tuple[int, int]: Point on screen
+    """
+    rad = math.radians(angle)
+    return int(round(center[0] + radius * math.sin(rad))), int(round(center[1] - radius * math.cos(rad)))
+
+
+class Joystick:
+    def __init__(self, device):
+        """
+        Args:
+            device (module.device.device.Device):
+        """
+        self.device = device
+        # Bearing the camera looks at, `screen angle = bearing - camera`
+        self.camera = 0.
+        self.point = None
+        self.run = False
+        self.down_time = 0.
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.release()
+
+    @property
+    def is_down(self):
+        return self.point is not None
+
+    def _builder(self, contact):
+        return TouchBuilder(self.device, contact=contact)
+
+    def screen_angle(self, bearing):
+        return (bearing - self.camera) % 360
+
+    def steer(self, bearing, run=False, radius=None):
+        """
+        Push the joystick towards a world bearing, put the finger down if it is not.
+
+        Args:
+            bearing (float): World bearing, degrees
+            run (bool): Push to the run radius
+            radius (float): Override the push radius, pixels
+        """
+        if radius is None:
+            radius = RADIUS_RUN if run else RADIUS_WALK
+        point = angle_to_point(self.screen_angle(bearing), radius)
+        builder = self._builder(CONTACT_JOYSTICK)
+        if self.point is None:
+            x, y = JOYSTICK_CENTER
+            builder.down(x, y).commit().wait(30)
+            # Move out in steps, a jump to the edge is not always taken as a drag
+            for step in (0.35, 0.7, 1.0):
+                builder.move(int(x + (point[0] - x) * step), int(y + (point[1] - y) * step)).commit().wait(15)
+            self.down_time = time.time()
+        elif point != self.point:
+            # Slide along the rim, a straight line through the centre would stop the character
+            prev = np.subtract(self.point, JOYSTICK_CENTER)
+            new = np.subtract(point, JOYSTICK_CENTER)
+            a0 = math.degrees(math.atan2(prev[0], -prev[1]))
+            a1 = math.degrees(math.atan2(new[0], -new[1]))
+            r0, r1 = float(np.hypot(*prev)), float(np.hypot(*new))
+            diff = (a1 - a0 + 180) % 360 - 180
+            steps = max(int(abs(diff) // 30), 1)
+            for i in range(1, steps + 1):
+                t = i / steps
+                builder.move(*angle_to_point(a0 + diff * t, r0 + (r1 - r0) * t)).commit().wait(10)
+        else:
+            return
+        builder.send()
+        self.point = point
+        self.run = run
+        self.device.stuck_record_clear()
+
+    def release(self):
+        """
+        Lift the finger, the character stops
+        """
+        if self.point is None:
+            return
+        builder = self._builder(CONTACT_JOYSTICK)
+        builder.up().commit()
+        builder.send()
+        self.point = None
+        self.device.stuck_record_clear()
+
+    def hold(self, bearing, seconds, run=False):
+        """
+        Walk towards a bearing for some seconds, then stop
+
+        Args:
+            bearing (float): World bearing, degrees
+            seconds (float):
+            run (bool):
+        """
+        logger.info(f'Joystick hold {bearing:.0f} for {seconds:.1f}s, run={run}')
+        self.steer(bearing, run=run)
+        time.sleep(max(seconds, 0))
+        self.release()
+
+    def tap(self, point, contact=CONTACT_CAMERA):
+        """
+        Tap with another finger while the joystick is held, e.g. jump or sprint
+        """
+        builder = self._builder(contact)
+        builder.down(*point).commit().wait(40)
+        builder.up().commit()
+        builder.send()
+        self.device.stuck_record_clear()
+
+    def jump(self):
+        logger.info('Jump')
+        self.tap(JUMP_BUTTON)
+
+    def sprint(self):
+        logger.info('Sprint')
+        self.tap(SPRINT_BUTTON)
+
+    def camera_turn(self, degree):
+        """
+        Turn the camera by dragging the scene, positive is clockwise (to the right), roughly: the turn per pixel
+        of drag varies, read the view cone afterwards.
+
+        Args:
+            degree (float):
+        """
+        distance = float(np.clip(degree * CAMERA_PX_PER_DEG, -CAMERA_DRAG_MAX, CAMERA_DRAG_MAX))
+        if abs(distance) < 5:
+            return
+        logger.info(f'Camera turn {degree:.0f}')
+        x, y = CAMERA_DRAG_START
+        builder = self._builder(CONTACT_CAMERA)
+        builder.down(x, y).commit().wait(30)
+        steps = max(int(abs(distance) // 20), 2)
+        for i in range(1, steps + 1):
+            builder.move(int(round(x + distance * i / steps)), y).commit().wait(15)
+        # Hold before lifting, the camera does not fling
+        builder.wait(80)
+        builder.up().commit()
+        builder.send()
+        self.camera = (self.camera + degree) % 360
+        self.device.stuck_record_clear()

@@ -11,18 +11,22 @@ This project is driven by Fable, Opus and Astra. The repo owner only makes wishe
 
 ![gui](docs/images/gui_en.png)
 
+[![The 04:00 reset, unattended](docs/media/showcase.webp)](docs/media/apc-0400.mp4)
+
+After the 04:00 reset the scheduler restarts the game and works through the login rewards, freebies, homestead, crisis, activity and battle pass with nobody at the controls (recorded on a real device, [full video](docs/media/apc-0400.mp4), 2:32).
+
 ## Features
 
 - **Commissions**: Daily Commissions to spend stamina (stage and difficulty of your choice, chained with play again), Weekly Remnant rewards, Crisis, using the game's own auto battle.
 - **Stamina potions**: expiring 凝萃原初水滴 are used before they vanish, 原初水滴 can be used when stamina runs short, with a reserve and a daily limit.
 - **Rewards**: daily and weekly activity, battle pass, mail, daily sign-in, monthly card, journey record, event tasks, kibo codex, free packs of the shop.
-- **Homestead**: collect, replant the farm, cook, feed the kibo, submit orders.
+- **Homestead**: collect, replant the farm, cook, feed the kibo, submit orders. Any seed and any food, recognised by the game's own icons.
 - **AFK farming**: starts the game, restarts it after the 04:00 reset to claim the monthly card and the sign-in, restarts and reruns a task when the game gets stuck, keeps track of stamina, activity, keys and currencies on the dashboard.
 - **Web and desktop**: the Alasio GUI, desktop packages for Windows / macOS / Linux (arm64 boards included), or the web UI alone on a server.
 
 ## Install [![](https://img.shields.io/github/downloads/X-Zero-L/AzurPromiliaCopilot/total?color=4e4c97)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)
 
-Download the package of your system from [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases), unzip it and open `AzurPromiliaCopilot`. Python and ADB are included.
+Download the package of your system from [Releases](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases), unzip it and open `AzurPromiliaCopilot`. Python and ADB are included. Later versions update inside the app (0.3.0 needs one manual upgrade).
 
 [Installation guide](docs/INSTALL.md) (in Chinese): desktop app, web mode, running from source.
 

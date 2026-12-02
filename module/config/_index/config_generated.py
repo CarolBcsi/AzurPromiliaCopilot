@@ -60,6 +60,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeFarm: "home.HomeFarm"
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
+    HomeHatch: "home.HomeHatch"
     HomeOrder: "home.HomeOrder"
 
     """
@@ -93,3 +94,5 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCoin: "dashboard.HomeCoin"
     HomeSatiety: "dashboard.HomeSatiety"
     HomeWheat: "dashboard.HomeWheat"
+    HomeEgg: "dashboard.HomeEgg"
+    HomeHatching: "dashboard.HomeHatching"

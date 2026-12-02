@@ -5,14 +5,15 @@ from tasks.home.collect import HomeCollect
 from tasks.home.cook import HomeCook
 from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
+from tasks.home.hatch import HomeHatch
 from tasks.home.order import HomeOrder
 
 
-class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeOrder):
+class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeOrder):
     @alasio_task('Home')
     def run(self):
         """
-        One trip to the homestead hub: collect, farm, cook, feed, orders.
+        One trip to the homestead hub: collect, farm, cook, feed, hatch, orders.
         Cooking comes before feeding so the food cooked from fresh wheat is fed in the same run.
         """
         # cooking, feeding and orders count for daily / weekly quests
@@ -25,6 +26,8 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeOrder):
             quest |= self.cook() > 0
         if self.config.HomeFeed.Enable:
             quest |= self.feed() > 0
+        if self.config.HomeHatch.Enable:
+            self.hatch()
         if self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0:
             quest |= self.order_submit_all() > 0
 

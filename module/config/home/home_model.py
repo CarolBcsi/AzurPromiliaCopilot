@@ -16,7 +16,16 @@ class HomeCollect(a.GroupBase):
     Enable: bool = True
 
 
-LITERAL_HomeFarm_Seed = t.Literal['HomeSeed_1']
+LITERAL_HomeFarm_Seed = t.Literal[
+    'HomeSeed_1', 'HomeSeed_2', 'HomeSeed_3', 'HomeSeed_4', 'HomeSeed_5', 'HomeSeed_6', 'HomeSeed_7', 'HomeSeed_8',
+    'HomeSeed_9', 'HomeSeed_10', 'HomeSeed_11', 'HomeSeed_12', 'HomeSeed_13', 'HomeSeed_14', 'HomeSeed_15',
+    'HomeSeed_16', 'HomeSeed_17', 'HomeSeed_18', 'HomeSeed_19', 'HomeSeed_20', 'HomeSeed_21', 'HomeSeed_22',
+    'HomeSeed_23', 'HomeSeed_24', 'HomeSeed_25', 'HomeSeed_26', 'HomeSeed_27', 'HomeSeed_28', 'HomeSeed_29',
+    'HomeSeed_30', 'HomeSeed_31', 'HomeSeed_32', 'HomeSeed_93', 'HomeSeed_94', 'HomeSeed_95', 'HomeSeed_96',
+    'HomeSeed_97', 'HomeSeed_98', 'HomeSeed_99', 'HomeSeed_100', 'HomeSeed_101', 'HomeSeed_102', 'HomeSeed_103',
+    'HomeSeed_104', 'HomeSeed_105', 'HomeSeed_106', 'HomeSeed_107', 'HomeSeed_108', 'HomeSeed_109', 'HomeSeed_110',
+    'HomeSeed_111', 'HomeSeed_112',
+]
 
 
 class HomeFarm(a.GroupBase):
@@ -48,7 +57,56 @@ class HomeCook(a.GroupBase):
 
 
 LITERAL_HomeFeed_Foods = t.Literal[
-    'HomeFood_9002901', 'HomeFood_306006', 'HomeFood_306004', 'HomeFood_306001', 'HomeFood_306000',
+    'HomeFood_306000', 'HomeFood_306001', 'HomeFood_306002', 'HomeFood_306003', 'HomeFood_306004', 'HomeFood_306006',
+    'HomeFood_306012', 'HomeFood_307000', 'HomeFood_307001', 'HomeFood_307002', 'HomeFood_307003', 'HomeFood_307004',
+    'HomeFood_307005', 'HomeFood_307006', 'HomeFood_307007', 'HomeFood_307008', 'HomeFood_307009', 'HomeFood_307010',
+    'HomeFood_307011', 'HomeFood_307012', 'HomeFood_307013', 'HomeFood_307014', 'HomeFood_307015', 'HomeFood_307016',
+    'HomeFood_307017', 'HomeFood_602001', 'HomeFood_602002', 'HomeFood_602003', 'HomeFood_9000101', 'HomeFood_9000102',
+    'HomeFood_9000103', 'HomeFood_9000104', 'HomeFood_9000105', 'HomeFood_9000201', 'HomeFood_9000202',
+    'HomeFood_9000203', 'HomeFood_9000204', 'HomeFood_9000205', 'HomeFood_9000301', 'HomeFood_9000302',
+    'HomeFood_9000303', 'HomeFood_9000304', 'HomeFood_9000305', 'HomeFood_9000401', 'HomeFood_9000402',
+    'HomeFood_9000403', 'HomeFood_9000404', 'HomeFood_9000405', 'HomeFood_9000601', 'HomeFood_9000602',
+    'HomeFood_9000603', 'HomeFood_9000604', 'HomeFood_9000605', 'HomeFood_9000701', 'HomeFood_9000702',
+    'HomeFood_9000703', 'HomeFood_9000704', 'HomeFood_9000705', 'HomeFood_9001001', 'HomeFood_9001002',
+    'HomeFood_9001003', 'HomeFood_9001004', 'HomeFood_9001005', 'HomeFood_9001101', 'HomeFood_9001102',
+    'HomeFood_9001103', 'HomeFood_9001104', 'HomeFood_9001105', 'HomeFood_9001201', 'HomeFood_9001202',
+    'HomeFood_9001203', 'HomeFood_9001204', 'HomeFood_9001205', 'HomeFood_9001401', 'HomeFood_9001402',
+    'HomeFood_9001403', 'HomeFood_9001404', 'HomeFood_9001405', 'HomeFood_9001501', 'HomeFood_9001502',
+    'HomeFood_9001503', 'HomeFood_9001504', 'HomeFood_9001505', 'HomeFood_9001601', 'HomeFood_9001602',
+    'HomeFood_9001603', 'HomeFood_9001604', 'HomeFood_9001605', 'HomeFood_9001701', 'HomeFood_9001702',
+    'HomeFood_9001703', 'HomeFood_9001704', 'HomeFood_9001705', 'HomeFood_9001801', 'HomeFood_9001802',
+    'HomeFood_9001803', 'HomeFood_9001804', 'HomeFood_9001805', 'HomeFood_9002101', 'HomeFood_9002102',
+    'HomeFood_9002103', 'HomeFood_9002104', 'HomeFood_9002105', 'HomeFood_9002401', 'HomeFood_9002402',
+    'HomeFood_9002403', 'HomeFood_9002404', 'HomeFood_9002405', 'HomeFood_9002501', 'HomeFood_9002502',
+    'HomeFood_9002503', 'HomeFood_9002504', 'HomeFood_9002505', 'HomeFood_9002601', 'HomeFood_9002602',
+    'HomeFood_9002603', 'HomeFood_9002604', 'HomeFood_9002605', 'HomeFood_9002701', 'HomeFood_9002702',
+    'HomeFood_9002703', 'HomeFood_9002704', 'HomeFood_9002705', 'HomeFood_9002901', 'HomeFood_9002902',
+    'HomeFood_9002903', 'HomeFood_9002904', 'HomeFood_9002905', 'HomeFood_9003001', 'HomeFood_9003002',
+    'HomeFood_9003003', 'HomeFood_9003004', 'HomeFood_9003005', 'HomeFood_9003101', 'HomeFood_9003102',
+    'HomeFood_9003103', 'HomeFood_9003104', 'HomeFood_9003105', 'HomeFood_9003201', 'HomeFood_9003202',
+    'HomeFood_9003203', 'HomeFood_9003204', 'HomeFood_9003205', 'HomeFood_9003301', 'HomeFood_9003302',
+    'HomeFood_9003303', 'HomeFood_9003304', 'HomeFood_9003305', 'HomeFood_9003401', 'HomeFood_9003402',
+    'HomeFood_9003403', 'HomeFood_9003404', 'HomeFood_9003405', 'HomeFood_9003501', 'HomeFood_9003502',
+    'HomeFood_9003503', 'HomeFood_9003504', 'HomeFood_9003505', 'HomeFood_9003601', 'HomeFood_9003602',
+    'HomeFood_9003603', 'HomeFood_9003604', 'HomeFood_9003605', 'HomeFood_9003901', 'HomeFood_9003902',
+    'HomeFood_9003903', 'HomeFood_9003904', 'HomeFood_9003905', 'HomeFood_9004001', 'HomeFood_9004101',
+    'HomeFood_9004102', 'HomeFood_9004103', 'HomeFood_9004104', 'HomeFood_9004105', 'HomeFood_9004201',
+    'HomeFood_9004202', 'HomeFood_9004203', 'HomeFood_9004204', 'HomeFood_9004205', 'HomeFood_9004301',
+    'HomeFood_9004302', 'HomeFood_9004303', 'HomeFood_9004304', 'HomeFood_9004305', 'HomeFood_9004501',
+    'HomeFood_9004601', 'HomeFood_9004602', 'HomeFood_9004603', 'HomeFood_9004604', 'HomeFood_9004605',
+    'HomeFood_9004801', 'HomeFood_9004901', 'HomeFood_9004902', 'HomeFood_9004903', 'HomeFood_9004904',
+    'HomeFood_9004905', 'HomeFood_9005101', 'HomeFood_9005102', 'HomeFood_9005103', 'HomeFood_9005104',
+    'HomeFood_9005105', 'HomeFood_9005301', 'HomeFood_9005302', 'HomeFood_9005303', 'HomeFood_9005304',
+    'HomeFood_9005305', 'HomeFood_9005501', 'HomeFood_9005502', 'HomeFood_9005503', 'HomeFood_9005504',
+    'HomeFood_9005505', 'HomeFood_9005601', 'HomeFood_9005701', 'HomeFood_9005702', 'HomeFood_9005703',
+    'HomeFood_9005704', 'HomeFood_9005705', 'HomeFood_9005801', 'HomeFood_9005802', 'HomeFood_9005803',
+    'HomeFood_9005804', 'HomeFood_9005805', 'HomeFood_9006001', 'HomeFood_9006002', 'HomeFood_9006003',
+    'HomeFood_9006004', 'HomeFood_9006005', 'HomeFood_9006201', 'HomeFood_9006301', 'HomeFood_9006302',
+    'HomeFood_9006303', 'HomeFood_9006304', 'HomeFood_9006305', 'HomeFood_9006401', 'HomeFood_9006402',
+    'HomeFood_9006403', 'HomeFood_9006404', 'HomeFood_9006405', 'HomeFood_9006701', 'HomeFood_9006702',
+    'HomeFood_9006703', 'HomeFood_9006704', 'HomeFood_9006705', 'HomeFood_9007401', 'HomeFood_9007402',
+    'HomeFood_9007403', 'HomeFood_9007404', 'HomeFood_9007405', 'HomeFood_9007501', 'HomeFood_9007502',
+    'HomeFood_9007503', 'HomeFood_9007504', 'HomeFood_9007505',
 ]
 
 
@@ -56,6 +114,11 @@ class HomeFeed(a.GroupBase):
     Enable: bool = True
     TargetSatiety: e.Annotated[int, m.Meta(ge=0, le=99999)] = 1000
     Foods: t.Tuple[LITERAL_HomeFeed_Foods, ...] = ('HomeFood_9002901',)
+
+
+class HomeHatch(a.GroupBase):
+    Enable: bool = True
+    Incubate: bool = False
 
 
 class HomeOrder(a.GroupBase):

@@ -1,0 +1,325 @@
+import math
+from dataclasses import dataclass
+from functools import cached_property
+from typing import ClassVar, Optional, Tuple
+
+from module.ocr.keyword import Keyword
+
+# Positions are world metres (x, z): x to the east, z to the north, as in the game tables.
+
+
+def point_in_polygon(x, z, polygon):
+    """
+    Args:
+        x (float): World x in metres
+        z (float): World z in metres
+        polygon (tuple): ((x, z), ...) in metres
+
+    Returns:
+        bool: True if (x, z) is inside the polygon (even-odd rule)
+    """
+    inside = False
+    n = len(polygon)
+    for i in range(n):
+        x1, z1 = polygon[i]
+        x2, z2 = polygon[(i + 1) % n]
+        if (z1 > z) != (z2 > z) and x < (x2 - x1) * (z - z1) / (z2 - z1) + x1:
+            inside = not inside
+    return inside
+
+
+@dataclass(repr=False, eq=False)
+class MapPlane(Keyword):
+    """
+    A map with a minimap texture in the client (world_area), e.g. 新芽山谷 100000.
+
+    Texture pixels (u, v): u to the right, v down, origin at the top-left corner of the decoded texture,
+    for tiled maps of the stitched tiles (tile (row, col) covers u in [col * cell, (col + 1) * cell)).
+    """
+    instances: ClassVar = {}
+
+    # Scene id (world_city), 100 for 新芽山谷
+    scene: int
+    # 0 for a top-level map, else the plane an inner map lies in (100010 -> 100000)
+    parent_id: int
+    # Game path of the texture, of the overview for tiled maps, e.g. 'UI/Texture/MiniMap/tex_miniMap_100000.png'
+    texture: str
+    # (rows, cols, cell px) of the tiles 'tex_miniMap_<id>_<row>_<col>', row 0 at the top; () for a single texture
+    tiles: tuple
+    # (width, height) of the decoded texture in px, the stitched size for tiled maps
+    texture_size: tuple
+    # Declared mapSize; single textures decode smaller on Android (2048 declared, 1024 decoded)
+    map_size: tuple
+    # World (x, z) at the texture centre (mapOffset)
+    centre: tuple
+    # World size (x, z) in metres the texture covers (sceneSize)
+    scene_size: tuple
+    # Degrees the world is turned clockwise into the texture (mapRotation): home 90, village 180
+    rotation: float
+    # Compass needle of the minimap in degrees (northAngle)
+    north: int
+    # Air-wall SDF texture of the map (areaBorderLine), '' if none
+    border: str
+    # Zoom of the big map when it opens (enterScale), 0.5 for 新芽山谷
+    enter_scale: float
+
+    @cached_property
+    def px_per_m(self) -> float:
+        """Texture px per metre of the decoded texture"""
+        return self.texture_size[0] / self.scene_size[0]
+
+    @cached_property
+    def _rotation(self):
+        r = math.radians(self.rotation)
+        return round(math.cos(r), 12), round(math.sin(r), 12)
+
+    def world_to_map(self, x, z):
+        """
+        Args:
+            x (float): World x in metres
+            z (float): World z in metres
+
+        Returns:
+            tuple[float, float]: (u, v) texture px
+        """
+        k = self.px_per_m
+        du, dv = (x - self.centre[0]) * k, (self.centre[1] - z) * k
+        cos, sin = self._rotation
+        return (self.texture_size[0] / 2 + du * cos - dv * sin,
+                self.texture_size[1] / 2 + du * sin + dv * cos)
+
+    def map_to_world(self, u, v):
+        """
+        Args:
+            u (float): Texture x in px
+            v (float): Texture y in px
+
+        Returns:
+            tuple[float, float]: World (x, z) in metres
+        """
+        k = self.px_per_m
+        cu, cv = u - self.texture_size[0] / 2, v - self.texture_size[1] / 2
+        cos, sin = self._rotation
+        du, dv = cu * cos + cv * sin, cv * cos - cu * sin
+        return self.centre[0] + du / k, self.centre[1] - dv / k
+
+    def tile(self, u, v):
+        """
+        Returns:
+            tuple[int, int]: (row, col) of the tile containing texture px (u, v)
+
+        Raises:
+            ValueError: The plane is a single texture
+        """
+        if not self.tiles:
+            raise ValueError(f'{self} is not tiled')
+        return int(v // self.tiles[2]), int(u // self.tiles[2])
+
+    @property
+    def parent(self) -> Optional['MapPlane']:
+        return MapPlane.instances.get(self.parent_id)
+
+    @classmethod
+    def scene_plane(cls, scene) -> Optional['MapPlane']:
+        """
+        Args:
+            scene (int): Scene id, e.g. the arrival scene of a teleport
+
+        Returns:
+            MapPlane: The top-level plane of the scene, None if the scene has no map
+        """
+        for plane in cls.instances.values():
+            if plane.scene == scene and not plane.parent_id:
+                return plane
+        return None
+
+    @property
+    def teleports(self):
+        """Teleports and gates drawn on this plane"""
+        return [t for t in Teleport.instances.values() if t.plane_id == self.id]
+
+
+@dataclass(repr=False, eq=False)
+class MapArea(Keyword):
+    """A polygon of world_area, base class of MapRegion, MapZone and MapPlace"""
+    instances: ClassVar = {}
+
+    plane_id: int
+    # Parent world_area: the plane for a region, the region for a zone or place
+    parent_id: int
+    # ((x, z), ...) metres
+    polygon: Tuple[tuple, ...]
+
+    @cached_property
+    def bbox(self):
+        xs, zs = [p[0] for p in self.polygon], [p[1] for p in self.polygon]
+        return min(xs), min(zs), max(xs), max(zs)
+
+    @cached_property
+    def size(self) -> float:
+        """Area in square metres"""
+        p, n = self.polygon, len(self.polygon)
+        return abs(sum(p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1] for i in range(n))) / 2
+
+    def contains(self, x, z) -> bool:
+        x0, z0, x1, z1 = self.bbox
+        return x0 <= x <= x1 and z0 <= z <= z1 and point_in_polygon(x, z, self.polygon)
+
+    @classmethod
+    def at(cls, plane, x, z):
+        """
+        Args:
+            plane (MapPlane | int): Plane keyword or id
+            x (float): World x in metres
+            z (float): World z in metres
+
+        Returns:
+            The area of this class containing (x, z), the smallest one where polygons overlap, None if none
+        """
+        plane = plane.id if isinstance(plane, MapPlane) else int(plane)
+        found = [a for a in cls.instances.values() if a.plane_id == plane and a.contains(x, z)]
+        return min(found, key=lambda a: a.size) if found else None
+
+    @property
+    def plane(self) -> MapPlane:
+        return MapPlane.instances.get(self.plane_id)
+
+
+@dataclass(repr=False, eq=False)
+class MapRegion(MapArea):
+    """A region of a map, the area of one 星脉节点, e.g. 狼嚎平原"""
+    instances: ClassVar = {}
+
+    # Exploration exp of the region (地区总经验)
+    exp: int
+
+    @classmethod
+    def at(cls, plane, x, z):
+        """The region containing (x, z); where region polygons leave a gap, the region of the zone or place there"""
+        region = super().at(plane, x, z)
+        if region is None:
+            area = MapZone.at(plane, x, z) or MapPlace.at(plane, x, z)
+            region = area.region if area is not None else None
+        return region
+
+
+@dataclass(repr=False, eq=False)
+class MapZone(MapArea):
+    """A level zone inside a region (world-level / encounter zone), e.g. 1-1, 丰饶谷地2-1(45-50)"""
+    instances: ClassVar = {}
+
+    # The multiplayer city zone (弗利斯城邦 101005)
+    city: bool
+
+    @property
+    def region(self) -> Optional[MapRegion]:
+        return MapRegion.instances.get(self.parent_id)
+
+
+@dataclass(repr=False, eq=False)
+class MapPlace(MapArea):
+    """A named place whose name floats in when entered, e.g. 猎影丘陵"""
+    instances: ClassVar = {}
+
+    # MapLabel id of its big-map label, 0 if none
+    label_id: int
+
+    @property
+    def region(self) -> Optional[MapRegion]:
+        return MapRegion.instances.get(self.parent_id)
+
+    @property
+    def label(self) -> Optional['MapLabel']:
+        return MapLabel.instances.get(self.label_id)
+
+
+@dataclass(repr=False, eq=False)
+class MapLabel(Keyword):
+    """An area label of the big map (world_borthpos type 3); names repeat (繁卉之冠), use find_all()"""
+    instances: ClassVar = {}
+
+    plane_id: int
+    # (x, z) metres of the label anchor, the centre of the text on the big map
+    position: tuple
+    # MapPlace it names, 0 if none (河间廊桥, 日渡塔遗迹, 岩崖云峰)
+    place_id: int
+    region_id: int
+
+    @property
+    def plane(self) -> MapPlane:
+        return MapPlane.instances.get(self.plane_id)
+
+    @property
+    def place(self) -> Optional[MapPlace]:
+        return MapPlace.instances.get(self.place_id)
+
+    @property
+    def region(self) -> Optional[MapRegion]:
+        return MapRegion.instances.get(self.region_id)
+
+
+@dataclass(repr=False, eq=False)
+class Teleport(Keyword):
+    """
+    A teleport of the big map (world_filter_mark), cn is the title of its detail panel, e.g. 狼嚎平原·星脉节点.
+    Gates (kind 'gate') are the map-edge exits to another map, they have no landing point.
+    """
+    instances: ClassVar = {}
+
+    # 'star_node' (星脉节点), 'simple_node' (简易节点), 'tower' (日渡塔遗迹) or 'gate' (跨地图传送点)
+    kind: str
+    # Plane the marker is drawn on
+    plane_id: int
+    region_id: int
+    # (x, z) metres of the teleport object
+    position: tuple
+    # (x, z) metres where the player arrives, () for gates
+    landing: tuple
+    # Plane of the arrival, another map for 夏露露村 / 弗利斯城邦 and the gates
+    arrival_plane_id: int
+    # Condition for the marker to show, e.g. '2004#25' (星识等级 25), '' if none
+    unlock: str
+    # Game path of the map icon, '' for gates
+    icon: str
+    # Icon template in this repo, e.g. 'assets/map/icons/0123456789abcdef.webp', '' if none
+    icon_file: str
+    # Fog-of-war SDF revealed by this 星脉节点, '' if none
+    fog_mask: str
+    # Object id in worldmap_<scene>
+    object: int
+
+    @property
+    def plane(self) -> MapPlane:
+        return MapPlane.instances.get(self.plane_id)
+
+    @property
+    def arrival_plane(self) -> MapPlane:
+        return MapPlane.instances.get(self.arrival_plane_id)
+
+    @property
+    def region(self) -> Optional[MapRegion]:
+        return MapRegion.instances.get(self.region_id)
+
+    @property
+    def is_gate(self) -> bool:
+        return self.kind == 'gate'
+
+
+@dataclass(repr=False, eq=False)
+class MapMarkerType(Keyword):
+    """A marker category of the big map filter (world_filter), e.g. 星脉节点, 野外采集建筑"""
+    instances: ClassVar = {}
+
+    # Game paths of the map icons used by the markers of this type
+    icons: Tuple[str, ...]
+    # Icon templates in this repo, same order as icons, '' if not exported
+    icon_files: Tuple[str, ...]
+    # Icon in the filter list, '' if none
+    filter_icon: str
+    filter_icon_file: str
+    # Listed in the big-map filter
+    filter: bool
+    # Markers are placed by the server (dynamic), not in the tables
+    dynamic: bool
+    # (min, max) zoom range where the markers show (resizingShow)
+    zoom: tuple
