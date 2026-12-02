@@ -1,0 +1,139 @@
+import numpy as np
+from alasio.testing.screenshot_device import ScreenshotDevice
+
+from module.config.config import Config
+from tasks.kibo.kibo import KiboCatch
+from tasks.map.keywords import Teleport
+from tasks.map.route.record import RouteRecord
+
+WOLF_NODE = '狼嚎平原·星脉节点'
+
+
+class StubKibo(KiboCatch):
+    """KiboCatch without the device: teleports arrive, walks give `walks`, catches give `results`"""
+
+    def __init__(self, results=(), walks=(), locked=()):
+        super().__init__(config=Config('template', task='KiboCatch'),
+                         device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        self.results = list(results)
+        self.walks = list(walks)
+        self.locked = set(locked)
+        self.teleported = []
+        self.walked = []
+        self.teleport_locked = set()
+
+    def teleport(self, teleport):
+        self.teleported.append(teleport)
+        if teleport in self.locked:
+            self.teleport_locked.add(teleport)
+            return False
+        return True
+
+    def teleport_nearest(self, plane, position):
+        return None
+
+    def map_init(self, plane, position=None, radius=None):
+        pass
+
+    def route_walk(self, via, stop, threshold=None):
+        self.walked.append((via, stop))
+        return self.walks.pop(0) if self.walks else 'arrive'
+
+    def camera_set(self, target, threshold=15, trials=5):
+        return True
+
+    def catch(self, card='cheapest', reserve=0, throws=3, skip_first_screenshot=True):
+        return self.results.pop(0)
+
+
+def record_at(tmp_path):
+    return RouteRecord(str(tmp_path / 'route.json'))
+
+
+def statuses(file):
+    return sorted(entry['status'] for entry in RouteRecord(file).entries.values())
+
+
+class TestKiboMissing:
+    def test_default_targets(self, monkeypatch):
+        main = StubKibo()
+        # The expiry check of a record needs the server time of a real config
+        for group in (main.config.KiboCaughtToday, main.config.KiboCaughtWeek):
+            monkeypatch.setattr(type(group), 'update', lambda self: None)
+        # Nothing caught yet: the weekly 10 is what is missing
+        assert main.kibo_missing() == 10
+        main.config.KiboCaughtWeek.set(9)
+        main.config.KiboCaughtToday.set(1)
+        assert main.kibo_missing() == 1
+        main.config.KiboCaughtWeek.set(10)
+        assert main.kibo_missing() == 0
+
+    def test_species(self):
+        main = StubKibo()
+        assert main.kibo_species() is None
+        main.config.KiboCatch.Species = 'KiboSpecies_500024'
+        assert [s.cn for s in main.kibo_species()] == ['菜鸡']
+
+
+class TestKiboPlans:
+    def test_plans(self, tmp_path):
+        main = StubKibo()
+        plans = main.kibo_plans(record_at(tmp_path), need=1)
+        assert plans
+        # 新芽山谷 first, the open ground of 狼嚎平原 first there
+        assert [plan.plane for plan in plans] == [100000, 200000, 101000]
+        assert plans[0].legs[0].teleport == Teleport.find(WOLF_NODE)
+        for plan in plans:
+            values = [len(leg.targets) / (leg.length / 6 + 20 + len(leg.targets) * 30) for leg in plan.legs]
+            assert values == sorted(values, reverse=True)
+            assert all(leg.teleport.arrival_plane_id == plan.plane for leg in plan.legs)
+
+    def test_locked_teleport_left_out(self, tmp_path):
+        main = StubKibo()
+        wolf = Teleport.find(WOLF_NODE)
+        main.teleport_locked = {wolf}
+        plans = main.kibo_plans(record_at(tmp_path), need=1)
+        assert all(leg.teleport != wolf for plan in plans for leg in plan.legs)
+
+
+class TestKiboHunt:
+    def test_catch_until_need(self, tmp_path):
+        file = str(tmp_path / 'route.json')
+        main = StubKibo(results=['missed', 'caught', 'caught', 'caught'])
+        assert main.kibo_hunt(need=2, record=RouteRecord(file)) == 2
+        assert main.results == ['caught']
+        assert main.config.KiboCaughtToday.Value == 2
+        assert main.config.KiboCaughtWeek.Value == 2
+        # The missed kibo is tried again later, the caught ones come back at the daily reset
+        assert statuses(file) == ['done', 'done', 'failed']
+        # The walks stop 14 m from the kibo: the threshold of the route walk
+        assert main.STOP_THRESHOLD == 14 and main.STOP_BLOCKED == 20
+
+    def test_rerun_skips_caught(self, tmp_path):
+        file = str(tmp_path / 'route.json')
+        main = StubKibo(results=['caught'])
+        assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
+        caught = next(key for key, entry in RouteRecord(file).entries.items() if entry['status'] == 'done')
+        plans = main.kibo_plans(RouteRecord(file), need=1)
+        assert caught not in {t.key for plan in plans for leg in plan.legs for t in leg.targets}
+
+    def test_no_card(self, tmp_path):
+        main = StubKibo(results=['no_card', 'caught'])
+        assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 0
+        assert main.kibo_no_card
+        assert main.results == ['caught']
+
+    def test_unreachable(self, tmp_path):
+        file = str(tmp_path / 'route.json')
+        main = StubKibo(results=['caught'], walks=['stuck'])
+        assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
+        assert statuses(file) == ['done', 'failed']
+
+    def test_locked_map(self, tmp_path):
+        # The teleports of the first map are not activated: the hunt goes on with the next map
+        main = StubKibo(results=['caught'] * 2)
+        first = main.kibo_plans(record_at(tmp_path), need=1)[0]
+        main.locked = {t for t in Teleport.instances.values() if t.arrival_plane_id == first.plane}
+        assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
+        assert main.teleported[0] in main.locked
+        assert main.teleported[-1].arrival_plane_id != first.plane

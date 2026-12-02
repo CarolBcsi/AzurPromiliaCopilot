@@ -6,6 +6,17 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/gather'
 
+GATHER_CHOP = Asset(
+    path=_path_, name='GATHER_CHOP',
+    search=(720, 110, 800, 620),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(744, 377, 772, 403), color=(203, 210, 221)
+            # source='~p_tree2_row.webp'
+        ),
+    )
+)
 # Pickaxe icon of a 采集 row of the interaction list (stones, ores, trees, a few swings)
 GATHER_HIT = Asset(
     path=_path_, name='GATHER_HIT',

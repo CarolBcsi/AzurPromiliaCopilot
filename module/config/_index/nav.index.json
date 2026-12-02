@@ -78,6 +78,13 @@
         "zh-CN": "危机讨伐",
         "en-US": "Crisis"
       }
+    },
+    "card-WorldFight-WorldFight": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "野外头目",
+        "en-US": "Field Elites"
+      }
     }
   },
   "home": {
@@ -172,6 +179,36 @@
       "i18n": {
         "zh-CN": "免费福利",
         "en-US": "Freebies"
+      }
+    }
+  },
+  "kibo": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "奇波",
+        "en-US": "Kibo"
+      }
+    },
+    "card-KiboCatch-KiboCatch": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "星结奇波",
+        "en-US": "Kibo Catching"
+      }
+    }
+  },
+  "redeem": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Gift Codes"
+      }
+    },
+    "card-Redeem-Redeem": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Gift Codes"
       }
     }
   },
