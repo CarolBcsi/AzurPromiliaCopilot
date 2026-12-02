@@ -7,6 +7,7 @@ from assets.home.labour.asset import LABOUR_FILTER_CHECK
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
+from tasks.gather import needs as gather_needs
 from tasks.home.keywords import HomeLevel
 
 # Satiety counter above the 奇波餐桌 button of the hub, "550/12400". It is centred, more digits widen it both ways
@@ -24,6 +25,8 @@ class HomeUI(UI):
     # chips and table satiety of the hub read on this run, see home_state()
     hub_chips = {}
     hub_satiety = (0, 0)
+    # raw materials the chores of the run are short of, (table, id) -> amount, for Gather
+    home_needs = None
 
     def on_page(self, page):
         """
@@ -131,6 +134,19 @@ class HomeUI(UI):
             self.config.HomePlots.set(max(plots - self.hub_chips['plots'], 0), plots)
             self.config.HomeWorkers.set(max(level.worker_max - self.hub_chips['workers'], 0), level.worker_max)
         return self.hub_chips
+
+    def home_needs_save(self):
+        """
+        Write what the orders and the building plan are short of into the needs file of Gather
+        (config/<config>.needs.json, see tasks/gather/needs.py), and call Gather if anything is.
+        """
+        if self.home_needs is None or self.config.is_template_config:
+            return
+        short = {key: amount for key, amount in self.home_needs.items() if amount > 0}
+        gather_needs.save_needs(self.config.config_name, short)
+        logger.attr('HomeNeeds', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
+        if short:
+            self.config.task_call('Gather', force_call=False)
 
     def record_satiety(self, current, total):
         if total > 0 and current <= total:

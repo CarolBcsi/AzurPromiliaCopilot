@@ -1,3 +1,5 @@
+from collections import Counter
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
@@ -23,6 +25,7 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, Hom
         """
         # cooking, feeding and orders count for daily / weekly quests
         quest = False
+        self.home_needs = Counter()
         if self.config.HomeCollect.Enable:
             self.collect_all()
         self.ui_ensure(page_home)
@@ -43,6 +46,8 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, Hom
         if self.config.HomeProduce.Enable:
             produce = self.produce()
 
+        if self.config.HomeProduce.Enable:
+            self.home_needs_save()
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)

@@ -19,7 +19,6 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Duration, Ocr
 from tasks.base.page import page_home_building, page_home_order, page_home_produce
-from tasks.gather import needs as gather_needs
 from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.ocr import NeedCounter
@@ -146,22 +145,6 @@ def production_needs(missing, depth=4):
             add(tuple(key), amount, 0)
     order = sorted(make, key=lambda k: -level[k])
     return {k: make[k] for k in order}, dict(raw)
-
-
-def save_needs(config, raw):
-    """
-    Write the raw materials the orders are short of, for the Gather task:
-    config/<config>.needs.json, {"version": 1, "time": <unix seconds>, "items": {"common_item:303000": 40}}
-
-    Args:
-        config: The config of the task
-        raw (dict[tuple[str, int], int]): (table, id) -> amount still short
-    """
-    if config.is_template_config:
-        return
-    gather_needs.save_needs(config.config_name, raw)
-    logger.attr('OrderNeeds', {f'{table}:{ident}': amount for (table, ident), amount in sorted(raw.items())
-                               if amount > 0})
 
 
 def parse_material(text):
@@ -504,8 +487,9 @@ class HomeProduce(HomeBuildingList, HomeOrder):
         # what gathering has to bring: the raw materials of the chains beyond what the cards showed in stock
         short = {key: amount - max(stock.get(key, 0), 0) for key, amount in raw.items()}
         short = {key: amount for key, amount in short.items() if amount > 0}
-        save_needs(self.config, short)
-        if short:
-            self.config.task_call('Gather', force_call=False)
+        logger.attr('OrderShort', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
+        # written with the other shortfalls of the run, see HomeUI.home_needs_save()
+        if self.home_needs is not None:
+            self.home_needs.update(short)
         logger.attr('ProduceSeconds', seconds)
         return seconds
