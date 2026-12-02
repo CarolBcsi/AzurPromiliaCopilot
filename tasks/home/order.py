@@ -7,7 +7,7 @@ from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_order
 from tasks.home.base import HomeUI
 from tasks.home.keywords import HomeOrder as OrderKeyword
-from tasks.home.ocr import MaterialCounter
+from tasks.home.ocr import NeedCounter
 
 # Home coins at the top right of the order board
 OCR_ORDER_COIN = Digit((1075, 24, 1173, 53), name='OCR_ORDER_COIN')
@@ -36,13 +36,16 @@ class HomeOrder(HomeUI):
             if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
                 continue
             title = Ocr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
-            # "0/70" on the ring of the material, a plain read takes the slash for a 1
-            have, _, need = MaterialCounter((x - 15, y + 60, x + 70, y + 84), name='OCR_ORDER_COUNTER').ocr_single_line(
-                image)
             # titles repeat for each faction, with the same need
             order = OrderKeyword.find_ocr(title)
-            if order is None or need <= 0 or order.needs[0][2] != need:
-                logger.warning(f'Unknown order card at {(x, y)}: {title} {have}/{need}')
+            if order is None:
+                logger.warning(f'Unknown order card at {(x, y)}: {title}')
+                continue
+            # "0/70" on the ring of the material, a plain read takes the slash for a 1
+            have, _, need = NeedCounter((x - 15, y + 60, x + 70, y + 84), needs=[order.needs[0][2]],
+                                        name='OCR_ORDER_COUNTER').ocr_single_line(image)
+            if need != order.needs[0][2]:
+                logger.warning(f'Unreadable counter of {title} at {(x, y)}: {have}/{need}')
                 continue
             cards.append((x, y, order, have, need))
         return cards
