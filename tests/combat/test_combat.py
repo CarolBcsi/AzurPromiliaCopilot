@@ -312,3 +312,12 @@ class TestStaminaOcr:
         assert ocr.format_result(ocr.after_process('1001300')) == (100, 200, 300)
         # A dropped slash is ambiguous, left unreadable
         assert ocr.format_result(ocr.after_process('99300')) == (0, 0, 0)
+
+
+class TestCutscene:
+    @image('combat/cutscene.webp')
+    def test_boss_intro_skipped(self, main: Combat):
+        # The boss entrance cutscene of a commission is a story scene: SKIP next to AUTO
+        assert main.is_combat_cutscene()
+        assert main.handle_story_skip()
+        assert str(main.device.clicks[-1]) == 'STORY_SKIP'
