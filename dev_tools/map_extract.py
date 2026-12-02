@@ -30,11 +30,11 @@ OUTPUT = 'assets/map'
 GENERATOR_VERSION = 1
 
 # Minimap pixels per pixel of the declared map size (world_area.mapSize), the same for every map:
-# fitted on captures of 100000 (8192 declared, 8192 decoded) and 200000 (2048 declared, 1024 decoded).
+# fitted on captures of 100000 and 701001 (8192 declared, 8192 decoded) and 200000 (2048 declared, 1024 decoded).
 # The minimap does not zoom while moving.
 MINIMAP_SCALE = 0.368
 # The planes to generate
-PLANES = (100000, 101000, 200000)
+PLANES = (100000, 101000, 200000, 701001)
 # Walkable area of a plane, the union of SDF textures: 128 is the edge, < 128 inside.
 # The air walls (`world_area.areaBorderLine`, MapPlane.border) are stored rotated by 180 degrees against the map
 # texture, fitted against the teleport landings and the terrain.

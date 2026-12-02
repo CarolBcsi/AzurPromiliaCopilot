@@ -204,3 +204,23 @@ class TestDetectPlane:
     @image('base/menu.webp')
     def test_detect_none(self, main: UI):
         assert MinimapTracker().detect_plane(main.device.image) is None
+
+
+class TestTurnedMaps:
+    @image('map/minimap/home.webp')
+    def test_home(self, main: UI):
+        # 家园 (701001): the texture is the world turned by 90 degrees, the minimap draws it as it is
+        tracker = MinimapTracker()
+        assert tracker.detect_plane(main.device.image) == 701001
+        result = tracker.update(main.device.image, now=10.)
+        assert_near(result.position, (-66.6, 0.0), 0.5)
+        # The joystick forward went to 184 degrees from here
+        assert abs(angle_diff(result.camera, 189)) <= 10
+
+    @image('map/minimap/village_running.webp')
+    def test_village_running(self, main: UI):
+        tracker = MinimapTracker(200000)
+        tracker.set_plane(200000, position=(-17.0, -57.5), radius=10)
+        result = tracker.update(main.device.image, now=10.)
+        assert_near(result.position, (-14.9, -57.7), 0.5)
+        assert result.similarity > 0.9
