@@ -114,6 +114,17 @@ class MapControl(NavState):
     def _nav_learned_planes(self):
         return set()
 
+    @cached_property
+    def nav_stats(self):
+        """
+        Returns:
+            dict: Counters of what the walks did: 'jump', 'replan', 'mount', 'dismount'
+        """
+        return {}
+
+    def _nav_count(self, key):
+        self.nav_stats[key] = self.nav_stats.get(key, 0) + 1
+
     def nav_walk(self, plane=None):
         """
         Returns:
@@ -240,6 +251,8 @@ class MapControl(NavState):
                 logger.info('No mount button here')
                 return False
             if self.is_mounted() == ride:
+                if tapped:
+                    self._nav_count('mount' if ride else 'dismount')
                 return True
             if tapped < 2 and time.time() - start >= tapped * 2.5:
                 self.joystick.tap(MOUNT_BUTTON)
@@ -311,6 +324,7 @@ class MapControl(NavState):
                 joystick.camera = command.camera
                 joystick.steer(command.bearing, run=command.run)
                 joystick.jump()
+                self._nav_count('jump')
             elif command.action == 'release':
                 joystick.release()
             if command.is_end:
@@ -346,6 +360,7 @@ class MapControl(NavState):
             if result != ['stuck'] or replans >= self.REPLAN_MAX or self.minimap.position is None:
                 return result
             replans += 1
+            self._nav_count('replan')
             position = self.minimap.position
             target = via[0] if via and distance(position, via[0]) > 2 else waypoint.position
             self.nav_block(position, bearing(position, target))

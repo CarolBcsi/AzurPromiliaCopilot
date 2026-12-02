@@ -129,6 +129,7 @@ def main():
                 break
             category, ident, target = rng.choice(options)
             straight = math.dist(here, target)
+            stats_before = dict(self.nav_stats)
             t0 = time.time()
             try:
                 self.ui_ensure(page_main)
@@ -141,7 +142,8 @@ def main():
                 final, outcome = None, f'error:{type(e).__name__}'
             seconds = time.time() - t0
             error = math.dist(final, target) if final is not None else None
-            entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident,
+            stats = {k: v - stats_before.get(k, 0) for k, v in self.nav_stats.items() if v - stats_before.get(k, 0)}
+            entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident, stats=stats,
                          start=[round(v, 1) for v in here], target=list(target), straight=round(straight, 1),
                          result=outcome, seconds=round(seconds, 1),
                          final=[round(v, 1) for v in final] if final else None,
@@ -161,7 +163,9 @@ def main():
     classes = {}
     for w in walk_entries:
         if w['result'] != 'arrive':
-            classes[w['result']] = classes.get(w['result'], 0) + 1
+            near = w['error'] is not None and w['error'] <= 5
+            key = f'{w["result"]}_{"near" if near else "far"}'
+            classes[key] = classes.get(key, 0) + 1
     teleport_entries = [w for w in walks if w.get('kind') == 'teleport']
     walking = sum(w['seconds'] for w in walk_entries)
     elapsed = time.time() - start
@@ -177,6 +181,7 @@ def main():
         error_mean=round(sum(w['error'] for w in arrived if w['error'] is not None) / len(arrived), 2)
         if arrived else None,
         failures=classes,
+        nav_stats=dict(self.nav_stats),
     )
     with open(os.path.join(out, 'summary.json'), 'w', encoding='utf-8') as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
