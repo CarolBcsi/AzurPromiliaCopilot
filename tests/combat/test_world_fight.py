@@ -1,0 +1,30 @@
+from tasks.combat.field import FieldCombat
+from tasks.combat.world_fight import WorldFight, elite_options
+from tasks.map.world.world import World
+
+
+class TestWorldFight:
+    def test_elites(self):
+        names = {b.name: b.cn for b in elite_options()}
+        # Defaults of the task: the two elites nearest to the first activated teleports of 新芽山谷
+        assert names['WorldBoss_1001017'] == '钻山蜥'
+        assert names['WorldBoss_1001010'] == '菜鸡'
+        assert all(b.kind == 'elite' for b in elite_options())
+
+    def test_hooks(self):
+        # The field fight answers the interruptions of the world navigation
+        assert WorldFight.is_world_combat is FieldCombat.is_world_combat
+        assert WorldFight.handle_world_combat is FieldCombat.handle_world_combat
+        assert World.is_world_combat is not FieldCombat.is_world_combat
+
+
+class TestWorldFightTargets:
+    from alasio.testing.screenshot import image
+
+    @image('combat/team_s1_start.webp')
+    def test_targets(self, main: WorldFight):
+        targets = main.world_fight_fixed()
+        assert [t.name for t in targets] == ['钻山蜥', '菜鸡']
+        assert all(t.plane == 100000 for t in targets)
+        # Fixed places of the elites in world metres
+        assert abs(targets[0].position[0] - 307.3) < 1 and abs(targets[0].position[1] + 139.7) < 1

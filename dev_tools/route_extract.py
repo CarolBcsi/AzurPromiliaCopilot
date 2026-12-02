@@ -312,7 +312,7 @@ def generate(data_folder, planes=GRID_PLANES):
 """
 Roads
 """
-ROAD_VERSION = 1
+ROAD_VERSION = 2
 ROAD_PLANES = (100000, 101000, 200000)
 # A path step longer than this is a jump between spawn positions, not a walk
 ROAD_STEP_M = 40.
@@ -327,6 +327,257 @@ ROAD_MERGE_M = 1.5
 ROAD_BRIDGE_M = 80.
 # Behaviour trees of flying characters
 ROAD_FLYING = ('_air',)
+
+
+"""
+Trails drawn on the map textures
+"""
+# Metres per pixel of the world-aligned image the trails are found on
+TRAIL_PX_M = 0.7
+# Lighter than the ground around by TRAIL_CONTRAST over TRAIL_KERNEL_M: narrower than that is a line, wider an area
+TRAIL_KERNEL_M = 9.
+TRAIL_CONTRAST = 22
+# Trail colour in OpenCV Lab: tan, not the grass (a < 107), not the whiter outlines of tree crowns (L > 215, b < 142)
+TRAIL_L = (120, 215)
+TRAIL_A = (107, 128)
+TRAIL_B = 142
+# Skeleton spurs shorter than this are pruned
+TRAIL_SPUR_M = 8.
+# A part of the trail network needs TRAIL_CHAIN_M metres a chain on average (the outlines of tree crowns, cliffs
+# and fences make meshes of short chains), TRAIL_JOINED_CHAIN_M if it joins the roads; and TRAIL_PART_M metres if
+# it does not
+TRAIL_PART_M = 80.
+TRAIL_CHAIN_M = 12.
+TRAIL_JOINED_CHAIN_M = 8.
+# A trail point this close to a road node joins the roads
+TRAIL_JOIN_M = 10.
+TRAIL_SIMPLIFY_M = 2.5
+# A trail this close to the game's paths is the same way, left out
+TRAIL_COVERED_M = 6.
+
+
+def trail_mask(rgb, px_m=TRAIL_PX_M):
+    """
+    Args:
+        rgb: World-aligned RGB of the map texture, px_m metres a pixel
+
+    Returns:
+        np.ndarray: bool, pixels of trails
+    """
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+    size = int(round(TRAIL_KERNEL_M / px_m)) | 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    tophat = cv2.morphologyEx(lab[..., 0], cv2.MORPH_TOPHAT, kernel)
+    lightness, a, b = (lab[..., k].astype(np.int32) for k in range(3))
+    mask = (tophat >= TRAIL_CONTRAST) & (lightness >= TRAIL_L[0]) & (lightness <= TRAIL_L[1]) \
+        & (a >= TRAIL_A[0]) & (a <= TRAIL_A[1]) & (b >= TRAIL_B)
+    mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    n, components, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    keep = np.zeros(n, bool)
+    keep[1:] = stats[1:, cv2.CC_STAT_AREA] * px_m * px_m >= 20.
+    return keep[components]
+
+
+def thinning(mask):
+    """Zhang-Suen thinning of a bool mask, the skeleton"""
+    img = mask.astype(np.uint8).copy()
+    img[0, :] = img[-1, :] = img[:, 0] = img[:, -1] = 0
+    changed = True
+    while changed:
+        changed = False
+        for step in (0, 1):
+            p = np.pad(img, 1)
+            p2, p3, p4, p5 = p[:-2, 1:-1], p[:-2, 2:], p[1:-1, 2:], p[2:, 2:]
+            p6, p7, p8, p9 = p[2:, 1:-1], p[2:, :-2], p[1:-1, :-2], p[:-2, :-2]
+            ring = [p2, p3, p4, p5, p6, p7, p8, p9, p2]
+            count = sum(q.astype(np.int32) for q in ring[:8])
+            turns = sum(((ring[k] == 0) & (ring[k + 1] == 1)).astype(np.int32) for k in range(8))
+            if step == 0:
+                c1, c2 = (p2 * p4 * p6) == 0, (p4 * p6 * p8) == 0
+            else:
+                c1, c2 = (p2 * p4 * p8) == 0, (p2 * p6 * p8) == 0
+            remove = (img == 1) & (count >= 2) & (count <= 6) & (turns == 1) & c1 & c2
+            if remove.any():
+                img[remove] = 0
+                changed = True
+    return img.astype(bool)
+
+
+def skeleton_chains(skeleton):
+    """
+    Chains of skeleton pixels between ends and junctions, and the loops.
+
+    Returns:
+        list[list[tuple[int, int]]]: (row, col) pixels of each chain
+    """
+    ys, xs = np.nonzero(skeleton)
+    index = {(y, x): k for k, (y, x) in enumerate(zip(ys.tolist(), xs.tolist()))}
+    pixels = list(index)
+    nbrs = [[] for _ in pixels]
+    for (y, x), k in index.items():
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            j = index.get((y + dy, x + dx))
+            if j is not None:
+                nbrs[k].append(j)
+        # A diagonal step only where no orthogonal pixel already links the two
+        for dy, dx in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+            j = index.get((y + dy, x + dx))
+            if j is not None and (y + dy, x) not in index and (y, x + dx) not in index:
+                nbrs[k].append(j)
+    degree = [len(n) for n in nbrs]
+    seen = set()
+    out = []
+
+    def walk(start, first):
+        chain = [start, first]
+        seen.add((start, first))
+        seen.add((first, start))
+        prev, cur = start, first
+        while degree[cur] == 2 and cur != start:
+            nxt = nbrs[cur][0] if nbrs[cur][0] != prev else nbrs[cur][1]
+            if (cur, nxt) in seen:
+                break
+            seen.add((cur, nxt))
+            seen.add((nxt, cur))
+            chain.append(nxt)
+            prev, cur = cur, nxt
+        return chain
+
+    for k in range(len(pixels)):
+        if degree[k] != 2:
+            for j in nbrs[k]:
+                if (k, j) not in seen:
+                    out.append(walk(k, j))
+    for k in range(len(pixels)):
+        if degree[k] == 2 and not any((k, j) in seen for j in nbrs[k]):
+            out.append(walk(k, nbrs[k][0]))
+    return [[pixels[k] for k in chain] for chain in out]
+
+
+def _polyline_length(points):
+    return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:]))
+
+
+def extract_trails(rgb, origin, road_nodes, px_m=TRAIL_PX_M):
+    """
+    Trails of a world-aligned image of the map texture.
+
+    Args:
+        rgb: (h, w, 3), row 0 at the north edge
+        origin: World (x, z) of the north-west corner
+        road_nodes: (n, 2) metres, nodes of the roads of the game's paths
+        px_m (float): Metres a pixel
+
+    Returns:
+        list[list[tuple[float, float]]]: Polylines in world metres, simplified
+        dict: Statistics
+    """
+    from tasks.map.route.roads import simplify
+    skeleton = thinning(trail_mask(rgb, px_m))
+    chains = []
+    for chain in skeleton_chains(skeleton):
+        points = [(origin[0] + (x + 0.5) * px_m, origin[1] - (y + 0.5) * px_m) for y, x in chain]
+        chains.append(points)
+    stats = {'skeleton_m': round(sum(_polyline_length(c) for c in chains))}
+
+    def end(point):
+        return round(point[0], 2), round(point[1], 2)
+
+    # Spurs: short chains with a free end
+    for _ in range(3):
+        degree = {}
+        for chain in chains:
+            for point in (chain[0], chain[-1]):
+                degree[end(point)] = degree.get(end(point), 0) + 1
+        kept = [c for c in chains if not (_polyline_length(c) < TRAIL_SPUR_M
+                                           and (degree[end(c[0])] == 1 or degree[end(c[-1])] == 1))]
+        if len(kept) == len(chains):
+            break
+        chains = kept
+    # Parts: what joins the roads, or a long network of long chains
+    parent = {}
+
+    def root(k):
+        parent.setdefault(k, k)
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for chain in chains:
+        a, b = root(end(chain[0])), root(end(chain[-1]))
+        if a != b:
+            parent[a] = b
+    metres, count, joined = {}, {}, set()
+    nodes = np.asarray(road_nodes, dtype=np.float64).reshape(-1, 2)
+    for chain in chains:
+        part = root(end(chain[0]))
+        metres[part] = metres.get(part, 0.) + _polyline_length(chain)
+        count[part] = count.get(part, 0) + 1
+        if len(nodes):
+            p = np.asarray(chain[::4] + [chain[-1]])
+            d = np.hypot(p[:, None, 0] - nodes[None, :, 0], p[:, None, 1] - nodes[None, :, 1])
+            if d.min() <= TRAIL_JOIN_M:
+                joined.add(part)
+    out = []
+    for chain in chains:
+        part = root(end(chain[0]))
+        mean = metres[part] / count[part]
+        if part in joined and mean >= TRAIL_JOINED_CHAIN_M \
+                or metres[part] >= TRAIL_PART_M and mean >= TRAIL_CHAIN_M:
+            out.append(simplify(chain, None, TRAIL_SIMPLIFY_M))
+    parts = {root(end(c[0])) for c in out}
+    stats.update(chains=len(out), metres=round(sum(_polyline_length(c) for c in out)),
+                 parts=len(parts), parts_joined=len(parts & joined))
+    return out, stats
+
+
+def segment_distance(points, segments):
+    """
+    Returns:
+        np.ndarray: (len(points),) metres from each point to the nearest segment
+    """
+    p = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+    if not len(segments) or not len(p):
+        return np.full(len(p), np.inf)
+    seg = np.asarray(segments, dtype=np.float64).reshape(-1, 2, 2)
+    a, ab = seg[:, 0], seg[:, 1] - seg[:, 0]
+    out = np.full(len(p), np.inf)
+    for k in range(0, len(p), 256):
+        q = p[k:k + 256, None, :] - a[None, :, :]
+        t = np.clip((q * ab[None]).sum(-1) / np.maximum((ab * ab).sum(-1), 1e-9)[None], 0., 1.)
+        d = np.hypot(*(q - t[..., None] * ab[None]).transpose(2, 0, 1))
+        out[k:k + 256] = d.min(axis=1)
+    return out
+
+
+def trail_new_parts(trails, segments):
+    """
+    The parts of trails farther than TRAIL_COVERED_M from the game's paths, each with the covered point before
+    and after it so it joins them.
+
+    Returns:
+        list[list[tuple]]: Polylines
+        int: Metres of trail left out as covered
+    """
+    out, covered = [], 0.
+    for polyline in trails:
+        near = segment_distance(polyline, segments) <= TRAIL_COVERED_M
+        run = []
+        for k, point in enumerate(polyline):
+            if near[k]:
+                if run:
+                    out.append(run + [point])
+                    run = []
+                if k + 1 < len(polyline) and near[k + 1]:
+                    covered += math.hypot(polyline[k + 1][0] - point[0], polyline[k + 1][1] - point[1])
+                elif k + 1 < len(polyline):
+                    run = [point]
+            else:
+                run.append(point)
+        if len(run) > 1:
+            out.append(run)
+    return out, round(covered)
 
 
 def walked_paths(records, plane):
@@ -347,18 +598,19 @@ def walked_paths(records, plane):
     return out
 
 
-def build_roads(records, plane, walk, base):
+def build_roads(records, plane, walk, base, trails=()):
     """
     Args:
         records: world_paths of the projection
         plane (int):
         walk (WalkGrid): The grid with its obstacles, for the joins
         base (WalkGrid): The generated grid, for the path steps (the characters walk them)
+        trails: Polylines [(x, z), ...] of the trails of the map texture
 
     Returns:
         dict: roads.json
     """
-    nodes, owner, edges = [], [], set()
+    nodes, owner, edges, trail_edges = [], [], set(), set()
     cells = {}
 
     def node(x, z, y, path):
@@ -369,7 +621,7 @@ def build_roads(records, plane, walk, base):
                     if math.hypot(nodes[k][0] - x, nodes[k][1] - z) <= ROAD_MERGE_M:
                         owner[k].add(path)
                         return k
-        nodes.append([round(x, 2), round(z, 2), round(y, 2)])
+        nodes.append([round(x, 2), round(z, 2), round(y, 2) if y is not None else None])
         owner.append({path})
         cells.setdefault(key, []).append(len(nodes) - 1)
         return len(nodes) - 1
@@ -392,39 +644,72 @@ def build_roads(records, plane, walk, base):
                 else:
                     edges.add((min(previous, k), max(previous, k)))
             previous = k
-    # Join the paths where they meet
+    # Trails: what the game's paths do not cover already; a step over water or out of the playable area is not
+    # walked
+    trails, covered = trail_new_parts(trails, [(nodes[i][:2], nodes[j][:2]) for i, j in edges])
+    trail_dropped = {'water': 0, 'blocked': 0, 'covered_m': covered}
+    for number, polyline in enumerate(trails):
+        previous = None
+        for x, z in polyline:
+            k = node(x, z, None, f'trail:{number}')
+            if previous is not None and previous != k:
+                line = base.line(nodes[previous][:2], nodes[k][:2])
+                if line.blocked > 0:
+                    trail_dropped['blocked'] += 1
+                elif line.water > 0:
+                    trail_dropped['water'] += 1
+                else:
+                    trail_edges.add((min(previous, k), max(previous, k)))
+            previous = k
+    # Join the paths where they meet: a node to the nearest node of each other path or trail, nearest pairs first
     joins = 0
     if nodes:
         xz = np.array([n[:2] for n in nodes])
         d = np.hypot(xz[:, None, 0] - xz[None, :, 0], xz[:, None, 1] - xz[None, :, 1])
         a, b = np.nonzero(np.triu(d <= ROAD_LINK_M, 1))
-        for i, j in zip(a.tolist(), b.tolist()):
-            if owner[i] & owner[j] or (i, j) in edges:
+        order = np.argsort(d[a, b], kind='stable')
+        joined = [set() for _ in nodes]
+        for i, j in zip(a[order].tolist(), b[order].tolist()):
+            if owner[i] & owner[j] or (i, j) in edges or (i, j) in trail_edges:
                 continue
-            if abs(nodes[i][2] - nodes[j][2]) > ROAD_SLOPE * max(d[i, j], 1.):
+            if owner[j] & joined[i] or owner[i] & joined[j]:
+                continue
+            if nodes[i][2] is not None and nodes[j][2] is not None \
+                    and abs(nodes[i][2] - nodes[j][2]) > ROAD_SLOPE * max(d[i, j], 1.):
                 continue
             if walk.line(nodes[i][:2], nodes[j][:2]).is_straight:
                 edges.add((i, j))
+                joined[i] |= owner[j]
+                joined[j] |= owner[i]
                 joins += 1
     # Nodes on an edge only, numbered again
-    used = sorted({k for edge in edges for k in edge})
+    used = sorted({k for edge in edges | trail_edges for k in edge})
     index = {k: n for n, k in enumerate(used)}
     out_edges = sorted((index[i], index[j]) for i, j in edges)
+    out_trails = sorted((index[i], index[j]) for i, j in trail_edges)
     out_nodes = [nodes[k] for k in used]
-    bridges = road_bridges(out_nodes, out_edges, walk)
-    metres = sum(math.hypot(out_nodes[j][0] - out_nodes[i][0], out_nodes[j][1] - out_nodes[i][1])
-                 for i, j in out_edges)
-    bridged = sum(math.hypot(out_nodes[j][0] - out_nodes[i][0], out_nodes[j][1] - out_nodes[i][1])
-                  for i, j in bridges)
+    bridges = road_bridges(out_nodes, out_edges + out_trails, walk)
+
+    def metres(pairs):
+        return round(sum(math.hypot(out_nodes[j][0] - out_nodes[i][0], out_nodes[j][1] - out_nodes[i][1])
+                         for i, j in pairs))
+
     return {
         'plane': plane, 'nodes': out_nodes, 'edges': [list(e) for e in out_edges],
-        'bridges': [list(e) for e in bridges],
+        'trails': [list(e) for e in out_trails], 'bridges': [list(e) for e in bridges],
         'generator': {'version': ROAD_VERSION, 'step_m': ROAD_STEP_M, 'slope': ROAD_SLOPE, 'link_m': ROAD_LINK_M,
-                      'merge_m': ROAD_MERGE_M, 'bridge_m': ROAD_BRIDGE_M},
+                      'merge_m': ROAD_MERGE_M, 'bridge_m': ROAD_BRIDGE_M, 'trail_px_m': TRAIL_PX_M,
+                      'trail_kernel_m': TRAIL_KERNEL_M, 'trail_contrast': TRAIL_CONTRAST, 'trail_l': TRAIL_L,
+                      'trail_a': TRAIL_A, 'trail_b': TRAIL_B, 'trail_spur_m': TRAIL_SPUR_M,
+                      'trail_part_m': TRAIL_PART_M, 'trail_chain_m': TRAIL_CHAIN_M,
+                      'trail_joined_chain_m': TRAIL_JOINED_CHAIN_M, 'trail_join_m': TRAIL_JOIN_M,
+                      'trail_covered_m': TRAIL_COVERED_M},
         'stats': {'paths': len(paths), 'nodes': len(out_nodes), 'edges': len(out_edges), 'joins': joins,
-                  'metres': round(metres), 'dropped': dropped, 'bridges': len(bridges),
-                  'bridge_metres': round(bridged), 'parts': road_parts(len(out_nodes), out_edges),
-                  'parts_bridged': road_parts(len(out_nodes), out_edges + bridges)},
+                  'metres': metres(out_edges), 'dropped': dropped, 'trails': len(out_trails),
+                  'trail_metres': metres(out_trails), 'trail_dropped': trail_dropped,
+                  'bridges': len(bridges), 'bridge_metres': metres(bridges),
+                  'parts': road_parts(len(out_nodes), out_edges + out_trails),
+                  'parts_bridged': road_parts(len(out_nodes), out_edges + out_trails + bridges)},
     }
 
 
@@ -479,7 +764,8 @@ def road_bridges(nodes, edges, walk):
         ri, rj = root(i), root(j)
         if ri == rj:
             continue
-        if abs(nodes[i][2] - nodes[j][2]) > ROAD_SLOPE * max(d[i, j], 1.):
+        if nodes[i][2] is not None and nodes[j][2] is not None \
+                and abs(nodes[i][2] - nodes[j][2]) > ROAD_SLOPE * max(d[i, j], 1.):
             continue
         if not walk.line(nodes[i][:2], nodes[j][:2]).is_straight:
             continue
@@ -492,20 +778,32 @@ def generate_roads(data_folder, planes=ROAD_PLANES):
     import module  # noqa: F401
     from tasks.map.route.objects import load_objects
     from tasks.map.route.walk import OBSTACLE_CATEGORIES, WalkGrid
+    from tasks.map.keywords import MapPlane
     data = Data(data_folder)
+    source = Source(data)
     records = data.load('world_paths')
     sha = data.manifest['files']['world_paths']['sha256']
     files = {}
     for ident in planes:
+        plane = MapPlane.find(ident)
         folder = os.path.join(ROOT, 'assets', 'map', str(ident))
         base = WalkGrid.from_files(folder, ident)
         # The grid as the planner loads it, without the roads this generates
         walk = WalkGrid.from_files(folder, ident)
         objects = load_objects(ident)
         walk.add_obstacles([(r[0], r[1]) for category in OBSTACLE_CATEGORIES for r in objects.rows(category)])
-        roads = build_roads(records, ident, walk, base)
+        # Trails of the map texture, world-aligned at TRAIL_PX_M
+        texture, shas, scale = source.texture(plane, 1. / (TRAIL_PX_M * plane.px_per_m))
+        grid = Grid(plane, cell=TRAIL_PX_M)
+        rgb = grid.sample(texture, scale)
+        paths = walked_paths(records, ident)
+        path_nodes = [(x, z) for record in paths for x, _, z in record['points']]
+        trails, trail_stats = extract_trails(rgb, grid.origin, path_nodes)
+        roads = build_roads(records, ident, walk, base, trails)
+        roads['stats']['trail_extract'] = trail_stats
         roads['data'] = data.version.replace('\n# Data: ', '; ')
-        roads['sources'] = {'world_paths': sha}
+        roads['sources'] = {'world_paths': sha,
+                            'map_textures': hashlib.sha256(''.join(sorted(shas)).encode()).hexdigest()}
         files[f'assets/map/{ident}/roads.json'] = json.dumps(roads, ensure_ascii=False, separators=(',', ':')) + '\n'
     return files
 

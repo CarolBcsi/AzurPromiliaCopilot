@@ -89,6 +89,16 @@ class TestZoom:
         assert main.bigmap_zoom_changed()
 
     @image('map/bigmap/zoom_max.webp')
+    def test_measured_scale(self, main: BigMap):
+        # At the largest zoom the texture matches at the scale the knob gives, 3.60 px/m
+        from tasks.map.bigmap.bigmap import ZOOM_KNOB_MAX, ZOOM_KNOB_MIN, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN
+        ratio = (main.bigmap_zoom_knob() - ZOOM_KNOB_MIN) / (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN)
+        scale = ZOOM_SCALE_MIN + (ZOOM_SCALE_MAX - ZOOM_SCALE_MIN) * ratio
+        view = locate_texture(main.device.image, VALLEY, scale=scale)
+        assert view is not None
+        assert abs(view.px_per_m - 3.60) < 0.05
+
+    @image('map/bigmap/zoom_max.webp')
     def test_max(self, main: BigMap):
         from assets.map.bigmap.asset import BIGMAP_ZOOM_KNOB
         from module.base.button import get_button
@@ -308,3 +318,27 @@ class TestNodeIcon:
         teleport = Teleport.find(1000003)
         similarity, centre = NodeIcon.get(teleport.icon_file).find(main.device.image, view.screen(*teleport.position))
         assert similarity >= NodeIcon.SIMILARITY
+
+
+class TestCoveredIcon:
+    @image('map/bigmap/node_under_arrow.webp')
+    def test_node_under_arrow(self, main: BigMap):
+        # The player stands on 倚风林地·星脉节点: the arrow covers the icon, the match alone misses it
+        from tasks.map.bigmap.bigmap import is_icon_covered
+        view = locate_texture(main.device.image, VALLEY)
+        teleport = Teleport.find(1000002)
+        point = view.screen(*teleport.position)
+        similarity, _ = NodeIcon.get(teleport.icon_file).find(main.device.image, point)
+        assert similarity < NodeIcon.SIMILARITY
+        assert is_icon_covered(main.device.image, view, point)
+
+    @image('map/bigmap/arrival.webp')
+    def test_not_covered(self, main: BigMap):
+        # Where nothing is drawn, nothing covers anything: 残迹深涧·简易节点 before the map drew it
+        from tasks.map.bigmap.bigmap import is_icon_covered
+        view = locate_texture(main.device.image, VALLEY)
+        assert not is_icon_covered(main.device.image, view, view.screen(*Teleport.find(1000012).position))
+
+    def test_two_misses(self):
+        from tasks.map.bigmap.bigmap import TELEPORT_MISSES
+        assert TELEPORT_MISSES == 2

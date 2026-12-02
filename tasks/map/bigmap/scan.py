@@ -6,8 +6,9 @@ Read what the big map shows of a whole plane: the markers of tasks/map/bigmap/ma
             for marker in self.bigmap_scan(MapPlane.find(100000), kinds=[MapMarkerType.find(91)]):
                 print(marker.kind, marker.position)
 
-The views step over the regions of the plane (MapRegion polygons) at the opening zoom, a view under the fog of
-war shows only the static markers that lie in it. A marker seen in two views is one.
+The map is zoomed out to 35 % first (the markers of most types show from 33 %, the map opens at 50 %), then the
+views step over the regions of the plane (MapRegion polygons); a view under the fog of war shows only the static
+markers that lie in it. A marker seen in two views is one. About 20 views on 新芽山谷.
 """
 import numpy as np
 
@@ -17,18 +18,25 @@ from alasio.logger import logger
 from assets.map.bigmap.asset import BIGMAP_DETAIL_CHECK
 from tasks.map.bigmap.bigmap import BigMap
 from tasks.map.bigmap.markers import MarkerFinder, merge_markers
-from tasks.map.bigmap.view import SCREEN_CENTRE
+from tasks.map.bigmap.view import SCREEN_CENTRE, default_scale
 from tasks.map.keywords import MapMarkerType, MapRegion
 
-# Metres between two views: the map on screen at the opening zoom less a margin, 2.1215 px/m on 新芽山谷
-SCAN_STEP = (460, 250)
-# A marker list that stays the same this long is complete, markers far from the player are drawn late
+# Screen px between two views: the map on screen less a margin
+SCAN_STEP_PX = (976, 530)
+# Zoom of the scan, percent of the slider: the markers of most types show from 33 %
+SCAN_ZOOM = 35
+# A marker list that stays the same this long is complete: markers far from the player are drawn a few seconds
+# after the map opens, the first view waits for them
 SETTLE_SECONDS = 1.5
 
 
-def scan_points(plane, step=SCAN_STEP):
+def scan_points(plane, step):
     """
     Centres of the views that cover the regions of a plane, in rows from north to south.
+
+    Args:
+        plane (MapPlane):
+        step (tuple[float, float]): Metres between two views, (x, z)
 
     Returns:
         list[tuple[float, float]]: World (x, z)
@@ -68,13 +76,14 @@ def _near_polygon(polygon, point, margin):
 
 
 class BigmapScan(BigMap):
-    def bigmap_markers(self, kinds=None, finder=None):
+    def bigmap_markers(self, kinds=None, finder=None, settle=True):
         """
-        Markers on the current view, once the map stops adding the ones far from the player.
+        Markers on the current view.
 
         Args:
-            kinds (list[MapMarkerType]): Types to name the markers by, None for the dynamic ones
+            kinds (list[MapMarkerType]): Types to name the markers by, None for all with an icon
             finder (MarkerFinder): To reuse one
+            settle (bool): Wait until the map stops adding markers, right after it opened
 
         Returns:
             list[Marker]: With world positions, [] if the view cannot be localised
@@ -84,18 +93,20 @@ class BigmapScan(BigMap):
         """
         if finder is None:
             finder = MarkerFinder(kinds if kinds is not None else
-                                  [k for k in MapMarkerType.instances.values() if k.dynamic or k.icon_files])
+                                  [k for k in MapMarkerType.instances.values() if k.icon_files])
         found = []
-        settle = Timer(SETTLE_SECONDS, count=2).start()
+        timer = Timer(SETTLE_SECONDS, count=2).start()
         for _ in self.loop(timeout=8):
             view = self.bigmap_locate(labels=False)
             if view is None:
                 return []
             current = finder.find(self.device.image, view, panel=self.appear(BIGMAP_DETAIL_CHECK))
+            if not settle:
+                return current
             if len(current) > len(found):
                 found = current
-                settle.reset()
-            if settle.reached():
+                timer.reset()
+            if timer.reached():
                 break
         return found
 
@@ -122,15 +133,19 @@ class BigmapScan(BigMap):
             self.bigmap_plane_set(plane)
         finder = MarkerFinder(kinds if kinds is not None else
                               [k for k in MapMarkerType.instances.values() if k.icon_files])
-        points = scan_points(plane)
-        found = []
+        # The markers far from the player show up a few seconds after the map opened
+        found = self.bigmap_markers(finder=finder)
+        if not self.bigmap_zoom_set(SCAN_ZOOM):
+            logger.warning('Bigmap scan at the opening zoom')
+        px_per_m = self.view.px_per_m if self.view is not None else default_scale(plane) * plane.px_per_m
+        points = scan_points(plane, step=(SCAN_STEP_PX[0] / px_per_m, SCAN_STEP_PX[1] / px_per_m))
         for index, point in enumerate(points):
             logger.info(f'Bigmap scan view {index + 1}/{len(points)} at ({point[0]:.0f}, {point[1]:.0f})')
             screen = self.bigmap_goto(point, area=(SCREEN_CENTRE[0] - 120, SCREEN_CENTRE[1] - 80,
                                                    SCREEN_CENTRE[0] + 120, SCREEN_CENTRE[1] + 80))
             if screen is None:
                 continue
-            found += self.bigmap_markers(finder=finder)
+            found += self.bigmap_markers(finder=finder, settle=False)
         markers = merge_markers([m for m in found if m.position is not None])
         for marker in markers:
             logger.info(f'Bigmap marker {marker}')

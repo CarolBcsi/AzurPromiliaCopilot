@@ -24,3 +24,10 @@ Crisis:
     CrisisRunsToday:
   displays:
     - [ Crisis, Scheduler, CrisisRunsToday ]
+
+WorldFight:
+  groups:
+    Scheduler: SchedulerU04
+    WorldFight:
+  displays:
+    - [ WorldFight, Scheduler ]

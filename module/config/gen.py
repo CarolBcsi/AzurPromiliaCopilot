@@ -33,6 +33,8 @@ class Generator(IndexGenerator):
         data = deep_set(data, keys='Dungeon.args.Stage.option', value=[d.name for d in _daily_dungeons()])
         data = deep_set(data, keys='Dungeon.args.FallbackStage.option',
                         value=['next', 'none'] + [d.name for d in _daily_dungeons()])
+        from tasks.combat.world_fight import elite_options
+        data = deep_set(data, keys='WorldFight.args.Elites.option', value=[b.name for b in elite_options()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
         data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
         groups = {}
@@ -51,6 +53,10 @@ class Generator(IndexGenerator):
                 data = deep_set(data, keys=['Dungeon', 'FallbackStage', lang, 'option_i18n', d.name], value=label)
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
+            from tasks.combat.world_fight import elite_options
+            for b in elite_options():
+                label = f'{b.plane.text(lang)} - {b.text(lang)}' if b.plane is not None else b.text(lang)
+                data = deep_set(data, keys=['WorldFight', 'Elites', lang, 'option_i18n', b.name], value=label)
             surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
             tier = '难度' if lang == 'zh-CN' else 'Tier '
             for stage in _crisis_stages():
@@ -121,6 +127,21 @@ class Generator(IndexGenerator):
             for plane in GATHER_PLANES:
                 data = deep_set(data, keys=['Gather', 'Planes', lang, 'option_i18n', f'MapPlane_{plane}'],
                                 value=MapPlane.find(plane).text(lang))
+        return data
+
+    @args_yaml_postprocess('kibo')
+    def kibo_options(cls, data):
+        from tasks.kibo.target import species_options
+        return deep_set(data, keys='KiboCatch.args.Species.option',
+                        value=['any'] + [s.name for s in species_options()])
+
+    @i18n_json_postprocess('kibo')
+    def kibo_i18n(cls, data):
+        from tasks.kibo.target import species_options
+        for lang in LANGS:
+            for species in species_options():
+                data = deep_set(data, keys=['KiboCatch', 'Species', lang, 'option_i18n', species.name],
+                                value=species.text(lang))
         return data
 
 

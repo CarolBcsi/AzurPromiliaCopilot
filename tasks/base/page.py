@@ -262,3 +262,27 @@ page_bigmap_mark.link(BIGMAP_PANEL_CLOSE, destination=page_bigmap)
 page_worldmap = Page(WORLDMAP_CHECK)
 page_bigmap.link(BIGMAP_GOTO_WORLD, destination=page_worldmap)
 page_worldmap.link(WORLDMAP_BACK, destination=page_bigmap)
+
+"""
+Kibo (tasks/kibo): star-link mode and the showcase of a kibo just caught
+"""
+from assets.kibo.card.asset import CARD_BIG  # noqa: E402
+from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE, STARLINK_EXIT  # noqa: E402
+
+# Star-link mode of the world, the world HUD hidden, left by its red X. Checked by the selected card of the
+# card column, the throw button is translucent and does not match over a bright scene
+page_starlink = Page(CARD_BIG)
+page_starlink.link(STARLINK_EXIT, destination=page_main)
+# Showcase of a kibo just caught, closed by tapping the blank area. It ends in page_main
+page_get_pet = Page(GET_PET_CHECK)
+page_get_pet.link(GET_PET_CLOSE, destination=page_main)
+
+"""
+Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings
+"""
+from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402
+
+# 设置, the gear of the main menu. Nothing on this page is ever changed, the six tabs share the title
+page_settings = Page(SETTINGS_CHECK)
+page_menu.link(MENU_GOTO_SETTINGS, destination=page_settings)
+page_settings.link(MENU_CLOSE, destination=page_menu)

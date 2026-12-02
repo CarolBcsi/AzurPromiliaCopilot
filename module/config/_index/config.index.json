@@ -19,7 +19,7 @@
       "combat/combat_i18n.json"
     ],
     "config": {
-      "task": ["Dungeon", "Weekly", "Crisis"],
+      "task": ["Dungeon", "Weekly", "Crisis", "WorldFight"],
       "group": []
     }
   },
@@ -53,6 +53,28 @@
     ],
     "config": {
       "task": ["Home"],
+      "group": []
+    }
+  },
+  "kibo": {
+    "file": "kibo/kibo_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "kibo/kibo_i18n.json"
+    ],
+    "config": {
+      "task": ["KiboCatch"],
+      "group": []
+    }
+  },
+  "redeem": {
+    "file": "redeem/redeem_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "redeem/redeem_i18n.json"
+    ],
+    "config": {
+      "task": ["Redeem"],
       "group": []
     }
   },

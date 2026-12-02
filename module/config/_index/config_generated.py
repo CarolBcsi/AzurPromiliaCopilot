@@ -10,6 +10,8 @@ if t.TYPE_CHECKING:
     from ..dashboard import dashboard_model as dashboard
     from ..gather import gather_model as gather
     from ..home import home_model as home
+    from ..kibo import kibo_model as kibo
+    from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
 
 
@@ -51,6 +53,10 @@ class ConfigGenerated(AlasioConfigBase):
     Crisis: "combat.Crisis"
     CrisisRunsToday: "combat.CrisisRunsToday"
 
+    # ----- WorldFight -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldFight: "combat.WorldFight"
+
     """
     ========== nav: home ==========
     """
@@ -85,6 +91,20 @@ class ConfigGenerated(AlasioConfigBase):
     Freebies: "reward.Freebies"
 
     """
+    ========== nav: kibo ==========
+    """
+    # ----- KiboCatch -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboCatch: "kibo.KiboCatch"
+
+    """
+    ========== nav: redeem ==========
+    """
+    # ----- Redeem -----
+    # Scheduler: "alasio.SchedulerU04"
+    Redeem: "redeem.Redeem"
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
@@ -104,3 +124,5 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWheat: "dashboard.HomeWheat"
     HomeEgg: "dashboard.HomeEgg"
     HomeHatching: "dashboard.HomeHatching"
+    KiboCaughtToday: "dashboard.KiboCaughtToday"
+    KiboCaughtWeek: "dashboard.KiboCaughtWeek"

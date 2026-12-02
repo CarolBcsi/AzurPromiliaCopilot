@@ -37,10 +37,12 @@ def stops(*targets, via=()):
 class Script:
     """Stubs of the device-facing methods of World, recording the calls"""
 
-    def __init__(self, world, goto=(), teleport=True, relocate=True, nearest=None):
+    def __init__(self, world, goto=(), teleport=True, relocate=True, nearest=None, locked=()):
         self.calls = []
         self.goto_results = list(goto)
         self.teleport_result = teleport
+        # Ids of teleports that are not activated, all of them if teleport=False
+        self.locked = set(locked)
         self.nearest = nearest or FakeTeleport(9, 'nearest', (5., 5.))
         world.teleport = self.teleport
         world.teleport_nearest = self.teleport_nearest
@@ -51,7 +53,7 @@ class Script:
 
     def teleport(self, teleport):
         self.calls.append(('teleport', teleport.id))
-        return self.teleport_result
+        return self.teleport_result and teleport.id not in self.locked
 
     def teleport_nearest(self, plane, position):
         self.calls.append(('nearest', position))
@@ -87,16 +89,24 @@ class TestRouteRun:
         assert (run.done, run.skipped, run.legs) == (0, 3, 0) and script.calls == []
 
     @image('base/world_day.webp')
-    def test_locked_teleport(self, main: World):
-        script = Script(main, teleport=False)
+    def test_locked_teleport(self, main: World, monkeypatch):
+        import tasks.map.world.world as module
+        script = Script(main, locked={1})
+        nearest = [FakeTeleport(9, 'nearest', (5., 5.))]
+        monkeypatch.setattr(module, 'nearest_teleport', lambda plane, position, exclude=(): nearest[0])
         plan = RoutePlan(plane=100000, legs=[
             RouteLeg(teleport=FakeTeleport(1, 'locked', (0., 0.)), stops=stops(target(1, 10, 10)))], unreachable=[])
         run = main.route_run(plan, lambda stop: DONE)
         assert run.locked == ['locked'] and run.done == 1
         # The nearest activated teleport replaces it, the walk starts at its landing
-        assert ('nearest', (10., 10.)) in script.calls and ('init', (5., 5.)) in script.calls
+        assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
+            ('teleport', 1), ('teleport', 9), ('init', (5., 5.))]
+        # Its landing 300 m away: the leg is skipped, the route goes on
+        nearest[0] = FakeTeleport(9, 'far', (-290., 10.))
+        run = main.route_run(plan, lambda stop: DONE)
+        assert (run.done, run.skipped, run.aborted) == (0, 1, '')
         # No activated teleport on the map at all: the route stops
-        script.nearest = None
+        nearest[0] = None
         plan.legs.append(RouteLeg(teleport=FakeTeleport(2, 'two', (0., 0.)), stops=stops(target(2, 20, 20))))
         run = main.route_run(plan, lambda stop: DONE)
         assert (run.done, run.skipped, run.legs, run.aborted) == (0, 1, 1, 'teleports')
@@ -222,3 +232,21 @@ class TestWorldGoto:
         assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
             ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
         del main.DETOUR_SIDES
+
+
+def test_teleport_record(tmp_path):
+    from tasks.map.route.record import next_daily_reset
+    from tasks.map.world.teleports import TeleportRecord
+    file = str(tmp_path / 'apc.teleports.json')
+    record = TeleportRecord(file)
+    fog, far = Teleport.find(1000003), Teleport.find(1000005)
+    now = 1796170000.
+    record.update({fog, far}, now=now)
+    record.save()
+    # Locked until the next daily reset, then tried again
+    again = TeleportRecord(file)
+    assert again.teleports(now=now + 60) == {fog, far}
+    assert again.teleports(now=next_daily_reset(now) + 1) == set()
+    # One that worked since leaves the record, the other keeps its time
+    again.update({far}, now=now + 120)
+    assert again.locked == {far.id: int(next_daily_reset(now))}

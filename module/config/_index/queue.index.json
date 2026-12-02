@@ -23,6 +23,10 @@
     "zh-CN": "危机讨伐",
     "en-US": "Crisis"
   },
+  "WorldFight": {
+    "zh-CN": "野外头目",
+    "en-US": "Field Elites"
+  },
   "Gather": {
     "zh-CN": "采集",
     "en-US": "Gathering"
@@ -30,6 +34,14 @@
   "Home": {
     "zh-CN": "家园",
     "en-US": "Homestead"
+  },
+  "KiboCatch": {
+    "zh-CN": "星结奇波",
+    "en-US": "Kibo Catching"
+  },
+  "Redeem": {
+    "zh-CN": "兑换码",
+    "en-US": "Gift Codes"
   },
   "DailyQuest": {
     "zh-CN": "每日活跃",
