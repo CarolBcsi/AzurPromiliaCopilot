@@ -67,6 +67,17 @@
       "group": []
     }
   },
+  "redeem": {
+    "file": "redeem/redeem_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "redeem/redeem_i18n.json"
+    ],
+    "config": {
+      "task": ["Redeem"],
+      "group": []
+    }
+  },
   "reward": {
     "file": "reward/reward_config.json",
     "i18n": [

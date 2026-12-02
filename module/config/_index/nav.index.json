@@ -196,5 +196,20 @@
         "en-US": "Kibo Catching"
       }
     }
+  },
+  "redeem": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Gift Codes"
+      }
+    },
+    "card-Redeem-Redeem": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Gift Codes"
+      }
+    }
   }
 }

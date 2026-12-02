@@ -3,6 +3,34 @@ from alasio.logger import logger
 
 from module.config._index.task_entry import TaskEntryGenerated
 
+# Areas blacked out on the screenshots of error logs, (x1, y1, x2, y2) at 1280x720.
+# Users attach log/error/<time>_<config>.zip to bug reports, the screenshots must not tell who the player is.
+PRIVACY_AREAS = (
+    # UID:xxxxxxxxxxx at the bottom left of every page, at the same place whatever the latency on its left
+    (98, 690, 244, 720),
+    # Nickname of the player in the main menu
+    (116, 40, 396, 86),
+    # Nickname in the damage row of the combat HUD, "1P <nickname> <damage>"
+    (16, 276, 256, 310),
+    # Names under the three team cards of 单人挑战, the setup page of commissions:
+    # the protagonist carries the nickname, in whichever slot it is
+    (650, 552, 1175, 590),
+)
+
+
+def privacy_mask(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot
+
+    Returns:
+        np.ndarray: A copy with the UID and the nickname blacked out
+    """
+    image = image.copy()
+    for x1, y1, x2, y2 in PRIVACY_AREAS:
+        image[y1:y2, x1:x2] = 0
+    return image
+
 
 class Scheduler(TaskEntryGenerated):
     """
@@ -49,6 +77,14 @@ class Scheduler(TaskEntryGenerated):
         for name in restart_tasks:
             self.skip_first_tasks.discard(name)
         return True
+
+    def _save_error_log(self):
+        """
+        Upstream writes the last screenshots into the error zip, mask them before
+        """
+        for data in self.device.screenshot_deque:
+            data['image'] = privacy_mask(data['image'])
+        super()._save_error_log()
 
     def _task_loop(self):
         try:
