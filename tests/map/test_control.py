@@ -218,17 +218,17 @@ class TestObstacleMemory:
 class TestWalkCombat:
     @image('map/control/hud_on_foot.webp')
     def test_hp_full(self, main: MapControl):
-        assert 0.95 <= main.hp_fill() <= 1.0
+        assert main.hp_ratio() == 1.
         assert not main.is_field_combat()
 
     @image('map/control/hud_on_foot.webp')
     def test_hurt_twice_hands_over(self, main: MapControl):
         readings = iter([0.98, 0.98, 0.9, 0.85, 0.85, 0.85, 0.3, 0.2])
-        main.hp_fill = lambda: next(readings)
+        main.hp_ratio = lambda: next(readings)
         handled = []
 
         def handle():
-            handled.append(main.hp_fill.__name__)
+            handled.append(now)
             return len(handled) < 2
 
         main.handle_walk_combat = handle

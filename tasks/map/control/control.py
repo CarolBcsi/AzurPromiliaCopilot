@@ -447,7 +447,7 @@ class MapControl(NavState):
         Returns:
             bool: True to end the walk with 'combat'
         """
-        hp = self.hp_fill()
+        hp = self.hp_ratio()
         if hp > state['hp']:
             state['hp'] = hp
         state['hurt'] = state['hurt'] + 1 if hp < state['hp'] - self.HURT_DROP else 0

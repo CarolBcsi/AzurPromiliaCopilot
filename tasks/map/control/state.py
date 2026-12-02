@@ -8,17 +8,15 @@ A fight in the field: native auto battle shows 自动战斗中 above the HP bar 
 track, COMBAT_FIGHTING), but while the joystick is held the banner reads 玩家接管中 whatever happens. So a walk
 also watches the HP bar: HP going down while walking means something hits the character.
 """
-import numpy as np
-
 from alasio.logger import logger
 
+from assets.combat.state.asset import COMBAT_FIGHTING
 from tasks.base.ui import UI
+from tasks.combat.state import CombatState
 
 # Mount button of the world HUD, tap to get on or off the riding kibo, and the area of its icon and ring
 MOUNT_BUTTON = (68, 566)
 MOUNT_AREA = (38, 536, 98, 596)
-# HP bar of the world HUD, the white fill grows from the left
-HP_BAR = (501, 652, 767, 657)
 
 
 def _count(image, area, condition):
@@ -52,19 +50,8 @@ class NavState(UI):
         white = _count(self.device.image, MOUNT_AREA, lambda r, g, b: (r > 200) & (g > 200) & (b > 200))
         return white >= 400
 
-    def hp_fill(self):
-        """
-        Returns:
-            float: Share of the HP bar that is filled, read from the right: the HP text drawn in its middle does
-                not matter above 2/3. About 0.98 at full HP
-        """
-        x1, y1, x2, y2 = HP_BAR
-        band = self.device.image[y1:y2, x1:x2]
-        filled = (band.min(axis=2) >= 200).sum(axis=0) >= 3
-        columns = np.nonzero(filled)[0]
-        if not len(columns):
-            return 0.
-        return float((columns.max() + 1) / (x2 - x1))
+    # HP of the member on the field, 0 to 1: the HP bar is the same on the world HUD as in a dungeon
+    hp_ratio = CombatState.hp_ratio
 
     def is_field_combat(self):
         """
@@ -74,10 +61,6 @@ class NavState(UI):
         Returns:
             bool:
         """
-        try:
-            from assets.combat.state.asset import COMBAT_FIGHTING
-        except ImportError:
-            return False
         return self.appear(COMBAT_FIGHTING)
 
     def handle_walk_combat(self):
@@ -89,7 +72,7 @@ class NavState(UI):
         Returns:
             bool: True to walk on, False to end the walk with 'combat'
         """
-        hp = self.hp_fill()
+        hp = self.hp_ratio()
         if hp >= self.FLEE_HP:
             logger.info(f'Fight on the way, HP {hp:.2f}: keep running')
             return True
