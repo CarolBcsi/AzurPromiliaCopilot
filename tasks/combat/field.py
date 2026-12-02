@@ -26,8 +26,8 @@ SWITCH_INTERVAL = 25
 
 # Nothing left on screen this long after fighting: the fight is over
 FIELD_END = 5
-# Nothing to fight within this long: nothing here
-FIELD_ENGAGE = 12
+# Seconds of attacks at the start to provoke what stands around
+FIELD_ENGAGE = 8
 # Leave the fight below this HP of the member on the field
 FIELD_RETREAT_HP = 0.2
 # Switch to another member below this HP
@@ -161,7 +161,7 @@ class FieldCombat(CombatState, CombatTeam):
         result = 'timeout'
         # Native auto battle fights without a click, the stuck detector must not count it as stuck
         stuck_timer = Timer(10).start()
-        for _ in self.loop(skip_first=skip_first_screenshot):
+        for _ in self.loop(skip_first=skip_first_screenshot and self.device.has_cached_screenshot()):
             if time.time() - start > timeout:
                 logger.warning('Field fight timeout')
                 break
@@ -199,17 +199,25 @@ class FieldCombat(CombatState, CombatTeam):
                     result = 'win'
                     break
                 continue
-            if engage.reached():
-                # Look around: an outward spiral, like the commission walk
-                if holds >= len(WALK_SPIRAL) // 2:
-                    logger.info('Nothing to fight here')
-                    result = 'none'
-                    break
-                dx, dy, duration = WALK_SPIRAL[holds]
-                holds += 1
-                self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
-                engage = Timer(4, count=3).start()
+            # Creatures that are not fighting show a name label only, no HP bar: lock on to the nearest
+            # one and attack, it starts the fight (a creature that does not attack ignores native auto)
+            if not engage.reached():
+                if not locked:
+                    self.field_tap(FIGHT_LOCKON)
+                    locked = True
+                self.field_attack()
                 continue
+            # Look around: an outward spiral, like the commission walk, then try again
+            if holds >= len(WALK_SPIRAL) // 2:
+                logger.info('Nothing to fight here')
+                result = 'none'
+                break
+            dx, dy, duration = WALK_SPIRAL[holds]
+            holds += 1
+            self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
+            locked = False
+            engage = Timer(6, count=3).start()
+            continue
 
         self.device.screenshot_interval_set()
         logger.attr('FieldFight', result)
