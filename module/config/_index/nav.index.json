@@ -125,6 +125,21 @@
       }
     }
   },
+  "gather": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "采集",
+        "en-US": "Gathering"
+      }
+    },
+    "card-Gather-Gather": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "采集",
+        "en-US": "Gathering"
+      }
+    }
+  },
   "reward": {
     "_info": {
       "i18n": {

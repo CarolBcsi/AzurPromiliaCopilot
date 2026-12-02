@@ -1,0 +1,426 @@
+"""
+Waypoints and the closed-loop walk to them, in world metres.
+
+`GotoController` is the decision of one frame, without any device: it gets the position of the minimap
+(or None when unknown) and the time of the frame, and answers what the joystick should do. MapControl
+(control.py) runs it on the device. It is designed for 2 to 5 frames per second:
+
+- steer by the joystick angle, `bearing - camera`, and learn the camera from the measured travel;
+- predictive stop: release when the travel during the age of the fix plus the coasting reaches the target;
+- stall detection: no progress for a while, jump (bounded), then give up;
+- dead-man: release the joystick when no fresh fix arrives;
+- release on any discontinuity of the position.
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from alasio.logger import logger
+
+from tasks.map.resource.resource import angle_diff, bearing, distance
+
+
+@dataclass
+class Waypoint:
+    # Position to go to, (x, z) world metres
+    position: tuple
+    # Position diff < threshold is considered as arrived, `threshold` first if it is set
+    threshold: float = None
+    waypoint_threshold: float = 3.
+    endpoint_threshold: float = 1.5
+    # Max move speed, 'run' or 'walk'
+    speed: str = 'run'
+    # A list of expected events at the end, e.g. ['item']; callables that return True to stop
+    expected_end: list = field(default_factory=list)
+    # Seconds allowed, None for an estimate from the distance
+    timeout: float = None
+
+    def __str__(self):
+        return f'Waypoint(({self.position[0]:.1f}, {self.position[1]:.1f}), {self.speed})'
+
+    __repr__ = __str__
+
+    def run(self) -> 'Waypoint':
+        self.speed = 'run'
+        return self
+
+    def walk(self) -> 'Waypoint':
+        self.speed = 'walk'
+        return self
+
+    def set_threshold(self, threshold) -> 'Waypoint':
+        self.threshold = threshold
+        return self
+
+    def get_threshold(self, end):
+        if self.threshold is not None:
+            return self.threshold
+        return self.endpoint_threshold if end else self.waypoint_threshold
+
+    @staticmethod
+    def expected_to_str(results):
+        return [result.__name__ if callable(result) else str(result) for result in results]
+
+    def match_results(self, results):
+        if not results and not self.expected_end:
+            return []
+        return list(set(self.expected_to_str(results)) & set(self.expected_to_str(self.expected_end)))
+
+
+def ensure_waypoint(point) -> Waypoint:
+    if isinstance(point, Waypoint):
+        return point
+    return Waypoint(tuple(point))
+
+
+def ensure_waypoints(points) -> list:
+    if isinstance(points, Waypoint) or (isinstance(points, tuple) and len(points) == 2
+                                        and not isinstance(points[0], (tuple, list, Waypoint))):
+        points = [points]
+    return [ensure_waypoint(point) for point in points]
+
+
+@dataclass
+class Command:
+    # 'steer': push the joystick to `bearing`; 'release': lift it; 'jump': tap jump, the joystick stays;
+    # 'wait': keep what is going on; 'arrive': done; 'stuck' / 'lost' / 'timeout': give up
+    action: str
+    bearing: float = 0.
+    run: bool = False
+    # Camera to steer with, `screen angle = bearing - camera`
+    camera: float = 0.
+
+    @property
+    def is_end(self):
+        return self.action in ('arrive', 'stuck', 'lost', 'timeout')
+
+
+class MotionModel:
+    """
+    Speeds and delays of the character on foot, metres and seconds, measured on the device:
+    the joystick walks below a push of 60 px and runs from 70 px on, the speed does not depend on the push
+    beyond that. A mount runs about 7.2 m/s.
+    """
+    WALK_SPEED = 1.3
+    RUN_SPEED = 4.25
+    # From the release of the joystick taking effect to standing still, metres. Measured from the release
+    # command: 1.4-2.7 m running, 0.7 m walking, including the input lag
+    COAST_RUN = 1.5
+    COAST_WALK = 0.45
+    # From a touch command to the character reacting
+    INPUT_LAG = 0.1
+
+
+class GotoController:
+    # Closer than this, walk
+    WALK_DISTANCE = 5.
+    # Release the joystick when the last fix is older than this
+    DEADMAN = 0.8
+    # Give up when no fix for this long
+    LOST_TIMEOUT = 12.
+    # Learn the camera from moves longer than this between two fixes, held this long at the same angle
+    LEARN_DISTANCE = 0.6
+    LEARN_HOLD = 0.35
+    # A camera estimate off by more than this after learning is a side slide along a wall, not learnt
+    LEARN_OUTLIER = 50.
+    # Stall: the best distance has to improve by STALL_PROGRESS within STALL_TIME
+    STALL_PROGRESS = 0.6
+    STALL_TIME = 1.6
+    JUMP_MAX = 2
+    # Progress that resets the jump counter
+    JUMP_RESET_PROGRESS = 2.5
+    # A fix further than this from the motion bound is a discontinuity
+    DISCONTINUITY_MARGIN = 3.
+    SPEED_MAX = 12.
+    # Standing still: moves less than this between two fixes
+    STILL_DISTANCE = 0.25
+    # The first touch after the character stood idle for a while is sometimes ignored by the game:
+    # no move at all this long after the finger went down, lift it and put it down again
+    RETOUCH_TIME = 1.5
+    RETOUCH_DISTANCE = 0.5
+    RETOUCH_MAX = 2
+
+    def __init__(self, waypoint: Waypoint, end=True, camera=None, motion=MotionModel):
+        self.waypoint = waypoint
+        self.end = end
+        self.threshold = waypoint.get_threshold(end)
+        self.motion = motion
+        # Bearing that the joystick up pushes to; None until the minimap cone or a move tells
+        self.camera = camera
+        self.camera_learnt = 0
+        self.start_time = None
+        self.start_distance = None
+        self.last_position = None
+        self.last_time = None
+        self.speed = 0.
+        # Joystick
+        self.down = False
+        self.down_time = 0.
+        self.steer_bearing = None
+        self.steer_camera = None
+        self.steer_time = 0.
+        # When the current command took effect on the device
+        self.steer_effect = 0.
+        # (time the command took effect, joystick angle or None when released)
+        self.screen_history = []
+        self.run = False
+        # Stall
+        self.best = None
+        self.best_time = 0.
+        self.jumps = 0
+        self.jump_best = None
+        # After a predictive release, wait for the character to stop before deciding
+        self.settling = False
+        # Position when the finger went down, and the number of times it was put down again
+        self.down_position = None
+        self.retouches = 0
+        # Seconds between two frames, learnt
+        self.interval = 0.4
+        self.results = []
+
+    """
+    Camera
+    """
+
+    def camera_hint(self, camera):
+        """
+        The view cone of the minimap, used until the travel says better
+        """
+        if camera is None:
+            return
+        if self.camera is None or self.camera_learnt == 0:
+            self.camera = camera % 360
+
+    def screen_during(self, t0, t1):
+        """
+        Joystick angle that drove the character between two times
+
+        Returns:
+            float: Time weighted angle, None if released or turned more than 25 degrees meanwhile
+        """
+        history = self.screen_history
+        if not history or history[0][0] > t0:
+            return None
+        angles, weights = [], []
+        for i, (effect, screen) in enumerate(history):
+            end = history[i + 1][0] if i + 1 < len(history) else t1
+            start, end = max(effect, t0), min(end, t1)
+            if end <= start:
+                continue
+            if screen is None:
+                return None
+            angles.append(screen)
+            weights.append(end - start)
+        if not angles:
+            return None
+        rad = np.radians(angles)
+        mean = float(np.degrees(np.arctan2(np.average(np.sin(rad), weights=weights),
+                                           np.average(np.cos(rad), weights=weights))) % 360)
+        if max(abs(angle_diff(a, mean)) for a in angles) > 25:
+            return None
+        return mean
+
+    def learn(self, position, now):
+        """
+        Learn the camera from the travel between the last fix and this one
+        """
+        if self.last_position is None:
+            return
+        # Past the acceleration, the direction only settles after a short hold
+        if now - self.down_time < self.LEARN_HOLD:
+            return
+        moved = distance(self.last_position, position)
+        if moved < self.LEARN_DISTANCE:
+            return
+        screen = self.screen_during(self.last_time, now)
+        if screen is None:
+            return
+        travel = bearing(self.last_position, position)
+        observed = (travel - screen) % 360
+        if self.camera is None:
+            self.camera = observed
+            self.camera_learnt = 1
+            return
+        diff = angle_diff(observed, self.camera)
+        if self.camera_learnt >= 2 and abs(diff) > self.LEARN_OUTLIER:
+            return
+        weight = 0.6 if self.camera_learnt < 2 else 0.35
+        self.camera = (self.camera + weight * diff) % 360
+        self.camera_learnt += 1
+
+    """
+    Decision
+    """
+
+    def _steer(self, target_bearing, run, now, age=0.):
+        camera = 0. if self.camera is None else self.camera
+        screen = (target_bearing - camera) % 360
+        if not self.down or self.steer_bearing is None:
+            turn = 180.
+        else:
+            turn = abs(angle_diff(screen, (self.steer_bearing - self.steer_camera) % 360))
+        if turn > 3 or run != self.run:
+            self.steer_time = now
+            self.steer_effect = now + age + self.motion.INPUT_LAG
+            self._history(self.steer_effect, screen)
+        if turn > 20:
+            # A new direction, the stall timer starts again
+            self.best_time = now
+        if not self.down:
+            self.down_time = now
+            self.down_position = self.last_position
+        self.down = True
+        self.steer_bearing = target_bearing
+        self.steer_camera = camera
+        self.run = run
+        return Command('steer', bearing=target_bearing, run=run, camera=camera)
+
+    def _release(self, age=0.):
+        self.down = False
+        self.steer_bearing = None
+        self._history((self.last_time or 0.) + age + self.motion.INPUT_LAG, None)
+        return Command('release')
+
+    def _history(self, effect, screen):
+        history = self.screen_history
+        while history and history[-1][0] >= effect:
+            history.pop()
+        history.append((effect, screen))
+        del history[:-8]
+
+    def timeout(self):
+        """
+        Seconds allowed: twice the travel time from the first fix, and some margin
+        """
+        if self.waypoint.timeout is not None:
+            return self.waypoint.timeout
+        if self.start_distance is None:
+            return 30.
+        speed = self.motion.RUN_SPEED if self.waypoint.speed == 'run' else self.motion.WALK_SPEED
+        return 10. + 2. * self.start_distance / speed
+
+    def step(self, position, now, age=0.15, local=True):
+        """
+        Args:
+            position: (x, z) of the minimap, None if unknown
+            now: Time of the frame the position comes from
+            age: Seconds from the frame to the command reaching the device (processing)
+            local: False if the tracker found the position again by a global search, a discontinuity
+
+        Returns:
+            Command:
+        """
+        if self.start_time is None:
+            self.start_time = now
+        if position is None:
+            return self._step_unknown(now)
+
+        # Discontinuity: a fix that the motion can not explain, or a global relocalisation
+        if self.last_position is not None:
+            dt = max(now - self.last_time, 0.)
+            jump = distance(self.last_position, position)
+            if not local or jump > self.SPEED_MAX * dt + self.DISCONTINUITY_MARGIN:
+                logger.warning(f'Position jumped {jump:.1f}m in {dt:.2f}s, release')
+                self.last_position, self.last_time = position, now
+                self.speed = 0.
+                self.best = None
+                self.settling = False
+                if self.down:
+                    return self._release()
+                return Command('wait')
+
+        self.learn(position, now)
+        # Nothing pushed the character before the first fix, it stands
+        moved = self.down
+        if self.last_position is not None:
+            dt = now - self.last_time
+            step = distance(self.last_position, position)
+            moved = step >= self.STILL_DISTANCE
+            if 0 < dt <= 1.5:
+                self.speed = step / dt
+                self.interval = 0.7 * self.interval + 0.3 * dt
+            else:
+                self.speed = 0.
+        self.last_position, self.last_time = position, now
+
+        target = self.waypoint.position
+        remain = distance(position, target)
+        target_bearing = bearing(position, target)
+        if self.start_distance is None:
+            self.start_distance = remain
+
+        # Arrive
+        if remain <= self.threshold:
+            if not self.end:
+                return Command('arrive')
+            if self.down:
+                self.settling = True
+                return self._release()
+            if not moved:
+                return Command('arrive')
+            return Command('wait')
+        if self.settling:
+            # Released before the target, wait until the character stands, then go on
+            if moved:
+                return Command('wait')
+            self.settling = False
+
+        # Timeout
+        if now - self.start_time > self.timeout():
+            logger.warning(f'Goto {self.waypoint} timeout')
+            return Command('timeout')
+
+        # The game ignored the touch: lift and touch again, the next frame steers
+        if self.down and self.down_position is not None and self.retouches < self.RETOUCH_MAX \
+                and now - self.down_time >= self.RETOUCH_TIME \
+                and distance(self.down_position, position) < self.RETOUCH_DISTANCE:
+            self.retouches += 1
+            logger.info(f'The character does not move, touch the joystick again ({self.retouches}/{self.RETOUCH_MAX})')
+            return self._release()
+
+        # Stall
+        if self.best is None or remain < self.best - self.STALL_PROGRESS:
+            self.best, self.best_time = remain, now
+            if self.jump_best is not None and remain < self.jump_best - self.JUMP_RESET_PROGRESS:
+                self.jumps = 0
+                self.jump_best = None
+        elif self.down and now - self.best_time > self.STALL_TIME and now - self.down_time > self.STALL_TIME:
+            if self.jumps >= self.JUMP_MAX:
+                logger.warning(f'Goto {self.waypoint} stuck at {remain:.1f}m after {self.jumps} jumps')
+                return Command('stuck')
+            self.jumps += 1
+            self.jump_best = self.best
+            self.best_time = now
+            logger.info(f'No progress, jump ({self.jumps}/{self.JUMP_MAX})')
+            return Command('jump', bearing=target_bearing, run=self.run, camera=self.steer_camera or 0.)
+
+        # Predictive stop at the end point. Released now, the character goes on for the age of the fix and the
+        # input lag, then coasts; not released, it goes on for another frame interval at least.
+        if self.end and self.down:
+            coast = self.motion.COAST_RUN if self.run else self.motion.COAST_WALK
+            stop_now = remain - self.speed * (age + self.motion.INPUT_LAG) - coast
+            stop_next = stop_now - self.speed * self.interval
+            if stop_next < -self.threshold or (abs(stop_now) <= self.threshold and abs(stop_next) >= abs(stop_now)):
+                self.settling = True
+                return self._release()
+        # Run far away, walk the last metres so a frame interval of travel stays within the threshold
+        run = self.waypoint.speed == 'run' and remain > self.walk_distance()
+        return self._steer(target_bearing, run, now, age=age)
+
+    def walk_distance(self):
+        """
+        Distance from the target where running stops: one frame interval and the lag at run speed, the coasting
+        """
+        motion = self.motion
+        return max(self.WALK_DISTANCE,
+                   motion.RUN_SPEED * (self.interval + motion.INPUT_LAG + 0.15) + motion.COAST_RUN + self.threshold)
+
+    def _step_unknown(self, now):
+        last = self.last_time if self.last_time is not None else self.start_time
+        if now - last > self.LOST_TIMEOUT:
+            logger.warning(f'Goto {self.waypoint}: no position for {now - last:.1f}s')
+            return Command('lost')
+        if self.down and now - last > self.DEADMAN:
+            logger.info('No fresh position, release the joystick')
+            return self._release()
+        return Command('wait')

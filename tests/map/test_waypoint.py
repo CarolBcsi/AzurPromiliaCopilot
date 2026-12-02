@@ -1,0 +1,206 @@
+"""
+The goto decision on a simulated character: a point that moves along `joystick angle + camera` at walk or run
+speed after a short acceleration, observed at about 3 frames per second with noise and latency.
+"""
+import numpy as np
+
+from tasks.map.control.waypoint import Command, GotoController, MotionModel, Waypoint, ensure_waypoints
+from tasks.map.resource.resource import distance
+
+
+class Wall:
+    def __init__(self, a, b, jumpable):
+        self.a = np.array(a, float)
+        self.b = np.array(b, float)
+        self.jumpable = jumpable
+
+    def crosses(self, p, q):
+        def ccw(a, b, c):
+            return (c[1] - a[1]) * (b[0] - a[0]) > (b[1] - a[1]) * (c[0] - a[0])
+        a, b = self.a, self.b
+        return ccw(p, a, b) != ccw(q, a, b) and ccw(p, q, a) != ccw(p, q, b)
+
+
+class Character:
+    # First order response: coasting ACCEL * speed after the release, 1.5 m running, as measured
+    ACCEL = 0.35
+    # Measured: walking starts about 0.35 s after the push, running 0.15 s
+    START_WALK = 0.35
+    START_RUN = 0.15
+
+    def __init__(self, position, camera, walls=(), motion=MotionModel, ignore_touches=0):
+        self.p = np.array(position, float)
+        self.camera = camera
+        self.walls = list(walls)
+        self.motion = motion
+        self.speed = 0.
+        self.direction = 0.
+        self.down = False
+        self.down_time = 0.
+        self.screen = 0.
+        self.run = False
+        self.jump_until = -1.
+        self.time = 0.
+        # The game ignores the first touches after idling
+        self.ignore_touches = ignore_touches
+        self.ignored = False
+
+    def apply(self, command: Command):
+        if command.action in ('steer', 'jump'):
+            if not self.down:
+                self.down_time = self.time
+                self.ignored = self.ignore_touches > 0
+                self.ignore_touches -= 1
+            self.down = True
+            self.screen = (command.bearing - command.camera) % 360
+            self.run = command.run
+            if command.action == 'jump':
+                self.jump_until = self.time + 0.6
+        elif command.action == 'release' or command.is_end:
+            self.down = False
+
+    def advance(self, seconds):
+        steps = max(int(seconds / 0.01), 1)
+        dt = seconds / steps
+        for _ in range(steps):
+            self.time += dt
+            start = self.START_RUN if self.run else self.START_WALK
+            if self.down and not self.ignored and self.time - self.down_time >= start:
+                target = self.motion.RUN_SPEED if self.run else self.motion.WALK_SPEED
+                self.direction = (self.screen + self.camera) % 360
+            else:
+                target = 0.
+            # First order response, coasting distance about speed * ACCEL
+            self.speed += (target - self.speed) * min(dt / self.ACCEL, 1.)
+            rad = np.radians(self.direction)
+            q = self.p + self.speed * dt * np.array([np.sin(rad), np.cos(rad)])
+            if any(w.crosses(self.p, q) and not (w.jumpable and self.time < self.jump_until) for w in self.walls):
+                self.speed = 0.
+                continue
+            self.p = q
+
+
+def simulate(controller, character, seconds=40., interval=0.33, age=0.15, noise=0.15, blackout=None, seed=0):
+    """
+    Returns:
+        tuple[str, list]: Final action, log of (time, position, command)
+    """
+    rng = np.random.default_rng(seed)
+    t = 0.
+    log = []
+    while t < seconds:
+        position = tuple(character.p + rng.normal(0, noise, 2))
+        if blackout is not None and blackout[0] <= t < blackout[1]:
+            position = None
+        command = controller.step(position, t, age=age)
+        log.append((t, tuple(character.p), command))
+        # The command takes effect after the processing time
+        character.advance(age)
+        character.apply(command)
+        if command.is_end:
+            return command.action, log
+        gap = interval * rng.uniform(0.8, 1.2)
+        character.advance(gap - age)
+        t += gap
+    return 'running', log
+
+
+class TestGoto:
+    def test_arrive_with_unknown_camera(self):
+        waypoint = Waypoint((30., 20.))
+        character = Character((0., 0.), camera=73.)
+        action, log = simulate(GotoController(waypoint), character)
+        assert action == 'arrive'
+        assert distance(character.p, waypoint.position) <= waypoint.endpoint_threshold + 0.3
+        assert log[-1][0] < 20
+
+    def test_learns_camera(self):
+        controller = GotoController(Waypoint((-40., 10.)))
+        character = Character((0., 0.), camera=200.)
+        action, _ = simulate(controller, character)
+        assert action == 'arrive'
+        assert abs((controller.camera - 200. + 180) % 360 - 180) < 15
+
+    def test_camera_hint(self):
+        controller = GotoController(Waypoint((12., -25.)))
+        controller.camera_hint(130.)
+        character = Character((0., 0.), camera=120.)
+        action, log = simulate(controller, character)
+        assert action == 'arrive'
+        assert distance(character.p, (12., -25.)) <= 1.8
+
+    def test_slow_frames(self):
+        waypoint = Waypoint((25., 25.))
+        character = Character((0., 0.), camera=0.)
+        action, _ = simulate(GotoController(waypoint), character, interval=0.5, age=0.25)
+        assert action == 'arrive'
+        assert distance(character.p, waypoint.position) <= waypoint.endpoint_threshold + 0.3
+
+    def test_deadman_release(self):
+        controller = GotoController(Waypoint((60., 0.)))
+        character = Character((0., 0.), camera=0.)
+        _, log = simulate(controller, character, seconds=4.5, blackout=(2., 10.))
+        released = [t for t, _, c in log if c.action == 'release' and t >= 2.]
+        assert released and released[0] <= 2. + controller.DEADMAN + 0.5
+        assert not character.down
+
+    def test_lost(self):
+        controller = GotoController(Waypoint((60., 0.)))
+        character = Character((0., 0.), camera=0.)
+        action, _ = simulate(controller, character, seconds=20., blackout=(1., 30.))
+        assert action == 'lost'
+
+    def test_discontinuity(self):
+        controller = GotoController(Waypoint((40., 0.)))
+        assert controller.step((0., 0.), 0.).action == 'steer'
+        assert controller.step((0.5, 0.), 0.3).action == 'steer'
+        assert controller.step((30., 25.), 0.6).action == 'release'
+        assert controller.step((30.4, 25.), 0.9).action == 'steer'
+
+    def test_global_fix_is_discontinuity(self):
+        controller = GotoController(Waypoint((40., 0.)))
+        controller.step((0., 0.), 0.)
+        assert controller.step((0.6, 0.), 0.3, local=False).action == 'release'
+
+    def test_stuck_wall(self):
+        wall = Wall((10., -50.), (10., 50.), jumpable=False)
+        controller = GotoController(Waypoint((30., 0.)))
+        character = Character((0., 0.), camera=0., walls=[wall])
+        action, log = simulate(controller, character)
+        assert action == 'stuck'
+        assert sum(c.action == 'jump' for _, _, c in log) == GotoController.JUMP_MAX
+        assert character.p[0] < 10.
+
+    def test_jump_over_low_wall(self):
+        wall = Wall((10., -50.), (10., 50.), jumpable=True)
+        waypoint = Waypoint((30., 0.))
+        character = Character((0., 0.), camera=0., walls=[wall])
+        action, log = simulate(GotoController(waypoint), character)
+        assert action == 'arrive'
+        assert 1 <= sum(c.action == 'jump' for _, _, c in log) <= GotoController.JUMP_MAX
+
+    def test_waypoint_passes_through(self):
+        controller = GotoController(Waypoint((5., 0.)), end=False)
+        character = Character((0., 0.), camera=0.)
+        action, log = simulate(controller, character)
+        assert action == 'arrive'
+        assert all(c.action != 'release' for _, _, c in log)
+
+    def test_ignored_touch(self):
+        controller = GotoController(Waypoint((20., 5.)))
+        character = Character((0., 0.), camera=30., ignore_touches=1)
+        action, log = simulate(controller, character)
+        assert action == 'arrive'
+        assert controller.retouches == 1
+        assert distance(character.p, (20., 5.)) <= 1.8
+
+    def test_already_there(self):
+        controller = GotoController(Waypoint((1., 1.)))
+        assert controller.step((1.2, 0.9), 0.).action == 'arrive'
+
+
+def test_ensure_waypoints():
+    assert len(ensure_waypoints((1., 2.))) == 1
+    assert len(ensure_waypoints([(1., 2.), (3., 4.)])) == 2
+    assert ensure_waypoints(Waypoint((1., 2.)).walk())[0].speed == 'walk'
+    assert Waypoint((0., 0.)).set_threshold(4).get_threshold(True) == 4
