@@ -19,7 +19,7 @@
       "combat/combat_i18n.json"
     ],
     "config": {
-      "task": ["Dungeon", "Weekly", "Crisis"],
+      "task": ["Dungeon", "Weekly", "Crisis", "WorldFight"],
       "group": []
     }
   },
