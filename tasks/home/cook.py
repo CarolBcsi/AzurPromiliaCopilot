@@ -1,3 +1,5 @@
+import math
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -7,7 +9,7 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_cook
 from tasks.home.base import HomeUI
-from tasks.home.keywords import HomeCooking
+from tasks.home.keywords import HomeCooking, HomeFood
 from tasks.home.ocr import MaterialCounter
 
 # "拥有数量: 4" on the recipe card
@@ -203,6 +205,20 @@ class HomeCook(HomeUI):
                 logger.info('Cooking queue is idle')
                 break
 
+    def cook_target(self, recipe):
+        """
+        Food to keep: two runs of feeding (see feed_target) of the plain quality of the recipe, at least
+        HomeCook.TargetStock.
+
+        Returns:
+            int:
+        """
+        conf = self.config.HomeCook
+        food = HomeFood.find_or_none(recipe.variants[0][2]) if recipe.variants else None
+        if food is None or not food.pet_satiety or not hasattr(self, 'feed_target'):
+            return conf.TargetStock
+        return max(conf.TargetStock, math.ceil(2 * self.feed_target() / food.pet_satiety))
+
     def cook(self):
         """
         Collect finished food, then start a batch of the configured recipe while
@@ -240,8 +256,9 @@ class HomeCook(HomeUI):
         logger.attr('CookIdleRows', idle)
         if need > 0 and recipe.materials[0].items == WHEAT_ITEMS:
             self.config.HomeWheat.set(owned)
-        if stock >= conf.TargetStock:
-            logger.info(f'Stock {stock} reached target {conf.TargetStock}')
+        target = self.cook_target(recipe)
+        if stock >= target:
+            logger.info(f'Stock {stock} reached target {target}')
             return 0
         if need <= 0:
             logger.warning('Material counter unreadable, skip cooking')
@@ -249,7 +266,7 @@ class HomeCook(HomeUI):
         if idle <= 0:
             logger.info('No idle row in the cooking queue')
             return 0
-        quantity = min(conf.TargetStock - stock, (owned - conf.MaterialReserve) // need)
+        quantity = min(target - stock, (owned - conf.MaterialReserve) // need)
         if quantity <= 0:
             logger.info(f'Material {owned} is not enough for {need} above the reserve {conf.MaterialReserve}')
             return 0

@@ -214,12 +214,12 @@
     },
     "TargetStock": {
       "zh-CN": {
-        "name": "目标库存",
-        "help": "食物库存达到这个数后不再烹饪"
+        "name": "最低库存",
+        "help": "食物至少做到这么多；两次运行要投喂的更多时，按需要烹饪"
       },
       "en-US": {
-        "name": "Target stock",
-        "help": "Stop cooking when you own this many"
+        "name": "Least stock",
+        "help": "Cook at least this many; more when two runs of feeding need more"
       }
     },
     "MaterialReserve": {
@@ -250,12 +250,12 @@
     },
     "TargetSatiety": {
       "zh-CN": {
-        "name": "目标饱腹值",
-        "help": "饱腹值达到这个数后不再投喂"
+        "name": "最低饱腹值",
+        "help": "餐桌至少放到这个饱腹值。劳作的奇波到下次运行前要吃的更多时，按需要投喂"
       },
       "en-US": {
-        "name": "Target satiety",
-        "help": "Stop feeding when satiety reaches this"
+        "name": "Least satiety",
+        "help": "Fill the table to at least this; more when the working kibo eat more until the next run"
       }
     },
     "Foods": {

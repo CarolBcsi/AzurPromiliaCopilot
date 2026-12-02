@@ -58,6 +58,11 @@ def food_stars():
     return {item: quality for recipe in HomeCooking.all() for quality, _, item in recipe.variants}
 
 
+# A working kibo spends 1 satiety every 720 s on the farm (HomeLaborJob), crafts and eggs take more
+KIBO_SATIETY_PER_HOUR = 5
+FEED_MARGIN = 1.5
+
+
 class HomeFeed(HomeStrip):
     def feed_allowed_foods(self):
         """
@@ -185,6 +190,22 @@ class HomeFeed(HomeStrip):
         self.record_satiety(current, total)
         return fed
 
+    def feed_target(self):
+        """
+        Satiety the table should hold: what the working kibo eat until the next run, with a margin, and at least
+        HomeFeed.TargetSatiety. A kibo eats by itself at the table when hungry, an empty table stops the work.
+
+        Returns:
+            int:
+        """
+        conf = self.config.HomeFeed
+        level = self.home_level()
+        workers = level.worker_max - self.hub_chips.get('workers', 0) if level is not None else 0
+        need = int(workers * KIBO_SATIETY_PER_HOUR * self.config.Home.RunInterval * FEED_MARGIN)
+        target = max(conf.TargetSatiety, need)
+        logger.attr('FeedTarget', f'{target} ({workers} workers)')
+        return target
+
     def feed(self):
         """
         Pages:
@@ -192,12 +213,11 @@ class HomeFeed(HomeStrip):
             out: page_home or page_home_food
         """
         logger.hr('Home feed', level=1)
-        conf = self.config.HomeFeed
         foods = self.feed_allowed_foods()
         if not foods:
             logger.info('No food allowed, skip feeding')
             return 0
-        target = conf.TargetSatiety
+        target = self.feed_target()
         self.ui_ensure(page_home)
         current, total = self.get_hub_satiety()
         self.record_satiety(current, total)

@@ -63,3 +63,20 @@ class TestWarehouse:
         from tasks.home.farm import SEED_CARD_QUANTITY
         assert main.get_seed_card() == WHEAT
         assert Digit(main.seed_card_area(SEED_CARD_QUANTITY), name='Q').ocr_single_line(main.device.image) == 40
+
+
+class TestFeedTarget:
+    def test_targets(self):
+        from module.config.config import Config
+        from tasks.home.keywords import HomeCooking
+        from tasks.home.home import Home as H
+        home = H.__new__(H)
+        home.config = Config('template', task='Home')
+        home.hub_chips = {'workers': 7, 'plots': 36, 'pasture': 12}
+        home.config.HomeLevel.Value = 35
+        # level 35 has 29 worker places, 22 at work: 22 x 5 a hour x 4 hours x 1.5 = 660, below the floor 1000
+        assert home.feed_target() == 1000
+        home.config.Home.RunInterval = 12
+        assert home.feed_target() == 1980
+        # two runs of feeding in 普通小份波波饼 of 25
+        assert home.cook_target(HomeCooking.find(1051)) == 159
