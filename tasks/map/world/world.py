@@ -68,8 +68,10 @@ class World(MapControl, BigMap):
     # from the nearest landing plus TELEPORT_METRES (a teleport takes 15-28 s, about 90 m of running)
     WALK_LIMIT = 80.
     TELEPORT_METRES = 90.
-    # Metres from a stop that count as arrived
+    # Metres from a stop that count as arrived; blocked this close counts too, a node on a bush or a ledge is
+    # within the 3 m of its 采集 row
     STOP_THRESHOLD = 2.
+    STOP_BLOCKED = 3.
     # A route stops after this many failed stops in a row
     FAILURES_IN_ROW = 5
     # Seconds to get a fix of the minimap
@@ -198,7 +200,7 @@ class World(MapControl, BigMap):
         """
         waypoints = [Waypoint(tuple(p), expected_end=self.world_interrupts()) for p in via]
         waypoints.append(Waypoint(tuple(stop.position), threshold=threshold or self.STOP_THRESHOLD,
-                                  expected_end=self.world_interrupts()))
+                                  blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
         names = {check.__name__ for check in self.world_interrupts()}
         detours = list(self.DETOUR_SIDES)
         while waypoints:
