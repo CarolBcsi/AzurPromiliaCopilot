@@ -231,7 +231,8 @@ class CombatState(UI):
         """
         if self._approach_timer is None:
             self.combat_approach_reset()
-        if not self.is_combat_waiting() or not self.is_combat_auto_on():
+        # The banner 待机中 is native auto battle on too: the HUD of 武备获取 has no auto toggle
+        if not self.is_combat_waiting() or not (self.is_combat_auto_on() or self.is_auto_standby()):
             self._approach_timer.clear()
             return False
         if not self._approach_timer.started():

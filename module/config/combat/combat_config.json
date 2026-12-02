@@ -67,6 +67,31 @@
         "dt": "select",
         "value": "next",
         "option": ["next", "none", "DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103", "DailyDungeon_201", "DailyDungeon_203", "DailyDungeon_205", "DailyDungeon_202", "DailyDungeon_204", "DailyDungeon_206", "DailyDungeon_207", "DailyDungeon_301", "DailyDungeon_302", "DailyDungeon_305", "DailyDungeon_306", "DailyDungeon_310", "DailyDungeon_303", "DailyDungeon_304", "DailyDungeon_307", "DailyDungeon_308", "DailyDungeon_309"]
+      },
+      "WeeklyRuns": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "WeeklyRuns",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 20
+      },
+      "WeeklyWeapon": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "WeeklyWeapon",
+        "dt": "select",
+        "value": "DailyDungeon_301",
+        "option": ["none", "DailyDungeon_301", "DailyDungeon_302", "DailyDungeon_305", "DailyDungeon_306", "DailyDungeon_310", "DailyDungeon_303", "DailyDungeon_304", "DailyDungeon_307", "DailyDungeon_308", "DailyDungeon_309"]
+      },
+      "WeeklyMaterial": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "WeeklyMaterial",
+        "dt": "select",
+        "value": "DailyDungeon_102",
+        "option": ["none", "DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103"]
       }
     },
     "Scheduler": {
@@ -121,6 +146,46 @@
       "Value": {
         "task": "Dungeon",
         "group": "DungeonLossesToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "DungeonWeekWeapon": {
+      "_info": {"group": "DungeonWeekWeapon", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#c9a13b"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "DungeonWeekWeapon",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "DungeonWeekWeapon",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "DungeonWeekMaterial": {
+      "_info": {"group": "DungeonWeekMaterial", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#6cbf73"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "DungeonWeekMaterial",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "DungeonWeekMaterial",
         "arg": "Value",
         "i18ngroup": "DashboardAmount",
         "dt": "input-int",
