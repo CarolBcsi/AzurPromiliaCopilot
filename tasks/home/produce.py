@@ -6,8 +6,14 @@ what makes it: HomeProduct.group is the production group of the buildings that m
 recipe, a material may be made itself (风铜锭 from 风铜矿 and 木炭), the chain ends at raw
 materials that only gathering brings.
 """
+import json
+import os
+import time
 from collections import defaultdict
 from functools import cache
+
+from alasio.ext import env
+from alasio.logger import logger
 
 from tasks.home.keywords import HomeBuilding, HomeProduct
 
@@ -104,3 +110,21 @@ def production_needs(missing, depth=4):
             add(tuple(key), amount, 0)
     order = sorted(make, key=lambda k: -level[k])
     return {k: make[k] for k in order}, dict(raw)
+
+
+def save_needs(config, raw):
+    """
+    Write the raw materials the orders are short of, for the Gather task:
+    config/<config>.needs.json, {"version": 1, "time": <unix seconds>, "items": {"common_item:303000": 40}}
+
+    Args:
+        config: The config of the task
+        raw (dict[tuple[str, int], int]): (table, id) -> amount still short
+    """
+    if config.is_template_config:
+        return
+    items = {f'{table}:{ident}': int(amount) for (table, ident), amount in sorted(raw.items()) if amount > 0}
+    file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config.config_name}.needs.json')
+    with open(file, 'w', encoding='utf-8') as f:
+        json.dump({'version': 1, 'time': int(time.time()), 'items': items}, f, ensure_ascii=False, indent=1)
+    logger.attr('OrderNeeds', items)
