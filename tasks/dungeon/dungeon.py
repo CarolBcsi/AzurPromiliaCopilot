@@ -229,7 +229,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             return losses + start - 1
         return losses
 
-    def dungeon_prepare(self, dungeon, reserve):
+    def dungeon_prepare(self, dungeon, reserve, losses=None):
         """
         Select the stage and difficulty to fight on the catalog. When a run is affordable, put the
         configured member on the field first: a commission starts with the character on the field
@@ -238,6 +238,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         Args:
             dungeon (DailyDungeon): The configured stage
             reserve (int): Stamina to keep
+            losses (int): Losses that pick the difficulty, None for dungeon_losses()
 
         Returns:
             tuple[DailyDungeon, int, int] | None: Stage, difficulty (1 is I) and the stamina of one claim,
@@ -247,8 +248,10 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             in: Any
             out: page_dungeon_daily, stage and difficulty selected
         """
+        if losses is None:
+            losses = self.dungeon_losses()
         self.ui_ensure(page_dungeon_daily)
-        selected = self.dungeon_select(dungeon, self.dungeon_losses())
+        selected = self.dungeon_select(dungeon, losses)
         if selected is None:
             return None
         stage, difficulty = selected
@@ -263,11 +266,86 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         self.team_active_set(slot)
         # The catalog keeps its selection, this only checks it again
         self.ui_ensure(page_dungeon_daily)
-        selected = self.dungeon_select(dungeon, self.dungeon_losses())
+        selected = self.dungeon_select(dungeon, losses)
         if selected is None:
             return None
         stage, difficulty = selected
         return stage, difficulty, cost
+
+    def dungeon_week_counter(self, stage):
+        """
+        Returns:
+            The weekly counter of the tab of a stage (DungeonWeekWeapon, DungeonWeekMaterial),
+                None for 首领挑战 that no weekly task asks for
+        """
+        if stage.tab == 3:
+            return self.config.DungeonWeekWeapon
+        if stage.tab == 1:
+            return self.config.DungeonWeekMaterial
+        return None
+
+    def dungeon_weekly_plan(self, dungeon):
+        """
+        Runs the weekly tasks of the battle pass still ask for (完成5次日常委托-武备获取 / -基础材料).
+        The tab of the configured stage gets its runs from that stage.
+
+        Args:
+            dungeon (DailyDungeon): The configured stage
+
+        Returns:
+            list[tuple[DailyDungeon, int]]: Stage and runs to do this week, before the configured stage
+        """
+        conf = self.config.Dungeon
+        plan = []
+        if not conf.WeeklyRuns:
+            return plan
+        for name in (conf.WeeklyWeapon, conf.WeeklyMaterial):
+            if name == 'none':
+                continue
+            stage = DailyDungeon.find(name)
+            if stage.tab == dungeon.tab:
+                continue
+            counter = self.dungeon_week_counter(stage)
+            counter.update()
+            need = conf.WeeklyRuns - counter.Value
+            if need > 0:
+                plan.append((stage, need))
+        return plan
+
+    def dungeon_weekly_run(self, stage, need, reserve):
+        """
+        Runs of a stage for the weekly tasks, at its highest unlocked difficulty. A lost fight leaves the
+        rest of them for the next day.
+
+        Returns:
+            tuple[int, bool]: Runs claimed, and False if the stamina ran out before the runs were done
+        """
+        logger.hr(f'Dungeon weekly {stage.cn}', level=1)
+        logger.info(f'{stage.cn}: {need} runs of the week left')
+        cost = max(stage.stage(d).stamina for d in stage.difficulties)
+        self.potion_run(need=cost + reserve)
+        prepared = self.dungeon_prepare(stage, reserve, losses=0)
+        if prepared is None:
+            return 0, True
+        _, _, cost = prepared
+        self.combat(cost=cost, limit=need, reserve=reserve)
+        self.dungeon_claimed_add(stage)
+        if self.combat_defeated:
+            logger.warning(f'Lost the fight of {stage.cn}, its weekly runs wait for the next day')
+            return self.combat_claimed, True
+        return self.combat_claimed, self.combat_claimed >= need
+
+    def dungeon_claimed_add(self, stage):
+        """
+        Count the claims of the last combat()
+        """
+        if not self.combat_claimed:
+            return
+        self.config.DungeonRunsToday.add(self.combat_claimed)
+        counter = self.dungeon_week_counter(stage)
+        if counter is not None:
+            counter.update()
+            counter.add(self.combat_claimed)
 
     def dungeon_get_cost(self, dungeon, difficulty):
         """
@@ -352,7 +430,23 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         tomorrow = False
         # A lost fight spends nothing, the next try needs no look into the bag
         potion = True
-        while 1:
+        # The other tabs the weekly tasks of the battle pass ask for come first, the configured stage gets
+        # the rest of the stamina
+        rest = True
+        for stage, need in self.dungeon_weekly_plan(dungeon):
+            if limit:
+                need = min(need, limit)
+            claimed, enough = self.dungeon_weekly_run(stage, need, reserve)
+            quest = quest or claimed > 0
+            if limit:
+                limit -= claimed
+                if limit <= 0:
+                    rest = False
+                    break
+            if not enough:
+                rest = False
+                break
+        while rest:
             # Potions first, the bag is another page. Fights follow as long as potions were used
             if potion:
                 self.potion_run(need=cost + reserve)
@@ -364,8 +458,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
 
             done = self.combat(cost=cost, limit=limit, reserve=reserve)
-            if self.combat_claimed:
-                self.config.DungeonRunsToday.add(self.combat_claimed)
+            self.dungeon_claimed_add(stage)
             if done:
                 quest = True
             if self.combat_defeated:

@@ -4,10 +4,12 @@ Dungeon:
     Dungeon:
     DungeonRunsToday:
     DungeonLossesToday:
+    DungeonWeekWeapon:
+    DungeonWeekMaterial:
     StaminaPotion:
     PotionUsedToday:
   displays:
-    - [ Dungeon, Scheduler, DungeonRunsToday, DungeonLossesToday ]
+    - [ Dungeon, Scheduler, DungeonRunsToday, DungeonLossesToday, DungeonWeekWeapon, DungeonWeekMaterial ]
     - [ StaminaPotion, PotionUsedToday ]
 
 Weekly:

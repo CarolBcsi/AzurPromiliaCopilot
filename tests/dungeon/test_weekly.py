@@ -1,0 +1,127 @@
+import numpy as np
+import pytest
+from alasio.testing.screenshot_device import ScreenshotDevice
+
+from module.config.config import Config
+from tasks.dungeon.dungeon import Dungeon
+from tasks.dungeon.keywords import DailyDungeon
+
+WEAPON = 'DailyDungeon_301'
+MATERIAL = 'DailyDungeon_102'
+
+
+class StubDungeon(Dungeon):
+    """Dungeon without the device: each combat() claims what `claims` says, or `stamina` runs at most"""
+
+    def __init__(self, stamina=99):
+        super().__init__(config=Config('template', task='Dungeon'),
+                         device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        self.stamina = stamina
+        self.runs = []
+        self.delays = []
+
+    def combat_leftover(self, skip_first_screenshot=True):
+        return False
+
+    def potion_run(self, need):
+        return 0
+
+    def dungeon_prepare(self, dungeon, reserve, losses=None):
+        return dungeon, 1, 30
+
+    def combat(self, cost, limit=0, reserve=0, claim=True):
+        claimed = min(limit or self.stamina, self.stamina)
+        self.stamina -= claimed
+        self.runs.append((self._stage, claimed))
+        self.combat_claimed = claimed
+        self.combat_done = claimed
+        self.combat_defeated = False
+        return claimed
+
+    def dungeon_potion_left(self):
+        return False
+
+    def combat_call_quests(self):
+        pass
+
+    def ui_ensure(self, destination, skip_first_screenshot=True):
+        pass
+
+    def stamina_get(self, skip_first_screenshot=True):
+        return 0
+
+    def dungeon_stamina_delay(self, stamina, cost, reserve):
+        self.delays.append('stamina')
+
+
+@pytest.fixture
+def stub(monkeypatch):
+    main = StubDungeon()
+    # The expiry check of a counter needs the server time of a real config
+    for group in (main.config.DungeonWeekWeapon, main.config.DungeonWeekMaterial, main.config.DungeonRunsToday,
+                  main.config.DungeonLossesToday, main.config.PotionUsedToday):
+        monkeypatch.setattr(type(group), 'update', lambda self: None)
+    # Remember the stage each combat() is for
+    prepare = StubDungeon.dungeon_prepare
+
+    def dungeon_prepare(self, dungeon, reserve, losses=None):
+        self._stage = dungeon.name
+        return prepare(self, dungeon, reserve, losses)
+
+    monkeypatch.setattr(StubDungeon, 'dungeon_prepare', dungeon_prepare)
+    monkeypatch.setattr(StubDungeon, 'dungeon_weekly_reserve', lambda self: 0)
+    return main
+
+
+class TestWeeklyPlan:
+    def test_plan(self, stub):
+        stage = DailyDungeon.find('DailyDungeon_101')
+        # Defaults: 5 runs of each tab a week; 银光闪闪 is a 基础材料 stage itself, only 武备获取 needs runs
+        assert [(s.name, n) for s, n in stub.dungeon_weekly_plan(stage)] == [(WEAPON, 5)]
+        stub.config.DungeonWeekWeapon.set(3)
+        assert [(s.name, n) for s, n in stub.dungeon_weekly_plan(stage)] == [(WEAPON, 2)]
+        stub.config.DungeonWeekWeapon.set(5)
+        assert stub.dungeon_weekly_plan(stage) == []
+        # A 首领挑战 stage configured: both tabs need their own runs
+        boss = DailyDungeon.find('DailyDungeon_201')
+        assert [(s.name, n) for s, n in stub.dungeon_weekly_plan(boss)] == [(MATERIAL, 5)]
+        stub.config.Dungeon.WeeklyRuns = 0
+        assert stub.dungeon_weekly_plan(boss) == []
+
+    def test_counter(self, stub):
+        assert stub.dungeon_week_counter(DailyDungeon.find(WEAPON)) is stub.config.DungeonWeekWeapon
+        assert stub.dungeon_week_counter(DailyDungeon.find(MATERIAL)) is stub.config.DungeonWeekMaterial
+        assert stub.dungeon_week_counter(DailyDungeon.find('DailyDungeon_201')) is None
+
+
+class TestWeeklyRun:
+    def test_weapon_first(self, stub):
+        stub.stamina = 7
+        stub.run()
+        # The 5 runs of 武备获取 of the week, then the rest on the configured stage
+        assert stub.runs == [(WEAPON, 5), ('DailyDungeon_101', 2)]
+        assert stub.config.DungeonWeekWeapon.Value == 5
+        assert stub.config.DungeonWeekMaterial.Value == 2
+        assert stub.config.DungeonRunsToday.Value == 7
+
+    def test_stamina_out(self, stub):
+        stub.stamina = 3
+        stub.run()
+        # Not enough for the weekly runs: the configured stage waits too
+        assert stub.runs == [(WEAPON, 3)]
+        assert stub.config.DungeonWeekWeapon.Value == 3
+        assert stub.delays == ['stamina']
+
+    def test_week_done(self, stub):
+        stub.config.DungeonWeekWeapon.set(5)
+        stub.stamina = 4
+        stub.run()
+        assert stub.runs == [('DailyDungeon_101', 4)]
+        assert stub.config.DungeonWeekMaterial.Value == 4
+
+    def test_max_runs(self, stub):
+        stub.config.Dungeon.MaxRuns = 2
+        stub.stamina = 9
+        stub.run()
+        # Max runs of the day: the weekly runs take them
+        assert stub.runs == [(WEAPON, 2)]

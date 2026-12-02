@@ -41,6 +41,8 @@ class ConfigGenerated(AlasioConfigBase):
     Dungeon: "combat.Dungeon"
     DungeonRunsToday: "combat.DungeonRunsToday"
     DungeonLossesToday: "combat.DungeonLossesToday"
+    DungeonWeekWeapon: "combat.DungeonWeekWeapon"
+    DungeonWeekMaterial: "combat.DungeonWeekMaterial"
     StaminaPotion: "combat.StaminaPotion"
     PotionUsedToday: "combat.PotionUsedToday"
 

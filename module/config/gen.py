@@ -33,6 +33,10 @@ class Generator(IndexGenerator):
         data = deep_set(data, keys='Dungeon.args.Stage.option', value=[d.name for d in _daily_dungeons()])
         data = deep_set(data, keys='Dungeon.args.FallbackStage.option',
                         value=['next', 'none'] + [d.name for d in _daily_dungeons()])
+        # The tabs of the weekly tasks of the battle pass: 3 武备获取, 1 基础材料
+        for key, tab in (('WeeklyWeapon', 3), ('WeeklyMaterial', 1)):
+            data = deep_set(data, keys=f'Dungeon.args.{key}.option',
+                            value=['none'] + [d.name for d in _daily_dungeons() if d.tab == tab])
         from tasks.combat.world_fight import elite_options
         data = deep_set(data, keys='WorldFight.args.Elites.option', value=[b.name for b in elite_options()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
@@ -51,6 +55,9 @@ class Generator(IndexGenerator):
                 label = f'{d.tab_keyword.text(lang)} - {d.text(lang)}'
                 data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', d.name], value=label)
                 data = deep_set(data, keys=['Dungeon', 'FallbackStage', lang, 'option_i18n', d.name], value=label)
+                key = {3: 'WeeklyWeapon', 1: 'WeeklyMaterial'}.get(d.tab)
+                if key:
+                    data = deep_set(data, keys=['Dungeon', key, lang, 'option_i18n', d.name], value=d.text(lang))
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
             from tasks.combat.world_fight import elite_options

@@ -22,6 +22,11 @@ LITERAL_Dungeon_FallbackStage = t.Literal[
     'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
 ]
+LITERAL_Dungeon_WeeklyWeapon = t.Literal[
+    'none', 'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
+    'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
+]
+LITERAL_Dungeon_WeeklyMaterial = t.Literal['none', 'DailyDungeon_101', 'DailyDungeon_102', 'DailyDungeon_103']
 
 
 class Dungeon(a.GroupBase):
@@ -34,6 +39,9 @@ class Dungeon(a.GroupBase):
     FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
     FallbackStage: LITERAL_Dungeon_FallbackStage = 'next'
     FallbackStart: int = 0
+    WeeklyRuns: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
+    WeeklyWeapon: LITERAL_Dungeon_WeeklyWeapon = 'DailyDungeon_301'
+    WeeklyMaterial: LITERAL_Dungeon_WeeklyMaterial = 'DailyDungeon_102'
 
 
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
@@ -63,11 +71,19 @@ class DungeonLossesToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
-LITERAL_SchedulerWeekly_ServerUpdate = t.Literal['weekday1-04:00']
+LITERAL_DungeonWeekWeapon_ServerUpdate = t.Literal['weekday1-04:00']
+
+
+class DungeonWeekWeapon(a.DashboardAmount):
+    ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
+
+
+class DungeonWeekMaterial(a.DashboardAmount):
+    ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 
 class SchedulerWeekly(a.Future1weekMixin, a.Scheduler):
-    ServerUpdate: LITERAL_SchedulerWeekly_ServerUpdate = 'weekday1-04:00'
+    ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 
 LITERAL_Weekly_Boss = t.Literal['WeeklyBoss_1', 'WeeklyBoss_2', 'WeeklyBoss_3']
