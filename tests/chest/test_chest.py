@@ -85,3 +85,31 @@ class TestTargets:
         # Taken before: not planned again
         record.done(chests[401157])
         assert 401157 not in {t.object_id for t in main.chest_targets(100000, record)}
+
+
+class TestWorldChest:
+    @image('base/world_day.webp')
+    def test_hook(self, main: Chest):
+        from tasks.chest.chest import ChestOpen
+        # Off in ChestOpen, on in Chest, not while walking to a chest
+        assert not ChestOpen.WORLD_CHESTS
+        assert main.is_world_chest in main.nav_interrupts()
+        main.chest_detour = True
+        assert main.is_world_chest not in main.nav_interrupts()
+        main.chest_detour = False
+        # No indicator on this screen
+        main.chest_look_timer.clear()
+        assert not main.is_world_chest()
+
+    @image('base/world_day.webp')
+    def test_walk_goes_on(self, main: Chest):
+        # The walk stops on a chest, the chest is handled, the walk goes on from there and arrives
+        results = [['arrive', 'is_world_chest'], ['arrive']]
+        gotos, handled = [], []
+        main.goto = lambda *waypoints: gotos.append([w.position for w in waypoints]) or results.pop(0)
+        main.handle_world_chest = lambda: handled.append(1) or True
+        stop = RouteStop(position=(30., 30.), kind='chest')
+        assert main.route_walk([(10., 10.), (20., 20.)], stop) == 'arrive'
+        assert handled == [1]
+        # The second walk starts at the waypoint that was interrupted
+        assert gotos[1][0] == (20., 20.)

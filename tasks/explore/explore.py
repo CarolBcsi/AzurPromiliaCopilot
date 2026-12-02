@@ -12,7 +12,7 @@ The big map tells if it worked: the detail of the node shows 传送 instead of �
 a challenge. It is left out, as is anything that advances story or quests.
 
 No story or quest on purpose: a story dialog on the way is closed by the standard handling and the node is given
-up for this run; one attempt per node per run, within a time limit.
+up for this run; one attempt per node per run, within a time limit. Random chests met on the way are opened.
 """
 import math
 import time
@@ -23,13 +23,12 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
-from tasks.chest.chest import CHEST_ROWS
+from tasks.chest.chest import CHEST_ROWS, ChestOpen
 from tasks.combat.field import FieldCombat
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import route_points
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.walk import load_walk
-from tasks.map.world.world import World
 
 # Maps with walk grids
 EXPLORE_PLANES = (100000, 101000)
@@ -117,7 +116,9 @@ class ExploreWays:
         return best
 
 
-class Explore(FieldCombat, World):
+class Explore(FieldCombat, ChestOpen):
+    # Random chests met on the way are opened (ChestOpen)
+    WORLD_CHESTS = True
     # Seconds to wait for the row 激活星脉节点 at the node, the list fills in a moment after arriving
     EXPLORE_ROW_WAIT = 3
     # A row still there this long after a tap is tapped again, EXPLORE_TAPS times at most

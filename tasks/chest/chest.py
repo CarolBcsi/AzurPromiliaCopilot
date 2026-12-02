@@ -19,14 +19,16 @@ import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
-from tasks.chest.indicator import chest_indicators
+from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.daily.activity import ActivityUI
+from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.keywords import MapPlane
-from tasks.map.route.planner import RoutePlan, plan_route, route_points
+from tasks.map.route.planner import RoutePlan, RouteStop, plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
@@ -136,6 +138,14 @@ def cut_plan(plan, count):
 class ChestOpen(World):
     # Chests opened by this run, the ones found opened before do not count
     chest_count = 0
+    # Random field chests met on the way: a chest indicator of the world HUD this close is opened before the walk
+    # goes on (nav_interrupts of the walk, agreed with the nav track). Off here, the tasks that want it turn it on
+    WORLD_CHESTS = False
+    CHEST_DETOUR = 30
+    # Seconds between two looks for the indicator during a walk, a look takes about 40 ms
+    CHEST_LOOK = 2
+    # Metres within which a chest counts as the one tried already
+    CHEST_TRIED = 8
     # Seconds to wait for the row 宝箱 at a chest, the list fills in a moment after arriving
     CHEST_ROW_WAIT = 3
     # A row still there this long after a tap is tapped again, CHEST_TAPS times at most
@@ -195,6 +205,93 @@ class ChestOpen(World):
             logger.warning(f'Chest at {stop}: {nearest} but no row, out of reach')
             return FAILED
 
+    """
+    Random chests on the way, a hook of the walk
+    """
+
+    @cached_property
+    def world_chests_tried(self):
+        # Positions of the chests met on the way in this run
+        return []
+
+    @cached_property
+    def chest_look_timer(self):
+        return Timer(self.CHEST_LOOK)
+
+    def nav_interrupts(self):
+        checks = super().nav_interrupts()
+        if self.WORLD_CHESTS and not self.chest_detour:
+            checks = checks + [self.is_world_chest]
+        return checks
+
+    # Set while walking to a chest met on the way, no look for others then
+    chest_detour = False
+    # The chest is_world_chest() saw, world (x, z)
+    world_chest = None
+
+    def world_chest_seen(self):
+        """
+        Returns:
+            tuple[float, float] | None: World (x, z) of the nearest chest indicator within CHEST_DETOUR metres that was
+                not tried yet, None if none
+        """
+        position = self.minimap.position
+        camera = self.minimap.result.camera
+        if position is None or camera is None:
+            return None
+        for indicator in chest_indicators(self):
+            if not indicator.distance or indicator.distance > self.CHEST_DETOUR:
+                continue
+            chest = indicator_position(indicator, position, camera + GotoController.CONE_OFFSET)
+            if chest is None:
+                continue
+            if any(math.dist(chest, tried) < self.CHEST_TRIED for tried in self.world_chests_tried):
+                continue
+            return chest
+        return None
+
+    def is_world_chest(self):
+        """
+        Returns:
+            bool: If a chest not tried yet shows within CHEST_DETOUR metres, a check of the walk
+        """
+        if not self.chest_look_timer.reached():
+            return False
+        self.chest_look_timer.reset()
+        self.world_chest = self.world_chest_seen()
+        return self.world_chest is not None
+
+    def handle_world_interrupt(self, name):
+        if name == 'is_world_chest':
+            return self.handle_world_chest()
+        return super().handle_world_interrupt(name)
+
+    def handle_world_chest(self):
+        """
+        Walk to the chest is_world_chest() saw and open it, the walk then goes on from there. The bearing from the
+        screen is rough: on arrival a second look at the indicator corrects it once.
+
+        Returns:
+            bool: True, the walk goes on
+        """
+        chest = self.world_chest
+        self.world_chests_tried.append(chest)
+        logger.info(f'Chest on the way at ({chest[0]:.1f}, {chest[1]:.1f})')
+        self.chest_detour = True
+        try:
+            for _ in range(2):
+                self.goto(Waypoint(chest, threshold=2.))
+                self.device.screenshot()
+                seen = self.world_chest_seen()
+                if seen is None or math.dist(seen, chest) < 3:
+                    break
+                chest = seen
+            result = self.chest_open(RouteStop(position=chest, kind='chest'))
+        finally:
+            self.chest_detour = False
+        logger.attr('WorldChest', f'({chest[0]:.1f}, {chest[1]:.1f}) {result}')
+        return True
+
     def chest_weekly_progress(self):
         """
         Returns:
@@ -220,6 +317,8 @@ class ChestOpen(World):
 
 
 class Chest(ChestOpen, ActivityUI):
+    # Random chests met on the way to the one-time ones count too
+    WORLD_CHESTS = True
     # A leg whose teleport turns out locked is skipped, not walked from another landing: the chests are planned
     # near their landing
     FALLBACK_METRES = 0.

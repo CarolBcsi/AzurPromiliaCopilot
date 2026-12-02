@@ -223,7 +223,7 @@ class World(MapControl, BigmapScan):
         else:
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
                                       blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
-        names = {check.__name__ for check in self.world_interrupts()}
+        names = {check.__name__ for check in self.world_interrupts() + self.nav_interrupts()}
         detours = list(self.DETOUR_SIDES)
         relocations = 0
         while waypoints:
