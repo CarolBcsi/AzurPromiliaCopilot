@@ -1,6 +1,10 @@
+import json
+import math
+import os
 from functools import cache
 
 from alasio.base.timer import Timer
+from alasio.ext import env
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
@@ -12,6 +16,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
 from tasks.home.keywords import HomeSeed
 from tasks.home.strip import HomeStrip, icon_family
+from tasks.item.icon import item_find
 from tasks.item.keywords import Item
 
 # The quantity card is drawn over the stack it is for, its parts are relative to its 存入 button (x1 of the template).
@@ -29,6 +34,117 @@ SEED_STAR_BAND = (640, 654)
 SEED_STOCK = (-43, 652, 45, 674)
 # Count of the last whole slot of the strip at its start, the 8th
 OCR_SEED_LAST = Digit((990, 652, 1078, 674), name='OCR_SEED_LAST')
+# The queue of the warehouse: 12 slots in 2 rows of 6, the top left of each slot.
+# The kibo plant the slots in order, the seeds of a harvest go in by themselves (自动领取收获物中的种子)
+SEED_SLOTS = tuple((284 + dx, 222 + dy) for dy in (0, 134) for dx in (0, 130, 260, 390, 519, 649))
+SEED_QUEUE = (260, 200, 1040, 460)
+# Relative to the top left of a slot: the sack of the seed, its count, 待添加 of an empty slot
+SEED_SLOT_ICON = (-10, -10, 80, 70)
+SEED_SLOT_COUNT = (14, 67, 47, 87)
+SEED_SLOT_LABEL = (8, 59)
+# The sacks of the queue are smaller than the ones of the strip
+SCALE_SEED_SLOT = 0.32
+# Crops planted when nothing asks for any: the slowest first, a seed then keeps a plot busy longest
+FILLERS = {'slow': -1, 'fast': 1}
+
+
+def seed_hours(seed):
+    """
+    Returns:
+        float: Hours from planting to the harvest
+    """
+    return seed.grow_seconds / 3600
+
+
+def seed_crop(seed):
+    """
+    Returns:
+        tuple[int, int] | None: (crop item id, crops per harvest)
+    """
+    if len(seed.harvest) < 2:
+        return None
+    return seed.harvest[0], seed.harvest[1]
+
+
+def is_field_seed(seed):
+    """
+    Crops of the hut only: fruit trees stay for days and the big ones do not fit (占地面积过大).
+    """
+    return not seed.regrow_seconds and tuple(seed.size or (0, 0)) <= (2, 2)
+
+
+def plan_seeds(stock, queued, plots, hours, demand, reserve, free_slots, filler='slow'):
+    """
+    What to put into the free slots of the queue, so no plot stands empty until the next run.
+
+    Args:
+        stock (dict[HomeSeed, int]): Seeds in the warehouse
+        queued (list[tuple[HomeSeed | None, int]]): Seeds already in the queue, None for a sack not told apart
+        plots (int): Plots of the farm
+        hours (float): Until the next run
+        demand (dict[int, int]): Crop item id -> crops wanted (orders, feeding)
+        reserve (int): Seeds kept of every kind
+        free_slots (int):
+        filler (str): 'slow', 'fast' or 'none', the crops for the plots no demand takes
+
+    Returns:
+        list[tuple[HomeSeed, int]]: (seed, quantity) in planting order
+    """
+    # plot-hours to fill until the next run; what the queue holds is planted first
+    budget = plots * hours
+    for seed, count in queued:
+        budget -= count * (seed_hours(seed) if seed is not None else 1)
+    left = {seed: count - reserve for seed, count in stock.items() if count > reserve and is_field_seed(seed)}
+    plan = []
+
+    def take(seed, amount):
+        nonlocal budget
+        amount = min(amount, left.get(seed, 0))
+        if amount <= 0 or len(plan) >= free_slots:
+            return 0
+        left[seed] -= amount
+        budget -= amount * seed_hours(seed)
+        plan.append((seed, amount))
+        return amount
+
+    # crops something asks for, whatever the budget: an order pays more than the plot-hours
+    for crop, amount in demand.items():
+        for seed in sorted(left, key=lambda s: -s.star):
+            info = seed_crop(seed)
+            if info is None or info[0] != crop or amount <= 0:
+                continue
+            amount -= take(seed, math.ceil(amount / info[1])) * info[1]
+    # then whatever keeps the plots busy
+    if filler in FILLERS:
+        for seed in sorted(left, key=lambda s: (FILLERS[filler] * s.grow_seconds, -left[s])):
+            if budget <= 0:
+                break
+            take(seed, math.ceil(budget / seed_hours(seed)))
+    return plan
+
+
+def farm_demand(config):
+    """
+    Crops the orders are short of, from the needs file the production plan writes.
+
+    Returns:
+        dict[int, int]: Crop item id -> amount
+    """
+    if config.is_template_config:
+        return {}
+    crops = {seed_crop(seed)[0] for seed in HomeSeed.all() if seed_crop(seed)}
+    file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config.config_name}.needs.json')
+    try:
+        with open(file, encoding='utf-8') as f:
+            items = json.load(f).get('items', {})
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for key, amount in items.items():
+        table, _, ident = key.partition(':')
+        if table == 'common_item' and ident.isdigit() and int(ident) in crops:
+            out[int(ident)] = int(amount)
+    return out
 
 
 def seed_item(seed):
@@ -164,49 +280,131 @@ class HomeFarm(HomeStrip):
         # Exact names only: a title cut while the card slides in is no seed, not the closest one
         return HomeSeed.find_ocr(text, threshold=1, candidates=seed_options())
 
-    def seed_set_quantity(self, seed, quantity):
+    def seed_queue(self):
         """
-        On the seed quantity card, click + until the quantity is reached, then 存入.
+        Returns:
+            list[tuple[HomeSeed | None, int]]: (seed, count) of every filled slot in order, the seed of the
+                lowest star of its crop (the stars do not show in the queue), None if the sack is not told apart
+            int: Free slots
+
+        Pages:
+            in: page_home_seed, no quantity card
+        """
+        image = self.device.image
+        icons = seed_icons()
+        family = list(icons.values())
+        # 待添加 under the empty slots
+        empty = [b.area[:2] for b in self.match_multi(SEED_SLOT_EMPTY, search=SEED_QUEUE)]
+        filled = []
+        free = 0
+        for x, y in SEED_SLOTS:
+            if any(abs(ex - x - SEED_SLOT_LABEL[0]) < 40 and abs(ey - y - SEED_SLOT_LABEL[1]) < 40 for ex, ey in empty):
+                free += 1
+                continue
+            area = (x + SEED_SLOT_ICON[0], y + SEED_SLOT_ICON[1], x + SEED_SLOT_ICON[2], y + SEED_SLOT_ICON[3])
+            found = item_find(image, family, area, SCALE_SEED_SLOT)
+            seed = None
+            if found:
+                # the best match first
+                path = next(iter(found)).item.icon
+                seed = min((s for s in seed_options() if seed_item(s).icon == path), key=lambda s: s.star)
+            box = (x + SEED_SLOT_COUNT[0], y + SEED_SLOT_COUNT[1], x + SEED_SLOT_COUNT[2], y + SEED_SLOT_COUNT[3])
+            count = Digit(box, name='OCR_SEED_SLOT').ocr_single_line(image)
+            filled.append((seed, count))
+        logger.attr('SeedQueue', f'{[(s.cn if s else None, c) for s, c in filled]}, {free} free')
+        return filled, free
+
+    def seed_stocks(self):
+        """
+        Returns:
+            dict[HomeSeed, int]: Seeds in view of the warehouse strip
+
+        Pages:
+            in: page_home_seed, the strip at its start
+        """
+        icons = seed_icons()
+        family = list(icons.values())
+        out = {}
+        for path, icon in icons.items():
+            # the qualities of a crop share the picture, their stars tell them apart
+            qualities = {s.star: s for s in seed_options() if seed_item(s).icon == path}
+            for button in self.strip_stacks(icon, family, SEED_STRIP):
+                star = self.strip_stars(SEED_STAR, button, SEED_STAR_BAND) if len(qualities) > 1 else \
+                    next(iter(qualities))
+                seed = qualities.get(star)
+                if seed is not None:
+                    out[seed] = self.get_seed_stock(button)
+        logger.attr('SeedStock', {s.cn + '★' * s.star: n for s, n in out.items()})
+        return out
+
+    def seed_type_quantity(self, seed, quantity):
+        """
+        Type the quantity into the number input of the card, then 存入.
 
         Returns:
-            int: Quantity deposited, 0 if the card did not show up
+            int: Quantity deposited, 0 if the card did not take it
 
         Pages:
             in: page_home_seed, quantity card of the seed open
             out: page_home_seed, card closed
         """
-        current = 0
-        deposited = False
-        last = -1
-        stuck = 0
-        for _ in self.loop(skip_first=False):
-            if deposited:
+        box = self.seed_card_area(SEED_CARD_QUANTITY)
+        typed = False
+        for _ in range(2):
+            self.device.click(ClickButton(box, name='SEED_QUANTITY'))
+            for _ in self.loop(skip_first=False, timeout=1.5):
                 if not self.appear(SEED_DEPOSIT):
+                    # the number input covers the card
                     break
-                if self.appear_then_click(SEED_DEPOSIT, interval=3):
-                    continue
+            # a key per digit replaces the selected number, then Enter
+            keys = ' '.join(str(7 + int(d)) for d in str(quantity))
+            self.device.adb_shell(f'input keyevent {keys} 66')
+            for _ in self.loop(skip_first=False, timeout=3):
+                if self.get_seed_card() == seed and \
+                        Digit(box, name='OCR_SEED_QUANTITY').ocr_single_line(self.device.image) == quantity:
+                    typed = True
+                    break
+            if typed:
+                break
+        if not typed:
+            logger.warning(f'Quantity {quantity} of {seed.cn} not set')
+            return 0
+        logger.info(f'Deposit {quantity} {seed.cn}')
+        for _ in self.loop(skip_first=False):
+            if not self.appear(SEED_DEPOSIT):
+                break
+            if self.appear_then_click(SEED_DEPOSIT, interval=3):
                 continue
-            if self.get_seed_card() != seed:
+        return quantity
+
+    def seed_card_open(self, seed, stack):
+        """
+        Returns:
+            bool: If the quantity card of the seed opened
+
+        Pages:
+            in: page_home_seed, no card
+            out: page_home_seed, card of the seed
+        """
+        clicked = False
+        for _ in self.loop():
+            card = self.get_seed_card()
+            if card == seed:
+                return True
+            if card is not None and clicked:
+                # never deposit what was not asked for
+                logger.warning(f'The stack opened {card.cn}, not {seed.cn}')
+                self.seed_card_close()
+                return False
+            if self.appear(SEED_CHECK):
+                timer = self.get_interval_timer(stack, interval=3)
+                if timer.reached():
+                    self.device.click(stack)
+                    timer.reset()
+                    clicked = True
                 continue
-            current = Digit(self.seed_card_area(SEED_CARD_QUANTITY), name='OCR_SEED_QUANTITY').ocr_single_line(
-                self.device.image)
-            if current >= quantity or stuck >= 3:
-                logger.info(f'Deposit {current} {seed.cn}')
-                self.device.click(SEED_DEPOSIT)
-                self.interval_reset(SEED_DEPOSIT, interval=3)
-                deposited = True
+            if self.ui_additional():
                 continue
-            if current == last:
-                # + did nothing, the stack limit or the stock is reached
-                stuck += 1
-            else:
-                stuck = 0
-            last = current
-            plus = ClickButton(self.seed_card_area(SEED_CARD_PLUS), name='SEED_PLUS')
-            self.device.click(plus)
-            # + is clicked once per seed
-            self.device.click_record_remove(plus)
-        return current if deposited else 0
 
     def seed_warehouse_enter(self):
         """
@@ -238,9 +436,21 @@ class HomeFarm(HomeStrip):
                 continue
         self.seed_warehouse_enter()
 
+    def farm_plots(self):
+        """
+        Returns:
+            int: Plots of the farm, 旱田 and 良田 the home level allows; until a 收获物品 receipt showed the
+                level, the plots the hub says are empty
+        """
+        level = self.home_level()
+        if level is not None:
+            return level.cap(2016) + level.cap(2033)
+        return self.hub_chips.get('plots', 0)
+
     def farm_plant(self):
         """
-        Fill the seed queue with the configured seed when the queue is empty.
+        Fill the free slots of the seed queue, so no plot stands empty until the next run:
+        crops the orders ask for first, then the filler crops, keeping SeedReserve of every seed.
 
         Returns:
             int: Seeds deposited
@@ -251,49 +461,29 @@ class HomeFarm(HomeStrip):
         """
         logger.hr('Farm plant', level=2)
         conf = self.config.HomeFarm
-        seed = HomeSeed.find(conf.Seed)
         self.seed_warehouse_enter()
-
         # a quantity card left open by an interrupted run covers the first slot
-        card = self.get_seed_card()
-        if card is not None and card != seed:
-            logger.info(f'Quantity card of {card.cn} is open, close it')
+        if self.get_seed_card() is not None:
+            logger.info('A quantity card is open, close it')
             self.seed_card_close()
-            card = None
-        if card is None and not self.appear(SEED_SLOT_EMPTY):
-            logger.info('Seed queue is not empty, skip planting')
+        queued, free = self.seed_queue()
+        if not free:
+            logger.info('Seed queue is full')
             return 0
-        stack = self.find_seed(seed)
-        if stack is None:
-            logger.info(f'No {seed.cn} in the warehouse')
-            return 0
-        stock = self.get_seed_stock(stack)
-        logger.attr('SeedStock', stock)
-        quantity = min(conf.SeedsPerRun, stock - conf.SeedReserve)
-        if quantity <= 0:
-            logger.info(f'Seed stock {stock} is not above the reserve {conf.SeedReserve}')
-            return 0
-
-        # open the quantity card of the seed
-        clicked = False
-        for _ in self.loop():
-            card = self.get_seed_card()
-            if card == seed:
-                break
-            if card is not None and clicked:
-                # never deposit what was not asked for
-                logger.warning(f'The stack opened {card.cn}, not {seed.cn}, skip planting')
-                return 0
-            if self.appear(SEED_CHECK):
-                timer = self.get_interval_timer(stack, interval=3)
-                if timer.reached():
-                    self.device.click(stack)
-                    timer.reset()
-                    clicked = True
+        stock = self.seed_stocks()
+        plots = self.farm_plots()
+        hours = self.config.Home.RunInterval
+        plan = plan_seeds(stock, queued, plots, hours, farm_demand(self.config), conf.SeedReserve, free,
+                          filler=conf.Filler)
+        logger.attr('SeedPlan', [(seed.cn + '★' * seed.star, amount) for seed, amount in plan])
+        deposited = 0
+        for seed, amount in plan:
+            stack = self.seed_stack(seed)
+            if stack is None or not self.seed_card_open(seed, stack):
                 continue
-            if self.ui_additional():
-                continue
-        return self.seed_set_quantity(seed, quantity)
+            deposited += self.seed_type_quantity(seed, amount)
+        logger.attr('SeedDeposited', deposited)
+        return deposited
 
     def farm(self):
         """

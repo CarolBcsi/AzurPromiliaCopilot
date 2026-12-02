@@ -41,153 +41,45 @@
     "_info": {
       "zh-CN": {
         "name": "耕作小屋",
-        "help": "收取收获箱，种子队列空了时从种子仓库存入种子。"
+        "help": "收取收获箱，按订单和到下次运行前的田地数量往种子队列的空位存入种子，让田地一直有作物在长。"
       },
       "en-US": {
         "name": "Farm",
-        "help": "Collect the harvest chest, and refill the seed queue from the seed warehouse when it is empty."
+        "help": "Collect the harvest chest and fill the free slots of the seed queue: the crops the orders need, then enough to keep every plot growing until the next run."
       }
     },
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
       "en-US": {"name": "Enable", "help": ""}
     },
-    "Seed": {
+    "Filler": {
       "zh-CN": {
-        "name": "种子",
-        "help": "要种的种子，品质不同的种子分开选择。仓库里没有这种种子时不会种别的。",
+        "name": "补种作物",
+        "help": "订单需要的作物之外，用什么种子把田地种满。所有作物每块田每小时的价值相同，种子有限时慢熟的作物能让一颗种子占用田地更久。",
         "option_i18n": {
-          "HomeSeed_1": "普通金麦种子",
-          "HomeSeed_2": "优质金麦种子",
-          "HomeSeed_3": "卓越金麦种子",
-          "HomeSeed_4": "完美金麦种子",
-          "HomeSeed_5": "臻品金麦种子",
-          "HomeSeed_6": "普通丰盈玉米种子",
-          "HomeSeed_7": "优质丰盈玉米种子",
-          "HomeSeed_8": "卓越丰盈玉米种子",
-          "HomeSeed_9": "完美丰盈玉米种子",
-          "HomeSeed_10": "臻品丰盈玉米种子",
-          "HomeSeed_11": "普通脆心红萝种子",
-          "HomeSeed_12": "优质脆心红萝种子",
-          "HomeSeed_13": "卓越脆心红萝种子",
-          "HomeSeed_14": "完美脆心红萝种子",
-          "HomeSeed_15": "臻品脆心红萝种子",
-          "HomeSeed_16": "普通新月薯种子",
-          "HomeSeed_17": "优质新月薯种子",
-          "HomeSeed_18": "卓越新月薯种子",
-          "HomeSeed_19": "完美新月薯种子",
-          "HomeSeed_20": "臻品新月薯种子",
-          "HomeSeed_21": "普通狼椒种子",
-          "HomeSeed_22": "优质狼椒种子",
-          "HomeSeed_23": "卓越狼椒种子",
-          "HomeSeed_24": "完美狼椒种子",
-          "HomeSeed_25": "臻品狼椒种子",
-          "HomeSeed_26": "普通红茄种子",
-          "HomeSeed_27": "优质红茄种子",
-          "HomeSeed_28": "卓越红茄种子",
-          "HomeSeed_29": "完美红茄种子",
-          "HomeSeed_30": "臻品红茄种子",
-          "HomeSeed_31": "月麻种子",
-          "HomeSeed_32": "云棉种子",
-          "HomeSeed_93": "普通糖心包菜种子",
-          "HomeSeed_94": "优质糖心包菜种子",
-          "HomeSeed_95": "卓越糖心包菜种子",
-          "HomeSeed_96": "完美糖心包菜种子",
-          "HomeSeed_97": "臻品糖心包菜种子",
-          "HomeSeed_98": "普通派派种子",
-          "HomeSeed_99": "优质派派种子",
-          "HomeSeed_100": "卓越派派种子",
-          "HomeSeed_101": "完美派派种子",
-          "HomeSeed_102": "臻品派派种子",
-          "HomeSeed_103": "普通水灵瓜种子",
-          "HomeSeed_104": "优质水灵瓜种子",
-          "HomeSeed_105": "卓越水灵瓜种子",
-          "HomeSeed_106": "完美水灵瓜种子",
-          "HomeSeed_107": "臻品水灵瓜种子",
-          "HomeSeed_108": "普通金沙南瓜种子",
-          "HomeSeed_109": "优质金沙南瓜种子",
-          "HomeSeed_110": "卓越金沙南瓜种子",
-          "HomeSeed_111": "完美金沙南瓜种子",
-          "HomeSeed_112": "臻品金沙南瓜种子"
+          "slow": "慢熟作物优先",
+          "fast": "快熟作物优先",
+          "none": "只种订单需要的作物"
         }
       },
       "en-US": {
-        "name": "Seed",
-        "help": "The seed to plant. Each quality is its own choice, nothing else is planted when the warehouse has none of it.",
+        "name": "Filler crops",
+        "help": "What fills the plots beyond the crops the orders need. Every crop is worth the same per plot and hour; with few seeds, slow crops keep a plot busy longest per seed.",
         "option_i18n": {
-          "HomeSeed_1": "普通金麦种子",
-          "HomeSeed_2": "优质金麦种子",
-          "HomeSeed_3": "卓越金麦种子",
-          "HomeSeed_4": "完美金麦种子",
-          "HomeSeed_5": "臻品金麦种子",
-          "HomeSeed_6": "普通丰盈玉米种子",
-          "HomeSeed_7": "优质丰盈玉米种子",
-          "HomeSeed_8": "卓越丰盈玉米种子",
-          "HomeSeed_9": "完美丰盈玉米种子",
-          "HomeSeed_10": "臻品丰盈玉米种子",
-          "HomeSeed_11": "普通脆心红萝种子",
-          "HomeSeed_12": "优质脆心红萝种子",
-          "HomeSeed_13": "卓越脆心红萝种子",
-          "HomeSeed_14": "完美脆心红萝种子",
-          "HomeSeed_15": "臻品脆心红萝种子",
-          "HomeSeed_16": "普通新月薯种子",
-          "HomeSeed_17": "优质新月薯种子",
-          "HomeSeed_18": "卓越新月薯种子",
-          "HomeSeed_19": "完美新月薯种子",
-          "HomeSeed_20": "臻品新月薯种子",
-          "HomeSeed_21": "普通狼椒种子",
-          "HomeSeed_22": "优质狼椒种子",
-          "HomeSeed_23": "卓越狼椒种子",
-          "HomeSeed_24": "完美狼椒种子",
-          "HomeSeed_25": "臻品狼椒种子",
-          "HomeSeed_26": "普通红茄种子",
-          "HomeSeed_27": "优质红茄种子",
-          "HomeSeed_28": "卓越红茄种子",
-          "HomeSeed_29": "完美红茄种子",
-          "HomeSeed_30": "臻品红茄种子",
-          "HomeSeed_31": "月麻种子",
-          "HomeSeed_32": "云棉种子",
-          "HomeSeed_93": "普通糖心包菜种子",
-          "HomeSeed_94": "优质糖心包菜种子",
-          "HomeSeed_95": "卓越糖心包菜种子",
-          "HomeSeed_96": "完美糖心包菜种子",
-          "HomeSeed_97": "臻品糖心包菜种子",
-          "HomeSeed_98": "普通派派种子",
-          "HomeSeed_99": "优质派派种子",
-          "HomeSeed_100": "卓越派派种子",
-          "HomeSeed_101": "完美派派种子",
-          "HomeSeed_102": "臻品派派种子",
-          "HomeSeed_103": "普通水灵瓜种子",
-          "HomeSeed_104": "优质水灵瓜种子",
-          "HomeSeed_105": "卓越水灵瓜种子",
-          "HomeSeed_106": "完美水灵瓜种子",
-          "HomeSeed_107": "臻品水灵瓜种子",
-          "HomeSeed_108": "普通金沙南瓜种子",
-          "HomeSeed_109": "优质金沙南瓜种子",
-          "HomeSeed_110": "卓越金沙南瓜种子",
-          "HomeSeed_111": "完美金沙南瓜种子",
-          "HomeSeed_112": "臻品金沙南瓜种子"
+          "slow": "Slow crops first",
+          "fast": "Fast crops first",
+          "none": "Only crops the orders need"
         }
-      }
-    },
-    "SeedsPerRun": {
-      "zh-CN": {
-        "name": "每次存入数量",
-        "help": "队列空了时一次存入多少颗种子"
-      },
-      "en-US": {
-        "name": "Seeds per run",
-        "help": "How many seeds to put in the queue when it is empty"
       }
     },
     "SeedReserve": {
       "zh-CN": {
         "name": "保留种子",
-        "help": "种子库存不低于这个数"
+        "help": "每种种子至少保留这么多，不会种下"
       },
       "en-US": {
         "name": "Seeds to keep",
-        "help": "Never let the seed stock go below this"
+        "help": "Keep at least this many of every seed, they are not planted"
       }
     }
   },

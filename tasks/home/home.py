@@ -2,6 +2,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
+from tasks.base.page import page_home
 from tasks.home.collect import HomeCollect
 from tasks.home.cook import HomeCook
 from tasks.home.farm import HomeFarm
@@ -23,6 +24,8 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeProduce, Ho
         quest = False
         if self.config.HomeCollect.Enable:
             self.collect_all()
+        self.ui_ensure(page_home)
+        self.home_state()
         if self.config.HomeFarm.Enable:
             self.farm()
         if self.config.HomeCook.Enable:

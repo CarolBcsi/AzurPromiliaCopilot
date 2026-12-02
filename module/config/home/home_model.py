@@ -16,23 +16,13 @@ class HomeCollect(a.GroupBase):
     Enable: bool = True
 
 
-LITERAL_HomeFarm_Seed = t.Literal[
-    'HomeSeed_1', 'HomeSeed_2', 'HomeSeed_3', 'HomeSeed_4', 'HomeSeed_5', 'HomeSeed_6', 'HomeSeed_7', 'HomeSeed_8',
-    'HomeSeed_9', 'HomeSeed_10', 'HomeSeed_11', 'HomeSeed_12', 'HomeSeed_13', 'HomeSeed_14', 'HomeSeed_15',
-    'HomeSeed_16', 'HomeSeed_17', 'HomeSeed_18', 'HomeSeed_19', 'HomeSeed_20', 'HomeSeed_21', 'HomeSeed_22',
-    'HomeSeed_23', 'HomeSeed_24', 'HomeSeed_25', 'HomeSeed_26', 'HomeSeed_27', 'HomeSeed_28', 'HomeSeed_29',
-    'HomeSeed_30', 'HomeSeed_31', 'HomeSeed_32', 'HomeSeed_93', 'HomeSeed_94', 'HomeSeed_95', 'HomeSeed_96',
-    'HomeSeed_97', 'HomeSeed_98', 'HomeSeed_99', 'HomeSeed_100', 'HomeSeed_101', 'HomeSeed_102', 'HomeSeed_103',
-    'HomeSeed_104', 'HomeSeed_105', 'HomeSeed_106', 'HomeSeed_107', 'HomeSeed_108', 'HomeSeed_109', 'HomeSeed_110',
-    'HomeSeed_111', 'HomeSeed_112',
-]
+LITERAL_HomeFarm_Filler = t.Literal['slow', 'fast', 'none']
 
 
 class HomeFarm(a.GroupBase):
     Enable: bool = True
-    Seed: LITERAL_HomeFarm_Seed = 'HomeSeed_1'
-    SeedsPerRun: e.Annotated[int, m.Meta(ge=1, le=99)] = 16
-    SeedReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 0
+    Filler: LITERAL_HomeFarm_Filler = 'slow'
+    SeedReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 10
 
 
 LITERAL_HomeCook_Recipe = t.Literal[

@@ -83,6 +83,9 @@
       "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
       "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
+      "HomeLevel": {"file": "dashboard/dashboard_model.py", "cls": "HomeLevel", "task": "Dashboard"},
+      "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
+      "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },
@@ -165,6 +168,9 @@
       "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
       "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
+      "HomeLevel": {"file": "dashboard/dashboard_model.py", "cls": "HomeLevel", "task": "Dashboard"},
+      "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
+      "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },
