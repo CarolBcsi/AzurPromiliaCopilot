@@ -49,3 +49,65 @@ class TestPlan:
 
     def test_nothing_missing(self):
         assert production_needs({STONE_BRICK: 0}) == ({}, {})
+
+
+from alasio.testing.screenshot import image  # noqa: E402
+
+from assets.home.cook.asset import COOK_FINISHED, COOK_START  # noqa: E402
+from tasks.base.page import page_home_cook, page_home_produce  # noqa: E402
+from tasks.home.home import Home  # noqa: E402
+from tasks.home.produce import parse_material  # noqa: E402
+
+
+def center(button):
+    x1, y1, x2, y2 = button.area
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+class TestPanel:
+    def test_parse_material(self):
+        assert parse_material('2850/3') == (2850, 3)
+        assert parse_material('2.1万/1') == (21000, 1)
+        assert parse_material('0/2') == (0, 2)
+        assert parse_material('拥有数量') is None
+
+    @image('home/produce_furnace_bronze.webp')
+    def test_furnace_bronze(self, main: Home):
+        # 熔炉, a list of recipes; 青铜锭 takes 闪锡矿 x2, 木炭 x1, 风铜矿 x1
+        assert main.ui_get_current_page() == page_home_produce
+        assert main.is_product_selected(item_recipe(BRONZE))
+        assert main.produce_materials() == [(0, 2), (0, 1), (5564, 1)]
+        assert main.produce_idle_rows() == 4
+        # the name is inside the cell of a list
+        x, y = center(main.recipe_cell(item_recipe(STONE_BRICK)))
+        assert 600 < x < 660 and 165 < y < 185
+
+    @image('home/produce_furnace_charcoal.webp')
+    def test_furnace_charcoal(self, main: Home):
+        # 木炭 from 软木, shown in 万
+        assert main.is_product_selected(item_recipe(CHARCOAL))
+        assert main.produce_materials() == [(21000, 1)]
+
+    @image('home/produce_bench_goods.webp')
+    def test_bench_goods(self, main: Home):
+        # 工作台, tab 商品: a grid, the picture above the name
+        assert main.ui_get_current_page() == page_home_produce
+        x, y = center(main.recipe_cell(item_recipe(CHIME)))
+        assert abs(x - 741) < 15 and abs(y - 360) < 25
+        x, y = center(main.recipe_cell(item_recipe(('common_item', 1200001))))  # 苗鸡木雕
+        assert abs(x - 529) < 15 and abs(y - 360) < 25
+
+    @image('home/produce_brick_done.webp')
+    def test_done(self, main: Home):
+        assert main.appear(COOK_FINISHED)
+        assert main.produce_idle_rows() == 3
+        assert main.appear(COOK_START)
+
+    @image('home/produce_brick_working.webp')
+    def test_working(self, main: Home):
+        assert not main.appear(COOK_FINISHED)
+        assert main.produce_idle_rows() == 3
+
+    @image('home/cook_finished.webp')
+    def test_cook_is_found_first(self, main: Home):
+        assert main.ui_get_current_page() == page_home_cook

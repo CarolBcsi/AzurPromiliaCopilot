@@ -7,14 +7,16 @@ from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
 from tasks.home.hatch import HomeHatch
 from tasks.home.order import HomeOrder
+from tasks.home.produce import HomeProduce
 
 
-class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeOrder):
+class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeProduce, HomeOrder):
     @alasio_task('Home')
     def run(self):
         """
-        One trip to the homestead hub: collect, farm, cook, feed, hatch, orders.
+        One trip to the homestead hub: collect, farm, cook, feed, hatch, orders, production.
         Cooking comes before feeding so the food cooked from fresh wheat is fed in the same run.
+        Goods made for the orders are taken by the collect of the next run, which then submits them.
         """
         # cooking, feeding and orders count for daily / weekly quests
         quest = False
@@ -30,11 +32,17 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeOrder):
             self.hatch()
         if self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0:
             quest |= self.order_submit_all() > 0
+        produce = 0
+        if self.config.HomeProduce.Enable:
+            produce = self.produce()
 
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
 
-        hours = self.config.Home.RunInterval
-        logger.info(f'Home done, next run in {hours}h or after the server update')
-        self.config.task_delay(minute=hours * 60, server_update=True)
+        minutes = self.config.Home.RunInterval * 60
+        if produce:
+            # back when the goods are done, the buildings work faster than the base time of the recipes
+            minutes = min(minutes, max(5, produce // 60 + 2))
+        logger.info(f'Home done, next run in {minutes} min or after the server update')
+        self.config.task_delay(minute=minutes, server_update=True)

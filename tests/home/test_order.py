@@ -21,7 +21,8 @@ class TestOrderCards:
     def test_bottom(self, main: Home):
         # the first row is cut above its titles; "0/7" read as "017" without the tight crop
         assert cards(main) == [
-            (0, '苗鸡木雕委托', 0, 7), (1, '尘石砖供应', 0, 70), (2, '新鲜的蛋征集', 107, 200), (3, '斑红菇征集', 200, 200)]
+            (0, '苗鸡木雕委托', 0, 7), (1, '尘石砖供应', 0, 70),
+            (2, '新鲜的蛋征集', 107, 200), (3, '斑红菇征集', 200, 200)]
 
     @image('home/order_none.webp')
     def test_none(self, main: Home):
