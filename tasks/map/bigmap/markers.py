@@ -24,6 +24,8 @@ import numpy as np
 
 from alasio.ext import env
 
+from module.ocr.keyword import normalize
+from module.ocr.ocr import Ocr
 from tasks.map.bigmap.view import FOG_THRESHOLD, BigmapTexture, find_player, map_mask
 from tasks.map.keywords import MapLabel, MapMarkerType
 
@@ -46,6 +48,8 @@ LABEL_HEIGHT = 40
 MERGE_METRES = 8.
 # An overlay this close to a static marker of the data is that marker, metres
 STATIC_METRES = 10.
+# An overlay larger than this is several markers drawn next to each other, px
+LARGE_OVERLAY = 90
 
 
 @dataclass
@@ -232,10 +236,14 @@ class MarkerFinder:
             kinds (list[MapMarkerType]): Types to name the markers by, the ones without an exported icon are left out
         """
         self.icons = []
+        # Types that draw the same icon, e.g. 未知气息·头目 and 未知气息·影: the name under the icon tells them apart
+        self.shared = {}
         for kind in kinds:
             for file in kind.icon_files:
                 if file:
-                    self.icons.append((kind, MarkerIcon.get(file)))
+                    self.shared.setdefault(file, []).append(kind)
+                    if len(self.shared[file]) == 1:
+                        self.icons.append((kind, MarkerIcon.get(file)))
 
     def name(self, image, point, radius=12):
         """
@@ -250,6 +258,56 @@ class MarkerFinder:
         if best.similarity < SIMILARITY:
             return Marker(kind=None, point=point, similarity=best.similarity)
         return best
+
+    def name_by_label(self, image, marker):
+        """
+        Choose among the types that share the icon of a marker by the name written under the icon
+        """
+        kinds = self.shared.get(marker.icon, [])
+        if len(kinds) < 2:
+            return marker
+        x, y = marker.point
+        area = (int(max(0, x - 60)), int(y + 20), int(min(1280, x + 60)), int(min(720, y + 46)))
+        if area[3] - area[1] < 10:
+            return marker
+        text = normalize(Ocr(area, name='OCR_MARKER_LABEL').ocr_single_line(image))
+        named = [k for k in kinds if normalize(k.cn) in text]
+        if named:
+            marker.kind = max(named, key=lambda k: len(k.cn))
+        return marker
+
+    def name_all(self, image, area, margin=6):
+        """
+        Every icon inside a large overlay, markers drawn next to each other join into one overlay.
+
+        Returns:
+            list[Marker]: The icons that reach SIMILARITY, not overlapping
+        """
+        x1, y1, x2, y2 = area
+        ox, oy = max(0, x1 - margin), max(0, y1 - margin)
+        crop = image[oy:min(image.shape[0], y2 + margin), ox:min(image.shape[1], x2 + margin)]
+        found = []
+        for kind, icon in self.icons:
+            for rgb, mask in icon.templates:
+                h, w = rgb.shape[:2]
+                if crop.shape[0] < h or crop.shape[1] < w:
+                    continue
+                result = cv2.matchTemplate(crop, rgb, cv2.TM_CCOEFF_NORMED, mask=mask)
+                result[~np.isfinite(result)] = 0
+                for _ in range(4):
+                    _, similarity, _, (x, y) = cv2.minMaxLoc(result)
+                    if similarity < SIMILARITY:
+                        break
+                    found.append(Marker(kind=kind, point=(ox + x + w / 2, oy + y + h / 2), similarity=float(similarity),
+                                        icon=icon.file, size=(w, h)))
+                    result[max(0, y - h // 2):y + h // 2 + 1, max(0, x - w // 2):x + w // 2 + 1] = 0
+        found.sort(key=lambda m: -m.similarity)
+        out = []
+        for marker in found:
+            if all(np.hypot(marker.point[0] - m.point[0], marker.point[1] - m.point[1]) > 0.6 * min(m.size)
+                   for m in out):
+                out.append(marker)
+        return out
 
     def find(self, image, view, panel=False):
         """
@@ -282,6 +340,11 @@ class MarkerFinder:
             # The player off screen: the arrow in a dark disc at the edge
             if is_arrow(image, (x1, y1, x2, y2)):
                 continue
+            if max(x2 - x1, y2 - y1) > LARGE_OVERLAY:
+                markers = self.name_all(image, (x1, y1, x2, y2))
+                if markers:
+                    out += markers
+                    continue
             radius = int(max(12, max(x2 - x1, y2 - y1) / 2))
             marker = self.name(image, centre, radius=radius)
             marker.size = (x2 - x1, y2 - y1)
@@ -291,6 +354,8 @@ class MarkerFinder:
         if fog.mean() > 0.05:
             out += self.find_in_fog(image, view, fog, static)
         for marker in out:
+            if marker.kind is not None and not marker.static:
+                self.name_by_label(image, marker)
             marker.position = view.world(*marker.point)
         return out
 

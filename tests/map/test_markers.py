@@ -82,3 +82,22 @@ class TestMerge:
         # The regions of 新芽山谷 at 460 x 250 m per view
         assert 20 <= len(points) <= 40
         assert all(-1100 < x < 1100 and -1150 < z < 1050 for x, z in points)
+
+
+class TestElites:
+    @image('map/bigmap/elites.webp')
+    def test_elites(self, main: BigMap):
+        # 未知气息·头目 and 未知气息·影 drawn next to each other near 木扎卡台地, the same icon, told apart by
+        # the name under it
+        view = locate_texture(main.device.image, VALLEY)
+        found = [m for m in FINDER.find(main.device.image, view) if m.kind is not None and m.kind.id in (26, 28)]
+        assert sorted(m.kind.id for m in found) == [26, 28]
+        head = [m for m in found if m.kind.id == 26][0]
+        shadow = [m for m in found if m.kind.id == 28][0]
+        assert abs(head.point[0] - 1222) < 6 and abs(head.point[1] - 256) < 6
+        assert abs(shadow.point[0] - 1169) < 6 and abs(shadow.point[1] - 316) < 6
+        # In world metres, east of 倚风林地·星脉节点
+        assert 340 < head.position[0] < 400 and -310 < head.position[1] < -270
+        # The static markers of the view are named by their place
+        static = by_static(FINDER.find(main.device.image, view))
+        assert {1000002, 1000013} <= set(static)
