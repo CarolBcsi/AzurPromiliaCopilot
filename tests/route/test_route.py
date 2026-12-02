@@ -14,7 +14,7 @@ from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, order_tour, plan_route, usable_teleports
 from tasks.map.route.record import NEVER, RouteRecord, next_daily_reset, respawn_time
 from tasks.map.route.target import RouteTarget, select_targets
-from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, WATER, WalkGrid, load_walk
+from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WATER, WalkGrid, load_walk
 
 UTC8 = timezone(timedelta(hours=8))
 
@@ -257,10 +257,10 @@ def test_walk_grids():
         points += [t.landing for t in Teleport.instances.values() if t.landing and t.arrival_plane_id == ident]
         points += [label.position for label in MapLabel.instances.values() if label.plane_id == ident]
         inside = [walk.cell_of(*p) for p in points if walk.contains(*walk.cell_of(*p))]
-        assert all(walk.classes[j, i] in (LAND, OBSTACLE) for i, j in inside)
-        # 灌木 are obstacles
+        assert all(walk.classes[j, i] in (LAND, OBSTACLE, ROAD) for i, j in inside)
+        # 灌木 are obstacles, unless a road goes through their cell
         bushes = [walk.cell_of(r[0], r[1]) for r in load_objects(ident).rows('bush')]
-        assert all(walk.classes[j, i] == OBSTACLE for i, j in bushes if walk.contains(i, j))
+        assert all(walk.classes[j, i] in (OBSTACLE, ROAD) for i, j in bushes if walk.contains(i, j))
 
 
 def test_plan_real():
