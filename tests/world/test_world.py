@@ -125,7 +125,7 @@ class TestRouteRun:
 
     @image('base/world_day.webp')
     def test_failures_and_lost(self, main: World):
-        # Each stop: the walk, two detours and the walks after them, all stuck
+        # Every walk is stuck
         stuck = [['stuck']] * 40
         Script(main, goto=stuck)
         plan = RoutePlan(plane=100000, legs=[
@@ -187,6 +187,7 @@ class TestWorldGoto:
 
     @image('base/world_day.webp')
     def test_detour(self, main: World):
+        main.DETOUR_SIDES = (1, -1)
         # Stuck going north: step back and to the right (east), then the walk goes on
         script = Script(main, goto=[['stuck'], ['arrive'], ['arrive']])
         main.minimap.position = (0., 0.)

@@ -6,6 +6,28 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/freebies'
 
+# Title 成就 of the achievements page
+ACHIEVEMENT_CHECK = Asset(
+    path=_path_, name='ACHIEVEMENT_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(76, 27, 121, 52), color=(129, 141, 130)
+            # source='~a02_achievement.webp'
+        ),
+    )
+)
+# Title 成就奖励 of the list of the point milestones, opened by the chest
+ACHIEVEMENT_REWARD_CHECK = Asset(
+    path=_path_, name='ACHIEVEMENT_REWARD_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(352, 101, 433, 123), color=(143, 142, 134)
+            # source='~a03_chest_tap.webp'
+        ),
+    )
+)
 # Kibo codex 星临图志: the title at the top left
 CODEX_CHECK = Asset(
     path=_path_, name='CODEX_CHECK',
@@ -93,6 +115,18 @@ MAIL_CLAIM_ALL = Asset(
         Template(
             area=(417, 590, 477, 606), color=(116, 117, 118)
             # source='~menu_mail.webp'
+        ),
+    )
+)
+# Main menu: the label 成就 of the achievements entry
+MENU_GOTO_ACHIEVEMENT = Asset(
+    path=_path_, name='MENU_GOTO_ACHIEVEMENT',
+    button=(1175, 632, 1225, 690),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1184, 666, 1218, 683), color=(186, 196, 204)
+            # source='~a01_menu.webp'
         ),
     )
 )

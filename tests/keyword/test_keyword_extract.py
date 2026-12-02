@@ -65,6 +65,38 @@ def make_projection(folder):
         'home_foods': [],
         'home_orders': [{'id': '1101042', 'name': zh('浮音风铃委托'), 'level': 3, 'faction': 10,
                          'needs': [ref('common_item', 400101, 5)], 'reward': [ref('currency', 3, 1)]}],
+        # The homestead economy
+        'home_production_buildings': [{'id': '10000', 'production_group': 1, 'queues': 4, 'job': 4001,
+                                       'labor_types': [2, 10], 'pet_sizes': [1, 2]}],
+        'home_building_limits': [{'id': '1', 'group': 1000, 'home_level': 1, 'add': 1},
+                                 {'id': '2', 'group': 1000, 'home_level': 15, 'add': 1}],
+        'home_levels': [{'level': level, 'id': str(level), 'exp': 100, 'worker_max': 4, 'dispatch_worker_max': 0,
+                         'pasture_worker_max': 12, 'table_food_max': 900, 'reward': [ref('currency', 3, 1)],
+                         'building_caps': {'1000': 1 if level < 15 else 2}} for level in (1, 15)],
+        'home_labor_types': [{'id': '5', 'name': zh('耕作'), 'effects': ['SeedRecycle', 'SeedHarvest'],
+                              'parameter': 0}],
+        'home_labor_jobs': [{'id': '2001', 'name': zh('林果园'), 'labor_type': 3,
+                             'satiety': {'seconds': 576, 'amount': 1}}],
+        'home_labor_efficiency': [{'id': '100', 'score': 100, 'effects': {
+            'TimeReduct': 9000, 'SeedRecycle': 2000, 'SeedHarvest': 2000, 'WaterTimeReduct': 2000,
+            'AccessoryTimeReduct': 8000, 'GatherTimeReduct': 3182, 'EggTimeReduct': 7222,
+            'PastureTimeReduct': 3182}}],
+        'home_talents': [{'id': '10020310', 'name': zh('浇水先锋'), 'group': 100203, 'level': 1, 'labor_type': 6,
+                          'job': 1002, 'buffs': [1023], 'buff_params': '300'}],
+        'home_sell_prices': [{'id': '1', 'item': 'common_item:400101', 'price': 28}],
+        'shops': [{'id': '200001', 'name': zh('栗栗花商店-种子商店'), 'group': 20000}],
+        'shop_goods': [{'id': '2010102', 'shop': 200001, 'name': zh('金麦种子*10'), 'deleted': False, 'order': 2,
+                        'item': [ref('common_item', 310001, 10)], 'cost': [ref('currency', 3, 10)], 'limit': 25,
+                        'refresh_type': 4, 'refresh_param': '040000', 'player_level': 5}],
+        'home_technologies': [{'id': '1002401', 'name': zh('精炼工艺'), 'level': 1, 'type': 10024, 'point': 1,
+                               'player_level': 35, 'home_level': None, 'new_products': [], 'buffs': [2022],
+                               'buff_params': '1000#1'}],
+        'home_forging': [{'id': '4', 'name': zh('苍雷之卫'), 'materials': [ref('currency', 3, 400)],
+                          'material_choices': {'10113': [ref('common_item', 400101, 24)]}, 'time': 1,
+                          'queue_limit': 1, 'satiety_cost': 20, 'condition': '13112#30104#1', 'dungeon': 30104,
+                          'difficulty': 4, 'drop': 660004}],
+        'home_ranch_drops': [{'id': '10001', 'item': 'common_item:400101', 'min': 3, 'max': 3, 'rate': 10000,
+                              'drop_time': 1800, 'species': [500023]}],
     }
     data.update(world_projection(folder))
     for name, value in data.items():
@@ -166,6 +198,12 @@ def test_generation_idempotent(tmp_path):
     assert index['icons']['UI/Icon/Item/seed.png']['items'] == ['common_item:310001']
     with Image.open(root / 'assets/item/icons/abababababababab.webp') as image:
         assert image.size == (128, 128)
+    # The homestead economy: level-dependent caps, the shop goods, the efficiency table
+    level = files['tasks/home/keywords/level.py']
+    assert 'caps=((1000, 1),)' in level and 'caps=((1000, 2),)' in level
+    assert "refresh=(4, '040000')" in files['tasks/home/keywords/shop.py']
+    assert 'time_reduct=9000' in files['tasks/home/keywords/labor.py']
+    assert 'limits=((1, 1), (15, 1))' in files['tasks/home/keywords/building.py']
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
