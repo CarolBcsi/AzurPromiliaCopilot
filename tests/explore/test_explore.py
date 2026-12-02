@@ -41,15 +41,16 @@ class Script:
 
     def teleport_activated(self, teleport):
         self.calls.append(('check', teleport.id))
-        if teleport.id in self.unread:
-            return None
         if teleport.id in self.missed:
             # Not drawn once: not locked yet
             self.missed.discard(teleport.id)
             return False
         if teleport.id in self.activated:
+            # Readable once activated: the fog around a node lifts
             self.explore.teleport_locked.discard(teleport)
             return True
+        if teleport.id in self.unread:
+            return None
         self.explore.teleport_locked.add(teleport)
         return False
 
@@ -70,9 +71,12 @@ class Script:
 class TestNodes:
     def test_nodes(self):
         nodes = {t.id for t in explore_nodes(100000)}
-        # 5 星脉节点 and 7 简易节点; not the tower 日渡塔遗迹 (a challenge behind a quest step), not the scene gates
-        assert len(nodes) == 12
-        assert 100101 not in nodes and 1000003 in nodes and 1000017 in nodes
+        # 5 星脉节点 and 7 简易节点, and the nodes 夏露露村 / 弗利斯城邦 that land on other maps; not the tower
+        # 日渡塔遗迹 (a challenge behind a quest step), not the scene gates
+        assert len(nodes) == 14
+        assert 100101 not in nodes and 1004004 not in nodes
+        assert {1000003, 1000017, 1000100, 1000101} <= nodes
+        assert len(explore_nodes(101000)) == 13
 
     def test_order(self):
         ways = ExploreWays(100000)
@@ -125,7 +129,24 @@ class TestExplore:
         assert results[1000013] == ALREADY
         assert [c for c in script.calls if c == ('check', 1000013)] == [('check', 1000013)] * 2
         assert ('goto', 1000013) not in script.calls
-        # A map that cannot be read (all fog): given up after two checks, nothing walked
-        script = Script(main, unread={t.id for t in explore_nodes(100000)})
+        # A map that cannot be read (all fog): two checks, then its nodes count as not activated; no landing,
+        # nothing walked
+        main.explore_activated.clear()
+        script = Script(main, activated=(), unread={t.id for t in explore_nodes(100000)})
         assert main.explore_plane(100000, time.time() + 600) == {}
         assert len(script.calls) == 2
+        assert {t.id for t in explore_nodes(100000)} <= {t.id for t in main.teleport_locked}
+
+    @image('base/world_day.webp')
+    def test_into_another_map(self, main: Explore):
+        # 弗利斯城邦 never explored, its map all fog; the node 弗利斯城邦 of 新芽山谷 is activated: it is the landing,
+        # 丰饶谷地 125 m from it comes first
+        inside = {t.id for t in explore_nodes(101000)}
+        script = Script(main, activated=ACTIVATED_IDS + (1000101,), unread=inside, walks={1010014},
+                        activates={1010014})
+        main.explore_plane(100000, time.time() + 600)
+        script.calls.clear()
+        results = {t.id: r for t, r in main.explore_plane(101000, time.time() + 600).items()}
+        gotos = [c[1] for c in script.calls if c[0] == 'goto']
+        assert gotos[0] == 1010014 and results[1010014] == ACTIVATED
+        assert Teleport.find(1010014) in main.explore_activated

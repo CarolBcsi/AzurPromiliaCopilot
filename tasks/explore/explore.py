@@ -19,6 +19,7 @@ import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module.base.button import ClickButton
@@ -47,6 +48,8 @@ ALREADY = 'already'
 STUCK = 'stuck'
 STORY = 'story'
 FAILED = 'failed'
+# Arrived and the row tapped, but the big map could not be read after it
+UNVERIFIED = 'unverified'
 
 
 def activate_row(results):
@@ -66,12 +69,12 @@ def activate_row(results):
 def explore_nodes(plane):
     """
     Returns:
-        list[Teleport]: The nodes of a plane, the ones activated by going there
+        list[Teleport]: The nodes on a plane, the ones activated by going there. Some land on another plane: the
+            node 弗利斯城邦 of 新芽山谷 (1000101) is the way into 弗利斯城邦, it is walked to on 新芽山谷
     """
     plane = MapPlane.find(plane)
     return [t for t in Teleport.instances.values()
-            if t.kind in EXPLORE_KINDS and t.plane_id == plane.id and t.arrival_plane_id == plane.id
-            and t.position and t.landing]
+            if t.kind in EXPLORE_KINDS and t.plane_id == plane.id and t.position and t.landing]
 
 
 class ExploreWays:
@@ -208,26 +211,40 @@ class Explore(FieldCombat, ChestOpen):
         if not arrived:
             return STUCK
         self.explore_activate(node)
-        if self.teleport_activated(node):
+        state = self.teleport_activated(node)
+        if state:
             return ACTIVATED
+        if state is None:
+            return UNVERIFIED
         self.teleport_locked.add(node)
         return STORY if self.explore_story else FAILED
+
+    @cached_property
+    def explore_activated(self):
+        # Teleports found activated in this run, of every plane: the landings to plan from
+        return set()
 
     def explore_plane(self, plane, deadline):
         """
         Activate what is in reach on a plane, the cheapest way first; a node activated is a landing for the next.
+        The landings are the activated teleports that land on the plane, also those of other planes (弗利斯城邦 of
+        新芽山谷 for 弗利斯城邦): explore that plane first.
 
         Returns:
             dict[Teleport, str]: Result of each node: ALREADY, or what explore_node() said
         """
+        plane = MapPlane.find(plane)
         results = {}
         nodes = explore_nodes(plane)
         todo = []
-        unread = 0
+        unread = []
         for node in nodes:
             if node in self.teleport_locked:
                 # Found locked since the daily reset
                 todo.append(node)
+                continue
+            if len(unread) >= EXPLORE_UNREAD:
+                unread.append(node)
                 continue
             state = self.teleport_activated(node)
             if state is False and node not in self.teleport_locked:
@@ -235,25 +252,29 @@ class Explore(FieldCombat, ChestOpen):
                 # second miss counts
                 state = self.teleport_activated(node)
             if state is None:
-                # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0)
-                unread += 1
-                if unread >= EXPLORE_UNREAD:
-                    logger.warning(f'Explore: the big map of {MapPlane.find(plane).cn} cannot be read, skipped')
-                    return results
+                unread.append(node)
                 continue
-            unread = 0
+            unread = []
             if state:
                 results[node] = ALREADY
+                self.explore_activated.add(node)
             else:
                 # 追踪, or not drawn on the map twice
                 self.teleport_locked.add(node)
                 todo.append(node)
+        if len(unread) >= EXPLORE_UNREAD:
+            # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0), its
+            # nodes are not activated
+            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, '
+                           f'{len(unread)} nodes count as not activated')
+            self.teleport_locked |= set(unread)
+            todo += unread
         ways = ExploreWays(plane)
         while todo:
             if time.time() >= deadline:
                 logger.info('Explore: time is up')
                 break
-            landings = [t for t, result in results.items() if result in (ALREADY, ACTIVATED)]
+            landings = [t for t in self.explore_activated if t.arrival_plane_id == plane.id]
             node = ways.next_node(todo, landings)
             if node is None:
                 logger.info(f'Explore: out of reach: {[t.cn for t in todo]}')
@@ -262,6 +283,8 @@ class Explore(FieldCombat, ChestOpen):
             result = self.explore_node(node)
             logger.attr('Explore', f'{node.cn}: {result}')
             results[node] = result
+            if result == ACTIVATED:
+                self.explore_activated.add(node)
         return results
 
     @alasio_task('Explore')
