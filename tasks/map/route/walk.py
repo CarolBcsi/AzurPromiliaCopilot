@@ -411,5 +411,5 @@ def _load_walk(plane):
         with open(roads, encoding='utf-8') as f:
             data = json.load(f)
         nodes = data['nodes']
-        walk.add_roads([(nodes[i][:2], nodes[j][:2]) for i, j in data['edges']])
+        walk.add_roads([(nodes[i][:2], nodes[j][:2]) for i, j in data['edges'] + data.get('trails', [])])
     return walk
