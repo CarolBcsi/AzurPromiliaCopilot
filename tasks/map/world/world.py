@@ -36,7 +36,6 @@ from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import RouteStop, route_points, walk_costs
 from tasks.map.route.roads import load_roads
-from tasks.map.route.walk import load_walk
 from tasks.map.world.teleports import TeleportRecord
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
@@ -184,7 +183,7 @@ class World(MapControl, BigmapScan):
         position = (float(position[0]), float(position[1]))
         logger.hr(f'World goto {plane.cn} ({position[0]:.1f}, {position[1]:.1f})', level=2)
         here = self.world_position()
-        walk = load_walk(plane)
+        walk = self.nav_walk(plane)
         start = None
         if here is not None and here[0].id == plane.id:
             landings = [t.landing for t in self.world_teleports(plane)]
@@ -403,7 +402,7 @@ class World(MapControl, BigmapScan):
                 teleport of the map is activated
         """
         plane = teleport.arrival_plane
-        walk = load_walk(plane)
+        walk = self.nav_walk(plane)
         roads = load_roads(plane) if walk is not None else None
         tried = set()
         while 1:
@@ -469,7 +468,7 @@ class World(MapControl, BigmapScan):
         if not self.teleport(teleport):
             return []
         self.map_init(teleport.arrival_plane, teleport.landing)
-        walk = load_walk(teleport.arrival_plane)
+        walk = self.nav_walk(teleport.arrival_plane)
         roads = load_roads(teleport.arrival_plane) if walk is not None else None
         return route_points(walk, roads, teleport.landing, stop.position).points[:-1]
 
@@ -485,7 +484,7 @@ class World(MapControl, BigmapScan):
         if not self.teleport(teleport):
             return 'lost'
         self.map_init(teleport.arrival_plane, teleport.landing)
-        walk = load_walk(teleport.arrival_plane)
+        walk = self.nav_walk(teleport.arrival_plane)
         roads = load_roads(teleport.arrival_plane) if walk is not None else None
         points = route_points(walk, roads, teleport.landing, stop.position).points
         return self.route_walk(points[:-1], stop)
