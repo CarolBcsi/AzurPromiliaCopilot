@@ -147,10 +147,11 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
                 break
         return caught, False
 
-    def kibo_hunt(self, need):
+    def kibo_hunt(self, need, record=None):
         """
         Args:
             need (int): Kibo to catch
+            record (RouteRecord): The route record of the config if None
 
         Returns:
             tuple[int, bool]: Caught, and True if out of cards
@@ -159,7 +160,8 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
             in: Any
             out: page_main
         """
-        record = RouteRecord.for_config(self.config.config_name)
+        if record is None:
+            record = RouteRecord.for_config(self.config.config_name)
         caught = 0
         for leg in self.kibo_legs(record, need):
             got, no_card = self.kibo_leg(leg, record, need - caught)
