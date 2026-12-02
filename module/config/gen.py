@@ -92,6 +92,32 @@ class Generator(IndexGenerator):
                                 value=f'{food.text(lang)} (+{food.pet_satiety})')
         return data
 
+    @args_yaml_postprocess('gather')
+    def gather_options(cls, data):
+        from tasks.gather.gather import GATHER_PLANES, gather_options
+        data = deep_set(data, keys='Gather.args.Targets.option', value=[k.name for k in gather_options()])
+        return deep_set(data, keys='Gather.args.Planes.option', value=[f'MapPlane_{p}' for p in GATHER_PLANES])
+
+    @i18n_json_postprocess('gather')
+    def gather_i18n(cls, data):
+        from tasks.gather.gather import CATEGORY_EN, GATHER_PLANES, gather_options
+        from tasks.gather.keywords import GatherCategory
+        from tasks.map.keywords import MapPlane
+        for lang in LANGS:
+            for keyword in gather_options():
+                if isinstance(keyword, GatherCategory):
+                    name = keyword.cn if lang == 'zh-CN' else CATEGORY_EN.get(keyword.id, keyword.cn)
+                    label = f'{name}（全部）' if lang == 'zh-CN' else f'{name} (all)'
+                else:
+                    category = keyword.category_keyword
+                    group = category.cn if lang == 'zh-CN' else CATEGORY_EN.get(category.id, category.cn)
+                    label = f'{keyword.text(lang)} - {group}'
+                data = deep_set(data, keys=['Gather', 'Targets', lang, 'option_i18n', keyword.name], value=label)
+            for plane in GATHER_PLANES:
+                data = deep_set(data, keys=['Gather', 'Planes', lang, 'option_i18n', f'MapPlane_{plane}'],
+                                value=MapPlane.find(plane).text(lang))
+        return data
+
 
 def check_alasio():
     """

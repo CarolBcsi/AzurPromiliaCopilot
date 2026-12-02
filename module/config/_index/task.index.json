@@ -79,6 +79,13 @@
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
+  "Gather": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Gather"},
+      "Gather": {"file": "gather/gather_model.py", "cls": "Gather", "task": "Gather"}
+    },
+    "config": {"task": ["Gather"], "group": []}
+  },
   "Home": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Home"},

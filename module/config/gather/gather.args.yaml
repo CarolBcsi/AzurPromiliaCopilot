@@ -1,0 +1,13 @@
+Gather:
+  args:
+    Targets:
+      dt: filter-order
+      value: GatherCategory_5
+      option: [ GatherCategory_5 ]
+    Planes:
+      dt: filter-order
+      value: MapPlane_100000
+      option: [ MapPlane_100000 ]
+    TimeLimit:
+      value: 30
+      range: 5~240

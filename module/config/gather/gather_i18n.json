@@ -1,0 +1,162 @@
+{
+  "Gather": {
+    "_info": {
+      "zh-CN": {
+        "name": "采集",
+        "help": "每天 04:00 刷新后，传送到采集点附近，沿路线采集所选的植物、矿石和木材，家园订单和生产都用得上。已经采过的点当天不会再去。"
+      },
+      "en-US": {
+        "name": "Gathering",
+        "help": "After the 04:00 respawn, teleport near the nodes and gather the chosen plants, ores and wood along a route, for home orders and production. Nodes already taken today are skipped."
+      }
+    },
+    "Targets": {
+      "zh-CN": {
+        "name": "采集物",
+        "help": "要采集的东西，选一个分类就是这一类的全部。顺序不影响路线。",
+        "option_i18n": {
+          "GatherCategory_1": "浆果（全部）",
+          "GatherCategory_2": "药材（全部）",
+          "GatherCategory_3": "花卉（全部）",
+          "GatherCategory_4": "食材（全部）",
+          "GatherCategory_5": "建材（全部）",
+          "GatherItem_1001": "红果 - 浆果",
+          "GatherItem_1002": "清月果 - 浆果",
+          "GatherItem_1003": "苦阳果 - 浆果",
+          "GatherItem_1004": "桃荔子 - 浆果",
+          "GatherItem_1005": "汁石 - 浆果",
+          "GatherItem_1006": "斑红菇 - 浆果",
+          "GatherItem_1007": "雾荧蕈 - 浆果",
+          "GatherItem_1008": "赤化汁石 - 浆果",
+          "GatherItem_1009": "晶幽莓 - 浆果",
+          "GatherItem_2001": "曼德龙草 - 药材",
+          "GatherItem_2002": "水霖花 - 药材",
+          "GatherItem_2003": "余烬菇 - 药材",
+          "GatherItem_2004": "空之莲 - 药材",
+          "GatherItem_2005": "霜狼茅 - 药材",
+          "GatherItem_2006": "震雷果 - 药材",
+          "GatherItem_2007": "喵须草 - 药材",
+          "GatherItem_2008": "夜明菇 - 药材",
+          "GatherItem_2009": "薰影草 - 药材",
+          "GatherItem_3001": "加杜莲 - 花卉",
+          "GatherItem_3002": "岚灵花 - 花卉",
+          "GatherItem_3003": "飞燕花 - 花卉",
+          "GatherItem_3004": "金露花 - 花卉",
+          "GatherItem_4001": "普通金麦 - 食材",
+          "GatherItem_4002": "普通丰盈玉米 - 食材",
+          "GatherItem_4003": "普通脆心红萝 - 食材",
+          "GatherItem_4004": "普通新月薯 - 食材",
+          "GatherItem_4005": "普通狼椒 - 食材",
+          "GatherItem_4006": "普通红茄 - 食材",
+          "GatherItem_4007": "普通糖心包菜 - 食材",
+          "GatherItem_4008": "普通鹰咬豆 - 食材",
+          "GatherItem_4009": "普通金沙南瓜 - 食材",
+          "GatherItem_4010": "普通水灵瓜 - 食材",
+          "GatherItem_4011": "普通派派 - 食材",
+          "GatherItem_5001": "星结之辉 - 建材",
+          "GatherItem_5002": "软木 - 建材",
+          "GatherItem_5003": "尘石 - 建材",
+          "GatherItem_5004": "纤维 - 建材",
+          "GatherItem_5006": "风铜矿 - 建材",
+          "GatherItem_5007": "闪锡矿 - 建材",
+          "GatherItem_5009": "月麻 - 建材",
+          "GatherItem_5011": "焰光石原石 - 建材",
+          "GatherItem_5012": "云棉 - 建材",
+          "GatherItem_5013": "闪硝矿 - 建材",
+          "GatherItem_5014": "苍火黄矿 - 建材",
+          "GatherItem_5017": "镜铁矿 - 建材",
+          "GatherItem_5018": "空铁矿 - 建材",
+          "GatherItem_5023": "硬木 - 建材",
+          "GatherItem_5025": "坚岩 - 建材"
+        }
+      },
+      "en-US": {
+        "name": "Items",
+        "help": "What to gather; a category means all of its items. The order does not change the route.",
+        "option_i18n": {
+          "GatherCategory_1": "Berries (all)",
+          "GatherCategory_2": "Herbs (all)",
+          "GatherCategory_3": "Flowers (all)",
+          "GatherCategory_4": "Ingredients (all)",
+          "GatherCategory_5": "Building materials (all)",
+          "GatherItem_1001": "红果 - Berries",
+          "GatherItem_1002": "清月果 - Berries",
+          "GatherItem_1003": "苦阳果 - Berries",
+          "GatherItem_1004": "桃荔子 - Berries",
+          "GatherItem_1005": "汁石 - Berries",
+          "GatherItem_1006": "斑红菇 - Berries",
+          "GatherItem_1007": "雾荧蕈 - Berries",
+          "GatherItem_1008": "赤化汁石 - Berries",
+          "GatherItem_1009": "晶幽莓 - Berries",
+          "GatherItem_2001": "曼德龙草 - Herbs",
+          "GatherItem_2002": "水霖花 - Herbs",
+          "GatherItem_2003": "余烬菇 - Herbs",
+          "GatherItem_2004": "空之莲 - Herbs",
+          "GatherItem_2005": "霜狼茅 - Herbs",
+          "GatherItem_2006": "震雷果 - Herbs",
+          "GatherItem_2007": "喵须草 - Herbs",
+          "GatherItem_2008": "夜明菇 - Herbs",
+          "GatherItem_2009": "薰影草 - Herbs",
+          "GatherItem_3001": "加杜莲 - Flowers",
+          "GatherItem_3002": "岚灵花 - Flowers",
+          "GatherItem_3003": "飞燕花 - Flowers",
+          "GatherItem_3004": "金露花 - Flowers",
+          "GatherItem_4001": "普通金麦 - Ingredients",
+          "GatherItem_4002": "普通丰盈玉米 - Ingredients",
+          "GatherItem_4003": "普通脆心红萝 - Ingredients",
+          "GatherItem_4004": "普通新月薯 - Ingredients",
+          "GatherItem_4005": "普通狼椒 - Ingredients",
+          "GatherItem_4006": "普通红茄 - Ingredients",
+          "GatherItem_4007": "普通糖心包菜 - Ingredients",
+          "GatherItem_4008": "普通鹰咬豆 - Ingredients",
+          "GatherItem_4009": "普通金沙南瓜 - Ingredients",
+          "GatherItem_4010": "普通水灵瓜 - Ingredients",
+          "GatherItem_4011": "普通派派 - Ingredients",
+          "GatherItem_5001": "星结之辉 - Building materials",
+          "GatherItem_5002": "软木 - Building materials",
+          "GatherItem_5003": "尘石 - Building materials",
+          "GatherItem_5004": "纤维 - Building materials",
+          "GatherItem_5006": "风铜矿 - Building materials",
+          "GatherItem_5007": "闪锡矿 - Building materials",
+          "GatherItem_5009": "月麻 - Building materials",
+          "GatherItem_5011": "焰光石原石 - Building materials",
+          "GatherItem_5012": "云棉 - Building materials",
+          "GatherItem_5013": "闪硝矿 - Building materials",
+          "GatherItem_5014": "苍火黄矿 - Building materials",
+          "GatherItem_5017": "镜铁矿 - Building materials",
+          "GatherItem_5018": "空铁矿 - Building materials",
+          "GatherItem_5023": "硬木 - Building materials",
+          "GatherItem_5025": "坚岩 - Building materials"
+        }
+      }
+    },
+    "Planes": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "在哪些地图采集。弗利斯城邦在星识等级 25 后开放。",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Where to gather. 弗利斯城邦 opens at 星识等级 25.",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限（分钟）",
+        "help": "每次最多采集多久，到时间就停下，剩下的点下次再采。"
+      },
+      "en-US": {
+        "name": "Time limit (minutes)",
+        "help": "How long one run may take; the nodes left wait for the next run."
+      }
+    }
+  }
+}
