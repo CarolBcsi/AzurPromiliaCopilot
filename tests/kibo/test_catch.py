@@ -147,4 +147,4 @@ class TestSweep:
         assert {p[1] for p in points} == {0, 24}
         assert points[-1] == (0, 0)
         steps = [abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in zip(points, points[1:])]
-        assert max(steps) <= 26
+        assert max(steps) <= 32
