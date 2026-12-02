@@ -128,12 +128,12 @@
   "HomePlots": {
     "_info": {
       "zh-CN": {
-        "name": "耕种中的田地",
-        "help": "正在种植的田地 / 家园等级允许的田地"
+        "name": "已开垦田地",
+        "help": "家园中放置的田地 / 家园等级允许的田地，未开垦的田地要在家园编辑中放置"
       },
       "en-US": {
-        "name": "Plots in use",
-        "help": "Plots growing a crop / plots the home level allows"
+        "name": "Plots placed",
+        "help": "Plots placed in the homestead / plots the home level allows; the others are placed in the homestead editor"
       }
     }
   },

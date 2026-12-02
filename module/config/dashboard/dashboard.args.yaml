@@ -112,7 +112,7 @@ HomeLevel:
   parent: DashboardAmount
   dashboard_color: "#a3c76d"
 
-# Plots of the farm growing something, of the plots the home level allows
+# Plots placed in the homestead (the hub counts the others as 未开垦), of the plots the home level allows
 HomePlots:
   parent: DashboardDynamicTotal
   dashboard_color: "#c7a46d"

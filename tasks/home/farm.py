@@ -439,13 +439,13 @@ class HomeFarm(HomeStrip):
     def farm_plots(self):
         """
         Returns:
-            int: Plots of the farm, 旱田 and 良田 the home level allows; until a 收获物品 receipt showed the
-                level, the plots the hub says are empty
+            int: Plots placed in the homestead: the 旱田 and 良田 the home level allows, less the ones the hub
+                counts as 未开垦 (allowed, not placed yet); 0 until a 收获物品 receipt showed the level
         """
         level = self.home_level()
-        if level is not None:
-            return level.cap(2016) + level.cap(2033)
-        return self.hub_chips.get('plots', 0)
+        if level is None:
+            return 0
+        return max(level.cap(2016) + level.cap(2033) - self.hub_chips.get('plots', 0), 0)
 
     def farm_plant(self):
         """
