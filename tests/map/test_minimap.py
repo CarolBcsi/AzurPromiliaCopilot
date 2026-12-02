@@ -140,6 +140,32 @@ class TestLandings:
         self.check(main.device.image, 2000001, degrees=15, camera=False)
 
 
+class TestMinimapBright:
+    @image('map/minimap/bright_behind.webp')
+    def test_white_rock_behind(self, main: UI):
+        # A white crystal right behind the minimap: the scene outside the rim is as bright as the rim
+        assert MinimapTracker(PLANE).minimap_visible(main.device.image)
+        result = track(main.device.image, (-275.6, -532.5))
+        assert_near(result.position, (-275.6, -532.5), 2.0)
+
+
+class TestMinimapFog:
+    @image('map/minimap/fog_edge.webp')
+    def test_fog_edge(self, main: UI):
+        # Swimming at the edge of unexplored ground north of 灰石遗迹: half the disc is black, a yellow line along it.
+        # The big map read the player at (-363.6, -175.3)
+        result = track(main.device.image, (-363.6, -175.3), radius=15)
+        assert_near(result.position, (-363.6, -175.3), 1.5)
+        assert result.local
+
+    @image('map/minimap/fog_edge.webp')
+    def test_fog_edge_global(self, main: UI):
+        # Without a prior: unknown or right, never wrong
+        first, second = track_global(main.device.image)
+        if second.position is not None:
+            assert_near(second.position, (-363.6, -175.3), 1.5)
+
+
 class TestMinimapUnknown:
     @image('map/minimap/landing_mufeng_fading.webp')
     def test_fading_in(self, main: UI):

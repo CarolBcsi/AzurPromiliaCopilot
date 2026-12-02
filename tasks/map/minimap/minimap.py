@@ -32,6 +32,7 @@ from tasks.map.minimap.utils import (
     circle_mask,
     circular_window_mean,
     crop_padded,
+    fog_mask,
     glyph_mask,
     local_maxima,
     match_masked,
@@ -117,6 +118,13 @@ class MinimapTracker:
     PRIOR_RADIUS = 20.
     # After this many local misses in a row, search the whole plane too: a teleport, a respawn
     LOCAL_MISS_GLOBAL = 3
+    # Unexplored ground is drawn black on the minimap with a yellow line at its edge, left out of the match: a pixel
+    # with all channels below FOG_LEVEL, grown by FOG_EDGE over the line. Inliers count against the disc that is
+    # not fog, at least VISIBLE_MIN of the disc has to show the map (walk into 雾叶密林 from 灰石遗迹: half the disc
+    # black, sim 0.23 with the fog, 0.946 without it, 0.4 m from the big map)
+    FOG_LEVEL = 45
+    FOG_EDGE = 9
+    VISIBLE_MIN = 0.3
     # Pixel residual against the map above this (sum of the 3 channels) is not map
     RESIDUAL_THRESHOLD = 60.
     RESIDUAL_FACTOR = 3.
@@ -135,6 +143,10 @@ class MinimapTracker:
     # The world HUD scores 0.69-0.83, other pages at most 0.22 (560 captures)
     RIM_RADII = (75.5, 76.5, 77.5)
     RIM_VISIBLE = 0.45
+    # Share of the rim brighter than the disc inside it, when the scene outside is as bright as the rim: a white
+    # rock or crystal right behind the minimap (nav soak: 2 walks lost for 12 s at 0.22 by the rule above, 1.0
+    # by this one; pages without the minimap 0.33 at most, the HUD 0.83 and up)
+    RIM_INSIDE = 0.75
 
     def __init__(self, plane=None):
         self.plane = None
@@ -182,6 +194,18 @@ class MinimapTracker:
             self.prior_radius = float(self.PRIOR_RADIUS if radius is None else radius)
             logger.info(f'Minimap plane {plane}, prior ({position[0]:.1f}, {position[1]:.1f}) '
                         f'radius {self.prior_radius:.0f}m')
+
+    def reckon(self, position, radius, now=None):
+        """
+        A position known otherwise (dead reckoning in the fog, a reading of the big map): the next local search
+        goes around it, within `radius` metres plus what the character can travel since.
+        """
+        self.position = (float(position[0]), float(position[1]))
+        self.position_time = time.time() if now is None else now
+        self.prior_radius = float(radius)
+        self.misses = 0
+        self.pending = None
+        self.velocity = (0., 0.)
 
     def lost(self):
         """
@@ -256,7 +280,8 @@ class MinimapTracker:
 
     def minimap_visible(self, image):
         """
-        Whether the world HUD shows the minimap: its thin rim is a circle brighter than both of its sides
+        Whether the world HUD shows the minimap: its thin rim is a circle brighter than both of its sides,
+        or than the disc inside it when the scene behind is bright
 
         Returns:
             bool:
@@ -264,21 +289,30 @@ class MinimapTracker:
         x, y = MINIMAP_CENTER
         half = 82
         luma = image[y - half:y + half + 1, x - half:x + half + 1].astype(np.float32).mean(axis=2).ravel()
-        best = 0.
+        both, inside = 0., 0.
         for (ring, s_ring), (inner, s_inner), (outer, s_outer) in self._rim_index():
             def sector_mean(index, sectors):
                 return np.bincount(sectors, weights=luma[index], minlength=36) / np.maximum(
                     np.bincount(sectors, minlength=36), 1)
-            diff = sector_mean(ring, s_ring) - np.maximum(sector_mean(inner, s_inner), sector_mean(outer, s_outer))
-            best = max(best, float((diff > 4).mean()))
-        return best >= self.RIM_VISIBLE
+            ring_mean, inner_mean = sector_mean(ring, s_ring), sector_mean(inner, s_inner)
+            diff = ring_mean - np.maximum(inner_mean, sector_mean(outer, s_outer))
+            both = max(both, float((diff > 4).mean()))
+            inside = max(inside, float((ring_mean - inner_mean > 4).mean()))
+        return both >= self.RIM_VISIBLE or inside >= self.RIM_INSIDE
+
+    def get_fog(self, crop):
+        """
+        Returns:
+            np.ndarray: uint8, 1 on unexplored ground of the minimap
+        """
+        return fog_mask(crop, self.FOG_LEVEL, self.FOG_EDGE)
 
     def get_mask(self, crop):
         """
         Returns:
-            np.ndarray: uint8, 1 where the minimap disc shows the map
+            np.ndarray: uint8, 1 where the minimap disc shows the map: not the icons, not the fog
         """
-        return self._disc & (1 - glyph_mask(crop))
+        return self._disc & (1 - glyph_mask(crop)) & (1 - self.get_fog(crop))
 
     def _locate(self, crop, mask, centre, radius):
         """
@@ -299,7 +333,8 @@ class MinimapTracker:
         r = int(np.ceil(radius * self.map.px_per_m)) + 2
         x1, y1 = cu - R - r, cv - R - r
         window = crop_padded(self.map.image, x1, y1, cu + R + r + 1, cv + R + r + 1)
-        if mask.sum() < self._disc_count * 0.2:
+        visible = int((self._disc & (1 - self.get_fog(crop))).sum())
+        if visible < self._disc_count * self.VISIBLE_MIN or mask.sum() < visible * 0.2:
             return None
         result = match_masked(window, crop, mask)
         _, sim, _, loc = cv2.minMaxLoc(result)
@@ -316,7 +351,7 @@ class MinimapTracker:
         lx, ly = loc
         patch = window[ly:ly + 2 * R + 1, lx:lx + 2 * R + 1]
         refined = self._outlier_mask(crop, patch, mask)
-        if refined.sum() < self._disc_count * 0.2:
+        if refined.sum() < visible * 0.2:
             return _Fix(position=centre, similarity=0., inlier=0., margin=margin, border=border)
         sx1, sy1 = max(lx - 2, 0), max(ly - 2, 0)
         sx2, sy2 = min(lx + 2, size - 1), min(ly + 2, size - 1)
@@ -332,7 +367,7 @@ class MinimapTracker:
         position = self.map.image_to_world(x1 + px + R + 0.5 + dx, y1 + py + R + 0.5 + dy)
         fx, fy = sx1 + loc2[0], sy1 + loc2[1]
         patch = window[fy:fy + 2 * R + 1, fx:fx + 2 * R + 1]
-        return _Fix(position=position, similarity=float(sim2), inlier=float(refined.sum() / self._disc_count),
+        return _Fix(position=position, similarity=float(sim2), inlier=float(refined.sum() / visible),
                     margin=margin, border=border, crop=crop, patch=patch, mask=refined)
 
     def _outlier_mask(self, crop, patch, mask):

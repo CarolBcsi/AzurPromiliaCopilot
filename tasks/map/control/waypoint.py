@@ -116,6 +116,44 @@ class MotionModel:
     JUMP = True
 
 
+class DeadReckoning:
+    """
+    Where the character is while the minimap can not tell (fog of war: unexplored ground is drawn black):
+    from the last fix along the bearing the joystick pushes to, at the speed measured before the fix was lost
+    (swimming and riding have their own), or the speed of the motion model. Nothing moves while released.
+    """
+    # Measured speeds below this are a stall, not a speed to go on with
+    SPEED_MIN = 0.5
+
+    def __init__(self, position, now):
+        self.position = (float(position[0]), float(position[1]))
+        self.time = now
+        # Metres reckoned since the last fix
+        self.metres = 0.
+
+    def update(self, controller, now):
+        """
+        Args:
+            controller (GotoController): The walk, its joystick state and the speed it measured
+            now: Time of the frame
+
+        Returns:
+            tuple[float, float]: The position reckoned
+        """
+        dt = max(now - self.time, 0.)
+        self.time = now
+        if controller.down and controller.steer_bearing is not None:
+            speed = controller.speed
+            if speed < self.SPEED_MIN:
+                motion = controller.motion
+                speed = motion.RUN_SPEED if controller.run else motion.WALK_SPEED
+            step = speed * dt
+            rad = np.radians(controller.steer_bearing)
+            self.position = (self.position[0] + step * float(np.sin(rad)), self.position[1] + step * float(np.cos(rad)))
+            self.metres += step
+        return self.position
+
+
 class GotoController:
     # Closer than this, walk
     WALK_DISTANCE = 5.

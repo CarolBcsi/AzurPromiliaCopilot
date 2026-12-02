@@ -22,9 +22,10 @@ from alasio.logger import logger
 
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
-from tasks.map.control.waypoint import GotoController, MotionModel, Waypoint, ensure_waypoints
+from tasks.map.control.waypoint import DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
+from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, load_walk
 
 
@@ -45,7 +46,9 @@ class MountMotion(MotionModel):
 class MapControl(NavState):
     # Seconds between two screenshots while walking, the loop is about 0.3 s with ADB screenshots
     GOTO_SCREENSHOT_INTERVAL = 0.1
-    # Ride when the walk left is at least this long, get off this far from the end
+    # Ride when the walk left is at least this long, get off this far from the end. Most rides stall 50-80 m in
+    # and go on on foot, still the walks of 50-150 m arrived more often riding: nav soak 11 of 27 riding from
+    # 50 m, 6 of 25 on foot (the same tours with riding from 150 m on), 31-43 against 25 m per minute walking
     MOUNT_DISTANCE = 50.
     DISMOUNT_DISTANCE = 10.
     # Seconds to wait for the mount to show up or to go away, and for the button to show at all
@@ -56,6 +59,13 @@ class MapControl(NavState):
     MOUNT_REFUSED_DISTANCE = 15.
     # A stuck walk marks what is ahead as blocked and goes around, this many times per waypoint
     REPLAN_MAX = 3
+    # From this way around on, once, the roads (the game's walking paths) when they lead there with at least
+    # ROAD_DETOUR_MIN metres on them and at most ROAD_DETOUR_EXTRA metres longer than the straight line: the walk
+    # grid did not see what stopped the walk twice (nav soak: 13 of 41 stuck spots have a road of 20 m+ to the
+    # target)
+    ROAD_DETOUR = 2
+    ROAD_DETOUR_MIN = 20.
+    ROAD_DETOUR_EXTRA = 100.
     # Directions a stuck walk steps back to, from its heading: straight back, then the sides with a jump. The way
     # back is not always free: the follower kibo trails right behind the character (nav soak: it stood behind
     # the character at the spots where back alone did not move)
@@ -69,6 +79,14 @@ class MapControl(NavState):
     OBSTACLE_PERSIST = 2
     # Save the learned walk grid after this many metres walked
     LEARN_SAVE_METRES = 200.
+    # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
+    # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
+    # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
+    # plus RECKON_DRIFT of the metres reckoned
+    RECKON_RELOCATE = 20.
+    RECKON_MAX = 30.
+    RECKON_RADIUS = 3.
+    RECKON_DRIFT = 0.15
     # Walk through the via points of the walk grid where the straight line is bad
     NAV_GRID = True
     # Use the roads and the object obstacles of the walk grid (off: the plain terrain classes, for comparisons)
@@ -209,6 +227,28 @@ class MapControl(NavState):
         if walk is None:
             return [tuple(end)]
         return walk.path(start, end)
+
+    def nav_road_path(self, start, end, plane=None):
+        """
+        Points to walk from start to end over the roads, see ROAD_DETOUR.
+
+        Returns:
+            list[tuple] | None: Ending at end, None if no road leads there or it is too long a way round
+        """
+        plane = plane or self.minimap.plane
+        walk = self.nav_walk(plane)
+        if walk is None or not self.NAV_ROADS:
+            return None
+        route = load_roads(plane).route(walk, start, end)
+        if route is None or route.road < self.ROAD_DETOUR_MIN:
+            return None
+        length, here = 0., start
+        for point in route.points:
+            length += distance(here, point)
+            here = point
+        if length > distance(start, end) + self.ROAD_DETOUR_EXTRA:
+            return None
+        return [tuple(p) for p in route.points]
 
     def nav_block(self, position, heading, wide=False):
         """
@@ -412,6 +452,7 @@ class MapControl(NavState):
         joystick = self.joystick
         combat = dict(hp=0., hurt=0, quiet=0.)
         dismounted = 0
+        reckon = None
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -446,13 +487,39 @@ class MapControl(NavState):
                     self.nav_riding = False
                     controller.motion = MotionModel
             result = self.minimap.update(self.device.image, now=now, rotation=False)
-            if result.position is not None:
+            position, local = result.position, result.local
+            if position is not None:
                 # Walking is progress, the stuck detection of the device is for screens that never change
                 self.device.stuck_record_clear()
-                self.nav_track_add(result.position)
+                self.nav_track_add(position)
+                reckon = None
+            elif controller.last_position is not None:
+                # Fog of war, or the minimap unreadable: go on by dead reckoning
+                if reckon is None:
+                    logger.info('No fix of the minimap, dead reckoning')
+                    reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    self._nav_count('reckon')
+                position, local = reckon.update(controller, now), True
+                self.minimap.reckon(position, self.RECKON_RADIUS + self.RECKON_DRIFT * reckon.metres, now)
+                self.device.stuck_record_clear()
+                if reckon.metres >= self.RECKON_RELOCATE:
+                    joystick.release()
+                    fixed = self.nav_relocate()
+                    if fixed is not None:
+                        logger.info(f'Reckoned ({position[0]:.1f}, {position[1]:.1f}), relocated '
+                                    f'({fixed[0]:.1f}, {fixed[1]:.1f}): {distance(position, fixed):.1f}m off')
+                        self._nav_count('relocate')
+                        self.minimap.reckon(fixed, self.RECKON_RADIUS)
+                        reckon = DeadReckoning(fixed, time.time())
+                        controller.last_position, controller.last_time = fixed, time.time()
+                        continue
+                    if reckon.metres >= self.RECKON_MAX:
+                        logger.warning(f'Goto {waypoint}: no fix for {reckon.metres:.0f}m of dead reckoning')
+                        return ['lost']
             controller.camera_hint(result.camera)
-            command = controller.step(result.position, now, age=time.time() - now, local=result.local)
-            logger.info(f'{result} -> {command.action} {command.bearing:.0f} run={command.run} '
+            command = controller.step(position, now, age=time.time() - now, local=local)
+            reckoned = f' reckoned ({position[0]:.1f}, {position[1]:.1f})' if reckon is not None else ''
+            logger.info(f'{result}{reckoned} -> {command.action} {command.bearing:.0f} run={command.run} '
                         f'camera={command.camera:.0f}')
             if command.action == 'steer':
                 joystick.camera = command.camera
@@ -465,11 +532,23 @@ class MapControl(NavState):
             elif command.action == 'release':
                 joystick.release()
             if command.is_end:
+                if command.action == 'arrive' and end and reckon is not None:
+                    # Arrived by dead reckoning: make sure on the big map
+                    joystick.release()
+                    fixed = self.nav_relocate()
+                    if fixed is not None and distance(fixed, waypoint.position) > controller.threshold:
+                        logger.info(f'Reckoned arrival, relocated ({fixed[0]:.1f}, {fixed[1]:.1f}): go on')
+                        self._nav_count('relocate')
+                        self.minimap.reckon(fixed, self.RECKON_RADIUS)
+                        reckon = DeadReckoning(fixed, time.time())
+                        controller = GotoController(waypoint, end=end, camera=controller.camera, motion=motion)
+                        controller.last_position, controller.last_time = fixed, time.time()
+                        continue
                 if controller.camera is not None:
                     self.map_camera = controller.camera
                 if end or command.action != 'arrive':
                     joystick.release()
-                logger.info(f'Goto {waypoint}: {command.action}, at {result.position}')
+                logger.info(f'Goto {waypoint}: {command.action}, at {position}')
                 return [command.action]
 
     def _walk_combat(self, state, now):
@@ -511,10 +590,20 @@ class MapControl(NavState):
         """
         replans = 0
         last_stuck = None
+        road_tried = False
         while 1:
             motion = MountMotion if self.nav_riding else MotionModel
             here = self.minimap.position
-            via = self.nav_path(here, waypoint.position)[:-1] if here is not None else []
+            path = None
+            if here is not None and replans >= self.ROAD_DETOUR and not road_tried:
+                path = self.nav_road_path(here, waypoint.position)
+                if path:
+                    road_tried = True
+                    logger.info(f'Goto {waypoint}: around by the roads')
+                    self._nav_count('road_detour')
+            if path is None and here is not None:
+                path = self.nav_path(here, waypoint.position)
+            via = path[:-1] if path else []
             if via:
                 points = [(round(p[0], 1), round(p[1], 1)) for p in via]
                 logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')
@@ -553,6 +642,20 @@ class MapControl(NavState):
             last_stuck = position
             self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
+
+    def nav_relocate(self):
+        """
+        Where the player is when the minimap can not tell for a while, read elsewhere. None here; classes with the
+        big map read it there (World, the nav soak).
+
+        Returns:
+            tuple[float, float] | None: World (x, z) on the plane of the minimap
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        return None
 
     def nav_back_off(self, heading, seconds=0.8):
         """
