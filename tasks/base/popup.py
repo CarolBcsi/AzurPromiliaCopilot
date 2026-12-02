@@ -5,11 +5,17 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import GET_REWARD, POPUP_CANCEL, POPUP_CONFIRM
 from assets.freebies.asset import SIGNIN_CHECK
+from assets.story.asset import (
+    STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION)
 from module.base.base import ModuleBase
 from module.base.button import ClickButton
+from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
 SIGNIN_TILE_X = (347, 444, 541, 639, 736, 833, 931)
+# 剧情梗概, the synopsis card of a chapter: where its button 跳过剧情 is looked for, and its label
+OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
+STORY_SUMMARY_SKIP = '跳过剧情'
 
 
 class PopupHandler(ModuleBase):
@@ -97,4 +103,59 @@ class PopupHandler(ModuleBase):
         # Nothing to claim, or claimed
         if self.appear_then_click(MENU_CLOSE, interval=3):
             return True
+        return False
+
+    """
+    Story skip (extras): any task may run into a story dialogue, a narration or a cutscene
+    """
+
+    @cached_property
+    def story_skip_timer(self):
+        # Runs for a moment after SKIP, the time a chapter needs to show its 剧情梗概
+        return Timer(5)
+
+    @cached_property
+    def story_summary_timer(self):
+        # Between two reads of the synopsis card
+        return Timer(1)
+
+    def handle_story_skip(self, interval=2):
+        """
+        Skip story dialogues, narrations and cutscenes:
+        - SKIP at the top right, with AUTO next to it or the hide-UI eye at the top left
+        - the dialog 提示 that SKIP may open, "普罗米利亚之上，旅途还将继续，是否确认跳过本段剧情？":
+          tick 本次登录不再提示 (SKIP then skips at once until the next login) and confirm.
+          No other dialog is confirmed here.
+        - 剧情梗概, the synopsis a chapter shows instead: its button 跳过剧情
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(STORY_SKIP_QUESTION):
+            # Tick first, confirm once the tick shows. Without the row, confirm right away.
+            if self.appear(STORY_REMIND_OFF):
+                if self.appear_then_click(STORY_REMIND_OFF, interval=interval):
+                    logger.info('Story skip: no more asking in this login')
+                    return True
+                return False
+            if self.appear_then_click(POPUP_CONFIRM, interval=interval):
+                logger.info('Story skip: confirm')
+                return True
+            return False
+        if self.appear(STORY_SKIP) and (self.appear(STORY_AUTO) or self.appear(STORY_HIDE)):
+            if self.appear_then_click(STORY_SKIP, interval=interval):
+                logger.info('Story skip')
+                self.story_skip_timer.reset()
+                return True
+            return False
+        # Chapters with a synopsis (isSkip=2 in the story table, 575 of 3209 stories) answer SKIP with
+        # 剧情梗概 and the buttons 继续观看 / 跳过剧情. The card was not seen on Android yet,
+        # its button is found by its label.
+        if not self.story_skip_timer.reached() and self.story_summary_timer.reached():
+            self.story_summary_timer.reset()
+            for result in OCR_STORY_SUMMARY.matched_ocr(self.device.image, STORY_SUMMARY_SKIP):
+                logger.info('Story skip: 剧情梗概')
+                self.device.click(result.button)
+                self.story_skip_timer.reset()
+                return True
         return False

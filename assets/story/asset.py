@@ -1,0 +1,77 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/story'
+
+# AUTO at the top right of a story dialogue or cutscene, next to SKIP
+STORY_AUTO = Asset(
+    path=_path_, name='STORY_AUTO',
+    button=(1029, 20, 1135, 60),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1046, 30, 1120, 50), color=(83, 93, 114)
+            # source='~6633a359fcbbac2c421888a228f8afdf7ae3b4e0b677a00b23c54909f2c7adad.webp'
+        ),
+    )
+)
+# Hide-UI eye at the top left of a story dialogue, a cutscene or a narration
+STORY_HIDE = Asset(
+    path=_path_, name='STORY_HIDE',
+    search=(10, 10, 90, 75),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(30, 26, 64, 52), color=(58, 72, 85)
+            # source='~st02_dialogue.webp'
+        ),
+    )
+)
+# Unticked checkbox 本次登录不再提示 of the skip dialog
+STORY_REMIND_OFF = Asset(
+    path=_path_, name='STORY_REMIND_OFF',
+    button=(555, 360, 710, 388),
+    similarity=0.92,
+    template=lambda: (
+        Template(
+            area=(561, 364, 579, 382), color=(207, 207, 206)
+            # source='~st03_after_skip_2.webp'
+        ),
+    )
+)
+# Ticked checkbox 本次登录不再提示 of the skip dialog
+STORY_REMIND_ON = Asset(
+    path=_path_, name='STORY_REMIND_ON',
+    similarity=0.92,
+    template=lambda: (
+        Template(
+            area=(561, 364, 579, 382), color=(196, 196, 196)
+            # source='~st05_ticked2.webp'
+        ),
+    )
+)
+# SKIP at the top right of a story dialogue or cutscene
+STORY_SKIP = Asset(
+    path=_path_, name='STORY_SKIP',
+    button=(1149, 20, 1256, 60),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1166, 28, 1237, 51), color=(86, 93, 100)
+            # source='~6633a359fcbbac2c421888a228f8afdf7ae3b4e0b677a00b23c54909f2c7adad.webp'
+        ),
+    )
+)
+# 是否确认跳过本段剧情？ of the dialog 提示 that SKIP opens
+STORY_SKIP_QUESTION = Asset(
+    path=_path_, name='STORY_SKIP_QUESTION',
+    template=lambda: (
+        Template(
+            area=(672, 334, 842, 353), color=(193, 194, 196)
+            # source='~st03_after_skip_2.webp'
+        ),
+    )
+)
