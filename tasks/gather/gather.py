@@ -36,7 +36,7 @@ CATEGORY_EN = {1: 'Berries', 2: 'Herbs', 3: 'Flowers', 4: 'Ingredients', 5: 'Bui
 OPTION_EGG = 'GatherEgg'
 OPTION_NEEDS = 'GatherNeeds'
 # An egg the server placed and the big map showed is gone once taken (the server places others)
-EGG_DYNAMIC_MERGE = 5.
+EGG_DYNAMIC_MERGE = 8.
 
 
 def gather_options():
@@ -182,10 +182,12 @@ class Gather(World, GatherInteract):
         planes = [MapPlane.find(name).id for name in self.config.Gather.Planes]
         planes = [plane for plane in planes if plane in GATHER_PLANES]
         # Eggs first, within their own limit: few, far apart, back after 70 h
+        eggs = 0
         if chosen.eggs:
             egg_deadline = min(deadline, now + self.config.Gather.EggTimeLimit * 60)
             for plane in planes:
-                self.gather_targets(plane, self.gather_egg_targets(plane), record, egg_deadline, label='eggs')
+                run = self.gather_targets(plane, self.gather_egg_targets(plane), record, egg_deadline, label='eggs')
+                eggs += run.done if run is not None else 0
         if needs:
             logger.attr('GatherNeeds', {item.cn: amount for item, amount in needs.items()})
             self.gather_needs(needs, planes, record, deadline)
@@ -198,4 +200,8 @@ class Gather(World, GatherInteract):
         if self.gather_amounts:
             logger.attr('GatherAmounts', {item.cn: amount for item, amount in self.gather_amounts.items()})
         self.ui_goto_main()
+        if eggs:
+            # New eggs for the hatchery (HomeHatch)
+            logger.attr('GatherEggs', eggs)
+            self.config.task_call('Home')
         self.config.task_delay(server_update=True)
