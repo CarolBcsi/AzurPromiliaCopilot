@@ -30,13 +30,16 @@ from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, load_w
 
 class MountMotion(MotionModel):
     """
-    Riding: 7.8-8.1 m/s whatever the push, about 2 m after the release
+    Riding: 7.8-8.1 m/s whatever the push, about 2 m after the release.
+    The jump button does not clear anything on a mount and the camera swings 100-250 deg after it (nav soak,
+    4 of 4): a stalled ride is stuck at once, the walk gets off and goes on foot
     """
     WALK_SPEED = 7.9
     RUN_SPEED = 7.9
     COAST_RUN = 2.
     COAST_WALK = 2.
     INPUT_LAG = 0.1
+    JUMP = False
 
 
 class MapControl(NavState):
@@ -48,6 +51,9 @@ class MapControl(NavState):
     # Seconds to wait for the mount to show up or to go away, and for the button to show at all
     MOUNT_TIMEOUT = 5.
     MOUNT_ABSENT = 1.5
+    # The HUD refused to ride here (nav soak: 5 of 13 tries, all next to where a walk got stuck or a gatherable):
+    # no new try this close
+    MOUNT_REFUSED_DISTANCE = 15.
     # A stuck walk marks what is ahead as blocked and goes around, this many times per waypoint
     REPLAN_MAX = 3
     # Metres ahead of the character that a stuck walk marks as blocked, and to its sides: a wall is wider
@@ -77,6 +83,8 @@ class MapControl(NavState):
     map_mount = True
     # Riding now, as the last mount_set() saw it
     nav_riding = False
+    # Where the HUD last refused to ride, None if it did not
+    nav_mount_refused = None
 
     def map_init(self, plane, position=None, radius=None):
         """
@@ -350,12 +358,27 @@ class MapControl(NavState):
                 if tapped:
                     self._nav_count('mount' if ride else 'dismount')
                 self.nav_riding = ride
+                if ride:
+                    self.nav_mount_refused = None
                 return True
             if tapped < 2 and now - start >= tapped * 2.5:
                 self.joystick.tap(MOUNT_BUTTON)
                 tapped += 1
         logger.warning(f'Mount set {ride}: no change on the HUD')
+        if ride:
+            self.nav_mount_refused = self.minimap.position
+            self._nav_count('mount_refused')
         return False
+
+    def nav_mount_allowed(self):
+        """
+        Returns:
+            bool: If a ride is worth a try here: allowed, and not right where the HUD refused it
+        """
+        if not self.map_mount:
+            return False
+        here, refused = self.minimap.position, self.nav_mount_refused
+        return here is None or refused is None or distance(here, refused) >= self.MOUNT_REFUSED_DISTANCE
 
     def _path_length(self, waypoints):
         here = self.minimap.position
@@ -482,13 +505,15 @@ class MapControl(NavState):
             if via:
                 points = [(round(p[0], 1), round(p[1], 1)) for p in via]
                 logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')
-            result = ['arrive']
+            # The point it walks to when it stops
+            target = waypoint.position
             for point in via:
-                result = self._goto(Waypoint(tuple(point), expected_end=waypoint.expected_end), end=False,
-                                    motion=motion)
+                target = tuple(point)
+                result = self._goto(Waypoint(target, expected_end=waypoint.expected_end), end=False, motion=motion)
                 if result != ['arrive']:
                     break
-            if result == ['arrive']:
+            else:
+                target = waypoint.position
                 result = self._goto(waypoint, end=end, motion=motion)
             position = self.minimap.position
             if result != ['stuck'] or position is None:
@@ -502,7 +527,8 @@ class MapControl(NavState):
                 return result
             replans += 1
             self._nav_count('replan')
-            target = via[0] if via and distance(position, via[0]) > 2 else waypoint.position
+            if distance(position, target) < 2:
+                target = waypoint.position
             heading = bearing(position, target)
             moved = self.nav_back_off(heading)
             if moved < 0.3 and here is not None and distance(here, position) < 1.:
@@ -551,7 +577,7 @@ class MapControl(NavState):
         results = []
         try:
             with self.joystick:
-                if self.map_mount and self._path_length(waypoints) >= self.MOUNT_DISTANCE:
+                if self._path_length(waypoints) >= self.MOUNT_DISTANCE and self.nav_mount_allowed():
                     self.mount_set(True)
                 for index, waypoint in enumerate(waypoints):
                     end = index == len(waypoints) - 1

@@ -51,7 +51,12 @@ def main():
     from tasks.map.route.objects import load_objects
 
     class NavSoak(MapControl, BigMap):
-        pass
+        def mount_set(self, ride):
+            ok = super().mount_set(ride)
+            if not ok and self.is_mount_available():
+                # What the HUD shows when it does not take the tap
+                screenshot(f'mount_{"on" if ride else "off"}_refused')
+            return ok
 
     if args.no_roads:
         NavSoak.NAV_ROADS = False
@@ -180,9 +185,10 @@ def main():
             logger.info(f'Soak walk: {entry}')
             if final is None or outcome.startswith('error'):
                 break
-            if outcome != 'arrive' and math.dist(here, final) < 3:
-                # Did not get away from where it stood: teleport out, as a route would
-                logger.info('Soak: no move away from the start, next tour')
+            if outcome != 'arrive' and (math.dist(here, final) < 3 or stats.get('trapped')):
+                # Did not get away from where it stood, or caught where it moves in no direction: teleport out,
+                # as a route would
+                logger.info('Soak: stuck where it stands, next tour')
                 break
             here = final
 
@@ -193,7 +199,8 @@ def main():
     for w in walk_entries:
         if w['result'] != 'arrive':
             near = w['error'] is not None and w['error'] <= 5
-            key = f'{w["result"]}_{"near" if near else "far"}'
+            result = 'trapped' if w['stats'].get('trapped') else w['result']
+            key = f'{result}_{"near" if near else "far"}'
             classes[key] = classes.get(key, 0) + 1
     teleport_entries = [w for w in walks if w.get('kind') == 'teleport']
     walking = sum(w['seconds'] for w in walk_entries)
