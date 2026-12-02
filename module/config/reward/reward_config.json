@@ -83,6 +83,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "Achievement": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "Achievement",
+        "dt": "checkbox",
+        "value": true
+      },
       "Shop": {
         "task": "Freebies",
         "group": "Freebies",

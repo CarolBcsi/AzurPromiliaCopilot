@@ -1,5 +1,6 @@
 from alasio.base.scheduler.task_entry import alasio_task
 
+from tasks.freebies.achievement import AchievementReward
 from tasks.freebies.codex import CodexReward
 from tasks.freebies.event import EventReward
 from tasks.freebies.journey import JourneyReward
@@ -8,7 +9,7 @@ from tasks.freebies.shop import ShopReward
 from tasks.freebies.signin import SignIn
 
 
-class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, ShopReward):
+class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, AchievementReward, ShopReward):
     @alasio_task('Freebies')
     def run(self):
         if self.config.Freebies.Mail:
@@ -22,6 +23,8 @@ class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, ShopReward
             self.event_claim_all()
         if self.config.Freebies.Codex:
             self.codex_claim()
+        if self.config.Freebies.Achievement:
+            self.achievement_claim()
         if self.config.Freebies.Shop:
             self.shop_claim_all()
         self.config.task_delay(server_update=True)

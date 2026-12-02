@@ -167,6 +167,15 @@ page_crisis.link(MENU_BACK, destination=page_commission_star)
 page_commission_star.link(COMMISSION_GOTO_CRISIS, destination=page_crisis)
 
 """
+入门训练 (extras), the training card at the bottom left of 地区委托. No task goes there, it is in the graph
+so that a game left on it can be left: its return arrow is not MENU_BACK.
+"""
+from assets.training.asset import TRAINING_BACK, TRAINING_CHECK  # noqa: E402
+
+page_training = Page(TRAINING_CHECK)
+page_training.link(TRAINING_BACK, destination=page_commission)
+
+"""
 Bag (tasks/data_update, tasks/combat/potion)
 """
 from assets.data_update.asset import BAG_CHECK, MENU_GOTO_BAG  # noqa: E402
@@ -194,6 +203,12 @@ page_shop.link(MENU_CLOSE, destination=page_menu)
 page_codex = Page(CODEX_CHECK)
 page_menu.link(MENU_GOTO_CODEX, destination=page_codex)
 page_codex.link(MENU_CLOSE, destination=page_menu)
+# 成就, the achievements and their point milestones (rewards audit, extras)
+from assets.freebies.asset import ACHIEVEMENT_CHECK, MENU_GOTO_ACHIEVEMENT  # noqa: E402
+
+page_achievement = Page(ACHIEVEMENT_CHECK)
+page_menu.link(MENU_GOTO_ACHIEVEMENT, destination=page_achievement)
+page_achievement.link(MENU_CLOSE, destination=page_menu)
 
 """
 Homestead (tasks/home)
