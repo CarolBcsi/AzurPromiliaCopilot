@@ -31,6 +31,10 @@
     "zh-CN": "野外头目",
     "en-US": "Field Elites"
   },
+  "Explore": {
+    "zh-CN": "激活传送点",
+    "en-US": "Activate Teleports"
+  },
   "Gather": {
     "zh-CN": "采集",
     "en-US": "Gathering"

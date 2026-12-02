@@ -3,6 +3,7 @@
   "chest/chest_model.py": {},
   "combat/combat_model.py": {},
   "dashboard/dashboard_model.py": {},
+  "explore/explore_model.py": {},
   "gather/gather_model.py": {},
   "home/home_model.py": {},
   "kibo/kibo_model.py": {},

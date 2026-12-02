@@ -45,6 +45,17 @@
       "group": []
     }
   },
+  "explore": {
+    "file": "explore/explore_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "explore/explore_i18n.json"
+    ],
+    "config": {
+      "task": ["Explore"],
+      "group": []
+    }
+  },
   "gather": {
     "file": "gather/gather_config.json",
     "i18n": [

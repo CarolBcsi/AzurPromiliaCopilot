@@ -670,23 +670,18 @@ class BigMap(UI):
             if self.ui_additional():
                 continue
 
-    def teleport(self, teleport):
+    def _teleport_state(self, teleport):
         """
-        Args:
-            teleport (Teleport | int | str):
+        Select a teleport on the big map and read its detail.
 
         Returns:
-            bool: True if arrived on the world HUD at the landing point,
-                False if the teleport is locked: not activated, or not on the map yet
+            bool | None: True if activated (传送, the detail stays open), False if locked (追踪, or not drawn:
+                not on the world map, or the icon missing twice), None if the big map is not localised
 
         Pages:
             in: Any
-            out: page_main if True, page_bigmap if False
+            out: page_bigmap_detail if True, else page_bigmap
         """
-        teleport = Teleport.find(teleport)
-        logger.hr(f'Teleport {teleport.cn}', level=2)
-        if teleport.kind == 'gate' or not teleport.landing:
-            raise ScriptError(f'{teleport} is a scene gate, not a teleport')
         if not self.bigmap_plane_set(teleport.plane):
             self.teleport_locked.add(teleport)
             return False
@@ -699,7 +694,7 @@ class BigMap(UI):
         selected = self._teleport_select(teleport)
         if selected is None:
             logger.warning(f'Teleport {teleport.cn}: the big map is not localised')
-            return False
+            return None
         if not selected:
             # Not drawn on the map: not unlocked yet, e.g. by 星识等级. One miss can be a covered icon or a
             # map still drawing, it takes two in a row
@@ -718,13 +713,58 @@ class BigMap(UI):
             self.teleport_locked.add(teleport)
             self.bigmap_detail_close()
             return False
-
-        self._teleport_confirm()
         self.teleport_locked.discard(teleport)
         self.teleport_missing.pop(teleport, None)
+        return True
+
+    def teleport(self, teleport):
+        """
+        Args:
+            teleport (Teleport | int | str):
+
+        Returns:
+            bool: True if arrived on the world HUD at the landing point,
+                False if the teleport is locked: not activated, or not on the map yet
+
+        Pages:
+            in: Any
+            out: page_main if True, page_bigmap if False
+        """
+        teleport = Teleport.find(teleport)
+        logger.hr(f'Teleport {teleport.cn}', level=2)
+        if teleport.kind == 'gate' or not teleport.landing:
+            raise ScriptError(f'{teleport} is a scene gate, not a teleport')
+        if not self._teleport_state(teleport):
+            return False
+        self._teleport_confirm()
         self.view = None
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
         return True
+
+    def teleport_activated(self, teleport):
+        """
+        If a teleport is activated, read on the big map without teleporting: its detail shows 传送, not 追踪.
+        teleport_locked follows what it reads.
+
+        Args:
+            teleport (Teleport | int | str):
+
+        Returns:
+            bool | None: True if activated, False if not (追踪, or not drawn), None if the big map is not localised
+
+        Pages:
+            in: Any
+            out: page_bigmap
+        """
+        teleport = Teleport.find(teleport)
+        logger.hr(f'Teleport check {teleport.cn}', level=2)
+        if teleport.kind == 'gate' or not teleport.landing:
+            raise ScriptError(f'{teleport} is a scene gate, not a teleport')
+        state = self._teleport_state(teleport)
+        if state:
+            self.bigmap_detail_close()
+        logger.attr('TeleportActivated', f'{teleport.cn}: {state}')
+        return state
 
     def teleport_nearest(self, plane, position):
         """

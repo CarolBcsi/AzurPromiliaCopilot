@@ -1,0 +1,109 @@
+"""
+Explore on stubs: the order of the nodes on the real walk grid, the flow of a node with the device-facing steps
+answering as told.
+"""
+import math
+import time
+
+from alasio.testing.screenshot import image
+
+from tasks.explore.explore import (
+    ACTIVATED, ALREADY, FAILED, STORY, STUCK, Explore, ExploreWays, explore_nodes)
+from tasks.map.keywords import Teleport
+
+# Activated on this account (2026-12-03): 狼嚎平原, 倚风林地, 缘岩山地 (star), 灰石遗迹, 沐风小径 (simple)
+ACTIVATED_IDS = (1000001, 1000002, 1000004, 1000011, 1000013)
+NORTH_IDS = (1000005, 1000015, 1000016, 1000017)
+
+
+def teleports(ids):
+    return [Teleport.find(i) for i in ids]
+
+
+class Script:
+    """Stubs of the device-facing steps of Explore, recording the calls"""
+
+    def __init__(self, explore, activated=ACTIVATED_IDS, walks=None, story_on=(), activates=()):
+        self.calls = []
+        # Ids activated now, ids a walk arrives at (all if None), walks that run into a story, ids the tap activates
+        self.activated = set(activated)
+        self.walks = walks
+        self.story_on = set(story_on)
+        self.activates = set(activates)
+        explore.teleport_locked = set()
+        explore.teleport_activated = self.teleport_activated
+        explore.world_goto = self.world_goto
+        explore.explore_activate = self.explore_activate
+        self.explore = explore
+
+    def teleport_activated(self, teleport):
+        self.calls.append(('check', teleport.id))
+        if teleport.id in self.activated:
+            self.explore.teleport_locked.discard(teleport)
+            return True
+        self.explore.teleport_locked.add(teleport)
+        return False
+
+    def world_goto(self, plane, position, threshold=None):
+        node = min(explore_nodes(plane), key=lambda t: math.dist(t.position, position))
+        self.calls.append(('goto', node.id))
+        if node.id in self.story_on:
+            self.explore.explore_story = True
+        return self.walks is None or node.id in self.walks
+
+    def explore_activate(self, node):
+        self.calls.append(('activate', node.id))
+        if node.id in self.activates:
+            self.activated.add(node.id)
+        return True
+
+
+class TestNodes:
+    def test_nodes(self):
+        nodes = {t.id for t in explore_nodes(100000)}
+        # 5 星脉节点 and 7 简易节点; not the tower 日渡塔遗迹 (a challenge behind a quest step), not the scene gates
+        assert len(nodes) == 12
+        assert 100101 not in nodes and 1000003 in nodes and 1000017 in nodes
+
+    def test_order(self):
+        ways = ExploreWays(100000)
+        todo = [t for t in explore_nodes(100000) if t.id not in ACTIVATED_IDS]
+        first = ways.next_node(todo, teleports(ACTIVATED_IDS))
+        # The south and east first: 残迹深涧 237 m from 狼嚎平原, 风障山坞 164 m from 缘岩山地
+        assert first.id in (1000012, 1000014)
+        # The north is more than 700 m from every activated landing
+        assert ways.next_node(teleports(NORTH_IDS), teleports(ACTIVATED_IDS)) is None
+        # With 雾叶密林 activated, 帝那图姆 comes within reach
+        node = ways.next_node(teleports(NORTH_IDS), teleports(ACTIVATED_IDS + (1000003,)))
+        assert node is not None and node.id == 1000016
+
+
+class TestExplore:
+    @image('base/world_day.webp')
+    def test_plane(self, main: Explore):
+        # Every walk arrives and every tap activates: the chain goes through the fog, the north last
+        locked = [t.id for t in explore_nodes(100000) if t.id not in ACTIVATED_IDS]
+        script = Script(main, activates=locked)
+        results = main.explore_plane(100000, time.time() + 600)
+        assert {t.id for t, r in results.items() if r == ALREADY} == set(ACTIVATED_IDS)
+        assert {t.id for t, r in results.items() if r == ACTIVATED} == set(locked)
+        gotos = [c[1] for c in script.calls if c[0] == 'goto']
+        assert gotos.index(1000003) < gotos.index(1000016)
+        assert not main.teleport_locked
+
+    @image('base/world_day.webp')
+    def test_results(self, main: Explore):
+        # 残迹深涧 walk stuck, 风障山坞 story on the way, 雾叶密林 arrived but not activated
+        Script(main, walks={1000003}, story_on={1000014})
+        results = {t.id: r for t, r in main.explore_plane(100000, time.time() + 600).items()}
+        assert results[1000012] == STUCK and results[1000014] == STORY and results[1000003] == FAILED
+        # Nothing more in reach, one attempt each
+        assert 1000016 not in results
+        assert {1000003, 1000012, 1000014} <= {t.id for t in main.teleport_locked}
+
+    @image('base/world_day.webp')
+    def test_deadline(self, main: Explore):
+        script = Script(main)
+        results = main.explore_plane(100000, time.time() - 1)
+        assert not [c for c in script.calls if c[0] == 'goto']
+        assert all(r == ALREADY for r in results.values())

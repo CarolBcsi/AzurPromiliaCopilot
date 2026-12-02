@@ -9,6 +9,7 @@ if t.TYPE_CHECKING:
     from ..chest import chest_model as chest
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
+    from ..explore import explore_model as explore
     from ..gather import gather_model as gather
     from ..home import home_model as home
     from ..kibo import kibo_model as kibo
@@ -115,6 +116,13 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Chest -----
     # Scheduler: "alasio.SchedulerU04"
     Chest: "chest.Chest"
+
+    """
+    ========== nav: explore ==========
+    """
+    # ----- Explore -----
+    # Scheduler: "alasio.SchedulerU04"
+    Explore: "explore.Explore"
 
     """
     ========== nav: dashboard ==========
