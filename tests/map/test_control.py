@@ -118,6 +118,7 @@ class TestGotoAround:
     def test_stuck_riding_goes_on_foot(self, main: MapControl):
         wall = ((-226., -560.), (-214., -560.))
         walker = Walker(main, (-220., -640.), walls=[wall])
+        main.MOUNT_DISTANCE = 50.
         assert main.goto(Waypoint((-220., -540.))) == ['arrive']
         # On, off at the wall, then around on foot
         assert walker.mounts[:2] == [True, False]
@@ -136,7 +137,7 @@ class TestMount:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_long_walk_rides(self, main: MapControl):
         walker = Walker(main, (-220., -612.))
-        target = (-220., -540.)
+        target = (-100., -500.)
         assert main.goto(Waypoint(target)) == ['arrive']
         # On, then off before the end, the last metres on foot
         assert walker.mounts == [True, False]
@@ -148,7 +149,7 @@ class TestMount:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_short_walk_on_foot(self, main: MapControl):
         walker = Walker(main, (-220., -612.))
-        assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+        assert main.goto(Waypoint((-220., -540.))) == ['arrive']
         assert walker.mounts == []
 
     @image('map/minimap/landing_wolf_icons.webp')
