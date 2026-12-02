@@ -49,3 +49,41 @@ class TestMainQuestOther:
     def test_not_main_quest(self, main: Dungeon):
         assert not main.ui_page_appear(page_main_quest)
         assert main.main_quest_stages() == {}
+
+
+class TestMainQuestResult:
+    @image('dungeon/main_quest_result.webp')
+    def test_result(self, main: Dungeon):
+        # 1-1 won in a second: 返回 / 再次挑战 / 下一关, further left than on the daily result page
+        from assets.combat.finish.asset import MAIN_RESULT_AGAIN, MAIN_RESULT_BACK, RESULT_AGAIN, RESULT_BACK
+        assert main.appear(MAIN_RESULT_AGAIN)
+        assert main.appear(MAIN_RESULT_BACK)
+        assert not main.appear(RESULT_AGAIN)
+        assert not main.appear(RESULT_BACK)
+
+    @image('dungeon/main_quest_result.webp')
+    def test_finish_back(self, main: Dungeon):
+        # The one run asked for is done: 返回, the setup page comes next
+        main.combat_limit = 1
+        main.combat_done = 1
+        main.combat_claim = False
+        main.combat_cost = 30
+        main.combat_reserve = 0
+        main.combat_resource = None
+        main.main_quest_running = True
+        with pytest.raises(ScreenshotNotProvided):
+            main.combat_finish()
+        assert str(main.device.clicks[-1]) == 'MAIN_RESULT_BACK'
+
+    @image('dungeon/main_quest_result.webp')
+    def test_finish_again(self, main: Dungeon):
+        # Runs left and stamina from the chest: 再次挑战
+        main.combat_limit = 5
+        main.combat_done = 1
+        main.combat_claim = True
+        main.combat_cost = 30
+        main.combat_reserve = 0
+        main.combat_resource = 192
+        main.main_quest_running = True
+        assert main.combat_finish() is False
+        assert str(main.device.clicks[-1]) == 'MAIN_RESULT_AGAIN'

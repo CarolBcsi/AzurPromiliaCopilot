@@ -33,12 +33,14 @@ class TestTeam:
     @image('combat/team_s1_start.webp')
     def test_switch_taps_portrait(self, main: CombatTeam):
         # Slot 1 is the top portrait, the next screenshot would confirm the swap
+        main.device.click_record_remove = lambda button: None
         with pytest.raises(ScreenshotNotProvided):
             main.team_active_set(1)
         assert str(main.device.clicks[-1]) == 'TEAM_SIDE_TOP'
 
     @image('combat/team_s1_start.webp')
     def test_switch_taps_bottom_portrait(self, main: CombatTeam):
+        main.device.click_record_remove = lambda button: None
         with pytest.raises(ScreenshotNotProvided):
             main.team_active_set(2)
         assert str(main.device.clicks[-1]) == 'TEAM_SIDE_BOTTOM'
