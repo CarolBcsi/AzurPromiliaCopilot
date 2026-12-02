@@ -6,6 +6,8 @@ Soak test of the open-world walk: random teleport + walk tours over the explored
 
 Every tour teleports to a random activated landing and walks to a few targets of objects.json (gatherables,
 chests) one after the other, each 20-120 m from the previous one, through the via points of the walk grid.
+The tours are drawn from the seed before the run, the same seed gives the same tours whatever the walks do:
+two runs with the same seed compare two versions of the walk (e.g. --no-roads, then with the roads).
 Every failure is logged with a screenshot of the device (private: log/nav_soak/<run>/, the UID is on it).
 At the end: walks, success rate, metres per minute, failure classes, as text and log/nav_soak/<run>/summary.json.
 Run it while holding the device lock, with the production scheduler stopped.
@@ -83,12 +85,29 @@ def main():
             candidates.append((category, ident, (x, z)))
     logger.info(f'Soak: {len(teleports)} teleports, {len(candidates)} targets')
 
+    # The tours, drawn before the run: a landing (never the one of the tour before, the character's own
+    # arrow covers the node on the big map) and a chain of targets, each 20-120 m from the one before
+    plan = []
+    last_teleport = None
+    for _ in range(200):
+        teleport = rng.choice([t for t in teleports if t.id != last_teleport] or teleports)
+        last_teleport = teleport.id
+        chain = []
+        here = teleport.landing
+        for _ in range(args.targets):
+            options = [c for c in candidates if 20 <= math.dist(here, c[2]) <= 120]
+            if not options:
+                break
+            chain.append(rng.choice(options))
+            here = chain[-1][2]
+        plan.append((teleport, chain))
+
     walks = []
     failures = []
     start = time.time()
     deadline = start + args.minutes * 60
     tours = 0
-    last_teleport = None
+    failed = {}
 
     def screenshot(name):
         file = os.path.join(out, f'{len(walks):03d}_{name}.png')
@@ -105,12 +124,12 @@ def main():
         with open(os.path.join(out, 'walks.jsonl'), 'a', encoding='utf-8') as f:
             f.write(json.dumps(kwargs, ensure_ascii=False) + '\n')
 
-    while time.time() < deadline and teleports:
+    for teleport, chain in plan:
+        if time.time() >= deadline:
+            break
+        if teleport not in teleports:
+            continue
         tours += 1
-        # Not the landing the character may still stand on: its own arrow covers the node on the big map
-        choices = [t for t in teleports if t.id != last_teleport] or teleports
-        teleport = rng.choice(choices)
-        last_teleport = teleport.id
         logger.hr(f'Soak tour {tours}: {teleport.cn}', level=1)
         t0 = time.time()
         try:
@@ -123,19 +142,17 @@ def main():
             file = screenshot('teleport_failed')
             record(kind='teleport', teleport=teleport.id, result='teleport_failed', seconds=time.time() - t0,
                    screenshot=file)
-            if teleport in self.teleport_locked:
+            # Twice: the first one may be the landing the character stood on, its arrow covers the node
+            failed[teleport.id] = failed.get(teleport.id, 0) + 1
+            if teleport in self.teleport_locked and failed[teleport.id] >= 2:
                 teleports.remove(teleport)
             continue
         record(kind='teleport', teleport=teleport.id, result='ok', seconds=round(time.time() - t0, 1))
         self.map_init(args.plane, position=teleport.landing)
         here = teleport.landing
-        for _ in range(args.targets):
+        for category, ident, target in chain:
             if time.time() >= deadline:
                 break
-            options = [c for c in candidates if 20 <= math.dist(here, c[2]) <= 120]
-            if not options:
-                break
-            category, ident, target = rng.choice(options)
             straight = math.dist(here, target)
             stats_before = dict(self.nav_stats)
             t0 = time.time()
