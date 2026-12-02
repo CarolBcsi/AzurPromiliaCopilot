@@ -38,39 +38,6 @@ LABOUR_CHECK = Asset(
         ),
     )
 )
-# 劳作管理 grid, work type 手工 (a paw)
-LABOUR_CRAFT = Asset(
-    path=_path_, name='LABOUR_CRAFT',
-    search=(20, 95, 420, 650),
-    template=lambda: (
-        Template(
-            area=(41, 147, 55, 161), color=(140, 124, 118)
-            # source='~labour_f_element.webp'
-        ),
-    )
-)
-# 劳作管理 grid, work type 元素 (a white wisp) left of its score
-LABOUR_ELEMENT = Asset(
-    path=_path_, name='LABOUR_ELEMENT',
-    search=(20, 95, 420, 650),
-    template=lambda: (
-        Template(
-            area=(41, 127, 55, 141), color=(122, 127, 127)
-            # source='~labour_f_element.webp'
-        ),
-    )
-)
-# 劳作管理 grid, work type 耕作 (a sprout)
-LABOUR_FARM = Asset(
-    path=_path_, name='LABOUR_FARM',
-    search=(20, 95, 420, 650),
-    template=lambda: (
-        Template(
-            area=(137, 172, 151, 186), color=(105, 115, 99)
-            # source='~labour_f_element.webp'
-        ),
-    )
-)
 # 劳作管理, the filter button under the grid
 LABOUR_FILTER = Asset(
     path=_path_, name='LABOUR_FILTER',
@@ -110,17 +77,6 @@ LABOUR_FILTER_CONFIRM = Asset(
         Template(
             area=(1010, 625, 1070, 652), color=(80, 82, 82)
             # source='~labour_filter_0.webp'
-        ),
-    )
-)
-# 劳作管理 grid, work type 浇水 (a drop)
-LABOUR_WATER = Asset(
-    path=_path_, name='LABOUR_WATER',
-    search=(20, 95, 420, 650),
-    template=lambda: (
-        Template(
-            area=(41, 166, 55, 180), color=(98, 116, 116)
-            # source='~labour_f_element.webp'
         ),
     )
 )
