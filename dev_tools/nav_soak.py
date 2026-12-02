@@ -28,7 +28,7 @@ CATEGORIES = ('stone', 'ore', 'fruit', 'herb', 'crop', 'tree', 'flower', 'fibre'
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', default='apc')
-    parser.add_argument('--minutes', type=float, default=25.)
+    parser.add_argument('--minutes', type=float, default=None, help='default 25, a benchmark runs to its end')
     parser.add_argument('--seed', type=int, default=None)
     parser.add_argument('--plane', type=int, default=100000)
     parser.add_argument('--teleports', default='', help='teleport ids to start from, default every one of the map')
@@ -41,6 +41,8 @@ def main():
                         help='the walk grid without its roads and object obstacles')
     parser.add_argument('--route', action='store_true',
                         help='walk the way of the route planner, over the roads where cheaper, as waypoints')
+    parser.add_argument('--bench', default='',
+                        help='walk the fixed tours of a benchmark file (dev_tools/nav_bench.py), every walk once')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -53,8 +55,18 @@ def main():
     from tasks.map.route.objects import load_objects
     from tasks.map.route.planner import route_points
     from tasks.map.route.roads import load_roads
+    from dev_tools.nav_bench import blocked_threshold
 
     class NavSoak(MapControl, BigMap):
+        def nav_relocate(self):
+            # Fog of war: the big map tells where the player is
+            found = self.bigmap_player()
+            self.ui_goto_main()
+            if found is None:
+                return None
+            plane, position = found
+            return position if plane.id == self.minimap.plane else None
+
         def mount_set(self, ride):
             ok = super().mount_set(ride)
             if not ok and self.is_mount_available():
@@ -95,10 +107,19 @@ def main():
     logger.info(f'Soak: {len(teleports)} teleports, {len(candidates)} targets')
 
     # The tours, drawn before the run: a landing (never the one of the tour before, the character's own
-    # arrow covers the node on the big map) and a chain of targets, each 20-120 m from the one before
+    # arrow covers the node on the big map) and a chain of targets, each 20-120 m from the one before.
+    # A benchmark brings its own tours
     plan = []
     last_teleport = None
-    for _ in range(200):
+    if args.bench:
+        with open(args.bench, encoding='utf-8') as f:
+            bench = json.load(f)
+        for tour in bench['tours']:
+            teleport = Teleport.find(tour['teleport'])
+            if teleport not in teleports:
+                teleports.append(teleport)
+            plan.append((teleport, [(w['category'], w['object'], tuple(w['target'])) for w in tour['walks']]))
+    for _ in range(0 if args.bench else 200):
         teleport = rng.choice([t for t in teleports if t.id != last_teleport] or teleports)
         last_teleport = teleport.id
         chain = []
@@ -114,7 +135,8 @@ def main():
     walks = []
     failures = []
     start = time.time()
-    deadline = start + args.minutes * 60
+    minutes = args.minutes if args.minutes is not None else (1e6 if args.bench else 25.)
+    deadline = start + minutes * 60
     tours = 0
     failed = {}
 
@@ -168,7 +190,8 @@ def main():
             road = None
             try:
                 self.ui_ensure(page_main)
-                waypoints = [Waypoint(target, threshold=2., blocked_threshold=3.5)]
+                blocked = blocked_threshold(category) if args.bench else 3.5
+                waypoints = [Waypoint(target, threshold=2., blocked_threshold=blocked)]
                 if args.route:
                     way = route_points(self.nav_walk(args.plane), load_roads(args.plane), here, target)
                     road = round(way.road, 1)
@@ -198,9 +221,15 @@ def main():
                 break
             if outcome != 'arrive' and (math.dist(here, final) < 3 or stats.get('trapped')):
                 # Did not get away from where it stood, or caught where it moves in no direction: teleport out,
-                # as a route would
-                logger.info('Soak: stuck where it stands, next tour')
-                break
+                # as a route would. A benchmark walks the rest of the tour from the landing again
+                if not args.bench:
+                    logger.info('Soak: stuck where it stands, next tour')
+                    break
+                logger.info('Bench: stuck where it stands, back to the landing')
+                if not self.teleport(teleport):
+                    break
+                self.map_init(args.plane, position=teleport.landing)
+                final = teleport.landing
             here = final
 
     # Summary
@@ -218,6 +247,8 @@ def main():
     elapsed = time.time() - start
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
+        bench=os.path.basename(args.bench) if args.bench else None,
+        arrived_within_3_5=sum(1 for w in arrived if w['error'] is not None and w['error'] <= 3.5),
         minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
         teleports_failed=sum(1 for w in teleport_entries if w['result'] != 'ok'),
