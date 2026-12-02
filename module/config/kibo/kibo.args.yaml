@@ -1,0 +1,18 @@
+KiboCatch:
+  args:
+    DailyTarget:
+      value: 1
+      range: 0~30
+    WeeklyTarget:
+      value: 10
+      range: 0~100
+    Species:
+      value: any
+      # option list is generated from tasks/kibo/keywords, see module/config/gen.py
+      option: [ any ]
+    Card:
+      value: cheapest
+      option: [ cheapest, white, green, blue, purple, gold ]
+    CardReserve:
+      value: 5
+      range: 0~9999

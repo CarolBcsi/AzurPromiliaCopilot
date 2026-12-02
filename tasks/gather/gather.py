@@ -5,24 +5,43 @@ teleport landings, once a day after the 04:00 respawn.
 The nodes come from the game data (tasks/gather/keywords GatherItem, assets/map/<plane>/objects.json), the
 route from tasks/map/route, the walk and the teleports from tasks/map/world. At a node the HUD shows the
 interaction 采集; using it takes the node (hand-picked plants at once, ore, stone and wood after a few swings).
+
+Two more kinds of targets:
+- 野外的奇波蛋 (OPTION_EGG): the wild eggs of the game data, plus the eggs the server places on the big map
+  (bigmap_egg_markers()), first and within their own time limit; they come back 70 h after they were taken.
+- 订单所需 (OPTION_NEEDS): what the orders of the home board are short of (tasks/gather/needs.py, written by the
+  production planner), item by item until the toasts add up to the amount.
 """
+import math
 import time
+from dataclasses import dataclass, field
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from tasks.gather.interact import GatherInteract
+from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount
 from tasks.gather.keywords import GatherCategory, GatherItem
-from tasks.map.keywords import MapPlane
+from tasks.gather.needs import load_needs
+from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.planner import plan_route
+from tasks.map.route.roads import OFFROAD
 from tasks.map.route.record import RouteRecord
-from tasks.map.route.target import select_targets
+from tasks.map.route.target import RouteTarget, select_targets
 from tasks.map.world.world import World
 
 # Maps with nodes, minimap images and walk grids
 GATHER_PLANES = (100000, 101000)
 # English names of the 采集物 tabs, the client has no English texts
 CATEGORY_EN = {1: 'Berries', 2: 'Herbs', 3: 'Flowers', 4: 'Ingredients', 5: 'Building materials'}
+# Options of Gather.Targets besides the tabs and items: wild kibo eggs, what the orders need
+OPTION_EGG = 'GatherEgg'
+OPTION_NEEDS = 'GatherNeeds'
+# An egg the server placed and the big map showed is gone once taken (the server places others)
+EGG_DYNAMIC_MERGE = 8.
+# Metres from an egg that count as arrived, its row shows within 1 m
+EGG_THRESHOLD = 0.8
+# MapMarkerType of the eggs on the big map
+EGG_MARKER_TYPE = 91
 
 
 def gather_options():
@@ -37,67 +56,172 @@ def gather_options():
     return categories + items
 
 
+@dataclass
+class GatherSelection:
+    items: list = field(default_factory=list)
+    categories: list = field(default_factory=list)
+    eggs: bool = False
+    needs: bool = False
+
+    def __bool__(self):
+        return bool(self.items or self.categories or self.eggs or self.needs)
+
+
 def gather_selection(names):
     """
     Args:
-        names (iterable[str]): Options of Gather.Targets, e.g. 'GatherCategory_5', 'GatherItem_5006'
+        names (iterable[str]): Options of Gather.Targets, e.g. 'GatherCategory_5', 'GatherItem_5006', 'GatherEgg'
 
     Returns:
-        tuple[list[GatherItem], list[GatherCategory]]:
+        GatherSelection:
     """
-    items, categories = [], []
+    chosen = GatherSelection()
     for name in names:
         if name.startswith('GatherCategory_'):
-            categories.append(GatherCategory.find(name))
+            chosen.categories.append(GatherCategory.find(name))
         elif name.startswith('GatherItem_'):
-            items.append(GatherItem.find(name))
-    return items, categories
+            chosen.items.append(GatherItem.find(name))
+        elif name == OPTION_EGG:
+            chosen.eggs = True
+        elif name == OPTION_NEEDS:
+            chosen.needs = True
+    return chosen
 
 
 def leg_value(leg):
-    """Targets per minute of a leg, a run with a time limit starts with the best ones"""
-    minutes = (leg.length / 6 + len(leg.targets) * 6 + 10) / 60
+    """
+    Targets per minute of a leg, a run with a time limit starts with the best ones. An off-road metre counts
+    OFFROAD road metres: the legs along the roads, which the walk gets through, come first.
+    """
+    minutes = ((leg.road + OFFROAD * leg.offroad) / 6 + len(leg.targets) * 6 + 10) / 60
     return len(leg.targets) / max(minutes, 1e-6)
 
 
 class Gather(World, GatherInteract):
+    # Amounts gathered this run, from the toasts: GatherItem -> amount
+    gather_amounts: dict
+    # Maps the world map does not have yet, found during this run
+    gather_unreachable: set
+
     def gather_stop(self, stop):
         """
-        At a node: use its 采集 interaction.
+        At a node: use its 采集 interaction, count what the toast says.
 
         Returns:
             str: 'done', 'failed' if nothing to gather showed up, 'skip'
         """
-        return self.gather_interact(stop)
+        result = self.gather_interact(stop)
+        if result == 'done' and stop.target is not None and self.gather_toast_text:
+            text = self.gather_toast_text
+            for item in SPAWNER_ITEMS.get(stop.target.spawner, []):
+                if name_match(text.split('x')[0], [item.cn]):
+                    self.gather_amounts[item] = self.gather_amounts.get(item, 0) + toast_amount(text)
+        return result
 
-    def gather_plane(self, plane, items, categories, record, deadline):
-        targets = select_targets(plane, items=items, item_categories=categories)
+    def route_threshold(self, stop):
+        # The row of a wild egg shows within 1 m (world_interact 30)
+        if stop.target is not None and stop.target.kind == 'kibo_egg':
+            return EGG_THRESHOLD
+        return super().route_threshold(stop)
+
+    def bigmap_egg_markers(self, plane):
+        """
+        Eggs the server placed, from the markers of the big map (type 91 奇波蛋: MapMarker 9601 / 9602 / 9912).
+
+        Returns:
+            list[tuple[float, float]]: (x, z)
+        """
+        kind = MapMarkerType.find(EGG_MARKER_TYPE)
+        markers = self.bigmap_scan(MapPlane.find(plane), kinds=[kind])
+        eggs = [m.position for m in markers if m.kind is kind and not m.static and m.position is not None]
+        logger.attr('GatherEggMarkers', len(eggs))
+        return eggs
+
+    def gather_egg_targets(self, plane):
+        """
+        Returns:
+            list[RouteTarget]: Wild eggs of the game data, and the ones of the big map that are not among them
+        """
+        targets = select_targets(plane, categories=['kibo_egg'])
+        known = [t.position for t in targets]
+        for position in self.bigmap_egg_markers(plane):
+            if all(math.dist(position, p) > EGG_DYNAMIC_MERGE for p in known):
+                targets.append(RouteTarget(position=tuple(position), kind='kibo_egg', object_id=0, spawner=0,
+                                           plane=plane))
+        return targets
+
+    def gather_targets(self, plane, targets, record, deadline, enough=None, label=''):
+        """
+        Plan and run the targets of one map that the record has not.
+
+        Returns:
+            RouteRun | None: None if there was nothing to do
+        """
         available = record.filter(targets)
-        logger.attr('GatherTargets', f'{MapPlane.find(plane).cn}: {len(available)} of {len(targets)}')
-        if not available:
+        logger.attr('GatherTargets', f'{label} {MapPlane.find(plane).cn}: {len(available)} of {len(targets)}')
+        if not available or plane in self.gather_unreachable:
             return None
         if not self.bigmap_plane_set(plane):
             logger.warning(f'Gather: {MapPlane.find(plane).cn} is not reachable yet')
+            self.gather_unreachable.add(plane)
             return None
         plan = plan_route(available, self.world_teleports(plane), plane=plane)
         plan.legs.sort(key=leg_value, reverse=True)
-        return self.route_run(plan, self.gather_stop, record=record, deadline=deadline)
+        return self.route_run(plan, self.gather_stop, record=record, deadline=deadline, enough=enough)
+
+    def gather_needs(self, needs, planes, record, deadline):
+        """
+        What the orders are short of, item by item until the toasts add up to the amount.
+        """
+        for item, amount in needs.items():
+            def enough(item=item, amount=amount):
+                return self.gather_amounts.get(item, 0) >= amount
+
+            logger.info(f'Gather for the orders: {item.cn} x{amount}')
+            for plane in planes:
+                if enough() or time.time() >= deadline:
+                    break
+                self.gather_targets(plane, select_targets(plane, items=[item]), record, deadline, enough=enough,
+                                    label=item.cn)
 
     @alasio_task('Gather')
     def run(self):
-        items, categories = gather_selection(self.config.Gather.Targets)
-        if not items and not categories:
+        chosen = gather_selection(self.config.Gather.Targets)
+        needs = load_needs(self.config.config_name) if chosen.needs else {}
+        if not chosen:
             logger.warning('Gather: nothing chosen')
             self.config.task_delay(server_update=True)
             return
+        self.gather_amounts = {}
+        self.gather_unreachable = set()
         record = RouteRecord.for_config(self.config.config_name)
-        deadline = time.time() + self.config.Gather.TimeLimit * 60
-        for name in self.config.Gather.Planes:
-            plane = MapPlane.find(name)
-            if plane.id not in GATHER_PLANES:
-                continue
-            run = self.gather_plane(plane.id, items, categories, record, deadline)
-            if run is not None and run.aborted == 'time':
-                break
+        teleports = self.world_teleports_load()
+        now = time.time()
+        deadline = now + self.config.Gather.TimeLimit * 60
+        planes = [MapPlane.find(name).id for name in self.config.Gather.Planes]
+        planes = [plane for plane in planes if plane in GATHER_PLANES]
+        # Eggs first, within their own limit: few, far apart, back after 70 h
+        eggs = 0
+        if chosen.eggs:
+            egg_deadline = min(deadline, now + self.config.Gather.EggTimeLimit * 60)
+            for plane in planes:
+                run = self.gather_targets(plane, self.gather_egg_targets(plane), record, egg_deadline, label='eggs')
+                eggs += run.done if run is not None else 0
+        if needs:
+            logger.attr('GatherNeeds', {item.cn: amount for item, amount in needs.items()})
+            self.gather_needs(needs, planes, record, deadline)
+        if chosen.items or chosen.categories:
+            for plane in planes:
+                targets = select_targets(plane, items=chosen.items, item_categories=chosen.categories)
+                run = self.gather_targets(plane, targets, record, deadline)
+                if run is not None and run.aborted == 'time':
+                    break
+        self.world_teleports_save(teleports)
+        if self.gather_amounts:
+            logger.attr('GatherAmounts', {item.cn: amount for item, amount in self.gather_amounts.items()})
         self.ui_goto_main()
+        if eggs:
+            # New eggs for the hatchery (HomeHatch)
+            logger.attr('GatherEggs', eggs)
+            self.config.task_call('Home')
         self.config.task_delay(server_update=True)

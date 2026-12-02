@@ -25,14 +25,16 @@ from alasio.ext import env
 
 from tasks.map.route.objects import load_objects, plane_id
 
-BLOCKED, LAND, WATER, SPARSE, STEEP, OBSTACLE = 0, 1, 2, 3, 4, 5
-# Cost per metre of each class: swimming is slow, steep ground means climbing, sparse ground is unexplored
-COSTS = {BLOCKED: math.inf, LAND: 1., WATER: 3., SPARSE: 1.5, STEEP: 2., OBSTACLE: math.inf}
-# Objects in the way (objects.json categories), set as OBSTACLE cells when the grid loads: 灌木 stops the
-# character on the paths until a kibo skill clears it
-OBSTACLE_CATEGORIES = ('bush',)
+BLOCKED, LAND, WATER, SPARSE, STEEP, OBSTACLE, ROAD = 0, 1, 2, 3, 4, 5, 6
 # Cost factor of cells the character walked on, from walked tracks
 LEARNED = 0.6
+# Cost per metre of each class: swimming is slow, steep ground means climbing, sparse ground is unexplored; the
+# game walks its characters along the roads (tasks/map/route/roads.py), they cost what walked cells cost
+COSTS = {BLOCKED: math.inf, LAND: 1., WATER: 3., SPARSE: 1.5, STEEP: 2., OBSTACLE: math.inf, ROAD: LEARNED}
+# Objects in the way (objects.json categories), set as OBSTACLE cells when the grid loads: 灌木 stops the
+# character on the paths until a kibo skill clears it; rocks, ores, trees and the big fibre plants are solid
+# (the stuck spots of the nav soak had them within 4 m)
+OBSTACLE_CATEGORIES = ('bush', 'stone', 'ore', 'tree', 'fibre')
 # A straight line is kept while its cost is at most this many times its length
 STRAIGHT_SLACK = 1.15
 # A* searches the bounding box of the two points widened by this many metres first
@@ -114,6 +116,21 @@ class WalkGrid:
             i, j = self.cell_of(x, z)
             if self.contains(i, j) and self.classes[j, i] != BLOCKED:
                 self.classes[j, i] = OBSTACLE
+        self._cost = None
+
+    def add_roads(self, segments):
+        """
+        Args:
+            segments: ((x, z), (x, z)) of the roads, their cells become ROAD over any obstacle
+        """
+        if not self.classes.flags.writeable:
+            self.classes = self.classes.copy()
+        for a, b in segments:
+            i, j, _, _ = self._samples(a, b)
+            ends = np.array([self.cell_of(*a), self.cell_of(*b)])
+            i, j = np.append(i, ends[:, 0]), np.append(j, ends[:, 1])
+            inside = (i >= 0) & (i < self.width) & (j >= 0) & (j < self.height)
+            self.classes[j[inside], i[inside]] = ROAD
         self._cost = None
 
     def cell_of(self, x, z):
@@ -389,4 +406,10 @@ def _load_walk(plane):
     walk = WalkGrid.from_files(folder, plane)
     objects = load_objects(plane)
     walk.add_obstacles([(row[0], row[1]) for category in OBSTACLE_CATEGORIES for row in objects.rows(category)])
+    roads = os.path.join(folder, 'roads.json')
+    if os.path.exists(roads):
+        with open(roads, encoding='utf-8') as f:
+            data = json.load(f)
+        nodes = data['nodes']
+        walk.add_roads([(nodes[i][:2], nodes[j][:2]) for i, j in data['edges']])
     return walk

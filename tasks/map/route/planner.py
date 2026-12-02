@@ -2,7 +2,11 @@
 Routes over a plane: the targets are grouped by the nearest unlocked teleport landing, each group is ordered
 (nearest neighbour, then 2-opt) and cut into legs of bounded length; every leg starts at a landing point.
 Positions are world metres (x, z). The stops are plain data for the walking controller (tasks/map/control):
-'via' stops are points of a detour, the others are targets.
+'via' stops are points of a detour or of the roads, the others are targets.
+
+Where the plane has roads (tasks/map/route/roads.py, the paths the game walks its characters along), a segment
+goes over them when that is cheaper than walking straight; an off-road metre costs OFFROAD road metres, so the
+costs prefer targets near the roads.
 
     from tasks.map.route.planner import plan_route
     from tasks.map.route.target import select_targets
@@ -20,6 +24,7 @@ from typing import List, Optional
 import numpy as np
 
 from tasks.map.route.objects import plane_id
+from tasks.map.route.roads import OFFROAD, RoadRoute, load_roads
 from tasks.map.route.target import RouteTarget
 from tasks.map.route.walk import load_walk
 
@@ -71,6 +76,12 @@ class RouteLeg:
     stops: List[RouteStop] = field(default_factory=list)
     # Metres from the landing over every stop
     length: float = 0.
+    # Of these, metres on the roads
+    road: float = 0.
+
+    @property
+    def offroad(self):
+        return self.length - self.road
 
     @property
     def start(self):
@@ -98,6 +109,10 @@ class RoutePlan:
     segments: int = 0
     segments_water: int = 0
     segments_blocked: int = 0
+    # Segments over the roads, the off-road metres at their ends, the metres of the segments walked without them
+    segments_road: int = 0
+    road_ends: List[float] = field(default_factory=list)
+    direct: List[float] = field(default_factory=list)
 
     @property
     def targets(self):
@@ -123,8 +138,21 @@ class RoutePlan:
             'segments': self.segments,
             'water_share': round(self.segments_water / self.segments, 3) if self.segments else 0.,
             'blocked_share': round(self.segments_blocked / self.segments, 3) if self.segments else 0.,
+            'road_share': round(sum(leg.road for leg in self.legs) / max(self.length, 1e-6), 3),
+            'road_segments': round(self.segments_road / max(len(self.road_ends) // 2 + len(self.direct), 1), 3),
+            'road_end_m': _quantiles(self.road_ends), 'direct_m': _quantiles(self.direct),
+            'leg_road_share': _quantiles([leg.road / leg.length for leg in self.legs if leg.length > 0], 3),
             'eta_minutes': round(eta / 60, 1), 'planning_seconds': round(self.seconds, 2),
         }
+
+
+def _quantiles(values, digits=1):
+    """Median, 90th percentile and maximum"""
+    if not values:
+        return None
+    v = np.asarray(values)
+    return [round(float(np.median(v)), digits), round(float(np.percentile(v, 90)), digits),
+            round(float(v.max()), digits)]
 
 
 def usable_teleports(plane, teleports):
@@ -152,8 +180,11 @@ def walk_costs(walk, starts, ends):
     return np.where(np.isinf(costs), straight * BLOCKED_FACTOR, np.maximum(costs, straight))
 
 
-def distance_matrix(points, walk=None):
-    """Walking cost estimates between points, on the walk grid for pairs closer than LINE_PAIRS_M"""
+def distance_matrix(points, walk=None, roads=None):
+    """
+    Walking cost estimates between points: on the walk grid for pairs closer than LINE_PAIRS_M, OFFROAD times
+    that when the plane has roads, or over the roads where cheaper
+    """
     d = _euclid(points)
     if walk is None or len(points) < 2:
         return d
@@ -164,7 +195,52 @@ def distance_matrix(points, walk=None):
     costs = walk_costs(walk, points[a], points[b])
     d[a, b] = costs
     d[b, a] = costs
+    if roads is not None:
+        d = np.minimum(d * OFFROAD, roads.costs(walk, points, points))
+        d = np.minimum(d, d.T)
+        np.fill_diagonal(d, 0.)
     return d
+
+
+def cost_matrix(starts, ends, walk=None, roads=None):
+    """
+    Walking cost estimates from each start to each end, as distance_matrix()
+
+    Returns:
+        np.ndarray: (len(starts), len(ends))
+    """
+    a = np.asarray(starts, dtype=np.float64).reshape(-1, 2)
+    b = np.asarray(ends, dtype=np.float64).reshape(-1, 2)
+    d = np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1])
+    if walk is None or not len(a) or not len(b):
+        return d
+    i, j = np.nonzero(d <= LINE_PAIRS_M)
+    d[i, j] = walk_costs(walk, a[i], b[j])
+    if roads is not None:
+        d = np.minimum(d * OFFROAD, roads.costs(walk, a, b))
+    return d
+
+
+def route_points(walk, roads, a, b, detours=True):
+    """
+    The way from a to b: over the roads when that is cheaper than walking straight (OFFROAD times the cost of
+    the line on the walk grid), else the line, or the A* detour of the walk grid around lakes and cliffs.
+
+    Returns:
+        RoadRoute: Points ending at b, the metres on and off the roads
+    """
+    a = (float(a[0]), float(a[1]))
+    b = (float(b[0]), float(b[1]))
+    if roads is not None:
+        road = roads.route(walk, a, b)
+        if road is not None and road.cost < OFFROAD * float(walk_costs(walk, [a], [b])[0]):
+            return road
+    points = walk.path(a, b) if walk is not None and detours else [b]
+    metres, here = 0., a
+    for point in points:
+        metres += math.hypot(point[0] - here[0], point[1] - here[1])
+        here = point
+    return RoadRoute(points=[tuple(p) for p in points], cost=metres, road=0., ends=(metres, 0.))
 
 
 def clusters(points, link=None):
@@ -238,12 +314,13 @@ def order_tour(d, start=0, passes=30, deadline=None):
 
 
 def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG_LENGTH,
-               max_leg_stops=MAX_LEG_STOPS, detours=True, time_limit=10.):
+               max_leg_stops=MAX_LEG_STOPS, detours=True, time_limit=10., roads=None):
     """
     Args:
         targets (list[RouteTarget]):
         teleports: Unlocked Teleport keywords (any plane, the usable ones are picked)
         walk (WalkGrid): Walk grid of the plane, loaded if None, `False` for straight lines only
+        roads (RoadNetwork): Roads of the plane, loaded if None, `False` to walk without them
         plane: MapPlane keyword or id, the plane of the first target if None
         max_leg_length (float): Metres a leg walks from its landing before a teleport is taken again
         max_leg_stops (int): Targets a leg visits before a teleport is taken again
@@ -261,6 +338,9 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
     if walk is None:
         walk = load_walk(plane)
     walk = walk or None
+    if roads is None:
+        roads = load_roads(plane) if walk is not None else None
+    roads = roads or None
     teleports = usable_teleports(plane, teleports)
     here = [t for t in targets if t.plane == plane]
     unreachable = [t for t in targets if t.plane != plane]
@@ -269,8 +349,8 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
 
     # Groups by the nearest landing, by the cost of the straight line on the grid
     positions = np.array([t.position for t in here], dtype=np.float64).reshape(-1, 2)
-    landing_costs = np.stack([walk_costs(walk, np.repeat([t.landing], len(here), axis=0), positions)
-                              for t in teleports], axis=1) if here else np.zeros((0, len(teleports)))
+    landing_costs = cost_matrix(positions, [t.landing for t in teleports], walk, roads) \
+        if here else np.zeros((0, len(teleports)))
     nearest = {id(target): (teleports[int(np.argmin(row))], float(np.min(row)))
                for target, row in zip(here, landing_costs)}
     groups = [[] for _ in teleports]
@@ -294,30 +374,32 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
         if not group:
             continue
         points = [teleport.landing] + [t.position for t in group]
-        d = distance_matrix(points, walk)
+        d = distance_matrix(points, walk, roads)
         order = order_tour(d, start=0, deadline=deadline)[1:]
         ordered = [group[k - 1] for k in order]
         for leg_targets, leg_teleport in _split(ordered, teleport, nearest, walk, max_leg_length, max_leg_stops):
-            legs.append(_leg(leg_teleport, leg_targets, walk, detours, plan))
+            legs.append(_leg(leg_teleport, leg_targets, walk, roads, detours, plan))
     plan.seconds = time.time() - started
     return plan
 
 
-def _cost(walk, a, b):
-    return float(walk_costs(walk, [a], [b])[0])
+def _cost(walk, roads, a, b):
+    return float(cost_matrix([a], [b], walk, roads)[0, 0])
 
 
 def _split(ordered, teleport, nearest, walk, max_length, max_stops):
     """
     Cut an ordered group into legs. Past the bounds a new leg starts at the landing nearest to the next target,
     if walking from there is at most RESTART_SLACK longer than walking on: a remote cluster is walked through in
-    one leg instead of walking out from the same landing again and again.
+    one leg instead of walking out from the same landing again and again. The bounds are in metres of the walk
+    grid, without the off-road factor of the roads.
     """
     leg, length, here, start = [], 0., teleport.landing, teleport
     for target in ordered:
-        step = _cost(walk, here, target.position)
+        step = _cost(walk, None, here, target.position)
         if leg and (length + step > max_length or len(leg) >= max_stops):
-            best, restart = nearest[id(target)]
+            best, _ = nearest[id(target)]
+            restart = _cost(walk, None, best.landing, target.position)
             if restart <= step + RESTART_SLACK:
                 yield leg, start
                 start, leg, length, here, step = best, [], 0., best.landing, restart
@@ -328,7 +410,7 @@ def _split(ordered, teleport, nearest, walk, max_length, max_stops):
         yield leg, start
 
 
-def _leg(teleport, targets, walk, detours, plan):
+def _leg(teleport, targets, walk, roads, detours, plan):
     leg = RouteLeg(teleport=teleport)
     here = teleport.landing
     previous_target = None
@@ -338,7 +420,13 @@ def _leg(teleport, targets, walk, detours, plan):
             plan.segments += 1
             plan.segments_water += line.water > 0
             plan.segments_blocked += line.is_blocked
-        points = walk.path(here, target.position) if walk is not None and detours else [target.position]
+        route = route_points(walk, roads, here, target.position, detours=detours)
+        points = route.points
+        if route.road > 0:
+            plan.segments_road += 1
+            plan.road_ends.extend(route.ends)
+        else:
+            plan.direct.append(route.ends[0])
         for point in points[:-1]:
             leg.stops.append(RouteStop(position=point, kind='via'))
         leg.stops.append(RouteStop(position=target.position, kind=target.kind, object_id=target.object_id,
@@ -346,5 +434,6 @@ def _leg(teleport, targets, walk, detours, plan):
         for point in points:
             leg.length += math.hypot(point[0] - here[0], point[1] - here[1])
             here = point
+        leg.road += route.road
         previous_target = target
     return leg

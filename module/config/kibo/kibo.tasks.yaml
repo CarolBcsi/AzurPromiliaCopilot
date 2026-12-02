@@ -1,0 +1,6 @@
+KiboCatch:
+  groups:
+    Scheduler: SchedulerU04
+    KiboCatch:
+  displays:
+    - [ KiboCatch, Scheduler ]
