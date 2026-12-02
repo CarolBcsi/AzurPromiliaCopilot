@@ -195,6 +195,18 @@ class MinimapTracker:
             logger.info(f'Minimap plane {plane}, prior ({position[0]:.1f}, {position[1]:.1f}) '
                         f'radius {self.prior_radius:.0f}m')
 
+    def reckon(self, position, radius, now=None):
+        """
+        A position known otherwise (dead reckoning in the fog, a reading of the big map): the next local search
+        goes around it, within `radius` metres plus what the character can travel since.
+        """
+        self.position = (float(position[0]), float(position[1]))
+        self.position_time = time.time() if now is None else now
+        self.prior_radius = float(radius)
+        self.misses = 0
+        self.pending = None
+        self.velocity = (0., 0.)
+
     def lost(self):
         """
         Forget the position, the next update searches the whole plane
