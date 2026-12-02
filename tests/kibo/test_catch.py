@@ -1,5 +1,7 @@
 from alasio.testing.screenshot import image
 
+from assets.kibo.catch.asset import STARLINK_SUCCESS
+
 from tasks.base.page import page_get_pet, page_main, page_starlink
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
@@ -120,3 +122,16 @@ class TestGetPet:
         assert main.handle_get_pet()
         assert main.caught_kibo == KiboSpecies.find('嘟噜')
         assert [button.name for button in main.device.clicks] == ['GET_PET_CLOSE']
+
+
+class TestSuccess:
+    @image('kibo/world_starlink_success.webp')
+    def test_banner(self, main: KiboCatchUI):
+        # Riding a mount, a kibo caught before: the StarLink banner on the world HUD, no showcase follows
+        assert main.appear(STARLINK_SUCCESS)
+        assert main.is_in_main()
+        assert not main.is_in_starlink()
+
+    @image('kibo/starlink_locked_day.webp')
+    def test_no_banner(self, main: KiboCatchUI):
+        assert not main.appear(STARLINK_SUCCESS)

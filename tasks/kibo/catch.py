@@ -29,7 +29,8 @@ from alasio.logger import logger
 
 from assets.kibo.card.asset import CARD_BIG, CARD_SMALL
 from assets.kibo.catch.asset import (
-    CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT)
+    CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT,
+    STARLINK_SUCCESS)
 from module.base.button import ClickButton, get_button
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
@@ -471,9 +472,9 @@ class KiboCatchUI(UI):
         thrown = 0
         entered = 0
         card_checked = False
-        # After a hit the star-link plays ~6 s, with ~2.5 s without the rate shown; after a miss the plain
-        # crosshair stays
-        miss_timer = Timer(4, count=8)
+        # After a hit the star-link plays 6 s or more with the rate gone for a while, a kibo caught before
+        # ends on the StarLink banner without a showcase; after a miss the plain crosshair stays
+        miss_timer = Timer(8, count=16)
         # Back on the world HUD after a throw, the notice of the catch follows the StarLink banner
         notice_timer = Timer(6, count=12)
         for _ in self.loop(skip_first=skip_first_screenshot):
@@ -482,7 +483,13 @@ class KiboCatchUI(UI):
             if self.handle_get_pet():
                 result = 'caught'
                 continue
+            if thrown and result is None and self.appear(STARLINK_SUCCESS):
+                logger.info('Star-link success')
+                result = 'caught'
+                continue
             if self.is_in_main():
+                if result is not None:
+                    break
                 if thrown:
                     # Star-link mode closes by itself after a catch
                     if self.handle_catch_notice():
