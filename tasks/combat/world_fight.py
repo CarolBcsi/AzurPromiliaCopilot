@@ -5,6 +5,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.combat.field import FieldCombat
+from tasks.map.bigmap.bigmap import nearest_teleport
 from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.world.world import World
 from tasks.world.keywords import WorldBoss
@@ -74,6 +75,16 @@ class WorldFight(FieldCombat, World):
             targets.append(FightTarget(boss.cn, boss.plane_id, boss.position))
         return targets
 
+    def world_fight_reach(self, target):
+        """
+        Returns:
+            float: Metres from the nearest teleport landing to the target, straight
+        """
+        teleport = nearest_teleport(target.plane, target.position, exclude=self.teleport_locked)
+        if teleport is None:
+            return math.inf
+        return math.dist(teleport.landing, target.position)
+
     def world_fight_targets(self):
         """
         Returns:
@@ -95,6 +106,8 @@ class WorldFight(FieldCombat, World):
                     continue
                 targets.append(FightTarget(marker.kind.cn, plane, marker.position))
         logger.attr('WorldFightMarkers', len(targets))
+        # The server places them anywhere, the one with the shortest walk first
+        targets.sort(key=self.world_fight_reach)
         return targets + fixed
 
     @alasio_task('WorldFight')

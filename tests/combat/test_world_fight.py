@@ -68,6 +68,8 @@ class TestWorldFightScan:
         ]
         main.bigmap_scan = lambda plane, kinds=None: markers
         targets = main.world_fight_targets()
-        assert [t.name for t in targets] == [elite.cn, shadow.cn, '钻山蜥', '菜鸡']
-        assert targets[0].position == (505.4, -376.5)
+        # The 影 is 67 m from the landing of 倚风林地·星脉节点, the 头目 215 m
+        assert [t.name for t in targets] == [shadow.cn, elite.cn, '钻山蜥', '菜鸡']
+        assert targets[0].position == (357.3, -316.5)
         assert targets[1].plane == 100000
+        assert 60 < main.world_fight_reach(targets[0]) < 75
