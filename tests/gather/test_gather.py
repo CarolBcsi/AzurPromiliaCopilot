@@ -2,12 +2,17 @@
 Gather settings and the plan of a run, offline: options, selection, the order of the legs.
 """
 import json
+import time
 from pathlib import Path
 
-from tasks.gather.gather import GATHER_PLANES, gather_options, gather_selection, leg_value
+from alasio.testing.screenshot import image
+
+from tasks.gather.gather import (GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, Gather, gather_options, gather_selection,
+                                 leg_value)
+from tasks.gather.needs import load_needs, save_needs
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.map.keywords import Teleport
-from tasks.map.route.planner import plan_route
+from tasks.map.route.planner import RouteStop, plan_route
 from tasks.map.route.target import select_targets
 
 
@@ -18,17 +23,21 @@ def test_options():
     assert all(isinstance(k, GatherCategory) for k in options[:5])
     items = options[5:]
     assert [i.category for i in items] == sorted(i.category for i in items)
-    # The generated settings carry the same options
+    # The generated settings carry the same options, after 订单所需 and 野外的奇波蛋
     config = json.loads(Path(__file__).parents[2].joinpath('module/config/gather/gather_config.json').read_text())
     args = config['card-Gather-Gather']['Gather']
-    assert args['Targets']['option'] == names
+    assert args['Targets']['option'] == [OPTION_NEEDS, OPTION_EGG] + names
     assert args['Planes']['option'] == [f'MapPlane_{p}' for p in GATHER_PLANES]
+    assert args['EggTimeLimit']['value'] == 10
 
 
 def test_selection():
-    items, categories = gather_selection(['GatherCategory_5', 'GatherItem_3002', 'MapPlane_100000'])
-    assert items == [GatherItem.find(3002)] and categories == [GatherCategory.find(5)]
-    assert items[0].cn == '岚灵花'
+    chosen = gather_selection(['GatherCategory_5', 'GatherItem_3002', 'MapPlane_100000'])
+    assert chosen.items == [GatherItem.find(3002)] and chosen.categories == [GatherCategory.find(5)]
+    assert chosen.items[0].cn == '岚灵花' and not chosen.eggs and not chosen.needs and chosen
+    chosen = gather_selection([OPTION_EGG, OPTION_NEEDS])
+    assert chosen.eggs and chosen.needs and not chosen.items and chosen
+    assert not gather_selection([])
 
 
 def test_plan_near_landing():
@@ -51,3 +60,43 @@ def test_leg_value():
     values = sorted((leg_value(leg) for leg in plan.legs), reverse=True)
     assert values[0] > values[-1] > 0
     assert wolf.cn == '狼嚎平原·星脉节点'
+
+
+def test_needs(tmp_path):
+    file = str(tmp_path / 'apc.needs.json')
+    assert load_needs('apc', file=file) == {}
+    # As the production planner writes it: raw materials by (table, id), a currency among them
+    save_needs('apc', {('common_item', 303000): 40, ('common_item', 301000): 12, ('currency', 700): 25,
+                       ('common_item', 999999): 3, ('common_item', 300000): 0}, file=file)
+    data = json.loads(Path(file).read_text())
+    assert data['items'] == {'common_item:301000': 12, 'common_item:303000': 40, 'common_item:999999': 3,
+                             'currency:700': 25}
+    # Gather keeps what is gathered in the field
+    assert load_needs('apc', file=file) == {GatherItem.find('风铜矿'): 40, GatherItem.find('尘石'): 12}
+
+
+class TestGatherRun:
+    @image('base/world_day.webp')
+    def test_amounts_and_needs(self, main: Gather):
+        main.gather_amounts = {}
+        main.gather_unreachable = set()
+        stone = next(t for t in select_targets(100000, categories=['stone']) if t.object_id == 401032)
+        stop = RouteStop(position=stone.position, kind=stone.kind, object_id=stone.object_id, target=stone)
+
+        def interact(stop):
+            main.gather_toast_text = '尘石x10'
+            return 'done'
+
+        main.gather_interact = interact
+        assert main.gather_stop(stop) == 'done' and main.gather_amounts == {GatherItem.find('尘石'): 10}
+        # Item by item, a plane is not visited once the amount is there
+        calls = []
+
+        def gather_targets(plane, targets, record, deadline, enough=None, label=''):
+            calls.append((label, plane, enough()))
+            main.gather_amounts[GatherItem.find(label)] = 99
+
+        main.gather_targets = gather_targets
+        needs = {GatherItem.find('尘石'): 30, GatherItem.find('风铜矿'): 5}
+        main.gather_needs(needs, [100000, 101000], record=None, deadline=time.time() + 60)
+        assert calls == [('尘石', 100000, False), ('风铜矿', 100000, False)]

@@ -48,9 +48,11 @@ class RouteRun:
     # Teleports of legs that were not activated
     locked: list = field(default_factory=list)
     # Why the run stopped before the end: 'time', 'failures', 'teleports' (none activated on the map),
-    # '' if it ran to the end
+    # 'enough' (the caller has what it went for), '' if it ran to the end
     aborted: str = ''
     started: float = field(default_factory=time.time)
+    # enough() of route_run()
+    enough: object = field(default=None, repr=False)
 
     def __str__(self):
         seconds = time.time() - self.started
@@ -263,7 +265,7 @@ class World(MapControl, BigMap):
     Routes
     """
 
-    def route_run(self, plan, handler, record=None, deadline=None):
+    def route_run(self, plan, handler, record=None, deadline=None, enough=None):
         """
         Run the legs of a RoutePlan.
 
@@ -272,6 +274,7 @@ class World(MapControl, BigMap):
             handler (callable): handler(stop) -> 'done', 'failed' or 'skip', called on arrival at each target
             record (RouteRecord): Updated with every stop and saved at the end, targets it has are skipped
             deadline (float): time.time() after which no new stop is started
+            enough (callable): enough() -> True when the run has what it went for, checked before each stop
 
         Returns:
             RouteRun:
@@ -279,6 +282,7 @@ class World(MapControl, BigMap):
         logger.hr('Route run', level=1)
         logger.info(f'Route: {plan.stats()}')
         run = RouteRun()
+        run.enough = enough
         try:
             for leg in plan.legs:
                 if self._route_over(run, deadline):
@@ -293,6 +297,8 @@ class World(MapControl, BigMap):
     def _route_over(self, run, deadline):
         if deadline is not None and time.time() >= deadline:
             run.aborted = 'time'
+        elif run.enough is not None and run.enough():
+            run.aborted = 'enough'
         return bool(run.aborted)
 
     def route_leg(self, leg, handler, record, deadline, run):

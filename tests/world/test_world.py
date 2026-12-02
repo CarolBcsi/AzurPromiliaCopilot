@@ -187,3 +187,14 @@ class TestWorldGoto:
         gotos = [c[1] for c in script.calls if c[0] == 'goto']
         assert gotos == [[(0., 20.)], [(6., -3.)], [(0., 20.)]]
         main.minimap.position = None
+
+    @image('base/world_day.webp')
+    def test_enough(self, main: World):
+        # The caller has what it went for after two stops
+        Script(main)
+        done = []
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(*[target(k, k, k) for k in range(1, 5)]))],
+            unreachable=[])
+        run = main.route_run(plan, lambda stop: done.append(stop.object_id) or DONE, enough=lambda: len(done) >= 2)
+        assert (run.done, run.aborted, done) == (2, 'enough', [1, 2])
