@@ -2,7 +2,12 @@
 Bookkeeping of route targets: when each was taken or failed, so a rerun skips what has not respawned.
 
 The record is a small JSON file under config/, one per Alasio config (config/<config name>.route.json), next
-to the config database; entries whose target is back are dropped when the record is saved.
+to the config database.
+
+It also learns which targets cannot be reached: one that fails on UNREACHABLE_DAYS different days (server days,
+04:00 to 04:00) without being taken in between is unreachable for UNREACHABLE_SECONDS, or until the game data of
+its plane changes (a node in a rock niche, a chest behind a wall); plans leave it out. A target taken before
+counts more (weight()), so a time-limited run starts with the nodes known to work.
 
     record = RouteRecord.for_config(self.config.config_name)
     targets = record.filter(select_targets(100000, items=[copper]))
@@ -21,6 +26,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from alasio.ext import env
+from alasio.logger import logger
 
 SERVER_TZ = timezone(timedelta(hours=8))
 DAILY_RESET_HOUR = 4
@@ -28,6 +34,9 @@ DAILY_RESET_HOUR = 4
 # would have respawned
 FAILED_RETRY = 1800
 MAX_FAILS = 3
+# Failed on this many server days without being taken in between: unreachable for UNREACHABLE_SECONDS
+UNREACHABLE_DAYS = 2
+UNREACHABLE_SECONDS = 14 * 86400
 NEVER = float('inf')
 # Categories that come back at the daily reset although their spawner has no rule
 DAILY_WITHOUT_RULE = ('kibo',)
@@ -46,6 +55,23 @@ def next_daily_reset(after):
     if reset <= moment:
         reset += timedelta(days=1)
     return reset.timestamp()
+
+
+def server_day(moment):
+    """
+    Returns:
+        int: Day number of the server, from one daily reset (04:00 UTC+8) to the next
+    """
+    return int((moment + (8 - DAILY_RESET_HOUR) * 3600) // 86400)
+
+
+def plane_data(plane):
+    """Data version of the objects of a plane, '' if unknown"""
+    from tasks.map.route.objects import load_objects
+    try:
+        return load_objects(plane).data
+    except FileNotFoundError:
+        return ''
 
 
 def respawn_time(rule, taken, kind=''):
@@ -72,7 +98,9 @@ def respawn_time(rule, taken, kind=''):
 class RouteRecord:
     def __init__(self, file):
         self.file = file
-        # target key -> {'status': 'done' | 'failed', 'time': unix time, 'until': unix time or None, 'fails': n}
+        # target key -> {'status': 'done' | 'failed' | 'unreachable', 'time': unix time, 'until': unix time or None,
+        # 'fails': failures in a row, 'taken': times taken, 'days': server days it failed on since it was last taken,
+        # 'data': objects.json data version an unreachable one was marked with}
         self.entries = {}
         if os.path.exists(file):
             with open(file, encoding='utf-8') as f:
@@ -90,27 +118,41 @@ class RouteRecord:
         """The target was taken: gathered, opened, defeated"""
         now = time.time() if now is None else now
         until = respawn_time(target.reborn, now, target.kind)
+        taken = self.entries.get(target.key, {}).get('taken', 0) + 1
         self.entries[target.key] = {'status': 'done', 'time': int(now), 'until': None if until == NEVER else int(until),
-                                    'fails': 0}
+                                    'fails': 0, 'taken': taken}
 
     def failed(self, target, now=None):
         """The target could not be reached or was not there"""
         now = time.time() if now is None else now
-        fails = self.entries.get(target.key, {}).get('fails', 0) + 1
-        if fails >= MAX_FAILS:
+        entry = self.entries.get(target.key, {})
+        fails = entry.get('fails', 0) + 1
+        days = sorted(set(entry.get('days', [])) | {server_day(now)})
+        out = {'status': 'failed', 'time': int(now), 'fails': fails, 'days': days}
+        if entry.get('taken'):
+            out['taken'] = entry['taken']
+        if len(days) >= UNREACHABLE_DAYS:
+            # Failed on separate days, nothing taken in between: it cannot be reached
+            out.update(status='unreachable', until=int(now + UNREACHABLE_SECONDS), data=plane_data(target.plane))
+            logger.warning(f'Route target {target.key} ({target.kind}) failed on {len(days)} days, '
+                           f'unreachable for {UNREACHABLE_SECONDS // 86400} days or until the game data changes')
+        elif fails >= MAX_FAILS:
             until = respawn_time(target.reborn, now, target.kind)
-            until = now + FAILED_RETRY if until == NEVER else until
+            out['until'] = int(now + FAILED_RETRY if until == NEVER else until)
         else:
-            until = now + FAILED_RETRY
-        self.entries[target.key] = {'status': 'failed', 'time': int(now), 'until': int(until), 'fails': fails}
+            out['until'] = int(now + FAILED_RETRY)
+        self.entries[target.key] = out
 
     def available(self, target, now=None):
         """
         Returns:
-            bool: True if the target is not in the record or has respawned
+            bool: True if the target is not in the record or has respawned; an unreachable one again once the game
+                data of its plane changed
         """
         entry = self.entries.get(target.key)
         if entry is None:
+            return True
+        if entry.get('status') == 'unreachable' and entry.get('data', '') != plane_data(target.plane):
             return True
         until = entry.get('until')
         if until is None:
@@ -122,12 +164,48 @@ class RouteRecord:
         now = time.time() if now is None else now
         return [t for t in targets if self.available(t, now)]
 
+    def weight(self, target):
+        """
+        How much a target is worth planning for: 1.5 taken before, 1 unknown, 0.6 failed on a day since it was last
+        taken (and not unreachable yet)
+        """
+        entry = self.entries.get(target.key, {})
+        if entry.get('days'):
+            return 0.6
+        if entry.get('taken'):
+            return 1.5
+        return 1.
+
+    def summary(self, targets, now=None):
+        """
+        Returns:
+            dict: Counts of the targets: available, waiting (taken or failed, not back yet), unreachable, known
+                (taken at least once before)
+        """
+        now = time.time() if now is None else now
+        out = {'available': 0, 'waiting': 0, 'unreachable': 0, 'known': 0}
+        for target in targets:
+            entry = self.entries.get(target.key, {})
+            if self.available(target, now):
+                out['available'] += 1
+            elif entry.get('status') == 'unreachable':
+                out['unreachable'] += 1
+            else:
+                out['waiting'] += 1
+            if entry.get('taken'):
+                out['known'] += 1
+        return out
+
     def prune(self, now=None):
-        """Drop the entries of targets that are back, a failed one keeps its count until it is taken"""
+        """
+        Drop the entries of an older record that only said a target was taken; a target taken by this version keeps
+        its entry when it is back (available again), its count makes weight()
+        """
         now = time.time() if now is None else now
         for key in list(self.entries):
             entry = self.entries[key]
-            if entry['status'] == 'done' and entry.get('until') is not None and now >= entry['until']:
+            if entry['status'] == 'done' and entry.get('until') is not None and now >= entry['until'] \
+                    and not entry.get('taken'):
                 del self.entries[key]
 
     def save(self, now=None):

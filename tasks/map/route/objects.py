@@ -30,6 +30,8 @@ class MapObjects:
     def __init__(self, data):
         self.plane = data['plane']
         self.scene = data['scene']
+        # Data version of the game data the objects come from
+        self.data = data.get('data', '')
         self.columns = data['columns']
         self.objects = data['objects']
         # spawner id -> respawn rule, e.g. '2' (daily reset), '1|86400', '6|600'

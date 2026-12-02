@@ -298,6 +298,8 @@ class World(MapControl, BigmapScan):
         """
         logger.hr('Route run', level=1)
         logger.info(f'Route: {plan.stats()}')
+        if record is not None:
+            logger.attr('RouteRecord', record.summary(plan.targets))
         run = RouteRun()
         run.enough = enough
         try:
