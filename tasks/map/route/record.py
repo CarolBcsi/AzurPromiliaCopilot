@@ -6,8 +6,9 @@ to the config database.
 
 It also learns which targets cannot be reached: one that fails on UNREACHABLE_DAYS different days (server days,
 04:00 to 04:00) without being taken in between is unreachable for UNREACHABLE_SECONDS, or until the game data of
-its plane changes (a node in a rock niche, a chest behind a wall); plans leave it out. A target taken before
-counts more (weight()), so a time-limited run starts with the nodes known to work.
+its plane changes (a node in a rock niche, a chest behind a wall); plans leave it out. Wild kibo are placed anew
+every day, a spot reached without one is empty today: for them only the walks that did not get there count. A
+target taken before counts more (weight()), so a time-limited run starts with the nodes known to work.
 
     record = RouteRecord.for_config(self.config.config_name)
     targets = record.filter(select_targets(100000, items=[copper]))
@@ -38,7 +39,8 @@ MAX_FAILS = 3
 UNREACHABLE_DAYS = 2
 UNREACHABLE_SECONDS = 14 * 86400
 NEVER = float('inf')
-# Categories that come back at the daily reset although their spawner has no rule
+# Categories that come back at the daily reset although their spawner has no rule, placed anew at random (wild kibo,
+# pet.petDailyRefreshProb): one reached and not there is gone for today, that day does not make it unreachable
 DAILY_WITHOUT_RULE = ('kibo',)
 
 
@@ -122,13 +124,20 @@ class RouteRecord:
         self.entries[target.key] = {'status': 'done', 'time': int(now), 'until': None if until == NEVER else int(until),
                                     'fails': 0, 'taken': taken}
 
-    def failed(self, target, now=None):
-        """The target could not be reached or was not there"""
+    def failed(self, target, now=None, reached=False):
+        """
+        The target could not be reached, or was not there or could not be used on arrival (reached=True)
+        """
         now = time.time() if now is None else now
         entry = self.entries.get(target.key, {})
         fails = entry.get('fails', 0) + 1
-        days = sorted(set(entry.get('days', [])) | {server_day(now)})
-        out = {'status': 'failed', 'time': int(now), 'fails': fails, 'days': days}
+        days = set(entry.get('days', []))
+        if not (reached and target.kind in DAILY_WITHOUT_RULE):
+            days.add(server_day(now))
+        days = sorted(days)
+        out = {'status': 'failed', 'time': int(now), 'fails': fails}
+        if days:
+            out['days'] = days
         if entry.get('taken'):
             out['taken'] = entry['taken']
         if len(days) >= UNREACHABLE_DAYS:

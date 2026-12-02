@@ -259,6 +259,20 @@ def test_record_learns(tmp_path, monkeypatch):
     data['version'] = 'resources 1'
     assert record.summary([niche, known, fresh, same], day2 + 86400) == {
         'available': 2, 'waiting': 1, 'unreachable': 1, 'known': 1}
+    # A wild kibo spot reached without a kibo is empty that day, not unreachable; the walks that did not get there
+    # count
+    spot = target(5, 5, 5, kind='kibo', reborn='')
+    record.failed(spot, day1, reached=True)
+    record.failed(spot, day2, reached=True)
+    assert record.entries[spot.key]['status'] == 'failed' and 'days' not in record.entries[spot.key]
+    assert record.weight(spot) == 1. and record.available(spot, unix(2026, 12, 4, 4, 1))
+    record.failed(spot, day1)
+    record.failed(spot, day2)
+    assert record.entries[spot.key]['status'] == 'unreachable'
+    # Other targets reached and not usable count: a node in a rock niche shows no row
+    record.failed(fresh, day1, reached=True)
+    record.failed(fresh, day2, reached=True)
+    assert record.entries[fresh.key]['status'] == 'unreachable'
 
 
 """
