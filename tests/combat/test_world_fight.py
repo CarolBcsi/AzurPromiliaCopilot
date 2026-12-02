@@ -23,7 +23,7 @@ class TestWorldFightTargets:
 
     @image('combat/team_s1_start.webp')
     def test_targets(self, main: WorldFight):
-        targets = main.world_fight_targets()
+        targets = main.world_fight_fixed()
         assert [t.name for t in targets] == ['钻山蜥', '菜鸡']
         assert all(t.plane == 100000 for t in targets)
         # Fixed places of the elites in world metres
