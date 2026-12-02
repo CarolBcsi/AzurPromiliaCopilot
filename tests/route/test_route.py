@@ -14,7 +14,7 @@ from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, order_tour, plan_route, usable_teleports
 from tasks.map.route.record import NEVER, RouteRecord, next_daily_reset, respawn_time
 from tasks.map.route.target import RouteTarget, select_targets
-from tasks.map.route.walk import BLOCKED, LAND, WATER, WalkGrid, load_walk
+from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, WATER, WalkGrid, load_walk
 
 UTC8 = timezone(timedelta(hours=8))
 
@@ -257,7 +257,10 @@ def test_walk_grids():
         points += [t.landing for t in Teleport.instances.values() if t.landing and t.arrival_plane_id == ident]
         points += [label.position for label in MapLabel.instances.values() if label.plane_id == ident]
         inside = [walk.cell_of(*p) for p in points if walk.contains(*walk.cell_of(*p))]
-        assert all(walk.classes[j, i] == LAND for i, j in inside)
+        assert all(walk.classes[j, i] in (LAND, OBSTACLE) for i, j in inside)
+        # 灌木 are obstacles
+        bushes = [walk.cell_of(r[0], r[1]) for r in load_objects(ident).rows('bush')]
+        assert all(walk.classes[j, i] == OBSTACLE for i, j in bushes if walk.contains(i, j))
 
 
 def test_plan_real():
@@ -276,7 +279,8 @@ def test_plan_real():
             assert not walk.line(here, stop.position).is_blocked
             here = stop.position
     stats = plan.stats()
-    assert stats['metres_per_target'] < 80 and stats['blocked_share'] == 0 and stats['planning_seconds'] < 10
+    # blocked_share: straight segments that needed a detour, around 灌木 mostly
+    assert stats['metres_per_target'] < 80 and stats['blocked_share'] < 0.2 and stats['planning_seconds'] < 10
     # The big map shows only the activated teleports: with two of them every target still has a leg
     two = [Teleport.find('狼嚎平原·星脉节点'), Teleport.find('倚风林地·星脉节点')]
     plan = plan_route(copper, two)
