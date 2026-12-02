@@ -198,3 +198,13 @@ class TestWorldGoto:
             unreachable=[])
         run = main.route_run(plan, lambda stop: done.append(stop.object_id) or DONE, enough=lambda: len(done) >= 2)
         assert (run.done, run.aborted, done) == (2, 'enough', [1, 2])
+
+    @image('base/world_day.webp')
+    def test_close_stop(self, main: World):
+        # A stop that needs to be close: run to 3 m, walk the rest
+        script = Script(main)
+        main.route_threshold = lambda stop: 0.8
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10., 10.)))], unreachable=[])
+        assert main.route_run(plan, lambda stop: DONE).done == 1
+        assert [c[1] for c in script.calls if c[0] == 'goto'] == [[(10., 10.), (10., 10.)]]

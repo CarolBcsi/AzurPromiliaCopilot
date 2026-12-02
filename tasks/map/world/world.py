@@ -200,9 +200,17 @@ class World(MapControl, BigMap):
         Returns:
             str: 'arrive', 'stuck', 'timeout', 'lost' (position not found again)
         """
+        threshold = threshold or self.route_threshold(stop)
         waypoints = [Waypoint(tuple(p), expected_end=self.world_interrupts()) for p in via]
-        waypoints.append(Waypoint(tuple(stop.position), threshold=threshold or self.STOP_THRESHOLD,
-                                  blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
+        if threshold < self.STOP_THRESHOLD:
+            # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
+            waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1.,
+                                      expected_end=self.world_interrupts()))
+            waypoints.append(Waypoint(tuple(stop.position), threshold=threshold, speed='walk',
+                                      blocked_threshold=threshold, expected_end=self.world_interrupts()))
+        else:
+            waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
+                                      blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
         names = {check.__name__ for check in self.world_interrupts()}
         detours = list(self.DETOUR_SIDES)
         while waypoints:
@@ -368,6 +376,13 @@ class World(MapControl, BigMap):
                     return
             else:
                 run.skipped += 1
+
+    def route_threshold(self, stop):
+        """
+        Returns:
+            float: Metres from a stop that count as arrived, overridden for stops that need to be closer
+        """
+        return self.STOP_THRESHOLD
 
     def route_walk_log(self, stop, result, start, started):
         """One line per walk: time, straight distance, where it ended and how far from the stop"""

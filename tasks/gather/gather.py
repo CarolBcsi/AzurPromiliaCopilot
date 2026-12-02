@@ -37,6 +37,8 @@ OPTION_EGG = 'GatherEgg'
 OPTION_NEEDS = 'GatherNeeds'
 # An egg the server placed and the big map showed is gone once taken (the server places others)
 EGG_DYNAMIC_MERGE = 8.
+# Metres from an egg that count as arrived, its row shows within 1 m
+EGG_THRESHOLD = 0.8
 
 
 def gather_options():
@@ -109,6 +111,12 @@ class Gather(World, GatherInteract):
                 if name_match(text.split('x')[0], [item.cn]):
                     self.gather_amounts[item] = self.gather_amounts.get(item, 0) + toast_amount(text)
         return result
+
+    def route_threshold(self, stop):
+        # The row of a wild egg shows within 1 m (world_interact 30)
+        if stop.target is not None and stop.target.kind == 'kibo_egg':
+            return EGG_THRESHOLD
+        return super().route_threshold(stop)
 
     def bigmap_egg_markers(self, plane):
         """
