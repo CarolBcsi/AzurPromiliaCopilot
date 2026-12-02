@@ -1,0 +1,138 @@
+"""
+MapControl.goto around what the walk grid does not know, and riding long walks, with the point to point walk
+replaced by a straight move that stops in front of walls.
+"""
+import math
+
+from alasio.testing.screenshot import image
+
+from tasks.map.control.control import MapControl, MountMotion
+from tasks.map.control.waypoint import Waypoint
+
+
+def crosses(p, q, a, b):
+    def ccw(u, v, w):
+        return (w[1] - u[1]) * (v[0] - u[0]) > (v[1] - u[1]) * (w[0] - u[0])
+    return ccw(p, a, b) != ccw(q, a, b) and ccw(p, q, a) != ccw(p, q, b)
+
+
+class FakeTracker:
+    plane = 100000
+
+    def __init__(self, position):
+        self.position = position
+
+
+class Walker:
+    """
+    Replaces MapControl._goto: the character goes straight to the waypoint and stops 1 m before a wall
+    """
+
+    def __init__(self, main, start, walls=()):
+        self.main = main
+        self.walls = list(walls)
+        self.visited = []
+        self.motions = []
+        self.mounts = []
+        self.riding = False
+        main.__dict__['minimap'] = FakeTracker(start)
+        main._goto = self.goto
+        main.mount_set = self.mount_set
+        main.nav_learn = lambda force=False: None
+        main.device.screenshot_interval_set = lambda interval=None: None
+
+    def goto(self, waypoint, end=True, motion=None):
+        here = self.main.minimap.position
+        target = waypoint.position
+        self.visited.append(target)
+        self.motions.append(motion)
+        for a, b in self.walls:
+            if crosses(here, target, a, b):
+                # Stop just before the wall
+                d = math.dist(here, target)
+                t = 0.
+                while t < 1 and not crosses(here, (here[0] + (target[0] - here[0]) * t,
+                                                   here[1] + (target[1] - here[1]) * t), a, b):
+                    t += 0.5 / d
+                t = max(t - 1 / d, 0.)
+                self.main.minimap.position = (here[0] + (target[0] - here[0]) * t, here[1] + (target[1] - here[1]) * t)
+                return ['stuck']
+        self.main.minimap.position = target
+        return ['arrive']
+
+    def mount_set(self, ride):
+        self.mounts.append(ride)
+        self.riding = ride
+        return True
+
+
+class TestGotoAround:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_straight(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        assert main.goto(Waypoint((-220., -596.6))) == ['arrive']
+        assert walker.visited == [(-220., -596.6)]
+        assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_around_unknown_wall(self, main: MapControl):
+        # The wall the live demo ran into south of the camp: 12 m wide, across the straight line
+        wall = ((-213., -618.), (-201., -618.))
+        walker = Walker(main, (-207.1, -610.), walls=[wall])
+        result = main.goto(Waypoint((-204.6, -628.9)))
+        assert result == ['arrive']
+        assert main.minimap.position == (-204.6, -628.9)
+        # It went around: some via point lies beyond an end of the wall
+        assert any(p[0] < -213. or p[0] > -201. for p in walker.visited[1:-1])
+        assert main._nav_blocked[100000]
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_gives_up(self, main: MapControl):
+        # A closed box around the target: stuck after REPLAN_MAX detours
+        box = [((-210., -630.), (-200., -630.)), ((-200., -630.), (-200., -620.)),
+               ((-200., -620.), (-210., -620.)), ((-210., -620.), (-210., -630.))]
+        Walker(main, (-205., -605.), walls=box)
+        assert main.goto(Waypoint((-205., -625.))) == ['stuck']
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_results_per_waypoint(self, main: MapControl):
+        # Hidden via points do not add results: one 'arrive' per waypoint of the caller
+        wall = ((-213., -618.), (-201., -618.))
+        Walker(main, (-207.1, -610.), walls=[wall])
+        result = main.goto(Waypoint((-207., -614.)), Waypoint((-204.6, -628.9)))
+        assert result == ['arrive', 'arrive']
+
+
+class TestMount:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_long_walk_rides(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        target = (-220., -540.)
+        assert main.goto(Waypoint(target)) == ['arrive']
+        # On, then off before the end, the last metres on foot
+        assert walker.mounts == [True, False]
+        assert walker.motions[-1] is not MountMotion
+        assert MountMotion in walker.motions
+        dismount = walker.visited[-2]
+        assert abs(math.dist(dismount, target) - main.DISMOUNT_DISTANCE) < 0.1
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_short_walk_on_foot(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+        assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_mount_when_disabled(self, main: MapControl):
+        walker = Walker(main, (-220., -612.))
+        main.map_mount = False
+        assert main.goto(Waypoint((-220., -500.))) == ['arrive']
+        assert walker.mounts == []
+
+
+class TestState:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_on_foot(self, main: MapControl):
+        # The collected capture keeps only the minimap, the mount button area is black: no button
+        assert not main.is_mounted()
+        assert not main.is_mount_available()

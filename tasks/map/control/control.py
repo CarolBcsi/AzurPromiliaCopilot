@@ -4,22 +4,56 @@ per second: every frame the minimap gives the position, GotoController (waypoint
 
     self.map_init(100000, position=teleport.landing)
     self.goto(Waypoint((-220.0, -596.6)), Waypoint((-208.4, -598.7)).walk())
+
+On top of the straight walk:
+- a straight line the walk grid finds blocked (lakes, cliffs, out of the map) is walked through the via points of
+  the grid, and a walk that gets stuck on something the grid does not know marks it and goes around;
+- a long walk rides the mount and gets off before the end;
+- the positions walked are given to the walk grid (`WalkGrid.learn()`), saved per config.
 """
+import math
+import os
 import time
 
+from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from tasks.base.ui import UI
 from tasks.map.control.joystick import Joystick
-from tasks.map.control.waypoint import GotoController, Waypoint, ensure_waypoints
+from tasks.map.control.state import MOUNT_BUTTON, NavState
+from tasks.map.control.waypoint import GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.minimap.minimap import MinimapTracker
-from tasks.map.resource.resource import angle_diff
+from tasks.map.resource.resource import angle_diff, bearing, distance
+from tasks.map.route.walk import BLOCKED, WalkGrid, load_walk
 
 
-class MapControl(UI):
+class MountMotion(MotionModel):
+    """
+    Riding: 7.8-8.1 m/s whatever the push, about 2 m after the release
+    """
+    WALK_SPEED = 7.9
+    RUN_SPEED = 7.9
+    COAST_RUN = 2.
+    COAST_WALK = 2.
+    INPUT_LAG = 0.1
+
+
+class MapControl(NavState):
     # Seconds between two screenshots while walking, the loop is about 0.3 s with ADB screenshots
     GOTO_SCREENSHOT_INTERVAL = 0.1
+    # Ride when the walk left is at least this long, get off this far from the end
+    MOUNT_DISTANCE = 50.
+    DISMOUNT_DISTANCE = 10.
+    # Seconds to wait for the mount to show up or to go away
+    MOUNT_TIMEOUT = 5.
+    # A stuck walk marks what is ahead as blocked and goes around, this many times per waypoint
+    REPLAN_MAX = 3
+    # Metres ahead of the character that a stuck walk marks as blocked, and to its sides: a wall is wider
+    # than one cell of the grid (4 m)
+    OBSTACLE_AHEAD = (2., 4.5)
+    OBSTACLE_SIDE = (-4., 0., 4.)
+    # Save the learned walk grid after this many metres walked
+    LEARN_SAVE_METRES = 200.
 
     @cached_property
     def minimap(self) -> MinimapTracker:
@@ -31,6 +65,8 @@ class MapControl(UI):
 
     # Camera bearing learnt by the last walk, None if unknown
     map_camera = None
+    # Riding is allowed: off for indoor features or when the caller wants to stay on foot
+    map_mount = True
 
     def map_init(self, plane, position=None, radius=None):
         """
@@ -41,6 +77,7 @@ class MapControl(UI):
         """
         self.minimap.set_plane(plane, position=position, radius=radius)
         self.map_camera = None
+        self.nav_learned_load()
 
     def map_screenshot(self):
         """
@@ -51,16 +88,187 @@ class MapControl(UI):
         self.device.screenshot()
         return (start + time.time()) / 2
 
-    def _goto(self, waypoint: Waypoint, end=True):
+    """
+    Walk grid: detours, obstacles, learning
+    """
+
+    @cached_property
+    def _nav_blocked(self):
+        """
+        Returns:
+            dict: plane -> set of (i, j) cells found blocked by stuck walks during this run
+        """
+        return {}
+
+    @cached_property
+    def _nav_track(self):
+        """
+        Returns:
+            dict: plane -> list of (x, z) walked since the last save, and the metres of it
+        """
+        return {}
+
+    @cached_property
+    def _nav_learned_planes(self):
+        return set()
+
+    def nav_walk(self, plane=None):
+        """
+        Returns:
+            WalkGrid: The walk grid of the plane with the obstacles found by stuck walks, None if the plane has none
+        """
+        plane = self.minimap.plane if plane is None else plane
+        walk = load_walk(plane) if plane else None
+        if walk is None:
+            return None
+        blocked = self._nav_blocked.get(walk.plane)
+        if not blocked:
+            return walk
+        classes = walk.classes.copy()
+        for i, j in blocked:
+            classes[j, i] = BLOCKED
+        grid = WalkGrid(classes, walk.cell, walk.origin, plane=walk.plane)
+        grid.walked = walk.walked
+        return grid
+
+    def nav_path(self, start, end, plane=None):
+        """
+        Points to walk from start to end: [end] for a straight line, via points around lakes, cliffs and the
+        obstacles found by stuck walks.
+
+        Returns:
+            list[tuple]: Ending at end
+        """
+        walk = self.nav_walk(plane)
+        if walk is None:
+            return [tuple(end)]
+        return walk.path(start, end)
+
+    def nav_block(self, position, heading):
+        """
+        Mark the ground ahead of a stuck character as blocked for the rest of the run
+        """
+        walk = load_walk(self.minimap.plane)
+        if walk is None:
+            return
+        cells = self._nav_blocked.setdefault(walk.plane, set())
+        here = walk.cell_of(*position)
+        rad = math.radians(heading)
+        forward = (math.sin(rad), math.cos(rad))
+        right = (math.cos(rad), -math.sin(rad))
+        for ahead in self.OBSTACLE_AHEAD:
+            for side in self.OBSTACLE_SIDE:
+                cell = walk.cell_of(position[0] + ahead * forward[0] + side * right[0],
+                                    position[1] + ahead * forward[1] + side * right[1])
+                if cell != here and walk.contains(*cell):
+                    cells.add(cell)
+        logger.info(f'Obstacle at {position} heading {heading:.0f}, {len(cells)} cells blocked on {walk.plane}')
+
+    def _learned_file(self, plane):
+        return os.path.join(str(env.PROJECT_ROOT), 'config', f'{self.config.config_name}.walk_{plane}.json')
+
+    def nav_learned_load(self):
+        """
+        Load the walked cells of this config into the walk grid of the current plane, once per plane
+        """
+        plane = self.minimap.plane
+        if not plane or plane in self._nav_learned_planes:
+            return
+        self._nav_learned_planes.add(plane)
+        walk = load_walk(plane)
+        if walk is not None:
+            count = walk.load_learned(self._learned_file(plane))
+            if count:
+                logger.info(f'Walk grid {plane}: {count} walked cells learned')
+
+    def nav_track_add(self, position):
+        plane = self.minimap.plane
+        if not plane or position is None:
+            return
+        track = self._nav_track.setdefault(plane, [[], 0.])
+        if track[0]:
+            track[1] += distance(track[0][-1], position)
+        track[0].append(tuple(position))
+
+    def nav_learn(self, force=False):
+        """
+        Give the walked track to the walk grid, save it when enough was walked
+        """
+        for plane, track in self._nav_track.items():
+            points, metres = track
+            if len(points) < 2 or (metres < self.LEARN_SAVE_METRES and not force):
+                continue
+            walk = load_walk(plane)
+            if walk is None:
+                continue
+            added = walk.learn(points)
+            walk.save_learned(self._learned_file(plane))
+            logger.info(f'Walk grid {plane}: learned {metres:.0f} m of walking, {added} new cells')
+            track[0] = points[-1:]
+            track[1] = 0.
+
+    """
+    Mount
+    """
+
+    def mount_set(self, ride):
+        """
+        Get on or off the riding kibo.
+
+        Args:
+            ride (bool): True to ride
+
+        Returns:
+            bool: If the state is reached, False if the HUD refused (no mount button, a fight, water)
+
+        Pages:
+            in: page_main
+        """
+        logger.info(f'Mount set: {ride}')
+        self.joystick.release()
+        tapped = 0
+        start = time.time()
+        while time.time() - start < self.MOUNT_TIMEOUT:
+            self.device.screenshot()
+            if not self.is_in_main():
+                if self.ui_additional():
+                    continue
+                continue
+            if not self.is_mount_available():
+                logger.info('No mount button here')
+                return False
+            if self.is_mounted() == ride:
+                return True
+            if tapped < 2 and time.time() - start >= tapped * 2.5:
+                self.joystick.tap(MOUNT_BUTTON)
+                tapped += 1
+        logger.warning(f'Mount set {ride}: no change on the HUD')
+        return False
+
+    def _path_length(self, waypoints):
+        here = self.minimap.position
+        total = 0.
+        for waypoint in waypoints:
+            if here is not None:
+                total += distance(here, waypoint.position)
+            here = waypoint.position
+        return total
+
+    """
+    Walk
+    """
+
+    def _goto(self, waypoint: Waypoint, end=True, motion=MotionModel):
         """
         Point to point walk.
 
         Returns:
-            list[str]: 'arrive', or why it stopped: 'stuck', 'lost', 'timeout', or the name of an expected end
+            list[str]: 'arrive', or why it stopped: 'stuck', 'lost', 'timeout', or the name of an expected end or
+                of an interrupt
         """
         logger.hr('Goto', level=2)
         logger.info(f'Goto {waypoint}, end={end}')
-        controller = GotoController(waypoint, end=end, camera=self.map_camera)
+        controller = GotoController(waypoint, end=end, camera=self.map_camera, motion=motion)
         joystick = self.joystick
         self.device.stuck_record_clear()
         self.device.click_record_clear()
@@ -80,11 +288,16 @@ class MapControl(UI):
                 if self.ui_additional():
                     continue
                 continue
+            interrupt = self.nav_interrupted()
+            if interrupt:
+                joystick.release()
+                return [interrupt]
 
             result = self.minimap.update(self.device.image, now=now, rotation=False)
             if result.position is not None:
                 # Walking is progress, the stuck detection of the device is for screens that never change
                 self.device.stuck_record_clear()
+                self.nav_track_add(result.position)
             controller.camera_hint(result.camera)
             command = controller.step(result.position, now, age=time.time() - now, local=result.local)
             logger.info(f'{result} -> {command.action} {command.bearing:.0f} run={command.run} '
@@ -105,6 +318,91 @@ class MapControl(UI):
                     joystick.release()
                 logger.info(f'Goto {waypoint}: {command.action}, at {result.position}')
                 return [command.action]
+
+    def _goto_around(self, waypoint, end, motion):
+        """
+        Walk to a waypoint through the via points of the walk grid, go around what a stuck walk ran into.
+
+        Returns:
+            list[str]: The result of the waypoint, see _goto()
+        """
+        replans = 0
+        while 1:
+            here = self.minimap.position
+            via = self.nav_path(here, waypoint.position)[:-1] if here is not None else []
+            if via:
+                points = [(round(p[0], 1), round(p[1], 1)) for p in via]
+                logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')
+            result = ['arrive']
+            for point in via:
+                result = self._goto(Waypoint(tuple(point), expected_end=waypoint.expected_end), end=False,
+                                    motion=motion)
+                if result != ['arrive']:
+                    break
+            if result == ['arrive']:
+                result = self._goto(waypoint, end=end, motion=motion)
+            if result != ['stuck'] or replans >= self.REPLAN_MAX or self.minimap.position is None:
+                return result
+            replans += 1
+            position = self.minimap.position
+            target = via[0] if via and distance(position, via[0]) > 2 else waypoint.position
+            self.nav_block(position, bearing(position, target))
+            logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
+
+    def goto(self, *waypoints):
+        """
+        Go along a list of positions.
+
+        Args:
+            waypoints: (x, z) positions or Waypoint objects
+
+        Returns:
+            list[str]: Results of the waypoints, one per waypoint reached ('arrive'), then why the walk stopped
+        """
+        logger.hr('Goto', level=1)
+        waypoints = ensure_waypoints(waypoints)
+        logger.info(f'Go along {len(waypoints)} waypoints')
+        self.device.screenshot_interval_set(self.GOTO_SCREENSHOT_INTERVAL)
+        results = []
+        try:
+            with self.joystick:
+                riding = False
+                if self.map_mount and self._path_length(waypoints) >= self.MOUNT_DISTANCE:
+                    riding = self.mount_set(True)
+                for index, waypoint in enumerate(waypoints):
+                    end = index == len(waypoints) - 1
+                    if riding and end:
+                        riding = self._ride_to_dismount(waypoint)
+                    motion = MountMotion if riding else MotionModel
+                    result = self._goto_around(waypoint, end=end, motion=motion)
+                    results += result
+                    if result != ['arrive']:
+                        logger.warning(f'Goto stopped at {waypoint}: {result}')
+                        break
+                if riding:
+                    self.mount_set(False)
+        finally:
+            self.device.screenshot_interval_set()
+            self.nav_learn()
+        return results
+
+    def _ride_to_dismount(self, waypoint):
+        """
+        Ride to a point DISMOUNT_DISTANCE before the last waypoint and get off there.
+
+        Returns:
+            bool: If still riding (could not get off)
+        """
+        here = self.minimap.position
+        if here is None or distance(here, waypoint.position) <= self.DISMOUNT_DISTANCE * 1.5:
+            return not self.mount_set(False)
+        heading = math.radians(bearing(waypoint.position, here))
+        point = (waypoint.position[0] + self.DISMOUNT_DISTANCE * math.sin(heading),
+                 waypoint.position[1] + self.DISMOUNT_DISTANCE * math.cos(heading))
+        stop = Waypoint(point, threshold=4., expected_end=waypoint.expected_end)
+        result = self._goto_around(stop, end=True, motion=MountMotion)
+        logger.info(f'Ride to {stop}: {result}')
+        return not self.mount_set(False)
 
     def camera_set(self, target, threshold=15, trials=5):
         """
@@ -131,31 +429,3 @@ class MapControl(UI):
             # Ask for a bit less than the difference, the drag tends to turn more than asked
             self.joystick.camera_turn(diff * 0.7)
         return False
-
-    def goto(self, *waypoints):
-        """
-        Go along a list of positions.
-
-        Args:
-            waypoints: (x, z) positions or Waypoint objects
-
-        Returns:
-            list[str]: Results of the waypoints, 'arrive' for each one reached
-        """
-        logger.hr('Goto', level=1)
-        waypoints = ensure_waypoints(waypoints)
-        logger.info(f'Go along {len(waypoints)} waypoints')
-        self.device.screenshot_interval_set(self.GOTO_SCREENSHOT_INTERVAL)
-        results = []
-        try:
-            with self.joystick:
-                for index, waypoint in enumerate(waypoints):
-                    end = index == len(waypoints) - 1
-                    result = self._goto(waypoint, end=end)
-                    results += result
-                    if result != ['arrive']:
-                        logger.warning(f'Goto stopped at {waypoint}: {result}')
-                        break
-        finally:
-            self.device.screenshot_interval_set()
-        return results
