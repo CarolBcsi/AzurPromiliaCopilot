@@ -6,15 +6,11 @@ what makes it: HomeProduct.group is the production group of the buildings that m
 recipe, a material may be made itself (风铜锭 from 风铜矿 and 木炭), the chain ends at raw
 materials that only gathering brings.
 """
-import json
-import os
 import re
-import time
 from collections import defaultdict
 from functools import cache
 
 from alasio.base.timer import Timer
-from alasio.ext import env
 from alasio.logger import logger
 
 from assets.home.cook.asset import COOK_FINISHED, COOK_IDLE, COOK_START
@@ -23,6 +19,7 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Duration, Ocr
 from tasks.base.page import page_home_building, page_home_order, page_home_produce
+from tasks.gather import needs as gather_needs
 from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.ocr import NeedCounter
@@ -162,11 +159,9 @@ def save_needs(config, raw):
     """
     if config.is_template_config:
         return
-    items = {f'{table}:{ident}': int(amount) for (table, ident), amount in sorted(raw.items()) if amount > 0}
-    file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config.config_name}.needs.json')
-    with open(file, 'w', encoding='utf-8') as f:
-        json.dump({'version': 1, 'time': int(time.time()), 'items': items}, f, ensure_ascii=False, indent=1)
-    logger.attr('OrderNeeds', items)
+    gather_needs.save_needs(config.config_name, raw)
+    logger.attr('OrderNeeds', {f'{table}:{ident}': amount for (table, ident), amount in sorted(raw.items())
+                               if amount > 0})
 
 
 def parse_material(text):
