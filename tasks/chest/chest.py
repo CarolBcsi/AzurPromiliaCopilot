@@ -146,6 +146,8 @@ class ChestOpen(World):
     CHEST_LOOK = 2
     # Metres within which a chest counts as the one tried already
     CHEST_TRIED = 8
+    # Metres of the indicator that count as at the chest, its row 宝箱 shows within 2 m
+    CHEST_AT = 2
     # Seconds to wait for the row 宝箱 at a chest, the list fills in a moment after arriving
     CHEST_ROW_WAIT = 3
     # A row still there this long after a tap is tapped again, CHEST_TAPS times at most
@@ -229,11 +231,14 @@ class ChestOpen(World):
     # The chest is_world_chest() saw, world (x, z)
     world_chest = None
 
-    def world_chest_seen(self):
+    def world_chest_seen(self, tried=True):
         """
+        Args:
+            tried (bool): Leave out the chests tried in this run
+
         Returns:
-            tuple[float, float] | None: World (x, z) of the nearest chest indicator within CHEST_DETOUR metres that was
-                not tried yet, None if none
+            tuple[float, float] | None: World (x, z) of the nearest chest indicator within CHEST_DETOUR metres,
+                None if none
         """
         position = self.minimap.position
         camera = self.minimap.result.camera
@@ -245,7 +250,7 @@ class ChestOpen(World):
             chest = indicator_position(indicator, position, camera + GotoController.CONE_OFFSET)
             if chest is None:
                 continue
-            if any(math.dist(chest, tried) < self.CHEST_TRIED for tried in self.world_chests_tried):
+            if tried and any(math.dist(chest, spot) < self.CHEST_TRIED for spot in self.world_chests_tried):
                 continue
             return chest
         return None
@@ -269,7 +274,7 @@ class ChestOpen(World):
     def handle_world_chest(self):
         """
         Walk to the chest is_world_chest() saw and open it, the walk then goes on from there. The bearing from the
-        screen is rough: on arrival a second look at the indicator corrects it once.
+        screen is rough: on arrival the indicator is read again and the walk corrected, twice at most.
 
         Returns:
             bool: True, the walk goes on
@@ -279,13 +284,16 @@ class ChestOpen(World):
         logger.info(f'Chest on the way at ({chest[0]:.1f}, {chest[1]:.1f})')
         self.chest_detour = True
         try:
-            for _ in range(2):
-                self.goto(Waypoint(chest, threshold=2.))
+            for _ in range(3):
+                self.goto(Waypoint(chest, threshold=1.5))
                 self.device.screenshot()
-                seen = self.world_chest_seen()
-                if seen is None or math.dist(seen, chest) < 3:
+                seen = self.world_chest_seen(tried=False)
+                here = self.minimap.position
+                if seen is None or here is None or math.dist(seen, here) <= self.CHEST_AT:
                     break
+                # Each estimate of this chest counts as tried, the next look must not take it for another one
                 chest = seen
+                self.world_chests_tried.append(chest)
             result = self.chest_open(RouteStop(position=chest, kind='chest'))
         finally:
             self.chest_detour = False

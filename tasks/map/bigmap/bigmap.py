@@ -754,16 +754,16 @@ class BigMap(UI):
 
         Pages:
             in: Any
-            out: page_bigmap
+            out: page_main. The next check opens the map again centred on the player: a map left over a node in
+                the fog cannot be localised (live: 4 of 12 checks in a row came back None)
         """
         teleport = Teleport.find(teleport)
         logger.hr(f'Teleport check {teleport.cn}', level=2)
         if teleport.kind == 'gate' or not teleport.landing:
             raise ScriptError(f'{teleport} is a scene gate, not a teleport')
         state = self._teleport_state(teleport)
-        if state:
-            self.bigmap_detail_close()
         logger.attr('TeleportActivated', f'{teleport.cn}: {state}')
+        self.ui_goto_main()
         return state
 
     def teleport_nearest(self, plane, position):
