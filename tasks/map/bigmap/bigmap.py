@@ -36,6 +36,7 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import page_bigmap, page_worldmap
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.bigmap.markers import overlays
 from tasks.map.bigmap.view import (
     SCREEN_CENTRE, BigmapView, NodeIcon, find_player, fog_ratio, locate_labels, locate_texture)
 
@@ -65,6 +66,8 @@ FOG_MIN = 0.3
 BLIND_DRAGS = ((-600, 0), (0, -300), (600, 0), (600, 0), (0, 300), (0, 300), (-600, 0), (-600, 0))
 # Slider knob x: 501 at the smallest zoom, 779 at the largest, the map opens in the middle
 ZOOM_KNOB_DEFAULT = 640
+# A teleport not found on the map this many times in a row is taken as locked for the run
+TELEPORT_MISSES = 2
 
 
 def is_teleport_title(text, teleport):
@@ -77,6 +80,30 @@ def is_teleport_title(text, teleport):
         teleport (Teleport):
     """
     return bool(text) and normalize(text) == normalize(teleport.cn)
+
+
+def is_icon_covered(image, view, point):
+    """
+    A node icon the match does not see may still be there, under something else: the player's arrow when the
+    player stands on the node, or another marker drawn over it. The texture tells that something is drawn there.
+
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        view (BigmapView | None):
+        point (tuple[float, float]): Where the icon should be
+
+    Returns:
+        bool:
+    """
+    arrow = find_player(image)
+    if arrow is not None and np.hypot(arrow[0] - point[0], arrow[1] - point[1]) <= 30:
+        return True
+    if view is None:
+        return False
+    for _, (x1, y1, x2, y2) in overlays(image, view):
+        if x1 - 8 <= point[0] <= x2 + 8 and y1 - 8 <= point[1] <= y2 + 8:
+            return True
+    return False
 
 
 def nearest_teleport(plane, position, exclude=(), current=None):
@@ -115,6 +142,8 @@ class BigMap(UI):
     view: BigmapView = None
     # Teleports found locked during this run of the scheduler, nearest_teleport() skips them
     teleport_locked = set()
+    # Teleports not found on the map, by how many times in a row; locked after TELEPORT_MISSES
+    teleport_missing = {}
 
     """
     Map and zoom
@@ -495,6 +524,9 @@ class BigMap(UI):
             if similarity >= NodeIcon.SIMILARITY:
                 logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
                 return centre
+        if is_icon_covered(self.device.image, self.view, point):
+            logger.info(f'Teleport icon covered at ({point[0]:.0f}, {point[1]:.0f}), tap it all the same')
+            return point
         logger.warning(f'{teleport.cn} is not drawn at ({point[0]:.0f}, {point[1]:.0f}), similarity {similarity:.3f}')
         return None
 
@@ -562,8 +594,12 @@ class BigMap(UI):
             logger.warning(f'Teleport {teleport.cn}: the big map is not localised')
             return False
         if not selected:
-            # Not drawn on the map: not unlocked yet, e.g. by 星识等级
-            self.teleport_locked.add(teleport)
+            # Not drawn on the map: not unlocked yet, e.g. by 星识等级. One miss can be a covered icon or a
+            # map still drawing, it takes two in a row
+            misses = self.teleport_missing.get(teleport, 0) + 1
+            self.teleport_missing[teleport] = misses
+            if misses >= TELEPORT_MISSES:
+                self.teleport_locked.add(teleport)
             return False
         unlocked = None
         for _ in self.loop(timeout=3):
@@ -578,6 +614,7 @@ class BigMap(UI):
 
         self._teleport_confirm()
         self.teleport_locked.discard(teleport)
+        self.teleport_missing.pop(teleport, None)
         self.view = None
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
         return True
