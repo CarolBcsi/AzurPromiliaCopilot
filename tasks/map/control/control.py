@@ -45,8 +45,9 @@ class MapControl(NavState):
     # Ride when the walk left is at least this long, get off this far from the end
     MOUNT_DISTANCE = 50.
     DISMOUNT_DISTANCE = 10.
-    # Seconds to wait for the mount to show up or to go away
+    # Seconds to wait for the mount to show up or to go away, and for the button to show at all
     MOUNT_TIMEOUT = 5.
+    MOUNT_ABSENT = 1.5
     # A stuck walk marks what is ahead as blocked and goes around, this many times per waypoint
     REPLAN_MAX = 3
     # Metres ahead of the character that a stuck walk marks as blocked, and to its sides: a wall is wider
@@ -315,20 +316,27 @@ class MapControl(NavState):
         self.joystick.release()
         tapped = 0
         start = time.time()
+        absent = None
         while time.time() - start < self.MOUNT_TIMEOUT:
             self.device.screenshot()
+            now = time.time()
             if not self.is_in_main():
                 if self.ui_additional():
                     continue
                 continue
             if not self.is_mount_available():
-                logger.info('No mount button here')
-                return False
+                # Right after a teleport the button shows up a moment later than the HUD
+                absent = absent or now
+                if now - absent >= self.MOUNT_ABSENT:
+                    logger.info('No mount button here')
+                    return False
+                continue
+            absent = None
             if self.is_mounted() == ride:
                 if tapped:
                     self._nav_count('mount' if ride else 'dismount')
                 return True
-            if tapped < 2 and time.time() - start >= tapped * 2.5:
+            if tapped < 2 and now - start >= tapped * 2.5:
                 self.joystick.tap(MOUNT_BUTTON)
                 tapped += 1
         logger.warning(f'Mount set {ride}: no change on the HUD')

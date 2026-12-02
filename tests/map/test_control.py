@@ -219,3 +219,16 @@ class TestWalkCombat:
     @image('map/control/hud_on_foot.webp')
     def test_flee_while_healthy(self, main: MapControl):
         assert main.handle_walk_combat() is True
+
+
+class TestMountButton:
+    @image('map/control/hud_riding_stuck.webp')
+    def test_riding_in_the_field(self, main: MapControl):
+        assert main.is_mounted()
+        assert main.is_mount_available()
+
+    @image('map/control/hud_on_foot_flowers.webp')
+    def test_on_foot_over_yellow_flowers(self, main: MapControl):
+        # Pink and yellow flowers behind the translucent button are not a yellow saddle
+        assert not main.is_mounted()
+        assert main.is_mount_available()

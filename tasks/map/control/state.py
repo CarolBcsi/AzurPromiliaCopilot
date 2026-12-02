@@ -14,9 +14,9 @@ from alasio.logger import logger
 
 from tasks.base.ui import UI
 
-# Mount button of the world HUD, tap to get on or off the riding kibo
+# Mount button of the world HUD, tap to get on or off the riding kibo, and the area of its icon and ring
 MOUNT_BUTTON = (68, 566)
-MOUNT_AREA = (48, 546, 88, 586)
+MOUNT_AREA = (38, 536, 98, 596)
 # HP bar of the world HUD, the white fill grows from the left
 HP_BAR = (501, 652, 767, 657)
 
@@ -36,20 +36,21 @@ class NavState(UI):
     def is_mounted(self):
         """
         Returns:
-            bool: If riding: the mount button is yellow
+            bool: If riding: the saddle of the mount button is yellow, about 400 px (the scene behind gives 0-8)
         """
-        yellow = _count(self.device.image, MOUNT_AREA, lambda r, g, b: (r > 200) & (g > 150) & (b < 120))
-        return yellow >= 10
+        yellow = _count(self.device.image, MOUNT_AREA,
+                        lambda r, g, b: (r > 220) & (g > 180) & (b < 170) & (r - b > 60))
+        return yellow >= 200
 
     def is_mount_available(self):
         """
         Returns:
-            bool: If the HUD has a mount button, white on foot or yellow riding
+            bool: If the HUD has a mount button: white saddle and ring on foot (530-585 px), yellow riding
         """
         if self.is_mounted():
             return True
         white = _count(self.device.image, MOUNT_AREA, lambda r, g, b: (r > 200) & (g > 200) & (b > 200))
-        return white >= 150
+        return white >= 400
 
     def hp_fill(self):
         """
