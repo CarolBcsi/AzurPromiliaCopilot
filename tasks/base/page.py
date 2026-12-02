@@ -231,3 +231,15 @@ page_home_building.link(MENU_BACK, destination=page_home)
 page_home_cook = Page(COOK_CHECK)
 page_home_building.link(BUILDING_GOTO_COOK, destination=page_home_cook)
 page_home_cook.link(MENU_CLOSE, destination=page_home_building)
+
+"""
+Kibo (tasks/kibo): star-link mode and the showcase of a kibo just caught
+"""
+from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE, STARLINK_CHECK, STARLINK_EXIT  # noqa: E402
+
+# Star-link mode of the world, the world HUD hidden, left by its red X
+page_starlink = Page(STARLINK_CHECK)
+page_starlink.link(STARLINK_EXIT, destination=page_main)
+# Showcase of a kibo just caught, closed by tapping the blank area. It ends in page_main
+page_get_pet = Page(GET_PET_CHECK)
+page_get_pet.link(GET_PET_CLOSE, destination=page_main)
