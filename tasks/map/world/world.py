@@ -278,6 +278,25 @@ class World(MapControl, BigmapScan):
         self.map_init(found[0], position=found[1], radius=30)
         return True
 
+    def nav_relocate(self):
+        """
+        The position from the big map, for a walk that reckons its way where the minimap gives no fix (fog of war);
+        MapControl calls it every 20 m reckoned.
+
+        Returns:
+            tuple[float, float] | None: (x, z) if found on the map of the walk
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        found = self.bigmap_player()
+        self.ui_goto_main()
+        if found is None:
+            return None
+        plane, position = found
+        return position if plane.id == self.minimap.plane else None
+
     """
     Routes
     """

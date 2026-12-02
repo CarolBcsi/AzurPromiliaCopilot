@@ -249,6 +249,18 @@ class TestWorldGoto:
             ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
         del main.DETOUR_SIDES
 
+    @image('base/world_day.webp')
+    def test_nav_relocate(self, main: World):
+        # A walk reckoning in the fog asks the big map; another map or no fix is no position
+        main.ui_goto_main = lambda: None
+        plane, main.minimap.plane = main.minimap.plane, 100000
+        for found, expected in (((MapPlane.find(100000), (1., 2.)), (1., 2.)),
+                                ((MapPlane.find(101000), (1., 2.)), None), (None, None)):
+            main.bigmap_player = lambda found=found: found
+            assert main.nav_relocate() == expected
+        del main.bigmap_player, main.ui_goto_main
+        main.minimap.plane = plane
+
 
 def test_teleport_record(tmp_path):
     from tasks.map.route.record import next_daily_reset
