@@ -1,0 +1,253 @@
+import math
+import time
+
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from module.base.button import ClickButton
+from tasks.combat.enemy import enemy_bars
+from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
+from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
+
+# The skill cluster, the same on the world HUD and the dungeon HUD
+FIGHT_ATTACK = (1023, 530)
+FIGHT_SKILL = ClickButton((885, 456, 909, 480), name='FIGHT_SKILL')
+FIGHT_ULTIMATE = ClickButton((958, 389, 982, 413), name='FIGHT_ULTIMATE')
+FIGHT_KIBO = ClickButton((890, 571, 914, 595), name='FIGHT_KIBO')
+FIGHT_LOCKON = ClickButton((819, 519, 843, 543), name='FIGHT_LOCKON')
+# The ring around the kibo skill fills up while it charges
+KIBO_RING_CENTER = (901, 583)
+KIBO_RING_RADIUS = 36
+# Seconds between two taps of the character skill and the ultimate, a tap on cooldown does nothing
+SKILL_INTERVAL = 4
+ULTIMATE_INTERVAL = 6
+# Seconds a member fights before the next one comes in, members entering the field use their tag-in skill
+SWITCH_INTERVAL = 25
+
+# Nothing left on screen this long after fighting: the fight is over
+FIELD_END = 5
+# Seconds of attacks at the start to provoke what stands around
+FIELD_ENGAGE = 8
+# Leave the fight below this HP of the member on the field
+FIELD_RETREAT_HP = 0.2
+# Switch to another member below this HP
+FIELD_SWITCH_HP = 0.45
+
+
+def ring_fill(image, center, radius, threshold=190):
+    """
+    Returns:
+        float: Part of the ring that is lit, 0 to 1
+    """
+    cx, cy = center
+    hits = 0
+    for k in range(48):
+        theta = 2 * math.pi * k / 48
+        lit = False
+        for r in (radius - 1, radius, radius + 1):
+            x = int(round(cx + r * math.cos(theta)))
+            y = int(round(cy + r * math.sin(theta)))
+            if image[y, x].min() > threshold:
+                lit = True
+                break
+        hits += lit
+    return hits / 48
+
+
+class FieldCombat(CombatState, CombatTeam):
+    """
+    Fights in the open world.
+
+    Native auto battle stays on in the field: the world HUD shows 待机中 while nothing is in its reach
+    and 自动战斗中 while it fights. It does not start a fight with a creature that does not attack,
+    and any input (joystick, a tap on the cluster) hands the control to the player for a while
+    (the banner is gone ~30 s). So the fight is mixed: native auto battle fights when it does,
+    otherwise the enemies on screen are fought by hand: lock-on, bursts of normal attacks, the skill and
+    the ultimate when they come back, the kibo skill when its ring is full, the next member now and then.
+
+    Tasks bring the character next to the enemies (World.world_goto, a route) and call field_fight().
+    """
+    _field_switch = None
+    _field_skill = None
+    _field_ultimate = None
+
+    def field_attack(self, taps=3):
+        """
+        A burst of normal attacks, one touch per tap
+        """
+        x, y = FIGHT_ATTACK
+        builder = self.device.touch
+        for _ in range(taps):
+            builder.down(x, y).commit().wait(40)
+            builder.up().commit().wait(180)
+        builder.send()
+        self.device.stuck_record_clear()
+
+    def field_tap(self, button):
+        """
+        A tap that may repeat for a whole fight, out of the record of repeated clicks
+        """
+        self.device.click(button)
+        self.device.click_record_remove(button)
+
+    def is_kibo_ready(self):
+        return ring_fill(self.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS) > 0.9
+
+    def field_manual(self, bars):
+        """
+        One step of fighting by hand
+
+        Args:
+            bars (list[EnemyBar]): Enemies on screen, may be empty when only the COMBO counter tells
+        """
+        if self._field_skill.reached():
+            self.field_tap(FIGHT_SKILL)
+            self._field_skill.reset()
+        if self._field_ultimate.reached():
+            self.field_tap(FIGHT_ULTIMATE)
+            self._field_ultimate.reset()
+        if self.is_kibo_ready():
+            self.field_tap(FIGHT_KIBO)
+        # Step toward the nearest enemy when it is far: its bar is small and high on the screen
+        bar = bars[0] if bars else None
+        if bar is not None and bar.w < 60 and bar.y < 300:
+            dx = max(min((bar.center[0] - 640) / 320, 1.), -1.)
+            self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=-JOYSTICK_RADIUS, duration=0.6)
+        self.field_attack()
+
+    def field_switch(self, hp):
+        """
+        The next member comes in now and then, at once when the one on the field is low
+
+        Returns:
+            bool: If switched
+        """
+        since = self._field_switch.current_time()
+        if since < 3:
+            return False
+        if hp >= FIELD_SWITCH_HP and since < SWITCH_INTERVAL:
+            return False
+        logger.info(f'Switch the member on the field, HP {hp:.0%}')
+        self.field_tap(SIDE_PORTRAITS[0])
+        self._field_switch.reset()
+        return True
+
+    def field_fight(self, timeout=240, skip_first_screenshot=True):
+        """
+        Fight what is around until nothing is left on screen.
+
+        Args:
+            timeout (int): Seconds a fight may take
+
+        Returns:
+            str: 'win' fought and nothing left, 'none' nothing to fight here,
+                'retreat' HP of the member on the field went low, 'timeout'
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        logger.hr('Field fight', level=2)
+        self.device.screenshot_interval_set('combat')
+        self._field_switch = Timer(SWITCH_INTERVAL).start()
+        self._field_skill = Timer(SKILL_INTERVAL)
+        self._field_ultimate = Timer(ULTIMATE_INTERVAL)
+        fought = False
+        locked = False
+        start = time.time()
+        idle = Timer(FIELD_END, count=3)
+        engage = Timer(FIELD_ENGAGE, count=6).start()
+        holds = 0
+        result = 'timeout'
+        # Native auto battle fights without a click, the stuck detector must not count it as stuck
+        stuck_timer = Timer(10).start()
+        for _ in self.loop(skip_first=skip_first_screenshot and self.device.has_cached_screenshot()):
+            if time.time() - start > timeout:
+                logger.warning('Field fight timeout')
+                break
+            if stuck_timer.reached():
+                self.device.stuck_record_clear()
+                stuck_timer.reset()
+
+            bars = enemy_bars(self.device.image)
+            auto = self.is_auto_fighting()
+            combo = self.is_combo()
+            if bars or auto or combo:
+                fought = True
+                idle.clear()
+                hp = self.hp_ratio()
+                if hp < FIELD_RETREAT_HP:
+                    logger.warning(f'HP of the member on the field is {hp:.0%}, retreat')
+                    result = 'retreat'
+                    break
+                if self.field_switch(hp):
+                    continue
+                if auto:
+                    # Native auto battle has it
+                    continue
+                if not locked:
+                    self.field_tap(FIGHT_LOCKON)
+                    locked = True
+                self.field_manual(bars)
+                continue
+
+            # Nothing on screen
+            if fought:
+                if not idle.started():
+                    idle.start()
+                if idle.reached():
+                    logger.info('Nothing left on screen, the fight is over')
+                    result = 'win'
+                    break
+                continue
+            # Creatures that are not fighting show a name label only, no HP bar: lock on to the nearest
+            # one and attack, it starts the fight (a creature that does not attack ignores native auto)
+            if not engage.reached():
+                if not locked:
+                    self.field_tap(FIGHT_LOCKON)
+                    locked = True
+                self.field_attack()
+                continue
+            # Look around: an outward spiral, like the commission walk, then try again
+            if holds >= len(WALK_SPIRAL) // 2:
+                logger.info('Nothing to fight here')
+                result = 'none'
+                break
+            dx, dy, duration = WALK_SPIRAL[holds]
+            holds += 1
+            self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
+            locked = False
+            engage = Timer(6, count=3).start()
+            continue
+
+        self.device.screenshot_interval_set()
+        logger.attr('FieldFight', result)
+        return result
+
+    """
+    Hooks of the world navigation (tasks/map/world World) and of the walk: a route task that mixes
+    FieldCombat in before World fights what attacks it on the way.
+    """
+
+    def is_world_combat(self):
+        """
+        Returns:
+            bool: If native auto battle fights something in reach
+        """
+        return self.is_auto_fighting()
+
+    def handle_world_combat(self):
+        """
+        Returns:
+            bool: If handled, the walk goes on after the fight
+        """
+        return self.field_fight() in ('win', 'none')
+
+    def handle_walk_combat(self):
+        """
+        The walk of the navigation saw a fight start (HP lost, or the banner)
+
+        Returns:
+            bool: True to walk on, False to end the walk ('combat')
+        """
+        return self.field_fight() in ('win', 'none')

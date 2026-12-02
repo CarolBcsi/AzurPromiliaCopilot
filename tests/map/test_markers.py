@@ -78,10 +78,12 @@ class TestMerge:
         assert b in merged and a not in merged and c in merged and d in merged
 
     def test_scan_points(self):
-        points = scan_points(VALLEY)
-        # The regions of 新芽山谷 at 460 x 250 m per view
-        assert 20 <= len(points) <= 40
-        assert all(-1100 < x < 1100 and -1150 < z < 1050 for x, z in points)
+        from tasks.map.bigmap.scan import SCAN_STEP_PX
+        # The regions of 新芽山谷, at the opening zoom and zoomed out to 35 %
+        for px_per_m, count in ((2.1215, (25, 35)), (1.685, (16, 26))):
+            points = scan_points(VALLEY, step=(SCAN_STEP_PX[0] / px_per_m, SCAN_STEP_PX[1] / px_per_m))
+            assert count[0] <= len(points) <= count[1]
+            assert all(-1100 < x < 1100 and -1150 < z < 1050 for x, z in points)
 
 
 class TestElites:

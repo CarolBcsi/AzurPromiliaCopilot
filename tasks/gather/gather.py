@@ -22,7 +22,7 @@ from alasio.logger import logger
 from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
-from tasks.map.keywords import MapPlane
+from tasks.map.keywords import MapMarkerType, MapPlane
 from tasks.map.route.planner import plan_route
 from tasks.map.route.roads import OFFROAD
 from tasks.map.route.record import RouteRecord
@@ -40,6 +40,8 @@ OPTION_NEEDS = 'GatherNeeds'
 EGG_DYNAMIC_MERGE = 8.
 # Metres from an egg that count as arrived, its row shows within 1 m
 EGG_THRESHOLD = 0.8
+# MapMarkerType of the eggs on the big map
+EGG_MARKER_TYPE = 91
 
 
 def gather_options():
@@ -124,12 +126,16 @@ class Gather(World, GatherInteract):
 
     def bigmap_egg_markers(self, plane):
         """
-        Eggs the server placed, from the markers of the big map (MapMarker 9601 / 9602 / 9912).
+        Eggs the server placed, from the markers of the big map (type 91 奇波蛋: MapMarker 9601 / 9602 / 9912).
 
         Returns:
-            list[tuple[float, float]]: (x, z), none until the big map reads its dynamic markers
+            list[tuple[float, float]]: (x, z)
         """
-        return []
+        kind = MapMarkerType.find(EGG_MARKER_TYPE)
+        markers = self.bigmap_scan(MapPlane.find(plane), kinds=[kind])
+        eggs = [m.position for m in markers if m.kind is kind and not m.static and m.position is not None]
+        logger.attr('GatherEggMarkers', len(eggs))
+        return eggs
 
     def gather_egg_targets(self, plane):
         """
@@ -189,6 +195,7 @@ class Gather(World, GatherInteract):
         self.gather_amounts = {}
         self.gather_unreachable = set()
         record = RouteRecord.for_config(self.config.config_name)
+        teleports = self.world_teleports_load()
         now = time.time()
         deadline = now + self.config.Gather.TimeLimit * 60
         planes = [MapPlane.find(name).id for name in self.config.Gather.Planes]
@@ -209,6 +216,7 @@ class Gather(World, GatherInteract):
                 run = self.gather_targets(plane, targets, record, deadline)
                 if run is not None and run.aborted == 'time':
                     break
+        self.world_teleports_save(teleports)
         if self.gather_amounts:
             logger.attr('GatherAmounts', {item.cn: amount for item, amount in self.gather_amounts.items()})
         self.ui_goto_main()

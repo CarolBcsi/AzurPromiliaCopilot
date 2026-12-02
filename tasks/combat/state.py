@@ -1,5 +1,7 @@
 import time
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -9,6 +11,7 @@ from assets.combat.state.asset import (
     COMBAT_APPROACH,
     COMBAT_AUTO_OFF,
     COMBAT_AUTO_ON,
+    COMBAT_COMBO,
     COMBAT_EXIT,
     COMBAT_FIGHTING,
     COMBAT_GOAL,
@@ -16,6 +19,7 @@ from assets.combat.state.asset import (
     COMBAT_TAKEOVER,
     CUTSCENE_SKIP,
 )
+from module.base.button import get_button
 from module.ocr.ocr import Digit
 from tasks.base.ui import UI
 
@@ -29,6 +33,19 @@ DAMAGE_INTERVAL = 3
 # On the world HUD the slot badge covers the last pixels
 HP_BAR = (501, 651, 778, 657)
 HP_BAR_BADGE = 758
+# Shape similarity of the gold COMBO glyphs, 0.57-1.0 with the counter on screen, 0.1-0.2 without
+COMBO_SIMILARITY = 0.45
+
+
+def gold_mask(image):
+    """
+    Pixels of the gold text of the HUD (COMBO): bright, warm, red above blue
+    """
+    image = image.astype(np.int16)
+    r, g, b = image[..., 0], image[..., 1], image[..., 2]
+    return ((r > 180) & (g > 130) & (r - b > 50) & (r >= g)).astype(np.uint8) * 255
+
+
 # Virtual joystick at the bottom left of the dungeon HUD
 JOYSTICK_CENTER = (200, 533)
 JOYSTICK_RADIUS = 85
@@ -84,6 +101,20 @@ class CombatState(UI):
         Banner 玩家接管中: the joystick was moved, the player has the control for a moment
         """
         return self.appear(COMBAT_TAKEOVER)
+
+    def is_combo(self):
+        """
+        The gold COMBO counter at the upper left shows while hits land, in the field and in commissions.
+        In the field it is the sign of a fight: bars over enemies are tiny there.
+        Its background is the scene, only the shape of the gold glyphs is compared.
+        """
+        button = get_button(COMBAT_COMBO)
+        template = gold_mask(button.templates[0].image)
+        x1, y1, x2, y2 = button.search
+        area = gold_mask(self.device.image[y1:y2, x1:x2])
+        if not area.any():
+            return False
+        return float(cv2.matchTemplate(area, template, cv2.TM_CCOEFF_NORMED).max()) >= COMBO_SIMILARITY
 
     def hp_ratio(self):
         """

@@ -101,3 +101,14 @@ CrisisRunsToday:
     ServerUpdate:
       dt: static-hide
       value: "04:00"
+
+WorldFight:
+  args:
+    Elites:
+      dt: filter-order
+      value: WorldBoss_1001017 > WorldBoss_1001010
+      # option list is generated from tasks/world/keywords, see module/config/gen.py
+      option: [ WorldBoss_1001017, WorldBoss_1001010 ]
+    Count:
+      value: 1
+      range: 1~10

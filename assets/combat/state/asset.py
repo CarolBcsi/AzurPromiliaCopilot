@@ -61,6 +61,18 @@ COMBAT_AUTO_ON = Asset(
         ),
     )
 )
+# The gold COMBO counter of the hits, upper left, shows while hits land (dungeon and world HUD); matched by its gold glyph shape
+COMBAT_COMBO = Asset(
+    path=_path_, name='COMBAT_COMBO',
+    search=(342, 278, 478, 326),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(362, 292, 458, 312), color=(159, 123, 84)
+            # source='~e3887d6d4600d0371a7f7c6d7ade71e16ed0a720b56676a8dfdcb0a0d2046c9c.webp'
+        ),
+    )
+)
 # Dungeon HUD: the exit door icon at the top left
 COMBAT_EXIT = Asset(
     path=_path_, name='COMBAT_EXIT',

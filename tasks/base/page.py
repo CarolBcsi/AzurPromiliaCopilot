@@ -276,3 +276,13 @@ page_starlink.link(STARLINK_EXIT, destination=page_main)
 # Showcase of a kibo just caught, closed by tapping the blank area. It ends in page_main
 page_get_pet = Page(GET_PET_CHECK)
 page_get_pet.link(GET_PET_CLOSE, destination=page_main)
+
+"""
+Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings
+"""
+from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402
+
+# 设置, the gear of the main menu. Nothing on this page is ever changed, the six tabs share the title
+page_settings = Page(SETTINGS_CHECK)
+page_menu.link(MENU_GOTO_SETTINGS, destination=page_settings)
+page_settings.link(MENU_CLOSE, destination=page_menu)

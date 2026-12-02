@@ -39,15 +39,16 @@ def test_names_and_amounts():
         == (10, 1, 1, 3)
 
 
-def test_pickaxe_row():
+def test_tool_row():
     def row(kind, name, y):
         return GatherRow(button=ClickButton((786, y, 882, y + 26)), kind=kind, name=name)
 
-    rows = [row('pick', '狼椒', 303), row('hit', '高大的树', 352)]
-    # A tree's row is the only pickaxe row when its name is none of its items, a flower has no such fallback
+    rows = [row('pick', '狼椒', 303), row('chop', '悠荡树', 352), row('hit', '星辉矿', 401)]
+    # A tree's row is the only axe row, an ore's the only pickaxe row; a flower has no such fallback
     assert node_row(rows, ['软木', '纤维'], kind='tree') is rows[1]
+    assert node_row(rows, ['星结之辉'], kind='ore') is rows[2]
     assert node_row(rows, ['岚灵花'], kind='flower') is None
-    assert node_row(rows + [row('hit', '尘石', 401)], ['软木', '纤维'], kind='tree') is None
+    assert node_row(rows + [row('chop', '悠荡树', 450)], ['软木', '纤维'], kind='tree') is None
 
 
 class TestRows:
@@ -91,3 +92,32 @@ class TestRows:
     @image('gather/no_rows.webp')
     def test_none(self, main: GatherInteract):
         assert main.is_in_main() and rows_of(main) == [] and not main.gather_toast(['软木', '纤维'])
+
+    @image('gather/row_tree.webp')
+    def test_tree(self, main: GatherInteract):
+        # The axe row of a tree is named after the tree, next to a 灌木
+        rows = main.gather_rows()
+        assert [(row.kind, row.name) for row in rows] == [('pick', '灌木'), ('chop', '悠荡树')]
+        assert node_row(rows, node_names(stop_of(400527, categories=['tree'])), kind='tree') is rows[1]
+
+    @image('gather/row_ore.webp')
+    def test_ore(self, main: GatherInteract):
+        rows = main.gather_rows()
+        assert [(row.kind, row.name) for row in rows] == [('hit', '星辉矿')]
+        assert node_row(rows, node_names(stop_of(1300911, categories=['ore'])), kind='ore') is rows[0]
+
+    @image('gather/rows_crop.webp')
+    def test_crops(self, main: GatherInteract):
+        # Three 普通新月薯 in range, their rows say 新月薯
+        rows = main.gather_rows()
+        assert [(row.kind, row.name) for row in rows] == [('pick', '新月薯')] * 3
+        assert node_row(rows, ['普通新月薯'], kind='crop') is rows[0]
+
+    @image('gather/toast_tree.webp')
+    def test_toast_tree(self, main: GatherInteract):
+        assert main.gather_toast(['软木', '纤维']) and toast_amount(main.gather_toast_text) == 6
+
+    @image('gather/toast_crystal.webp')
+    def test_toast_crystal(self, main: GatherInteract):
+        # The drops of a 星辉矿 are 细碎的星结之辉
+        assert main.gather_toast(['星结之辉']) and toast_amount(main.gather_toast_text) == 8

@@ -49,7 +49,9 @@ def test_plan_near_landing():
                   + (t.position[1] - wolf.landing[1]) ** 2)[:10]
     plan = plan_route(near, [wolf], plane=100000)
     assert len(plan.legs) == 1 and len(plan.legs[0].targets) == 10 and not plan.unreachable
-    assert plan.stats()['metres'] < 600
+    # Over the roads and trails for the most part, a little longer than straight (552 m)
+    stats = plan.stats()
+    assert stats['metres'] < 800 and stats['road_share'] > 0.4 and stats['direct_m'][2] < 80
 
 
 def test_leg_value():

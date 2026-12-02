@@ -222,5 +222,7 @@ class UI(PopupHandler):
         # Opens by itself on the first login after the daily reset
         if self.handle_signin():
             return True
+        if self.handle_story_skip():
+            return True
 
         return False

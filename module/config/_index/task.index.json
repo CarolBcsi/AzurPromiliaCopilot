@@ -58,6 +58,13 @@
     },
     "config": {"task": ["Crisis"], "group": []}
   },
+  "WorldFight": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},
+      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"}
+    },
+    "config": {"task": ["WorldFight"], "group": []}
+  },
   "Dashboard": {
     "group": {
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
@@ -107,6 +114,13 @@
       "KiboCatch": {"file": "kibo/kibo_model.py", "cls": "KiboCatch", "task": "KiboCatch"}
     },
     "config": {"task": ["KiboCatch"], "group": []}
+  },
+  "Redeem": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Redeem"},
+      "Redeem": {"file": "redeem/redeem_model.py", "cls": "Redeem", "task": "Redeem"}
+    },
+    "config": {"task": ["Redeem"], "group": []}
   },
   "DailyQuest": {
     "group": {

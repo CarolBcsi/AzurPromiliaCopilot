@@ -12,7 +12,8 @@ route planner (tasks/map/route) together, in world metres (x, z):
 A route runs leg by leg: teleport to the landing of the leg, then walk to each stop through its via points and
 let the handler act there ('done', 'failed' or 'skip', see RouteRecord). A lost position is found again on the
 big map, or by teleporting to the landing of the leg again; a teleport that is not activated is replaced by the
-nearest one that is.
+nearest one that is, unless the walk from there is long across country (the leg is skipped). Teleports found
+locked are remembered until the next daily reset (world_teleports_load / world_teleports_save, teleports.py).
 
 Interruptions are extension points for the other features, override them in a subclass or a mixin:
 - A dialog or a story scene covers the HUD: the walk hands it to ui_additional() (popup handling, where the
@@ -28,13 +29,15 @@ from dataclasses import dataclass, field
 
 from alasio.logger import logger
 
-from tasks.map.bigmap.bigmap import BigMap
+from tasks.map.bigmap.bigmap import nearest_teleport
+from tasks.map.bigmap.scan import BigmapScan
 from tasks.map.control.control import MapControl
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import RouteStop, route_points, walk_costs
 from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import load_walk
+from tasks.map.world.teleports import TeleportRecord
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
 
@@ -66,7 +69,7 @@ class RouteRun:
         return text + ')'
 
 
-class World(MapControl, BigMap):
+class World(MapControl, BigmapScan):
     # Walk instead of teleporting when the target is this close, or when walking there is shorter than walking
     # from the nearest landing plus TELEPORT_METRES (a teleport takes 15-28 s, about 90 m of running)
     WALK_LIMIT = 80.
@@ -79,6 +82,11 @@ class World(MapControl, BigMap):
     FAILURES_IN_ROW = 5
     # Seconds to get a fix of the minimap
     LOCATE_TIMEOUT = 4
+    # A leg whose teleport is locked walks from the nearest activated landing instead, unless that walk has more
+    # than FALLBACK_OFFROAD off-road metres or FALLBACK_METRES in all: then the leg is skipped (a walk of 150 m
+    # across country from 缘岩山地 got stuck)
+    FALLBACK_OFFROAD = 60.
+    FALLBACK_METRES = 300.
     # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up
     DETOUR_SIDES = (1, -1)
     DETOUR_BACK = 3.
@@ -326,11 +334,12 @@ class World(MapControl, BigMap):
             run.locked.append(teleport.cn)
             # The nearest activated teleport instead, the walk to the first target is longer
             first = targets[0].position if targets else teleport.landing
-            teleport = self.teleport_nearest(teleport.arrival_plane, first)
-            if teleport is None:
-                # No activated teleport on the map, the other legs would not get further
+            teleport = self.route_fallback(teleport, first)
+            if not teleport:
                 run.skipped += len(targets)
-                run.aborted = 'teleports'
+                if teleport is None:
+                    # No activated teleport on the map, the other legs would not get further
+                    run.aborted = 'teleports'
                 return
         self.map_init(teleport.arrival_plane, teleport.landing)
         failures = 0
@@ -382,6 +391,54 @@ class World(MapControl, BigMap):
                     return
             else:
                 run.skipped += 1
+
+    def route_fallback(self, teleport, position):
+        """
+        The teleport of a leg is locked: teleport to the activated one nearest to the first target instead, if the
+        walk from its landing is not long across country.
+
+        Returns:
+            Teleport | False | None: Where it arrived, False if the walk would be too long (skip the leg), None if no
+                teleport of the map is activated
+        """
+        plane = teleport.arrival_plane
+        walk = load_walk(plane)
+        roads = load_roads(plane) if walk is not None else None
+        tried = set()
+        while 1:
+            candidate = nearest_teleport(plane, position, exclude=self.teleport_locked | tried)
+            if candidate is None:
+                logger.warning(f'No activated teleport on {MapPlane.find(plane).cn}')
+                return None
+            route = route_points(walk, roads, candidate.landing, position)
+            metres = route.road + route.offroad
+            if route.offroad > self.FALLBACK_OFFROAD or metres > self.FALLBACK_METRES:
+                logger.info(f'Leg of {teleport.cn} skipped: from {candidate.cn} {metres:.0f} m, '
+                            f'{route.offroad:.0f} off the roads')
+                return False
+            if self.teleport(candidate):
+                return candidate
+            tried.add(candidate)
+
+    """
+    Teleports this account cannot use yet, remembered between runs
+    """
+
+    def world_teleports_load(self):
+        """
+        Returns:
+            TeleportRecord: Its teleports are now in teleport_locked, plans and fallbacks leave them out
+        """
+        record = TeleportRecord.for_config(self.config.config_name)
+        locked = record.teleports()
+        if locked:
+            logger.attr('TeleportLocked', sorted(t.cn for t in locked))
+        self.teleport_locked |= locked
+        return record
+
+    def world_teleports_save(self, record):
+        record.update(self.teleport_locked)
+        record.save()
 
     def route_threshold(self, stop):
         """
