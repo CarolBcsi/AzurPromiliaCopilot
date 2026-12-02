@@ -14,4 +14,5 @@ class Freebies(a.GroupBase):
     Journey: bool = True
     Event: bool = True
     Codex: bool = True
+    Achievement: bool = True
     Shop: bool = True

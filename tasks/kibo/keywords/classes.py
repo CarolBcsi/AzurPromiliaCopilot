@@ -22,6 +22,8 @@ class KiboWork(NamedTuple):
     labour: int
     # (min, max) of the labour score
     score: tuple
+    # (min, max) of the score upper limit (laborScoreUpperLimit)
+    score_upper: tuple = ()
 
 
 @dataclass(repr=False, eq=False)
@@ -55,6 +57,12 @@ class KiboSpecies(Keyword):
     wild: Tuple[tuple, ...]
     # Enemies (enemy ids) that are this species when caught
     enemies: Tuple[int, ...]
+    # Home talent groups it can have: ((HomeTalent group, min level, max level), ...)
+    talents: Tuple[tuple, ...] = ()
+    # Homestead satiety, speed of watering and of feeding (pet_home_talent)
+    satiety: int = 0
+    water_speed: int = 0
+    feed_speed: int = 0
 
     @property
     def habitat_places(self):

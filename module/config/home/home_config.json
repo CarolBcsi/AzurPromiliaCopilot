@@ -170,6 +170,36 @@
       }
     }
   },
+  "card-Home-HomeProduce": {
+    "_info": {"group": "HomeProduce", "arg": "_info", "card": "card-Home-HomeProduce"},
+    "HomeProduce": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeProduce",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Orders": {
+        "task": "Home",
+        "group": "HomeProduce",
+        "arg": "Orders",
+        "dt": "filter-order",
+        "value": ["high", "middle", "normal"],
+        "option": ["high", "middle", "normal"],
+        "layout": "vert"
+      },
+      "MaterialReserve": {
+        "task": "Home",
+        "group": "HomeProduce",
+        "arg": "MaterialReserve",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 0,
+        "le": 99999
+      }
+    }
+  },
   "card-Home-HomeOrder": {
     "_info": {"group": "HomeOrder", "arg": "_info", "card": "card-Home-HomeOrder"},
     "HomeOrder": {

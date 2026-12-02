@@ -214,10 +214,16 @@ class Combat(CombatState, CombatStamina):
                     continue
                 continue
             self.combat_progress_update(hud=False)
+            # The boss entrance cutscene, skipped like the story (SKIP next to AUTO)
             if self.is_combat_cutscene():
                 if stuck_timer.reached() and not fight_timeout.reached():
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
+                if self.handle_story_skip():
+                    continue
+                continue
+            # The question SKIP may ask, 是否确认跳过本段剧情
+            if self.handle_story_skip():
                 continue
             # Loading screens and skill cut-ins have no HUD, just wait
             if self.handle_auto_collect_popup():

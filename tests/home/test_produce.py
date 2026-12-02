@@ -1,0 +1,143 @@
+from tasks.home.keywords import HomeBuilding
+from tasks.home.produce import PRODUCTION_BUILDINGS, item_recipe, material_keys, production_needs, recipe_buildings
+from tasks.item.keywords import Item
+
+BRONZE = ('common_item', 353016)  # 青铜锭
+WIND_COPPER = ('common_item', 353000)  # 风铜锭
+WIND_ORE = ('common_item', 303000)  # 风铜矿
+CHARCOAL = ('common_item', 350006)  # 木炭
+CHIME = ('common_item', 1200017)  # 浮音风铃
+STONE_BRICK = ('common_item', 351000)  # 尘石砖
+
+
+def names(keys):
+    return [Item.find(k[1]).cn for k in keys]
+
+
+class TestRecipes:
+    def test_buildings(self):
+        for building in PRODUCTION_BUILDINGS.values():
+            assert HomeBuilding.find(building)
+        assert [b.cn for b in recipe_buildings(item_recipe(BRONZE))] == ['熔炉', '熔炼铺']
+        assert [b.cn for b in recipe_buildings(item_recipe(CHIME))] == ['工作台', '工作室']
+
+    def test_raw(self):
+        # ores come from gathering
+        assert item_recipe(WIND_ORE) is None
+        # 木炭 from 软木 or 硬木
+        recipe = item_recipe(CHARCOAL)
+        assert recipe.materials == ()
+        assert names(recipe.choices[0]) == ['软木', '硬木']
+
+
+class TestPlan:
+    def test_chain(self):
+        # 5 浮音风铃 = 15 风铜锭 = 45 风铜矿 + 15 木炭 = 15 软木
+        make, raw = production_needs({CHIME: 5})
+        assert list(make) == [CHARCOAL, WIND_COPPER, CHIME]
+        assert make == {CHARCOAL: 15, WIND_COPPER: 15, CHIME: 5}
+        assert raw == {WIND_ORE: 45, ('common_item', 300000): 15}
+
+    def test_choice_is_raw(self):
+        # 闪锡矿 takes 3 风铜矿 and any element particle, a currency that is not made for orders
+        make, raw = production_needs({BRONZE: 1})
+        # materials before the ingot
+        assert sorted(names(make)[:2]) == ['木炭', '闪锡矿'] and names(make)[2] == '青铜锭'
+        assert make[('common_item', 303001)] == 2
+        assert raw[WIND_ORE] == 2 * 3 + 1
+        assert raw[('currency', 700)] == 2
+
+    def test_nothing_missing(self):
+        assert production_needs({STONE_BRICK: 0}) == ({}, {})
+
+
+from alasio.testing.screenshot import image  # noqa: E402
+
+from assets.home.cook.asset import COOK_FINISHED, COOK_START  # noqa: E402
+from tasks.base.page import page_home_cook, page_home_produce  # noqa: E402
+from tasks.home.home import Home  # noqa: E402
+from tasks.home.produce import parse_material  # noqa: E402
+
+
+def center(button):
+    x1, y1, x2, y2 = button.area
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+class TestPanel:
+    def test_parse_material(self):
+        assert parse_material('2850/3') == (2850, 3)
+        assert parse_material('2.1万/1') == (21000, 1)
+        assert parse_material('0/2') == (0, 2)
+        assert parse_material('拥有数量') is None
+
+    @image('home/produce_furnace_bronze.webp')
+    def test_furnace_bronze(self, main: Home):
+        # 熔炉, a list of recipes; 青铜锭 takes 闪锡矿 x2, 木炭 x1, 风铜矿 x1
+        assert main.ui_get_current_page() == page_home_produce
+        assert main.is_product_selected(item_recipe(BRONZE))
+        assert main.produce_materials() == [(0, 2), (0, 1), (5564, 1)]
+        assert main.produce_idle_rows() == 4
+        # the name is inside the cell of a list
+        x, y = center(main.recipe_cell(item_recipe(STONE_BRICK)))
+        assert 600 < x < 660 and 165 < y < 185
+
+    @image('home/produce_bronze_counters.webp')
+    def test_bronze_counters(self, main: Home):
+        # "67/1" of 木炭 read as "6771" on the loose box
+        assert main.is_product_selected(item_recipe(BRONZE))
+        assert main.produce_materials() == [(134, 2), (67, 1), (6421, 1)]
+
+    @image('home/produce_furnace_charcoal.webp')
+    def test_furnace_charcoal(self, main: Home):
+        # 木炭 from 软木, shown in 万
+        assert main.is_product_selected(item_recipe(CHARCOAL))
+        assert main.produce_materials() == [(21000, 1)]
+
+    @image('home/produce_bench_goods.webp')
+    def test_bench_goods(self, main: Home):
+        # 工作台, tab 商品: a grid, the picture above the name
+        assert main.ui_get_current_page() == page_home_produce
+        x, y = center(main.recipe_cell(item_recipe(CHIME)))
+        assert abs(x - 741) < 15 and abs(y - 360) < 25
+        x, y = center(main.recipe_cell(item_recipe(('common_item', 1200001))))  # 苗鸡木雕
+        assert abs(x - 529) < 15 and abs(y - 360) < 25
+
+    @image('home/produce_brick_done.webp')
+    def test_done(self, main: Home):
+        assert main.appear(COOK_FINISHED)
+        assert main.produce_idle_rows() == 3
+        assert main.appear(COOK_START)
+
+    @image('home/produce_brick_working.webp')
+    def test_working(self, main: Home):
+        assert not main.appear(COOK_FINISHED)
+        assert main.produce_idle_rows() == 3
+        # the first row makes 10 尘石砖, 1 done, 09秒 left
+        assert main.produce_busy_seconds() == 9
+
+    @image('home/produce_stove.webp')
+    def test_stove_no_kibo(self, main: Home):
+        # 元素石炉 with nobody stationed: no 生产效率 label, the start bar tells the panel
+        assert main.ui_get_current_page() == page_home_produce
+        assert main.produce_idle_rows() == 4
+        assert main.produce_busy_seconds() == 0
+        # 细碎的星结之辉: the element particle (a choice) comes before the fixed material
+        assert main.produce_materials() == [(1393, 1), (3436, 15)]
+        x, y = center(main.recipe_cell(item_recipe(('common_item', 303001))))  # 闪锡矿
+        assert abs(x - 529) < 15 and abs(y - 200) < 30
+
+    @image('home/cook_finished.webp')
+    def test_cook_is_found_first(self, main: Home):
+        assert main.ui_get_current_page() == page_home_cook
+
+
+class TestMaterialKeys:
+    def test_choice_first(self):
+        # 闪锡矿: the card shows the element particle (a choice) before 风铜矿 x3
+        recipe = item_recipe(('common_item', 303001))
+        assert material_keys(recipe, [(1395, 1), (6824, 3)]) == [('currency', 700), WIND_ORE]
+        # 青铜锭: fixed materials in the order of the data
+        assert material_keys(item_recipe(BRONZE), [(0, 2), (0, 1), (6422, 1)]) == [
+            ('common_item', 303001), CHARCOAL, WIND_ORE]
+        assert material_keys(item_recipe(BRONZE), [(0, 2)]) == [None]

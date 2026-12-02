@@ -913,6 +913,52 @@
       }
     }
   },
+  "HomeProduce": {
+    "_info": {
+      "zh-CN": {
+        "name": "生产订单材料",
+        "help": "读取订单看板缺少的材料，在建筑管理的生产建筑里用库存材料制作，做好的材料在之后的运行中收取并提交订单。只用库存，不购买；矿石、果实等原料只能靠采集。库存里的加工品（尘石砖、软木板等）也会用于订单，留着升级建筑的话请不要开启。"
+      },
+      "en-US": {
+        "name": "Make order goods",
+        "help": "Read what the orders of the board miss and make it in the production buildings from the materials in stock; later runs take the goods and submit the orders. Nothing is bought; raw materials such as ores and fruit only come from gathering. Processed goods in stock (尘石砖, 软木板 ...) are used for the orders too, leave this off if you keep them for buildings."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Orders": {
+      "zh-CN": {
+        "name": "为哪些订单生产",
+        "help": "按顺序为这些等级的订单制作材料，高级订单报酬最多。",
+        "option_i18n": {
+          "high": "高级订单",
+          "middle": "中级订单",
+          "normal": "普通订单"
+        }
+      },
+      "en-US": {
+        "name": "Orders to make goods for",
+        "help": "Goods are made for orders of these ranks, in this order; senior orders pay the most.",
+        "option_i18n": {
+          "high": "Senior orders",
+          "middle": "Intermediate orders",
+          "normal": "Common orders"
+        }
+      }
+    },
+    "MaterialReserve": {
+      "zh-CN": {
+        "name": "保留材料",
+        "help": "矿石、木材、元素微粒等原料每种至少保留这么多，不会用在订单上；木炭、尘石砖等加工品不保留"
+      },
+      "en-US": {
+        "name": "Materials to keep",
+        "help": "Keep at least this many of every raw material (ores, wood, element particles ...), it is not used for orders; processed goods such as 木炭 or 尘石砖 are not kept"
+      }
+    }
+  },
   "HomeOrder": {
     "_info": {
       "zh-CN": {

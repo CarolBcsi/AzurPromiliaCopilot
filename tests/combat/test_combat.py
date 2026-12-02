@@ -270,6 +270,7 @@ class TestHudState:
         assert not main.is_auto_fighting()
         assert not main.is_player_takeover()
         # 2638/3608
+        assert main.is_hp_bar()
         assert abs(main.hp_ratio() - 0.731) < 0.01
 
     @image('combat/stall_golem.webp')
@@ -301,6 +302,21 @@ class TestHudState:
         assert not main.is_player_takeover()
         assert main.hp_ratio() == 1.
 
+    @image('combat/field_combo.webp')
+    def test_field_hp(self, main: CombatState):
+        # A field fight, the fill a bit dimmer than on the dungeon HUD
+        assert main.is_hp_bar()
+        assert main.hp_ratio() == 1.
+
+    @image('combat/enemy_cutin.webp')
+    def test_no_bar_cutin(self, main: CombatState):
+        # A skill cut-in hides the HUD: no reading, not an empty bar
+        assert not main.is_hp_bar()
+
+    @image('combat/cutscene.webp')
+    def test_no_bar_cutscene(self, main: CombatState):
+        assert not main.is_hp_bar()
+
 
 class TestStaminaOcr:
     def test_slash_read_as_one(self):
@@ -312,3 +328,24 @@ class TestStaminaOcr:
         assert ocr.format_result(ocr.after_process('1001300')) == (100, 200, 300)
         # A dropped slash is ambiguous, left unreadable
         assert ocr.format_result(ocr.after_process('99300')) == (0, 0, 0)
+
+
+class TestCutscene:
+    @image('combat/cutscene.webp')
+    def test_boss_intro_skipped(self, main: Combat):
+        # The boss entrance cutscene of a commission is a story scene: SKIP next to AUTO
+        assert main.is_combat_cutscene()
+        assert main.handle_story_skip()
+        assert str(main.device.clicks[-1]) == 'STORY_SKIP'
+
+
+class TestWeaponHud:
+    @image('combat/weapon_approach.webp')
+    def test_approach(self, main: Combat):
+        # 苍雷之卫 I: 前往调查 0/1 with the target 15 m ahead, native auto battle 待机中, and no auto toggle
+        # on this HUD: the walk must start without it
+        from assets.combat.state.asset import COMBAT_APPROACH, COMBAT_AUTO_ON
+        assert main.appear(COMBAT_APPROACH)
+        assert main.is_auto_standby()
+        assert not main.appear(COMBAT_AUTO_ON)
+        assert main.is_combat_executing()

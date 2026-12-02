@@ -8,6 +8,9 @@ class Material(NamedTuple):
     """One ingredient; `items` are the accepted item ids (several qualities of one crop)"""
     amount: int
     items: Tuple[int, ...]
+    # If its quality makes the quality of the dish (calculateNeedMaterial), else needed as well
+    # (uncalculateNeedMaterial, e.g. the 新鲜的禽肉 of 禽肉卷饼)
+    quality: bool = True
 
 
 @dataclass(repr=False, eq=False)
@@ -20,6 +23,15 @@ class HomeBuilding(Keyword):
     levels: Tuple[int, ...]
     # Recipe tab ids the building produces
     tabs: Tuple[str, ...]
+    # Production (home_building_production of its first level that has one): production group of the recipes,
+    # queue rows, the kibo job (HomeLaborJob), the work types (KiboLabour ids) and body sizes of the kibo it takes
+    production_group: int = 0
+    queues: int = 0
+    job: int = 0
+    labor_types: Tuple[int, ...] = ()
+    pet_sizes: Tuple[int, ...] = ()
+    # ((home level, buildings more), ...) from home_building_num, see HomeLevel.caps
+    limits: Tuple[tuple, ...] = ()
 
 
 @dataclass(repr=False, eq=False)
@@ -34,6 +46,12 @@ class HomeProduct(Keyword):
     time: int
     tab: str
     type: int
+    # Production groups of the buildings that make it (home_building_production.groupId), e.g. (4, 17)
+    group: Tuple[int, ...] = ()
+    # One material of each slot: (((table, id, amount), ...), ...), e.g. 木炭 from 软木 or 硬木
+    choices: Tuple[tuple, ...] = ()
+    # Most made by one production run
+    limit: int = 0
 
 
 @dataclass(repr=False, eq=False)
@@ -59,8 +77,23 @@ class HomeSeed(Keyword):
     seed_item: int
     # (item id, amount) harvested per seed
     harvest: tuple
+    # Seconds from planting to the first harvest, every growth stage
     grow_seconds: int
     need_water: int
+    # Fruit trees: seconds from one harvest to the next (they go back to the pre-harvest stage); 0 for a plant
+    # harvested once
+    regrow_seconds: int = 0
+    # home_crop_type: 1 粮食, 2 蔬菜, 3 果树, 4 药植, 5 纺织
+    crop_type: int = 0
+    # Odds in ‱ of the three exclusive seed outcomes of a harvest (corpUpgrade): (next-star seed, the same seed,
+    # no seed); () if the plant gives no seed back
+    seed_odds: Tuple[int, ...] = ()
+    # HomeSeed id of the next star, 0 at the top star
+    next_star: int = 0
+    # (width, height) on the field, (2, 2) for most crops, (4, 4) for the big trees
+    size: tuple = (0, 0)
+    # home_fieldtype ids it grows on, e.g. (1, 3) 旱田 and 良田
+    field_types: Tuple[int, ...] = ()
 
 
 @dataclass(repr=False, eq=False)
@@ -69,8 +102,8 @@ class HomeFood(Keyword):
     instances: ClassVar = {}
 
     food_type: int
+    # Satiety it puts into the homestead's satiety bag the kibo work on (food.satietyScore)
     pet_satiety: int
-    hero_satiety: int
 
 
 @dataclass(repr=False, eq=False)
@@ -83,3 +116,169 @@ class HomeOrder(Keyword):
     # ((table, id, amount), ...)
     needs: Tuple[tuple, ...]
     reward: Tuple[tuple, ...]
+
+
+@dataclass(repr=False, eq=False)
+class HomeLevel(Keyword):
+    """A level of 家园 (home_level), HomeLevel_1 ... HomeLevel_100"""
+    instances: ClassVar = {}
+
+    level: int
+    # Home exp to the next level
+    exp: int
+    # Kibo that work at home, sent out (派遣), on the ranch
+    worker_max: int
+    dispatch_worker_max: int
+    pasture_worker_max: int
+    # Satiety the 奇波餐桌 holds
+    table_food_max: int
+    # ((HomeBuilding id, buildings allowed), ...) at this level, of the groups whose limit grows with the level,
+    # e.g. the fields 2016 旱田 and 2033 良田; cap() has every group
+    caps: Tuple[tuple, ...]
+    # ((table, id, amount), ...) for reaching it
+    reward: Tuple[tuple, ...] = ()
+
+    def cap(self, group):
+        """
+        Args:
+            group: HomeBuilding or its id
+
+        Returns:
+            int: Buildings of the group allowed at this level
+        """
+        ident = int(getattr(group, 'id', group))
+        caps = dict(self.caps)
+        if ident in caps:
+            return caps[ident]
+        building = HomeBuilding.instances.get(ident)
+        return sum(add for level, add in building.limits if level <= self.level) if building else 0
+
+
+@dataclass(repr=False, eq=False)
+class HomeLaborType(Keyword):
+    """A work type of the kibo (home_labor_type), e.g. 伐木, 耕作; the same ids as KiboLabour"""
+    instances: ClassVar = {}
+
+    # Effects of its score (HomeLaborEfficiency fields), e.g. ('GatherTimeReduct',)
+    effects: Tuple[str, ...]
+    parameter: int
+
+
+@dataclass(repr=False, eq=False)
+class HomeLaborEfficiency(Keyword):
+    """What a labour score does (home_labor_efficiency), HomeLaborEfficiency_<score>, values in ‱"""
+    instances: ClassVar = {}
+
+    score: int
+    time_reduct: int
+    seed_recycle: int
+    seed_harvest: int
+    water_time_reduct: int
+    accessory_time_reduct: int
+    gather_time_reduct: int
+    egg_time_reduct: int
+    pasture_time_reduct: int
+
+
+@dataclass(repr=False, eq=False)
+class HomeLaborJob(Keyword):
+    """A job a kibo does (home_labor_capacity), e.g. 播种, 林果园, 熔炉"""
+    instances: ClassVar = {}
+
+    labor_type: int
+    # (seconds, satiety): the kibo spends `satiety` every `seconds` of the job, () if it spends none
+    satiety: tuple
+
+
+@dataclass(repr=False, eq=False)
+class HomeTalent(Keyword):
+    """A home talent of the kibo at one level (home_talent); KiboSpecies.talents name the groups"""
+    instances: ClassVar = {}
+
+    group: int
+    level: int
+    labor_type: int
+    job: int
+    buffs: Tuple[int, ...]
+    # buffParams of the table, e.g. '300' (‱) or '1000#1'
+    buff_params: str
+
+
+@dataclass(repr=False, eq=False)
+class HomeSellPrice(Keyword):
+    """What the 交易站 pays for an item (home_exchange_item), named after the item"""
+    instances: ClassVar = {}
+
+    # (table, id)
+    item: tuple
+    # 闪亮的硬币 (Currency 103)
+    price: int
+
+
+@dataclass(repr=False, eq=False)
+class HomeShopGoods(Keyword):
+    """A good of the 栗栗花商店 shops (goods), e.g. 金麦种子*10 of 栗栗花商店-种子商店 (shop 200001)"""
+    instances: ClassVar = {}
+
+    shop: int
+    # (table, id, amount) one purchase gives, (table, id, amount) it costs
+    item: tuple
+    cost: tuple
+    # Purchases until the next refresh
+    limit: int
+    # (refreshType, refreshTypeParam) of the table, e.g. (4, '040000') daily at 04:00, (1, '') never
+    refresh: tuple
+    # 星识等级 needed, 0 if none
+    player_level: int
+    order: int
+
+
+@dataclass(repr=False, eq=False)
+class HomeTechnology(Keyword):
+    """A level of a home technology (home_technology), e.g. 精炼工艺 1"""
+    instances: ClassVar = {}
+
+    level: int
+    type: int
+    point: int
+    player_level: int
+    home_level: int
+    new_products: Tuple[int, ...]
+    buffs: Tuple[int, ...]
+    buff_params: str
+
+
+@dataclass(repr=False, eq=False)
+class HomeForging(Keyword):
+    """A recipe of the 锻造铺 (accessory_product), an accessory of a dungeon difficulty"""
+    instances: ClassVar = {}
+
+    # ((table, id, amount), ...)
+    materials: Tuple[tuple, ...]
+    # One material of each slot: (((table, id, amount), ...), ...)
+    choices: Tuple[tuple, ...]
+    # The unit of HomeProduct.time
+    time: int
+    limit: int
+    satiety: int
+    # unlockCondition of the table, e.g. '13112#30104#1'
+    condition: str
+    dungeon: int
+    difficulty: int
+    drop: int
+
+
+@dataclass(repr=False, eq=False)
+class HomeRanchDrop(Keyword):
+    """What a kibo makes on the ranch (home_drop rows of pet_home_talent.farmProducts)"""
+    instances: ClassVar = {}
+
+    item: int
+    min: int
+    max: int
+    # ‱
+    rate: int
+    # dropTime of the table
+    drop_time: int
+    # KiboSpecies ids that make it
+    species: Tuple[int, ...]

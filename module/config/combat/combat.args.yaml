@@ -24,6 +24,22 @@ Dungeon:
       value: next
       # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
       option: [ next, none ]
+    # Losses of the day the last won fight was at: the next day goes on from there after one lost try
+    FallbackStart:
+      value: 0
+      hide: true
+    # Weekly tasks of the battle pass, 完成5次日常委托-武备获取 / -基础材料: runs of a tab each week,
+    # before the stage above. Runs of the stage above count for its own tab
+    WeeklyRuns:
+      value: 5
+      range: 0~20
+    WeeklyWeapon:
+      value: DailyDungeon_301
+      # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
+      option: [ none, DailyDungeon_301 ]
+    WeeklyMaterial:
+      value: DailyDungeon_102
+      option: [ none, DailyDungeon_102 ]
 
 StaminaPotion:
   args:
@@ -66,6 +82,31 @@ DungeonLossesToday:
     ServerUpdate:
       dt: static-hide
       value: "04:00"
+
+# Weekly runs lost today: one loss ends them for the day (not on the dashboard)
+DungeonWeeklyLosses:
+  parent: DashboardAmount
+  dashboard_color: "#e05a5a"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+DungeonWeekWeapon:
+  parent: DashboardAmount
+  dashboard_color: "#c9a13b"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+DungeonWeekMaterial:
+  parent: DashboardAmount
+  dashboard_color: "#6cbf73"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
 
 SchedulerWeekly:
   parent: [ Future1weekMixin, Scheduler ]

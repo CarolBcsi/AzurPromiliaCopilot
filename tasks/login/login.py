@@ -2,9 +2,14 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.login.asset import LOGIN_AGE_RATING, LOGIN_START
+from assets.login.asset import LOGIN_AGE_RATING, LOGIN_START, LOGIN_UPDATE_CHECK, LOGIN_UPDATE_CONFIRM
 from module.exception import GameNotRunningError
+from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
+
+# Progress of a resource update at the bottom of the title artwork:
+# "(91.66%)", "12.88M/s(412.12M/454.82M)", "更新中", then "资源合并中"
+OCR_UPDATE_PROGRESS = Ocr((0, 560, 1280, 720), name='OCR_UPDATE_PROGRESS')
 
 
 class Login(UI):
@@ -22,6 +27,17 @@ class Login(UI):
         self.device.app_stop()
         self.device.app_start()
         self.handle_app_login()
+
+    def update_progress(self):
+        """
+        Returns:
+            str: Text of the resource update progress, '' if no update is going on
+        """
+        texts = [r.ocr_text for r in OCR_UPDATE_PROGRESS.detect_and_ocr(self.device.image)]
+        text = ' '.join(texts)
+        if '更新中' in text or '资源合并' in text or 'M/s' in text:
+            return text
+        return ''
 
     def handle_app_login(self):
         """
@@ -41,6 +57,9 @@ class Login(UI):
         title_timer = Timer(12, count=20)
         # The rewards of the day pop up a moment after the world HUD shows
         main_timer = Timer(3, count=6)
+        # A big resource update takes longer than the stuck timer, its progress keeps the login alive
+        update_timer = Timer(20).start()
+        update_progress = ''
         self.device.stuck_record_clear()
         for _ in self.loop(skip_first=False):
             # Launching, downloading resources and entering the world can all be slow
@@ -62,6 +81,19 @@ class Login(UI):
                     logger.error('Game died during launch')
                     raise GameNotRunningError('Game not running')
                 app_timer.reset()
+
+            # A resource update before login: 需要更新…的游戏资源 with 退出 / 确定. The download and the
+            # merge of the resources follow on the title artwork, then the login goes on as usual
+            if self.appear(LOGIN_UPDATE_CHECK) and self.appear_then_click(LOGIN_UPDATE_CONFIRM, interval=5):
+                logger.info('Game resource update, download it')
+                continue
+            if update_timer.reached():
+                update_timer.reset()
+                progress = self.update_progress()
+                if progress and progress != update_progress:
+                    logger.info(f'Resource update: {progress}')
+                    self.device.stuck_record_clear()
+                update_progress = progress
 
             # Title page
             if self.appear_then_click(LOGIN_START, interval=5):

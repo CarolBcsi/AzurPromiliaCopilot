@@ -84,3 +84,16 @@ class TestLogin:
     def test_title_without_start_label(self, main: Login):
         from assets.login.asset import LOGIN_AGE_RATING
         assert main.appear(LOGIN_AGE_RATING)
+
+
+class TestTraining:
+    @image('base/training.webp')
+    def test_training(self, main: UI):
+        # 委托 > 入门训练: its return arrow is not MENU_BACK, the page has its own link back to the commissions
+        from assets.training.asset import TRAINING_BACK
+        from tasks.base.page import page_commission, page_training
+        assert not main.appear(MENU_BACK)
+        assert not main.appear(MENU_CLOSE)
+        assert main.ui_get_current_page() == page_training
+        assert main.appear(TRAINING_BACK)
+        assert page_training.links[page_commission] == TRAINING_BACK

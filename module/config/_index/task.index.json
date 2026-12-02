@@ -38,6 +38,9 @@
       "Dungeon": {"file": "combat/combat_model.py", "cls": "Dungeon", "task": "Dungeon"},
       "DungeonRunsToday": {"file": "combat/combat_model.py", "cls": "DungeonRunsToday", "task": "Dungeon"},
       "DungeonLossesToday": {"file": "combat/combat_model.py", "cls": "DungeonLossesToday", "task": "Dungeon"},
+      "DungeonWeekWeapon": {"file": "combat/combat_model.py", "cls": "DungeonWeekWeapon", "task": "Dungeon"},
+      "DungeonWeekMaterial": {"file": "combat/combat_model.py", "cls": "DungeonWeekMaterial", "task": "Dungeon"},
+      "DungeonWeeklyLosses": {"file": "combat/combat_model.py", "cls": "DungeonWeeklyLosses", "task": "Dungeon"},
       "StaminaPotion": {"file": "combat/combat_model.py", "cls": "StaminaPotion", "task": "Dungeon"},
       "PotionUsedToday": {"file": "combat/combat_model.py", "cls": "PotionUsedToday", "task": "Dungeon"}
     },
@@ -104,6 +107,7 @@
       "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "Home"},
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
       "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "Home"},
+      "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
     "config": {"task": ["Home"], "group": []}

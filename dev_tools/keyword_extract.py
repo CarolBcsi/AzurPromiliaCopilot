@@ -55,6 +55,23 @@ def _ref(entry):
     return entry.get('table') or str(entry.get('type')), _int(entry.get('id')), _int(entry.get('amount'), None)
 
 
+# Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
+HOME_SHOP_GROUPS = (20000, 20001)
+
+
+def _work(work):
+    """KiboWork arguments of a labour of kibo_species, the score upper limit only where the table has one"""
+    out = dict(labour=work['type'], score=tuple(work['score'] or ()))
+    if work.get('score_upper'):
+        out['score_upper'] = tuple(work['score_upper'])
+    return out
+
+
+def _snake(name):
+    """TimeReduct -> time_reduct"""
+    return ''.join(f'_{c.lower()}' if c.isupper() else c for c in name).lstrip('_')
+
+
 def _refs(entries, tables=('common_item', 'currency')):
     return tuple(_ref(e) for e in entries or () if e.get('parsed', True) and e.get('table') in tables)
 
@@ -280,6 +297,11 @@ class Generator:
         groups = defaultdict(list)
         for row in self.data.load('home_buildings'):
             groups[_int(row['group'])].append(row)
+        production = {_int(r['id']): r for r in self.data.load('home_production_buildings')}
+        limits = defaultdict(list)
+        for row in self.data.load('home_building_limits'):
+            if row['home_level'] is not None:
+                limits[row['group']].append((row['home_level'], row['add']))
         building = self.module('home', 'building', ['HomeBuilding'])
         for group, rows in sorted(groups.items()):
             rows.sort(key=lambda r: (r['level'], _int(r['id'])))
@@ -287,7 +309,14 @@ class Generator:
             if not kwargs['cn']:
                 kwargs.update(self.data.texts(rows[0]))
             tabs = tuple(sorted({t for r in rows for t in r['production_tabs']}, key=_int))
+            work = next((production[_int(r['id'])] for r in rows if _int(r['id']) in production), None)
             kwargs.update(type=rows[0]['type'] or 0, levels=tuple(_int(r['id']) for r in rows), tabs=tabs)
+            if work:
+                kwargs.update(production_group=work['production_group'] or 0, queues=work['queues'] or 0,
+                              job=work['job'] or 0, labor_types=tuple(work['labor_types']),
+                              pet_sizes=tuple(work['pet_sizes']))
+            if limits.get(group):
+                kwargs.update(limits=tuple(sorted(limits[group])))
             building.add('HomeBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(building)
         # Production recipes
@@ -297,8 +326,13 @@ class Generator:
             if not output:
                 continue
             kwargs = self.kw(row, 'HomeProduct', _int(row['id']))
+            # one material of each choice slot, e.g. 木炭 from 软木 or 硬木
+            choices = tuple(self.use(_refs(options)) for _, options in sorted(
+                (row.get('material_choices') or {}).items(), key=lambda kv: _int(kv[0])))
             kwargs.update(output=self.use(output)[0], materials=self.use(_refs(row['materials'])),
-                          time=row['time_seconds'] or 0, tab=row['tab'], type=row['type'])
+                          time=row['time_seconds'] or 0, tab=row['tab'], type=row['type'],
+                          group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)),
+                          choices=tuple(c for c in choices if c), limit=_int(row.get('queue_limit')))
             product.add('HomeProduct', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(product)
         # Cooking
@@ -309,7 +343,10 @@ class Generator:
             for m in row['materials']:
                 ids = tuple(_int(o['id']) for o in m['options'])
                 self.use(tuple(('common_item', i, None) for i in ids))
-                materials.append(_Call('Material', dict(amount=_int(m['amount']), items=ids)))
+                material = dict(amount=_int(m['amount']), items=ids)
+                if not m.get('counts_for_quality', True):
+                    material['quality'] = False
+                materials.append(_Call('Material', material))
             variants = []
             for v in row['variants']:
                 out = _refs(v['output'])
@@ -330,9 +367,15 @@ class Generator:
             self.use((('common_item', seed_item, None),))
             if harvest:
                 self.use((('common_item', _int(harvest['id']), None),))
+            odds = row.get('seed_odds') or {}
             kwargs.update(crop=_cn(row), crop_id=_int(row['crop_id']), star=row['star'], seed_item=seed_item,
                           harvest=(_int(harvest['id']), harvest['min']) if harvest else (0, 0),
-                          grow_seconds=row['grow_seconds'] or 0, need_water=row['need_water'] or 0)
+                          grow_seconds=row['grow_seconds'] or 0, need_water=row['need_water'] or 0,
+                          regrow_seconds=row.get('regrow_seconds') or 0, crop_type=row.get('crop_type_id') or 0,
+                          seed_odds=(odds['next_seed'], odds['seed'], odds['none']) if odds else (),
+                          next_star=_int(row.get('next_star_seed')) or 0,
+                          size=tuple(row.get('size') or (0, 0)),
+                          field_types=tuple(_int(f) for f in str(row.get('field_types') or '').split('|') if _int(f)))
             seed.add('HomeSeed', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(seed)
         # Foods
@@ -340,8 +383,7 @@ class Generator:
         for row in sorted(self.data.load('home_foods'), key=lambda r: _int(r['id'])):
             kwargs = self.kw(row, 'HomeFood', _int(row['id']))
             self.use((('common_item', _int(row['id']), None),))
-            kwargs.update(food_type=row['food_type'] or 0, pet_satiety=row['pet_satiety'] or 0,
-                          hero_satiety=row['hero_satiety'] or 0)
+            kwargs.update(food_type=row['food_type'] or 0, pet_satiety=row['pet_satiety'] or 0)
             food.add('HomeFood', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(food)
         # Orders
@@ -352,7 +394,105 @@ class Generator:
                           reward=self.use(_refs(row['reward'])))
             order.add('HomeOrder', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(order)
+        modules += self.gen_home_economy(items)
         self.finish('home', modules)
+
+    def gen_home_economy(self, items):
+        """Home levels, kibo labour, talents, prices, the 栗栗花商店 goods, technologies, forging, ranch"""
+        modules = []
+        level = self.module('home', 'level', ['HomeLevel'])
+        rows = sorted(self.data.load('home_levels'), key=lambda r: r['level'])
+        # Only the groups whose limit changes with the level, the others are HomeBuilding.limits
+        varying = {g for g in rows[0]['building_caps'] if len({r['building_caps'][g] for r in rows}) > 1}
+        for row in rows:
+            kwargs = self.kw(row, 'HomeLevel', row['level'])
+            caps = sorted((_int(g), n) for g, n in row['building_caps'].items() if g in varying)
+            kwargs.update(level=row['level'], exp=row['exp'], worker_max=row['worker_max'],
+                          dispatch_worker_max=row['dispatch_worker_max'], pasture_worker_max=row['pasture_worker_max'],
+                          table_food_max=row['table_food_max'], caps=tuple(caps), reward=self.use(_refs(row['reward'])))
+            level.add('HomeLevel', kwargs['name'], **kwargs)
+        modules.append(level)
+        labor = self.module('home', 'labor', ['HomeLaborEfficiency', 'HomeLaborJob', 'HomeLaborType'])
+        for row in sorted(self.data.load('home_labor_types'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeLaborType', _int(row['id']))
+            kwargs.update(effects=tuple(row['effects']), parameter=row['parameter'] or 0)
+            labor.add('HomeLaborType', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('home_labor_jobs'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeLaborJob', _int(row['id']))
+            satiety = row['satiety']
+            kwargs.update(labor_type=row['labor_type'] or 0,
+                          satiety=(satiety['seconds'], satiety['amount']) if satiety else ())
+            labor.add('HomeLaborJob', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('home_labor_efficiency'), key=lambda r: r['score']):
+            kwargs = self.kw(row, 'HomeLaborEfficiency', row['score'])
+            effects = row['effects']
+            kwargs.update(score=row['score'], **{_snake(name): value for name, value in effects.items()})
+            labor.add('HomeLaborEfficiency', kwargs['name'], **kwargs)
+        modules.append(labor)
+        talent = self.module('home', 'talent', ['HomeTalent'])
+        for row in sorted(self.data.load('home_talents'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeTalent', _int(row['id']))
+            kwargs.update(group=row['group'], level=row['level'], labor_type=row['labor_type'] or 0,
+                          job=row['job'] or 0, buffs=tuple(row['buffs']), buff_params=row['buff_params'] or '')
+            talent.add('HomeTalent', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(talent)
+        price = self.module('home', 'price', ['HomeSellPrice'])
+        for row in sorted(self.data.load('home_sell_prices'), key=lambda r: _int(r['id'])):
+            if not row['item']:
+                continue
+            table, _, ident = row['item'].partition(':')
+            item = items.get((table, _int(ident)))
+            kwargs = self.kw(item or row, 'HomeSellPrice', _int(row['id']))
+            kwargs.update(item=(table, _int(ident)), price=row['price'])
+            self.use(((table, _int(ident), None),))
+            price.add('HomeSellPrice', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(price)
+        shops = {_int(r['id']) for r in self.data.load('shops') if r['group'] in HOME_SHOP_GROUPS}
+        goods = self.module('home', 'shop', ['HomeShopGoods'])
+        for row in sorted(self.data.load('shop_goods'), key=lambda r: (r['shop'] or 0, r['order'] or 0, _int(r['id']))):
+            if row['shop'] not in shops or row['deleted']:
+                continue
+            item, cost = _refs(row['item']), _refs(row['cost'])
+            if not item or not cost:
+                continue
+            kwargs = self.kw(row, 'HomeShopGoods', _int(row['id']))
+            kwargs.update(shop=row['shop'], item=self.use(item)[0], cost=self.use(cost)[0], limit=row['limit'] or 0,
+                          refresh=(row['refresh_type'] or 0, row['refresh_param'] or ''),
+                          player_level=row['player_level'] or 0, order=row['order'] or 0)
+            goods.add('HomeShopGoods', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(goods)
+        technology = self.module('home', 'technology', ['HomeTechnology'])
+        for row in sorted(self.data.load('home_technologies'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeTechnology', _int(row['id']))
+            kwargs.update(level=row['level'], type=row['type'], point=row['point'],
+                          player_level=row['player_level'] or 0, home_level=row['home_level'] or 0,
+                          new_products=tuple(row['new_products']), buffs=tuple(row['buffs']),
+                          buff_params=row['buff_params'] or '')
+            technology.add('HomeTechnology', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(technology)
+        forging = self.module('home', 'forging', ['HomeForging'])
+        for row in sorted(self.data.load('home_forging'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeForging', _int(row['id']))
+            choices = tuple(self.use(_refs(options)) for _, options in sorted(
+                (row.get('material_choices') or {}).items(), key=lambda kv: _int(kv[0])))
+            kwargs.update(materials=self.use(_refs(row['materials'])), choices=tuple(c for c in choices if c),
+                          time=row['time'] or 0, limit=row['queue_limit'] or 0, satiety=row['satiety_cost'] or 0,
+                          condition=row['condition'] or '', dungeon=row['dungeon'] or 0,
+                          difficulty=row['difficulty'] or 0, drop=row['drop'] or 0)
+            forging.add('HomeForging', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(forging)
+        ranch = self.module('home', 'ranch', ['HomeRanchDrop'])
+        for row in sorted(self.data.load('home_ranch_drops'), key=lambda r: _int(r['id'])):
+            if not row['item'] or not row['item'].startswith('common_item:'):
+                continue
+            ident = _int(row['item'].split(':')[1])
+            kwargs = self.kw(items.get(('common_item', ident)) or row, 'HomeRanchDrop', _int(row['id']))
+            self.use((('common_item', ident, None),))
+            kwargs.update(item=ident, min=row['min'], max=row['max'], rate=row['rate'], drop_time=row['drop_time'],
+                          species=tuple(row['species']))
+            ranch.add('HomeRanchDrop', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(ranch)
+        return modules
 
     """
     Open world
@@ -622,11 +762,13 @@ class Generator:
                 habitat=tuple(_Call('Habitat', dict(point=h['id'], plane=h['plane'] or 0, position=tuple(h['position']),
                                                     place=h['place'] or 0, region=h['region'] or 0))
                               for h in row['habitat'] if h.get('found')),
-                labour=tuple(_Call('KiboWork', dict(labour=w['type'], score=tuple(w['score'] or ())))
-                             for w in work.get('types', [])),
+                labour=tuple(_Call('KiboWork', _work(w)) for w in work.get('types', [])),
                 size=work.get('size') or 0,
                 wild=tuple((scene_planes[_int(s)], n) for s, n in row['wild'].items() if _int(s) in scene_planes),
-                enemies=tuple(row['enemies']))
+                enemies=tuple(row['enemies']),
+                talents=tuple((g['group'], g['min_level'], g['max_level']) for g in work.get('talent_groups', [])),
+                satiety=work.get('satiety') or 0, water_speed=work.get('water_speed') or 0,
+                feed_speed=work.get('feed_speed') or 0)
             species.add('KiboSpecies', kwargs['name'], comment=kwargs['cn'], **kwargs)
         for row in sorted(self.data.load('kibo_eggs'), key=lambda r: _int(r['id'])):
             kwargs = self.kw(row, 'KiboEgg', _int(row['id']))

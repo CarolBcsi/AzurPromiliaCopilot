@@ -122,3 +122,15 @@ def test_plan_on_roads():
     assert 0.05 < stats['road_share'] < 0.5 and stats['road_end_m'][0] < 30
     without = plan_route(copper, teleports, plane=100000, roads=False).stats()
     assert without['road_share'] == 0 and stats['metres'] < without['metres'] * 1.25
+
+
+def test_attach_per_walk_grid():
+    # The same point joins the roads differently on a grid with an obstacle found by a stuck walk
+    roads = RoadNetwork([[2., 10., 0.], [2., -15., 0.]], [[0, 1]], plane=1)
+    free, walled = open_grid(), open_grid()
+    i, j = walled.cell_of(2., 6.)
+    walled.classes[j, i - 1:i + 2] = BLOCKED
+    walled._cost = None
+    assert roads.attach(free, [(2., 0.)])[0][0].tolist()[:2] == [0, 1]
+    assert roads.attach(walled, [(2., 0.)])[0][0].tolist()[:2] == [1, -1]
+    assert roads.attach(free, [(2., 0.)])[0][0].tolist()[:2] == [0, 1]
