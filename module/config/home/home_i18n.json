@@ -887,6 +887,32 @@
       }
     }
   },
+  "HomeHatch": {
+    "_info": {
+      "zh-CN": {
+        "name": "孵化桩",
+        "help": "在建筑管理里打开每个孵化桩，领取孵化完成的奇波。"
+      },
+      "en-US": {
+        "name": "Hatchery",
+        "help": "Open every hatchery in the building management and take the kibo that have hatched."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Incubate": {
+      "zh-CN": {
+        "name": "孵化新蛋",
+        "help": "空闲的孵化位放入第一个可孵化的奇波蛋，会消耗奇波蛋和默认的星结卡。星结卡用完时本次不再孵化。"
+      },
+      "en-US": {
+        "name": "Start new eggs",
+        "help": "Put the first egg that can hatch into each free slot. This spends kibo eggs and the default star bond card; when the cards run out, no more eggs are started in that run."
+      }
+    }
+  },
   "HomeOrder": {
     "_info": {
       "zh-CN": {

@@ -1,0 +1,80 @@
+{
+ "plane": 200000,
+ "name": "夏露露村",
+ "scene": 200,
+ "data": "client 1.0.1, resources 3292500",
+ "generator": {
+  "version": 1,
+  "feat_blur": 5,
+  "feat_canny": [
+   15,
+   50
+  ],
+  "area_dilate_m": 30,
+  "color_quality": 90
+ },
+ "texture": {
+  "size": [
+   1024,
+   1024
+  ],
+  "px_per_m": 2.925714286,
+  "map_offset": [
+   20.0,
+   -2.289
+  ],
+  "scene_size": [
+   350.0,
+   350.0
+  ],
+  "rotation": 180.0
+ },
+ "minimap_scale": 0.736,
+ "image": {
+  "file": "200000.webp",
+  "size": [
+   754,
+   750
+  ],
+  "px_per_m": 2.154285714,
+  "rotation": 180.0,
+  "centre": [
+   20.0,
+   -2.289
+  ],
+  "centre_px": [
+   377.0,
+   377.0
+  ],
+  "sha256": "511b9837a0996fadf6fdf582d890dbee50109b0b924cf519d3902a76c74f7b7e"
+ },
+ "feat": {
+  "file": "200000.feat.png",
+  "size": [
+   377,
+   375
+  ],
+  "scale": 0.5,
+  "sha256": "2087f6ee9091cd7b19a56b24d8fb252e5f1c45a57d89e4e78f0e0bbb86a1cab5"
+ },
+ "area": {
+  "file": "200000.area.png",
+  "size": [
+   377,
+   375
+  ],
+  "scale": 0.5,
+  "sha256": "7c952bcaf388f2f5ed00f84f5f280c1ce72da438d5ab4ec0ca4396509932afae"
+ },
+ "sources": [
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/tex_miniMap_200000.png",
+   "sha256": "519e55e568de1873cebbae8bd84b2c17cb3603976bd079f91857f66beb9825ae"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/MapMask/Sdf/tex_airwall_charluluvillage_01_SDF__ig.png",
+   "sha256": "8d147fd16c4d5454e518b9005f798781bafdc7cdaa2f2dd8ca2fb75d744378a4",
+   "rotation": 180
+  }
+ ]
+}

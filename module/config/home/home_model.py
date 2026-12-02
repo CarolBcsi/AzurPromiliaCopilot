@@ -116,6 +116,11 @@ class HomeFeed(a.GroupBase):
     Foods: t.Tuple[LITERAL_HomeFeed_Foods, ...] = ('HomeFood_9002901',)
 
 
+class HomeHatch(a.GroupBase):
+    Enable: bool = True
+    Incubate: bool = False
+
+
 class HomeOrder(a.GroupBase):
     Enable: bool = True
     MaxSubmit: e.Annotated[int, m.Meta(ge=0, le=15)] = 15

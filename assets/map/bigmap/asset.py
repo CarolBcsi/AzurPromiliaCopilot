@@ -1,0 +1,93 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/map/bigmap'
+
+# Big map detail panel: the pin at the left of the bar with the map name
+BIGMAP_DETAIL_CHECK = Asset(
+    path=_path_, name='BIGMAP_DETAIL_CHECK',
+    template=lambda: (
+        Template(
+            area=(908, 82, 942, 108), color=(96, 90, 76)
+            # source='~s1_node_wolf.webp'
+        ),
+    )
+)
+# Big map: the 世界地图 button at the bottom right, hidden while a marker detail is open
+BIGMAP_GOTO_WORLD = Asset(
+    path=_path_, name='BIGMAP_GOTO_WORLD',
+    button=(1112, 664, 1250, 700),
+    template=lambda: (
+        Template(
+            area=(1141, 667, 1221, 693), color=(113, 106, 91)
+            # source='~s1_open1.webp'
+        ),
+    )
+)
+# Big map: title 标记点 of the panel to place a marker of one's own, opened by a tap on the empty map
+BIGMAP_MARK_CHECK = Asset(
+    path=_path_, name='BIGMAP_MARK_CHECK',
+    template=lambda: (
+        Template(
+            area=(903, 44, 976, 70), color=(195, 187, 172)
+            # source='~s2_mark_panel.webp'
+        ),
+    )
+)
+# Big map detail of an activated teleport: the 传送 button
+BIGMAP_TELEPORT = Asset(
+    path=_path_, name='BIGMAP_TELEPORT',
+    button=(905, 636, 1245, 674),
+    template=lambda: (
+        Template(
+            area=(1052, 643, 1097, 667), color=(96, 97, 99)
+            # source='~s1_node_wolf.webp'
+        ),
+    )
+)
+# Big map detail: the 追踪 button, shown instead of 传送 by a teleport that is not activated yet
+BIGMAP_TRACK = Asset(
+    path=_path_, name='BIGMAP_TRACK',
+    button=(905, 636, 1245, 674),
+    template=lambda: (
+        Template(
+            area=(1052, 643, 1097, 667), color=(102, 103, 105)
+            # source='~s1_node_locked.webp'
+        ),
+    )
+)
+# Big map: the star knob of the zoom slider, at the middle when the map opens
+BIGMAP_ZOOM_KNOB = Asset(
+    path=_path_, name='BIGMAP_ZOOM_KNOB',
+    search=(478, 640, 802, 682),
+    template=lambda: (
+        Template(
+            area=(628, 650, 652, 672), color=(118, 136, 105)
+            # source='~s1_open1.webp'
+        ),
+    )
+)
+# World map: the return arrow at the top right, back to the big map
+WORLDMAP_BACK = Asset(
+    path=_path_, name='WORLDMAP_BACK',
+    button=(1215, 16, 1259, 60),
+    template=lambda: (
+        Template(
+            area=(1223, 24, 1251, 52), color=(209, 192, 168)
+            # source='~s1_world.webp'
+        ),
+    )
+)
+# World map: the compass rose at the bottom right
+WORLDMAP_CHECK = Asset(
+    path=_path_, name='WORLDMAP_CHECK',
+    template=lambda: (
+        Template(
+            area=(1170, 612, 1262, 700), color=(178, 167, 142)
+            # source='~s1_world.webp'
+        ),
+    )
+)

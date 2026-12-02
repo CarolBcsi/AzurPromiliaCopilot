@@ -289,6 +289,55 @@
         "ge": 0
       }
     },
+    "HomeEgg": {
+      "_info": {"group": "HomeEgg", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e8c58f"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeEgg",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeEgg",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "HomeHatching": {
+      "_info": {"group": "HomeHatching", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#9ccf6a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeHatching",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeHatching",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "HomeHatching",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboCaughtToday": {
       "_info": {"group": "KiboCaughtToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#7bc96f"},
       "Time": {

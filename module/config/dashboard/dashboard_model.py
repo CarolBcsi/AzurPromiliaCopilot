@@ -73,6 +73,14 @@ class HomeWheat(a.DashboardAmount):
     pass
 
 
+class HomeEgg(a.DashboardAmount):
+    pass
+
+
+class HomeHatching(a.DashboardDynamicTotal):
+    pass
+
+
 class KiboCaughtToday(a.DashboardAmount):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 

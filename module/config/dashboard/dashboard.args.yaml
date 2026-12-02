@@ -97,6 +97,16 @@ HomeWheat:
   parent: DashboardAmount
   dashboard_color: "#c9a227"
 
+# 奇波蛋 in the hatchery that are in no slot
+HomeEgg:
+  parent: DashboardAmount
+  dashboard_color: "#e8c58f"
+
+# Rows of the hatcheries in use, an egg hatching or a kibo to take
+HomeHatching:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#9ccf6a"
+
 # Kibo caught by KiboCatch, for the daily and the weekly target
 KiboCaughtToday:
   parent: DashboardAmount

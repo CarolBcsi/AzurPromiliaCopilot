@@ -30,6 +30,13 @@ OBJECT_REFS = {
     'kibo': 'KiboSpecies id', 'kibo_egg': 'KiboEgg id, 0 where the egg model is shared by several eggs',
     'other categories': 'world_filter_mark id of the object (Teleport, CollectionBuilding marker ...), 0 if none',
 }
+# spawnerReborn: '<type>|<params>', types of the client enum WorldObjRefreshType; no rule = does not come back
+REBORN_RULES = {
+    '1|<s>': 'back <s> seconds after it was taken (WORT_FINISH)',
+    '2': 'back at the daily reset, 04:00 server time (WORT_DAILY)',
+    '5|1|<h>': 'back at the daily reset after it was taken (WORT_FINISH_DAILY)',
+    '6|<s>': 'monsters: back <s> seconds after they were defeated',
+}
 
 
 def _cn(record, field='name'):
@@ -495,8 +502,13 @@ class Generator:
                 continue
             cols = {name: i for i, name in enumerate(block['columns'])}
             categories = defaultdict(list)
+            reborn, appear = {}, {}
             for row in block['rows']:
                 category = row[cols['category']]
+                if row[cols['reborn']]:
+                    reborn[row[cols['spawner']]] = row[cols['reborn']]
+                if row[cols['appear']]:
+                    appear[row[cols['id']]] = row[cols['appear']]
                 if category in ('enemy_fixed', 'enemy_random', 'boss'):
                     ref = row[cols['group']]
                 elif category == 'kibo':
@@ -513,7 +525,11 @@ class Generator:
             header = {'plane': block['plane'], 'scene': block['scene'],
                       'data': self.data.version.replace('\n# Data: ', '; '),
                       'columns': list(OBJECT_COLUMNS), 'ref': OBJECT_REFS,
-                      'counts': {k: len(v) for k, v in sorted(categories.items())}}
+                      'counts': {k: len(v) for k, v in sorted(categories.items())},
+                      # Respawn rule of a spawner (spawnerReborn) and story condition of an object (appearCond)
+                      'reborn_rules': REBORN_RULES,
+                      'reborn': {str(k): v for k, v in sorted(reborn.items())},
+                      'appear': {str(k): v for k, v in sorted(appear.items())}}
             lines = ['{']
             for key, value in header.items():
                 lines.append(f' {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)},')

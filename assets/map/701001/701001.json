@@ -1,0 +1,327 @@
+{
+ "plane": 701001,
+ "name": "家园",
+ "scene": 701,
+ "data": "client 1.0.1, resources 3292500",
+ "generator": {
+  "version": 1,
+  "feat_blur": 5,
+  "feat_canny": [
+   15,
+   50
+  ],
+  "area_dilate_m": 30,
+  "color_quality": 90
+ },
+ "texture": {
+  "size": [
+   8192,
+   8192
+  ],
+  "px_per_m": 11.702857143,
+  "map_offset": [
+   0.0,
+   0.0
+  ],
+  "scene_size": [
+   700.0,
+   700.0
+  ],
+  "rotation": 90.0
+ },
+ "minimap_scale": 0.368,
+ "image": {
+  "file": "701001.webp",
+  "size": [
+   3014,
+   3014
+  ],
+  "px_per_m": 4.307142857,
+  "rotation": 90.0,
+  "centre": [
+   0.0,
+   0.0
+  ],
+  "centre_px": [
+   1507.5,
+   1507.5
+  ],
+  "sha256": "42a4515c4c6fe5e46acd1cd5f5b99a02896fc460c1b59aff6389dd3986de2867"
+ },
+ "feat": {
+  "file": "701001.feat.png",
+  "size": [
+   1507,
+   1507
+  ],
+  "scale": 0.5,
+  "sha256": "80237051e742bcaad47e61a25db9c4d61c4d2cc7ab5123e11f2835018fc1932d"
+ },
+ "area": {
+  "file": "701001.area.png",
+  "size": [
+   1507,
+   1507
+  ],
+  "scale": 0.5,
+  "sha256": "203321da5e0951adfdfbbbafb656af2cbbe0828709209e36e24c5f0370fdc5f2"
+ },
+ "sources": [
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_0.png",
+   "sha256": "49c8a57bb4e312daa0d6e97b717095dfdbdcc4ca2459e946f67b3eaffbe6deb5"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_1.png",
+   "sha256": "568a48b1c41192852942ff7d84ae784e6a05e89ad233fb1e385e0b2fb6062e61"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_2.png",
+   "sha256": "2633fd91367e06a0d783a13f707b9780485ea83907f101649fa99f288196c0de"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_3.png",
+   "sha256": "c552beef9ce896de9e0c2ab35744247088da1858b04b50b28f4e770a5668da70"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_4.png",
+   "sha256": "27d5ca33a5a77f266590a17ee48717ee141866f46c3ab345fd4b036007b6fab5"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_5.png",
+   "sha256": "1708877a367f3dc16be7af9ad355beebecb90f69c07b7abcff9d7b7594bb890b"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_6.png",
+   "sha256": "85a172bf3fff6b96cecbbea5ba368fc507ecd2ad57cc0de0e6fef3ccd8f147bc"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_0_7.png",
+   "sha256": "0aaf3917f5a6a59fcc8a08274ca791b27884e01664519ec0caf056298b23238b"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_0.png",
+   "sha256": "4cc0be2435502c9cf6aca2699d957c0880f1a4c241c1667843f7872861c9c596"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_1.png",
+   "sha256": "891993e34946fb2cd54001fe57c4cdba587dcd61b1088117371704e3be097037"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_2.png",
+   "sha256": "2b00e7a58f79f0241dcb7639fb790baafe94308414ff139d5c6aa18ae4c8109c"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_3.png",
+   "sha256": "dadfd2dd2f787b050a45eee5899f4244b52c5ac22c3f9eaac54c027f33b5c7c6"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_4.png",
+   "sha256": "40ba90483b4a6a151ece92d078216701834150c5685b95462e079330f0d8b5f6"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_5.png",
+   "sha256": "364b183f0aaa427c040e6abba1625c9877d74d835612cd6ee5770e1a97ce2fdb"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_6.png",
+   "sha256": "224252972ca7b2ee07bd713716d6d0e39e398096ed9736d77dfc90af0d1ba971"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_1_7.png",
+   "sha256": "0dc767b07284c630b78195b24a4b310545ceefd4451e8cd3ae36f9b4d92a45f0"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_0.png",
+   "sha256": "e0f4f95a72c9f192422201fbcc25b96b91782eee6b3e99116d2254963585243f"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_1.png",
+   "sha256": "784abce965a040d5a6341e690b6af6fd51de3f6c132dcc459f0d14da762cea52"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_2.png",
+   "sha256": "5b0270b4a7cc881f71a400468b6bb54f35624dec103ec25e9dcc82c467c88f69"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_3.png",
+   "sha256": "9880633d09ef3dc0234f25186d6ee4a5091125d5b83cf68fd1251c5867561ee0"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_4.png",
+   "sha256": "b1ddc595c9eae5797ba50e061a4a5635e36d2f6b4e45f7940ffd4f717b5c0388"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_5.png",
+   "sha256": "0fb38e877a8d87fcda1943878493125f3b4c7eb56e0ae36f020eafda01715c0b"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_6.png",
+   "sha256": "c39326f86ca7e19f6b01975f9b23eec4d9842091d32b2c3845fb74cbeef1ecd3"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_2_7.png",
+   "sha256": "be29c2a1bf79768c444b552bbfaf5ff4667eecc5e4e8c6ae2b3be4b20a4be1fa"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_0.png",
+   "sha256": "690d1fdb29bffeadaaf7454fab79970569abfb0af1f28474d76f426fad3ae183"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_1.png",
+   "sha256": "8e632b61cf35b1fe7542bb506ba52370945ff2c2f77d820dea780196bd8517b3"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_2.png",
+   "sha256": "a961de8dc385a467e2be488415d74e7a22d1b68fddfe66ce848edd37657606ae"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_3.png",
+   "sha256": "28ab5e480d54b4b4122ca065dc768e02ce497f8d679f720f188beb3099d3ef8d"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_4.png",
+   "sha256": "2129f6fdbe2a4c5f88063d306d27416a2e031c79acbefa8105454c6a710fd029"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_5.png",
+   "sha256": "cc9f553af4438783eb29b62f384f28b1b8c72231df62630d3a216510bcd0be65"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_6.png",
+   "sha256": "3e5acaabb15051b4005b98765fa7abb65ea9099603aef0da69b29da3b5ef610f"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_3_7.png",
+   "sha256": "0b66d7dfb84478c514065dc8b4a3dbee48f6d96d9898d5606a0e6239a3359f84"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_0.png",
+   "sha256": "a04bedec89902ec13bc2dbf70d9340820b0fa2e986e0291bb9a1d3776e1dfa70"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_1.png",
+   "sha256": "3025811fa352e8dab555846db7eecbe1751ff9010a54ca276b7a9605fc508337"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_2.png",
+   "sha256": "0270d4a1d83a905861e2d1a3b932a51880757083e07808728a5a0c03a0595190"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_3.png",
+   "sha256": "06294a0874ef147ae7a0cd90094bb277fb464c8aca563d5e9017a16fa3603d4d"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_4.png",
+   "sha256": "e50a1e49ca8514a2e9d1f4ee05cd6953ca7ae078be4973bb09fe9bbac73daade"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_5.png",
+   "sha256": "dc8d0e773e0cb86ea2352231ab015c869e2dc8d7f145a9f57b27c4121bf03a80"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_6.png",
+   "sha256": "866225235029298846c3ff705472af773465435870c3d7a681b7cf81d31bb195"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_4_7.png",
+   "sha256": "e5f3427d833bbb7ec5c46206276827ec53bd2a2aef4c5f96d70c7f66ed70d352"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_0.png",
+   "sha256": "97c5dd2f8c92ad2f70910b726032846f26afc662c6bd598a079a76eb73c108c7"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_1.png",
+   "sha256": "1598db88117ab85a4a394919bee99b09a292424e7f4516a0aa378041000825dd"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_2.png",
+   "sha256": "7993a9fdf9658c891171a77a4796b1eaa8a2ca04fd5e5d4f994a1116344f7c0b"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_3.png",
+   "sha256": "8a24316798bb57f6c8f0a9c34f605446855872c5ca9f68d3eb21609417447584"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_4.png",
+   "sha256": "1a07baed3ae9908636a06eb92a3f544a9e8b78cff9b021764a2fce4277027510"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_5.png",
+   "sha256": "4adc6779d7ccd8ac691606a05ecb954512845b184a75b00a8783ea8e2ce56e0e"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_6.png",
+   "sha256": "49fa96d06dea405207e58dfa49b9d44ceb62a850e7227050d8017286a347405c"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_5_7.png",
+   "sha256": "eec1dbcad65ab5b604fb3acfdf62f8fdbad9204ff9241d2a3f3b9577e30c28e0"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_0.png",
+   "sha256": "5a3060446c7dbe46da781eea0628426d8e52e5a384ad117d35344c8954d98840"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_1.png",
+   "sha256": "8124c6ce15031014dc711d15ba33c715d991681f7f5fa3c74c14232b5a9f706d"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_2.png",
+   "sha256": "3cd3bfa78541a8a45dbf5c6a0a137c1059b8b4ab5f6cb59b8e384442ed39236b"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_3.png",
+   "sha256": "687251c6b2fbeb717f0fc36ac253c68d6f3a80b5427732682c548849085985a7"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_4.png",
+   "sha256": "69f7d0e90e80ea0bf22df647b7bbb15aa1e572ed5203893bad83275ecc6618a1"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_5.png",
+   "sha256": "de1c64527479312a320257be324d876db057d6518d85ced690bf90546d596b47"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_6.png",
+   "sha256": "3b6c3b6c4594309021d062400e1c7127b5a83cbafa61b634b383ad9d4e374282"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_6_7.png",
+   "sha256": "793cc72ceca742c59acf814263cfe823bd3469d17c8d2a5118e218299e01b20d"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_0.png",
+   "sha256": "b4b1b4ae27afbb73bf53bf84fbe7ac53b4a4ed9aa81d244c454e430bf606ebf8"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_1.png",
+   "sha256": "12e8a8c6c313b9fd9a3019350f5b70091823e18fb539dc83f39cbe1653887ed3"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_2.png",
+   "sha256": "fc66b4ca08baee98af1d4e50c2b43c287a4e00513348e455b971cf988e8f9c2c"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_3.png",
+   "sha256": "ee49a2c8fa73d1459633701a4dbf728132fd1d46c4375b5f7bb8a21a1700c20b"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_4.png",
+   "sha256": "8065022e8971a4ca100ff44bf2aa62cf136e0a248192a3b01f6b8e37d6564ab5"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_5.png",
+   "sha256": "b8d76779b7dea0ed424c13bf2cbf3914d385adccfb42fc9bb9b98cb71d8ef9cb"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_6.png",
+   "sha256": "ec7d170491e09d4c4659db9363895213a92a62b012f246818e582dae65a03f3f"
+  },
+  {
+   "path": "Assets/ResourcesAssets/UI/Texture/MiniMap/701001/tex_miniMap_701001_7_7.png",
+   "sha256": "d79ff0acd3a2c9f3e77a1210a05faf1370067151fe056dc2247940eae8937706"
+  }
+ ]
+}
