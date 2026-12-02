@@ -160,7 +160,9 @@ class HomeHatch(HomeUI):
                     break
                 continue
             empty.clear()
-            if self.appear_then_click(HATCH_COLLECT, interval=3):
+            if self.appear(HATCH_COLLECT):
+                # waits out its interval while the hatching starts
+                self.appear_then_click(HATCH_COLLECT, interval=3)
                 continue
             # the egg of the card has not hatched yet, select the slot of a hatched one
             row = self.match_multi(HATCH_READY, search=None)[0]
@@ -230,7 +232,8 @@ class HomeHatch(HomeUI):
                                'Craft more cards or choose another default card in the game')
                 self.hatch_cards_out = True
                 break
-            if self.appear_then_click(HATCH_START, interval=3):
+            if self.appear(HATCH_START):
+                self.appear_then_click(HATCH_START, interval=3)
                 continue
             eggs = self.match_multi(HATCH_EGG, search=None)
             if not eggs:

@@ -32,6 +32,29 @@ class TestBuildingList:
         assert '待收取' in state
 
 
+    @image('home/hatch_building_idle.webp')
+    def test_idle(self, main: Home):
+        # every kibo taken: no bubble, NO.11 孵化桩 shows; the name and the egg find the same tile
+        tiles = main.hatch_tiles()
+        assert len(tiles) == 1
+        tile, state = tiles[0]
+        x, y = center(tile)
+        assert abs(x - 541) < 8 and abs(y - 487) < 8
+        assert '空闲' in state
+
+
+    @image('home/hatch_building_idle.webp')
+    def test_idle_by_name(self, main: Home):
+        # a hatchery whose egg has no template, e.g. a 高级孵化桩, is found by its name
+        main.match_multi = lambda *args, **kwargs: []
+        tiles = main.hatch_tiles()
+        assert len(tiles) == 1
+        tile, state = tiles[0]
+        x, y = center(tile)
+        assert abs(x - 541) < 12 and abs(y - 487) < 12
+        assert '空闲' in state
+
+
 class TestPanel:
     @image('home/hatch_panel_ready.webp')
     def test_ready(self, main: Home):
