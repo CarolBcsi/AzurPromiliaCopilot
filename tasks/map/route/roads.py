@@ -20,6 +20,7 @@ computed once per plane (Floyd-Warshall on numpy).
 """
 import json
 import os
+import weakref
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 
@@ -103,7 +104,9 @@ class RoadNetwork:
         self.bridges = np.asarray(bridges, dtype=np.int64).reshape(-1, 2)
         self.edges = np.concatenate([self.roads, self.trails, self.bridges])
         self.plane = plane
-        self._attached = {}
+        # Attachments of points, per walk grid (a grid with the obstacles of stuck walks attaches differently)
+        self._attached = weakref.WeakKeyDictionary()
+        self._attached_free = {}
 
     @classmethod
     def from_file(cls, file, plane):
@@ -325,11 +328,12 @@ class RoadNetwork:
         points = np.asarray(points, dtype=np.float64).reshape(-1, 2)
         idx = np.full((len(points), ATTACH_K), -1, dtype=np.int64)
         cost = np.full((len(points), ATTACH_K), np.inf)
+        cache = self._attached.setdefault(walk, {}) if walk is not None else self._attached_free
         todo = []
         for r, point in enumerate(points):
             key = (round(float(point[0]), 2), round(float(point[1]), 2))
-            if key in self._attached:
-                idx[r], cost[r] = self._attached[key]
+            if key in cache:
+                idx[r], cost[r] = cache[key]
             else:
                 todo.append((r, key))
         if not todo or not len(self.nodes):
@@ -363,7 +367,7 @@ class RoadNetwork:
                 idx[r, slot], cost[r, slot] = n, c
                 taken[r] = slot + 1
         for r, key in todo:
-            self._attached[key] = (idx[r].copy(), cost[r].copy())
+            cache[key] = (idx[r].copy(), cost[r].copy())
         return idx, cost
 
     def costs(self, walk, starts, ends):
