@@ -1,9 +1,11 @@
 """
 Walk grids of the route planner, assets/map/<plane>/walk.png + walk.json, from the game's map textures (the
-AzurPromiliaData projection, map_textures.json) and the placements of assets/map/<plane>/objects.json.
+AzurPromiliaData projection, map_textures.json) and the placements of assets/map/<plane>/objects.json; road
+networks, assets/map/<plane>/roads.json, from the paths the game walks its characters along (world_paths).
 
     python -m dev_tools.route_extract grid --data /path/to/AzurPromiliaData/apc
     python -m dev_tools.route_extract grid --data ... --check          # exit 1 if a grid is outdated
+    python -m dev_tools.route_extract roads --data ...                 # after the grids
     python -m dev_tools.route_extract stats --data ... --tables /path/to/AzurPromiliaData/CN/tables \\
         --out /private/folder                                          # route statistics and plots
 
@@ -22,6 +24,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 import sys
 
@@ -306,6 +309,207 @@ def generate(data_folder, planes=GRID_PLANES):
     return files
 
 
+"""
+Roads
+"""
+ROAD_VERSION = 1
+ROAD_PLANES = (100000, 101000, 200000)
+# A path step longer than this is a jump between spawn positions, not a walk
+ROAD_STEP_M = 40.
+# Rise per horizontal metre above this is a climb or a fall
+ROAD_SLOPE = 1.
+# Nodes of different paths closer than this, with a clear line on the walk grid, are joined
+ROAD_LINK_M = 15.
+# Path points closer than this are one node
+ROAD_MERGE_M = 1.5
+# Parts of the network that do not meet are bridged by the shortest clear line between them up to this long,
+# an off-road segment inside the network
+ROAD_BRIDGE_M = 80.
+# Behaviour trees of flying characters
+ROAD_FLYING = ('_air',)
+
+
+def walked_paths(records, plane):
+    """
+    Paths of a plane that characters walk: not the flying patrols, not the spawn position lists
+    (objects drawing randomBornPos from them and nothing walking them)
+    """
+    out = []
+    for record in records:
+        users = record['users']
+        if record['plane'] != plane or len(record['points']) < 2:
+            continue
+        if any(flag in user for user in users for flag in ROAD_FLYING):
+            continue
+        if users and all(user.startswith('object:') for user in users):
+            continue
+        out.append(record)
+    return out
+
+
+def build_roads(records, plane, walk, base):
+    """
+    Args:
+        records: world_paths of the projection
+        plane (int):
+        walk (WalkGrid): The grid with its obstacles, for the joins
+        base (WalkGrid): The generated grid, for the path steps (the characters walk them)
+
+    Returns:
+        dict: roads.json
+    """
+    nodes, owner, edges = [], [], set()
+    cells = {}
+
+    def node(x, z, y, path):
+        key = (int(x // ROAD_MERGE_M), int(z // ROAD_MERGE_M))
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for k in cells.get((key[0] + dx, key[1] + dz), ()):
+                    if math.hypot(nodes[k][0] - x, nodes[k][1] - z) <= ROAD_MERGE_M:
+                        owner[k].add(path)
+                        return k
+        nodes.append([round(x, 2), round(z, 2), round(y, 2)])
+        owner.append({path})
+        cells.setdefault(key, []).append(len(nodes) - 1)
+        return len(nodes) - 1
+
+    paths = walked_paths(records, plane)
+    dropped = {'long': 0, 'steep': 0, 'blocked': 0}
+    for record in paths:
+        previous = None
+        for x, y, z in record['points']:
+            k = node(x, z, y, record['id'])
+            if previous is not None and previous != k:
+                a, b = nodes[previous], nodes[k]
+                length = math.hypot(b[0] - a[0], b[1] - a[1])
+                if length > ROAD_STEP_M:
+                    dropped['long'] += 1
+                elif abs(b[2] - a[2]) > ROAD_SLOPE * max(length, 1.):
+                    dropped['steep'] += 1
+                elif base.line(a[:2], b[:2]).is_blocked:
+                    dropped['blocked'] += 1
+                else:
+                    edges.add((min(previous, k), max(previous, k)))
+            previous = k
+    # Join the paths where they meet
+    joins = 0
+    if nodes:
+        xz = np.array([n[:2] for n in nodes])
+        d = np.hypot(xz[:, None, 0] - xz[None, :, 0], xz[:, None, 1] - xz[None, :, 1])
+        a, b = np.nonzero(np.triu(d <= ROAD_LINK_M, 1))
+        for i, j in zip(a.tolist(), b.tolist()):
+            if owner[i] & owner[j] or (i, j) in edges:
+                continue
+            if abs(nodes[i][2] - nodes[j][2]) > ROAD_SLOPE * max(d[i, j], 1.):
+                continue
+            if walk.line(nodes[i][:2], nodes[j][:2]).is_straight:
+                edges.add((i, j))
+                joins += 1
+    # Nodes on an edge only, numbered again
+    used = sorted({k for edge in edges for k in edge})
+    index = {k: n for n, k in enumerate(used)}
+    out_edges = sorted((index[i], index[j]) for i, j in edges)
+    out_nodes = [nodes[k] for k in used]
+    bridges = road_bridges(out_nodes, out_edges, walk)
+    metres = sum(math.hypot(out_nodes[j][0] - out_nodes[i][0], out_nodes[j][1] - out_nodes[i][1])
+                 for i, j in out_edges)
+    bridged = sum(math.hypot(out_nodes[j][0] - out_nodes[i][0], out_nodes[j][1] - out_nodes[i][1])
+                  for i, j in bridges)
+    return {
+        'plane': plane, 'nodes': out_nodes, 'edges': [list(e) for e in out_edges],
+        'bridges': [list(e) for e in bridges],
+        'generator': {'version': ROAD_VERSION, 'step_m': ROAD_STEP_M, 'slope': ROAD_SLOPE, 'link_m': ROAD_LINK_M,
+                      'merge_m': ROAD_MERGE_M, 'bridge_m': ROAD_BRIDGE_M},
+        'stats': {'paths': len(paths), 'nodes': len(out_nodes), 'edges': len(out_edges), 'joins': joins,
+                  'metres': round(metres), 'dropped': dropped, 'bridges': len(bridges),
+                  'bridge_metres': round(bridged), 'parts': road_parts(len(out_nodes), out_edges),
+                  'parts_bridged': road_parts(len(out_nodes), out_edges + bridges)},
+    }
+
+
+def road_parts(n, edges):
+    """
+    Returns:
+        list[int]: Sizes of the connected parts, largest first
+    """
+    parent = list(range(n))
+
+    def root(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for i, j in edges:
+        parent[root(i)] = root(j)
+    sizes = {}
+    for k in range(n):
+        sizes[root(k)] = sizes.get(root(k), 0) + 1
+    return sorted(sizes.values(), reverse=True)
+
+
+def road_bridges(nodes, edges, walk):
+    """
+    Shortest clear lines between parts of the network that do not meet (Kruskal over the parts), up to
+    ROAD_BRIDGE_M long and not steeper than ROAD_SLOPE.
+
+    Returns:
+        list[tuple[int, int]]:
+    """
+    n = len(nodes)
+    if n < 2:
+        return []
+    parent = list(range(n))
+
+    def root(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for i, j in edges:
+        parent[root(i)] = root(j)
+    xz = np.array([node[:2] for node in nodes])
+    d = np.hypot(xz[:, None, 0] - xz[None, :, 0], xz[:, None, 1] - xz[None, :, 1])
+    a, b = np.nonzero(np.triu(d <= ROAD_BRIDGE_M, 1))
+    order = np.argsort(d[a, b], kind='stable')
+    bridges = []
+    for i, j in zip(a[order].tolist(), b[order].tolist()):
+        ri, rj = root(i), root(j)
+        if ri == rj:
+            continue
+        if abs(nodes[i][2] - nodes[j][2]) > ROAD_SLOPE * max(d[i, j], 1.):
+            continue
+        if not walk.line(nodes[i][:2], nodes[j][:2]).is_straight:
+            continue
+        parent[ri] = rj
+        bridges.append((i, j))
+    return sorted(bridges)
+
+
+def generate_roads(data_folder, planes=ROAD_PLANES):
+    import module  # noqa: F401
+    from tasks.map.route.objects import load_objects
+    from tasks.map.route.walk import OBSTACLE_CATEGORIES, WalkGrid
+    data = Data(data_folder)
+    records = data.load('world_paths')
+    sha = data.manifest['files']['world_paths']['sha256']
+    files = {}
+    for ident in planes:
+        folder = os.path.join(ROOT, 'assets', 'map', str(ident))
+        base = WalkGrid.from_files(folder, ident)
+        # The grid as the planner loads it, without the roads this generates
+        walk = WalkGrid.from_files(folder, ident)
+        objects = load_objects(ident)
+        walk.add_obstacles([(r[0], r[1]) for category in OBSTACLE_CATEGORIES for r in objects.rows(category)])
+        roads = build_roads(records, ident, walk, base)
+        roads['data'] = data.version.replace('\n# Data: ', '; ')
+        roads['sources'] = {'world_paths': sha}
+        files[f'assets/map/{ident}/roads.json'] = json.dumps(roads, ensure_ascii=False, separators=(',', ':')) + '\n'
+    return files
+
+
 def write(files, check=False):
     changed = []
     for path, content in sorted(files.items()):
@@ -327,17 +531,17 @@ def write(files, check=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('command', choices=('grid', 'stats'))
+    parser.add_argument('command', choices=('grid', 'roads', 'stats'))
     parser.add_argument('--data', default=os.environ.get('APC_DATA'),
                         help='AzurPromiliaData project-current output, default $APC_DATA')
-    parser.add_argument('--check', action='store_true', help='grid: only report outdated files')
+    parser.add_argument('--check', action='store_true', help='grid, roads: only report outdated files')
     parser.add_argument('--tables', help='stats: decoded tables of the data repo, for the game paths')
     parser.add_argument('--out', help='stats: folder for the plots (private, not in the repo)')
     args = parser.parse_args(argv)
     if not args.data:
         parser.error('--data or APC_DATA is required')
-    if args.command == 'grid':
-        files = generate(args.data)
+    if args.command in ('grid', 'roads'):
+        files = generate(args.data) if args.command == 'grid' else generate_roads(args.data)
         changed = write(files, check=args.check)
         for path in changed:
             print(('outdated: ' if args.check else 'updated: ') + path)

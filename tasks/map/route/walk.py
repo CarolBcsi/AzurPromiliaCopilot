@@ -23,13 +23,18 @@ import numpy as np
 
 from alasio.ext import env
 
-from tasks.map.route.objects import plane_id
+from tasks.map.route.objects import load_objects, plane_id
 
-BLOCKED, LAND, WATER, SPARSE, STEEP = 0, 1, 2, 3, 4
-# Cost per metre of each class: swimming is slow, steep ground means climbing, sparse ground is unexplored
-COSTS = {BLOCKED: math.inf, LAND: 1., WATER: 3., SPARSE: 1.5, STEEP: 2.}
+BLOCKED, LAND, WATER, SPARSE, STEEP, OBSTACLE, ROAD = 0, 1, 2, 3, 4, 5, 6
 # Cost factor of cells the character walked on, from walked tracks
 LEARNED = 0.6
+# Cost per metre of each class: swimming is slow, steep ground means climbing, sparse ground is unexplored; the
+# game walks its characters along the roads (tasks/map/route/roads.py), they cost what walked cells cost
+COSTS = {BLOCKED: math.inf, LAND: 1., WATER: 3., SPARSE: 1.5, STEEP: 2., OBSTACLE: math.inf, ROAD: LEARNED}
+# Objects in the way (objects.json categories), set as OBSTACLE cells when the grid loads: 灌木 stops the
+# character on the paths until a kibo skill clears it; rocks, ores, trees and the big fibre plants are solid
+# (the stuck spots of the nav soak had them within 4 m)
+OBSTACLE_CATEGORIES = ('bush', 'stone', 'ore', 'tree', 'fibre')
 # A straight line is kept while its cost is at most this many times its length
 STRAIGHT_SLACK = 1.15
 # A* searches the bounding box of the two points widened by this many metres first
@@ -100,6 +105,34 @@ class WalkGrid:
             self._cost = cost
         return self._cost
 
+    def add_obstacles(self, points):
+        """
+        Args:
+            points: (x, z) of objects the character cannot walk through
+        """
+        if not self.classes.flags.writeable:
+            self.classes = self.classes.copy()
+        for x, z in points:
+            i, j = self.cell_of(x, z)
+            if self.contains(i, j) and self.classes[j, i] != BLOCKED:
+                self.classes[j, i] = OBSTACLE
+        self._cost = None
+
+    def add_roads(self, segments):
+        """
+        Args:
+            segments: ((x, z), (x, z)) of the roads, their cells become ROAD over any obstacle
+        """
+        if not self.classes.flags.writeable:
+            self.classes = self.classes.copy()
+        for a, b in segments:
+            i, j, _, _ = self._samples(a, b)
+            ends = np.array([self.cell_of(*a), self.cell_of(*b)])
+            i, j = np.append(i, ends[:, 0]), np.append(j, ends[:, 1])
+            inside = (i >= 0) & (i < self.width) & (j >= 0) & (j < self.height)
+            self.classes[j[inside], i[inside]] = ROAD
+        self._cost = None
+
     def cell_of(self, x, z):
         """
         Returns:
@@ -138,9 +171,9 @@ class WalkGrid:
         classes[inside] = self.classes[j[inside], i[inside]]
         cost = np.full(i.shape, math.inf, dtype=np.float32)
         cost[inside] = self.cost[j[inside], i[inside]]
-        # The cells of both ends are where the character stands
+        # The cells of both ends are where the character stands, e.g. a node next to a bush
         blocked = np.isinf(cost)
-        blocked[[0, -1]] = False
+        blocked[((i == i[0]) & (j == j[0])) | ((i == i[-1]) & (j == j[-1]))] = False
         cost = np.where(np.isinf(cost), 1., cost)
         return LineCheck(length=length, cost=float(cost.sum() * step) + (math.inf if blocked.any() else 0.),
                          blocked=float(blocked.sum() * step), water=float((classes == WATER).sum() * step),
@@ -173,8 +206,9 @@ class WalkGrid:
             inside = (i >= 0) & (i < self.width) & (j >= 0) & (j < self.height)
             c = np.full(i.shape, np.inf, dtype=np.float32)
             c[inside] = cost[j[inside], i[inside]]
-            # The cells of both ends are where the character stands
-            c[:, [0, -1]] = np.where(np.isinf(c[:, [0, -1]]), 1., c[:, [0, -1]])
+            # The cells of both ends are where the character stands, e.g. a node next to a bush
+            ends = ((i == i[:, :1]) & (j == j[:, :1])) | ((i == i[:, -1:]) & (j == j[:, -1:]))
+            c = np.where(ends & np.isinf(c), np.float32(1.), c)
             blocked = np.isinf(c).any(axis=1)
             total = np.where(np.isinf(c), 1., c).sum(axis=1) * length / n
             out[k:k + chunk] = np.where(blocked, np.inf, total)
@@ -369,4 +403,13 @@ def _load_walk(plane):
     folder = os.path.join(str(env.PROJECT_ROOT), 'assets', 'map', str(plane))
     if not os.path.exists(os.path.join(folder, 'walk.json')):
         return None
-    return WalkGrid.from_files(folder, plane)
+    walk = WalkGrid.from_files(folder, plane)
+    objects = load_objects(plane)
+    walk.add_obstacles([(row[0], row[1]) for category in OBSTACLE_CATEGORIES for row in objects.rows(category)])
+    roads = os.path.join(folder, 'roads.json')
+    if os.path.exists(roads):
+        with open(roads, encoding='utf-8') as f:
+            data = json.load(f)
+        nodes = data['nodes']
+        walk.add_roads([(nodes[i][:2], nodes[j][:2]) for i, j in data['edges']])
+    return walk

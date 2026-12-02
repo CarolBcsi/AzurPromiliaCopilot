@@ -71,3 +71,11 @@ class HomeSatiety(a.DashboardDynamicTotal):
 
 class HomeWheat(a.DashboardAmount):
     pass
+
+
+class HomeEgg(a.DashboardAmount):
+    pass
+
+
+class HomeHatching(a.DashboardDynamicTotal):
+    pass

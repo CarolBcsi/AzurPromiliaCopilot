@@ -118,10 +118,31 @@
         "en-US": "Food table"
       }
     },
+    "card-Home-HomeHatch": {
+      "i18n": {
+        "zh-CN": "孵化桩",
+        "en-US": "Hatchery"
+      }
+    },
     "card-Home-HomeOrder": {
       "i18n": {
         "zh-CN": "订单看板",
         "en-US": "Order board"
+      }
+    }
+  },
+  "gather": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "采集",
+        "en-US": "Gathering"
+      }
+    },
+    "card-Gather-Gather": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "采集",
+        "en-US": "Gathering"
       }
     }
   },

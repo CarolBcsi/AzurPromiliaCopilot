@@ -12,6 +12,9 @@ Tiles: row 0 = north, col 0 = west.
 The output is assets/map/bigmap/texture/<plane>.webp: grey, 0.25 px per declared map px (2048 px for the
 8192 px maps of 新芽山谷 and 弗利斯城邦), lossy WebP, matching does not see the compression; and
 texture.json with the source textures and their sha256.
+
+With `--data`, assets/map/bigmap/markers.json gets the static markers of the planes (world_markers of the
+projection: world_filter_mark rows placed in a scene): {plane: [[marker id, MapMarkerType id, x, z], ...]}.
 """
 import argparse
 import hashlib
@@ -82,6 +85,22 @@ def find_projection(folder, plane):
     if single:
         return {(): single}
     return {}
+
+
+def static_markers(folder, planes):
+    """
+    Returns:
+        dict: {plane id (str): [[marker id, MapMarkerType id, x, z], ...]}, sorted by marker id
+    """
+    with open(os.path.join(folder, 'world_markers.json'), encoding='utf-8') as f:
+        rows = json.load(f)
+    out = {}
+    for row in rows:
+        if row.get('template') or row.get('plane') not in planes or not row.get('position'):
+            continue
+        x, _, z = row['position']
+        out.setdefault(str(row['plane']), []).append([int(row['id']), int(row['type']), round(x, 2), round(z, 2)])
+    return {plane: sorted(markers) for plane, markers in sorted(out.items())}
 
 
 def load_rgb(file):
@@ -167,6 +186,14 @@ def main():
     with open(index_file, 'w', encoding='utf-8') as f:
         json.dump([index[k] for k in sorted(index)], f, ensure_ascii=False, indent=1)
         f.write('\n')
+    if args.data:
+        markers = static_markers(args.data, set(index))
+        file = os.path.join(os.path.dirname(OUTPUT), 'markers.json')
+        with open(file, 'w', encoding='utf-8') as f:
+            f.write('{\n' + ',\n'.join(
+                f' "{plane}": [\n' + ',\n'.join(f'  {json.dumps(m)}' for m in rows) + '\n ]'
+                for plane, rows in markers.items()) + '\n}\n')
+        print(f'{file}: {sum(len(v) for v in markers.values())} static markers')
 
 
 if __name__ == '__main__':

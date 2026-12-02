@@ -37,6 +37,7 @@
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
       "Dungeon": {"file": "combat/combat_model.py", "cls": "Dungeon", "task": "Dungeon"},
       "DungeonRunsToday": {"file": "combat/combat_model.py", "cls": "DungeonRunsToday", "task": "Dungeon"},
+      "DungeonLossesToday": {"file": "combat/combat_model.py", "cls": "DungeonLossesToday", "task": "Dungeon"},
       "StaminaPotion": {"file": "combat/combat_model.py", "cls": "StaminaPotion", "task": "Dungeon"},
       "PotionUsedToday": {"file": "combat/combat_model.py", "cls": "PotionUsedToday", "task": "Dungeon"}
     },
@@ -72,9 +73,18 @@
       "PotionExpiring": {"file": "dashboard/dashboard_model.py", "cls": "PotionExpiring", "task": "Dashboard"},
       "HomeCoin": {"file": "dashboard/dashboard_model.py", "cls": "HomeCoin", "task": "Dashboard"},
       "HomeSatiety": {"file": "dashboard/dashboard_model.py", "cls": "HomeSatiety", "task": "Dashboard"},
-      "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"}
+      "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
+      "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
+      "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
+  },
+  "Gather": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Gather"},
+      "Gather": {"file": "gather/gather_model.py", "cls": "Gather", "task": "Gather"}
+    },
+    "config": {"task": ["Gather"], "group": []}
   },
   "Home": {
     "group": {
@@ -84,6 +94,7 @@
       "HomeFarm": {"file": "home/home_model.py", "cls": "HomeFarm", "task": "Home"},
       "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "Home"},
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
+      "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
     "config": {"task": ["Home"], "group": []}
@@ -127,7 +138,9 @@
       "PotionExpiring": {"file": "dashboard/dashboard_model.py", "cls": "PotionExpiring", "task": "Dashboard"},
       "HomeCoin": {"file": "dashboard/dashboard_model.py", "cls": "HomeCoin", "task": "Dashboard"},
       "HomeSatiety": {"file": "dashboard/dashboard_model.py", "cls": "HomeSatiety", "task": "Dashboard"},
-      "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"}
+      "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
+      "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
+      "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

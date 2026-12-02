@@ -13,6 +13,17 @@ Dungeon:
     MaxRuns:
       value: 0
       range: 0~99
+    ActiveSlot:
+      value: 1
+      option: [ 0, 1, 2, 3 ]
+    Fallback: true
+    FallbackLosses:
+      value: 2
+      range: 1~10
+    FallbackStage:
+      value: next
+      # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
+      option: [ next, none ]
 
 StaminaPotion:
   args:
@@ -43,6 +54,14 @@ PotionUsedToday:
 DungeonRunsToday:
   parent: DashboardAmount
   dashboard_color: "#5ab4f0"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+DungeonLossesToday:
+  parent: DashboardAmount
+  dashboard_color: "#e05a5a"
   args:
     ServerUpdate:
       dt: static-hide

@@ -72,6 +72,18 @@ COMBAT_EXIT = Asset(
         ),
     )
 )
+# Banner above the HP bar, 自动战斗中, native auto battle has something to fight (dungeon and world HUD)
+COMBAT_FIGHTING = Asset(
+    path=_path_, name='COMBAT_FIGHTING',
+    search=(590, 535, 720, 585),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(609, 552, 674, 569), color=(139, 150, 203)
+            # source='~s2_lv1_auto.webp'
+        ),
+    )
+)
 # Dungeon HUD: the label 挑战目标
 COMBAT_GOAL = Asset(
     path=_path_, name='COMBAT_GOAL',
@@ -92,6 +104,18 @@ COMBAT_STANDBY = Asset(
         Template(
             area=(625, 551, 677, 570), color=(125, 140, 190)
             # source='~d_041510.webp'
+        ),
+    )
+)
+# Banner above the HP bar, 玩家接管中, the player moved the joystick and has the control for a moment
+COMBAT_TAKEOVER = Asset(
+    path=_path_, name='COMBAT_TAKEOVER',
+    search=(590, 535, 720, 585),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(609, 552, 674, 569), color=(216, 182, 144)
+            # source='~s1_walk1.webp'
         ),
     )
 )

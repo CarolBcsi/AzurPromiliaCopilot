@@ -1,0 +1,504 @@
+"""
+The open world: where the player is, going somewhere, running a route.
+
+World puts the big map (teleports, where the player is), the minimap tracker, the walk (MapControl.goto) and the
+route planner (tasks/map/route) together, in world metres (x, z):
+
+    class Gather(World):
+        def run(self):
+            plan = plan_route(targets, self.world_teleports(100000))
+            self.route_run(plan, self.gather_stop, record=record, deadline=deadline)
+
+A route runs leg by leg: teleport to the landing of the leg, then walk to each stop through its via points and
+let the handler act there ('done', 'failed' or 'skip', see RouteRecord). A lost position is found again on the
+big map, or by teleporting to the landing of the leg again; a teleport that is not activated is replaced by the
+nearest one that is.
+
+Interruptions are extension points for the other features, override them in a subclass or a mixin:
+- A dialog or a story scene covers the HUD: the walk hands it to ui_additional() (popup handling, where the
+  story skip lives) and goes on by itself.
+- is_world_combat() / handle_world_combat(): a fight started in the field. The walk stops when the check
+  returns True, the handler fights, then the route goes on to the same stop.
+- is_world_dead() / handle_world_dead(): the character fell and waits to be revived.
+- handle_world_stuck(stop): the walk made no progress to a stop; the default gives the stop up.
+"""
+import math
+import time
+from dataclasses import dataclass, field
+
+from alasio.logger import logger
+
+from tasks.map.bigmap.bigmap import BigMap
+from tasks.map.control.control import MapControl
+from tasks.map.control.waypoint import Waypoint
+from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.route.planner import RouteStop, route_points, walk_costs
+from tasks.map.route.roads import load_roads
+from tasks.map.route.walk import load_walk
+
+DONE, FAILED, SKIP = 'done', 'failed', 'skip'
+
+
+@dataclass
+class RouteRun:
+    """What a route_run() did"""
+    done: int = 0
+    failed: int = 0
+    skipped: int = 0
+    legs: int = 0
+    # Teleports of legs that were not activated
+    locked: list = field(default_factory=list)
+    # Why the run stopped before the end: 'time', 'failures', 'teleports' (none activated on the map),
+    # 'enough' (the caller has what it went for), '' if it ran to the end
+    aborted: str = ''
+    started: float = field(default_factory=time.time)
+    # enough() of route_run()
+    enough: object = field(default=None, repr=False)
+
+    def __str__(self):
+        seconds = time.time() - self.started
+        text = (f'RouteRun(legs={self.legs}, done={self.done}, failed={self.failed}, skipped={self.skipped}, '
+                f'{seconds / 60:.1f} min')
+        if self.locked:
+            text += f', locked={self.locked}'
+        if self.aborted:
+            text += f', aborted={self.aborted}'
+        return text + ')'
+
+
+class World(MapControl, BigMap):
+    # Walk instead of teleporting when the target is this close, or when walking there is shorter than walking
+    # from the nearest landing plus TELEPORT_METRES (a teleport takes 15-28 s, about 90 m of running)
+    WALK_LIMIT = 80.
+    TELEPORT_METRES = 90.
+    # Metres from a stop that count as arrived; blocked this close counts too, a node on a bush or a ledge is
+    # within the 3 m of its 采集 row
+    STOP_THRESHOLD = 2.
+    STOP_BLOCKED = 3.
+    # A route stops after this many failed stops in a row
+    FAILURES_IN_ROW = 5
+    # Seconds to get a fix of the minimap
+    LOCATE_TIMEOUT = 4
+    # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up
+    DETOUR_SIDES = (1, -1)
+    DETOUR_BACK = 3.
+    DETOUR_SIDE = 6.
+
+    """
+    Position
+    """
+
+    def world_locate(self, timeout=None):
+        """
+        A fix of the minimap tracker on the world HUD.
+
+        Returns:
+            tuple[MapPlane, tuple[float, float]] | None: None if the tracker has no plane or no fix
+
+        Pages:
+            in: page_main
+        """
+        if not self.minimap.plane:
+            return None
+        for _ in self.loop(timeout=timeout or self.LOCATE_TIMEOUT):
+            if not self.is_in_main():
+                if self.ui_additional():
+                    continue
+                continue
+            result = self.minimap.update(self.device.image)
+            if result.position is not None:
+                return MapPlane.find(result.plane), result.position
+        return None
+
+    def world_position(self):
+        """
+        Where the player is: the minimap tracker, the big map when the tracker cannot tell.
+
+        Returns:
+            tuple[MapPlane, tuple[float, float]] | None: Map and world (x, z), None if unknown
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        self.ui_goto_main()
+        found = self.world_locate()
+        if found is not None:
+            return found
+        found = self.bigmap_player()
+        self.ui_goto_main()
+        if found is None:
+            logger.warning('World position unknown')
+            return None
+        plane, position = found
+        self.map_init(plane, position=position, radius=30)
+        return self.world_locate() or (plane, position)
+
+    """
+    Going somewhere
+    """
+
+    def world_teleports(self, plane=None):
+        """
+        Teleports to plan with: the ones of the plane, without those found locked during this run.
+
+        Returns:
+            list[Teleport]:
+        """
+        out = []
+        for teleport in Teleport.instances.values():
+            if teleport.is_gate or not teleport.landing or teleport in self.teleport_locked:
+                continue
+            if plane is not None and teleport.arrival_plane_id != MapPlane.find(plane).id:
+                continue
+            out.append(teleport)
+        return out
+
+    def world_goto(self, plane, position, threshold=None):
+        """
+        Go to a position: walk if it is close on the same map, otherwise teleport to the nearest activated
+        landing first, then walk around lakes and cliffs with the via points of the walk grid.
+
+        Args:
+            plane (MapPlane | int | str):
+            position (tuple[float, float]): World (x, z)
+            threshold (float): Metres that count as arrived
+
+        Returns:
+            bool: If arrived
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        plane = MapPlane.find(plane)
+        position = (float(position[0]), float(position[1]))
+        logger.hr(f'World goto {plane.cn} ({position[0]:.1f}, {position[1]:.1f})', level=2)
+        here = self.world_position()
+        walk = load_walk(plane)
+        start = None
+        if here is not None and here[0].id == plane.id:
+            landings = [t.landing for t in self.world_teleports(plane)]
+            direct = float(walk_costs(walk, [here[1]], [position])[0])
+            via_landing = min((float(c) for c in walk_costs(walk, landings, [position] * len(landings))),
+                              default=math.inf)
+            if direct <= self.WALK_LIMIT or direct <= via_landing + self.TELEPORT_METRES:
+                start = here[1]
+        if start is None:
+            teleport = self.teleport_nearest(plane, position)
+            if teleport is None:
+                return False
+            self.map_init(teleport.arrival_plane, teleport.landing)
+            start = teleport.landing
+        points = route_points(walk, load_roads(plane) if walk is not None else None, start, position).points
+        stop = RouteStop(position=points[-1], kind='goto')
+        return self.route_walk(points[:-1], stop, threshold=threshold) == 'arrive'
+
+    def route_walk(self, via, stop, threshold=None):
+        """
+        Walk through via points to a stop, handling interruptions on the way.
+
+        Returns:
+            str: 'arrive', 'stuck', 'timeout', 'lost' (position not found again)
+        """
+        threshold = threshold or self.route_threshold(stop)
+        waypoints = [Waypoint(tuple(p), expected_end=self.world_interrupts()) for p in via]
+        if threshold < self.STOP_THRESHOLD:
+            # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
+            waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1.,
+                                      expected_end=self.world_interrupts()))
+            waypoints.append(Waypoint(tuple(stop.position), threshold=threshold, speed='walk',
+                                      blocked_threshold=threshold, expected_end=self.world_interrupts()))
+        else:
+            waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
+                                      blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
+        names = {check.__name__ for check in self.world_interrupts()}
+        detours = list(self.DETOUR_SIDES)
+        while waypoints:
+            results = self.goto(*waypoints)
+            reached = sum(1 for r in results if r == 'arrive')
+            last = results[-1] if results else 'arrive'
+            if last == 'arrive' and reached >= len(waypoints):
+                return 'arrive'
+            # Go on from the waypoint that stopped
+            waypoints = waypoints[reached:]
+            if last in names:
+                self.handle_world_interrupt(last)
+                continue
+            if last == 'lost':
+                if self.world_relocate():
+                    continue
+                return 'lost'
+            if last == 'stuck' and detours:
+                self.route_detour(waypoints[0].position, detours.pop(0))
+                continue
+            return last
+        return 'arrive'
+
+    def route_detour(self, target, side):
+        """
+        The walk is stuck on a tree, a fence or a rock the walk grid does not know: step back and aside.
+
+        Args:
+            target (tuple[float, float]): Where the walk was going
+            side (int): 1 for the right of the way to the target, -1 for the left
+        """
+        here = self.minimap.position
+        if here is None:
+            return
+        way = math.atan2(target[0] - here[0], target[1] - here[1])
+        back, aside = self.DETOUR_BACK, self.DETOUR_SIDE * side
+        point = (here[0] - back * math.sin(way) + aside * math.cos(way),
+                 here[1] - back * math.cos(way) - aside * math.sin(way))
+        logger.info(f'Stuck, detour to the {"right" if side > 0 else "left"}: '
+                    f'({point[0]:.1f}, {point[1]:.1f})')
+        self.goto(Waypoint(point, threshold=2., timeout=8))
+
+    def world_relocate(self):
+        """
+        Find the position again after the tracker lost it.
+
+        Returns:
+            bool: If found on the same map
+        """
+        plane = self.minimap.plane
+        logger.info('Position lost, locate on the big map')
+        found = self.bigmap_player()
+        self.ui_goto_main()
+        if found is None or (plane and found[0].id != plane):
+            return False
+        self.map_init(found[0], position=found[1], radius=30)
+        return True
+
+    """
+    Routes
+    """
+
+    def route_run(self, plan, handler, record=None, deadline=None, enough=None):
+        """
+        Run the legs of a RoutePlan.
+
+        Args:
+            plan (RoutePlan):
+            handler (callable): handler(stop) -> 'done', 'failed' or 'skip', called on arrival at each target
+            record (RouteRecord): Updated with every stop and saved at the end, targets it has are skipped
+            deadline (float): time.time() after which no new stop is started
+            enough (callable): enough() -> True when the run has what it went for, checked before each stop
+
+        Returns:
+            RouteRun:
+        """
+        logger.hr('Route run', level=1)
+        logger.info(f'Route: {plan.stats()}')
+        run = RouteRun()
+        run.enough = enough
+        try:
+            for leg in plan.legs:
+                if self._route_over(run, deadline):
+                    break
+                self.route_leg(leg, handler, record, deadline, run)
+        finally:
+            if record is not None:
+                record.save()
+        logger.attr('RouteRun', run)
+        return run
+
+    def _route_over(self, run, deadline):
+        if deadline is not None and time.time() >= deadline:
+            run.aborted = 'time'
+        elif run.enough is not None and run.enough():
+            run.aborted = 'enough'
+        return bool(run.aborted)
+
+    def route_leg(self, leg, handler, record, deadline, run):
+        """
+        One leg: teleport to its landing, then every stop in order.
+        """
+        targets = [stop.target for stop in leg.stops if stop.target is not None]
+        if record is not None and not record.filter(targets):
+            logger.info(f'Leg {leg.teleport.cn}: every target is collected')
+            run.skipped += len(targets)
+            return
+        logger.hr(f'Leg {leg.teleport.cn}, {len(targets)} targets', level=2)
+        run.legs += 1
+        teleport = leg.teleport
+        if not self.teleport(teleport):
+            run.locked.append(teleport.cn)
+            # The nearest activated teleport instead, the walk to the first target is longer
+            first = targets[0].position if targets else teleport.landing
+            teleport = self.teleport_nearest(teleport.arrival_plane, first)
+            if teleport is None:
+                # No activated teleport on the map, the other legs would not get further
+                run.skipped += len(targets)
+                run.aborted = 'teleports'
+                return
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        failures = 0
+        via = []
+        trapped = False
+        for stop in leg.stops:
+            if stop.is_via:
+                via.append(stop.position)
+                continue
+            if self._route_over(run, deadline):
+                return
+            if record is not None and not record.available(stop.target):
+                via = []
+                run.skipped += 1
+                continue
+            if trapped:
+                # Stuck at the stop before: walking on from there is often stuck too, start at the landing again
+                via = self.route_restart(teleport, stop)
+            start, started = self.minimap.position, time.time()
+            result = self.route_walk(via, stop)
+            via = []
+            if result == 'lost':
+                result = self.route_reteleport(teleport, stop)
+            trapped = result == 'stuck'
+            self.route_walk_log(stop, result, start, started)
+            if result == 'arrive':
+                outcome = handler(stop)
+            elif result == 'lost':
+                logger.warning(f'Leg {leg.teleport.cn} lost, the rest of the leg is skipped')
+                run.failed += 1
+                if record is not None:
+                    record.failed(stop.target)
+                return
+            else:
+                outcome = self.handle_world_stuck(stop)
+            logger.info(f'Stop {stop}: {outcome}')
+            if outcome == DONE:
+                run.done += 1
+                failures = 0
+                if record is not None:
+                    record.done(stop.target)
+            elif outcome == FAILED:
+                run.failed += 1
+                failures += 1
+                if record is not None:
+                    record.failed(stop.target)
+                if failures >= self.FAILURES_IN_ROW:
+                    run.aborted = 'failures'
+                    return
+            else:
+                run.skipped += 1
+
+    def route_threshold(self, stop):
+        """
+        Returns:
+            float: Metres from a stop that count as arrived, overridden for stops that need to be closer
+        """
+        return self.STOP_THRESHOLD
+
+    def route_walk_log(self, stop, result, start, started):
+        """One line per walk: time, straight distance, where it ended and how far from the stop"""
+        end = self.minimap.position
+        text = f'Walk {result} in {time.time() - started:.1f}s'
+        if start is not None and end is not None:
+            text += f', {math.dist(start, end):.1f} m straight'
+        if end is not None:
+            text += f', at ({end[0]:.1f}, {end[1]:.1f}), {math.dist(end, stop.position):.2f} m off'
+        logger.info(text)
+
+    def route_restart(self, teleport, stop):
+        """
+        Teleport to the landing of the leg again.
+
+        Returns:
+            list: Via points from the landing to the stop, [] if the teleport failed (walk from where it stands)
+        """
+        logger.info(f'Stuck before, teleport to {teleport.cn} again')
+        if not self.teleport(teleport):
+            return []
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        walk = load_walk(teleport.arrival_plane)
+        roads = load_roads(teleport.arrival_plane) if walk is not None else None
+        return route_points(walk, roads, teleport.landing, stop.position).points[:-1]
+
+    def route_reteleport(self, teleport, stop):
+        """
+        The position is lost and the big map did not find it: teleport to the landing of the leg again and walk
+        to the stop from there.
+
+        Returns:
+            str: Result of the walk, 'lost' if the teleport failed too
+        """
+        logger.warning(f'Position lost, teleport to {teleport.cn} again')
+        if not self.teleport(teleport):
+            return 'lost'
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        walk = load_walk(teleport.arrival_plane)
+        roads = load_roads(teleport.arrival_plane) if walk is not None else None
+        points = route_points(walk, roads, teleport.landing, stop.position).points
+        return self.route_walk(points[:-1], stop)
+
+    """
+    Interruptions, extension points
+    """
+
+    def world_interrupts(self):
+        """
+        Checks that stop the walk, each called every frame; the name of the one that fired comes back from
+        goto() and goes to handle_world_interrupt().
+
+        Returns:
+            list[callable]:
+        """
+        return [self.is_world_combat, self.is_world_dead]
+
+    def handle_world_interrupt(self, name):
+        """
+        Args:
+            name (str): Name of the check that fired
+
+        Returns:
+            bool: If handled
+        """
+        logger.info(f'World interrupt: {name}')
+        if name == 'is_world_combat':
+            return self.handle_world_combat()
+        if name == 'is_world_dead':
+            return self.handle_world_dead()
+        return False
+
+    def is_world_combat(self):
+        """
+        Returns:
+            bool: If a fight started in the field, overridden by field combat
+        """
+        return False
+
+    def handle_world_combat(self):
+        """
+        Fight until the world HUD is back, overridden by field combat
+
+        Returns:
+            bool: If handled
+        """
+        return False
+
+    def is_world_dead(self):
+        """
+        Returns:
+            bool: If the character fell and waits to be revived
+        """
+        return False
+
+    def handle_world_dead(self):
+        """
+        Revive, the route then goes on from where the character stands
+
+        Returns:
+            bool: If handled
+        """
+        return False
+
+    def handle_world_stuck(self, stop):
+        """
+        The walk made no progress to a stop (a wall, a cliff, a closed passage).
+
+        Returns:
+            str: 'failed' to give the stop up, the route goes on to the next one
+        """
+        logger.warning(f'Stuck on the way to {stop}')
+        return FAILED

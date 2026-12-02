@@ -32,14 +32,15 @@ SCREEN_CENTRE = (640, 360)
 # MapPlane.enter_scale, 0.5 on 新芽山谷: 0.5 * 1.0877 = 0.5438 screen px per texture px = 2.1215 px/m.
 SCALE_UNIT = 1.0877
 
-# Screen areas of the big map that are not map: title, map name, X, right column, world map button,
-# kibo duel and compass buttons, zoom slider, ping and UID, the frame
+# Screen areas of the big map that are not map: title, map name, X, right column, world map button and its
+# clouds, kibo duel and compass buttons, zoom slider, ping and UID, the frame
 UI_AREAS = (
     (0, 0, 180, 66),
     (530, 18, 750, 72),
     (1196, 8, 1280, 68),
     (1180, 296, 1280, 545),
     (1050, 540, 1280, 720),
+    (880, 672, 1050, 720),
     (52, 506, 145, 695),
     (452, 640, 828, 682),
     (0, 688, 300, 720),

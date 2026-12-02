@@ -31,6 +31,8 @@ class Generator(IndexGenerator):
     def combat_options(cls, data):
         from tasks.weekly.keywords import WeeklyBoss
         data = deep_set(data, keys='Dungeon.args.Stage.option', value=[d.name for d in _daily_dungeons()])
+        data = deep_set(data, keys='Dungeon.args.FallbackStage.option',
+                        value=['next', 'none'] + [d.name for d in _daily_dungeons()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
         data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
         groups = {}
@@ -46,6 +48,7 @@ class Generator(IndexGenerator):
             for d in _daily_dungeons():
                 label = f'{d.tab_keyword.text(lang)} - {d.text(lang)}'
                 data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', d.name], value=label)
+                data = deep_set(data, keys=['Dungeon', 'FallbackStage', lang, 'option_i18n', d.name], value=label)
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
             surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
@@ -87,6 +90,37 @@ class Generator(IndexGenerator):
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],
                                 value=f'{food.text(lang)} (+{food.pet_satiety})')
+        return data
+
+    @args_yaml_postprocess('gather')
+    def gather_options(cls, data):
+        from tasks.gather.gather import GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, gather_options
+        options = [OPTION_NEEDS, OPTION_EGG] + [k.name for k in gather_options()]
+        data = deep_set(data, keys='Gather.args.Targets.option', value=options)
+        return deep_set(data, keys='Gather.args.Planes.option', value=[f'MapPlane_{p}' for p in GATHER_PLANES])
+
+    @i18n_json_postprocess('gather')
+    def gather_i18n(cls, data):
+        from tasks.gather.gather import CATEGORY_EN, GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, gather_options
+        from tasks.gather.keywords import GatherCategory
+        from tasks.map.keywords import MapPlane
+        special = {OPTION_NEEDS: ('订单所需', 'What the orders need'), OPTION_EGG: ('野外的奇波蛋', 'Wild kibo eggs')}
+        for lang in LANGS:
+            for name, texts in special.items():
+                data = deep_set(data, keys=['Gather', 'Targets', lang, 'option_i18n', name],
+                                value=texts[0] if lang == 'zh-CN' else texts[1])
+            for keyword in gather_options():
+                if isinstance(keyword, GatherCategory):
+                    name = keyword.cn if lang == 'zh-CN' else CATEGORY_EN.get(keyword.id, keyword.cn)
+                    label = f'{name}（全部）' if lang == 'zh-CN' else f'{name} (all)'
+                else:
+                    category = keyword.category_keyword
+                    group = category.cn if lang == 'zh-CN' else CATEGORY_EN.get(category.id, category.cn)
+                    label = f'{keyword.text(lang)} - {group}'
+                data = deep_set(data, keys=['Gather', 'Targets', lang, 'option_i18n', keyword.name], value=label)
+            for plane in GATHER_PLANES:
+                data = deep_set(data, keys=['Gather', 'Planes', lang, 'option_i18n', f'MapPlane_{plane}'],
+                                value=MapPlane.find(plane).text(lang))
         return data
 
 

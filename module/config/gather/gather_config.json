@@ -1,0 +1,62 @@
+{
+  "card-Gather-Gather": {
+    "_info": {"group": "Gather", "arg": "_info", "card": "card-Gather-Gather"},
+    "Gather": {
+      "Targets": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "Targets",
+        "dt": "filter-order",
+        "value": ["GatherCategory_5"],
+        "option": ["GatherNeeds", "GatherEgg", "GatherCategory_1", "GatherCategory_2", "GatherCategory_3", "GatherCategory_4", "GatherCategory_5", "GatherItem_1001", "GatherItem_1002", "GatherItem_1003", "GatherItem_1004", "GatherItem_1005", "GatherItem_1006", "GatherItem_1007", "GatherItem_1008", "GatherItem_1009", "GatherItem_2001", "GatherItem_2002", "GatherItem_2003", "GatherItem_2004", "GatherItem_2005", "GatherItem_2006", "GatherItem_2007", "GatherItem_2008", "GatherItem_2009", "GatherItem_3001", "GatherItem_3002", "GatherItem_3003", "GatherItem_3004", "GatherItem_4001", "GatherItem_4002", "GatherItem_4003", "GatherItem_4004", "GatherItem_4005", "GatherItem_4006", "GatherItem_4007", "GatherItem_4008", "GatherItem_4009", "GatherItem_4010", "GatherItem_4011", "GatherItem_5001", "GatherItem_5002", "GatherItem_5003", "GatherItem_5004", "GatherItem_5006", "GatherItem_5007", "GatherItem_5009", "GatherItem_5011", "GatherItem_5012", "GatherItem_5013", "GatherItem_5014", "GatherItem_5017", "GatherItem_5018", "GatherItem_5023", "GatherItem_5025"],
+        "layout": "vert"
+      },
+      "Planes": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "Planes",
+        "dt": "filter-order",
+        "value": ["MapPlane_100000"],
+        "option": ["MapPlane_100000", "MapPlane_101000"],
+        "layout": "vert"
+      },
+      "TimeLimit": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 240
+      },
+      "EggTimeLimit": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "EggTimeLimit",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 1,
+        "le": 60
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Gather",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Gather",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}
