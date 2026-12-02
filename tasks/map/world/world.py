@@ -74,6 +74,10 @@ class World(MapControl, BigMap):
     FAILURES_IN_ROW = 5
     # Seconds to get a fix of the minimap
     LOCATE_TIMEOUT = 4
+    # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up
+    DETOUR_SIDES = (1, -1)
+    DETOUR_BACK = 3.
+    DETOUR_SIDE = 6.
 
     """
     Position
@@ -196,6 +200,7 @@ class World(MapControl, BigMap):
         waypoints.append(Waypoint(tuple(stop.position), threshold=threshold or self.STOP_THRESHOLD,
                                   expected_end=self.world_interrupts()))
         names = {check.__name__ for check in self.world_interrupts()}
+        detours = list(self.DETOUR_SIDES)
         while waypoints:
             results = self.goto(*waypoints)
             reached = sum(1 for r in results if r == 'arrive')
@@ -211,8 +216,30 @@ class World(MapControl, BigMap):
                 if self.world_relocate():
                     continue
                 return 'lost'
+            if last == 'stuck' and detours:
+                self.route_detour(waypoints[0].position, detours.pop(0))
+                continue
             return last
         return 'arrive'
+
+    def route_detour(self, target, side):
+        """
+        The walk is stuck on a tree, a fence or a rock the walk grid does not know: step back and aside.
+
+        Args:
+            target (tuple[float, float]): Where the walk was going
+            side (int): 1 for the right of the way to the target, -1 for the left
+        """
+        here = self.minimap.position
+        if here is None:
+            return
+        way = math.atan2(target[0] - here[0], target[1] - here[1])
+        back, aside = self.DETOUR_BACK, self.DETOUR_SIDE * side
+        point = (here[0] - back * math.sin(way) + aside * math.cos(way),
+                 here[1] - back * math.cos(way) - aside * math.sin(way))
+        logger.info(f'Stuck, detour to the {"right" if side > 0 else "left"}: '
+                    f'({point[0]:.1f}, {point[1]:.1f})')
+        self.goto(Waypoint(point, threshold=2., timeout=8))
 
     def world_relocate(self):
         """

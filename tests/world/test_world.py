@@ -115,7 +115,8 @@ class TestRouteRun:
 
     @image('base/world_day.webp')
     def test_failures_and_lost(self, main: World):
-        stuck = [['stuck']] * 6
+        # Each stop: the walk, two detours and the walks after them, all stuck
+        stuck = [['stuck']] * 40
         Script(main, goto=stuck)
         plan = RoutePlan(plane=100000, legs=[
             RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(*[target(k, k, k) for k in range(1, 8)]))],
@@ -173,3 +174,16 @@ class TestWorldGoto:
         main.world_position = lambda: (MapPlane.find(101000), (0., 0.))
         assert main.world_goto(100000, (-252.3, -627.9))
         assert script.calls[0] == ('nearest', (-252.3, -627.9))
+
+    @image('base/world_day.webp')
+    def test_detour(self, main: World):
+        # Stuck going north: step back and to the right (east), then the walk goes on
+        script = Script(main, goto=[['stuck'], ['arrive'], ['arrive']])
+        main.minimap.position = (0., 0.)
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 0., 20.)))], unreachable=[])
+        run = main.route_run(plan, lambda stop: DONE)
+        assert run.done == 1
+        gotos = [c[1] for c in script.calls if c[0] == 'goto']
+        assert gotos == [[(0., 20.)], [(6., -3.)], [(0., 20.)]]
+        main.minimap.position = None
