@@ -54,8 +54,12 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
             return None
         return [KiboSpecies.find(species)]
 
-    def kibo_legs(self, record):
+    def kibo_legs(self, record, need):
         """
+        Args:
+            record (RouteRecord):
+            need (int): Kibo to catch, the plan takes a few times more of the nearest ones per map
+
         Returns:
             list[RouteLeg]: Legs over the wild kibo near the landing points, the most kibo per metre first
         """
@@ -64,6 +68,7 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
         for plane in KIBO_PLANES:
             teleports = landing_teleports(plane, exclude=self.teleport_locked)
             targets = record.filter(kibo_targets(plane, teleports, species=species))
+            targets = targets[:max(need * 4, 20)]
             if not targets:
                 continue
             plan = plan_route(targets, teleports, plane=plane, max_leg_length=LEG_LENGTH)
@@ -156,7 +161,7 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
         """
         record = RouteRecord.for_config(self.config.config_name)
         caught = 0
-        for leg in self.kibo_legs(record):
+        for leg in self.kibo_legs(record, need):
             got, no_card = self.kibo_leg(leg, record, need - caught)
             caught += got
             if no_card:
