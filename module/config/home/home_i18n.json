@@ -805,6 +805,22 @@
       }
     }
   },
+  "HomeLabour": {
+    "_info": {
+      "zh-CN": {
+        "name": "劳作管理",
+        "help": "劳作管理手册有空位时，按建筑缺少的工种加入该工种评分最高的空闲奇波，奇波会自行派驻到对应建筑。骑乘小队、战斗小队和放牧中的奇波不会被选，已在劳作的奇波不会被移出。"
+      },
+      "en-US": {
+        "name": "Kibo labour",
+        "help": "When the labour pool has free places, add the free kibo with the best score of the work type the buildings are short of; the game sends it to such a building by itself. Kibo of riding or battle squads and on the ranch are never taken, none is taken out of the pool."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    }
+  },
   "HomeProduce": {
     "_info": {
       "zh-CN": {

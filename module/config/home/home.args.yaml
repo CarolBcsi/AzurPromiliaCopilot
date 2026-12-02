@@ -47,6 +47,10 @@ HomeHatch:
     Enable: true
     Incubate: false
 
+HomeLabour:
+  args:
+    Enable: true
+
 HomeProduce:
   args:
     Enable: false

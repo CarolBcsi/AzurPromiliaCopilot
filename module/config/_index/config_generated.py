@@ -68,6 +68,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
     HomeHatch: "home.HomeHatch"
+    HomeLabour: "home.HomeLabour"
     HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
 

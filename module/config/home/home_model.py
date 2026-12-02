@@ -111,6 +111,10 @@ class HomeHatch(a.GroupBase):
     Incubate: bool = False
 
 
+class HomeLabour(a.GroupBase):
+    Enable: bool = True
+
+
 LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']
 
 

@@ -1,0 +1,252 @@
+"""
+劳作管理, the kibo who work at home.
+
+The labour pool (劳作管理手册, used/places of the home level) is what the game sends to the buildings: a kibo of the
+pool works by itself (自由派驻) at a building of one of its work types. A tap on a kibo of the grid on the left adds
+it to the pool and shows its card (work type, score, talent); the grid filtered by a work type lists the kibo of
+that type, best score of the type first. A kibo of a riding or battle squad, or on the ranch (放牧中), is never taken,
+and none is ever removed from the pool here.
+
+The plan fills the free places of the pool: the work type whose buildings have the fewest kibo for them first.
+"""
+from collections import Counter
+
+import numpy as np
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.home.labour.asset import (
+    LABOUR_ASSIGNED, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM, LABOUR_FILTERED)
+from module.base.button import ClickButton
+from module.ocr.ocr import Digit, DigitCounter, Ocr
+from tasks.base.page import page_home_labour
+from tasks.home.building import HomeBuildingList
+from tasks.home.keywords import HomeLaborType
+
+# The work types in the order of the NUM column of the page and of the filter popup
+WORK_TYPES = (1, 2, 3, 4, 5, 6, 7, 9, 11)
+# NUM column: kibo of the pool with each work type
+NUM_Y0, NUM_PITCH = 200, 39.2
+# Rows of the filter popup, in the order of WORK_TYPES
+FILTER_ROWS = ((450, 231), (850, 231), (450, 285), (850, 285), (450, 340), (850, 340), (450, 394), (850, 394),
+               (450, 449))
+# "22/29" under 劳作管理手册
+OCR_LABOUR_POOL = DigitCounter((1075, 165, 1150, 184), name='OCR_LABOUR_POOL')
+# The grid on the left: 4 columns, a row of tiles every 97 px; the scores of a kibo stack above its base
+LABOUR_GRID = (20, 90, 420, 640)
+TILE_X0, TILE_DX = 71, 96
+TILE_Y0, TILE_DY = 95, 97
+TILE_COLUMNS, TILE_ROWS = 4, 5
+# Tags under a kibo that is busy elsewhere: 放牧中 (ranch), 骑乘小队, 战斗小队; misreads seen: 共放收中
+BUSY_TAGS = ('放牧', '牧中', '收中', '小队', '骑乘', '战斗')
+# Places of the work types at a building without a production group: the farm and the gathering ones
+FARM = {5: 2, 6: 1}
+GATHER = {'林果园': 3, '矿场': 7, '元素祭坛': 4, '投食点': 9}
+
+
+def tile_center(row, column):
+    return TILE_X0 + TILE_DX * column, TILE_Y0 + TILE_DY * row
+
+
+def labour_demand(buildings):
+    """
+    Args:
+        buildings (iterable[HomeBuilding]): Buildings of the homestead
+
+    Returns:
+        Counter: Work type -> places at the buildings
+    """
+    demand = Counter()
+    for building in buildings:
+        if building.cn == '耕作小屋':
+            demand.update(FARM)
+            continue
+        types = [t for t in building.labor_types if t in WORK_TYPES]
+        if types:
+            # one kibo per production building, of any of its types; the first is the main one
+            demand[types[0]] += 1
+            continue
+        for suffix, labor in GATHER.items():
+            if building.cn.endswith(suffix):
+                demand[labor] += 1
+    return demand
+
+
+def labour_next(demand, counts):
+    """
+    Returns:
+        int | None: The work type to add a kibo of: the one with the fewest kibo for its places
+    """
+    short = [(counts.get(t, 0) - places, -places, t) for t, places in demand.items() if places > 0]
+    if not short:
+        return None
+    return min(short)[2]
+
+
+class HomeLabour(HomeBuildingList):
+    def labour_pool(self):
+        """
+        Returns:
+            tuple[int, int]: Kibo in the pool, places
+        """
+        used, _, total = OCR_LABOUR_POOL.ocr_single_line(self.device.image)
+        return used, total
+
+    def labour_counts(self):
+        """
+        Returns:
+            dict[int, int]: Work type -> kibo of the pool with it (NUM column)
+        """
+        out = {}
+        for i, labor in enumerate(WORK_TYPES):
+            y = round(NUM_Y0 + NUM_PITCH * i)
+            out[labor] = Digit((1222, y - 10, 1246, y + 10), name='OCR_LABOUR_NUM').ocr_single_line(self.device.image)
+        return out
+
+    def labour_tile_busy(self, x, top):
+        """
+        Returns:
+            bool: If the tag under a kibo says it rides, fights or is on the ranch. Read twice, a missed tag
+                would take a kibo off the ranch.
+        """
+        image = self.device.image
+        texts = [Ocr((x - 34, top + 64, x + 34, top + 92), name='OCR_LABOUR_TAG').ocr_single_line(image)]
+        wide = Ocr((x - 38, top + 50, x + 38, top + 96), name='OCR_LABOUR_TAG')
+        texts += [r.ocr_text for r in wide.detect_and_ocr(image)]
+        return any(word in text for text in texts for word in BUSY_TAGS)
+
+    def labour_tiles(self):
+        """
+        The kibo in view of the grid, in its order.
+
+        Returns:
+            list[tuple[int, int, bool, bool]]: (row, column, in the pool, in a squad or on the ranch)
+        """
+        image = self.device.image
+        gray = image.astype(np.int16).mean(axis=2)
+        assigned = [b.area[:2] for b in self.match_multi(LABOUR_ASSIGNED, search=LABOUR_GRID)]
+        tiles = []
+        for row in range(TILE_ROWS):
+            for column in range(TILE_COLUMNS):
+                x, top = tile_center(row, column)
+                # the dark score bars of a kibo
+                band = gray[top + 25:top + 92, x - 30:x + 30]
+                if (band < 100).mean() < 0.18:
+                    continue
+                pooled = any(abs(ax - (x - 44)) < 14 and abs(ay - (top + 3)) < 14 for ax, ay in assigned)
+                tiles.append((row, column, pooled, self.labour_tile_busy(x, top)))
+        return tiles
+
+    def labour_filter(self, labor):
+        """
+        Show the kibo of a work type only.
+
+        Pages:
+            in: page_home_labour, no filter
+            out: page_home_labour, the grid filtered
+        """
+        row = FILTER_ROWS[WORK_TYPES.index(labor)]
+        ticked = False
+        for _ in self.loop(skip_first=False):
+            if self.appear(LABOUR_FILTERED) and ticked:
+                break
+            if self.appear(LABOUR_FILTER_CHECK):
+                if not ticked:
+                    self.device.click(ClickButton((row[0] - 150, row[1] - 15, row[0] + 150, row[1] + 15),
+                                                  name=f'LABOUR_FILTER_{labor}'))
+                    ticked = True
+                    continue
+                if self.appear_then_click(LABOUR_FILTER_CONFIRM, interval=2):
+                    continue
+                continue
+            if self.appear_then_click(LABOUR_FILTER, interval=3):
+                continue
+        self.wait_until_stable(ClickButton(LABOUR_GRID, name='LABOUR_GRID'))
+
+    def labour_filter_clear(self):
+        """
+        Pages:
+            in: page_home_labour
+            out: page_home_labour, no filter
+        """
+        for _ in self.loop(skip_first=False):
+            if not self.appear(LABOUR_FILTERED) and self.appear(LABOUR_FILTER):
+                break
+            if self.appear_then_click(LABOUR_FILTERED, interval=2):
+                continue
+
+    def labour_add(self, labor):
+        """
+        Add the best kibo of a work type that is free to the pool.
+
+        Returns:
+            bool: If one was added
+
+        Pages:
+            in: page_home_labour, no filter
+            out: page_home_labour, no filter
+        """
+        name = HomeLaborType.find(labor).cn
+        self.labour_filter(labor)
+        used, total = self.labour_pool()
+        free = [(r, c) for r, c, pooled, busy in self.labour_tiles() if not pooled and not busy]
+        added = False
+        if not free:
+            logger.info(f'No free kibo of {name}')
+        else:
+            row, column = free[0]
+            x, top = tile_center(row, column)
+            tile = ClickButton((x - 30, top + 20, x + 30, top + 60), name=f'LABOUR_TILE_{row}_{column}')
+            timer = Timer(3, count=6).start()
+            for _ in self.loop(skip_first=False):
+                if self.labour_pool()[0] > used:
+                    added = True
+                    break
+                if timer.reached():
+                    logger.warning(f'Kibo of {name} at {(row, column)} did not join')
+                    break
+                if self.get_interval_timer(tile, interval=3).reached():
+                    self.device.click(tile)
+                    self.get_interval_timer(tile, interval=3).reset()
+            if added:
+                card = Ocr((595, 150, 770, 175), name='OCR_LABOUR_CARD').ocr_single_line(self.device.image)
+                logger.info(f'Labour pool {used + 1}/{total}: {card} for {name}')
+        self.labour_filter_clear()
+        return added
+
+    def labour(self):
+        """
+        Fill the free places of the labour pool, the work types the buildings are short of first.
+
+        Returns:
+            int: Kibo added
+
+        Pages:
+            in: Any
+            out: page_home_labour
+        """
+        logger.hr('Home labour', level=1)
+        buildings = self.building_inventory()
+        demand = labour_demand(buildings)
+        logger.attr('LabourDemand', {HomeLaborType.find(t).cn: n for t, n in demand.items()})
+        self.ui_ensure(page_home_labour)
+        self.wait_until_stable(ClickButton(LABOUR_GRID, name='LABOUR_GRID'))
+        if self.appear(LABOUR_FILTERED):
+            self.labour_filter_clear()
+        added = 0
+        tried = set()
+        for _ in range(12):
+            used, total = self.labour_pool()
+            if total <= 0 or used >= total:
+                logger.info(f'Labour pool {used}/{total}')
+                break
+            counts = self.labour_counts()
+            logger.attr('LabourCounts', {HomeLaborType.find(t).cn: n for t, n in counts.items()})
+            labor = labour_next({t: n for t, n in demand.items() if t not in tried}, counts)
+            if labor is None:
+                break
+            if self.labour_add(labor):
+                added += 1
+            else:
+                tried.add(labor)
+        return added

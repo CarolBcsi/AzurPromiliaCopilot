@@ -161,6 +161,18 @@
       }
     }
   },
+  "card-Home-HomeLabour": {
+    "_info": {"group": "HomeLabour", "arg": "_info", "card": "card-Home-HomeLabour"},
+    "HomeLabour": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeLabour",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
   "card-Home-HomeProduce": {
     "_info": {"group": "HomeProduce", "arg": "_info", "card": "card-Home-HomeProduce"},
     "HomeProduce": {
