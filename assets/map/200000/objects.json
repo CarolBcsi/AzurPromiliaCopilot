@@ -1,7 +1,7 @@
 {
  "plane": 200000,
  "scene": 200,
- "data": "client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
+ "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
  "columns": ["x", "z", "y", "id", "spawner", "region", "ref"],
  "ref": {"enemy_fixed": "world_enemy_group id", "enemy_random": "world_enemy_group id", "boss": "world_enemy_group id", "kibo": "KiboSpecies id", "kibo_egg": "KiboEgg id, 0 where the egg model is shared by several eggs", "other categories": "world_filter_mark id of the object (Teleport, CollectionBuilding marker ...), 0 if none"},
  "counts": {"bush": 19, "challenge": 2, "chest": 8, "crop": 51, "enemy_fixed": 6, "herb": 1, "kibo": 119, "kibo_puzzle": 6, "npc": 466, "other": 30, "portal": 5, "quest": 150, "readable": 2, "spirit_puzzle": 3, "star_node": 1, "tree": 14, "wumi": 1},

@@ -2057,6 +2057,51 @@
     211
    ]
   },
+  "UI/Icon/Item/tex_icon_item_gift_01.png": {
+   "file": "4818a64f6ac72a04.webp",
+   "items": [
+    "common_item:110001"
+   ],
+   "size": [
+    109,
+    128
+   ],
+   "source_sha256": "4818a64f6ac72a04948a3f0b28992c16c1f2861a850e4e9dfd389f0dfaab880d",
+   "source_size": [
+    181,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_gift_05.png": {
+   "file": "821d575947bec267.webp",
+   "items": [
+    "common_item:110005"
+   ],
+   "size": [
+    128,
+    114
+   ],
+   "source_sha256": "821d575947bec26713c8ccad0e5bcc1ccb91ae49bb07968fffba0c9546c31b95",
+   "source_size": [
+    225,
+    201
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_gift_09.png": {
+   "file": "d3ed82c3480efd71.webp",
+   "items": [
+    "common_item:110009"
+   ],
+   "size": [
+    128,
+    117
+   ],
+   "source_sha256": "d3ed82c3480efd7193894d76f2ea9eef28410c70582b13202e27010bd3bd76e5",
+   "source_size": [
+    236,
+    216
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_gift_1_050.png": {
    "file": "eaa42eb7247815cc.webp",
    "items": [
@@ -2357,6 +2402,156 @@
     247
    ]
   },
+  "UI/Icon/Item/tex_icon_item_goldcrop01.png": {
+   "file": "39a61b29d2c188df.webp",
+   "items": [
+    "common_item:400406"
+   ],
+   "size": [
+    118,
+    128
+   ],
+   "source_sha256": "39a61b29d2c188dfaaf899561c90d636c28fa8cfd88e11613b7179f6f8e36483",
+   "source_size": [
+    177,
+    192
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop02.png": {
+   "file": "840c3375d5904f21.webp",
+   "items": [
+    "common_item:400306"
+   ],
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "840c3375d5904f2121d6e71463bb047f2474075311af9bbe9be56c62e612c3b7",
+   "source_size": [
+    196,
+    185
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop03.png": {
+   "file": "ff37223711e7b90f.webp",
+   "items": [
+    "common_item:400806"
+   ],
+   "size": [
+    128,
+    119
+   ],
+   "source_sha256": "ff37223711e7b90fc8c4e8e61af7e2fe75a8dbdbe35476754eb4e37de03fd61b",
+   "source_size": [
+    208,
+    193
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop04.png": {
+   "file": "e423408413026a82.webp",
+   "items": [
+    "common_item:400906"
+   ],
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "e423408413026a82b6f86bbf4a354a8598e78cbb51e5701df389cf27269c3fa9",
+   "source_size": [
+    197,
+    190
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop05.png": {
+   "file": "9c0ec1c6ce21efec.webp",
+   "items": [
+    "common_item:400206"
+   ],
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "9c0ec1c6ce21efecb6e45ad2e0f68e49ef62a358f67ca496641f12be71443bbe",
+   "source_size": [
+    199,
+    186
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop06.png": {
+   "file": "3f8166e9d65837be.webp",
+   "items": [
+    "common_item:400106"
+   ],
+   "size": [
+    128,
+    100
+   ],
+   "source_sha256": "3f8166e9d65837bea35709c2e1dd47b3cc2b3c5230dea9af4767e31543be0916",
+   "source_size": [
+    212,
+    166
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop07.png": {
+   "file": "9bd56a5d4e85e190.webp",
+   "items": [
+    "common_item:400706"
+   ],
+   "size": [
+    128,
+    108
+   ],
+   "source_sha256": "9bd56a5d4e85e190802b2506f31b251ae00623e9fa6bf663ea4bf26ed4f56586",
+   "source_size": [
+    213,
+    180
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop08.png": {
+   "file": "faa8ba94b6c7ec82.webp",
+   "items": [
+    "common_item:400606"
+   ],
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "faa8ba94b6c7ec822b88bca5fa8c68dff65c2b0e7a1bab99d590230892e27beb",
+   "source_size": [
+    201,
+    190
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop09.png": {
+   "file": "daeb923ca844603a.webp",
+   "items": [
+    "common_item:400506"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "daeb923ca844603a32617c1a81f6e08eaccef126c1eb817f3271364779e4871d",
+   "source_size": [
+    191,
+    182
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_goldcrop10.png": {
+   "file": "ddd61a30edf8c18c.webp",
+   "items": [
+    "common_item:401006"
+   ],
+   "size": [
+    128,
+    86
+   ],
+   "source_sha256": "ddd61a30edf8c18c9f10a811044e0ced6fb247fac3d9522988c4de69daf5a76a",
+   "source_size": [
+    238,
+    159
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_holywedge.png": {
    "file": "e4bc2fdb3ece3b2f.webp",
    "items": [
@@ -2400,6 +2595,21 @@
    "source_size": [
     191,
     207
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_homeproduct104.png": {
+   "file": "a05b6b81371d755a.webp",
+   "items": [
+    "common_item:360004"
+   ],
+   "size": [
+    111,
+    128
+   ],
+   "source_sha256": "a05b6b81371d755a5f971706f1fb6ed95bed03d7af925e292efedc42df1e1b27",
+   "source_size": [
+    188,
+    217
    ]
   },
   "UI/Icon/Item/tex_icon_item_homeproduct105.png": {
@@ -3178,6 +3388,21 @@
     204
    ]
   },
+  "UI/Icon/Item/tex_icon_item_ore06.png": {
+   "file": "0624ff65c598c55d.webp",
+   "items": [
+    "common_item:303018"
+   ],
+   "size": [
+    120,
+    128
+   ],
+   "source_sha256": "0624ff65c598c55d45287c59c829f45304b6dfc9bd790065e9d8e78a3c60e6fc",
+   "source_size": [
+    187,
+    200
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_ore07.png": {
    "file": "9e3849d743dca080.webp",
    "items": [
@@ -3251,6 +3476,21 @@
    "source_size": [
     231,
     220
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_regularticket.png": {
+   "file": "3a67027c8419947a.webp",
+   "items": [
+    "common_item:501000"
+   ],
+   "size": [
+    120,
+    128
+   ],
+   "source_sha256": "3a67027c8419947ab960f009fadb1cb5e4e1d429e23aff4a35d2c5c530b2ef01",
+   "source_size": [
+    212,
+    226
    ]
   },
   "UI/Icon/Item/tex_icon_item_sacrificialbonfire.png": {
@@ -3500,6 +3740,51 @@
    "source_sha256": "8e5c7ab70ac51309577af6b70b85f5655659b8baa3264c911eb15a782b55f959",
    "source_size": [
     221,
+    216
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_seedex01.png": {
+   "file": "0aa84fdcd6d1b514.webp",
+   "items": [
+    "common_item:310975"
+   ],
+   "size": [
+    128,
+    113
+   ],
+   "source_sha256": "0aa84fdcd6d1b5144cf49c639fbbf704951d6ced9a379dd7f366f1e30455ece8",
+   "source_size": [
+    244,
+    216
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_seedex02.png": {
+   "file": "13027b856b8a0f19.webp",
+   "items": [
+    "common_item:310970"
+   ],
+   "size": [
+    128,
+    119
+   ],
+   "source_sha256": "13027b856b8a0f19b7ce1cb35b5e21d4e0f1808f2c699ca63ef4f9198c8302e7",
+   "source_size": [
+    233,
+    216
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_seedex04.png": {
+   "file": "4b41d26bb6b8c6c7.webp",
+   "items": [
+    "common_item:311914"
+   ],
+   "size": [
+    128,
+    118
+   ],
+   "source_sha256": "4b41d26bb6b8c6c787c97863e881a83d5d0a615ee3843d810ca8ce3e70132991",
+   "source_size": [
+    235,
     216
    ]
   },
@@ -4165,5 +4450,5 @@
   }
  },
  "size": 128,
- "source": "client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500\n# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915"
+ "source": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092\n# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915"
 }
