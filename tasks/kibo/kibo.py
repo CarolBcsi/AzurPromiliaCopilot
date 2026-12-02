@@ -22,6 +22,8 @@ from tasks.map.route.record import RouteRecord
 # Stop this far from where a kibo stands in the data: it wanders around that point, star-link reaches 26 m,
 # and from there the kibo is near the level of the crosshair
 CATCH_DISTANCE = 14.
+# Blocked on the way this close to the kibo is close enough
+BLOCKED_DISTANCE = 20.
 # A leg walks at most this far from its landing point
 LEG_LENGTH = 300.
 # Hours before the next try when the kibo near the teleports ran out
@@ -115,7 +117,8 @@ class KiboCatch(KiboCatchUI, MapControl, BigMap):
             target = stop.target
             kibo = target_species(target)
             logger.hr(f'Kibo {kibo.cn if kibo else target.ref}', level=2)
-            result = self.goto(*via, Waypoint(stop.position, threshold=CATCH_DISTANCE))
+            end = Waypoint(stop.position, threshold=CATCH_DISTANCE, blocked_threshold=BLOCKED_DISTANCE)
+            result = self.goto(*via, end)
             via = []
             if result[-1:] != ['arrive']:
                 logger.warning(f'Kibo not reached: {result}')
