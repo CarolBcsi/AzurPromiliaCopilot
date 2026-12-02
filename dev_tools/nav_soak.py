@@ -39,6 +39,8 @@ def main():
                         help='the straight walk only: no walk grid via points, no detours, no mount')
     parser.add_argument('--no-roads', action='store_true',
                         help='the walk grid without its roads and object obstacles')
+    parser.add_argument('--route', action='store_true',
+                        help='walk the way of the route planner, over the roads where cheaper, as waypoints')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -49,6 +51,8 @@ def main():
     from tasks.map.control.waypoint import Waypoint
     from tasks.map.keywords import MapRegion, Teleport
     from tasks.map.route.objects import load_objects
+    from tasks.map.route.planner import route_points
+    from tasks.map.route.roads import load_roads
 
     class NavSoak(MapControl, BigMap):
         def mount_set(self, ride):
@@ -161,9 +165,15 @@ def main():
             straight = math.dist(here, target)
             stats_before = dict(self.nav_stats)
             t0 = time.time()
+            road = None
             try:
                 self.ui_ensure(page_main)
-                result = self.goto(Waypoint(target, threshold=2., blocked_threshold=3.5))
+                waypoints = [Waypoint(target, threshold=2., blocked_threshold=3.5)]
+                if args.route:
+                    way = route_points(self.nav_walk(args.plane), load_roads(args.plane), here, target)
+                    road = round(way.road, 1)
+                    waypoints = [Waypoint(tuple(p)) for p in way.points[:-1]] + waypoints
+                result = self.goto(*waypoints)
                 final = self.minimap.position
                 outcome = result[-1] if result else 'none'
             except Exception as e:
@@ -174,6 +184,7 @@ def main():
             error = math.dist(final, target) if final is not None else None
             stats = {k: v - stats_before.get(k, 0) for k, v in self.nav_stats.items() if v - stats_before.get(k, 0)}
             entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident, stats=stats,
+                         road=road,
                          start=[round(v, 1) for v in here], target=list(target), straight=round(straight, 1),
                          result=outcome, seconds=round(seconds, 1),
                          final=[round(v, 1) for v in final] if final else None,
@@ -206,7 +217,7 @@ def main():
     walking = sum(w['seconds'] for w in walk_entries)
     elapsed = time.time() - start
     summary = dict(
-        run=run, baseline=args.baseline, roads=not args.no_roads, seed=args.seed,
+        run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
         minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
         teleports_failed=sum(1 for w in teleport_entries if w['result'] != 'ok'),

@@ -136,7 +136,7 @@ class TestMount:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_long_walk_rides(self, main: MapControl):
         walker = Walker(main, (-220., -612.))
-        target = (-220., -540.)
+        target = (-100., -500.)
         assert main.goto(Waypoint(target)) == ['arrive']
         # On, then off before the end, the last metres on foot
         assert walker.mounts == [True, False]

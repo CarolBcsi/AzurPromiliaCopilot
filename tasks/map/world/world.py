@@ -36,7 +36,6 @@ from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import RouteStop, route_points, walk_costs
 from tasks.map.route.roads import load_roads
-from tasks.map.route.walk import load_walk
 from tasks.map.world.teleports import TeleportRecord
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
@@ -87,8 +86,9 @@ class World(MapControl, BigmapScan):
     # across country from 缘岩山地 got stuck)
     FALLBACK_OFFROAD = 60.
     FALLBACK_METRES = 300.
-    # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up
-    DETOUR_SIDES = (1, -1)
+    # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up. Off:
+    # MapControl.goto goes around obstacles on the walk grid itself (feat-nav), (1, -1) to add these steps
+    DETOUR_SIDES = ()
     DETOUR_BACK = 3.
     DETOUR_SIDE = 6.
 
@@ -183,7 +183,7 @@ class World(MapControl, BigmapScan):
         position = (float(position[0]), float(position[1]))
         logger.hr(f'World goto {plane.cn} ({position[0]:.1f}, {position[1]:.1f})', level=2)
         here = self.world_position()
-        walk = load_walk(plane)
+        walk = self.nav_walk(plane)
         start = None
         if here is not None and here[0].id == plane.id:
             landings = [t.landing for t in self.world_teleports(plane)]
@@ -298,6 +298,8 @@ class World(MapControl, BigmapScan):
         """
         logger.hr('Route run', level=1)
         logger.info(f'Route: {plan.stats()}')
+        if record is not None:
+            logger.attr('RouteRecord', record.summary(plan.targets))
         run = RouteRun()
         run.enough = enough
         try:
@@ -385,7 +387,7 @@ class World(MapControl, BigmapScan):
                 run.failed += 1
                 failures += 1
                 if record is not None:
-                    record.failed(stop.target)
+                    record.failed(stop.target, reached=result == 'arrive')
                 if failures >= self.FAILURES_IN_ROW:
                     run.aborted = 'failures'
                     return
@@ -402,7 +404,7 @@ class World(MapControl, BigmapScan):
                 teleport of the map is activated
         """
         plane = teleport.arrival_plane
-        walk = load_walk(plane)
+        walk = self.nav_walk(plane)
         roads = load_roads(plane) if walk is not None else None
         tried = set()
         while 1:
@@ -468,7 +470,7 @@ class World(MapControl, BigmapScan):
         if not self.teleport(teleport):
             return []
         self.map_init(teleport.arrival_plane, teleport.landing)
-        walk = load_walk(teleport.arrival_plane)
+        walk = self.nav_walk(teleport.arrival_plane)
         roads = load_roads(teleport.arrival_plane) if walk is not None else None
         return route_points(walk, roads, teleport.landing, stop.position).points[:-1]
 
@@ -484,7 +486,7 @@ class World(MapControl, BigmapScan):
         if not self.teleport(teleport):
             return 'lost'
         self.map_init(teleport.arrival_plane, teleport.landing)
-        walk = load_walk(teleport.arrival_plane)
+        walk = self.nav_walk(teleport.arrival_plane)
         roads = load_roads(teleport.arrival_plane) if walk is not None else None
         points = route_points(walk, roads, teleport.landing, stop.position).points
         return self.route_walk(points[:-1], stop)

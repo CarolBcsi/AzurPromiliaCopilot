@@ -2,7 +2,7 @@ from .classes import Item
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
 # Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
 
 # 原初水滴
@@ -52,6 +52,42 @@ Item_100012 = Item(
     type=100,
     icon='UI/Icon/Item/tex_icon_item_monthlycarddroplet.png',
     icon_file='assets/item/icons/1fc921ab5a467104.webp',
+)
+# 苗鸡玩偶
+Item_110001 = Item(
+    id=110001,
+    name='Item_110001',
+    cn='苗鸡玩偶',
+    en='',
+    jp='キャベッコのぬいぐるみ',
+    quality=2,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_01.png',
+    icon_file='assets/item/icons/4818a64f6ac72a04.webp',
+)
+# 皮革手帐本
+Item_110005 = Item(
+    id=110005,
+    name='Item_110005',
+    cn='皮革手帐本',
+    en='',
+    jp='皮革の手帳',
+    quality=3,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_05.png',
+    icon_file='assets/item/icons/821d575947bec267.webp',
+)
+# 水晶饰品套装
+Item_110009 = Item(
+    id=110009,
+    name='Item_110009',
+    cn='水晶饰品套装',
+    en='',
+    jp='水晶の装飾セット',
+    quality=4,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_09.png',
+    icon_file='assets/item/icons/d3ed82c3480efd71.webp',
 )
 # 软木
 Item_300000 = Item(
@@ -424,6 +460,18 @@ Item_303014 = Item(
     type=303,
     icon='UI/Icon/Item/tex_icon_item_ore13.png',
     icon_file='assets/item/icons/39a0e711cd80c0f6.webp',
+)
+# 白银
+Item_303018 = Item(
+    id=303018,
+    name='Item_303018',
+    cn='白银',
+    en='',
+    jp='白銀',
+    quality=2,
+    type=303,
+    icon='UI/Icon/Item/tex_icon_item_ore06.png',
+    icon_file='assets/item/icons/0624ff65c598c55d.webp',
 )
 # 月麻
 Item_305901 = Item(
@@ -1361,6 +1409,30 @@ Item_310902 = Item(
     icon='UI/Icon/Item/tex_icon_item_seed12.png',
     icon_file='assets/item/icons/c7dd901fdc53faef.webp',
 )
+# 因子果树种子
+Item_310970 = Item(
+    id=310970,
+    name='Item_310970',
+    cn='因子果树种子',
+    en='',
+    jp='因子の果樹の種',
+    quality=2,
+    type=310,
+    icon='UI/Icon/Item/tex_icon_item_seedex02.png',
+    icon_file='assets/item/icons/13027b856b8a0f19.webp',
+)
+# 星语果树种子
+Item_310975 = Item(
+    id=310975,
+    name='Item_310975',
+    cn='星语果树种子',
+    en='',
+    jp='星満の果樹の種',
+    quality=2,
+    type=310,
+    icon='UI/Icon/Item/tex_icon_item_seedex01.png',
+    icon_file='assets/item/icons/0aa84fdcd6d1b514.webp',
+)
 # 普通派派种子
 Item_311909 = Item(
     id=311909,
@@ -1420,6 +1492,18 @@ Item_311913 = Item(
     type=310,
     icon='UI/Icon/Item/tex_icon_item_seed19.png',
     icon_file='assets/item/icons/8e5c7ab70ac51309.webp',
+)
+# 源脉果树种子
+Item_311914 = Item(
+    id=311914,
+    name='Item_311914',
+    cn='源脉果树种子',
+    en='',
+    jp='源脈の果樹の種',
+    quality=2,
+    type=310,
+    icon='UI/Icon/Item/tex_icon_item_seedex04.png',
+    icon_file='assets/item/icons/4b41d26bb6b8c6c7.webp',
 )
 # 细碎的星结之辉
 Item_312001 = Item(
@@ -1685,6 +1769,18 @@ Item_353016 = Item(
     icon='UI/Icon/Item/tex_icon_item_metal07.png',
     icon_file='assets/item/icons/270d66e323b96747.webp',
 )
+# 白糖
+Item_360004 = Item(
+    id=360004,
+    name='Item_360004',
+    cn='白糖',
+    en='',
+    jp='砂糖',
+    quality=0,
+    type=360,
+    icon='UI/Icon/Item/tex_icon_item_homeproduct104.png',
+    icon_file='assets/item/icons/a05b6b81371d755a.webp',
+)
 # 蜜汁
 Item_360005 = Item(
     id=360005,
@@ -1805,6 +1901,18 @@ Item_400105 = Item(
     icon='UI/Icon/Item/tex_icon_item_crop01.png',
     icon_file='assets/item/icons/259a931e5675d5a4.webp',
 )
+# 耀目的金麦
+Item_400106 = Item(
+    id=400106,
+    name='Item_400106',
+    cn='耀目的金麦',
+    en='',
+    jp='輝く金麦',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop06.png',
+    icon_file='assets/item/icons/3f8166e9d65837be.webp',
+)
 # 普通新月薯
 Item_400201 = Item(
     id=400201,
@@ -1864,6 +1972,18 @@ Item_400205 = Item(
     type=305,
     icon='UI/Icon/Item/tex_icon_item_crop07.png',
     icon_file='assets/item/icons/5774b5c56a49f222.webp',
+)
+# 耀目的新月薯
+Item_400206 = Item(
+    id=400206,
+    name='Item_400206',
+    cn='耀目的新月薯',
+    en='',
+    jp='輝くシンゲツイモ',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop05.png',
+    icon_file='assets/item/icons/9c0ec1c6ce21efec.webp',
 )
 # 普通丰盈玉米
 Item_400301 = Item(
@@ -1925,6 +2045,18 @@ Item_400305 = Item(
     icon='UI/Icon/Item/tex_icon_item_crop02.png',
     icon_file='assets/item/icons/29215f4122c82c8f.webp',
 )
+# 耀目的丰盈玉米
+Item_400306 = Item(
+    id=400306,
+    name='Item_400306',
+    cn='耀目的丰盈玉米',
+    en='',
+    jp='輝くまんぷくコーン',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop02.png',
+    icon_file='assets/item/icons/840c3375d5904f21.webp',
+)
 # 普通脆心红萝
 Item_400401 = Item(
     id=400401,
@@ -1984,6 +2116,18 @@ Item_400405 = Item(
     type=305,
     icon='UI/Icon/Item/tex_icon_item_crop05.png',
     icon_file='assets/item/icons/2fecf086c8bc2cda.webp',
+)
+# 耀目的脆心红萝
+Item_400406 = Item(
+    id=400406,
+    name='Item_400406',
+    cn='耀目的脆心红萝',
+    en='',
+    jp='輝く紅あまダイコン',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop01.png',
+    icon_file='assets/item/icons/39a61b29d2c188df.webp',
 )
 # 普通红茄
 Item_400501 = Item(
@@ -2045,6 +2189,18 @@ Item_400505 = Item(
     icon='UI/Icon/Item/tex_icon_item_crop10.png',
     icon_file='assets/item/icons/3c38ca6328b0c018.webp',
 )
+# 耀目的红茄
+Item_400506 = Item(
+    id=400506,
+    name='Item_400506',
+    cn='耀目的红茄',
+    en='',
+    jp='輝く潤いトマト',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop09.png',
+    icon_file='assets/item/icons/daeb923ca844603a.webp',
+)
 # 普通糖心包菜
 Item_400601 = Item(
     id=400601,
@@ -2104,6 +2260,18 @@ Item_400605 = Item(
     type=305,
     icon='UI/Icon/Item/tex_icon_item_crop03.png',
     icon_file='assets/item/icons/dd59c8aff03cfccc.webp',
+)
+# 耀目的糖心包菜
+Item_400606 = Item(
+    id=400606,
+    name='Item_400606',
+    cn='耀目的糖心包菜',
+    en='',
+    jp='輝くあまキャベツ',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop08.png',
+    icon_file='assets/item/icons/faa8ba94b6c7ec82.webp',
 )
 # 普通狼椒
 Item_400701 = Item(
@@ -2165,6 +2333,18 @@ Item_400705 = Item(
     icon='UI/Icon/Item/tex_icon_item_crop08.png',
     icon_file='assets/item/icons/976ff726d425c31d.webp',
 )
+# 耀目的狼椒
+Item_400706 = Item(
+    id=400706,
+    name='Item_400706',
+    cn='耀目的狼椒',
+    en='',
+    jp='輝くレッチルフ',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop07.png',
+    icon_file='assets/item/icons/9bd56a5d4e85e190.webp',
+)
 # 普通水灵瓜
 Item_400801 = Item(
     id=400801,
@@ -2224,6 +2404,18 @@ Item_400805 = Item(
     type=305,
     icon='UI/Icon/Item/tex_icon_item_crop06.png',
     icon_file='assets/item/icons/aeeeda1f606f344a.webp',
+)
+# 耀目的水灵瓜
+Item_400806 = Item(
+    id=400806,
+    name='Item_400806',
+    cn='耀目的水灵瓜',
+    en='',
+    jp='輝くスイミツカ',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop03.png',
+    icon_file='assets/item/icons/ff37223711e7b90f.webp',
 )
 # 普通金沙南瓜
 Item_400901 = Item(
@@ -2285,6 +2477,18 @@ Item_400905 = Item(
     icon='UI/Icon/Item/tex_icon_item_crop04.png',
     icon_file='assets/item/icons/102acdb3690909a2.webp',
 )
+# 耀目的金沙南瓜
+Item_400906 = Item(
+    id=400906,
+    name='Item_400906',
+    cn='耀目的金沙南瓜',
+    en='',
+    jp='輝くキンサカボチャ',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop04.png',
+    icon_file='assets/item/icons/e423408413026a82.webp',
+)
 # 普通派派
 Item_401001 = Item(
     id=401001,
@@ -2345,6 +2549,18 @@ Item_401005 = Item(
     icon='UI/Icon/Item/tex_icon_item_crop13.png',
     icon_file='assets/item/icons/75b59ed40258dc55.webp',
 )
+# 耀目的派派
+Item_401006 = Item(
+    id=401006,
+    name='Item_401006',
+    cn='耀目的派派',
+    en='',
+    jp='輝くペペ',
+    quality=4,
+    type=358,
+    icon='UI/Icon/Item/tex_icon_item_goldcrop10.png',
+    icon_file='assets/item/icons/ddd61a30edf8c18c.webp',
+)
 # 淡味星语果
 Item_402000 = Item(
     id=402000,
@@ -2368,6 +2584,18 @@ Item_402001 = Item(
     type=402,
     icon='UI/Icon/Item/tex_icon_item_expitempet02.png',
     icon_file='assets/item/icons/e2ab1df5c809e813.webp',
+)
+# 纯粹忆痕
+Item_501000 = Item(
+    id=501000,
+    name='Item_501000',
+    cn='纯粹忆痕',
+    en='',
+    jp='無垢な痕跡',
+    quality=4,
+    type=501,
+    icon='UI/Icon/Item/tex_icon_item_regularticket.png',
+    icon_file='assets/item/icons/3a67027c8419947a.webp',
 )
 # 雾荧蕈
 Item_602001 = Item(

@@ -2,7 +2,7 @@ from .classes import Habitat, KiboEgg, KiboSpecies, KiboWork
 
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
-# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
 # Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
 
 # 兰香子
@@ -23,6 +23,10 @@ KiboSpecies_198003 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 迅狼
 KiboSpecies_500001 = KiboSpecies(
@@ -43,10 +47,14 @@ KiboSpecies_500001 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=3, score=(20, 35)),),
+    labour=(KiboWork(labour=3, score=(20, 35), score_upper=(2, 20)),),
     size=1,
     wild=((100000, 36), (101000, 9)),
     enemies=(300032, 311006, 320001),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 水灵仔
 KiboSpecies_500002 = KiboSpecies(
@@ -68,10 +76,17 @@ KiboSpecies_500002 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=4, score=(15, 30)), KiboWork(labour=6, score=(15, 30))),
+    labour=(
+        KiboWork(labour=4, score=(15, 30), score_upper=(1, 20)),
+        KiboWork(labour=6, score=(15, 30), score_upper=(1, 20)),
+    ),
     size=1,
     wild=(),
     enemies=(300111,),
+    talents=((200503, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 水灵偶
 KiboSpecies_500003 = KiboSpecies(
@@ -93,10 +108,17 @@ KiboSpecies_500003 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=4, score=(15, 30)), KiboWork(labour=6, score=(15, 30))),
+    labour=(
+        KiboWork(labour=4, score=(15, 30), score_upper=(1, 20)),
+        KiboWork(labour=6, score=(15, 30), score_upper=(1, 20)),
+    ),
     size=1,
     wild=((100000, 6), (200000, 2)),
     enemies=(300112,),
+    talents=((200503, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 汐灵偶
 KiboSpecies_500004 = KiboSpecies(
@@ -118,10 +140,17 @@ KiboSpecies_500004 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=4, score=(15, 30)), KiboWork(labour=6, score=(15, 30))),
+    labour=(
+        KiboWork(labour=4, score=(15, 30), score_upper=(21, 40)),
+        KiboWork(labour=6, score=(15, 30), score_upper=(21, 40)),
+    ),
     size=2,
     wild=((100000, 2), (200000, 1)),
     enemies=(300113, 310921),
+    talents=((200503, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 火灵仔
 KiboSpecies_500005 = KiboSpecies(
@@ -137,10 +166,17 @@ KiboSpecies_500005 = KiboSpecies(
     catch_modulus=20000,
     icon='UI/Icon/Pet/tex_icon_pet_500005.png',
     habitat=(Habitat(point=10076, plane=100000, position=(410.561, -114.937), place=100039, region=100003),),
-    labour=(KiboWork(labour=4, score=(30, 45)), KiboWork(labour=1, score=(30, 45))),
+    labour=(
+        KiboWork(labour=4, score=(30, 45), score_upper=(1, 20)),
+        KiboWork(labour=1, score=(30, 45), score_upper=(1, 20)),
+    ),
     size=1,
     wild=(),
     enemies=(300121,),
+    talents=((300502, 1, 3), (300501, 1, 3), (200504, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 火灵偶
 KiboSpecies_500006 = KiboSpecies(
@@ -156,10 +192,17 @@ KiboSpecies_500006 = KiboSpecies(
     catch_modulus=18000,
     icon='UI/Icon/Pet/tex_icon_pet_500006.png',
     habitat=(Habitat(point=10076, plane=100000, position=(410.561, -114.937), place=100039, region=100003),),
-    labour=(KiboWork(labour=4, score=(30, 45)), KiboWork(labour=1, score=(30, 45))),
+    labour=(
+        KiboWork(labour=4, score=(30, 45), score_upper=(1, 20)),
+        KiboWork(labour=1, score=(30, 45), score_upper=(1, 20)),
+    ),
     size=1,
     wild=((100000, 12), (200000, 1)),
     enemies=(300122,),
+    talents=((300502, 1, 3), (300501, 1, 3), (200504, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 焰灵偶
 KiboSpecies_500007 = KiboSpecies(
@@ -175,10 +218,17 @@ KiboSpecies_500007 = KiboSpecies(
     catch_modulus=16000,
     icon='UI/Icon/Pet/tex_icon_pet_500007.png',
     habitat=(Habitat(point=10076, plane=100000, position=(410.561, -114.937), place=100039, region=100003),),
-    labour=(KiboWork(labour=4, score=(30, 45)), KiboWork(labour=1, score=(30, 45))),
+    labour=(
+        KiboWork(labour=4, score=(30, 45), score_upper=(21, 40)),
+        KiboWork(labour=1, score=(30, 45), score_upper=(21, 40)),
+    ),
     size=2,
     wild=(),
     enemies=(300123,),
+    talents=((300502, 1, 3), (300501, 1, 3), (200504, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小雪狼
 KiboSpecies_500020 = KiboSpecies(
@@ -194,10 +244,14 @@ KiboSpecies_500020 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500020.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=3, score=(40, 60)),),
+    labour=(KiboWork(labour=3, score=(40, 60), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 3), (101000, 2), (200000, 6)),
     enemies=(310030,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 冰速狼
 KiboSpecies_500021 = KiboSpecies(
@@ -213,10 +267,14 @@ KiboSpecies_500021 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500021.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=3, score=(40, 60)),),
+    labour=(KiboWork(labour=3, score=(40, 60), score_upper=(21, 40)),),
     size=1,
     wild=((100000, 1), (200000, 2)),
     enemies=(300081,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 霜刃狼
 KiboSpecies_500022 = KiboSpecies(
@@ -232,10 +290,14 @@ KiboSpecies_500022 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500022.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=3, score=(40, 60)),),
+    labour=(KiboWork(labour=3, score=(40, 60), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 10), (200000, 1)),
     enemies=(300082, 320006),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 苗鸡
 KiboSpecies_500023 = KiboSpecies(
@@ -256,10 +318,17 @@ KiboSpecies_500023 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=5, score=(15, 30)), KiboWork(labour=9, score=(15, 30))),
+    labour=(
+        KiboWork(labour=5, score=(15, 30), score_upper=(1, 20)),
+        KiboWork(labour=9, score=(15, 30), score_upper=(1, 20)),
+    ),
     size=1,
     wild=((100000, 1), (101000, 3), (200000, 8)),
     enemies=(310026, 320002),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 菜鸡
 KiboSpecies_500024 = KiboSpecies(
@@ -280,10 +349,17 @@ KiboSpecies_500024 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=5, score=(15, 30)), KiboWork(labour=9, score=(15, 30))),
+    labour=(
+        KiboWork(labour=5, score=(15, 30), score_upper=(1, 20)),
+        KiboWork(labour=9, score=(15, 30), score_upper=(1, 20)),
+    ),
     size=2,
     wild=((100000, 14), (101000, 4), (200000, 12)),
     enemies=(300071, 320010),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 拉加野猪
 KiboSpecies_500025 = KiboSpecies(
@@ -299,10 +375,14 @@ KiboSpecies_500025 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500025.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=5, score=(20, 35)),),
+    labour=(KiboWork(labour=5, score=(20, 35), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 7),),
     enemies=(400061,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 碧羽灵龙
 KiboSpecies_500026 = KiboSpecies(
@@ -318,10 +398,14 @@ KiboSpecies_500026 = KiboSpecies(
     catch_modulus=11000,
     icon='UI/Icon/Pet/tex_icon_pet_500026.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(10, 70)), KiboWork(labour=5, score=(10, 70))),
+    labour=(KiboWork(labour=6, score=(10, 70), score_upper=(21, 40)), KiboWork(labour=5, score=(10, 70))),
     size=2,
     wild=(),
     enemies=(310025,),
+    talents=((100103, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 叶冠驼
 KiboSpecies_500035 = KiboSpecies(
@@ -340,10 +424,14 @@ KiboSpecies_500035 = KiboSpecies(
         Habitat(point=10064, plane=100000, position=(-318.969, -385.088), place=100053, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=3, score=(20, 35)),),
+    labour=(KiboWork(labour=3, score=(20, 35), score_upper=(1, 20)),),
     size=3,
     wild=(),
     enemies=(310036,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 焰羊羊
 KiboSpecies_500037 = KiboSpecies(
@@ -363,10 +451,14 @@ KiboSpecies_500037 = KiboSpecies(
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
         Habitat(point=10066, plane=100000, position=(41.764, -358.315), place=100034, region=100001),
     ),
-    labour=(KiboWork(labour=1, score=(25, 40)),),
+    labour=(KiboWork(labour=1, score=(25, 40), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 3), (200000, 2), (701001, 1)),
     enemies=(310011,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 尾火羊
 KiboSpecies_500038 = KiboSpecies(
@@ -386,10 +478,14 @@ KiboSpecies_500038 = KiboSpecies(
         Habitat(point=10066, plane=100000, position=(41.764, -358.315), place=100034, region=100001),
         Habitat(point=10076, plane=100000, position=(410.561, -114.937), place=100039, region=100003),
     ),
-    labour=(KiboWork(labour=1, score=(25, 40)),),
+    labour=(KiboWork(labour=1, score=(25, 40), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 3), (101000, 2)),
     enemies=(310012,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 炎灼角羊
 KiboSpecies_500039 = KiboSpecies(
@@ -409,10 +505,14 @@ KiboSpecies_500039 = KiboSpecies(
         Habitat(point=10066, plane=100000, position=(41.764, -358.315), place=100034, region=100001),
         Habitat(point=10076, plane=100000, position=(410.561, -114.937), place=100039, region=100003),
     ),
-    labour=(KiboWork(labour=1, score=(25, 40)),),
+    labour=(KiboWork(labour=1, score=(25, 40), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 2),),
     enemies=(310013,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 铁球蜥
 KiboSpecies_500040 = KiboSpecies(
@@ -431,10 +531,14 @@ KiboSpecies_500040 = KiboSpecies(
         Habitat(point=10067, plane=100000, position=(106.8, -458.7), place=100032, region=100001),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(20, 35)), KiboWork(labour=3, score=(20, 35))),
+    labour=(KiboWork(labour=7, score=(20, 35), score_upper=(10, 30)), KiboWork(labour=3, score=(20, 35))),
     size=1,
     wild=((100000, 10), (101000, 8), (200000, 2)),
     enemies=(310005,),
+    talents=((200101, 1, 3), (200102, 1, 3), (200104, 1, 3), (200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 三角蜥
 KiboSpecies_500041 = KiboSpecies(
@@ -453,10 +557,14 @@ KiboSpecies_500041 = KiboSpecies(
         Habitat(point=10067, plane=100000, position=(106.8, -458.7), place=100032, region=100001),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(20, 35)), KiboWork(labour=3, score=(20, 35))),
+    labour=(KiboWork(labour=7, score=(20, 35), score_upper=(10, 30)), KiboWork(labour=3, score=(20, 35))),
     size=1,
     wild=((100000, 1), (101000, 1)),
     enemies=(310006,),
+    talents=((200101, 1, 3), (200102, 1, 3), (200104, 1, 3), (200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 角斗蜥
 KiboSpecies_500042 = KiboSpecies(
@@ -472,10 +580,14 @@ KiboSpecies_500042 = KiboSpecies(
     catch_modulus=7000,
     icon='UI/Icon/Pet/tex_icon_pet_500042.png',
     habitat=(Habitat(point=10067, plane=100000, position=(106.8, -458.7), place=100032, region=100001),),
-    labour=(KiboWork(labour=7, score=(25, 40)), KiboWork(labour=3, score=(25, 40))),
+    labour=(KiboWork(labour=7, score=(25, 40), score_upper=(41, 60)), KiboWork(labour=3, score=(25, 40))),
     size=3,
     wild=(),
     enemies=(310007, 311004, 400069, 400077, 400124),
+    talents=((200101, 1, 3), (200102, 1, 3), (200104, 1, 3), (200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小浮蝶
 KiboSpecies_500043 = KiboSpecies(
@@ -495,10 +607,24 @@ KiboSpecies_500043 = KiboSpecies(
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
         Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)), KiboWork(labour=9, score=(25, 40))),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(55, 85)), KiboWork(labour=9, score=(25, 40))),
     size=1,
     wild=((100000, 4),),
     enemies=(310014,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200401, 1, 3),
+        (500102, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200402, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 浮蝶
 KiboSpecies_500044 = KiboSpecies(
@@ -518,10 +644,24 @@ KiboSpecies_500044 = KiboSpecies(
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
         Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)), KiboWork(labour=9, score=(25, 40))),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(60, 90)), KiboWork(labour=9, score=(25, 40))),
     size=1,
     wild=((100000, 18),),
     enemies=(310015,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200401, 1, 3),
+        (500102, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200402, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 幻蝶
 KiboSpecies_500045 = KiboSpecies(
@@ -537,10 +677,24 @@ KiboSpecies_500045 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500045.png',
     habitat=(Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),),
-    labour=(KiboWork(labour=2, score=(25, 40)), KiboWork(labour=9, score=(25, 40))),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(65, 95)), KiboWork(labour=9, score=(25, 40))),
     size=1,
     wild=((100000, 5), (200000, 1)),
     enemies=(310016,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200401, 1, 3),
+        (500102, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200402, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 木灵苞
 KiboSpecies_500046 = KiboSpecies(
@@ -560,10 +714,22 @@ KiboSpecies_500046 = KiboSpecies(
         Habitat(point=10062, plane=100000, position=(-8.613, -645.457), place=100057, region=100004),
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
     ),
-    labour=(KiboWork(labour=2, score=(15, 30)), KiboWork(labour=5, score=(15, 30))),
+    labour=(KiboWork(labour=2, score=(15, 30), score_upper=(1, 20)), KiboWork(labour=5, score=(15, 30))),
     size=1,
     wild=((100000, 8), (701001, 1)),
     enemies=(310002,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 木灵朵
 KiboSpecies_500047 = KiboSpecies(
@@ -583,10 +749,25 @@ KiboSpecies_500047 = KiboSpecies(
         Habitat(point=10062, plane=100000, position=(-8.613, -645.457), place=100057, region=100004),
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
     ),
-    labour=(KiboWork(labour=2, score=(15, 30)), KiboWork(labour=5, score=(15, 30))),
+    labour=(
+        KiboWork(labour=2, score=(15, 30), score_upper=(1, 20)),
+        KiboWork(labour=5, score=(15, 30), score_upper=(60, 70)),
+    ),
     size=1,
     wild=((100000, 6),),
     enemies=(310003,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蔓音花
 KiboSpecies_500048 = KiboSpecies(
@@ -606,10 +787,25 @@ KiboSpecies_500048 = KiboSpecies(
         Habitat(point=10062, plane=100000, position=(-8.613, -645.457), place=100057, region=100004),
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
     ),
-    labour=(KiboWork(labour=2, score=(15, 30)), KiboWork(labour=5, score=(15, 30))),
+    labour=(
+        KiboWork(labour=2, score=(15, 30), score_upper=(21, 40)),
+        KiboWork(labour=5, score=(15, 30), score_upper=(65, 85)),
+    ),
     size=2,
     wild=((100000, 4), (101000, 3)),
     enemies=(310004,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 岩甲蜥
 KiboSpecies_500051 = KiboSpecies(
@@ -628,10 +824,14 @@ KiboSpecies_500051 = KiboSpecies(
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(35, 50)),),
+    labour=(KiboWork(labour=7, score=(35, 50), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(310022,),
+    talents=((200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 穿甲蜥
 KiboSpecies_500052 = KiboSpecies(
@@ -650,10 +850,14 @@ KiboSpecies_500052 = KiboSpecies(
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(35, 50)),),
+    labour=(KiboWork(labour=7, score=(35, 50), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(310023,),
+    talents=((200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 钻山蜥
 KiboSpecies_500053 = KiboSpecies(
@@ -672,10 +876,14 @@ KiboSpecies_500053 = KiboSpecies(
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(35, 50)),),
+    labour=(KiboWork(labour=7, score=(35, 50), score_upper=(21, 40)),),
     size=3,
     wild=(),
     enemies=(310024, 320007),
+    talents=((200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 鹰嘴兽
 KiboSpecies_500054 = KiboSpecies(
@@ -691,10 +899,14 @@ KiboSpecies_500054 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500054.png',
     habitat=(),
-    labour=(KiboWork(labour=9, score=(50, 75)),),
+    labour=(KiboWork(labour=9, score=(50, 75), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(310043,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小狮鹫
 KiboSpecies_500055 = KiboSpecies(
@@ -710,10 +922,14 @@ KiboSpecies_500055 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500055.png',
     habitat=(),
-    labour=(KiboWork(labour=9, score=(50, 75)),),
+    labour=(KiboWork(labour=9, score=(50, 75), score_upper=(21, 40)),),
     size=1,
     wild=(),
     enemies=(310044,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 风翼狮鹫
 KiboSpecies_500056 = KiboSpecies(
@@ -729,10 +945,14 @@ KiboSpecies_500056 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500056.png',
     habitat=(),
-    labour=(KiboWork(labour=9, score=(50, 75)),),
+    labour=(KiboWork(labour=9, score=(50, 75), score_upper=(21, 40)),),
     size=2,
     wild=(),
     enemies=(310045,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 猪古力
 KiboSpecies_500057 = KiboSpecies(
@@ -748,10 +968,14 @@ KiboSpecies_500057 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500057.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(20, 35)),),
+    labour=(KiboWork(labour=5, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 2), (200000, 3)),
     enemies=(310027,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 焰翎龙
 KiboSpecies_500058 = KiboSpecies(
@@ -770,10 +994,14 @@ KiboSpecies_500058 = KiboSpecies(
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=1, score=(20, 35)),),
+    labour=(KiboWork(labour=1, score=(20, 35), score_upper=(1, 20)),),
     size=2,
     wild=((100000, 5), (101000, 4)),
     enemies=(310008,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 谜狼
 KiboSpecies_500061 = KiboSpecies(
@@ -793,6 +1021,10 @@ KiboSpecies_500061 = KiboSpecies(
     size=0,
     wild=((100000, 12), (101000, 3)),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 黯灵狼
 KiboSpecies_500062 = KiboSpecies(
@@ -812,6 +1044,10 @@ KiboSpecies_500062 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 厄卒
 KiboSpecies_500063 = KiboSpecies(
@@ -831,6 +1067,10 @@ KiboSpecies_500063 = KiboSpecies(
     size=0,
     wild=((100000, 14), (101000, 6)),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 柔风鹰
 KiboSpecies_500064 = KiboSpecies(
@@ -852,10 +1092,14 @@ KiboSpecies_500064 = KiboSpecies(
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
         Habitat(point=10080, plane=100000, position=(294.632, 184.709), place=0, region=100003),
     ),
-    labour=(KiboWork(labour=9, score=(35, 50)),),
+    labour=(KiboWork(labour=9, score=(35, 50), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 8),),
     enemies=(310031,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 风剪鹰
 KiboSpecies_500065 = KiboSpecies(
@@ -876,10 +1120,14 @@ KiboSpecies_500065 = KiboSpecies(
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
         Habitat(point=10080, plane=100000, position=(294.632, 184.709), place=0, region=100003),
     ),
-    labour=(KiboWork(labour=9, score=(35, 50)),),
+    labour=(KiboWork(labour=9, score=(35, 50), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 11),),
     enemies=(310032,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 兔耳鳐
 KiboSpecies_500066 = KiboSpecies(
@@ -895,10 +1143,14 @@ KiboSpecies_500066 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500066.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=6, score=(20, 35)),),
+    labour=(KiboWork(labour=6, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=((101000, 5),),
     enemies=(310033,),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 飞鳐
 KiboSpecies_500067 = KiboSpecies(
@@ -914,10 +1166,14 @@ KiboSpecies_500067 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500067.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=6, score=(20, 35)),),
+    labour=(KiboWork(labour=6, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 4), (101000, 3), (200000, 4)),
     enemies=(310034,),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 星鳐
 KiboSpecies_500068 = KiboSpecies(
@@ -933,10 +1189,14 @@ KiboSpecies_500068 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500068.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=6, score=(20, 35)),),
+    labour=(KiboWork(labour=6, score=(20, 35), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 4),),
     enemies=(310035, 320008),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 导电螳
 KiboSpecies_500069 = KiboSpecies(
@@ -952,10 +1212,22 @@ KiboSpecies_500069 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500069.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=4, score=(10, 70)), KiboWork(labour=3, score=(10, 70))),
+    labour=(KiboWork(labour=4, score=(10, 70), score_upper=(50, 67)), KiboWork(labour=3, score=(10, 70))),
     size=1,
     wild=((101000, 4),),
     enemies=(310037,),
+    talents=(
+        (200101, 1, 3),
+        (300501, 1, 3),
+        (300502, 1, 3),
+        (200507, 1, 3),
+        (200509, 1, 3),
+        (200104, 1, 3),
+        (200102, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 电锯螳
 KiboSpecies_500070 = KiboSpecies(
@@ -971,10 +1243,22 @@ KiboSpecies_500070 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500070.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=4, score=(10, 70)), KiboWork(labour=3, score=(10, 70))),
+    labour=(KiboWork(labour=4, score=(10, 70), score_upper=(50, 67)), KiboWork(labour=3, score=(10, 70))),
     size=2,
     wild=((101000, 2),),
     enemies=(310038,),
+    talents=(
+        (200101, 1, 3),
+        (300501, 1, 3),
+        (300502, 1, 3),
+        (200507, 1, 3),
+        (200509, 1, 3),
+        (200104, 1, 3),
+        (200102, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 塔娜
 KiboSpecies_500071 = KiboSpecies(
@@ -994,6 +1278,10 @@ KiboSpecies_500071 = KiboSpecies(
     size=0,
     wild=((100000, 9), (200000, 1)),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 乌尔
 KiboSpecies_500072 = KiboSpecies(
@@ -1009,10 +1297,14 @@ KiboSpecies_500072 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500072.png',
     habitat=(),
-    labour=(KiboWork(labour=3, score=(30, 30)),),
+    labour=(KiboWork(labour=3, score=(30, 30), score_upper=(20, 20)),),
     size=2,
     wild=((100000, 3), (101000, 1), (200000, 4), (701001, 1)),
     enemies=(),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小猪包
 KiboSpecies_500075 = KiboSpecies(
@@ -1032,6 +1324,10 @@ KiboSpecies_500075 = KiboSpecies(
     size=0,
     wild=((100000, 2), (200000, 1)),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 游星天马
 KiboSpecies_500078 = KiboSpecies(
@@ -1051,6 +1347,10 @@ KiboSpecies_500078 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 雪球
 KiboSpecies_500079 = KiboSpecies(
@@ -1066,10 +1366,14 @@ KiboSpecies_500079 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500079.png',
     habitat=(),
-    labour=(KiboWork(labour=4, score=(10, 70)),),
+    labour=(KiboWork(labour=4, score=(10, 70), score_upper=(33, 100)),),
     size=1,
     wild=(),
     enemies=(310051,),
+    talents=((200506, 1, 3), (300501, 1, 3), (300502, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 绒耳
 KiboSpecies_500080 = KiboSpecies(
@@ -1085,10 +1389,24 @@ KiboSpecies_500080 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500080.png',
     habitat=(),
-    labour=(KiboWork(labour=4, score=(10, 70)), KiboWork(labour=2, score=(10, 70))),
+    labour=(KiboWork(labour=4, score=(10, 70), score_upper=(33, 100)), KiboWork(labour=2, score=(10, 70))),
     size=1,
     wild=(),
     enemies=(310052,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300501, 1, 3),
+        (300502, 1, 3),
+        (200506, 1, 3),
+        (300702, 1, 3),
+        (300602, 1, 3),
+        (300402, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 碎冰兔
 KiboSpecies_500081 = KiboSpecies(
@@ -1104,10 +1422,24 @@ KiboSpecies_500081 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500081.png',
     habitat=(),
-    labour=(KiboWork(labour=4, score=(10, 70)), KiboWork(labour=2, score=(10, 70))),
+    labour=(KiboWork(labour=4, score=(10, 70), score_upper=(75, 100)), KiboWork(labour=2, score=(10, 70))),
     size=2,
     wild=(),
     enemies=(310053,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300501, 1, 3),
+        (300502, 1, 3),
+        (200506, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雷冠牦
 KiboSpecies_500082 = KiboSpecies(
@@ -1123,10 +1455,14 @@ KiboSpecies_500082 = KiboSpecies(
     catch_modulus=7000,
     icon='UI/Icon/Pet/tex_icon_pet_500082.png',
     habitat=(),
-    labour=(KiboWork(labour=7, score=(45, 65)), KiboWork(labour=3, score=(45, 65))),
+    labour=(KiboWork(labour=7, score=(45, 65), score_upper=(61, 80)), KiboWork(labour=3, score=(45, 65))),
     size=3,
     wild=((100000, 2), (101000, 3)),
     enemies=(310054,),
+    talents=((200101, 1, 3), (200102, 1, 3), (200104, 1, 3), (200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 滚地犰
 KiboSpecies_500083 = KiboSpecies(
@@ -1142,10 +1478,14 @@ KiboSpecies_500083 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500083.png',
     habitat=(Habitat(point=10080, plane=100000, position=(294.632, 184.709), place=0, region=100003),),
-    labour=(KiboWork(labour=1, score=(25, 40)),),
+    labour=(KiboWork(labour=1, score=(25, 40), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 7), (101000, 4)),
     enemies=(310055,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 覆甲犰
 KiboSpecies_500084 = KiboSpecies(
@@ -1161,10 +1501,14 @@ KiboSpecies_500084 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500084.png',
     habitat=(Habitat(point=10080, plane=100000, position=(294.632, 184.709), place=0, region=100003),),
-    labour=(KiboWork(labour=1, score=(25, 40)),),
+    labour=(KiboWork(labour=1, score=(25, 40), score_upper=(21, 40)),),
     size=1,
     wild=((100000, 1), (200000, 4)),
     enemies=(310056,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 熔岩犰
 KiboSpecies_500085 = KiboSpecies(
@@ -1180,10 +1524,14 @@ KiboSpecies_500085 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500085.png',
     habitat=(Habitat(point=10080, plane=100000, position=(294.632, 184.709), place=0, region=100003),),
-    labour=(KiboWork(labour=1, score=(25, 40)),),
+    labour=(KiboWork(labour=1, score=(25, 40), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 1),),
     enemies=(310057,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 拱拱
 KiboSpecies_500091 = KiboSpecies(
@@ -1199,10 +1547,14 @@ KiboSpecies_500091 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500091.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 40)),),
+    labour=(KiboWork(labour=5, score=(40, 40), score_upper=(21, 40)),),
     size=1,
     wild=((100000, 3), (200000, 7)),
     enemies=(310047,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 伶牙狼
 KiboSpecies_500092 = KiboSpecies(
@@ -1218,10 +1570,14 @@ KiboSpecies_500092 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500092.png',
     habitat=(),
-    labour=(KiboWork(labour=3, score=(20, 35)),),
+    labour=(KiboWork(labour=3, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 2),),
     enemies=(310063,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 目绒兔
 KiboSpecies_500093 = KiboSpecies(
@@ -1242,10 +1598,29 @@ KiboSpecies_500093 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10066, plane=100000, position=(41.764, -358.315), place=100034, region=100001),
     ),
-    labour=(KiboWork(labour=5, score=(5, 20)), KiboWork(labour=9, score=(5, 20)), KiboWork(labour=2, score=(5, 20))),
+    labour=(
+        KiboWork(labour=5, score=(5, 20), score_upper=(50, 60)),
+        KiboWork(labour=9, score=(5, 20), score_upper=(1, 20)),
+        KiboWork(labour=2, score=(5, 20), score_upper=(1, 20)),
+    ),
     size=2,
     wild=((100000, 6), (101000, 9), (200000, 2), (701001, 1)),
     enemies=(310064,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200401, 1, 3),
+        (500102, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200402, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雾粘蛙
 KiboSpecies_500095 = KiboSpecies(
@@ -1265,10 +1640,14 @@ KiboSpecies_500095 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=4, score=(30, 45)),),
+    labour=(KiboWork(labour=4, score=(30, 45), score_upper=(21, 40)),),
     size=1,
     wild=((101000, 3),),
     enemies=(310066,),
+    talents=((300501, 1, 3), (300502, 1, 3), (200501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雾球蛙
 KiboSpecies_500096 = KiboSpecies(
@@ -1288,10 +1667,14 @@ KiboSpecies_500096 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=4, score=(30, 45)),),
+    labour=(KiboWork(labour=4, score=(30, 45), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 1),),
     enemies=(310067,),
+    talents=((300501, 1, 3), (300502, 1, 3), (200501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 水岩灵
 KiboSpecies_500097 = KiboSpecies(
@@ -1307,10 +1690,17 @@ KiboSpecies_500097 = KiboSpecies(
     catch_modulus=16000,
     icon='UI/Icon/Pet/tex_icon_pet_500097.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=4, score=(50, 70)), KiboWork(labour=6, score=(50, 70))),
+    labour=(
+        KiboWork(labour=4, score=(50, 70), score_upper=(55, 65)),
+        KiboWork(labour=6, score=(50, 70), score_upper=(21, 40)),
+    ),
     size=1,
     wild=((101000, 2),),
     enemies=(310068,),
+    talents=((200503, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 水岩卫
 KiboSpecies_500098 = KiboSpecies(
@@ -1326,10 +1716,17 @@ KiboSpecies_500098 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500098.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=4, score=(50, 70)), KiboWork(labour=6, score=(50, 70))),
+    labour=(
+        KiboWork(labour=4, score=(50, 70), score_upper=(65, 85)),
+        KiboWork(labour=6, score=(50, 70), score_upper=(41, 60)),
+    ),
     size=2,
     wild=((101000, 3),),
     enemies=(310069, 310920, 320005),
+    talents=((200503, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 宝蓝雏龙
 KiboSpecies_500110 = KiboSpecies(
@@ -1345,10 +1742,14 @@ KiboSpecies_500110 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500110.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(10, 70)), KiboWork(labour=5, score=(10, 70))),
+    labour=(KiboWork(labour=6, score=(10, 70), score_upper=(1, 20)), KiboWork(labour=5, score=(10, 70))),
     size=1,
     wild=((101000, 1),),
     enemies=(310081,),
+    talents=((100103, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 碧空幼龙
 KiboSpecies_500111 = KiboSpecies(
@@ -1364,10 +1765,14 @@ KiboSpecies_500111 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500111.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(10, 70)), KiboWork(labour=5, score=(10, 70))),
+    labour=(KiboWork(labour=6, score=(10, 70), score_upper=(21, 40)), KiboWork(labour=5, score=(10, 70))),
     size=1,
     wild=(),
     enemies=(310082,),
+    talents=((100103, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 冰灵仔
 KiboSpecies_500114 = KiboSpecies(
@@ -1383,10 +1788,14 @@ KiboSpecies_500114 = KiboSpecies(
     catch_modulus=20000,
     icon='UI/Icon/Pet/tex_icon_pet_500114.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=4, score=(20, 35)),),
+    labour=(KiboWork(labour=4, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(310085,),
+    talents=((200506, 1, 3), (300502, 1, 3), (300501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 冰灵偶
 KiboSpecies_500115 = KiboSpecies(
@@ -1402,10 +1811,14 @@ KiboSpecies_500115 = KiboSpecies(
     catch_modulus=18000,
     icon='UI/Icon/Pet/tex_icon_pet_500115.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=4, score=(20, 35)),),
+    labour=(KiboWork(labour=4, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 4),),
     enemies=(310086,),
+    talents=((200506, 1, 3), (300502, 1, 3), (300501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 霜灵偶
 KiboSpecies_500116 = KiboSpecies(
@@ -1421,10 +1834,14 @@ KiboSpecies_500116 = KiboSpecies(
     catch_modulus=16000,
     icon='UI/Icon/Pet/tex_icon_pet_500116.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=4, score=(20, 35)),),
+    labour=(KiboWork(labour=4, score=(20, 35), score_upper=(21, 40)),),
     size=2,
     wild=(),
     enemies=(310087,),
+    talents=((200506, 1, 3), (300502, 1, 3), (300501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小星喵
 KiboSpecies_500117 = KiboSpecies(
@@ -1440,10 +1857,14 @@ KiboSpecies_500117 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500117.png',
     habitat=(),
-    labour=(KiboWork(labour=9, score=(50, 75)),),
+    labour=(KiboWork(labour=9, score=(50, 75), score_upper=(50, 67)),),
     size=1,
     wild=(),
     enemies=(310088,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 落星猫
 KiboSpecies_500118 = KiboSpecies(
@@ -1459,10 +1880,14 @@ KiboSpecies_500118 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500118.png',
     habitat=(),
-    labour=(KiboWork(labour=9, score=(50, 75)),),
+    labour=(KiboWork(labour=9, score=(50, 75), score_upper=(50, 67)),),
     size=1,
     wild=(),
     enemies=(310089, 320024),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 哈加
 KiboSpecies_500120 = KiboSpecies(
@@ -1481,10 +1906,14 @@ KiboSpecies_500120 = KiboSpecies(
         Habitat(point=10060, plane=100000, position=(-199.274, -656.807), place=100056, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=7, score=(20, 35)),),
+    labour=(KiboWork(labour=7, score=(20, 35), score_upper=(2, 20)),),
     size=1,
     wild=((100000, 5), (200000, 2)),
     enemies=(310091,),
+    talents=((200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 风灵苞
 KiboSpecies_500123 = KiboSpecies(
@@ -1503,10 +1932,24 @@ KiboSpecies_500123 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=2, score=(35, 55)), KiboWork(labour=9, score=(35, 55))),
+    labour=(KiboWork(labour=2, score=(35, 55), score_upper=(1, 20)), KiboWork(labour=9, score=(35, 55))),
     size=1,
     wild=((101000, 3),),
     enemies=(310094,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200401, 1, 3),
+        (500102, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200402, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 风灵朵
 KiboSpecies_500124 = KiboSpecies(
@@ -1525,10 +1968,27 @@ KiboSpecies_500124 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=2, score=(35, 55)), KiboWork(labour=9, score=(35, 55))),
+    labour=(
+        KiboWork(labour=2, score=(35, 55), score_upper=(1, 20)),
+        KiboWork(labour=9, score=(35, 55), score_upper=(60, 70)),
+    ),
     size=1,
     wild=((100000, 1), (101000, 5)),
     enemies=(310095,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200401, 1, 3),
+        (500102, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200402, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 岚音花
 KiboSpecies_500125 = KiboSpecies(
@@ -1547,10 +2007,27 @@ KiboSpecies_500125 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=2, score=(35, 55)), KiboWork(labour=9, score=(35, 55))),
+    labour=(
+        KiboWork(labour=2, score=(35, 55), score_upper=(21, 40)),
+        KiboWork(labour=9, score=(35, 55), score_upper=(65, 85)),
+    ),
     size=2,
     wild=(),
     enemies=(310096,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200401, 1, 3),
+        (500102, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200402, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 风灵仔
 KiboSpecies_500126 = KiboSpecies(
@@ -1569,10 +2046,14 @@ KiboSpecies_500126 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=4, score=(25, 40)),),
+    labour=(KiboWork(labour=4, score=(25, 40), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(310097,),
+    talents=((200505, 1, 3), (300501, 1, 3), (300502, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 风灵偶
 KiboSpecies_500127 = KiboSpecies(
@@ -1591,10 +2072,14 @@ KiboSpecies_500127 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=4, score=(25, 40)),),
+    labour=(KiboWork(labour=4, score=(25, 40), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 11),),
     enemies=(310098,),
+    talents=((200505, 1, 3), (300501, 1, 3), (300502, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 岚灵偶
 KiboSpecies_500128 = KiboSpecies(
@@ -1613,10 +2098,14 @@ KiboSpecies_500128 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=4, score=(25, 40)),),
+    labour=(KiboWork(labour=4, score=(25, 40), score_upper=(21, 40)),),
     size=2,
     wild=(),
     enemies=(310099,),
+    talents=((200505, 1, 3), (300501, 1, 3), (300502, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 呼姆猴
 KiboSpecies_500129 = KiboSpecies(
@@ -1632,10 +2121,14 @@ KiboSpecies_500129 = KiboSpecies(
     catch_modulus=16000,
     icon='UI/Icon/Pet/tex_icon_pet_500129.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=2, score=(50, 70)),),
+    labour=(KiboWork(labour=2, score=(50, 70), score_upper=(55, 65)),),
     size=1,
     wild=((101000, 3),),
     enemies=(310100,),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 环尾猴
 KiboSpecies_500130 = KiboSpecies(
@@ -1651,10 +2144,14 @@ KiboSpecies_500130 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500130.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=2, score=(50, 70)),),
+    labour=(KiboWork(labour=2, score=(50, 70), score_upper=(65, 85)),),
     size=1,
     wild=((101000, 7),),
     enemies=(310101,),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 环影猴
 KiboSpecies_500131 = KiboSpecies(
@@ -1670,10 +2167,14 @@ KiboSpecies_500131 = KiboSpecies(
     catch_modulus=14000,
     icon='UI/Icon/Pet/tex_icon_pet_500131.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=2, score=(50, 70)),),
+    labour=(KiboWork(labour=2, score=(50, 70), score_upper=(70, 90)),),
     size=2,
     wild=(),
     enemies=(310102, 320023),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 嘟噜
 KiboSpecies_500132 = KiboSpecies(
@@ -1692,10 +2193,14 @@ KiboSpecies_500132 = KiboSpecies(
         Habitat(point=10060, plane=100000, position=(-199.274, -656.807), place=100056, region=100004),
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
     ),
-    labour=(KiboWork(labour=9, score=(20, 35)),),
+    labour=(KiboWork(labour=9, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 16), (101000, 5), (200000, 15)),
     enemies=(310103,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 加多利
 KiboSpecies_500133 = KiboSpecies(
@@ -1711,10 +2216,17 @@ KiboSpecies_500133 = KiboSpecies(
     catch_modulus=16000,
     icon='UI/Icon/Pet/tex_icon_pet_500133.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=3, score=(15, 30)), KiboWork(labour=7, score=(15, 30))),
+    labour=(
+        KiboWork(labour=3, score=(15, 30), score_upper=(1, 20)),
+        KiboWork(labour=7, score=(15, 30), score_upper=(1, 20)),
+    ),
     size=1,
     wild=((100000, 2), (101000, 10), (200000, 8)),
     enemies=(310104,),
+    talents=((200101, 1, 3), (200102, 1, 3), (200104, 1, 3), (200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 加杜
 KiboSpecies_500134 = KiboSpecies(
@@ -1733,10 +2245,17 @@ KiboSpecies_500134 = KiboSpecies(
         Habitat(point=10060, plane=100000, position=(-199.274, -656.807), place=100056, region=100004),
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
     ),
-    labour=(KiboWork(labour=3, score=(15, 30)), KiboWork(labour=7, score=(15, 30))),
+    labour=(
+        KiboWork(labour=3, score=(15, 30), score_upper=(1, 20)),
+        KiboWork(labour=7, score=(15, 30), score_upper=(1, 20)),
+    ),
     size=2,
     wild=((100000, 16), (101000, 4), (200000, 6)),
     enemies=(310105,),
+    talents=((200101, 1, 3), (200102, 1, 3), (200104, 1, 3), (200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 普隆
 KiboSpecies_500135 = KiboSpecies(
@@ -1755,10 +2274,14 @@ KiboSpecies_500135 = KiboSpecies(
         Habitat(point=10060, plane=100000, position=(-199.274, -656.807), place=100056, region=100004),
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
     ),
-    labour=(KiboWork(labour=3, score=(40, 60)),),
+    labour=(KiboWork(labour=3, score=(40, 60), score_upper=(67, 83)),),
     size=1,
     wild=(),
     enemies=(310106,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 磐甲兽
 KiboSpecies_500137 = KiboSpecies(
@@ -1777,10 +2300,14 @@ KiboSpecies_500137 = KiboSpecies(
         Habitat(point=10060, plane=100000, position=(-199.274, -656.807), place=100056, region=100004),
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
     ),
-    labour=(KiboWork(labour=3, score=(40, 60)),),
+    labour=(KiboWork(labour=3, score=(40, 60), score_upper=(67, 83)),),
     size=2,
     wild=(),
     enemies=(310108,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 红宝虫
 KiboSpecies_500138 = KiboSpecies(
@@ -1799,10 +2326,14 @@ KiboSpecies_500138 = KiboSpecies(
         Habitat(point=10077, plane=100000, position=(621.254, 7.31), place=0, region=100003),
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(15, 30)), KiboWork(labour=1, score=(15, 30))),
+    labour=(KiboWork(labour=7, score=(15, 30), score_upper=(1, 20)), KiboWork(labour=1, score=(15, 30))),
     size=1,
     wild=((100000, 9),),
     enemies=(310109,),
+    talents=((200301, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 赤晶甲
 KiboSpecies_500139 = KiboSpecies(
@@ -1821,10 +2352,14 @@ KiboSpecies_500139 = KiboSpecies(
         Habitat(point=10077, plane=100000, position=(621.254, 7.31), place=0, region=100003),
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(15, 30)), KiboWork(labour=1, score=(15, 30))),
+    labour=(KiboWork(labour=7, score=(15, 30), score_upper=(21, 40)), KiboWork(labour=1, score=(15, 30))),
     size=1,
     wild=(),
     enemies=(310110,),
+    talents=((200301, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (200302, 1, 3), (200304, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 炎晶甲
 KiboSpecies_500140 = KiboSpecies(
@@ -1843,10 +2378,14 @@ KiboSpecies_500140 = KiboSpecies(
         Habitat(point=10077, plane=100000, position=(621.254, 7.31), place=0, region=100003),
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
     ),
-    labour=(KiboWork(labour=7, score=(30, 45)), KiboWork(labour=1, score=(30, 45))),
+    labour=(KiboWork(labour=7, score=(30, 45), score_upper=(41, 60)), KiboWork(labour=1, score=(30, 45))),
     size=2,
     wild=(),
     enemies=(310111, 320009),
+    talents=((200301, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (200302, 1, 3), (200304, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 木灵仔
 KiboSpecies_500147 = KiboSpecies(
@@ -1865,10 +2404,17 @@ KiboSpecies_500147 = KiboSpecies(
         Habitat(point=10066, plane=100000, position=(41.764, -358.315), place=100034, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=4, score=(20, 35)), KiboWork(labour=5, score=(20, 35))),
+    labour=(
+        KiboWork(labour=4, score=(20, 35), score_upper=(1, 20)),
+        KiboWork(labour=5, score=(20, 35), score_upper=(1, 20)),
+    ),
     size=1,
     wild=(),
     enemies=(310118,),
+    talents=((200508, 1, 3), (300502, 1, 3), (300501, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 木灵偶
 KiboSpecies_500148 = KiboSpecies(
@@ -1887,10 +2433,17 @@ KiboSpecies_500148 = KiboSpecies(
         Habitat(point=10066, plane=100000, position=(41.764, -358.315), place=100034, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=4, score=(20, 35)), KiboWork(labour=5, score=(20, 35))),
+    labour=(
+        KiboWork(labour=4, score=(20, 35), score_upper=(1, 20)),
+        KiboWork(labour=5, score=(20, 35), score_upper=(1, 20)),
+    ),
     size=1,
     wild=((100000, 3), (101000, 1)),
     enemies=(310119,),
+    talents=((200508, 1, 3), (300502, 1, 3), (300501, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蔓灵偶
 KiboSpecies_500149 = KiboSpecies(
@@ -1909,10 +2462,17 @@ KiboSpecies_500149 = KiboSpecies(
         Habitat(point=10066, plane=100000, position=(41.764, -358.315), place=100034, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=4, score=(20, 35)), KiboWork(labour=5, score=(20, 35))),
+    labour=(
+        KiboWork(labour=4, score=(20, 35), score_upper=(21, 40)),
+        KiboWork(labour=5, score=(20, 35), score_upper=(21, 40)),
+    ),
     size=2,
     wild=((101000, 1),),
     enemies=(310120,),
+    talents=((200508, 1, 3), (300502, 1, 3), (300501, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 火花雀
 KiboSpecies_500156 = KiboSpecies(
@@ -1932,10 +2492,14 @@ KiboSpecies_500156 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=1, score=(20, 35)),),
+    labour=(KiboWork(labour=1, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=((100000, 9), (101000, 5)),
     enemies=(310127,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 焰火雀
 KiboSpecies_500157 = KiboSpecies(
@@ -1955,10 +2519,14 @@ KiboSpecies_500157 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=1, score=(20, 35)),),
+    labour=(KiboWork(labour=1, score=(20, 35), score_upper=(1, 20)),),
     size=2,
     wild=((100000, 3),),
     enemies=(310128,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 火烈鹰
 KiboSpecies_500158 = KiboSpecies(
@@ -1977,10 +2545,14 @@ KiboSpecies_500158 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=1, score=(35, 50)),),
+    labour=(KiboWork(labour=1, score=(35, 50), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 1),),
     enemies=(310129, 320003),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雷灵苞
 KiboSpecies_500164 = KiboSpecies(
@@ -1999,10 +2571,24 @@ KiboSpecies_500164 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)), KiboWork(labour=4, score=(25, 40))),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(1, 20)), KiboWork(labour=4, score=(25, 40))),
     size=1,
     wild=(),
     enemies=(310135,),
+    talents=(
+        (300701, 1, 3),
+        (300702, 1, 3),
+        (300501, 1, 3),
+        (300401, 1, 3),
+        (300402, 1, 3),
+        (300601, 1, 3),
+        (300502, 1, 3),
+        (200507, 1, 3),
+        (300602, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雷灵朵
 KiboSpecies_500165 = KiboSpecies(
@@ -2021,10 +2607,27 @@ KiboSpecies_500165 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)), KiboWork(labour=4, score=(25, 40))),
+    labour=(
+        KiboWork(labour=2, score=(25, 40), score_upper=(60, 70)),
+        KiboWork(labour=4, score=(25, 40), score_upper=(21, 40)),
+    ),
     size=1,
     wild=((100000, 1),),
     enemies=(310136,),
+    talents=(
+        (300701, 1, 3),
+        (300702, 1, 3),
+        (300501, 1, 3),
+        (300401, 1, 3),
+        (300402, 1, 3),
+        (300601, 1, 3),
+        (300502, 1, 3),
+        (200507, 1, 3),
+        (300602, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 电音花
 KiboSpecies_500166 = KiboSpecies(
@@ -2043,10 +2646,27 @@ KiboSpecies_500166 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)), KiboWork(labour=4, score=(25, 40))),
+    labour=(
+        KiboWork(labour=2, score=(25, 40), score_upper=(65, 85)),
+        KiboWork(labour=4, score=(25, 40), score_upper=(41, 60)),
+    ),
     size=2,
     wild=((100000, 3), (200000, 3)),
     enemies=(310137,),
+    talents=(
+        (300701, 1, 3),
+        (300702, 1, 3),
+        (300501, 1, 3),
+        (300401, 1, 3),
+        (300402, 1, 3),
+        (300601, 1, 3),
+        (300502, 1, 3),
+        (200507, 1, 3),
+        (300602, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 幼雷爪翼
 KiboSpecies_500167 = KiboSpecies(
@@ -2062,10 +2682,17 @@ KiboSpecies_500167 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500167.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=4, score=(10, 70)), KiboWork(labour=7, score=(10, 70))),
+    labour=(
+        KiboWork(labour=4, score=(10, 70), score_upper=(65, 85)),
+        KiboWork(labour=7, score=(10, 70), score_upper=(67, 83)),
+    ),
     size=1,
     wild=(),
     enemies=(310138,),
+    talents=((200301, 1, 3), (200507, 1, 3), (300501, 1, 3), (300502, 1, 3), (200302, 1, 3), (200304, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 霆羽兽
 KiboSpecies_500168 = KiboSpecies(
@@ -2081,10 +2708,17 @@ KiboSpecies_500168 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500168.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=4, score=(10, 70)), KiboWork(labour=7, score=(10, 70))),
+    labour=(
+        KiboWork(labour=4, score=(10, 70), score_upper=(65, 85)),
+        KiboWork(labour=7, score=(10, 70), score_upper=(67, 83)),
+    ),
     size=2,
     wild=(),
     enemies=(310139,),
+    talents=((200301, 1, 3), (200507, 1, 3), (300501, 1, 3), (300502, 1, 3), (200302, 1, 3), (200304, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雷灵仔
 KiboSpecies_500173 = KiboSpecies(
@@ -2103,10 +2737,14 @@ KiboSpecies_500173 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=4, score=(30, 45)),),
+    labour=(KiboWork(labour=4, score=(30, 45), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(310144,),
+    talents=((300501, 1, 3), (300502, 1, 3), (200507, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雷灵偶
 KiboSpecies_500174 = KiboSpecies(
@@ -2125,10 +2763,14 @@ KiboSpecies_500174 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=4, score=(30, 45)),),
+    labour=(KiboWork(labour=4, score=(30, 45), score_upper=(21, 40)),),
     size=1,
     wild=(),
     enemies=(310145,),
+    talents=((300501, 1, 3), (300502, 1, 3), (200507, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 电灵偶
 KiboSpecies_500175 = KiboSpecies(
@@ -2147,10 +2789,14 @@ KiboSpecies_500175 = KiboSpecies(
         Habitat(point=10074, plane=100000, position=(-483.074, 192.21), place=100038, region=100002),
         Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),
     ),
-    labour=(KiboWork(labour=4, score=(30, 45)),),
+    labour=(KiboWork(labour=4, score=(30, 45), score_upper=(41, 60)),),
     size=2,
     wild=(),
     enemies=(310146,),
+    talents=((300501, 1, 3), (300502, 1, 3), (200507, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 竖耳蝠
 KiboSpecies_500179 = KiboSpecies(
@@ -2166,10 +2812,26 @@ KiboSpecies_500179 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500179.png',
     habitat=(Habitat(point=10071, plane=100000, position=(-595.6, 36.4), place=100035, region=100002),),
-    labour=(KiboWork(labour=2, score=(50, 70)), KiboWork(labour=11, score=(50, 70))),
+    labour=(
+        KiboWork(labour=2, score=(50, 70), score_upper=(1, 20)),
+        KiboWork(labour=11, score=(50, 70), score_upper=(1, 20)),
+    ),
     size=1,
     wild=(),
     enemies=(310150,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 嘻哈蝠
 KiboSpecies_500180 = KiboSpecies(
@@ -2185,10 +2847,26 @@ KiboSpecies_500180 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500180.png',
     habitat=(Habitat(point=10071, plane=100000, position=(-595.6, 36.4), place=100035, region=100002),),
-    labour=(KiboWork(labour=2, score=(50, 70)), KiboWork(labour=11, score=(50, 70))),
+    labour=(
+        KiboWork(labour=2, score=(50, 70), score_upper=(21, 40)),
+        KiboWork(labour=11, score=(50, 70), score_upper=(21, 40)),
+    ),
     size=1,
     wild=((100000, 1),),
     enemies=(310151,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 笑面蝠
 KiboSpecies_500181 = KiboSpecies(
@@ -2204,10 +2882,26 @@ KiboSpecies_500181 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500181.png',
     habitat=(Habitat(point=10071, plane=100000, position=(-595.6, 36.4), place=100035, region=100002),),
-    labour=(KiboWork(labour=2, score=(50, 70)), KiboWork(labour=11, score=(50, 70))),
+    labour=(
+        KiboWork(labour=2, score=(50, 70), score_upper=(41, 60)),
+        KiboWork(labour=11, score=(50, 70), score_upper=(41, 60)),
+    ),
     size=2,
     wild=((100000, 2), (200000, 1)),
     enemies=(310152,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 土灵仔
 KiboSpecies_500182 = KiboSpecies(
@@ -2227,6 +2921,10 @@ KiboSpecies_500182 = KiboSpecies(
     size=0,
     wild=((200000, 3),),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 森彩灵蝶
 KiboSpecies_500185 = KiboSpecies(
@@ -2242,10 +2940,14 @@ KiboSpecies_500185 = KiboSpecies(
     catch_modulus=7000,
     icon='UI/Icon/Pet/tex_icon_pet_500185.png',
     habitat=(Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),),
-    labour=(KiboWork(labour=11, score=(35, 50)),),
+    labour=(KiboWork(labour=11, score=(35, 50), score_upper=(75, 100)),),
     size=3,
     wild=(),
     enemies=(400065, 400078, 400082, 400101, 400102, 400121),
+    talents=((800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 布鲁达
 KiboSpecies_500186 = KiboSpecies(
@@ -2261,10 +2963,14 @@ KiboSpecies_500186 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500186.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=6, score=(40, 60)),),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(21, 40)),),
     size=1,
     wild=((101000, 16),),
     enemies=(310157,),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蓝羽西格尼
 KiboSpecies_500187 = KiboSpecies(
@@ -2280,10 +2986,14 @@ KiboSpecies_500187 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500187.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=6, score=(40, 60)),),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(41, 60)),),
     size=1,
     wild=((101000, 5),),
     enemies=(310158, 320012),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 驮驮龙
 KiboSpecies_500206 = KiboSpecies(
@@ -2299,10 +3009,14 @@ KiboSpecies_500206 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500206.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=5, score=(35, 50)),),
+    labour=(KiboWork(labour=5, score=(35, 50), score_upper=(21, 40)),),
     size=2,
     wild=((101000, 33),),
     enemies=(310285,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 棕木鹿
 KiboSpecies_500207 = KiboSpecies(
@@ -2321,10 +3035,14 @@ KiboSpecies_500207 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=3, score=(30, 45)),),
+    labour=(KiboWork(labour=3, score=(30, 45), score_upper=(50, 100)),),
     size=1,
     wild=((100000, 6), (101000, 2)),
     enemies=(310286,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 松野鹿
 KiboSpecies_500208 = KiboSpecies(
@@ -2343,10 +3061,14 @@ KiboSpecies_500208 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=3, score=(30, 45)),),
+    labour=(KiboWork(labour=3, score=(30, 45), score_upper=(50, 100)),),
     size=1,
     wild=((100000, 3), (101000, 4)),
     enemies=(310287,),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 森境鹿
 KiboSpecies_500209 = KiboSpecies(
@@ -2365,10 +3087,14 @@ KiboSpecies_500209 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=3, score=(30, 45)),),
+    labour=(KiboWork(labour=3, score=(30, 45), score_upper=(41, 60)),),
     size=2,
     wild=((100000, 6), (101000, 2), (200000, 1)),
     enemies=(310288, 320021),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 火岩灵
 KiboSpecies_500211 = KiboSpecies(
@@ -2384,10 +3110,14 @@ KiboSpecies_500211 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500211.png',
     habitat=(Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),),
-    labour=(KiboWork(labour=1, score=(35, 55)), KiboWork(labour=4, score=(35, 55))),
+    labour=(KiboWork(labour=1, score=(35, 55), score_upper=(67, 83)), KiboWork(labour=4, score=(35, 55))),
     size=1,
     wild=(),
     enemies=(310290,),
+    talents=((300502, 1, 3), (300501, 1, 3), (200504, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 火岩卫
 KiboSpecies_500212 = KiboSpecies(
@@ -2403,10 +3133,14 @@ KiboSpecies_500212 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500212.png',
     habitat=(Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),),
-    labour=(KiboWork(labour=1, score=(35, 55)), KiboWork(labour=4, score=(35, 55))),
+    labour=(KiboWork(labour=1, score=(35, 55), score_upper=(67, 83)), KiboWork(labour=4, score=(35, 55))),
     size=2,
     wild=(),
     enemies=(310291, 320015),
+    talents=((300502, 1, 3), (300501, 1, 3), (200504, 1, 3), (300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 菇噜噜
 KiboSpecies_500213 = KiboSpecies(
@@ -2422,10 +3156,23 @@ KiboSpecies_500213 = KiboSpecies(
     catch_modulus=20000,
     icon='UI/Icon/Pet/tex_icon_pet_500213.png',
     habitat=(Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),),
-    labour=(KiboWork(labour=2, score=(15, 30)), KiboWork(labour=11, score=(15, 30))),
+    labour=(KiboWork(labour=2, score=(15, 30), score_upper=(1, 20)), KiboWork(labour=11, score=(15, 30))),
     size=1,
     wild=((100000, 3), (101000, 17)),
     enemies=(310292, 320011),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 燃喵
 KiboSpecies_500214 = KiboSpecies(
@@ -2441,10 +3188,14 @@ KiboSpecies_500214 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500214.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=1, score=(50, 70)),),
+    labour=(KiboWork(labour=1, score=(50, 70), score_upper=(50, 100)),),
     size=1,
     wild=(),
     enemies=(310293,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 炎豹
 KiboSpecies_500215 = KiboSpecies(
@@ -2460,10 +3211,14 @@ KiboSpecies_500215 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500215.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=1, score=(50, 70)),),
+    labour=(KiboWork(labour=1, score=(50, 70), score_upper=(50, 100)),),
     size=1,
     wild=((101000, 1),),
     enemies=(310294,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 烈豹
 KiboSpecies_500216 = KiboSpecies(
@@ -2479,10 +3234,14 @@ KiboSpecies_500216 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500216.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=1, score=(50, 70)),),
+    labour=(KiboWork(labour=1, score=(50, 70), score_upper=(41, 60)),),
     size=2,
     wild=((101000, 3),),
     enemies=(310295, 320025),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 星云伊欧
 KiboSpecies_500220 = KiboSpecies(
@@ -2503,13 +3262,27 @@ KiboSpecies_500220 = KiboSpecies(
         Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),
     ),
     labour=(
-        KiboWork(labour=4, score=(20, 45)),
-        KiboWork(labour=7, score=(20, 45)),
+        KiboWork(labour=4, score=(20, 45), score_upper=(41, 60)),
+        KiboWork(labour=7, score=(20, 45), score_upper=(41, 60)),
         KiboWork(labour=11, score=(20, 45)),
     ),
     size=1,
     wild=((100000, 1),),
     enemies=(310299,),
+    talents=(
+        (200301, 1, 3),
+        (300501, 1, 3),
+        (300502, 1, 3),
+        (200507, 1, 3),
+        (200304, 1, 3),
+        (200302, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+        (200501, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 铁鬃霸主
 KiboSpecies_500231 = KiboSpecies(
@@ -2525,10 +3298,14 @@ KiboSpecies_500231 = KiboSpecies(
     catch_modulus=8000,
     icon='UI/Icon/Pet/tex_icon_pet_500231.png',
     habitat=(Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),),
-    labour=(KiboWork(labour=5, score=(25, 40)),),
+    labour=(KiboWork(labour=5, score=(25, 40), score_upper=(41, 60)),),
     size=3,
     wild=(),
     enemies=(400062, 400063),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 迷宫哨卫
 KiboSpecies_500234 = KiboSpecies(
@@ -2548,6 +3325,10 @@ KiboSpecies_500234 = KiboSpecies(
     size=0,
     wild=((101000, 3),),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 焰哞哞
 KiboSpecies_500244 = KiboSpecies(
@@ -2563,10 +3344,14 @@ KiboSpecies_500244 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500244.png',
     habitat=(),
-    labour=(KiboWork(labour=1, score=(40, 60)),),
+    labour=(KiboWork(labour=1, score=(40, 60), score_upper=(60, 70)),),
     size=1,
     wild=((100000, 5), (200000, 4)),
     enemies=(310316,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 焰牛牛
 KiboSpecies_500245 = KiboSpecies(
@@ -2582,10 +3367,14 @@ KiboSpecies_500245 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500245.png',
     habitat=(),
-    labour=(KiboWork(labour=1, score=(40, 60)),),
+    labour=(KiboWork(labour=1, score=(40, 60), score_upper=(60, 70)),),
     size=1,
     wild=(),
     enemies=(310317,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 烈焰角牛
 KiboSpecies_500246 = KiboSpecies(
@@ -2601,10 +3390,14 @@ KiboSpecies_500246 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500246.png',
     habitat=(),
-    labour=(KiboWork(labour=1, score=(40, 60)),),
+    labour=(KiboWork(labour=1, score=(40, 60), score_upper=(60, 70)),),
     size=2,
     wild=(),
     enemies=(310318,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 茸茸鼠
 KiboSpecies_500247 = KiboSpecies(
@@ -2620,10 +3413,14 @@ KiboSpecies_500247 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500247.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(50, 70)),),
+    labour=(KiboWork(labour=2, score=(50, 70), score_upper=(50, 100)),),
     size=1,
     wild=(),
     enemies=(310319,),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 球飞鼠
 KiboSpecies_500248 = KiboSpecies(
@@ -2639,10 +3436,14 @@ KiboSpecies_500248 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500248.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(50, 70)),),
+    labour=(KiboWork(labour=2, score=(50, 70), score_upper=(50, 100)),),
     size=1,
     wild=((100000, 1), (101000, 5)),
     enemies=(310320,),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 绒翼鼠
 KiboSpecies_500249 = KiboSpecies(
@@ -2658,10 +3459,14 @@ KiboSpecies_500249 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500249.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(50, 70)),),
+    labour=(KiboWork(labour=2, score=(50, 70), score_upper=(50, 100)),),
     size=1,
     wild=(),
     enemies=(310321, 320026),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 稚牙虎
 KiboSpecies_500254 = KiboSpecies(
@@ -2677,10 +3482,14 @@ KiboSpecies_500254 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500254.png',
     habitat=(),
-    labour=(KiboWork(labour=4, score=(45, 65)),),
+    labour=(KiboWork(labour=4, score=(45, 65), score_upper=(50, 100)),),
     size=1,
     wild=(),
     enemies=(310326,),
+    talents=((200506, 1, 3), (300502, 1, 3), (300501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 尖牙虎
 KiboSpecies_500255 = KiboSpecies(
@@ -2696,10 +3505,14 @@ KiboSpecies_500255 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500255.png',
     habitat=(),
-    labour=(KiboWork(labour=4, score=(45, 65)),),
+    labour=(KiboWork(labour=4, score=(45, 65), score_upper=(50, 100)),),
     size=1,
     wild=((101000, 5),),
     enemies=(310327,),
+    talents=((200506, 1, 3), (300502, 1, 3), (300501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 利牙虎
 KiboSpecies_500256 = KiboSpecies(
@@ -2715,10 +3528,14 @@ KiboSpecies_500256 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500256.png',
     habitat=(),
-    labour=(KiboWork(labour=4, score=(45, 65)),),
+    labour=(KiboWork(labour=4, score=(45, 65), score_upper=(50, 100)),),
     size=2,
     wild=((101000, 1),),
     enemies=(310328, 320016),
+    talents=((200506, 1, 3), (300502, 1, 3), (300501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小芽狐
 KiboSpecies_500258 = KiboSpecies(
@@ -2734,10 +3551,14 @@ KiboSpecies_500258 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500258.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(60, 70)),),
     size=1,
     wild=((100000, 7),),
     enemies=(310330,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蓬尾狐
 KiboSpecies_500259 = KiboSpecies(
@@ -2753,10 +3574,14 @@ KiboSpecies_500259 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500259.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(60, 70)),),
     size=1,
     wild=(),
     enemies=(310331,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 萝冠灵狐
 KiboSpecies_500260 = KiboSpecies(
@@ -2772,10 +3597,14 @@ KiboSpecies_500260 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500260.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(60, 70)),),
     size=2,
     wild=(),
     enemies=(310332,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 河狸仔
 KiboSpecies_500261 = KiboSpecies(
@@ -2791,10 +3620,14 @@ KiboSpecies_500261 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500261.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(40, 60)),),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(60, 70)),),
     size=1,
     wild=((100000, 2), (200000, 4)),
     enemies=(310333,),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 波河狸
 KiboSpecies_500262 = KiboSpecies(
@@ -2810,10 +3643,14 @@ KiboSpecies_500262 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500262.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(40, 60)),),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(60, 70)),),
     size=1,
     wild=(),
     enemies=(310334,),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 河狸大师
 KiboSpecies_500263 = KiboSpecies(
@@ -2829,10 +3666,14 @@ KiboSpecies_500263 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500263.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(40, 60)),),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(60, 70)),),
     size=2,
     wild=(),
     enemies=(310335,),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 阿比
 KiboSpecies_500264 = KiboSpecies(
@@ -2852,6 +3693,10 @@ KiboSpecies_500264 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 爆爆鲨
 KiboSpecies_500293 = KiboSpecies(
@@ -2867,10 +3712,14 @@ KiboSpecies_500293 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500293.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(40, 60)), KiboWork(labour=1, score=(40, 60))),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(50, 100)), KiboWork(labour=1, score=(40, 60))),
     size=1,
     wild=((101000, 7),),
     enemies=(310365,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 烈猛鲨
 KiboSpecies_500294 = KiboSpecies(
@@ -2886,10 +3735,14 @@ KiboSpecies_500294 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500294.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(40, 60)), KiboWork(labour=1, score=(40, 60))),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(50, 100)), KiboWork(labour=1, score=(40, 60))),
     size=1,
     wild=(),
     enemies=(310366,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 猎燃狂鲨
 KiboSpecies_500295 = KiboSpecies(
@@ -2905,10 +3758,14 @@ KiboSpecies_500295 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500295.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(40, 60)), KiboWork(labour=1, score=(40, 60))),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(50, 100)), KiboWork(labour=1, score=(40, 60))),
     size=2,
     wild=(),
     enemies=(310367, 320017),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 帕莫拉
 KiboSpecies_500296 = KiboSpecies(
@@ -2924,10 +3781,14 @@ KiboSpecies_500296 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500296.png',
     habitat=(),
-    labour=(KiboWork(labour=4, score=(40, 40)),),
+    labour=(KiboWork(labour=4, score=(40, 40), score_upper=(21, 40)),),
     size=2,
     wild=((100000, 2),),
     enemies=(),
+    talents=((200507, 1, 3), (300502, 1, 3), (300501, 1, 3), (200505, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 苗鸡
 KiboSpecies_500297 = KiboSpecies(
@@ -2948,10 +3809,14 @@ KiboSpecies_500297 = KiboSpecies(
         Habitat(point=10064, plane=100000, position=(-318.969, -385.088), place=100053, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=5, score=(20, 35)),),
+    labour=(KiboWork(labour=5, score=(20, 35), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 菜鸡
 KiboSpecies_500298 = KiboSpecies(
@@ -2972,10 +3837,14 @@ KiboSpecies_500298 = KiboSpecies(
         Habitat(point=10064, plane=100000, position=(-318.969, -385.088), place=100053, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=5, score=(20, 35)),),
+    labour=(KiboWork(labour=5, score=(20, 35), score_upper=(1, 20)),),
     size=2,
     wild=(),
     enemies=(),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 库库
 KiboSpecies_500304 = KiboSpecies(
@@ -2991,10 +3860,14 @@ KiboSpecies_500304 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500304.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=11, score=(40, 60)),),
+    labour=(KiboWork(labour=11, score=(40, 60), score_upper=(21, 40)),),
     size=1,
     wild=((100000, 4),),
     enemies=(310376,),
+    talents=((800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 库库尔
 KiboSpecies_500305 = KiboSpecies(
@@ -3010,10 +3883,14 @@ KiboSpecies_500305 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500305.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=11, score=(40, 60)),),
+    labour=(KiboWork(labour=11, score=(40, 60), score_upper=(41, 60)),),
     size=1,
     wild=(),
     enemies=(310377,),
+    talents=((800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 库库尔克
 KiboSpecies_500306 = KiboSpecies(
@@ -3029,10 +3906,14 @@ KiboSpecies_500306 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500306.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=11, score=(40, 60)),),
+    labour=(KiboWork(labour=11, score=(40, 60), score_upper=(41, 60)),),
     size=2,
     wild=(),
     enemies=(310378,),
+    talents=((800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 洛伊莱
 KiboSpecies_500309 = KiboSpecies(
@@ -3048,10 +3929,14 @@ KiboSpecies_500309 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500309.png',
     habitat=(Habitat(point=10090, plane=100000, position=(103.002, 705.539), place=100049, region=100005),),
-    labour=(KiboWork(labour=4, score=(40, 40)),),
+    labour=(KiboWork(labour=4, score=(40, 40), score_upper=(67, 83)),),
     size=2,
     wild=((101000, 4),),
     enemies=(),
+    talents=((200509, 1, 3), (300502, 1, 3), (300501, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 绒心布里尼
 KiboSpecies_500313 = KiboSpecies(
@@ -3067,10 +3952,23 @@ KiboSpecies_500313 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500313.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=2, score=(35, 55)), KiboWork(labour=11, score=(35, 55))),
+    labour=(KiboWork(labour=2, score=(35, 55), score_upper=(80, 95)), KiboWork(labour=11, score=(35, 55))),
     size=1,
     wild=((101000, 1),),
     enemies=(310385,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 星结之印
 KiboSpecies_500314 = KiboSpecies(
@@ -3090,6 +3988,10 @@ KiboSpecies_500314 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 星结之印
 KiboSpecies_500315 = KiboSpecies(
@@ -3109,6 +4011,10 @@ KiboSpecies_500315 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 笑般若
 KiboSpecies_500319 = KiboSpecies(
@@ -3124,10 +4030,14 @@ KiboSpecies_500319 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500319.png',
     habitat=(),
-    labour=(KiboWork(labour=11, score=(10, 70)), KiboWork(labour=4, score=(10, 70))),
+    labour=(KiboWork(labour=11, score=(10, 70), score_upper=(75, 95)), KiboWork(labour=4, score=(10, 70))),
     size=1,
     wild=(),
     enemies=(310391,),
+    talents=((800803, 1, 3), (800801, 1, 3), (300501, 1, 3), (300502, 1, 3), (200501, 1, 3), (200504, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 嗔怨坊
 KiboSpecies_500320 = KiboSpecies(
@@ -3143,10 +4053,14 @@ KiboSpecies_500320 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500320.png',
     habitat=(),
-    labour=(KiboWork(labour=11, score=(10, 70)), KiboWork(labour=4, score=(10, 70))),
+    labour=(KiboWork(labour=11, score=(10, 70), score_upper=(75, 95)), KiboWork(labour=4, score=(10, 70))),
     size=2,
     wild=(),
     enemies=(310392,),
+    talents=((800803, 1, 3), (800801, 1, 3), (300501, 1, 3), (300502, 1, 3), (200501, 1, 3), (200504, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 狱鬼面
 KiboSpecies_500321 = KiboSpecies(
@@ -3162,10 +4076,14 @@ KiboSpecies_500321 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500321.png',
     habitat=(),
-    labour=(KiboWork(labour=11, score=(10, 70)), KiboWork(labour=4, score=(10, 70))),
+    labour=(KiboWork(labour=11, score=(10, 70), score_upper=(75, 95)), KiboWork(labour=4, score=(10, 70))),
     size=2,
     wild=(),
     enemies=(310393,),
+    talents=((800803, 1, 3), (800801, 1, 3), (300501, 1, 3), (300502, 1, 3), (200501, 1, 3), (200504, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 旋风鹰
 KiboSpecies_500353 = KiboSpecies(
@@ -3187,10 +4105,14 @@ KiboSpecies_500353 = KiboSpecies(
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
         Habitat(point=10080, plane=100000, position=(294.632, 184.709), place=0, region=100003),
     ),
-    labour=(KiboWork(labour=9, score=(35, 50)),),
+    labour=(KiboWork(labour=9, score=(35, 50), score_upper=(50, 100)),),
     size=2,
     wild=(),
     enemies=(310425,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小暮鸮
 KiboSpecies_500354 = KiboSpecies(
@@ -3206,10 +4128,14 @@ KiboSpecies_500354 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500354.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=5, score=(25, 40)),),
+    labour=(KiboWork(labour=5, score=(25, 40), score_upper=(21, 40)),),
     size=1,
     wild=((101000, 14),),
     enemies=(310426,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 夜猫鸮
 KiboSpecies_500355 = KiboSpecies(
@@ -3225,10 +4151,14 @@ KiboSpecies_500355 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500355.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=5, score=(25, 40)),),
+    labour=(KiboWork(labour=5, score=(25, 40), score_upper=(41, 60)),),
     size=2,
     wild=((101000, 2),),
     enemies=(310427, 320013),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 乌尔·狼神降临
 KiboSpecies_500356 = KiboSpecies(
@@ -3244,10 +4174,14 @@ KiboSpecies_500356 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500356.png',
     habitat=(),
-    labour=(KiboWork(labour=3, score=(40, 40)),),
+    labour=(KiboWork(labour=3, score=(40, 40), score_upper=(1, 20)),),
     size=3,
     wild=(),
     enemies=(),
+    talents=((200101, 1, 3), (200104, 1, 3), (200102, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 啵啵丁
 KiboSpecies_500357 = KiboSpecies(
@@ -3266,10 +4200,14 @@ KiboSpecies_500357 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(21, 40)),),
     size=1,
     wild=((101000, 5),),
     enemies=(310429,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 绒绒云
 KiboSpecies_500358 = KiboSpecies(
@@ -3288,10 +4226,14 @@ KiboSpecies_500358 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(41, 60)),),
     size=1,
     wild=(),
     enemies=(310430, 320027),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 西格莉德
 KiboSpecies_500359 = KiboSpecies(
@@ -3311,6 +4253,10 @@ KiboSpecies_500359 = KiboSpecies(
     size=0,
     wild=((100000, 1),),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 怯影之翼
 KiboSpecies_500360 = KiboSpecies(
@@ -3326,10 +4272,17 @@ KiboSpecies_500360 = KiboSpecies(
     catch_modulus=7000,
     icon='UI/Icon/Pet/tex_icon_pet_500360.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(30, 45)), KiboWork(labour=11, score=(30, 45))),
+    labour=(
+        KiboWork(labour=2, score=(30, 45), score_upper=(55, 100)),
+        KiboWork(labour=11, score=(30, 45), score_upper=(61, 80)),
+    ),
     size=3,
     wild=(),
     enemies=(400070, 400079, 400081, 400103, 400104, 400105, 400118),
+    talents=((300701, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 阿玛尔蒂亚
 KiboSpecies_500364 = KiboSpecies(
@@ -3345,10 +4298,14 @@ KiboSpecies_500364 = KiboSpecies(
     catch_modulus=7000,
     icon='UI/Icon/Pet/tex_icon_pet_500364.png',
     habitat=(),
-    labour=(KiboWork(labour=6, score=(40, 60)), KiboWork(labour=5, score=(40, 60))),
+    labour=(KiboWork(labour=6, score=(40, 60), score_upper=(55, 100)), KiboWork(labour=5, score=(40, 60))),
     size=4,
     wild=(),
     enemies=(400072, 400123),
+    talents=((100103, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 萤萤
 KiboSpecies_500365 = KiboSpecies(
@@ -3368,10 +4325,14 @@ KiboSpecies_500365 = KiboSpecies(
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
         Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),
     ),
-    labour=(KiboWork(labour=5, score=(25, 40)),),
+    labour=(KiboWork(labour=5, score=(25, 40), score_upper=(33, 50)),),
     size=1,
     wild=((100000, 3), (101000, 9)),
     enemies=(310435,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 闪闪萤
 KiboSpecies_500366 = KiboSpecies(
@@ -3391,10 +4352,14 @@ KiboSpecies_500366 = KiboSpecies(
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
         Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),
     ),
-    labour=(KiboWork(labour=5, score=(25, 40)),),
+    labour=(KiboWork(labour=5, score=(25, 40), score_upper=(33, 50)),),
     size=1,
     wild=((101000, 1),),
     enemies=(310436,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 晶晶萤
 KiboSpecies_500367 = KiboSpecies(
@@ -3410,10 +4375,14 @@ KiboSpecies_500367 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500367.png',
     habitat=(Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),),
-    labour=(KiboWork(labour=5, score=(25, 40)),),
+    labour=(KiboWork(labour=5, score=(25, 40), score_upper=(33, 50)),),
     size=2,
     wild=((101000, 1),),
     enemies=(310437, 320019),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小音浮
 KiboSpecies_500368 = KiboSpecies(
@@ -3435,10 +4404,14 @@ KiboSpecies_500368 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)),),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(55, 100)),),
     size=1,
     wild=((100000, 8), (101000, 7)),
     enemies=(310438,),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 乐乐蛙
 KiboSpecies_500369 = KiboSpecies(
@@ -3460,10 +4433,14 @@ KiboSpecies_500369 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)),),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(55, 100)),),
     size=1,
     wild=((101000, 13),),
     enemies=(310439,),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 音霸蛙
 KiboSpecies_500370 = KiboSpecies(
@@ -3485,10 +4462,14 @@ KiboSpecies_500370 = KiboSpecies(
         Habitat(point=10070, plane=100000, position=(-515.81, -102.429), place=100036, region=100002),
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
     ),
-    labour=(KiboWork(labour=2, score=(25, 40)),),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(70, 100)),),
     size=2,
     wild=((101000, 1),),
     enemies=(310440, 320014),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 摩空球
 KiboSpecies_500371 = KiboSpecies(
@@ -3507,10 +4488,14 @@ KiboSpecies_500371 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=9, score=(50, 70)),),
+    labour=(KiboWork(labour=9, score=(50, 70), score_upper=(33, 50)),),
     size=1,
     wild=((101000, 5),),
     enemies=(310441,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 浮云
 KiboSpecies_500399 = KiboSpecies(
@@ -3529,10 +4514,14 @@ KiboSpecies_500399 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=9, score=(35, 55)), KiboWork(labour=6, score=(35, 55))),
+    labour=(KiboWork(labour=9, score=(35, 55), score_upper=(41, 60)), KiboWork(labour=6, score=(35, 55))),
     size=1,
     wild=((101000, 26),),
     enemies=(310467, 320032),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 粒粒蜥
 KiboSpecies_500419 = KiboSpecies(
@@ -3548,10 +4537,14 @@ KiboSpecies_500419 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500419.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(50, 67)),),
     size=1,
     wild=(),
     enemies=(310487,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 粒扎德
 KiboSpecies_500420 = KiboSpecies(
@@ -3567,10 +4560,14 @@ KiboSpecies_500420 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500420.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(50, 67)),),
     size=1,
     wild=(),
     enemies=(310488,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 粒粒大王
 KiboSpecies_500421 = KiboSpecies(
@@ -3586,10 +4583,14 @@ KiboSpecies_500421 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500421.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(50, 67)),),
     size=3,
     wild=(),
     enemies=(310489, 320031),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 迷宫守护者
 KiboSpecies_500426 = KiboSpecies(
@@ -3609,6 +4610,10 @@ KiboSpecies_500426 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 小岩蹄
 KiboSpecies_500467 = KiboSpecies(
@@ -3624,10 +4629,14 @@ KiboSpecies_500467 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500467.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(21, 40)),),
     size=1,
     wild=(),
     enemies=(310535,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 重岩蹄
 KiboSpecies_500468 = KiboSpecies(
@@ -3643,10 +4652,14 @@ KiboSpecies_500468 = KiboSpecies(
     catch_modulus=15000,
     icon='UI/Icon/Pet/tex_icon_pet_500468.png',
     habitat=(),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(41, 60)),),
     size=1,
     wild=((101000, 3),),
     enemies=(310536, 320028),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 跳跳稻草人
 KiboSpecies_500469 = KiboSpecies(
@@ -3663,13 +4676,27 @@ KiboSpecies_500469 = KiboSpecies(
     icon='UI/Icon/Pet/tex_icon_pet_500469.png',
     habitat=(),
     labour=(
-        KiboWork(labour=2, score=(25, 45)),
+        KiboWork(labour=2, score=(25, 45), score_upper=(80, 95)),
         KiboWork(labour=11, score=(25, 45)),
         KiboWork(labour=5, score=(25, 45)),
     ),
     size=1,
     wild=((101000, 1),),
     enemies=(310537,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 秋日守望者
 KiboSpecies_500470 = KiboSpecies(
@@ -3686,13 +4713,27 @@ KiboSpecies_500470 = KiboSpecies(
     icon='UI/Icon/Pet/tex_icon_pet_500470.png',
     habitat=(),
     labour=(
-        KiboWork(labour=2, score=(25, 45)),
+        KiboWork(labour=2, score=(25, 45), score_upper=(80, 95)),
         KiboWork(labour=11, score=(25, 45)),
         KiboWork(labour=5, score=(25, 45)),
     ),
     size=2,
     wild=((101000, 6),),
     enemies=(310538, 310630, 320029),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蝎针射手
 KiboSpecies_500486 = KiboSpecies(
@@ -3712,6 +4753,10 @@ KiboSpecies_500486 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 蝎螯暴徒
 KiboSpecies_500487 = KiboSpecies(
@@ -3731,6 +4776,10 @@ KiboSpecies_500487 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 蝎甲斗士
 KiboSpecies_500488 = KiboSpecies(
@@ -3750,6 +4799,10 @@ KiboSpecies_500488 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 蝎爪掠夺者
 KiboSpecies_500489 = KiboSpecies(
@@ -3769,6 +4822,10 @@ KiboSpecies_500489 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 阿兹莱霆
 KiboSpecies_500490 = KiboSpecies(
@@ -3784,10 +4841,14 @@ KiboSpecies_500490 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500490.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=4, score=(30, 30)), KiboWork(labour=7, score=(30, 30))),
+    labour=(KiboWork(labour=4, score=(30, 30), score_upper=(50, 100)), KiboWork(labour=7, score=(30, 30))),
     size=1,
     wild=(),
     enemies=(),
+    talents=((200301, 1, 3), (200507, 1, 3), (300501, 1, 3), (300502, 1, 3), (200302, 1, 3), (200304, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 木兜兜
 KiboSpecies_500516 = KiboSpecies(
@@ -3803,10 +4864,22 @@ KiboSpecies_500516 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500516.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(45, 65)), KiboWork(labour=5, score=(45, 65))),
+    labour=(KiboWork(labour=2, score=(45, 65), score_upper=(80, 95)), KiboWork(labour=5, score=(45, 65))),
     size=1,
     wild=((101000, 2),),
     enemies=(310584,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 林蓬蓬
 KiboSpecies_500517 = KiboSpecies(
@@ -3822,10 +4895,22 @@ KiboSpecies_500517 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500517.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(45, 65)), KiboWork(labour=5, score=(45, 65))),
+    labour=(KiboWork(labour=2, score=(45, 65), score_upper=(80, 95)), KiboWork(labour=5, score=(45, 65))),
     size=1,
     wild=((101000, 1),),
     enemies=(310585,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 森浮浮
 KiboSpecies_500518 = KiboSpecies(
@@ -3841,10 +4926,22 @@ KiboSpecies_500518 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500518.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(45, 65)), KiboWork(labour=5, score=(45, 65))),
+    labour=(KiboWork(labour=2, score=(45, 65), score_upper=(80, 95)), KiboWork(labour=5, score=(45, 65))),
     size=2,
     wild=(),
     enemies=(310586,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (100103, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 柯瑞夏
 KiboSpecies_500537 = KiboSpecies(
@@ -3860,10 +4957,14 @@ KiboSpecies_500537 = KiboSpecies(
     catch_modulus=6000,
     icon='UI/Icon/Pet/tex_icon_pet_500537.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(40, 60)), KiboWork(labour=5, score=(40, 60))),
+    labour=(KiboWork(labour=2, score=(40, 60), score_upper=(50, 100)), KiboWork(labour=5, score=(40, 60))),
     size=3,
     wild=(),
     enemies=(400085, 400122),
+    talents=((300701, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 凶化菜鸡
 KiboSpecies_500538 = KiboSpecies(
@@ -3883,6 +4984,10 @@ KiboSpecies_500538 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 雪绒花
 KiboSpecies_500544 = KiboSpecies(
@@ -3898,10 +5003,14 @@ KiboSpecies_500544 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500544.png',
     habitat=(),
-    labour=(KiboWork(labour=9, score=(30, 30)),),
+    labour=(KiboWork(labour=9, score=(30, 30), score_upper=(33, 100)),),
     size=1,
     wild=(),
     enemies=(),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 厄武士
 KiboSpecies_500550 = KiboSpecies(
@@ -3921,6 +5030,10 @@ KiboSpecies_500550 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 厄督
 KiboSpecies_500551 = KiboSpecies(
@@ -3940,6 +5053,10 @@ KiboSpecies_500551 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 邪灵眼
 KiboSpecies_500552 = KiboSpecies(
@@ -3959,6 +5076,10 @@ KiboSpecies_500552 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 进化教派女祭司
 KiboSpecies_500553 = KiboSpecies(
@@ -3978,6 +5099,10 @@ KiboSpecies_500553 = KiboSpecies(
     size=0,
     wild=((100000, 1), (101000, 1)),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 进化教派护教士
 KiboSpecies_500554 = KiboSpecies(
@@ -3997,6 +5122,10 @@ KiboSpecies_500554 = KiboSpecies(
     size=0,
     wild=((100000, 2), (101000, 1)),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 进化教派传教士
 KiboSpecies_500555 = KiboSpecies(
@@ -4016,6 +5145,10 @@ KiboSpecies_500555 = KiboSpecies(
     size=0,
     wild=((100000, 2),),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 小黑小白
 KiboSpecies_500557 = KiboSpecies(
@@ -4031,10 +5164,24 @@ KiboSpecies_500557 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500557.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=2, score=(40, 60)), KiboWork(labour=4, score=(40, 60))),
+    labour=(KiboWork(labour=2, score=(40, 60), score_upper=(75, 95)), KiboWork(labour=4, score=(40, 60))),
     size=1,
     wild=(),
     enemies=(310625,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300502, 1, 3),
+        (300501, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200501, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 黑白无安
 KiboSpecies_500558 = KiboSpecies(
@@ -4050,10 +5197,24 @@ KiboSpecies_500558 = KiboSpecies(
     catch_modulus=12000,
     icon='UI/Icon/Pet/tex_icon_pet_500558.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=2, score=(40, 60)), KiboWork(labour=4, score=(40, 60))),
+    labour=(KiboWork(labour=2, score=(40, 60), score_upper=(75, 95)), KiboWork(labour=4, score=(40, 60))),
     size=2,
     wild=(),
     enemies=(310626,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300502, 1, 3),
+        (300501, 1, 3),
+        (300402, 1, 3),
+        (300702, 1, 3),
+        (300602, 1, 3),
+        (200501, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 秋日守望者
 KiboSpecies_500562 = KiboSpecies(
@@ -4073,6 +5234,10 @@ KiboSpecies_500562 = KiboSpecies(
     size=0,
     wild=((101000, 1),),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 小夜蝠
 KiboSpecies_500573 = KiboSpecies(
@@ -4088,10 +5253,14 @@ KiboSpecies_500573 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500573.png',
     habitat=(),
-    labour=(KiboWork(labour=11, score=(30, 45)),),
+    labour=(KiboWork(labour=11, score=(30, 45), score_upper=(80, 95)),),
     size=1,
     wild=(),
     enemies=(310857,),
+    talents=((800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 夜蝠
 KiboSpecies_500574 = KiboSpecies(
@@ -4107,10 +5276,14 @@ KiboSpecies_500574 = KiboSpecies(
     catch_modulus=9000,
     icon='UI/Icon/Pet/tex_icon_pet_500574.png',
     habitat=(),
-    labour=(KiboWork(labour=11, score=(30, 45)),),
+    labour=(KiboWork(labour=11, score=(30, 45), score_upper=(80, 95)),),
     size=1,
     wild=((100000, 4),),
     enemies=(310858,),
+    talents=((800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 影蝠
 KiboSpecies_500575 = KiboSpecies(
@@ -4126,10 +5299,14 @@ KiboSpecies_500575 = KiboSpecies(
     catch_modulus=8000,
     icon='UI/Icon/Pet/tex_icon_pet_500575.png',
     habitat=(),
-    labour=(KiboWork(labour=11, score=(30, 45)),),
+    labour=(KiboWork(labour=11, score=(30, 45), score_upper=(50, 100)),),
     size=1,
     wild=(),
     enemies=(310859,),
+    talents=((800803, 1, 3), (800801, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雷咚咚
 KiboSpecies_500576 = KiboSpecies(
@@ -4145,10 +5322,14 @@ KiboSpecies_500576 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500576.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=3, score=(40, 60)), KiboWork(labour=7, score=(40, 60))),
+    labour=(KiboWork(labour=3, score=(40, 60), score_upper=(33, 50)), KiboWork(labour=7, score=(40, 60))),
     size=1,
     wild=(),
     enemies=(310644,),
+    talents=((200101, 1, 3), (200102, 1, 3), (200104, 1, 3), (200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 咩嗷仔
 KiboSpecies_500599 = KiboSpecies(
@@ -4167,10 +5348,14 @@ KiboSpecies_500599 = KiboSpecies(
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(75, 95)),),
     size=1,
     wild=((101000, 3),),
     enemies=(310667,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 咩呜狼
 KiboSpecies_500600 = KiboSpecies(
@@ -4189,10 +5374,14 @@ KiboSpecies_500600 = KiboSpecies(
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(75, 95)),),
     size=1,
     wild=((101000, 1),),
     enemies=(310668,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 羊面悍狼
 KiboSpecies_500601 = KiboSpecies(
@@ -4211,10 +5400,14 @@ KiboSpecies_500601 = KiboSpecies(
         Habitat(point=10078, plane=100000, position=(582.9, -140.5), place=100040, region=100003),
         Habitat(point=10079, plane=100000, position=(379.153, 85.323), place=100043, region=100003),
     ),
-    labour=(KiboWork(labour=5, score=(40, 60)),),
+    labour=(KiboWork(labour=5, score=(40, 60), score_upper=(75, 95)),),
     size=2,
     wild=(),
     enemies=(310669, 320018),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 宝箱怪
 KiboSpecies_500602 = KiboSpecies(
@@ -4230,10 +5423,14 @@ KiboSpecies_500602 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500602.png',
     habitat=(),
-    labour=(KiboWork(labour=2, score=(25, 40)),),
+    labour=(KiboWork(labour=2, score=(25, 40), score_upper=(80, 95)),),
     size=1,
     wild=(),
     enemies=(310670,),
+    talents=((300701, 1, 3), (300601, 1, 3), (300401, 1, 3), (300702, 1, 3), (300402, 1, 3), (300602, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 长尾啾
 KiboSpecies_500605 = KiboSpecies(
@@ -4253,10 +5450,14 @@ KiboSpecies_500605 = KiboSpecies(
         Habitat(point=10072, plane=100000, position=(-445.476, 93.588), place=0, region=100002),
         Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),
     ),
-    labour=(KiboWork(labour=9, score=(35, 55)), KiboWork(labour=5, score=(35, 55))),
+    labour=(KiboWork(labour=9, score=(35, 55), score_upper=(33, 50)), KiboWork(labour=5, score=(35, 55))),
     size=1,
     wild=(),
     enemies=(310673,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 飞信雀
 KiboSpecies_500606 = KiboSpecies(
@@ -4272,10 +5473,14 @@ KiboSpecies_500606 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500606.png',
     habitat=(Habitat(point=10073, plane=100000, position=(-306.87, 111.223), place=100037, region=100002),),
-    labour=(KiboWork(labour=9, score=(35, 55)), KiboWork(labour=5, score=(35, 55))),
+    labour=(KiboWork(labour=9, score=(35, 55), score_upper=(33, 50)), KiboWork(labour=5, score=(35, 55))),
     size=2,
     wild=(),
     enemies=(310674,),
+    talents=((200401, 1, 3), (500102, 1, 3), (200402, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 青华幼狐
 KiboSpecies_500609 = KiboSpecies(
@@ -4291,10 +5496,14 @@ KiboSpecies_500609 = KiboSpecies(
     catch_modulus=11000,
     icon='UI/Icon/Pet/tex_icon_pet_500609.png',
     habitat=(),
-    labour=(KiboWork(labour=1, score=(10, 70)),),
+    labour=(KiboWork(labour=1, score=(10, 70), score_upper=(60, 70)),),
     size=1,
     wild=(),
     enemies=(310677,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 绮华灵狐
 KiboSpecies_500610 = KiboSpecies(
@@ -4310,10 +5519,14 @@ KiboSpecies_500610 = KiboSpecies(
     catch_modulus=11000,
     icon='UI/Icon/Pet/tex_icon_pet_500610.png',
     habitat=(),
-    labour=(KiboWork(labour=1, score=(10, 70)),),
+    labour=(KiboWork(labour=1, score=(10, 70), score_upper=(60, 70)),),
     size=2,
     wild=(),
     enemies=(310678,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 梦华九尾
 KiboSpecies_500611 = KiboSpecies(
@@ -4329,10 +5542,14 @@ KiboSpecies_500611 = KiboSpecies(
     catch_modulus=11000,
     icon='UI/Icon/Pet/tex_icon_pet_500611.png',
     habitat=(),
-    labour=(KiboWork(labour=1, score=(10, 70)),),
+    labour=(KiboWork(labour=1, score=(10, 70), score_upper=(60, 70)),),
     size=2,
     wild=(),
     enemies=(310679,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 断牙铁鬃霸主
 KiboSpecies_500613 = KiboSpecies(
@@ -4352,6 +5569,10 @@ KiboSpecies_500613 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 星棱塔
 KiboSpecies_500626 = KiboSpecies(
@@ -4371,6 +5592,10 @@ KiboSpecies_500626 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 星棱塔
 KiboSpecies_500627 = KiboSpecies(
@@ -4390,6 +5615,10 @@ KiboSpecies_500627 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 苏亚龙兵
 KiboSpecies_500629 = KiboSpecies(
@@ -4409,6 +5638,10 @@ KiboSpecies_500629 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 埃奇奥
 KiboSpecies_500636 = KiboSpecies(
@@ -4428,6 +5661,10 @@ KiboSpecies_500636 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 蝎眼术士
 KiboSpecies_500637 = KiboSpecies(
@@ -4447,6 +5684,10 @@ KiboSpecies_500637 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 薇薇安的狮鹫
 KiboSpecies_500638 = KiboSpecies(
@@ -4466,6 +5707,10 @@ KiboSpecies_500638 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 涂山小玉
 KiboSpecies_500640 = KiboSpecies(
@@ -4485,6 +5730,10 @@ KiboSpecies_500640 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 裁判庭圣裁骑士
 KiboSpecies_500648 = KiboSpecies(
@@ -4504,6 +5753,10 @@ KiboSpecies_500648 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 裁判庭坚壁骑士
 KiboSpecies_500649 = KiboSpecies(
@@ -4523,6 +5776,10 @@ KiboSpecies_500649 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 星棱塔
 KiboSpecies_500682 = KiboSpecies(
@@ -4542,6 +5799,10 @@ KiboSpecies_500682 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 星棱塔
 KiboSpecies_500683 = KiboSpecies(
@@ -4561,6 +5822,10 @@ KiboSpecies_500683 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 星棱塔
 KiboSpecies_500684 = KiboSpecies(
@@ -4580,6 +5845,10 @@ KiboSpecies_500684 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 星棱塔
 KiboSpecies_500685 = KiboSpecies(
@@ -4599,6 +5868,10 @@ KiboSpecies_500685 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 蓝宝刺
 KiboSpecies_500713 = KiboSpecies(
@@ -4614,10 +5887,14 @@ KiboSpecies_500713 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500713.png',
     habitat=(),
-    labour=(KiboWork(labour=7, score=(45, 65)),),
+    labour=(KiboWork(labour=7, score=(45, 65), score_upper=(75, 95)),),
     size=1,
     wild=(),
     enemies=(310786,),
+    talents=((200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蓝角刺
 KiboSpecies_500714 = KiboSpecies(
@@ -4633,10 +5910,14 @@ KiboSpecies_500714 = KiboSpecies(
     catch_modulus=9000,
     icon='UI/Icon/Pet/tex_icon_pet_500714.png',
     habitat=(),
-    labour=(KiboWork(labour=7, score=(45, 65)),),
+    labour=(KiboWork(labour=7, score=(45, 65), score_upper=(75, 95)),),
     size=1,
     wild=(),
     enemies=(310787,),
+    talents=((200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蓝晶刺
 KiboSpecies_500715 = KiboSpecies(
@@ -4652,10 +5933,14 @@ KiboSpecies_500715 = KiboSpecies(
     catch_modulus=8000,
     icon='UI/Icon/Pet/tex_icon_pet_500715.png',
     habitat=(),
-    labour=(KiboWork(labour=7, score=(45, 65)),),
+    labour=(KiboWork(labour=7, score=(45, 65), score_upper=(75, 95)),),
     size=2,
     wild=(),
     enemies=(310788, 320030),
+    talents=((200301, 1, 3), (200304, 1, 3), (200302, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 小火球
 KiboSpecies_500747 = KiboSpecies(
@@ -4675,10 +5960,14 @@ KiboSpecies_500747 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=1, score=(30, 30)),),
+    labour=(KiboWork(labour=1, score=(30, 30), score_upper=(1, 20)),),
     size=1,
     wild=(),
     enemies=(),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 糖啾啾
 KiboSpecies_500748 = KiboSpecies(
@@ -4694,10 +5983,14 @@ KiboSpecies_500748 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500748.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=1, score=(30, 30)),),
+    labour=(KiboWork(labour=1, score=(30, 30), score_upper=(33, 50)),),
     size=1,
     wild=(),
     enemies=(),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 大白大黑
 KiboSpecies_500750 = KiboSpecies(
@@ -4713,10 +6006,24 @@ KiboSpecies_500750 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500750.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=2, score=(30, 30)), KiboWork(labour=4, score=(30, 30))),
+    labour=(KiboWork(labour=2, score=(30, 30), score_upper=(75, 95)), KiboWork(labour=4, score=(30, 30))),
     size=1,
     wild=(),
     enemies=(),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300502, 1, 3),
+        (300501, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (200501, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 莱朵斯
 KiboSpecies_500751 = KiboSpecies(
@@ -4732,10 +6039,14 @@ KiboSpecies_500751 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500751.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=5, score=(40, 40)),),
+    labour=(KiboWork(labour=5, score=(40, 40), score_upper=(50, 100)),),
     size=1,
     wild=(),
     enemies=(),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 盖娅
 KiboSpecies_500752 = KiboSpecies(
@@ -4754,10 +6065,14 @@ KiboSpecies_500752 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=6, score=(40, 40)),),
+    labour=(KiboWork(labour=6, score=(40, 40), score_upper=(75, 95)),),
     size=1,
     wild=(),
     enemies=(),
+    talents=((100203, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 流光烬灭星喵
 KiboSpecies_500753 = KiboSpecies(
@@ -4773,10 +6088,14 @@ KiboSpecies_500753 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500753.png',
     habitat=(),
-    labour=(KiboWork(labour=1, score=(40, 40)),),
+    labour=(KiboWork(labour=1, score=(40, 40), score_upper=(75, 95)),),
     size=1,
     wild=(),
     enemies=(),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 木钉
 KiboSpecies_500754 = KiboSpecies(
@@ -4792,10 +6111,17 @@ KiboSpecies_500754 = KiboSpecies(
     catch_modulus=16000,
     icon='UI/Icon/Pet/tex_icon_pet_500133.png',
     habitat=(),
-    labour=(KiboWork(labour=3, score=(30, 30)), KiboWork(labour=7, score=(30, 30))),
+    labour=(
+        KiboWork(labour=3, score=(30, 30), score_upper=(1, 20)),
+        KiboWork(labour=7, score=(30, 30), score_upper=(1, 20)),
+    ),
     size=1,
     wild=(),
     enemies=(),
+    talents=((200301, 1, 3), (200101, 1, 3), (200104, 1, 3), (200102, 1, 3), (200302, 1, 3), (200304, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 丝绒
 KiboSpecies_500755 = KiboSpecies(
@@ -4811,10 +6137,23 @@ KiboSpecies_500755 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500755.png',
     habitat=(Habitat(point=10109, plane=101000, position=(658.0, 576.53), place=101029, region=101001),),
-    labour=(KiboWork(labour=2, score=(30, 30)), KiboWork(labour=11, score=(30, 30))),
+    labour=(KiboWork(labour=2, score=(30, 30), score_upper=(75, 95)), KiboWork(labour=11, score=(30, 30))),
     size=1,
     wild=(),
     enemies=(),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 炽龙仔
 KiboSpecies_500764 = KiboSpecies(
@@ -4830,10 +6169,14 @@ KiboSpecies_500764 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500764.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=11, score=(10, 70)), KiboWork(labour=7, score=(10, 70))),
+    labour=(KiboWork(labour=11, score=(10, 70), score_upper=(75, 95)), KiboWork(labour=7, score=(10, 70))),
     size=1,
     wild=(),
     enemies=(310837,),
+    talents=((200301, 1, 3), (200302, 1, 3), (200304, 1, 3), (800801, 1, 3), (800803, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 炽煌龙
 KiboSpecies_500765 = KiboSpecies(
@@ -4849,10 +6192,14 @@ KiboSpecies_500765 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500765.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=11, score=(10, 70)), KiboWork(labour=7, score=(10, 70))),
+    labour=(KiboWork(labour=11, score=(10, 70), score_upper=(75, 95)), KiboWork(labour=7, score=(10, 70))),
     size=2,
     wild=(),
     enemies=(310838,),
+    talents=((200301, 1, 3), (200302, 1, 3), (200304, 1, 3), (800801, 1, 3), (800803, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 燎焰炽龙
 KiboSpecies_500766 = KiboSpecies(
@@ -4868,10 +6215,14 @@ KiboSpecies_500766 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500766.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=11, score=(10, 70)), KiboWork(labour=7, score=(10, 70))),
+    labour=(KiboWork(labour=11, score=(10, 70), score_upper=(75, 95)), KiboWork(labour=7, score=(10, 70))),
     size=2,
     wild=(),
     enemies=(310839,),
+    talents=((200301, 1, 3), (200302, 1, 3), (200304, 1, 3), (800801, 1, 3), (800803, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 猪勇力
 KiboSpecies_500812 = KiboSpecies(
@@ -4887,10 +6238,14 @@ KiboSpecies_500812 = KiboSpecies(
     catch_modulus=13000,
     icon='UI/Icon/Pet/tex_icon_pet_500812.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=1, score=(50, 70)),),
+    labour=(KiboWork(labour=1, score=(50, 70), score_upper=(75, 95)),),
     size=1,
     wild=(),
     enemies=(310642,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 灼加野猪
 KiboSpecies_500813 = KiboSpecies(
@@ -4906,10 +6261,14 @@ KiboSpecies_500813 = KiboSpecies(
     catch_modulus=13000,
     icon='UI/Icon/Pet/tex_icon_pet_500813.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=1, score=(50, 70)),),
+    labour=(KiboWork(labour=1, score=(50, 70), score_upper=(75, 95)),),
     size=2,
     wild=(),
     enemies=(310643,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 炎鬃霸主
 KiboSpecies_500814 = KiboSpecies(
@@ -4925,10 +6284,14 @@ KiboSpecies_500814 = KiboSpecies(
     catch_modulus=13000,
     icon='UI/Icon/Pet/tex_icon_pet_500814.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=1, score=(50, 75)),),
+    labour=(KiboWork(labour=1, score=(50, 75), score_upper=(75, 95)),),
     size=3,
     wild=(),
     enemies=(400092, 400120),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 幽幽稻草人
 KiboSpecies_500815 = KiboSpecies(
@@ -4945,13 +6308,30 @@ KiboSpecies_500815 = KiboSpecies(
     icon='UI/Icon/Pet/tex_icon_pet_500815.png',
     habitat=(),
     labour=(
-        KiboWork(labour=2, score=(25, 45)),
+        KiboWork(labour=2, score=(25, 45), score_upper=(75, 95)),
         KiboWork(labour=11, score=(25, 45)),
         KiboWork(labour=4, score=(25, 45)),
     ),
     size=1,
     wild=(),
     enemies=(310861,),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200502, 1, 3),
+        (300502, 1, 3),
+        (300501, 1, 3),
+        (300402, 1, 3),
+        (300702, 1, 3),
+        (300602, 1, 3),
+        (800803, 1, 3),
+        (800801, 1, 3),
+        (200501, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 暗夜守望者
 KiboSpecies_500816 = KiboSpecies(
@@ -4968,13 +6348,30 @@ KiboSpecies_500816 = KiboSpecies(
     icon='UI/Icon/Pet/tex_icon_pet_500816.png',
     habitat=(),
     labour=(
-        KiboWork(labour=2, score=(25, 45)),
+        KiboWork(labour=2, score=(25, 45), score_upper=(75, 95)),
         KiboWork(labour=11, score=(25, 45)),
         KiboWork(labour=4, score=(25, 45)),
     ),
     size=2,
     wild=(),
     enemies=(310862, 320033),
+    talents=(
+        (300701, 1, 3),
+        (300601, 1, 3),
+        (300401, 1, 3),
+        (200502, 1, 3),
+        (300502, 1, 3),
+        (300501, 1, 3),
+        (300702, 1, 3),
+        (300402, 1, 3),
+        (300602, 1, 3),
+        (800801, 1, 3),
+        (800803, 1, 3),
+        (200501, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 椒鸡
 KiboSpecies_500817 = KiboSpecies(
@@ -4995,10 +6392,14 @@ KiboSpecies_500817 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=5, score=(35, 55)), KiboWork(labour=1, score=(35, 55))),
+    labour=(KiboWork(labour=5, score=(35, 55), score_upper=(75, 95)), KiboWork(labour=1, score=(35, 55))),
     size=1,
     wild=(),
     enemies=(310863,),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 辣鸡
 KiboSpecies_500818 = KiboSpecies(
@@ -5019,10 +6420,14 @@ KiboSpecies_500818 = KiboSpecies(
         Habitat(point=10063, plane=100000, position=(-74.875, -510.392), place=100055, region=100004),
         Habitat(point=10065, plane=100000, position=(-178.099, -274.266), place=100052, region=100004),
     ),
-    labour=(KiboWork(labour=5, score=(35, 55)), KiboWork(labour=1, score=(35, 55))),
+    labour=(KiboWork(labour=5, score=(35, 55), score_upper=(75, 95)), KiboWork(labour=1, score=(35, 55))),
     size=2,
     wild=(),
     enemies=(310864, 320022),
+    talents=((300302, 1, 3), (300303, 1, 3), (300301, 1, 3), (100103, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 噼啪丁
 KiboSpecies_500819 = KiboSpecies(
@@ -5038,10 +6443,14 @@ KiboSpecies_500819 = KiboSpecies(
     catch_modulus=13000,
     icon='UI/Icon/Pet/tex_icon_pet_500819.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=6, score=(35, 55)), KiboWork(labour=4, score=(35, 55))),
+    labour=(KiboWork(labour=6, score=(35, 55), score_upper=(75, 95)), KiboWork(labour=4, score=(35, 55))),
     size=1,
     wild=(),
     enemies=(310865,),
+    talents=((200507, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 雷雷云
 KiboSpecies_500820 = KiboSpecies(
@@ -5060,10 +6469,14 @@ KiboSpecies_500820 = KiboSpecies(
         Habitat(point=10068, plane=100000, position=(245.238, -513.489), place=100030, region=100001),
         Habitat(point=10069, plane=100000, position=(312.4, -329.33), place=100033, region=100001),
     ),
-    labour=(KiboWork(labour=6, score=(35, 55)), KiboWork(labour=4, score=(35, 55))),
+    labour=(KiboWork(labour=6, score=(35, 55), score_upper=(75, 95)), KiboWork(labour=4, score=(35, 55))),
     size=1,
     wild=(),
     enemies=(310866, 320020),
+    talents=((200507, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 祸津丸
 KiboSpecies_500858 = KiboSpecies(
@@ -5083,6 +6496,10 @@ KiboSpecies_500858 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 玉鳞玄龙
 KiboSpecies_500871 = KiboSpecies(
@@ -5102,6 +6519,10 @@ KiboSpecies_500871 = KiboSpecies(
     size=2,
     wild=(),
     enemies=(310910,),
+    talents=((200506, 1, 3), (300501, 1, 3), (300502, 1, 3), (100203, 1, 3)),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蒜绒
 KiboSpecies_500896 = KiboSpecies(
@@ -5126,6 +6547,10 @@ KiboSpecies_500896 = KiboSpecies(
     size=1,
     wild=(),
     enemies=(310941,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 蒜鸟
 KiboSpecies_500897 = KiboSpecies(
@@ -5150,6 +6575,10 @@ KiboSpecies_500897 = KiboSpecies(
     size=1,
     wild=(),
     enemies=(310942,),
+    talents=((100103, 1, 3),),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 耶罗达
 KiboSpecies_500932 = KiboSpecies(
@@ -5165,10 +6594,29 @@ KiboSpecies_500932 = KiboSpecies(
     catch_modulus=10000,
     icon='UI/Icon/Pet/tex_icon_pet_500932.png',
     habitat=(Habitat(point=10110, plane=101000, position=(427.105, 1208.387), place=0, region=101002),),
-    labour=(KiboWork(labour=2, score=(20, 45)), KiboWork(labour=4, score=(20, 45)), KiboWork(labour=6, score=(20, 45))),
+    labour=(
+        KiboWork(labour=2, score=(20, 45), score_upper=(21, 40)),
+        KiboWork(labour=4, score=(20, 45)),
+        KiboWork(labour=6, score=(20, 45)),
+    ),
     size=1,
     wild=(),
     enemies=(310961,),
+    talents=(
+        (300502, 1, 3),
+        (300501, 1, 3),
+        (300701, 1, 3),
+        (300702, 1, 3),
+        (300401, 1, 3),
+        (300402, 1, 3),
+        (300601, 1, 3),
+        (300602, 1, 3),
+        (100203, 1, 3),
+        (200509, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 黄羽阿尔比
 KiboSpecies_500933 = KiboSpecies(
@@ -5188,6 +6636,21 @@ KiboSpecies_500933 = KiboSpecies(
     size=2,
     wild=(),
     enemies=(310962, 320034),
+    talents=(
+        (300502, 1, 3),
+        (300501, 1, 3),
+        (300701, 1, 3),
+        (300702, 1, 3),
+        (300401, 1, 3),
+        (300402, 1, 3),
+        (300601, 1, 3),
+        (300602, 1, 3),
+        (100203, 1, 3),
+        (200509, 1, 3),
+    ),
+    satiety=100,
+    water_speed=10,
+    feed_speed=50,
 )
 # 乌尔
 KiboSpecies_501017 = KiboSpecies(
@@ -5207,6 +6670,10 @@ KiboSpecies_501017 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 乌尔·狼神降临
 KiboSpecies_501018 = KiboSpecies(
@@ -5226,6 +6693,10 @@ KiboSpecies_501018 = KiboSpecies(
     size=0,
     wild=(),
     enemies=(),
+    talents=(),
+    satiety=0,
+    water_speed=0,
+    feed_speed=0,
 )
 # 苗鸡蛋
 KiboEgg_20004001 = KiboEgg(

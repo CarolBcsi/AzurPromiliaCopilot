@@ -7,6 +7,7 @@ Home:
     HomeCook:
     HomeFeed:
     HomeHatch:
+    HomeLabour:
     HomeProduce:
     HomeOrder:
   displays:
@@ -16,5 +17,6 @@ Home:
     - HomeCook
     - HomeFeed
     - HomeHatch
+    - HomeLabour
     - HomeProduce
     - HomeOrder

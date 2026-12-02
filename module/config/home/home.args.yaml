@@ -11,14 +11,11 @@ HomeCollect:
 HomeFarm:
   args:
     Enable: true
-    Seed:
-      value: HomeSeed_1
-      option: [ HomeSeed_1 ]
-    SeedsPerRun:
-      value: 16
-      range: 1~99
+    Filler:
+      value: slow
+      option: [ slow, fast, none ]
     SeedReserve:
-      value: 0
+      value: 10
       range: 0~9999
 
 HomeCook:
@@ -49,6 +46,10 @@ HomeHatch:
   args:
     Enable: true
     Incubate: false
+
+HomeLabour:
+  args:
+    Enable: true
 
 HomeProduce:
   args:

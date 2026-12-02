@@ -84,27 +84,21 @@ class Generator(IndexGenerator):
     @args_yaml_postprocess('home')
     def home_options(cls, data):
         from tasks.home.cook import cook_recipes
-        from tasks.home.farm import seed_options
         from tasks.home.feed import food_options
         data = deep_set(data, keys='HomeCook.args.Recipe.option', value=[r.name for r in cook_recipes()])
-        # every seed and food the game data has an icon for, see tasks/home/strip.py
-        data = deep_set(data, keys='HomeFarm.args.Seed.option', value=[s.name for s in seed_options()])
+        # every food the game data has an icon for, see tasks/home/strip.py
         data = deep_set(data, keys='HomeFeed.args.Foods.option', value=[f.name for f in food_options()])
         return data
 
     @i18n_json_postprocess('home')
     def home_i18n(cls, data):
         from tasks.home.cook import cook_recipes
-        from tasks.home.farm import seed_options
         from tasks.home.feed import food_options
         for lang in ('zh-CN', 'en-US'):
             # en is empty in the current client, text() falls back to Chinese
             for recipe in cook_recipes():
                 data = deep_set(data, keys=['HomeCook', 'Recipe', lang, 'option_i18n', recipe.name],
                                 value=recipe.text(lang))
-            for seed in seed_options():
-                data = deep_set(data, keys=['HomeFarm', 'Seed', lang, 'option_i18n', seed.name],
-                                value=seed.text(lang))
             for food in food_options():
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],

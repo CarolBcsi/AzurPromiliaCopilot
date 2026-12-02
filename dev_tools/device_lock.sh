@@ -16,12 +16,17 @@
 # Waiters queue first come, first served. A waiter that stops (e.g. its background command hit the 2 h limit) keeps
 # its place for 30 minutes: start `acquire` again and it continues from the same place. Only waiters that are
 # actually waiting are served, so a stopped one never blocks the device.
+# Priorities: /tmp/apc-device.priority holds "owner tier" lines (lower tier first, default 5); an owner served in
+# the last two hours waits a round (tier + 2), so the priority owners alternate with the others instead of starving them.
 set -uo pipefail
 LOCK=${APC_DEVICE_LOCK:-/tmp/apc-device.lock.d}
 QUEUE=${APC_DEVICE_QUEUE:-/tmp/apc-device.queue.d}
 STALE=1800
 TICKET_LIVE=${APC_TICKET_LIVE:-30}
 TICKET_KEEP=1800
+PRIORITY=${APC_DEVICE_PRIORITY:-/tmp/apc-device.priority}
+SERVED=${APC_DEVICE_SERVED:-/tmp/apc-device.served.d}
+SERVED_PENALTY=${APC_SERVED_PENALTY:-7200}
 POLL=${APC_POLL:-5}
 cmd=${1:-status}; owner=${2:-}
 holder() { cat "$LOCK/owner" 2>/dev/null; }
@@ -53,28 +58,50 @@ ticket_of() {
   local f
   for f in "$QUEUE"/*; do [[ -e $f && ${f##*.} == "$1" ]] && { echo "$f"; return; }; done
 }
+tier_of() {
+  # Effective tier of an owner: its line in $PRIORITY (default 5), + 2 when it was served within $SERVED_PENALTY s
+  local o=$1 t=5 name value
+  if [[ -f $PRIORITY ]]; then
+    while read -r name value _; do [[ $name == "$o" && $value =~ ^[0-9]+$ ]] && t=$value; done < "$PRIORITY"
+  fi
+  if [[ -e $SERVED/$o ]] && (( $(date +%s) - $(stat -c %Y "$SERVED/$o" 2>/dev/null || echo 0) < SERVED_PENALTY )); then
+    t=$(( t + 2 ))
+  fi
+  echo "$t"
+}
+ticket_key() {
+  # Sort key of a ticket file: zero-padded tier, then the time it was taken
+  local f=$1 name=${1##*/}
+  printf '%03d.%s' "$(tier_of "${f##*.}")" "${name%%.*}"
+}
 first_in_line() {
-  # Forget tickets kept for too long, then check whether $ticket is the oldest ticket of a waiter that is waiting now
-  local now f a first=""
+  # Forget tickets kept for too long, then check whether $ticket comes first among the waiters that wait now:
+  # lowest tier, then oldest
+  local now f a best="" best_key="" key
   now=$(date +%s)
   for f in "$QUEUE"/*; do
     [[ -e $f ]] || continue
     a=$(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
     if (( a > TICKET_KEEP )); then rm -f "$f"; continue; fi
     (( a > TICKET_LIVE )) && continue
-    [[ -z $first ]] && first=$f
+    key=$(ticket_key "$f")
+    if [[ -z $best_key || $key < $best_key ]]; then best_key=$key; best=$f; fi
   done
-  [[ -z $first || $first == "$ticket" ]]
+  [[ -z $best || $best == "$ticket" ]]
 }
 queue_list() {
-  local now f a names=()
+  # Waiters in the order they will be served (tier shown), away ones last
+  local now f a lines=() away=()
   now=$(date +%s)
   for f in "$QUEUE"/*; do
     [[ -e $f ]] || continue
     a=$(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
-    if (( a > TICKET_LIVE )); then names+=("${f##*.}(away $((a / 60))m)"); else names+=("${f##*.}"); fi
+    if (( a > TICKET_LIVE )); then away+=("${f##*.}(away $((a / 60))m)"); continue; fi
+    lines+=("$(ticket_key "$f") ${f##*.}[t$(tier_of "${f##*.}")]")
   done
-  echo "${names[*]:-}"
+  local sorted=()
+  if (( ${#lines[@]} )); then mapfile -t sorted < <(printf '%s\n' "${lines[@]}" | sort | cut -d' ' -f2); fi
+  echo "${sorted[*]:-} ${away[*]:-}" | sed 's/ *$//'
 }
 acquire() {
   local deadline=$(( $(date +%s) + ${1:-60} * 60 ))
@@ -102,7 +129,12 @@ acquire() {
 }
 keep() { while [[ $(holder) == "$owner" ]]; do touch "$LOCK/owner"; sleep 60; done; }
 release() {
-  if [[ $(holder) == "$owner" ]]; then rm -rf "$LOCK"; echo released; else echo "not held by $owner" >&2; return 1; fi
+  if [[ $(holder) == "$owner" ]]; then
+    mkdir -p "$SERVED"; touch "$SERVED/$owner"
+    rm -rf "$LOCK"; echo released
+  else
+    echo "not held by $owner" >&2; return 1
+  fi
 }
 case "$cmd" in
   acquire) [[ -n $owner ]] || { echo "owner required" >&2; exit 2; }; acquire "${3:-60}" ;;

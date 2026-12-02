@@ -172,6 +172,15 @@ page_main_quest.link(MENU_BACK, destination=page_commission)
 page_commission.link(COMMISSION_GOTO_MAIN, destination=page_main_quest)
 
 """
+入门训练 (extras), the training card at the bottom left of 地区委托. No task goes there, it is in the graph
+so that a game left on it can be left: its return arrow is not MENU_BACK.
+"""
+from assets.training.asset import TRAINING_BACK, TRAINING_CHECK  # noqa: E402
+
+page_training = Page(TRAINING_CHECK)
+page_training.link(TRAINING_BACK, destination=page_commission)
+
+"""
 Bag (tasks/data_update, tasks/combat/potion)
 """
 from assets.data_update.asset import BAG_CHECK, MENU_GOTO_BAG  # noqa: E402
@@ -199,6 +208,12 @@ page_shop.link(MENU_CLOSE, destination=page_menu)
 page_codex = Page(CODEX_CHECK)
 page_menu.link(MENU_GOTO_CODEX, destination=page_codex)
 page_codex.link(MENU_CLOSE, destination=page_menu)
+# 成就, the achievements and their point milestones (rewards audit, extras)
+from assets.freebies.asset import ACHIEVEMENT_CHECK, MENU_GOTO_ACHIEVEMENT  # noqa: E402
+
+page_achievement = Page(ACHIEVEMENT_CHECK)
+page_menu.link(MENU_GOTO_ACHIEVEMENT, destination=page_achievement)
+page_achievement.link(MENU_CLOSE, destination=page_menu)
 
 """
 Homestead (tasks/home)
@@ -207,6 +222,7 @@ from assets.home.cook.asset import BUILDING_CHECK, BUILDING_GOTO_COOK, COOK_CHEC
 from assets.home.farm.asset import FARM_CHECK, FARM_GOTO_SEED, SEED_CHECK  # noqa: E402
 from assets.home.food.asset import FOOD_CHECK  # noqa: E402
 from assets.home.hatch.asset import HATCH_CHECK  # noqa: E402
+from assets.home.labour.asset import HOME_GOTO_LABOUR, LABOUR_CHECK  # noqa: E402
 from assets.home.produce.asset import PRODUCE_CHECK  # noqa: E402
 from assets.home.hub.asset import (  # noqa: E402
     HOME_CHECK, HOME_GOTO_BUILDING, HOME_GOTO_FARM, HOME_GOTO_FOOD, HOME_GOTO_ORDER, MENU_GOTO_HOME)
@@ -244,6 +260,10 @@ page_home_hatch.link(MENU_CLOSE, destination=page_home_building)
 # The panel of any production building (熔炉, 工作台 ...); the cooking pot is one too and is found first
 page_home_produce = Page(PRODUCE_CHECK)
 page_home_produce.link(MENU_CLOSE, destination=page_home_building)
+# 劳作管理, 奇波管理 of the hub: the kibo who work at home
+page_home_labour = Page(LABOUR_CHECK)
+page_home.link(HOME_GOTO_LABOUR, destination=page_home_labour)
+page_home_labour.link(MENU_BACK, destination=page_home)
 
 """
 Big map (tasks/map/bigmap): 冒险地图, opened by tapping the minimap, on the map the player is on.

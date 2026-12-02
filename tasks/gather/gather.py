@@ -88,13 +88,15 @@ def gather_selection(names):
     return chosen
 
 
-def leg_value(leg):
+def leg_value(leg, record=None):
     """
     Targets per minute of a leg, a run with a time limit starts with the best ones. An off-road metre counts
-    OFFROAD road metres: the legs along the roads, which the walk gets through, come first.
+    OFFROAD road metres: the legs along the roads, which the walk gets through, come first; a node taken before
+    counts more than an unknown one, one that failed on a day less (RouteRecord.weight).
     """
     minutes = ((leg.road + OFFROAD * leg.offroad) / 6 + len(leg.targets) * 6 + 10) / 60
-    return len(leg.targets) / max(minutes, 1e-6)
+    worth = sum(record.weight(t) for t in leg.targets) if record is not None else len(leg.targets)
+    return worth / max(minutes, 1e-6)
 
 
 class Gather(World, GatherInteract):
@@ -158,15 +160,16 @@ class Gather(World, GatherInteract):
             RouteRun | None: None if there was nothing to do
         """
         available = record.filter(targets)
-        logger.attr('GatherTargets', f'{label} {MapPlane.find(plane).cn}: {len(available)} of {len(targets)}')
+        logger.attr('GatherTargets', f'{label} {MapPlane.find(plane).cn}: {record.summary(targets)}')
         if not available or plane in self.gather_unreachable:
             return None
         if not self.bigmap_plane_set(plane):
             logger.warning(f'Gather: {MapPlane.find(plane).cn} is not reachable yet')
             self.gather_unreachable.add(plane)
             return None
-        plan = plan_route(available, self.world_teleports(plane), plane=plane)
-        plan.legs.sort(key=leg_value, reverse=True)
+        # The walk grid with the obstacles stuck walks found: plans keep clear of the known traps
+        plan = plan_route(available, self.world_teleports(plane), walk=self.nav_walk(plane), plane=plane)
+        plan.legs.sort(key=lambda leg: leg_value(leg, record), reverse=True)
         return self.route_run(plan, self.gather_stop, record=record, deadline=deadline, enough=enough)
 
     def gather_needs(self, needs, planes, record, deadline):

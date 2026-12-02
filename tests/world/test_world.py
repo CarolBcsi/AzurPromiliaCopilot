@@ -125,7 +125,7 @@ class TestRouteRun:
 
     @image('base/world_day.webp')
     def test_failures_and_lost(self, main: World):
-        # Each stop: the walk, two detours and the walks after them, all stuck
+        # Every walk is stuck
         stuck = [['stuck']] * 40
         Script(main, goto=stuck)
         plan = RoutePlan(plane=100000, legs=[
@@ -146,6 +146,21 @@ class TestRouteRun:
         Script(main, goto=[['lost'], ['arrive']])
         run = main.route_run(plan, lambda stop: FAILED if stop.object_id == 1 else DONE)
         assert (run.done, run.failed) == (6, 1)
+
+    @image('base/world_day.webp')
+    def test_record_reached(self, main: World, tmp_path):
+        # The record learns from failures whether the walk got there
+        class Record(RouteRecord):
+            def failed(self, target, now=None, reached=False):
+                calls.append((target.object_id, reached))
+
+        calls = []
+        Script(main, goto=[['stuck'], ['arrive']])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        main.route_run(plan, lambda stop: FAILED, record=Record(str(tmp_path / 'apc.route.json')))
+        assert calls == [(1, False), (2, True)]
 
     @image('base/world_day.webp')
     def test_deadline(self, main: World):
@@ -187,6 +202,7 @@ class TestWorldGoto:
 
     @image('base/world_day.webp')
     def test_detour(self, main: World):
+        main.DETOUR_SIDES = (1, -1)
         # Stuck going north: step back and to the right (east), then the walk goes on
         script = Script(main, goto=[['stuck'], ['arrive'], ['arrive']])
         main.minimap.position = (0., 0.)
