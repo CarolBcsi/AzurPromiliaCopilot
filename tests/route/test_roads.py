@@ -53,7 +53,7 @@ def test_bridges_cost_offroad():
     # Two roads 30 m apart, joined by a bridge: going over it costs OFFROAD per metre
     nodes = [[0., 0., 0.], [50., 0., 0.], [80., 0., 0.], [130., 0., 0.]]
     roads = RoadNetwork(nodes, [[0, 1], [2, 3]], bridges=[[1, 2]], plane=1)
-    assert math.isclose(float(roads.dist[0, 3]), 100. + OFFROAD * 30., rel_tol=1e-5)
+    assert math.isclose(roads.node_dist(0, 3), 100. + OFFROAD * 30., rel_tol=1e-5)
     route = roads.route(open_grid(), (0., 1.), (130., 1.))
     assert math.isclose(route.road, 100.) and math.isclose(route.bridges, 30.)
     assert math.isclose(roads.metres, 100.)
@@ -89,8 +89,8 @@ def test_build_roads():
     ]
     roads = build_roads(records, 1, walk, walk)
     stats = roads['stats']
-    # Joined where they meet: the end of the first is 5 m and 11 m from the first points of the second
-    assert (stats['paths'], stats['dropped']['long'], stats['joins']) == (3, 1, 3)
+    # Joined where they meet: a node to the nearest node of the other path, the end of the first 5 m from the second
+    assert (stats['paths'], stats['dropped']['long'], stats['joins']) == (3, 1, 1)
     assert len(roads['nodes']) == 10
     # The 60 m gap of the fifth path is bridged; its 100 m to the others is more than ROAD_BRIDGE_M
     assert stats['parts'] == [6, 2, 2] and stats['parts_bridged'] == [6, 4] and len(roads['bridges']) == 1

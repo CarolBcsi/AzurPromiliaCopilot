@@ -133,7 +133,7 @@ class TestKiboHunt:
         # The teleports of the first map are not activated: the hunt goes on with the next map
         main = StubKibo(results=['caught'] * 2)
         first = main.kibo_plans(record_at(tmp_path), need=1)[0]
-        main.locked = {leg.teleport for leg in first.legs}
+        main.locked = {t for t in Teleport.instances.values() if t.arrival_plane_id == first.plane}
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
         assert main.teleported[0] in main.locked
         assert main.teleported[-1].arrival_plane_id != first.plane
