@@ -42,3 +42,14 @@ POPUP_CONFIRM = Asset(
         ),
     )
 )
+# 星愿家私, the furniture shop of the homestead that sells for premium currency: never stay on it
+PREMIUM_FURNITURE_CHECK = Asset(
+    path=_path_, name='PREMIUM_FURNITURE_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(78, 28, 162, 52), color=(193, 183, 181)
+            # source='~home_edit_btn2_0.webp'
+        ),
+    )
+)
