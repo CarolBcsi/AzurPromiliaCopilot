@@ -1,10 +1,13 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.home.order.asset import ORDER_CHECK, ORDER_SUBMIT
-from module.ocr.ocr import Digit, DigitCounter
+from assets.home.order.asset import ORDER_CHECK, ORDER_MATERIAL, ORDER_SUBMIT
+from module.base.button import ClickButton
+from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_order
 from tasks.home.base import HomeUI
+from tasks.home.keywords import HomeOrder as OrderKeyword
+from tasks.home.ocr import MaterialCounter
 
 # Home coins at the top right of the order board
 OCR_ORDER_COIN = Digit((1075, 24, 1173, 53), name='OCR_ORDER_COIN')
@@ -12,9 +15,83 @@ OCR_ORDER_COIN = Digit((1075, 24, 1173, 53), name='OCR_ORDER_COIN')
 OCR_ORDER_COUNT = DigitCounter((757, 62, 900, 86), name='OCR_ORDER_COUNT')
 # The part of the board where a whole card is visible, a submit button outside it is on a clipped card
 ORDER_VIEW = (420, 100, 1250, 612)
+# Pitch of the cards on the board, in rows and columns; the label 提交材料 of the first card at the top
+ORDER_ROW = 330
+ORDER_COLUMN = 202
+ORDER_FIRST = (502, 266)
 
 
 class HomeOrder(HomeUI):
+    def order_cards(self):
+        """
+        The cards in view whose title and counter are whole.
+
+        Returns:
+            list[tuple[int, int, OrderKeyword, int, int]]: (x, y) of the label 提交材料, the order, have, need
+        """
+        image = self.device.image
+        cards = []
+        for label in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW):
+            x, y = label.area[:2]
+            if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
+                continue
+            title = Ocr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
+            # "0/70" on the ring of the material, a plain read takes the slash for a 1
+            have, _, need = MaterialCounter((x - 15, y + 60, x + 70, y + 84), name='OCR_ORDER_COUNTER').ocr_single_line(
+                image)
+            # titles repeat for each faction, with the same need
+            order = OrderKeyword.find_ocr(title)
+            if order is None or need <= 0 or order.needs[0][2] != need:
+                logger.warning(f'Unknown order card at {(x, y)}: {title} {have}/{need}')
+                continue
+            cards.append((x, y, order, have, need))
+        return cards
+
+    def order_drag(self):
+        """
+        Drag the board up by less than a row of cards, so the cards can be told apart after it.
+
+        Returns:
+            int: How far the cards moved, 0 at the end of the board
+        """
+        before = [b.area[1] for b in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW)]
+        self.device.drag((980, 520), (980, 270), name='ORDER_DRAG')
+        self.wait_until_stable(ClickButton(ORDER_VIEW, name='ORDER_VIEW'))
+        after = [b.area[1] for b in self.match_multi(ORDER_MATERIAL, search=ORDER_VIEW)]
+        if not before or not after:
+            return 0
+        # the labels sit on a lattice of ORDER_ROW
+        moved = (before[0] - after[0]) % ORDER_ROW
+        if moved > ORDER_ROW - 10:
+            moved = 0
+        logger.attr('OrderDragged', moved)
+        return moved
+
+    def order_demands(self):
+        """
+        Every order of the board and what it still misses, read from the top of the board to its end.
+
+        Returns:
+            list[tuple[OrderKeyword, int, int]]: (order, have, need)
+
+        Pages:
+            in: page_home_order, at the top
+            out: page_home_order, at the end
+        """
+        cards = {}
+        offset = 0
+        for _ in range(8):
+            for x, y, order, have, need in self.order_cards():
+                cell = (round((y + offset - ORDER_FIRST[1]) / ORDER_ROW), round((x - ORDER_FIRST[0]) / ORDER_COLUMN))
+                cards[cell] = (order, have, need)
+            moved = self.order_drag()
+            if not moved:
+                break
+            offset += moved
+        demands = [cards[cell] for cell in sorted(cards)]
+        logger.attr('OrderDemands', [f'{order.cn} {have}/{need}' for order, have, need in demands])
+        return demands
+
     def get_order_coin(self, record=True):
         coin = OCR_ORDER_COIN.ocr_single_line(self.device.image)
         if record and coin > 0:
