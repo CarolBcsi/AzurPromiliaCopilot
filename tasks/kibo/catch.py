@@ -73,19 +73,23 @@ OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 
 
-def aim_sweep(width=100, step=10, rows=(0, 12)):
+def aim_sweep(left=300, right=210, step=12, rows=(0, 14)):
     """
-    Finger offsets of the aim, from the view straight ahead outwards: right, then left, then the same
-    a bit lower and lower again, for the kibo closer to the feet.
+    Finger offsets of the aim, one continuous stroke: from straight ahead to the right in the first row, back
+    across to the left in the second row (a bit lower, for the kibo closer to the feet), then back to the middle.
+    The finger stays on the screen: from the throw button it reaches ~210 px to the right and ~300 px to the
+    left, the camera turns ~4 px of scene per px, which with the width of the screen covers ~200 degrees.
 
     Yields:
         tuple[int, int]: (dx, dy) px from where the finger went down
     """
-    for dy in rows:
-        for dx in range(0, width + 1, step):
-            yield dx, dy
-        for dx in range(-step, -width - 1, -step):
-            yield dx, dy
+    top, low = rows
+    for dx in range(0, right + 1, step):
+        yield dx, top
+    for dx in range(right, -left - 1, -step):
+        yield dx, low
+    for dx in range(-left, 1, step):
+        yield dx, top
 
 
 @dataclass
@@ -333,15 +337,16 @@ class KiboCatchUI(UI):
         builder.send()
         self.device.stuck_record_clear()
 
-    def starlink_aim(self, sweep=None, settle=250, confirm=200):
+    def starlink_aim(self, sweep=None, confirm=350):
         """
-        Hold the throw button and turn the camera until the crosshair is on a kibo, then release: the throw.
-        When no kibo comes under the crosshair the finger goes back and is released there, which throws at
-        nothing, a miss costs no card.
+        Hold the throw button and sweep the camera until the crosshair is on a kibo, then release: the throw.
+        The camera turns while the finger moves, the screenshots in between show when the crosshair passes a
+        kibo (its rate and the 星结卡加成 row); the sweep then stops and the lock has to hold on a still camera,
+        stepping back a little if the camera went past. When no kibo comes under the crosshair the finger goes
+        back and is released there, which throws at nothing: a miss costs no card.
 
         Args:
-            sweep: Finger offsets to try, see aim_sweep()
-            settle (int): ms to wait after each move for the camera
+            sweep: Finger offsets to go through, see aim_sweep()
             confirm (int): ms of still camera the crosshair has to stay on the kibo
 
         Returns:
@@ -360,42 +365,58 @@ class KiboCatchUI(UI):
         else:
             origin = THROW_POINT
         logger.info(f'Star-link aim from {origin}')
-        point = origin
         builder = TouchBuilder(self.device, contact=3)
+        point = origin
+        trail = []
+
+        def move(target, wait=0):
+            nonlocal point
+            target = (int(np.clip(target[0], 700, 1272)), int(np.clip(target[1], 200, 712)))
+            distance = np.hypot(target[0] - point[0], target[1] - point[1])
+            steps = max(int(distance // 12), 1)
+            for i in range(1, steps + 1):
+                t = i / steps
+                builder.move(point[0] + (target[0] - point[0]) * t,
+                             point[1] + (target[1] - point[1]) * t).commit().wait(15)
+            if wait:
+                builder.wait(wait)
+            self._aim_send(builder)
+            point = target
+
+        def confirmed():
+            # The camera settles, the crosshair has to be on the kibo still
+            builder.wait(confirm)
+            self._aim_send(builder)
+            self.device.screenshot()
+            return self.is_target_aimed()
+
         locked = False
         try:
             builder.down(*origin).commit().wait(300)
             self._aim_send(builder)
             for dx, dy in sweep:
-                target = (origin[0] + dx, origin[1] + dy)
-                distance = np.hypot(target[0] - point[0], target[1] - point[1])
-                for i in range(1, max(int(distance // 20), 1) + 1):
-                    t = i / max(int(distance // 20), 1)
-                    builder.move(point[0] + (target[0] - point[0]) * t,
-                                 point[1] + (target[1] - point[1]) * t).commit().wait(20)
-                # A long swing of the camera takes a bit longer
-                builder.wait(settle + int(distance))
-                self._aim_send(builder)
-                point = target
+                move((origin[0] + dx, origin[1] + dy))
+                trail.append(point)
                 self.device.screenshot()
-                if not self.is_target_aimed():
+                if not self.is_target_locked():
                     continue
-                # Still on the kibo with the camera still, a kibo walks
-                builder.wait(confirm)
-                self._aim_send(builder)
-                self.device.screenshot()
-                if self.is_target_aimed():
-                    rate = OCR_RATE.ocr_single_line(self.device.image)
-                    logger.info(f'Star-link target locked at {dx:+d},{dy:+d}, rate {rate}%')
+                if confirmed():
                     locked = True
+                else:
+                    # The camera went past the kibo while the screenshot was taken, step back
+                    for back in trail[-2:-4:-1]:
+                        move(back)
+                        if confirmed():
+                            locked = True
+                            break
+                if locked:
+                    rate = OCR_RATE.ocr_single_line(self.device.image)
+                    logger.info(f'Star-link target locked at {point[0] - origin[0]:+d},{point[1] - origin[1]:+d}, '
+                                f'rate {rate}%')
                     break
             if not locked:
                 logger.info('No kibo under the crosshair')
-                for i in range(1, 6):
-                    builder.move(point[0] + (origin[0] - point[0]) * i / 5,
-                                 point[1] + (origin[1] - point[1]) * i / 5).commit().wait(30)
-                builder.wait(300)
-                self._aim_send(builder)
+                move(origin, wait=300)
         finally:
             builder.up().commit()
             self._aim_send(builder)
@@ -458,7 +479,8 @@ class KiboCatchUI(UI):
 
         Returns:
             str: 'caught';
-                'missed' if no kibo came under the crosshair or every throw missed;
+                'none' if no kibo came under the crosshair;
+                'missed' if every throw missed;
                 'no_card' if no card is left above the reserve;
                 'refused' if star-link mode does not open, e.g. in a fight
 
@@ -541,7 +563,7 @@ class KiboCatchUI(UI):
                     continue
                 card_checked = True
             if not self.starlink_aim():
-                result = 'missed'
+                result = 'missed' if thrown else 'none'
                 continue
             thrown += 1
 
