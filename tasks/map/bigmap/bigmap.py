@@ -603,7 +603,9 @@ class BigMap(UI):
                 if teleport.icon_file:
                     point = self._teleport_icon(teleport, point)
                     if point is None:
-                        return False
+                        # A view predicted under the fog can be off: no icon there proves nothing (live: 沐风小径,
+                        # activated, "not drawn" after a long drag from a view at the edge of the fog)
+                        return None if self.view is not None and self.view.method == 'predict' else False
                 x, y = (int(round(v)) for v in point)
                 self.device.click(ClickButton((x - 2, y - 2, x + 3, y + 3), name='BIGMAP_TELEPORT_NODE'))
                 self.interval_reset(BIGMAP_GOTO_WORLD, interval=3)
@@ -630,7 +632,9 @@ class BigMap(UI):
             if similarity >= NodeIcon.SIMILARITY:
                 logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
                 return centre
-        if is_icon_covered(self.device.image, self.view, point):
+        # Covered is told by the map texture under the point, only right where the view is localised
+        predicted = self.view is not None and self.view.method == 'predict'
+        if not predicted and is_icon_covered(self.device.image, self.view, point):
             logger.info(f'Teleport icon covered at ({point[0]:.0f}, {point[1]:.0f}), tap it all the same')
             return point
         logger.warning(f'{teleport.cn} is not drawn at ({point[0]:.0f}, {point[1]:.0f}), similarity {similarity:.3f}')

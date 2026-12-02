@@ -342,3 +342,17 @@ class TestCoveredIcon:
     def test_two_misses(self):
         from tasks.map.bigmap.bigmap import TELEPORT_MISSES
         assert TELEPORT_MISSES == 2
+
+    @image('map/bigmap/node_under_arrow.webp')
+    def test_predicted_view(self, main: BigMap):
+        # The icon under the arrow counts as covered where the view is localised, on a view predicted under the fog
+        # the texture under the point says nothing: no icon there is unknown, nothing is tapped
+        teleport = Teleport.find(1000002)
+        view = locate_texture(main.device.image, VALLEY)
+        main.loop = lambda timeout=None: iter([None])
+        main.view = view
+        point = view.screen(*teleport.position)
+        assert main._teleport_icon(teleport, point) == point
+        main.view = view.moved(0, 0)
+        assert main.view.method == 'predict'
+        assert main._teleport_icon(teleport, point) is None
