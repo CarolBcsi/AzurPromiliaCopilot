@@ -163,9 +163,9 @@ class TestWorldGoto:
         walks = []
         main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
         main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
-        # A node 36 m from where the player stands: walk from there
+        # A node 36 m from where the player stands: walk from there, along the road where it is cheaper
         assert main.world_goto(100000, (-252.3, -627.9))
-        assert script.calls == [] and walks[-1] == ([], (-252.3, -627.9))
+        assert script.calls == [] and walks[-1][1] == (-252.3, -627.9)
         # The landing of the farthest teleport: teleport there, the walk is nothing
         assert main.world_goto(100000, far.landing)
         assert script.calls == [('nearest', far.landing), ('init', far.landing)]

@@ -24,6 +24,7 @@ from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
 from tasks.map.keywords import MapPlane
 from tasks.map.route.planner import plan_route
+from tasks.map.route.roads import OFFROAD
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.map.world.world import World
@@ -86,8 +87,11 @@ def gather_selection(names):
 
 
 def leg_value(leg):
-    """Targets per minute of a leg, a run with a time limit starts with the best ones"""
-    minutes = (leg.length / 6 + len(leg.targets) * 6 + 10) / 60
+    """
+    Targets per minute of a leg, a run with a time limit starts with the best ones. An off-road metre counts
+    OFFROAD road metres: the legs along the roads, which the walk gets through, come first.
+    """
+    minutes = ((leg.road + OFFROAD * leg.offroad) / 6 + len(leg.targets) * 6 + 10) / 60
     return len(leg.targets) / max(minutes, 1e-6)
 
 

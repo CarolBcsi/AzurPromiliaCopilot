@@ -32,7 +32,8 @@ from tasks.map.bigmap.bigmap import BigMap
 from tasks.map.control.control import MapControl
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, Teleport
-from tasks.map.route.planner import RouteStop, walk_costs
+from tasks.map.route.planner import RouteStop, route_points, walk_costs
+from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import load_walk
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
@@ -189,7 +190,7 @@ class World(MapControl, BigMap):
                 return False
             self.map_init(teleport.arrival_plane, teleport.landing)
             start = teleport.landing
-        points = walk.path(start, position) if walk is not None else [position]
+        points = route_points(walk, load_roads(plane) if walk is not None else None, start, position).points
         stop = RouteStop(position=points[-1], kind='goto')
         return self.route_walk(points[:-1], stop, threshold=threshold) == 'arrive'
 
@@ -407,7 +408,8 @@ class World(MapControl, BigMap):
             return 'lost'
         self.map_init(teleport.arrival_plane, teleport.landing)
         walk = load_walk(teleport.arrival_plane)
-        points = walk.path(teleport.landing, stop.position) if walk is not None else [stop.position]
+        roads = load_roads(teleport.arrival_plane) if walk is not None else None
+        points = route_points(walk, roads, teleport.landing, stop.position).points
         return self.route_walk(points[:-1], stop)
 
     """
