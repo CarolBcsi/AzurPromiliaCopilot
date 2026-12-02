@@ -71,3 +71,11 @@ class HomeSatiety(a.DashboardDynamicTotal):
 
 class HomeWheat(a.DashboardAmount):
     pass
+
+
+class KiboCaughtToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
+
+
+class KiboCaughtWeek(a.DashboardAmount):
+    ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'

@@ -3,5 +3,6 @@
   "combat/combat_model.py": {},
   "dashboard/dashboard_model.py": {},
   "home/home_model.py": {},
+  "kibo/kibo_model.py": {},
   "reward/reward_model.py": {}
 }

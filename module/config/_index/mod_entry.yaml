@@ -35,7 +35,7 @@ Scheduler:
   scheduler_priority: |-
     RestartDevice > RestartGame
     > Freebies > Home
-    > Weekly > Crisis > Dungeon
+    > Weekly > Crisis > Dungeon > KiboCatch
     > DailyQuest > BattlePass
     > DataUpdate
 # Where the mod comes from and how its dependencies are installed

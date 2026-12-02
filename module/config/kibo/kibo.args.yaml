@@ -1,0 +1,25 @@
+KiboCatch:
+  args:
+    DailyTarget:
+      value: 1
+      range: 0~30
+    WeeklyTarget:
+      value: 10
+      range: 0~100
+    Species:
+      value: any
+      # option list is generated from tasks/kibo/keywords, see module/config/gen.py
+      option: [ any ]
+    Card:
+      value: cheapest
+      option: [ cheapest, white, green, blue, purple, gold ]
+    CardReserve:
+      value: 5
+      range: 0~9999
+
+# Spots tried recently: "<plane>:<object id>=<unix time>" until when each is skipped, see tasks/kibo/target.py
+KiboSpots:
+  args:
+    Record:
+      value: ""
+      hide: true

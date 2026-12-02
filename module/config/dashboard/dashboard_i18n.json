@@ -106,5 +106,29 @@
       "zh-CN": {"name": "金麦", "help": ""},
       "en-US": {"name": "Golden wheat", "help": ""}
     }
+  },
+  "KiboCaughtToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日已星结",
+        "help": "今天星结的奇波数量，04:00 重置"
+      },
+      "en-US": {
+        "name": "Kibo Caught Today",
+        "help": "Kibo caught today, resets at 04:00"
+      }
+    }
+  },
+  "KiboCaughtWeek": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周已星结",
+        "help": "本周星结的奇波数量，周一 04:00 重置"
+      },
+      "en-US": {
+        "name": "Kibo Caught This Week",
+        "help": "Kibo caught this week, resets on Monday 04:00"
+      }
+    }
   }
 }

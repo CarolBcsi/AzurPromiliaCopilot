@@ -153,5 +153,20 @@
         "en-US": "Freebies"
       }
     }
+  },
+  "kibo": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "奇波",
+        "en-US": "Kibo"
+      }
+    },
+    "card-KiboCatch-KiboCatch": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "星结奇波",
+        "en-US": "Kibo Catching"
+      }
+    }
   }
 }

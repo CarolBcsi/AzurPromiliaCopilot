@@ -96,3 +96,20 @@ HomeSatiety:
 HomeWheat:
   parent: DashboardAmount
   dashboard_color: "#c9a227"
+
+# Kibo caught by KiboCatch, for the daily and the weekly target
+KiboCaughtToday:
+  parent: DashboardAmount
+  dashboard_color: "#7bc96f"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+KiboCaughtWeek:
+  parent: DashboardAmount
+  dashboard_color: "#4fa36b"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"

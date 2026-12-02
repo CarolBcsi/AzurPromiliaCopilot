@@ -9,6 +9,7 @@ if t.TYPE_CHECKING:
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..home import home_model as home
+    from ..kibo import kibo_model as kibo
     from ..reward import reward_model as reward
 
 
@@ -75,6 +76,14 @@ class ConfigGenerated(AlasioConfigBase):
     Freebies: "reward.Freebies"
 
     """
+    ========== nav: kibo ==========
+    """
+    # ----- KiboCatch -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboCatch: "kibo.KiboCatch"
+    KiboSpots: "kibo.KiboSpots"
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
@@ -92,3 +101,5 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCoin: "dashboard.HomeCoin"
     HomeSatiety: "dashboard.HomeSatiety"
     HomeWheat: "dashboard.HomeWheat"
+    KiboCaughtToday: "dashboard.KiboCaughtToday"
+    KiboCaughtWeek: "dashboard.KiboCaughtWeek"

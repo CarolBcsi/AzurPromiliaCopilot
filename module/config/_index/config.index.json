@@ -45,6 +45,17 @@
       "group": []
     }
   },
+  "kibo": {
+    "file": "kibo/kibo_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "kibo/kibo_i18n.json"
+    ],
+    "config": {
+      "task": [],
+      "group": [["KiboCatch", "KiboCatch"], ["KiboCatch", "Scheduler"]]
+    }
+  },
   "reward": {
     "file": "reward/reward_config.json",
     "i18n": [
