@@ -39,7 +39,9 @@ class Walker:
         main._goto = self.goto
         main.mount_set = self.mount_set
         main.nav_learn = lambda force=False: None
+        main.nav_back_off = self.back_off
         main.device.screenshot_interval_set = lambda interval=None: None
+        self.backed = 0.5
 
     def goto(self, waypoint, end=True, motion=None):
         here = self.main.minimap.position
@@ -63,7 +65,15 @@ class Walker:
     def mount_set(self, ride):
         self.mounts.append(ride)
         self.riding = ride
+        self.main.nav_riding = ride
         return True
+
+    def back_off(self, heading, seconds=0.8):
+        """Steps back 0.5 m, or not at all when trapped"""
+        here = self.main.minimap.position
+        rad = math.radians(heading + 180)
+        self.main.minimap.position = (here[0] + self.backed * math.sin(rad), here[1] + self.backed * math.cos(rad))
+        return self.backed
 
 
 class TestGotoAround:
@@ -93,6 +103,25 @@ class TestGotoAround:
                ((-200., -620.), (-210., -620.)), ((-210., -620.), (-210., -630.))]
         Walker(main, (-205., -605.), walls=box)
         assert main.goto(Waypoint((-205., -625.))) == ['stuck']
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_trapped(self, main: MapControl):
+        # Stuck right away and stepping back does not move: trapped, no detour is tried
+        wall = ((-210., -611.), (-200., -611.))
+        walker = Walker(main, (-205., -610.5), walls=[wall])
+        walker.backed = 0.
+        assert main.goto(Waypoint((-205., -630.))) == ['stuck']
+        assert main.nav_stats.get('trapped') == 1
+        assert not main.nav_stats.get('replan', 0) > 1
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_stuck_riding_goes_on_foot(self, main: MapControl):
+        wall = ((-226., -560.), (-214., -560.))
+        walker = Walker(main, (-220., -640.), walls=[wall])
+        assert main.goto(Waypoint((-220., -540.))) == ['arrive']
+        # On, off at the wall, then around on foot
+        assert walker.mounts[:2] == [True, False]
+        assert main.minimap.position == (-220., -540.)
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_results_per_waypoint(self, main: MapControl):

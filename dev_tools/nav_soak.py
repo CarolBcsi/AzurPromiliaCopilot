@@ -155,6 +155,10 @@ def main():
             logger.info(f'Soak walk: {entry}')
             if final is None or outcome.startswith('error'):
                 break
+            if outcome != 'arrive' and math.dist(here, final) < 3:
+                # Did not get away from where it stood: teleport out, as a route would
+                logger.info('Soak: no move away from the start, next tour')
+                break
             here = final
 
     # Summary

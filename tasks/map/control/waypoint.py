@@ -128,7 +128,8 @@ class GotoController:
     # Stall: the best distance has to improve by STALL_PROGRESS within STALL_TIME
     STALL_PROGRESS = 0.6
     STALL_TIME = 1.6
-    JUMP_MAX = 2
+    # Jumps before the walk gives up as stuck: one clears a fence or a step, more rarely help, going around does
+    JUMP_MAX = 1
     # Progress that resets the jump counter
     JUMP_RESET_PROGRESS = 2.5
     # A fix further than this from the motion bound is a discontinuity

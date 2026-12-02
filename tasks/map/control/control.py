@@ -73,6 +73,8 @@ class MapControl(NavState):
     map_camera = None
     # Riding is allowed: off for indoor features or when the caller wants to stay on foot
     map_mount = True
+    # Riding now, as the last mount_set() saw it
+    nav_riding = False
 
     def map_init(self, plane, position=None, radius=None):
         """
@@ -191,9 +193,14 @@ class MapControl(NavState):
             return [tuple(end)]
         return walk.path(start, end)
 
-    def nav_block(self, position, heading):
+    def nav_block(self, position, heading, wide=False):
         """
         Mark the ground ahead of a stuck character as blocked for the rest of the run
+
+        Args:
+            position: (x, z)
+            heading: Bearing it was going to
+            wide: Stuck at the same place again, mark a wider and deeper area
         """
         walk = load_walk(self.minimap.plane)
         if walk is None:
@@ -204,8 +211,10 @@ class MapControl(NavState):
         forward = (math.sin(rad), math.cos(rad))
         right = (math.cos(rad), -math.sin(rad))
         marked = set()
-        for ahead in self.OBSTACLE_AHEAD:
-            for side in self.OBSTACLE_SIDE:
+        aheads = self.OBSTACLE_AHEAD + (7.,) if wide else self.OBSTACLE_AHEAD
+        sides = (-8.,) + self.OBSTACLE_SIDE + (8.,) if wide else self.OBSTACLE_SIDE
+        for ahead in aheads:
+            for side in sides:
                 cell = walk.cell_of(position[0] + ahead * forward[0] + side * right[0],
                                     position[1] + ahead * forward[1] + side * right[1])
                 if cell != here and walk.contains(*cell):
@@ -329,12 +338,14 @@ class MapControl(NavState):
                 absent = absent or now
                 if now - absent >= self.MOUNT_ABSENT:
                     logger.info('No mount button here')
+                    self.nav_riding = False
                     return False
                 continue
             absent = None
             if self.is_mounted() == ride:
                 if tapped:
                     self._nav_count('mount' if ride else 'dismount')
+                self.nav_riding = ride
                 return True
             if tapped < 2 and now - start >= tapped * 2.5:
                 self.joystick.tap(MOUNT_BUTTON)
@@ -449,15 +460,19 @@ class MapControl(NavState):
             return False
         return True
 
-    def _goto_around(self, waypoint, end, motion):
+    def _goto_around(self, waypoint, end):
         """
         Walk to a waypoint through the via points of the walk grid, go around what a stuck walk ran into.
+        A stuck ride gets off and goes on foot first; a stuck walk steps back, marks the ground ahead (more of it
+        when stuck at the same place again) and goes around on the grid.
 
         Returns:
             list[str]: The result of the waypoint, see _goto()
         """
         replans = 0
+        last_stuck = None
         while 1:
+            motion = MountMotion if self.nav_riding else MotionModel
             here = self.minimap.position
             via = self.nav_path(here, waypoint.position)[:-1] if here is not None else []
             if via:
@@ -471,14 +486,49 @@ class MapControl(NavState):
                     break
             if result == ['arrive']:
                 result = self._goto(waypoint, end=end, motion=motion)
-            if result != ['stuck'] or replans >= self.REPLAN_MAX or self.minimap.position is None:
+            position = self.minimap.position
+            if result != ['stuck'] or position is None:
+                return result
+            if self.nav_riding:
+                # A mount is wider than the character: get off and try again on foot
+                logger.info(f'Goto {waypoint}: stuck riding, go on foot')
+                self.mount_set(False)
+                continue
+            if replans >= self.REPLAN_MAX:
                 return result
             replans += 1
             self._nav_count('replan')
-            position = self.minimap.position
             target = via[0] if via and distance(position, via[0]) > 2 else waypoint.position
-            self.nav_block(position, bearing(position, target))
+            heading = bearing(position, target)
+            moved = self.nav_back_off(heading)
+            if moved < 0.3 and here is not None and distance(here, position) < 1.:
+                # It moves in no direction: trapped, the caller teleports
+                logger.warning(f'Goto {waypoint}: trapped at {position}')
+                self._nav_count('trapped')
+                return ['stuck']
+            again = last_stuck is not None and distance(last_stuck, position) < 6.
+            last_stuck = position
+            self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
+
+    def nav_back_off(self, heading, seconds=0.8):
+        """
+        Step back from what the character ran into, so the way around does not start in its corner.
+
+        Args:
+            heading: Bearing the character was going to
+
+        Returns:
+            float: Metres moved, 0 if unknown
+        """
+        before = self.minimap.position
+        self.joystick.camera = self.map_camera or 0.
+        self.joystick.hold((heading + 180) % 360, seconds, run=False)
+        self.device.screenshot()
+        result = self.minimap.update(self.device.image, rotation=False)
+        if before is None or result.position is None:
+            return 0.
+        return distance(before, result.position)
 
     def goto(self, *waypoints):
         """
@@ -497,20 +547,18 @@ class MapControl(NavState):
         results = []
         try:
             with self.joystick:
-                riding = False
                 if self.map_mount and self._path_length(waypoints) >= self.MOUNT_DISTANCE:
-                    riding = self.mount_set(True)
+                    self.mount_set(True)
                 for index, waypoint in enumerate(waypoints):
                     end = index == len(waypoints) - 1
-                    if riding and end:
-                        riding = self._ride_to_dismount(waypoint)
-                    motion = MountMotion if riding else MotionModel
-                    result = self._goto_around(waypoint, end=end, motion=motion)
+                    if self.nav_riding and end:
+                        self._ride_to_dismount(waypoint)
+                    result = self._goto_around(waypoint, end=end)
                     results += result
                     if result != ['arrive']:
                         logger.warning(f'Goto stopped at {waypoint}: {result}')
                         break
-                if riding:
+                if self.nav_riding:
                     self.mount_set(False)
         finally:
             self.device.screenshot_interval_set()
@@ -520,20 +568,17 @@ class MapControl(NavState):
     def _ride_to_dismount(self, waypoint):
         """
         Ride to a point DISMOUNT_DISTANCE before the last waypoint and get off there.
-
-        Returns:
-            bool: If still riding (could not get off)
         """
         here = self.minimap.position
-        if here is None or distance(here, waypoint.position) <= self.DISMOUNT_DISTANCE * 1.5:
-            return not self.mount_set(False)
-        heading = math.radians(bearing(waypoint.position, here))
-        point = (waypoint.position[0] + self.DISMOUNT_DISTANCE * math.sin(heading),
-                 waypoint.position[1] + self.DISMOUNT_DISTANCE * math.cos(heading))
-        stop = Waypoint(point, threshold=4., expected_end=waypoint.expected_end)
-        result = self._goto_around(stop, end=True, motion=MountMotion)
-        logger.info(f'Ride to {stop}: {result}')
-        return not self.mount_set(False)
+        if here is not None and distance(here, waypoint.position) > self.DISMOUNT_DISTANCE * 1.5:
+            heading = math.radians(bearing(waypoint.position, here))
+            point = (waypoint.position[0] + self.DISMOUNT_DISTANCE * math.sin(heading),
+                     waypoint.position[1] + self.DISMOUNT_DISTANCE * math.cos(heading))
+            stop = Waypoint(point, threshold=4., expected_end=waypoint.expected_end)
+            result = self._goto_around(stop, end=True)
+            logger.info(f'Ride to {stop}: {result}')
+        if self.nav_riding:
+            self.mount_set(False)
 
     def camera_set(self, target, threshold=15, trials=5):
         """
