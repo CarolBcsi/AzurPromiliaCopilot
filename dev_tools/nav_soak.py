@@ -1,0 +1,181 @@
+"""
+Soak test of the open-world walk: random teleport + walk tours over the explored part of a map.
+
+    python -m dev_tools.nav_soak --minutes 25
+    python -m dev_tools.nav_soak --minutes 25 --seed 3 --teleports 1000001,1000002 --regions 100001,100003,100004
+
+Every tour teleports to a random activated landing and walks to a few targets of objects.json (gatherables,
+chests) one after the other, each 20-120 m from the previous one, through the via points of the walk grid.
+Every failure is logged with a screenshot of the device (private: log/nav_soak/<run>/, the UID is on it).
+At the end: walks, success rate, metres per minute, failure classes, as text and log/nav_soak/<run>/summary.json.
+Run it while holding the device lock, with the production scheduler stopped.
+"""
+import argparse
+import json
+import math
+import os
+import random
+import sys
+import time
+import traceback
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CATEGORIES = ('stone', 'ore', 'fruit', 'herb', 'crop', 'tree', 'flower', 'fibre', 'chest')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--config', default='apc')
+    parser.add_argument('--minutes', type=float, default=25.)
+    parser.add_argument('--seed', type=int, default=None)
+    parser.add_argument('--plane', type=int, default=100000)
+    parser.add_argument('--teleports', default='', help='teleport ids to start from, default every one of the map')
+    parser.add_argument('--regions', default='', help='region ids the targets may be in, default all')
+    parser.add_argument('--targets', type=int, default=4, help='targets per tour')
+    parser.add_argument('--out', default=os.path.join(ROOT, 'log', 'nav_soak'))
+    args = parser.parse_args()
+    sys.path.insert(0, ROOT)
+    import module  # noqa: F401
+    from alasio.logger import logger
+    from tasks.base.page import page_main
+    from tasks.map.bigmap.bigmap import BigMap
+    from tasks.map.control.control import MapControl
+    from tasks.map.control.waypoint import Waypoint
+    from tasks.map.keywords import MapRegion, Teleport
+    from tasks.map.route.objects import load_objects
+
+    class NavSoak(MapControl, BigMap):
+        pass
+
+    rng = random.Random(args.seed)
+    run = time.strftime('%Y%m%d_%H%M%S')
+    out = os.path.join(args.out, run)
+    os.makedirs(out, exist_ok=True)
+    self = NavSoak(args.config)
+    self.device.disable_stuck_detection()
+
+    teleports = [t for t in Teleport.instances.values()
+                 if t.arrival_plane_id == args.plane and t.landing and not t.is_gate]
+    if args.teleports:
+        wanted = {int(v) for v in args.teleports.split(',')}
+        teleports = [t for t in teleports if t.id in wanted]
+    regions = {int(v) for v in args.regions.split(',')} if args.regions else None
+    objects = load_objects(args.plane)
+    candidates = []
+    for category in CATEGORIES:
+        for row in objects.rows(category):
+            x, z, ident = row[0], row[1], row[3]
+            if regions is not None:
+                region = MapRegion.at(args.plane, x, z)
+                if region is None or region.id not in regions:
+                    continue
+            candidates.append((category, ident, (x, z)))
+    logger.info(f'Soak: {len(teleports)} teleports, {len(candidates)} targets')
+
+    walks = []
+    failures = []
+    start = time.time()
+    deadline = start + args.minutes * 60
+    tours = 0
+
+    def screenshot(name):
+        file = os.path.join(out, f'{len(walks):03d}_{name}.png')
+        try:
+            import cv2
+            cv2.imwrite(file, cv2.cvtColor(self.device.image, cv2.COLOR_RGB2BGR))
+        except Exception as e:
+            logger.warning(f'Screenshot failed: {e}')
+            return ''
+        return file
+
+    def record(**kwargs):
+        walks.append(kwargs)
+        with open(os.path.join(out, 'walks.jsonl'), 'a', encoding='utf-8') as f:
+            f.write(json.dumps(kwargs, ensure_ascii=False) + '\n')
+
+    while time.time() < deadline and teleports:
+        tours += 1
+        teleport = rng.choice(teleports)
+        logger.hr(f'Soak tour {tours}: {teleport.cn}', level=1)
+        t0 = time.time()
+        try:
+            self.device.screenshot()
+            ok = self.teleport(teleport)
+        except Exception as e:
+            logger.error(f'Teleport raised {type(e).__name__}: {e}')
+            ok = False
+        if not ok:
+            file = screenshot('teleport_failed')
+            record(kind='teleport', teleport=teleport.id, result='teleport_failed', seconds=time.time() - t0,
+                   screenshot=file)
+            if teleport in self.teleport_locked:
+                teleports.remove(teleport)
+            continue
+        record(kind='teleport', teleport=teleport.id, result='ok', seconds=round(time.time() - t0, 1))
+        self.map_init(args.plane, position=teleport.landing)
+        here = teleport.landing
+        for _ in range(args.targets):
+            if time.time() >= deadline:
+                break
+            options = [c for c in candidates if 20 <= math.dist(here, c[2]) <= 120]
+            if not options:
+                break
+            category, ident, target = rng.choice(options)
+            straight = math.dist(here, target)
+            t0 = time.time()
+            try:
+                self.ui_ensure(page_main)
+                result = self.goto(Waypoint(target, threshold=2., blocked_threshold=3.5))
+                final = self.minimap.position
+                outcome = result[-1] if result else 'none'
+            except Exception as e:
+                logger.error(f'Goto raised {type(e).__name__}: {e}')
+                logger.error(traceback.format_exc())
+                final, outcome = None, f'error:{type(e).__name__}'
+            seconds = time.time() - t0
+            error = math.dist(final, target) if final is not None else None
+            entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident,
+                         start=[round(v, 1) for v in here], target=list(target), straight=round(straight, 1),
+                         result=outcome, seconds=round(seconds, 1),
+                         final=[round(v, 1) for v in final] if final else None,
+                         error=round(error, 2) if error is not None else None)
+            if outcome != 'arrive':
+                entry['screenshot'] = screenshot(outcome.replace(':', '_'))
+                failures.append(entry)
+            record(**entry)
+            logger.info(f'Soak walk: {entry}')
+            if final is None or outcome.startswith('error'):
+                break
+            here = final
+
+    # Summary
+    walk_entries = [w for w in walks if w.get('kind') == 'walk']
+    arrived = [w for w in walk_entries if w['result'] == 'arrive']
+    classes = {}
+    for w in walk_entries:
+        if w['result'] != 'arrive':
+            classes[w['result']] = classes.get(w['result'], 0) + 1
+    teleport_entries = [w for w in walks if w.get('kind') == 'teleport']
+    walking = sum(w['seconds'] for w in walk_entries)
+    elapsed = time.time() - start
+    summary = dict(
+        run=run, minutes=round(elapsed / 60, 1), tours=tours, teleports=len(teleport_entries),
+        teleports_failed=sum(1 for w in teleport_entries if w['result'] != 'ok'),
+        walks=len(walk_entries), arrived=len(arrived),
+        success=round(len(arrived) / len(walk_entries), 3) if walk_entries else None,
+        metres=round(sum(w['straight'] for w in arrived), 1),
+        metres_per_walk_minute=round(sum(w['straight'] for w in arrived) / (walking / 60), 1) if walking else None,
+        metres_per_minute=round(sum(w['straight'] for w in arrived) / (elapsed / 60), 1) if elapsed else None,
+        error_mean=round(sum(w['error'] for w in arrived if w['error'] is not None) / len(arrived), 2)
+        if arrived else None,
+        failures=classes,
+    )
+    with open(os.path.join(out, 'summary.json'), 'w', encoding='utf-8') as f:
+        json.dump(summary, f, ensure_ascii=False, indent=1)
+    print('SOAK', json.dumps(summary, ensure_ascii=False))
+    for entry in failures:
+        print('FAIL', json.dumps(entry, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()
