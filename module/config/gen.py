@@ -89,6 +89,21 @@ class Generator(IndexGenerator):
                                 value=f'{food.text(lang)} (+{food.pet_satiety})')
         return data
 
+    @args_yaml_postprocess('kibo')
+    def kibo_options(cls, data):
+        from tasks.kibo.target import species_options
+        return deep_set(data, keys='KiboCatch.args.Species.option',
+                        value=['any'] + [s.name for s in species_options()])
+
+    @i18n_json_postprocess('kibo')
+    def kibo_i18n(cls, data):
+        from tasks.kibo.target import species_options
+        for lang in LANGS:
+            for species in species_options():
+                data = deep_set(data, keys=['KiboCatch', 'Species', lang, 'option_i18n', species.name],
+                                value=species.text(lang))
+        return data
+
 
 def check_alasio():
     """
