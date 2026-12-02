@@ -139,6 +139,9 @@ class HomeOrder(HomeUI):
         """
         Submit the order of a 提交订单 button and wait until it is gone.
 
+        Returns:
+            bool: If the coins of the board went up, False for a button that was fading out with its card
+
         Pages:
             in: page_home_order
             out: page_home_order
@@ -165,6 +168,7 @@ class HomeOrder(HomeUI):
                 break
         # Each card has its own button, the same position may be clicked again for another card
         self.device.click_record_clear()
+        return changed
 
     def order_scroll(self):
         """
@@ -212,8 +216,8 @@ class HomeOrder(HomeUI):
                 continue
             buttons = self.iter_order_submit()
             if buttons:
-                self.order_submit_one(buttons[0])
-                submitted += 1
+                if self.order_submit_one(buttons[0]):
+                    submitted += 1
                 continue
             # nothing to submit in this view, look further down
             if scrolls >= 3 or not self.order_scroll():
