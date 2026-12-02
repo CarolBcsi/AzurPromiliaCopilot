@@ -8,6 +8,7 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building
 from tasks.home.base import HomeUI
+from tasks.home.keywords import HomeBuilding
 
 # Tiles of 建筑管理, tab 生产建筑
 BUILDING_LIST = (60, 85, 1040, 660)
@@ -115,6 +116,35 @@ class HomeBuildingList(HomeUI):
                 A bubble of finished goods hides the name of its building.
         """
         return OCR_BUILDING_LIST.detect_and_ocr(self.device.image)
+
+    def building_inventory(self):
+        """
+        Every building of the list, read from its top to its end.
+
+        Returns:
+            list[HomeBuilding]:
+
+        Pages:
+            in: Any
+            out: page_home_building, the list at its top
+        """
+        self.building_list_enter()
+        # a bubble of finished goods hides the name of its building
+        self.building_collect()
+        names = {normalize(b.cn): b for b in HomeBuilding.instances.values()}
+        found = {}
+        for _ in range(12):
+            for result in self.building_names():
+                building = names.get(normalize(result.ocr_text))
+                if building is not None:
+                    found[building.id] = building
+            if not self.building_scroll(down=True):
+                break
+        self.building_list_enter()
+        # the drags down and back up are no clicks between two buttons stuck on each other
+        self.device.click_record_clear()
+        logger.attr('Buildings', [b.cn for b in found.values()])
+        return list(found.values())
 
     def building_find(self, building):
         """

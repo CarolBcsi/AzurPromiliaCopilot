@@ -86,6 +86,9 @@
       "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
       "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
+      "HomeLevel": {"file": "dashboard/dashboard_model.py", "cls": "HomeLevel", "task": "Dashboard"},
+      "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
+      "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },
@@ -107,6 +110,7 @@
       "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "Home"},
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
       "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "Home"},
+      "HomeLabour": {"file": "home/home_model.py", "cls": "HomeLabour", "task": "Home"},
       "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
@@ -168,6 +172,9 @@
       "HomeWheat": {"file": "dashboard/dashboard_model.py", "cls": "HomeWheat", "task": "Dashboard"},
       "HomeEgg": {"file": "dashboard/dashboard_model.py", "cls": "HomeEgg", "task": "Dashboard"},
       "HomeHatching": {"file": "dashboard/dashboard_model.py", "cls": "HomeHatching", "task": "Dashboard"},
+      "HomeLevel": {"file": "dashboard/dashboard_model.py", "cls": "HomeLevel", "task": "Dashboard"},
+      "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
+      "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },

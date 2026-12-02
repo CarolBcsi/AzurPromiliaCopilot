@@ -131,6 +131,12 @@
         "en-US": "Hatchery"
       }
     },
+    "card-Home-HomeLabour": {
+      "i18n": {
+        "zh-CN": "劳作管理",
+        "en-US": "Kibo labour"
+      }
+    },
     "card-Home-HomeProduce": {
       "i18n": {
         "zh-CN": "生产订单材料",

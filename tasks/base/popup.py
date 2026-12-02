@@ -3,7 +3,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import GET_REWARD, POPUP_CANCEL, POPUP_CONFIRM
+from assets.base.popup.asset import GET_REWARD, POPUP_CANCEL, POPUP_CONFIRM, PREMIUM_FURNITURE_CHECK
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.story.asset import (
     STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION)
@@ -13,6 +13,8 @@ from module.ocr.ocr import Ocr
 
 # Sign-in page 来自星海的礼赠: x centres of the day tiles 01..07
 SIGNIN_TILE_X = (347, 444, 541, 639, 736, 833, 931)
+# The X of 星愿家私
+PREMIUM_SHOP_CLOSE = ClickButton((1220, 20, 1255, 55), name='PREMIUM_SHOP_CLOSE')
 # 剧情梗概, the synopsis card of a chapter: where its button 跳过剧情 is looked for, and its label
 OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
 STORY_SUMMARY_SKIP = '跳过剧情'
@@ -27,6 +29,21 @@ class PopupHandler(ModuleBase):
             bool: If clicked
         """
         if self.appear_then_click(GET_REWARD, interval=interval):
+            return True
+        return False
+
+    def handle_premium_shop(self, interval=2):
+        """
+        星愿家私, the furniture shop of the homestead (an icon next to the home level in the homestead scene),
+        sells for premium currency only. APC never buys there: if it ever opens, close it at once.
+
+        Returns:
+            bool: If closed
+        """
+        # its X is drawn darker than MENU_CLOSE, tapped where it is (seen live)
+        if self.appear(PREMIUM_FURNITURE_CHECK, interval=interval):
+            logger.warning('The premium furniture shop 星愿家私 is open, close it')
+            self.device.click(PREMIUM_SHOP_CLOSE)
             return True
         return False
 

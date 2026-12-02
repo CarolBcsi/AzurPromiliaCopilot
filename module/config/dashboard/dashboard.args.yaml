@@ -107,6 +107,21 @@ HomeHatching:
   parent: DashboardDynamicTotal
   dashboard_color: "#9ccf6a"
 
+# Level of the homestead, read on the 收获物品 receipt; it sets the plots, the workers and the table
+HomeLevel:
+  parent: DashboardAmount
+  dashboard_color: "#a3c76d"
+
+# Plots placed in the homestead (the hub counts the others as 未开垦), of the plots the home level allows
+HomePlots:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#c7a46d"
+
+# Kibo working at home (劳作管理), of the places the home level allows
+HomeWorkers:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#6dc7b4"
+
 # Kibo caught by KiboCatch, for the daily and the weekly target
 KiboCaughtToday:
   parent: DashboardAmount
