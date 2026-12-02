@@ -220,6 +220,7 @@ class Chest(ChestOpen, ActivityUI):
         if self.config.Chest.AllOneTime:
             need = 999
         record = RouteRecord.for_config(self.config.config_name)
+        teleports = self.world_teleports_load()
         deadline = time.time() + self.config.Chest.TimeLimit * 60
         opened = 0
         for name in self.config.Chest.Planes:
@@ -233,6 +234,7 @@ class Chest(ChestOpen, ActivityUI):
                 continue
             opened += self.chest_plane(plane, record, need - opened, deadline)
         record.save()
+        self.world_teleports_save(teleports)
         logger.attr('ChestOpened', opened)
 
         current, total = self.chest_weekly_progress()
