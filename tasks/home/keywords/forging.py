@@ -1,0 +1,406 @@
+from .classes import HomeForging
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
+# Data: client 1.0.1, resources 2868078.3292500.3292500.3292500.3292500
+# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+
+# 苍雷之卫
+HomeForging_1 = HomeForging(
+    id=1,
+    name='HomeForging_1',
+    cn='苍雷之卫',
+    en='',
+    jp='蒼雷の護り',
+    materials=(
+        ('common_item', 353007, 3),
+        ('common_item', 313001, 5),
+        ('common_item', 353016, 10),
+        ('currency', 705, 50),
+    ),
+    choices=(),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30101#1',
+    dungeon=30101,
+    difficulty=1,
+    drop=660001,
+)
+# 苍雷之卫
+HomeForging_2 = HomeForging(
+    id=2,
+    name='HomeForging_2',
+    cn='苍雷之卫',
+    en='',
+    jp='蒼雷の護り',
+    materials=(('common_item', 313013, 5), ('common_item', 353016, 5), ('currency', 705, 50)),
+    choices=((('common_item', 353007, 8), ('common_item', 353012, 4)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30102#1',
+    dungeon=30102,
+    difficulty=2,
+    drop=660002,
+)
+# 苍雷之卫
+HomeForging_3 = HomeForging(
+    id=3,
+    name='HomeForging_3',
+    cn='苍雷之卫',
+    en='',
+    jp='蒼雷の護り',
+    materials=(('common_item', 313011, 5), ('common_item', 353002, 5), ('currency', 705, 200)),
+    choices=((('common_item', 353007, 16), ('common_item', 353012, 8)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30103#1',
+    dungeon=30103,
+    difficulty=3,
+    drop=660003,
+)
+# 苍雷之卫
+HomeForging_4 = HomeForging(
+    id=4,
+    name='HomeForging_4',
+    cn='苍雷之卫',
+    en='',
+    jp='蒼雷の護り',
+    materials=(('common_item', 313011, 5), ('common_item', 313002, 5), ('currency', 705, 400)),
+    choices=((('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30104#1',
+    dungeon=30104,
+    difficulty=4,
+    drop=660004,
+)
+# 烈炎之佑
+HomeForging_5 = HomeForging(
+    id=5,
+    name='HomeForging_5',
+    cn='烈炎之佑',
+    en='',
+    jp='烈炎の護り',
+    materials=(
+        ('common_item', 353007, 3),
+        ('common_item', 313013, 5),
+        ('common_item', 353016, 10),
+        ('currency', 702, 50),
+    ),
+    choices=(),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30201#1',
+    dungeon=30201,
+    difficulty=1,
+    drop=660022,
+)
+# 烈炎之佑
+HomeForging_6 = HomeForging(
+    id=6,
+    name='HomeForging_6',
+    cn='烈炎之佑',
+    en='',
+    jp='烈炎の護り',
+    materials=(('common_item', 313013, 5), ('common_item', 353016, 5), ('currency', 702, 50)),
+    choices=((('common_item', 353007, 8), ('common_item', 353012, 4)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30202#1',
+    dungeon=30202,
+    difficulty=2,
+    drop=660023,
+)
+# 烈炎之佑
+HomeForging_7 = HomeForging(
+    id=7,
+    name='HomeForging_7',
+    cn='烈炎之佑',
+    en='',
+    jp='烈炎の護り',
+    materials=(('common_item', 313011, 5), ('common_item', 353002, 5), ('currency', 702, 200)),
+    choices=((('common_item', 353007, 16), ('common_item', 353012, 8)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30203#1',
+    dungeon=30203,
+    difficulty=3,
+    drop=660024,
+)
+# 烈炎之佑
+HomeForging_8 = HomeForging(
+    id=8,
+    name='HomeForging_8',
+    cn='烈炎之佑',
+    en='',
+    jp='烈炎の護り',
+    materials=(('common_item', 313011, 5), ('common_item', 313002, 5), ('currency', 702, 400)),
+    choices=((('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30204#1',
+    dungeon=30204,
+    difficulty=4,
+    drop=660025,
+)
+# 长风之护
+HomeForging_9 = HomeForging(
+    id=9,
+    name='HomeForging_9',
+    cn='长风之护',
+    en='',
+    jp='大気の護り',
+    materials=(('common_item', 313011, 5), ('currency', 703, 400)),
+    choices=(
+        (('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),
+        (('common_item', 353002, 20), ('common_item', 353005, 10)),
+    ),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30303#1',
+    dungeon=30303,
+    difficulty=4,
+    drop=660012,
+)
+# 厚岩之盾
+HomeForging_10 = HomeForging(
+    id=10,
+    name='HomeForging_10',
+    cn='厚岩之盾',
+    en='',
+    jp='厚岩の重盾',
+    materials=(('common_item', 313011, 5), ('common_item', 313002, 5), ('currency', 700, 400)),
+    choices=((('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30403#1',
+    dungeon=30403,
+    difficulty=4,
+    drop=660020,
+)
+# 常青之庇
+HomeForging_11 = HomeForging(
+    id=11,
+    name='HomeForging_11',
+    cn='常青之庇',
+    en='',
+    jp='常青の庇護',
+    materials=(('common_item', 313013, 5), ('common_item', 353016, 5), ('currency', 706, 50)),
+    choices=((('common_item', 353007, 8), ('common_item', 353012, 4)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30501#1',
+    dungeon=30501,
+    difficulty=2,
+    drop=660006,
+)
+# 常青之庇
+HomeForging_12 = HomeForging(
+    id=12,
+    name='HomeForging_12',
+    cn='常青之庇',
+    en='',
+    jp='常青の庇護',
+    materials=(('common_item', 313011, 5), ('common_item', 353002, 5), ('currency', 706, 200)),
+    choices=((('common_item', 353007, 16), ('common_item', 353012, 8)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30502#1',
+    dungeon=30502,
+    difficulty=3,
+    drop=660007,
+)
+# 常青之庇
+HomeForging_13 = HomeForging(
+    id=13,
+    name='HomeForging_13',
+    cn='常青之庇',
+    en='',
+    jp='常青の庇護',
+    materials=(('common_item', 313011, 5), ('currency', 706, 400)),
+    choices=(
+        (('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),
+        (('common_item', 353002, 20), ('common_item', 353005, 10)),
+    ),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30503#1',
+    dungeon=30503,
+    difficulty=4,
+    drop=660008,
+)
+# 湍流之守
+HomeForging_14 = HomeForging(
+    id=14,
+    name='HomeForging_14',
+    cn='湍流之守',
+    en='',
+    jp='急流の護り',
+    materials=(('common_item', 313013, 5), ('common_item', 313001, 5), ('currency', 701, 50)),
+    choices=((('common_item', 353007, 8), ('common_item', 353012, 4)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30601#1',
+    dungeon=30601,
+    difficulty=2,
+    drop=660027,
+)
+# 湍流之守
+HomeForging_15 = HomeForging(
+    id=15,
+    name='HomeForging_15',
+    cn='湍流之守',
+    en='',
+    jp='急流の護り',
+    materials=(('common_item', 313011, 5), ('common_item', 313002, 5), ('currency', 701, 200)),
+    choices=((('common_item', 353007, 16), ('common_item', 353012, 8)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30602#1',
+    dungeon=30602,
+    difficulty=3,
+    drop=660028,
+)
+# 湍流之守
+HomeForging_16 = HomeForging(
+    id=16,
+    name='HomeForging_16',
+    cn='湍流之守',
+    en='',
+    jp='急流の護り',
+    materials=(('common_item', 313011, 5), ('currency', 701, 400)),
+    choices=(
+        (('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),
+        (('common_item', 353002, 20), ('common_item', 353005, 10)),
+    ),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30603#1',
+    dungeon=30603,
+    difficulty=4,
+    drop=660029,
+)
+# 严寒之屏
+HomeForging_17 = HomeForging(
+    id=17,
+    name='HomeForging_17',
+    cn='严寒之屏',
+    en='',
+    jp='厳寒の壁',
+    materials=(('common_item', 313011, 5), ('common_item', 313002, 5), ('currency', 704, 400)),
+    choices=((('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30703#1',
+    dungeon=30703,
+    difficulty=4,
+    drop=660033,
+)
+# 日月之捍
+HomeForging_18 = HomeForging(
+    id=18,
+    name='HomeForging_18',
+    cn='日月之捍',
+    en='',
+    jp='日月の守り',
+    materials=(('common_item', 313002, 5), ('currency', 706, 400)),
+    choices=(
+        (('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),
+        (('common_item', 353002, 20), ('common_item', 353005, 10)),
+    ),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30803#1',
+    dungeon=30803,
+    difficulty=4,
+    drop=660016,
+)
+# 急炽之御
+HomeForging_19 = HomeForging(
+    id=19,
+    name='HomeForging_19',
+    cn='急炽之御',
+    en='',
+    jp='急熾の守り',
+    materials=(('common_item', 313011, 5), ('common_item', 313002, 5), ('currency', 702, 400)),
+    choices=((('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#30903#1',
+    dungeon=30903,
+    difficulty=4,
+    drop=660037,
+)
+# 丘薮之陲
+HomeForging_20 = HomeForging(
+    id=20,
+    name='HomeForging_20',
+    cn='丘薮之陲',
+    en='',
+    jp='丘陵の辺境',
+    materials=(('common_item', 313013, 5), ('common_item', 313001, 5), ('currency', 700, 50)),
+    choices=((('common_item', 353007, 8), ('common_item', 353012, 4)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#31001#1',
+    dungeon=31001,
+    difficulty=2,
+    drop=660039,
+)
+# 丘薮之陲
+HomeForging_21 = HomeForging(
+    id=21,
+    name='HomeForging_21',
+    cn='丘薮之陲',
+    en='',
+    jp='丘陵の辺境',
+    materials=(('common_item', 313011, 5), ('common_item', 313002, 5), ('currency', 700, 200)),
+    choices=((('common_item', 353007, 16), ('common_item', 353012, 8)),),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#31002#1',
+    dungeon=31002,
+    difficulty=3,
+    drop=660040,
+)
+# 丘薮之陲
+HomeForging_22 = HomeForging(
+    id=22,
+    name='HomeForging_22',
+    cn='丘薮之陲',
+    en='',
+    jp='丘陵の辺境',
+    materials=(('common_item', 313011, 5), ('currency', 700, 400)),
+    choices=(
+        (('common_item', 353007, 24), ('common_item', 353012, 12), ('common_item', 303018, 12)),
+        (('common_item', 353002, 20), ('common_item', 353005, 10)),
+    ),
+    time=1,
+    limit=1,
+    satiety=20,
+    condition='13112#31003#1',
+    dungeon=31003,
+    difficulty=4,
+    drop=660041,
+)

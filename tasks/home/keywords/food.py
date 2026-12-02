@@ -14,7 +14,6 @@ HomeFood_306000 = HomeFood(
     jp='エイプル',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 清月果
 HomeFood_306001 = HomeFood(
@@ -25,7 +24,6 @@ HomeFood_306001 = HomeFood(
     jp='ムーンベリー',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 苦阳果
 HomeFood_306002 = HomeFood(
@@ -36,7 +34,6 @@ HomeFood_306002 = HomeFood(
     jp='ユースベリー',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 桃荔子
 HomeFood_306003 = HomeFood(
@@ -47,7 +44,6 @@ HomeFood_306003 = HomeFood(
     jp='リッチモモ',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 汁石
 HomeFood_306004 = HomeFood(
@@ -58,7 +54,6 @@ HomeFood_306004 = HomeFood(
     jp='チシキ',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 HomeFood_306005 = HomeFood(
     id=306005,
@@ -68,7 +63,6 @@ HomeFood_306005 = HomeFood(
     jp='',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 斑红菇
 HomeFood_306006 = HomeFood(
@@ -79,7 +73,6 @@ HomeFood_306006 = HomeFood(
     jp='マダラキノコ',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 鹰咬豆
 HomeFood_306012 = HomeFood(
@@ -90,7 +83,6 @@ HomeFood_306012 = HomeFood(
     jp='タカ豆',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 曼德龙草
 HomeFood_307000 = HomeFood(
@@ -101,7 +93,6 @@ HomeFood_307000 = HomeFood(
     jp='マンドラゴン',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 水霖花
 HomeFood_307001 = HomeFood(
@@ -112,7 +103,6 @@ HomeFood_307001 = HomeFood(
     jp='シーリリィ',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 余烬菇
 HomeFood_307002 = HomeFood(
@@ -123,7 +113,6 @@ HomeFood_307002 = HomeFood(
     jp='フラムール',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 空之莲
 HomeFood_307003 = HomeFood(
@@ -134,7 +123,6 @@ HomeFood_307003 = HomeFood(
     jp='アエルータ',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 霜狼茅
 HomeFood_307004 = HomeFood(
@@ -145,7 +133,6 @@ HomeFood_307004 = HomeFood(
     jp='フロストカヤ',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 震雷果
 HomeFood_307005 = HomeFood(
@@ -156,7 +143,6 @@ HomeFood_307005 = HomeFood(
     jp='スタンシア',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 喵须草
 HomeFood_307006 = HomeFood(
@@ -167,7 +153,6 @@ HomeFood_307006 = HomeFood(
     jp='ネコヒゲ草',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 夜明菇
 HomeFood_307007 = HomeFood(
@@ -178,7 +163,6 @@ HomeFood_307007 = HomeFood(
     jp='アルブタケ',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 薰影草
 HomeFood_307008 = HomeFood(
@@ -189,7 +173,6 @@ HomeFood_307008 = HomeFood(
     jp='ダロマグラス',
     food_type=4,
     pet_satiety=2,
-    hero_satiety=0,
 )
 # 强效的曼德龙草
 HomeFood_307009 = HomeFood(
@@ -200,7 +183,6 @@ HomeFood_307009 = HomeFood(
     jp='強力なマンドラゴン',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的水霖花
 HomeFood_307010 = HomeFood(
@@ -211,7 +193,6 @@ HomeFood_307010 = HomeFood(
     jp='強力なシーリリィ',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的余烬菇
 HomeFood_307011 = HomeFood(
@@ -222,7 +203,6 @@ HomeFood_307011 = HomeFood(
     jp='強力なフラムール',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的空之莲
 HomeFood_307012 = HomeFood(
@@ -233,7 +213,6 @@ HomeFood_307012 = HomeFood(
     jp='強力なアエルータ',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的霜狼茅
 HomeFood_307013 = HomeFood(
@@ -244,7 +223,6 @@ HomeFood_307013 = HomeFood(
     jp='強力なフロストカヤ',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的震雷果
 HomeFood_307014 = HomeFood(
@@ -255,7 +233,6 @@ HomeFood_307014 = HomeFood(
     jp='強力なスタンシア',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的喵须草
 HomeFood_307015 = HomeFood(
@@ -266,7 +243,6 @@ HomeFood_307015 = HomeFood(
     jp='強力なネコヒゲ草',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的夜明菇
 HomeFood_307016 = HomeFood(
@@ -277,7 +253,6 @@ HomeFood_307016 = HomeFood(
     jp='強力なアルブタケ',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 强效的薰影草
 HomeFood_307017 = HomeFood(
@@ -288,7 +263,6 @@ HomeFood_307017 = HomeFood(
     jp='強力なダロマグラス',
     food_type=4,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 雾荧蕈
 HomeFood_602001 = HomeFood(
@@ -299,7 +273,6 @@ HomeFood_602001 = HomeFood(
     jp='ミッシュルーム',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 赤化汁石
 HomeFood_602002 = HomeFood(
@@ -310,7 +283,6 @@ HomeFood_602002 = HomeFood(
     jp='赤チシキ',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 # 晶幽莓
 HomeFood_602003 = HomeFood(
@@ -321,7 +293,6 @@ HomeFood_602003 = HomeFood(
     jp='アウラルベリー',
     food_type=4,
     pet_satiety=1,
-    hero_satiety=0,
 )
 HomeFood_3552411 = HomeFood(
     id=3552411,
@@ -331,7 +302,6 @@ HomeFood_3552411 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_3552412 = HomeFood(
     id=3552412,
@@ -341,7 +311,6 @@ HomeFood_3552412 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通金麦面包
 HomeFood_9000101 = HomeFood(
@@ -352,7 +321,6 @@ HomeFood_9000101 = HomeFood(
     jp='普通の金麦パン',
     food_type=3,
     pet_satiety=34,
-    hero_satiety=0,
 )
 # 优质金麦面包
 HomeFood_9000102 = HomeFood(
@@ -363,7 +331,6 @@ HomeFood_9000102 = HomeFood(
     jp='上質な金麦パン',
     food_type=3,
     pet_satiety=53,
-    hero_satiety=0,
 )
 # 卓越金麦面包
 HomeFood_9000103 = HomeFood(
@@ -374,7 +341,6 @@ HomeFood_9000103 = HomeFood(
     jp='極上の金麦パン',
     food_type=3,
     pet_satiety=68,
-    hero_satiety=0,
 )
 # 完美金麦面包
 HomeFood_9000104 = HomeFood(
@@ -385,7 +351,6 @@ HomeFood_9000104 = HomeFood(
     jp='逸品の金麦パン',
     food_type=3,
     pet_satiety=87,
-    hero_satiety=0,
 )
 # 臻品金麦面包
 HomeFood_9000105 = HomeFood(
@@ -396,7 +361,6 @@ HomeFood_9000105 = HomeFood(
     jp='至高の金麦パン',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通玉米煎饼
 HomeFood_9000201 = HomeFood(
@@ -407,7 +371,6 @@ HomeFood_9000201 = HomeFood(
     jp='普通のコーンクラッカー',
     food_type=3,
     pet_satiety=23,
-    hero_satiety=0,
 )
 # 优质玉米煎饼
 HomeFood_9000202 = HomeFood(
@@ -418,7 +381,6 @@ HomeFood_9000202 = HomeFood(
     jp='上質なコーンクラッカー',
     food_type=3,
     pet_satiety=30,
-    hero_satiety=0,
 )
 # 卓越玉米煎饼
 HomeFood_9000203 = HomeFood(
@@ -429,7 +391,6 @@ HomeFood_9000203 = HomeFood(
     jp='極上のコーンクラッカー',
     food_type=3,
     pet_satiety=38,
-    hero_satiety=0,
 )
 # 完美玉米煎饼
 HomeFood_9000204 = HomeFood(
@@ -440,7 +401,6 @@ HomeFood_9000204 = HomeFood(
     jp='逸品のコーンクラッカー',
     food_type=3,
     pet_satiety=49,
-    hero_satiety=0,
 )
 # 臻品玉米煎饼
 HomeFood_9000205 = HomeFood(
@@ -451,7 +411,6 @@ HomeFood_9000205 = HomeFood(
     jp='至高のコーンクラッカー',
     food_type=3,
     pet_satiety=60,
-    hero_satiety=0,
 )
 # 普通惊奇爆谷
 HomeFood_9000301 = HomeFood(
@@ -462,7 +421,6 @@ HomeFood_9000301 = HomeFood(
     jp='普通の弾けるどっきりコーン',
     food_type=3,
     pet_satiety=15,
-    hero_satiety=0,
 )
 # 优质惊奇爆谷
 HomeFood_9000302 = HomeFood(
@@ -473,7 +431,6 @@ HomeFood_9000302 = HomeFood(
     jp='上質な弾けるどっきりコーン',
     food_type=3,
     pet_satiety=19,
-    hero_satiety=0,
 )
 # 卓越惊奇爆谷
 HomeFood_9000303 = HomeFood(
@@ -484,7 +441,6 @@ HomeFood_9000303 = HomeFood(
     jp='極上の弾けるどっきりコーン',
     food_type=3,
     pet_satiety=23,
-    hero_satiety=0,
 )
 # 完美惊奇爆谷
 HomeFood_9000304 = HomeFood(
@@ -495,7 +451,6 @@ HomeFood_9000304 = HomeFood(
     jp='逸品の弾けるどっきりコーン',
     food_type=3,
     pet_satiety=30,
-    hero_satiety=0,
 )
 # 臻品惊奇爆谷
 HomeFood_9000305 = HomeFood(
@@ -506,7 +461,6 @@ HomeFood_9000305 = HomeFood(
     jp='至高の弾けるどっきりコーン',
     food_type=3,
     pet_satiety=38,
-    hero_satiety=0,
 )
 # 普通禽肉卷饼
 HomeFood_9000401 = HomeFood(
@@ -517,7 +471,6 @@ HomeFood_9000401 = HomeFood(
     jp='普通の若鳥のブリトー',
     food_type=4,
     pet_satiety=14,
-    hero_satiety=0,
 )
 # 优质禽肉卷饼
 HomeFood_9000402 = HomeFood(
@@ -528,7 +481,6 @@ HomeFood_9000402 = HomeFood(
     jp='上質な若鳥のブリトー',
     food_type=4,
     pet_satiety=16,
-    hero_satiety=0,
 )
 # 卓越禽肉卷饼
 HomeFood_9000403 = HomeFood(
@@ -539,7 +491,6 @@ HomeFood_9000403 = HomeFood(
     jp='極上の若鳥のブリトー',
     food_type=4,
     pet_satiety=19,
-    hero_satiety=0,
 )
 # 完美禽肉卷饼
 HomeFood_9000404 = HomeFood(
@@ -550,7 +501,6 @@ HomeFood_9000404 = HomeFood(
     jp='逸品の若鳥のブリトー',
     food_type=4,
     pet_satiety=24,
-    hero_satiety=0,
 )
 # 臻品禽肉卷饼
 HomeFood_9000405 = HomeFood(
@@ -561,7 +511,6 @@ HomeFood_9000405 = HomeFood(
     jp='至高の若鳥のブリトー',
     food_type=4,
     pet_satiety=29,
-    hero_satiety=0,
 )
 HomeFood_9000501 = HomeFood(
     id=9000501,
@@ -571,7 +520,6 @@ HomeFood_9000501 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9000502 = HomeFood(
     id=9000502,
@@ -581,7 +529,6 @@ HomeFood_9000502 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9000503 = HomeFood(
     id=9000503,
@@ -591,7 +538,6 @@ HomeFood_9000503 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通大块头炭烤肉
 HomeFood_9000601 = HomeFood(
@@ -602,7 +548,6 @@ HomeFood_9000601 = HomeFood(
     jp='普通のがっつり炭火炙り肉',
     food_type=4,
     pet_satiety=17,
-    hero_satiety=0,
 )
 # 优质大块头炭烤肉
 HomeFood_9000602 = HomeFood(
@@ -613,7 +558,6 @@ HomeFood_9000602 = HomeFood(
     jp='上質ながっつり炭火炙り肉',
     food_type=4,
     pet_satiety=19,
-    hero_satiety=0,
 )
 # 卓越大块头炭烤肉
 HomeFood_9000603 = HomeFood(
@@ -624,7 +568,6 @@ HomeFood_9000603 = HomeFood(
     jp='極上のがっつり炭火炙り肉',
     food_type=4,
     pet_satiety=22,
-    hero_satiety=0,
 )
 # 完美大块头炭烤肉
 HomeFood_9000604 = HomeFood(
@@ -635,7 +578,6 @@ HomeFood_9000604 = HomeFood(
     jp='逸品のがっつり炭火炙り肉',
     food_type=4,
     pet_satiety=27,
-    hero_satiety=0,
 )
 # 臻品大块头炭烤肉
 HomeFood_9000605 = HomeFood(
@@ -646,7 +588,6 @@ HomeFood_9000605 = HomeFood(
     jp='至高のがっつり炭火炙り肉',
     food_type=4,
     pet_satiety=32,
-    hero_satiety=0,
 )
 # 普通卷卷蛋饼
 HomeFood_9000701 = HomeFood(
@@ -657,7 +598,6 @@ HomeFood_9000701 = HomeFood(
     jp='普通の卵くるくる巻き',
     food_type=3,
     pet_satiety=35,
-    hero_satiety=0,
 )
 # 优质卷卷蛋饼
 HomeFood_9000702 = HomeFood(
@@ -668,7 +608,6 @@ HomeFood_9000702 = HomeFood(
     jp='上質な卵くるくる巻き',
     food_type=3,
     pet_satiety=54,
-    hero_satiety=0,
 )
 # 卓越卷卷蛋饼
 HomeFood_9000703 = HomeFood(
@@ -679,7 +618,6 @@ HomeFood_9000703 = HomeFood(
     jp='極上の卵くるくる巻き',
     food_type=3,
     pet_satiety=69,
-    hero_satiety=0,
 )
 # 完美卷卷蛋饼
 HomeFood_9000704 = HomeFood(
@@ -690,7 +628,6 @@ HomeFood_9000704 = HomeFood(
     jp='逸品の卵くるくる巻き',
     food_type=3,
     pet_satiety=88,
-    hero_satiety=0,
 )
 # 臻品卷卷蛋饼
 HomeFood_9000705 = HomeFood(
@@ -701,7 +638,6 @@ HomeFood_9000705 = HomeFood(
     jp='至高の卵くるくる巻き',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9000801 = HomeFood(
     id=9000801,
@@ -711,7 +647,6 @@ HomeFood_9000801 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9000802 = HomeFood(
     id=9000802,
@@ -721,7 +656,6 @@ HomeFood_9000802 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9000803 = HomeFood(
     id=9000803,
@@ -731,7 +665,6 @@ HomeFood_9000803 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9000901 = HomeFood(
     id=9000901,
@@ -741,7 +674,6 @@ HomeFood_9000901 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9000902 = HomeFood(
     id=9000902,
@@ -751,7 +683,6 @@ HomeFood_9000902 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9000903 = HomeFood(
     id=9000903,
@@ -761,7 +692,6 @@ HomeFood_9000903 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通奶香薯泥
 HomeFood_9001001 = HomeFood(
@@ -772,7 +702,6 @@ HomeFood_9001001 = HomeFood(
     jp='普通のクリーミーポテト',
     food_type=4,
     pet_satiety=92,
-    hero_satiety=0,
 )
 # 优质奶香薯泥
 HomeFood_9001002 = HomeFood(
@@ -783,7 +712,6 @@ HomeFood_9001002 = HomeFood(
     jp='上質なクリーミーポテト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越奶香薯泥
 HomeFood_9001003 = HomeFood(
@@ -794,7 +722,6 @@ HomeFood_9001003 = HomeFood(
     jp='極上のクリーミーポテト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美奶香薯泥
 HomeFood_9001004 = HomeFood(
@@ -805,7 +732,6 @@ HomeFood_9001004 = HomeFood(
     jp='逸品のクリーミーポテト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品奶香薯泥
 HomeFood_9001005 = HomeFood(
@@ -816,7 +742,6 @@ HomeFood_9001005 = HomeFood(
     jp='至高のクリーミーポテト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通红茄汁
 HomeFood_9001101 = HomeFood(
@@ -827,7 +752,6 @@ HomeFood_9001101 = HomeFood(
     jp='普通の潤いトマトジュース',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 优质红茄汁
 HomeFood_9001102 = HomeFood(
@@ -838,7 +762,6 @@ HomeFood_9001102 = HomeFood(
     jp='上質な潤いトマトジュース',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越红茄汁
 HomeFood_9001103 = HomeFood(
@@ -849,7 +772,6 @@ HomeFood_9001103 = HomeFood(
     jp='極上の潤いトマトジュース',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美红茄汁
 HomeFood_9001104 = HomeFood(
@@ -860,7 +782,6 @@ HomeFood_9001104 = HomeFood(
     jp='逸品の潤いトマトジュース',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品红茄汁
 HomeFood_9001105 = HomeFood(
@@ -871,7 +792,6 @@ HomeFood_9001105 = HomeFood(
     jp='至高の潤いトマトジュース',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通茄红肉丸
 HomeFood_9001201 = HomeFood(
@@ -882,7 +802,6 @@ HomeFood_9001201 = HomeFood(
     jp='普通のトマトミートボール',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 优质茄红肉丸
 HomeFood_9001202 = HomeFood(
@@ -893,7 +812,6 @@ HomeFood_9001202 = HomeFood(
     jp='上質なトマトミートボール',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越茄红肉丸
 HomeFood_9001203 = HomeFood(
@@ -904,7 +822,6 @@ HomeFood_9001203 = HomeFood(
     jp='極上のトマトミートボール',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美茄红肉丸
 HomeFood_9001204 = HomeFood(
@@ -915,7 +832,6 @@ HomeFood_9001204 = HomeFood(
     jp='逸品のトマトミートボール',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品茄红肉丸
 HomeFood_9001205 = HomeFood(
@@ -926,7 +842,6 @@ HomeFood_9001205 = HomeFood(
     jp='至高のトマトミートボール',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9001301 = HomeFood(
     id=9001301,
@@ -936,7 +851,6 @@ HomeFood_9001301 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9001302 = HomeFood(
     id=9001302,
@@ -946,7 +860,6 @@ HomeFood_9001302 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9001303 = HomeFood(
     id=9001303,
@@ -956,7 +869,6 @@ HomeFood_9001303 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通暖洋洋炖菜
 HomeFood_9001401 = HomeFood(
@@ -967,7 +879,6 @@ HomeFood_9001401 = HomeFood(
     jp='普通のポカポカポトフ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 优质暖洋洋炖菜
 HomeFood_9001402 = HomeFood(
@@ -978,7 +889,6 @@ HomeFood_9001402 = HomeFood(
     jp='上質なポカポカポトフ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越暖洋洋炖菜
 HomeFood_9001403 = HomeFood(
@@ -989,7 +899,6 @@ HomeFood_9001403 = HomeFood(
     jp='極上のポカポカポトフ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美暖洋洋炖菜
 HomeFood_9001404 = HomeFood(
@@ -1000,7 +909,6 @@ HomeFood_9001404 = HomeFood(
     jp='逸品のポカポカポトフ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品暖洋洋炖菜
 HomeFood_9001405 = HomeFood(
@@ -1011,7 +919,6 @@ HomeFood_9001405 = HomeFood(
     jp='至高のポカポカポトフ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通红烩肉排
 HomeFood_9001501 = HomeFood(
@@ -1022,7 +929,6 @@ HomeFood_9001501 = HomeFood(
     jp='普通のトマトと肉のシチュー',
     food_type=4,
     pet_satiety=97,
-    hero_satiety=0,
 )
 # 优质红烩肉排
 HomeFood_9001502 = HomeFood(
@@ -1033,7 +939,6 @@ HomeFood_9001502 = HomeFood(
     jp='上質なトマトと肉のシチュー',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越红烩肉排
 HomeFood_9001503 = HomeFood(
@@ -1044,7 +949,6 @@ HomeFood_9001503 = HomeFood(
     jp='極上のトマトと肉のシチュー',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美红烩肉排
 HomeFood_9001504 = HomeFood(
@@ -1055,7 +959,6 @@ HomeFood_9001504 = HomeFood(
     jp='逸品のトマトと肉のシチュー',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品红烩肉排
 HomeFood_9001505 = HomeFood(
@@ -1066,7 +969,6 @@ HomeFood_9001505 = HomeFood(
     jp='至高のトマトと肉のシチュー',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通新月炖肉
 HomeFood_9001601 = HomeFood(
@@ -1077,7 +979,6 @@ HomeFood_9001601 = HomeFood(
     jp='普通のシンゲツイモの煮込み',
     food_type=4,
     pet_satiety=97,
-    hero_satiety=0,
 )
 # 优质新月炖肉
 HomeFood_9001602 = HomeFood(
@@ -1088,7 +989,6 @@ HomeFood_9001602 = HomeFood(
     jp='上質なシンゲツイモの煮込み',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越新月炖肉
 HomeFood_9001603 = HomeFood(
@@ -1099,7 +999,6 @@ HomeFood_9001603 = HomeFood(
     jp='極上のシンゲツイモの煮込み',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美新月炖肉
 HomeFood_9001604 = HomeFood(
@@ -1110,7 +1009,6 @@ HomeFood_9001604 = HomeFood(
     jp='逸品のシンゲツイモの煮込み',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品新月炖肉
 HomeFood_9001605 = HomeFood(
@@ -1121,7 +1019,6 @@ HomeFood_9001605 = HomeFood(
     jp='至高のシンゲツイモの煮込み',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通狼牙月薯
 HomeFood_9001701 = HomeFood(
@@ -1132,7 +1029,6 @@ HomeFood_9001701 = HomeFood(
     jp='普通のウルフリット',
     food_type=4,
     pet_satiety=88,
-    hero_satiety=0,
 )
 # 优质狼牙月薯
 HomeFood_9001702 = HomeFood(
@@ -1143,7 +1039,6 @@ HomeFood_9001702 = HomeFood(
     jp='上質なウルフリット',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越狼牙月薯
 HomeFood_9001703 = HomeFood(
@@ -1154,7 +1049,6 @@ HomeFood_9001703 = HomeFood(
     jp='極上のウルフリット',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美狼牙月薯
 HomeFood_9001704 = HomeFood(
@@ -1165,7 +1059,6 @@ HomeFood_9001704 = HomeFood(
     jp='逸品のウルフリット',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品狼牙月薯
 HomeFood_9001705 = HomeFood(
@@ -1176,7 +1069,6 @@ HomeFood_9001705 = HomeFood(
     jp='至高のウルフリット',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通夏露露风味烤串
 HomeFood_9001801 = HomeFood(
@@ -1187,7 +1079,6 @@ HomeFood_9001801 = HomeFood(
     jp='普通のシャルル流串焼き',
     food_type=4,
     pet_satiety=75,
-    hero_satiety=0,
 )
 # 优质夏露露风味烤串
 HomeFood_9001802 = HomeFood(
@@ -1198,7 +1089,6 @@ HomeFood_9001802 = HomeFood(
     jp='上質なシャルル流串焼き',
     food_type=4,
     pet_satiety=86,
-    hero_satiety=0,
 )
 # 卓越夏露露风味烤串
 HomeFood_9001803 = HomeFood(
@@ -1209,7 +1099,6 @@ HomeFood_9001803 = HomeFood(
     jp='極上のシャルル流串焼き',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美夏露露风味烤串
 HomeFood_9001804 = HomeFood(
@@ -1220,7 +1109,6 @@ HomeFood_9001804 = HomeFood(
     jp='逸品のシャルル流串焼き',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品夏露露风味烤串
 HomeFood_9001805 = HomeFood(
@@ -1231,7 +1119,6 @@ HomeFood_9001805 = HomeFood(
     jp='至高のシャルル流串焼き',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9001901 = HomeFood(
     id=9001901,
@@ -1241,7 +1128,6 @@ HomeFood_9001901 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9001902 = HomeFood(
     id=9001902,
@@ -1251,7 +1137,6 @@ HomeFood_9001902 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9001903 = HomeFood(
     id=9001903,
@@ -1261,7 +1146,6 @@ HomeFood_9001903 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002001 = HomeFood(
     id=9002001,
@@ -1271,7 +1155,6 @@ HomeFood_9002001 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002002 = HomeFood(
     id=9002002,
@@ -1281,7 +1164,6 @@ HomeFood_9002002 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002003 = HomeFood(
     id=9002003,
@@ -1291,7 +1173,6 @@ HomeFood_9002003 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通甘味酱菜
 HomeFood_9002101 = HomeFood(
@@ -1302,7 +1183,6 @@ HomeFood_9002101 = HomeFood(
     jp='普通の蜜漬けピクルス',
     food_type=1,
     pet_satiety=24,
-    hero_satiety=0,
 )
 # 优质甘味酱菜
 HomeFood_9002102 = HomeFood(
@@ -1313,7 +1193,6 @@ HomeFood_9002102 = HomeFood(
     jp='上質な蜜漬けピクルス',
     food_type=1,
     pet_satiety=27,
-    hero_satiety=0,
 )
 # 卓越甘味酱菜
 HomeFood_9002103 = HomeFood(
@@ -1324,7 +1203,6 @@ HomeFood_9002103 = HomeFood(
     jp='極上の蜜漬けピクルス',
     food_type=1,
     pet_satiety=35,
-    hero_satiety=0,
 )
 # 完美甘味酱菜
 HomeFood_9002104 = HomeFood(
@@ -1335,7 +1213,6 @@ HomeFood_9002104 = HomeFood(
     jp='逸品の蜜漬けピクルス',
     food_type=1,
     pet_satiety=46,
-    hero_satiety=0,
 )
 # 臻品甘味酱菜
 HomeFood_9002105 = HomeFood(
@@ -1346,7 +1223,6 @@ HomeFood_9002105 = HomeFood(
     jp='至高の蜜漬けピクルス',
     food_type=1,
     pet_satiety=57,
-    hero_satiety=0,
 )
 HomeFood_9002201 = HomeFood(
     id=9002201,
@@ -1356,7 +1232,6 @@ HomeFood_9002201 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002202 = HomeFood(
     id=9002202,
@@ -1366,7 +1241,6 @@ HomeFood_9002202 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002203 = HomeFood(
     id=9002203,
@@ -1376,7 +1250,6 @@ HomeFood_9002203 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002301 = HomeFood(
     id=9002301,
@@ -1386,7 +1259,6 @@ HomeFood_9002301 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002302 = HomeFood(
     id=9002302,
@@ -1396,7 +1268,6 @@ HomeFood_9002302 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002303 = HomeFood(
     id=9002303,
@@ -1406,7 +1277,6 @@ HomeFood_9002303 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通浓郁茄汁烩面
 HomeFood_9002401 = HomeFood(
@@ -1417,7 +1287,6 @@ HomeFood_9002401 = HomeFood(
     jp='普通の濃厚トマトパスタ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 优质浓郁茄汁烩面
 HomeFood_9002402 = HomeFood(
@@ -1428,7 +1297,6 @@ HomeFood_9002402 = HomeFood(
     jp='上質な濃厚トマトパスタ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越浓郁茄汁烩面
 HomeFood_9002403 = HomeFood(
@@ -1439,7 +1307,6 @@ HomeFood_9002403 = HomeFood(
     jp='極上の濃厚トマトパスタ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美浓郁茄汁烩面
 HomeFood_9002404 = HomeFood(
@@ -1450,7 +1317,6 @@ HomeFood_9002404 = HomeFood(
     jp='逸品の濃厚トマトパスタ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品浓郁茄汁烩面
 HomeFood_9002405 = HomeFood(
@@ -1461,7 +1327,6 @@ HomeFood_9002405 = HomeFood(
     jp='至高の濃厚トマトパスタ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通红萝排骨汤
 HomeFood_9002501 = HomeFood(
@@ -1472,7 +1337,6 @@ HomeFood_9002501 = HomeFood(
     jp='普通の紅あまコンソメスープ',
     food_type=4,
     pet_satiety=22,
-    hero_satiety=0,
 )
 # 优质红萝排骨汤
 HomeFood_9002502 = HomeFood(
@@ -1483,7 +1347,6 @@ HomeFood_9002502 = HomeFood(
     jp='上質な紅あまコンソメスープ',
     food_type=4,
     pet_satiety=25,
-    hero_satiety=0,
 )
 # 卓越红萝排骨汤
 HomeFood_9002503 = HomeFood(
@@ -1494,7 +1357,6 @@ HomeFood_9002503 = HomeFood(
     jp='極上の紅あまコンソメスープ',
     food_type=4,
     pet_satiety=30,
-    hero_satiety=0,
 )
 # 完美红萝排骨汤
 HomeFood_9002504 = HomeFood(
@@ -1505,7 +1367,6 @@ HomeFood_9002504 = HomeFood(
     jp='逸品の紅あまコンソメスープ',
     food_type=4,
     pet_satiety=37,
-    hero_satiety=0,
 )
 # 臻品红萝排骨汤
 HomeFood_9002505 = HomeFood(
@@ -1516,7 +1377,6 @@ HomeFood_9002505 = HomeFood(
     jp='至高の紅あまコンソメスープ',
     food_type=4,
     pet_satiety=45,
-    hero_satiety=0,
 )
 # 普通金麦腿扒千层
 HomeFood_9002601 = HomeFood(
@@ -1527,7 +1387,6 @@ HomeFood_9002601 = HomeFood(
     jp='普通の金麦とハムのサンド',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 优质金麦腿扒千层
 HomeFood_9002602 = HomeFood(
@@ -1538,7 +1397,6 @@ HomeFood_9002602 = HomeFood(
     jp='上質な金麦とハムのサンド',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越金麦腿扒千层
 HomeFood_9002603 = HomeFood(
@@ -1549,7 +1407,6 @@ HomeFood_9002603 = HomeFood(
     jp='極上の金麦とハムのサンド',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美金麦腿扒千层
 HomeFood_9002604 = HomeFood(
@@ -1560,7 +1417,6 @@ HomeFood_9002604 = HomeFood(
     jp='逸品の金麦とハムのサンド',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品金麦腿扒千层
 HomeFood_9002605 = HomeFood(
@@ -1571,7 +1427,6 @@ HomeFood_9002605 = HomeFood(
     jp='至高の金麦とハムのサンド',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通蛋烧满味
 HomeFood_9002701 = HomeFood(
@@ -1582,7 +1437,6 @@ HomeFood_9002701 = HomeFood(
     jp='普通のたっぷり卵トースト',
     food_type=4,
     pet_satiety=76,
-    hero_satiety=0,
 )
 # 优质蛋烧满味
 HomeFood_9002702 = HomeFood(
@@ -1593,7 +1447,6 @@ HomeFood_9002702 = HomeFood(
     jp='上質なたっぷり卵トースト',
     food_type=4,
     pet_satiety=94,
-    hero_satiety=0,
 )
 # 卓越蛋烧满味
 HomeFood_9002703 = HomeFood(
@@ -1604,7 +1457,6 @@ HomeFood_9002703 = HomeFood(
     jp='極上のたっぷり卵トースト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美蛋烧满味
 HomeFood_9002704 = HomeFood(
@@ -1615,7 +1467,6 @@ HomeFood_9002704 = HomeFood(
     jp='逸品のたっぷり卵トースト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品蛋烧满味
 HomeFood_9002705 = HomeFood(
@@ -1626,7 +1477,6 @@ HomeFood_9002705 = HomeFood(
     jp='至高のたっぷり卵トースト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9002801 = HomeFood(
     id=9002801,
@@ -1636,7 +1486,6 @@ HomeFood_9002801 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002802 = HomeFood(
     id=9002802,
@@ -1646,7 +1495,6 @@ HomeFood_9002802 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9002803 = HomeFood(
     id=9002803,
@@ -1656,7 +1504,6 @@ HomeFood_9002803 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通小份波波饼
 HomeFood_9002901 = HomeFood(
@@ -1667,7 +1514,6 @@ HomeFood_9002901 = HomeFood(
     jp='普通のポポクッキー（小）',
     food_type=1,
     pet_satiety=25,
-    hero_satiety=0,
 )
 # 优质小份波波饼
 HomeFood_9002902 = HomeFood(
@@ -1678,7 +1524,6 @@ HomeFood_9002902 = HomeFood(
     jp='上質なポポクッキー（小）',
     food_type=1,
     pet_satiety=38,
-    hero_satiety=0,
 )
 # 卓越小份波波饼
 HomeFood_9002903 = HomeFood(
@@ -1689,7 +1534,6 @@ HomeFood_9002903 = HomeFood(
     jp='極上のポポクッキー（小）',
     food_type=1,
     pet_satiety=50,
-    hero_satiety=0,
 )
 # 完美小份波波饼
 HomeFood_9002904 = HomeFood(
@@ -1700,7 +1544,6 @@ HomeFood_9002904 = HomeFood(
     jp='逸品のポポクッキー（小）',
     food_type=1,
     pet_satiety=63,
-    hero_satiety=0,
 )
 # 臻品小份波波饼
 HomeFood_9002905 = HomeFood(
@@ -1711,7 +1554,6 @@ HomeFood_9002905 = HomeFood(
     jp='至高のポポクッキー（小）',
     food_type=1,
     pet_satiety=75,
-    hero_satiety=0,
 )
 # 普通清爽沙拉
 HomeFood_9003001 = HomeFood(
@@ -1722,7 +1564,6 @@ HomeFood_9003001 = HomeFood(
     jp='普通のさっぱりリーフサラダ',
     food_type=4,
     pet_satiety=31,
-    hero_satiety=0,
 )
 # 优质清爽沙拉
 HomeFood_9003002 = HomeFood(
@@ -1733,7 +1574,6 @@ HomeFood_9003002 = HomeFood(
     jp='上質なさっぱりリーフサラダ',
     food_type=4,
     pet_satiety=39,
-    hero_satiety=0,
 )
 # 卓越清爽沙拉
 HomeFood_9003003 = HomeFood(
@@ -1744,7 +1584,6 @@ HomeFood_9003003 = HomeFood(
     jp='極上のさっぱりリーフサラダ',
     food_type=4,
     pet_satiety=46,
-    hero_satiety=0,
 )
 # 完美清爽沙拉
 HomeFood_9003004 = HomeFood(
@@ -1755,7 +1594,6 @@ HomeFood_9003004 = HomeFood(
     jp='逸品のさっぱりリーフサラダ',
     food_type=4,
     pet_satiety=61,
-    hero_satiety=0,
 )
 # 臻品清爽沙拉
 HomeFood_9003005 = HomeFood(
@@ -1766,7 +1604,6 @@ HomeFood_9003005 = HomeFood(
     jp='至高のさっぱりリーフサラダ',
     food_type=4,
     pet_satiety=76,
-    hero_satiety=0,
 )
 # 普通风拂麦田
 HomeFood_9003101 = HomeFood(
@@ -1777,7 +1614,6 @@ HomeFood_9003101 = HomeFood(
     jp='普通のウィンドフィールパイ',
     food_type=4,
     pet_satiety=94,
-    hero_satiety=0,
 )
 # 优质风拂麦田
 HomeFood_9003102 = HomeFood(
@@ -1788,7 +1624,6 @@ HomeFood_9003102 = HomeFood(
     jp='上質なウィンドフィールパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越风拂麦田
 HomeFood_9003103 = HomeFood(
@@ -1799,7 +1634,6 @@ HomeFood_9003103 = HomeFood(
     jp='極上のウィンドフィールパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美风拂麦田
 HomeFood_9003104 = HomeFood(
@@ -1810,7 +1644,6 @@ HomeFood_9003104 = HomeFood(
     jp='逸品のウィンドフィールパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品风拂麦田
 HomeFood_9003105 = HomeFood(
@@ -1821,7 +1654,6 @@ HomeFood_9003105 = HomeFood(
     jp='至高のウィンドフィールパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通丰获恩典
 HomeFood_9003201 = HomeFood(
@@ -1832,7 +1664,6 @@ HomeFood_9003201 = HomeFood(
     jp='普通のハーベストグリル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 优质丰获恩典
 HomeFood_9003202 = HomeFood(
@@ -1843,7 +1674,6 @@ HomeFood_9003202 = HomeFood(
     jp='上質なハーベストグリル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越丰获恩典
 HomeFood_9003203 = HomeFood(
@@ -1854,7 +1684,6 @@ HomeFood_9003203 = HomeFood(
     jp='極上のハーベストグリル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美丰获恩典
 HomeFood_9003204 = HomeFood(
@@ -1865,7 +1694,6 @@ HomeFood_9003204 = HomeFood(
     jp='逸品のハーベストグリル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品丰获恩典
 HomeFood_9003205 = HomeFood(
@@ -1876,7 +1704,6 @@ HomeFood_9003205 = HomeFood(
     jp='至高のハーベストグリル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通南瓜杰克蛋糕
 HomeFood_9003301 = HomeFood(
@@ -1887,7 +1714,6 @@ HomeFood_9003301 = HomeFood(
     jp='普通のカボチャ霊のケーキ',
     food_type=1,
     pet_satiety=75,
-    hero_satiety=0,
 )
 # 优质南瓜杰克蛋糕
 HomeFood_9003302 = HomeFood(
@@ -1898,7 +1724,6 @@ HomeFood_9003302 = HomeFood(
     jp='上質なカボチャ霊のケーキ',
     food_type=1,
     pet_satiety=95,
-    hero_satiety=0,
 )
 # 卓越南瓜杰克蛋糕
 HomeFood_9003303 = HomeFood(
@@ -1909,7 +1734,6 @@ HomeFood_9003303 = HomeFood(
     jp='極上のカボチャ霊のケーキ',
     food_type=1,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美南瓜杰克蛋糕
 HomeFood_9003304 = HomeFood(
@@ -1920,7 +1744,6 @@ HomeFood_9003304 = HomeFood(
     jp='逸品のカボチャ霊のケーキ',
     food_type=1,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品南瓜杰克蛋糕
 HomeFood_9003305 = HomeFood(
@@ -1931,7 +1754,6 @@ HomeFood_9003305 = HomeFood(
     jp='至高のカボチャ霊のケーキ',
     food_type=1,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通浮浮云朵糖
 HomeFood_9003401 = HomeFood(
@@ -1942,7 +1764,6 @@ HomeFood_9003401 = HomeFood(
     jp='普通のクロディキャンディ',
     food_type=1,
     pet_satiety=41,
-    hero_satiety=0,
 )
 # 优质浮浮云朵糖
 HomeFood_9003402 = HomeFood(
@@ -1953,7 +1774,6 @@ HomeFood_9003402 = HomeFood(
     jp='上質なクロディキャンディ',
     food_type=1,
     pet_satiety=49,
-    hero_satiety=0,
 )
 # 卓越浮浮云朵糖
 HomeFood_9003403 = HomeFood(
@@ -1964,7 +1784,6 @@ HomeFood_9003403 = HomeFood(
     jp='極上のクロディキャンディ',
     food_type=1,
     pet_satiety=61,
-    hero_satiety=0,
 )
 # 完美浮浮云朵糖
 HomeFood_9003404 = HomeFood(
@@ -1975,7 +1794,6 @@ HomeFood_9003404 = HomeFood(
     jp='逸品のクロディキャンディ',
     food_type=1,
     pet_satiety=81,
-    hero_satiety=0,
 )
 # 臻品浮浮云朵糖
 HomeFood_9003405 = HomeFood(
@@ -1986,7 +1804,6 @@ HomeFood_9003405 = HomeFood(
     jp='至高のクロディキャンディ',
     food_type=1,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通秋日田园派
 HomeFood_9003501 = HomeFood(
@@ -1997,7 +1814,6 @@ HomeFood_9003501 = HomeFood(
     jp='普通のハニーハーベスト',
     food_type=4,
     pet_satiety=75,
-    hero_satiety=0,
 )
 # 优质秋日田园派
 HomeFood_9003502 = HomeFood(
@@ -2008,7 +1824,6 @@ HomeFood_9003502 = HomeFood(
     jp='上質なハニーハーベスト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越秋日田园派
 HomeFood_9003503 = HomeFood(
@@ -2019,7 +1834,6 @@ HomeFood_9003503 = HomeFood(
     jp='極上のハニーハーベスト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美秋日田园派
 HomeFood_9003504 = HomeFood(
@@ -2030,7 +1844,6 @@ HomeFood_9003504 = HomeFood(
     jp='逸品のハニーハーベスト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品秋日田园派
 HomeFood_9003505 = HomeFood(
@@ -2041,7 +1854,6 @@ HomeFood_9003505 = HomeFood(
     jp='至高のハニーハーベスト',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通圆滚滚南瓜包
 HomeFood_9003601 = HomeFood(
@@ -2052,7 +1864,6 @@ HomeFood_9003601 = HomeFood(
     jp='普通のうっとりカボチャパン',
     food_type=4,
     pet_satiety=92,
-    hero_satiety=0,
 )
 # 优质圆滚滚南瓜包
 HomeFood_9003602 = HomeFood(
@@ -2063,7 +1874,6 @@ HomeFood_9003602 = HomeFood(
     jp='上質なうっとりカボチャパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越圆滚滚南瓜包
 HomeFood_9003603 = HomeFood(
@@ -2074,7 +1884,6 @@ HomeFood_9003603 = HomeFood(
     jp='極上のうっとりカボチャパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美圆滚滚南瓜包
 HomeFood_9003604 = HomeFood(
@@ -2085,7 +1894,6 @@ HomeFood_9003604 = HomeFood(
     jp='逸品のうっとりカボチャパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品圆滚滚南瓜包
 HomeFood_9003605 = HomeFood(
@@ -2096,7 +1904,6 @@ HomeFood_9003605 = HomeFood(
     jp='至高のうっとりカボチャパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9003701 = HomeFood(
     id=9003701,
@@ -2106,7 +1913,6 @@ HomeFood_9003701 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9003702 = HomeFood(
     id=9003702,
@@ -2116,7 +1922,6 @@ HomeFood_9003702 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9003703 = HomeFood(
     id=9003703,
@@ -2126,7 +1931,6 @@ HomeFood_9003703 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9003801 = HomeFood(
     id=9003801,
@@ -2136,7 +1940,6 @@ HomeFood_9003801 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9003802 = HomeFood(
     id=9003802,
@@ -2146,7 +1949,6 @@ HomeFood_9003802 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9003803 = HomeFood(
     id=9003803,
@@ -2156,7 +1958,6 @@ HomeFood_9003803 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通双色派派糖
 HomeFood_9003901 = HomeFood(
@@ -2167,7 +1968,6 @@ HomeFood_9003901 = HomeFood(
     jp='普通の二色のペペアメ',
     food_type=3,
     pet_satiety=96,
-    hero_satiety=0,
 )
 # 优质双色派派糖
 HomeFood_9003902 = HomeFood(
@@ -2178,7 +1978,6 @@ HomeFood_9003902 = HomeFood(
     jp='上質な二色のペペアメ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越双色派派糖
 HomeFood_9003903 = HomeFood(
@@ -2189,7 +1988,6 @@ HomeFood_9003903 = HomeFood(
     jp='極上の二色のペペアメ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美双色派派糖
 HomeFood_9003904 = HomeFood(
@@ -2200,7 +1998,6 @@ HomeFood_9003904 = HomeFood(
     jp='逸品の二色のペペアメ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品双色派派糖
 HomeFood_9003905 = HomeFood(
@@ -2211,7 +2008,6 @@ HomeFood_9003905 = HomeFood(
     jp='至高の二色のペペアメ',
     food_type=3,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 璐璐卡爱心药膳(改)
 HomeFood_9004001 = HomeFood(
@@ -2222,7 +2018,6 @@ HomeFood_9004001 = HomeFood(
     jp='ルルカの真心薬膳（改）',
     food_type=1,
     pet_satiety=4,
-    hero_satiety=0,
 )
 # 普通璐璐卡营养餐
 HomeFood_9004101 = HomeFood(
@@ -2233,7 +2028,6 @@ HomeFood_9004101 = HomeFood(
     jp='普通のルルカの特製料理',
     food_type=1,
     pet_satiety=13,
-    hero_satiety=0,
 )
 # 优质璐璐卡营养餐
 HomeFood_9004102 = HomeFood(
@@ -2244,7 +2038,6 @@ HomeFood_9004102 = HomeFood(
     jp='上質なルルカの特製料理',
     food_type=1,
     pet_satiety=14,
-    hero_satiety=0,
 )
 # 卓越璐璐卡营养餐
 HomeFood_9004103 = HomeFood(
@@ -2255,7 +2048,6 @@ HomeFood_9004103 = HomeFood(
     jp='極上のルルカの特製料理',
     food_type=1,
     pet_satiety=17,
-    hero_satiety=0,
 )
 # 完美璐璐卡营养餐
 HomeFood_9004104 = HomeFood(
@@ -2266,7 +2058,6 @@ HomeFood_9004104 = HomeFood(
     jp='逸品のルルカの特製料理',
     food_type=1,
     pet_satiety=20,
-    hero_satiety=0,
 )
 # 臻品璐璐卡营养餐
 HomeFood_9004105 = HomeFood(
@@ -2277,7 +2068,6 @@ HomeFood_9004105 = HomeFood(
     jp='至高のルルカの特製料理',
     food_type=1,
     pet_satiety=24,
-    hero_satiety=0,
 )
 # 普通星临者素肉丸
 HomeFood_9004201 = HomeFood(
@@ -2288,7 +2078,6 @@ HomeFood_9004201 = HomeFood(
     jp='普通の星臨者の野菜肉団子',
     food_type=3,
     pet_satiety=23,
-    hero_satiety=0,
 )
 # 优质星临者素肉丸
 HomeFood_9004202 = HomeFood(
@@ -2299,7 +2088,6 @@ HomeFood_9004202 = HomeFood(
     jp='上質な星臨者の野菜肉団子',
     food_type=3,
     pet_satiety=27,
-    hero_satiety=0,
 )
 # 卓越星临者素肉丸
 HomeFood_9004203 = HomeFood(
@@ -2310,7 +2098,6 @@ HomeFood_9004203 = HomeFood(
     jp='極上の星臨者の野菜肉団子',
     food_type=3,
     pet_satiety=34,
-    hero_satiety=0,
 )
 # 完美星临者素肉丸
 HomeFood_9004204 = HomeFood(
@@ -2321,7 +2108,6 @@ HomeFood_9004204 = HomeFood(
     jp='逸品の星臨者の野菜肉団子',
     food_type=3,
     pet_satiety=45,
-    hero_satiety=0,
 )
 # 臻品星临者素肉丸
 HomeFood_9004205 = HomeFood(
@@ -2332,7 +2118,6 @@ HomeFood_9004205 = HomeFood(
     jp='至高の星臨者の野菜肉団子',
     food_type=3,
     pet_satiety=57,
-    hero_satiety=0,
 )
 # 普通红茄蜜
 HomeFood_9004301 = HomeFood(
@@ -2343,7 +2128,6 @@ HomeFood_9004301 = HomeFood(
     jp='普通の蜜焼き潤いトマト',
     food_type=4,
     pet_satiety=21,
-    hero_satiety=0,
 )
 # 优质红茄蜜
 HomeFood_9004302 = HomeFood(
@@ -2354,7 +2138,6 @@ HomeFood_9004302 = HomeFood(
     jp='上質な蜜焼き潤いトマト',
     food_type=4,
     pet_satiety=25,
-    hero_satiety=0,
 )
 # 卓越红茄蜜
 HomeFood_9004303 = HomeFood(
@@ -2365,7 +2148,6 @@ HomeFood_9004303 = HomeFood(
     jp='極上の蜜焼き潤いトマト',
     food_type=4,
     pet_satiety=31,
-    hero_satiety=0,
 )
 # 完美红茄蜜
 HomeFood_9004304 = HomeFood(
@@ -2376,7 +2158,6 @@ HomeFood_9004304 = HomeFood(
     jp='逸品の蜜焼き潤いトマト',
     food_type=4,
     pet_satiety=41,
-    hero_satiety=0,
 )
 # 臻品红茄蜜
 HomeFood_9004305 = HomeFood(
@@ -2387,7 +2168,6 @@ HomeFood_9004305 = HomeFood(
     jp='至高の蜜焼き潤いトマト',
     food_type=4,
     pet_satiety=51,
-    hero_satiety=0,
 )
 HomeFood_9004401 = HomeFood(
     id=9004401,
@@ -2397,7 +2177,6 @@ HomeFood_9004401 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004402 = HomeFood(
     id=9004402,
@@ -2407,7 +2186,6 @@ HomeFood_9004402 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004403 = HomeFood(
     id=9004403,
@@ -2417,7 +2195,6 @@ HomeFood_9004403 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 金红蜜语
 HomeFood_9004501 = HomeFood(
@@ -2428,7 +2205,6 @@ HomeFood_9004501 = HomeFood(
     jp='金紅のスウィーティ',
     food_type=1,
     pet_satiety=10,
-    hero_satiety=0,
 )
 HomeFood_9004502 = HomeFood(
     id=9004502,
@@ -2438,7 +2214,6 @@ HomeFood_9004502 = HomeFood(
     jp='',
     food_type=1,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004503 = HomeFood(
     id=9004503,
@@ -2448,7 +2223,6 @@ HomeFood_9004503 = HomeFood(
     jp='',
     food_type=1,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004504 = HomeFood(
     id=9004504,
@@ -2458,7 +2232,6 @@ HomeFood_9004504 = HomeFood(
     jp='',
     food_type=1,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004505 = HomeFood(
     id=9004505,
@@ -2468,7 +2241,6 @@ HomeFood_9004505 = HomeFood(
     jp='',
     food_type=1,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通汁汁炖肉
 HomeFood_9004601 = HomeFood(
@@ -2479,7 +2251,6 @@ HomeFood_9004601 = HomeFood(
     jp='普通のホロホロ肉煮込み',
     food_type=4,
     pet_satiety=77,
-    hero_satiety=0,
 )
 # 优质汁汁炖肉
 HomeFood_9004602 = HomeFood(
@@ -2490,7 +2261,6 @@ HomeFood_9004602 = HomeFood(
     jp='上質なホロホロ肉煮込み',
     food_type=4,
     pet_satiety=89,
-    hero_satiety=0,
 )
 # 卓越汁汁炖肉
 HomeFood_9004603 = HomeFood(
@@ -2501,7 +2271,6 @@ HomeFood_9004603 = HomeFood(
     jp='極上のホロホロ肉煮込み',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美汁汁炖肉
 HomeFood_9004604 = HomeFood(
@@ -2512,7 +2281,6 @@ HomeFood_9004604 = HomeFood(
     jp='逸品のホロホロ肉煮込み',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品汁汁炖肉
 HomeFood_9004605 = HomeFood(
@@ -2523,7 +2291,6 @@ HomeFood_9004605 = HomeFood(
     jp='至高のホロホロ肉煮込み',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9004701 = HomeFood(
     id=9004701,
@@ -2533,7 +2300,6 @@ HomeFood_9004701 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004702 = HomeFood(
     id=9004702,
@@ -2543,7 +2309,6 @@ HomeFood_9004702 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004703 = HomeFood(
     id=9004703,
@@ -2553,7 +2318,6 @@ HomeFood_9004703 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 飞燕舒芙蕾
 HomeFood_9004801 = HomeFood(
@@ -2564,7 +2328,6 @@ HomeFood_9004801 = HomeFood(
     jp='スイフトスフレ',
     food_type=3,
     pet_satiety=9,
-    hero_satiety=0,
 )
 HomeFood_9004802 = HomeFood(
     id=9004802,
@@ -2574,7 +2337,6 @@ HomeFood_9004802 = HomeFood(
     jp='',
     food_type=3,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004803 = HomeFood(
     id=9004803,
@@ -2584,7 +2346,6 @@ HomeFood_9004803 = HomeFood(
     jp='',
     food_type=3,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004804 = HomeFood(
     id=9004804,
@@ -2594,7 +2355,6 @@ HomeFood_9004804 = HomeFood(
     jp='',
     food_type=3,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9004805 = HomeFood(
     id=9004805,
@@ -2604,7 +2364,6 @@ HomeFood_9004805 = HomeFood(
     jp='',
     food_type=3,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通派派酥
 HomeFood_9004901 = HomeFood(
@@ -2615,7 +2374,6 @@ HomeFood_9004901 = HomeFood(
     jp='普通のペペパイ',
     food_type=4,
     pet_satiety=80,
-    hero_satiety=0,
 )
 # 优质派派酥
 HomeFood_9004902 = HomeFood(
@@ -2626,7 +2384,6 @@ HomeFood_9004902 = HomeFood(
     jp='上質なペペパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越派派酥
 HomeFood_9004903 = HomeFood(
@@ -2637,7 +2394,6 @@ HomeFood_9004903 = HomeFood(
     jp='極上のペペパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美派派酥
 HomeFood_9004904 = HomeFood(
@@ -2648,7 +2404,6 @@ HomeFood_9004904 = HomeFood(
     jp='逸品のペペパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品派派酥
 HomeFood_9004905 = HomeFood(
@@ -2659,7 +2414,6 @@ HomeFood_9004905 = HomeFood(
     jp='至高のペペパイ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9005001 = HomeFood(
     id=9005001,
@@ -2669,7 +2423,6 @@ HomeFood_9005001 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005002 = HomeFood(
     id=9005002,
@@ -2679,7 +2432,6 @@ HomeFood_9005002 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005003 = HomeFood(
     id=9005003,
@@ -2689,7 +2441,6 @@ HomeFood_9005003 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通珍珠薯泥
 HomeFood_9005101 = HomeFood(
@@ -2700,7 +2451,6 @@ HomeFood_9005101 = HomeFood(
     jp='普通の真珠ポテトピュレ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 优质珍珠薯泥
 HomeFood_9005102 = HomeFood(
@@ -2711,7 +2461,6 @@ HomeFood_9005102 = HomeFood(
     jp='上質な真珠ポテトピュレ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越珍珠薯泥
 HomeFood_9005103 = HomeFood(
@@ -2722,7 +2471,6 @@ HomeFood_9005103 = HomeFood(
     jp='極上の真珠ポテトピュレ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美珍珠薯泥
 HomeFood_9005104 = HomeFood(
@@ -2733,7 +2481,6 @@ HomeFood_9005104 = HomeFood(
     jp='逸品の真珠ポテトピュレ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品珍珠薯泥
 HomeFood_9005105 = HomeFood(
@@ -2744,7 +2491,6 @@ HomeFood_9005105 = HomeFood(
     jp='至高の真珠ポテトピュレ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9005201 = HomeFood(
     id=9005201,
@@ -2754,7 +2500,6 @@ HomeFood_9005201 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005202 = HomeFood(
     id=9005202,
@@ -2764,7 +2509,6 @@ HomeFood_9005202 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005203 = HomeFood(
     id=9005203,
@@ -2774,7 +2518,6 @@ HomeFood_9005203 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通跑得快
 HomeFood_9005301 = HomeFood(
@@ -2785,7 +2528,6 @@ HomeFood_9005301 = HomeFood(
     jp='普通の俊足焼き',
     food_type=4,
     pet_satiety=75,
-    hero_satiety=0,
 )
 # 优质跑得快
 HomeFood_9005302 = HomeFood(
@@ -2796,7 +2538,6 @@ HomeFood_9005302 = HomeFood(
     jp='上質な俊足焼き',
     food_type=4,
     pet_satiety=86,
-    hero_satiety=0,
 )
 # 卓越跑得快
 HomeFood_9005303 = HomeFood(
@@ -2807,7 +2548,6 @@ HomeFood_9005303 = HomeFood(
     jp='極上の俊足焼き',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美跑得快
 HomeFood_9005304 = HomeFood(
@@ -2818,7 +2558,6 @@ HomeFood_9005304 = HomeFood(
     jp='逸品の俊足焼き',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品跑得快
 HomeFood_9005305 = HomeFood(
@@ -2829,7 +2568,6 @@ HomeFood_9005305 = HomeFood(
     jp='至高の俊足焼き',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9005401 = HomeFood(
     id=9005401,
@@ -2839,7 +2577,6 @@ HomeFood_9005401 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005402 = HomeFood(
     id=9005402,
@@ -2849,7 +2586,6 @@ HomeFood_9005402 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005403 = HomeFood(
     id=9005403,
@@ -2859,7 +2595,6 @@ HomeFood_9005403 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通蜜汁新月薯
 HomeFood_9005501 = HomeFood(
@@ -2870,7 +2605,6 @@ HomeFood_9005501 = HomeFood(
     jp='普通の蜜がけシンゲツイモ',
     food_type=1,
     pet_satiety=21,
-    hero_satiety=0,
 )
 # 优质蜜汁新月薯
 HomeFood_9005502 = HomeFood(
@@ -2881,7 +2615,6 @@ HomeFood_9005502 = HomeFood(
     jp='上質な蜜がけシンゲツイモ',
     food_type=1,
     pet_satiety=26,
-    hero_satiety=0,
 )
 # 卓越蜜汁新月薯
 HomeFood_9005503 = HomeFood(
@@ -2892,7 +2625,6 @@ HomeFood_9005503 = HomeFood(
     jp='極上の蜜がけシンゲツイモ',
     food_type=1,
     pet_satiety=31,
-    hero_satiety=0,
 )
 # 完美蜜汁新月薯
 HomeFood_9005504 = HomeFood(
@@ -2903,7 +2635,6 @@ HomeFood_9005504 = HomeFood(
     jp='逸品の蜜がけシンゲツイモ',
     food_type=1,
     pet_satiety=41,
-    hero_satiety=0,
 )
 # 臻品蜜汁新月薯
 HomeFood_9005505 = HomeFood(
@@ -2914,7 +2645,6 @@ HomeFood_9005505 = HomeFood(
     jp='至高の蜜がけシンゲツイモ',
     food_type=1,
     pet_satiety=51,
-    hero_satiety=0,
 )
 # 三花露
 HomeFood_9005601 = HomeFood(
@@ -2925,7 +2655,6 @@ HomeFood_9005601 = HomeFood(
     jp='スリーフラワーデュー',
     food_type=1,
     pet_satiety=30,
-    hero_satiety=0,
 )
 HomeFood_9005602 = HomeFood(
     id=9005602,
@@ -2935,7 +2664,6 @@ HomeFood_9005602 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005603 = HomeFood(
     id=9005603,
@@ -2945,7 +2673,6 @@ HomeFood_9005603 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005604 = HomeFood(
     id=9005604,
@@ -2955,7 +2682,6 @@ HomeFood_9005604 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005605 = HomeFood(
     id=9005605,
@@ -2965,7 +2691,6 @@ HomeFood_9005605 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通隔夜金麦
 HomeFood_9005701 = HomeFood(
@@ -2976,7 +2701,6 @@ HomeFood_9005701 = HomeFood(
     jp='普通の宵越しの金麦',
     food_type=4,
     pet_satiety=40,
-    hero_satiety=0,
 )
 # 优质隔夜金麦
 HomeFood_9005702 = HomeFood(
@@ -2987,7 +2711,6 @@ HomeFood_9005702 = HomeFood(
     jp='上質な宵越しの金麦',
     food_type=4,
     pet_satiety=49,
-    hero_satiety=0,
 )
 # 卓越隔夜金麦
 HomeFood_9005703 = HomeFood(
@@ -2998,7 +2721,6 @@ HomeFood_9005703 = HomeFood(
     jp='極上の宵越しの金麦',
     food_type=4,
     pet_satiety=62,
-    hero_satiety=0,
 )
 # 完美隔夜金麦
 HomeFood_9005704 = HomeFood(
@@ -3009,7 +2731,6 @@ HomeFood_9005704 = HomeFood(
     jp='逸品の宵越しの金麦',
     food_type=4,
     pet_satiety=82,
-    hero_satiety=0,
 )
 # 臻品隔夜金麦
 HomeFood_9005705 = HomeFood(
@@ -3020,7 +2741,6 @@ HomeFood_9005705 = HomeFood(
     jp='至高の宵越しの金麦',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通火辣辣辣红果
 HomeFood_9005801 = HomeFood(
@@ -3031,7 +2751,6 @@ HomeFood_9005801 = HomeFood(
     jp='普通の超激辛エイプル',
     food_type=4,
     pet_satiety=85,
-    hero_satiety=0,
 )
 # 优质火辣辣辣红果
 HomeFood_9005802 = HomeFood(
@@ -3042,7 +2761,6 @@ HomeFood_9005802 = HomeFood(
     jp='上質な超激辛エイプル',
     food_type=4,
     pet_satiety=99,
-    hero_satiety=0,
 )
 # 卓越火辣辣辣红果
 HomeFood_9005803 = HomeFood(
@@ -3053,7 +2771,6 @@ HomeFood_9005803 = HomeFood(
     jp='極上の超激辛エイプル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美火辣辣辣红果
 HomeFood_9005804 = HomeFood(
@@ -3064,7 +2781,6 @@ HomeFood_9005804 = HomeFood(
     jp='逸品の超激辛エイプル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品火辣辣辣红果
 HomeFood_9005805 = HomeFood(
@@ -3075,7 +2791,6 @@ HomeFood_9005805 = HomeFood(
     jp='至高の超激辛エイプル',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9005901 = HomeFood(
     id=9005901,
@@ -3085,7 +2800,6 @@ HomeFood_9005901 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005902 = HomeFood(
     id=9005902,
@@ -3095,7 +2809,6 @@ HomeFood_9005902 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9005903 = HomeFood(
     id=9005903,
@@ -3105,7 +2818,6 @@ HomeFood_9005903 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通谷仓满溢
 HomeFood_9006001 = HomeFood(
@@ -3116,7 +2828,6 @@ HomeFood_9006001 = HomeFood(
     jp='普通の豊作の悦び',
     food_type=4,
     pet_satiety=75,
-    hero_satiety=0,
 )
 # 优质谷仓满溢
 HomeFood_9006002 = HomeFood(
@@ -3127,7 +2838,6 @@ HomeFood_9006002 = HomeFood(
     jp='上質な豊作の悦び',
     food_type=4,
     pet_satiety=93,
-    hero_satiety=0,
 )
 # 卓越谷仓满溢
 HomeFood_9006003 = HomeFood(
@@ -3138,7 +2848,6 @@ HomeFood_9006003 = HomeFood(
     jp='極上の豊作の悦び',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美谷仓满溢
 HomeFood_9006004 = HomeFood(
@@ -3149,7 +2858,6 @@ HomeFood_9006004 = HomeFood(
     jp='逸品の豊作の悦び',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品谷仓满溢
 HomeFood_9006005 = HomeFood(
@@ -3160,7 +2868,6 @@ HomeFood_9006005 = HomeFood(
     jp='至高の豊作の悦び',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 HomeFood_9006101 = HomeFood(
     id=9006101,
@@ -3170,7 +2877,6 @@ HomeFood_9006101 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9006102 = HomeFood(
     id=9006102,
@@ -3180,7 +2886,6 @@ HomeFood_9006102 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9006103 = HomeFood(
     id=9006103,
@@ -3190,7 +2895,6 @@ HomeFood_9006103 = HomeFood(
     jp='',
     food_type=0,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 滋滋盐焗肉
 HomeFood_9006201 = HomeFood(
@@ -3201,7 +2905,6 @@ HomeFood_9006201 = HomeFood(
     jp='ジュージュー塩焼き肉',
     food_type=4,
     pet_satiety=32,
-    hero_satiety=0,
 )
 HomeFood_9006202 = HomeFood(
     id=9006202,
@@ -3211,7 +2914,6 @@ HomeFood_9006202 = HomeFood(
     jp='',
     food_type=4,
     pet_satiety=0,
-    hero_satiety=0,
 )
 HomeFood_9006203 = HomeFood(
     id=9006203,
@@ -3221,7 +2923,6 @@ HomeFood_9006203 = HomeFood(
     jp='',
     food_type=4,
     pet_satiety=0,
-    hero_satiety=0,
 )
 # 普通友爱团子
 HomeFood_9006301 = HomeFood(
@@ -3232,7 +2933,6 @@ HomeFood_9006301 = HomeFood(
     jp='普通の友愛団子',
     food_type=4,
     pet_satiety=6,
-    hero_satiety=0,
 )
 # 优质友爱团子
 HomeFood_9006302 = HomeFood(
@@ -3243,7 +2943,6 @@ HomeFood_9006302 = HomeFood(
     jp='上質な友愛団子',
     food_type=4,
     pet_satiety=9,
-    hero_satiety=0,
 )
 # 卓越友爱团子
 HomeFood_9006303 = HomeFood(
@@ -3254,7 +2953,6 @@ HomeFood_9006303 = HomeFood(
     jp='極上の友愛団子',
     food_type=4,
     pet_satiety=11,
-    hero_satiety=0,
 )
 # 完美友爱团子
 HomeFood_9006304 = HomeFood(
@@ -3265,7 +2963,6 @@ HomeFood_9006304 = HomeFood(
     jp='逸品の友愛団子',
     food_type=4,
     pet_satiety=14,
-    hero_satiety=0,
 )
 # 臻品友爱团子
 HomeFood_9006305 = HomeFood(
@@ -3276,7 +2973,6 @@ HomeFood_9006305 = HomeFood(
     jp='至高の友愛団子',
     food_type=4,
     pet_satiety=16,
-    hero_satiety=0,
 )
 # 普通幸运甜糕
 HomeFood_9006401 = HomeFood(
@@ -3287,7 +2983,6 @@ HomeFood_9006401 = HomeFood(
     jp='普通の幸運の蒸しパン',
     food_type=4,
     pet_satiety=79,
-    hero_satiety=0,
 )
 # 优质幸运甜糕
 HomeFood_9006402 = HomeFood(
@@ -3298,7 +2993,6 @@ HomeFood_9006402 = HomeFood(
     jp='上質な幸運の蒸しパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 卓越幸运甜糕
 HomeFood_9006403 = HomeFood(
@@ -3309,7 +3003,6 @@ HomeFood_9006403 = HomeFood(
     jp='極上の幸運の蒸しパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美幸运甜糕
 HomeFood_9006404 = HomeFood(
@@ -3320,7 +3013,6 @@ HomeFood_9006404 = HomeFood(
     jp='逸品の幸運の蒸しパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品幸运甜糕
 HomeFood_9006405 = HomeFood(
@@ -3331,7 +3023,6 @@ HomeFood_9006405 = HomeFood(
     jp='至高の幸運の蒸しパン',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通红茄烘蛋
 HomeFood_9006701 = HomeFood(
@@ -3342,7 +3033,6 @@ HomeFood_9006701 = HomeFood(
     jp='普通の潤いトマトのオムレツ',
     food_type=4,
     pet_satiety=80,
-    hero_satiety=0,
 )
 # 优质红茄烘蛋
 HomeFood_9006702 = HomeFood(
@@ -3353,7 +3043,6 @@ HomeFood_9006702 = HomeFood(
     jp='上質な潤いトマトのオムレツ',
     food_type=4,
     pet_satiety=95,
-    hero_satiety=0,
 )
 # 卓越红茄烘蛋
 HomeFood_9006703 = HomeFood(
@@ -3364,7 +3053,6 @@ HomeFood_9006703 = HomeFood(
     jp='極上の潤いトマトのオムレツ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 完美红茄烘蛋
 HomeFood_9006704 = HomeFood(
@@ -3375,7 +3063,6 @@ HomeFood_9006704 = HomeFood(
     jp='逸品の潤いトマトのオムレツ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 臻品红茄烘蛋
 HomeFood_9006705 = HomeFood(
@@ -3386,7 +3073,6 @@ HomeFood_9006705 = HomeFood(
     jp='至高の潤いトマトのオムレツ',
     food_type=4,
     pet_satiety=100,
-    hero_satiety=0,
 )
 # 普通蜂蜜松饼
 HomeFood_9007401 = HomeFood(
@@ -3397,7 +3083,6 @@ HomeFood_9007401 = HomeFood(
     jp='普通のハチミツパンケーキ',
     food_type=3,
     pet_satiety=32,
-    hero_satiety=0,
 )
 # 优质蜂蜜松饼
 HomeFood_9007402 = HomeFood(
@@ -3408,7 +3093,6 @@ HomeFood_9007402 = HomeFood(
     jp='上質なハチミツパンケーキ',
     food_type=3,
     pet_satiety=47,
-    hero_satiety=0,
 )
 # 卓越蜂蜜松饼
 HomeFood_9007403 = HomeFood(
@@ -3419,7 +3103,6 @@ HomeFood_9007403 = HomeFood(
     jp='極上のハチミツパンケーキ',
     food_type=3,
     pet_satiety=60,
-    hero_satiety=0,
 )
 # 完美蜂蜜松饼
 HomeFood_9007404 = HomeFood(
@@ -3430,7 +3113,6 @@ HomeFood_9007404 = HomeFood(
     jp='逸品のハチミツパンケーキ',
     food_type=3,
     pet_satiety=75,
-    hero_satiety=0,
 )
 # 臻品蜂蜜松饼
 HomeFood_9007405 = HomeFood(
@@ -3441,7 +3123,6 @@ HomeFood_9007405 = HomeFood(
     jp='至高のハチミツパンケーキ',
     food_type=3,
     pet_satiety=88,
-    hero_satiety=0,
 )
 # 普通金麦奶早餐
 HomeFood_9007501 = HomeFood(
@@ -3452,7 +3133,6 @@ HomeFood_9007501 = HomeFood(
     jp='普通の金麦ミルクの朝食',
     food_type=1,
     pet_satiety=28,
-    hero_satiety=0,
 )
 # 优质金麦奶早餐
 HomeFood_9007502 = HomeFood(
@@ -3463,7 +3143,6 @@ HomeFood_9007502 = HomeFood(
     jp='上質な金麦ミルクの朝食',
     food_type=1,
     pet_satiety=35,
-    hero_satiety=0,
 )
 # 卓越金麦奶早餐
 HomeFood_9007503 = HomeFood(
@@ -3474,7 +3153,6 @@ HomeFood_9007503 = HomeFood(
     jp='極上の金麦ミルクの朝食',
     food_type=1,
     pet_satiety=42,
-    hero_satiety=0,
 )
 # 完美金麦奶早餐
 HomeFood_9007504 = HomeFood(
@@ -3485,7 +3163,6 @@ HomeFood_9007504 = HomeFood(
     jp='逸品の金麦ミルクの朝食',
     food_type=1,
     pet_satiety=54,
-    hero_satiety=0,
 )
 # 臻品金麦奶早餐
 HomeFood_9007505 = HomeFood(
@@ -3496,5 +3173,4 @@ HomeFood_9007505 = HomeFood(
     jp='至高の金麦ミルクの朝食',
     food_type=1,
     pet_satiety=67,
-    hero_satiety=0,
 )

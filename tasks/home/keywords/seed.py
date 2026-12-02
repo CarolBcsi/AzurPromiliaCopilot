@@ -19,6 +19,12 @@ HomeSeed_1 = HomeSeed(
     harvest=(400101, 4),
     grow_seconds=900,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(2000, 2000, 6000),
+    next_star=2,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质金麦种子
 HomeSeed_2 = HomeSeed(
@@ -34,6 +40,12 @@ HomeSeed_2 = HomeSeed(
     harvest=(400102, 4),
     grow_seconds=900,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(1500, 2000, 6500),
+    next_star=3,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越金麦种子
 HomeSeed_3 = HomeSeed(
@@ -49,6 +61,12 @@ HomeSeed_3 = HomeSeed(
     harvest=(400103, 4),
     grow_seconds=900,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(1500, 2000, 6500),
+    next_star=4,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美金麦种子
 HomeSeed_4 = HomeSeed(
@@ -64,6 +82,12 @@ HomeSeed_4 = HomeSeed(
     harvest=(400104, 4),
     grow_seconds=900,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(1000, 2500, 6500),
+    next_star=5,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品金麦种子
 HomeSeed_5 = HomeSeed(
@@ -79,6 +103,12 @@ HomeSeed_5 = HomeSeed(
     harvest=(400105, 4),
     grow_seconds=900,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通丰盈玉米种子
 HomeSeed_6 = HomeSeed(
@@ -94,6 +124,12 @@ HomeSeed_6 = HomeSeed(
     harvest=(400301, 4),
     grow_seconds=1800,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(2000, 2000, 6000),
+    next_star=7,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质丰盈玉米种子
 HomeSeed_7 = HomeSeed(
@@ -109,6 +145,12 @@ HomeSeed_7 = HomeSeed(
     harvest=(400302, 4),
     grow_seconds=1800,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(1500, 2000, 6500),
+    next_star=8,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越丰盈玉米种子
 HomeSeed_8 = HomeSeed(
@@ -124,6 +166,12 @@ HomeSeed_8 = HomeSeed(
     harvest=(400303, 4),
     grow_seconds=1800,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(1500, 2000, 6500),
+    next_star=9,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美丰盈玉米种子
 HomeSeed_9 = HomeSeed(
@@ -139,6 +187,12 @@ HomeSeed_9 = HomeSeed(
     harvest=(400304, 4),
     grow_seconds=1800,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(1000, 2500, 6500),
+    next_star=10,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品丰盈玉米种子
 HomeSeed_10 = HomeSeed(
@@ -154,6 +208,12 @@ HomeSeed_10 = HomeSeed(
     harvest=(400305, 4),
     grow_seconds=1800,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=1,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通脆心红萝种子
 HomeSeed_11 = HomeSeed(
@@ -169,6 +229,12 @@ HomeSeed_11 = HomeSeed(
     harvest=(400401, 4),
     grow_seconds=2700,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=12,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质脆心红萝种子
 HomeSeed_12 = HomeSeed(
@@ -184,6 +250,12 @@ HomeSeed_12 = HomeSeed(
     harvest=(400402, 4),
     grow_seconds=2700,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=13,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越脆心红萝种子
 HomeSeed_13 = HomeSeed(
@@ -199,6 +271,12 @@ HomeSeed_13 = HomeSeed(
     harvest=(400403, 4),
     grow_seconds=2700,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=14,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美脆心红萝种子
 HomeSeed_14 = HomeSeed(
@@ -214,6 +292,12 @@ HomeSeed_14 = HomeSeed(
     harvest=(400404, 4),
     grow_seconds=2700,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=15,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品脆心红萝种子
 HomeSeed_15 = HomeSeed(
@@ -229,6 +313,12 @@ HomeSeed_15 = HomeSeed(
     harvest=(400405, 4),
     grow_seconds=2700,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通新月薯种子
 HomeSeed_16 = HomeSeed(
@@ -244,6 +334,12 @@ HomeSeed_16 = HomeSeed(
     harvest=(400201, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=17,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质新月薯种子
 HomeSeed_17 = HomeSeed(
@@ -259,6 +355,12 @@ HomeSeed_17 = HomeSeed(
     harvest=(400202, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=18,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越新月薯种子
 HomeSeed_18 = HomeSeed(
@@ -274,6 +376,12 @@ HomeSeed_18 = HomeSeed(
     harvest=(400203, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=19,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美新月薯种子
 HomeSeed_19 = HomeSeed(
@@ -289,6 +397,12 @@ HomeSeed_19 = HomeSeed(
     harvest=(400204, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=20,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品新月薯种子
 HomeSeed_20 = HomeSeed(
@@ -304,6 +418,12 @@ HomeSeed_20 = HomeSeed(
     harvest=(400205, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通狼椒种子
 HomeSeed_21 = HomeSeed(
@@ -319,6 +439,12 @@ HomeSeed_21 = HomeSeed(
     harvest=(400701, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=22,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质狼椒种子
 HomeSeed_22 = HomeSeed(
@@ -334,6 +460,12 @@ HomeSeed_22 = HomeSeed(
     harvest=(400702, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=23,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越狼椒种子
 HomeSeed_23 = HomeSeed(
@@ -349,6 +481,12 @@ HomeSeed_23 = HomeSeed(
     harvest=(400703, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=24,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美狼椒种子
 HomeSeed_24 = HomeSeed(
@@ -364,6 +502,12 @@ HomeSeed_24 = HomeSeed(
     harvest=(400704, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=25,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品狼椒种子
 HomeSeed_25 = HomeSeed(
@@ -379,6 +523,12 @@ HomeSeed_25 = HomeSeed(
     harvest=(400705, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通红茄种子
 HomeSeed_26 = HomeSeed(
@@ -394,6 +544,12 @@ HomeSeed_26 = HomeSeed(
     harvest=(400501, 4),
     grow_seconds=7200,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=27,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质红茄种子
 HomeSeed_27 = HomeSeed(
@@ -409,6 +565,12 @@ HomeSeed_27 = HomeSeed(
     harvest=(400502, 4),
     grow_seconds=7200,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=28,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越红茄种子
 HomeSeed_28 = HomeSeed(
@@ -424,6 +586,12 @@ HomeSeed_28 = HomeSeed(
     harvest=(400503, 4),
     grow_seconds=7200,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=29,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美红茄种子
 HomeSeed_29 = HomeSeed(
@@ -439,6 +607,12 @@ HomeSeed_29 = HomeSeed(
     harvest=(400504, 4),
     grow_seconds=7200,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=30,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品红茄种子
 HomeSeed_30 = HomeSeed(
@@ -454,6 +628,12 @@ HomeSeed_30 = HomeSeed(
     harvest=(400505, 4),
     grow_seconds=7200,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 月麻种子
 HomeSeed_31 = HomeSeed(
@@ -469,6 +649,12 @@ HomeSeed_31 = HomeSeed(
     harvest=(305901, 4),
     grow_seconds=1800,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=5,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 云棉种子
 HomeSeed_32 = HomeSeed(
@@ -484,6 +670,12 @@ HomeSeed_32 = HomeSeed(
     harvest=(305902, 4),
     grow_seconds=1800,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=5,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 星语果树
 HomeSeed_58 = HomeSeed(
@@ -497,8 +689,14 @@ HomeSeed_58 = HomeSeed(
     star=1,
     seed_item=0,
     harvest=(402000, 18),
-    grow_seconds=52800,
+    grow_seconds=86400,
     need_water=60,
+    regrow_seconds=43200,
+    crop_type=3,
+    seed_odds=(),
+    next_star=59,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 星语果树
 HomeSeed_59 = HomeSeed(
@@ -512,8 +710,14 @@ HomeSeed_59 = HomeSeed(
     star=2,
     seed_item=0,
     harvest=(402000, 18),
-    grow_seconds=52800,
+    grow_seconds=86400,
     need_water=60,
+    regrow_seconds=43200,
+    crop_type=3,
+    seed_odds=(),
+    next_star=60,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 星语果树
 HomeSeed_60 = HomeSeed(
@@ -527,8 +731,14 @@ HomeSeed_60 = HomeSeed(
     star=3,
     seed_item=0,
     harvest=(402000, 20),
-    grow_seconds=52800,
+    grow_seconds=86400,
     need_water=60,
+    regrow_seconds=43200,
+    crop_type=3,
+    seed_odds=(),
+    next_star=61,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 星语果树
 HomeSeed_61 = HomeSeed(
@@ -542,8 +752,14 @@ HomeSeed_61 = HomeSeed(
     star=4,
     seed_item=0,
     harvest=(402000, 20),
-    grow_seconds=52800,
+    grow_seconds=86400,
     need_water=60,
+    regrow_seconds=43200,
+    crop_type=3,
+    seed_odds=(),
+    next_star=62,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 星语果树
 HomeSeed_62 = HomeSeed(
@@ -557,8 +773,14 @@ HomeSeed_62 = HomeSeed(
     star=5,
     seed_item=0,
     harvest=(402000, 20),
-    grow_seconds=52800,
+    grow_seconds=86400,
     need_water=60,
+    regrow_seconds=43200,
+    crop_type=3,
+    seed_odds=(),
+    next_star=0,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 因子果树
 HomeSeed_83 = HomeSeed(
@@ -572,8 +794,14 @@ HomeSeed_83 = HomeSeed(
     star=1,
     seed_item=0,
     harvest=(0, 0),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=84,
+    size=(4, 4),
+    field_types=(3,),
 )
 # 因子果树
 HomeSeed_84 = HomeSeed(
@@ -587,8 +815,14 @@ HomeSeed_84 = HomeSeed(
     star=2,
     seed_item=0,
     harvest=(0, 0),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=85,
+    size=(4, 4),
+    field_types=(3,),
 )
 # 因子果树
 HomeSeed_85 = HomeSeed(
@@ -602,8 +836,14 @@ HomeSeed_85 = HomeSeed(
     star=3,
     seed_item=0,
     harvest=(0, 0),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=86,
+    size=(4, 4),
+    field_types=(3,),
 )
 # 因子果树
 HomeSeed_86 = HomeSeed(
@@ -617,8 +857,14 @@ HomeSeed_86 = HomeSeed(
     star=4,
     seed_item=0,
     harvest=(0, 0),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=87,
+    size=(4, 4),
+    field_types=(3,),
 )
 # 因子果树
 HomeSeed_87 = HomeSeed(
@@ -632,8 +878,14 @@ HomeSeed_87 = HomeSeed(
     star=5,
     seed_item=0,
     harvest=(0, 0),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=0,
+    size=(4, 4),
+    field_types=(3,),
 )
 # 源脉果树
 HomeSeed_88 = HomeSeed(
@@ -647,8 +899,14 @@ HomeSeed_88 = HomeSeed(
     star=1,
     seed_item=0,
     harvest=(1720001, 6),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=89,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 源脉果树
 HomeSeed_89 = HomeSeed(
@@ -662,8 +920,14 @@ HomeSeed_89 = HomeSeed(
     star=2,
     seed_item=0,
     harvest=(1720001, 7),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=90,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 源脉果树
 HomeSeed_90 = HomeSeed(
@@ -677,8 +941,14 @@ HomeSeed_90 = HomeSeed(
     star=3,
     seed_item=0,
     harvest=(1720001, 8),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=91,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 源脉果树
 HomeSeed_91 = HomeSeed(
@@ -692,8 +962,14 @@ HomeSeed_91 = HomeSeed(
     star=4,
     seed_item=0,
     harvest=(1720001, 9),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=92,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 源脉果树
 HomeSeed_92 = HomeSeed(
@@ -707,8 +983,14 @@ HomeSeed_92 = HomeSeed(
     star=5,
     seed_item=0,
     harvest=(1720001, 10),
-    grow_seconds=105600,
+    grow_seconds=172800,
     need_water=60,
+    regrow_seconds=86400,
+    crop_type=3,
+    seed_odds=(),
+    next_star=0,
+    size=(2, 2),
+    field_types=(3,),
 )
 # 普通糖心包菜种子
 HomeSeed_93 = HomeSeed(
@@ -724,6 +1006,12 @@ HomeSeed_93 = HomeSeed(
     harvest=(400601, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=94,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质糖心包菜种子
 HomeSeed_94 = HomeSeed(
@@ -739,6 +1027,12 @@ HomeSeed_94 = HomeSeed(
     harvest=(400602, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=95,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越糖心包菜种子
 HomeSeed_95 = HomeSeed(
@@ -754,6 +1048,12 @@ HomeSeed_95 = HomeSeed(
     harvest=(400603, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=96,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美糖心包菜种子
 HomeSeed_96 = HomeSeed(
@@ -769,6 +1069,12 @@ HomeSeed_96 = HomeSeed(
     harvest=(400604, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=97,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品糖心包菜种子
 HomeSeed_97 = HomeSeed(
@@ -784,6 +1090,12 @@ HomeSeed_97 = HomeSeed(
     harvest=(400605, 4),
     grow_seconds=3600,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通派派种子
 HomeSeed_98 = HomeSeed(
@@ -799,6 +1111,12 @@ HomeSeed_98 = HomeSeed(
     harvest=(401001, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=99,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质派派种子
 HomeSeed_99 = HomeSeed(
@@ -814,6 +1132,12 @@ HomeSeed_99 = HomeSeed(
     harvest=(401002, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=100,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越派派种子
 HomeSeed_100 = HomeSeed(
@@ -829,6 +1153,12 @@ HomeSeed_100 = HomeSeed(
     harvest=(401003, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=101,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美派派种子
 HomeSeed_101 = HomeSeed(
@@ -844,6 +1174,12 @@ HomeSeed_101 = HomeSeed(
     harvest=(401004, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=102,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品派派种子
 HomeSeed_102 = HomeSeed(
@@ -859,6 +1195,12 @@ HomeSeed_102 = HomeSeed(
     harvest=(401005, 4),
     grow_seconds=5400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通水灵瓜种子
 HomeSeed_103 = HomeSeed(
@@ -874,6 +1216,12 @@ HomeSeed_103 = HomeSeed(
     harvest=(400801, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=104,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质水灵瓜种子
 HomeSeed_104 = HomeSeed(
@@ -889,6 +1237,12 @@ HomeSeed_104 = HomeSeed(
     harvest=(400802, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=105,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越水灵瓜种子
 HomeSeed_105 = HomeSeed(
@@ -904,6 +1258,12 @@ HomeSeed_105 = HomeSeed(
     harvest=(400803, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=106,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美水灵瓜种子
 HomeSeed_106 = HomeSeed(
@@ -919,6 +1279,12 @@ HomeSeed_106 = HomeSeed(
     harvest=(400804, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=107,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品水灵瓜种子
 HomeSeed_107 = HomeSeed(
@@ -934,6 +1300,12 @@ HomeSeed_107 = HomeSeed(
     harvest=(400805, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 普通金沙南瓜种子
 HomeSeed_108 = HomeSeed(
@@ -949,6 +1321,12 @@ HomeSeed_108 = HomeSeed(
     harvest=(400901, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(2000, 2000, 6000),
+    next_star=109,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 优质金沙南瓜种子
 HomeSeed_109 = HomeSeed(
@@ -964,6 +1342,12 @@ HomeSeed_109 = HomeSeed(
     harvest=(400902, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=110,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 卓越金沙南瓜种子
 HomeSeed_110 = HomeSeed(
@@ -979,6 +1363,12 @@ HomeSeed_110 = HomeSeed(
     harvest=(400903, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1500, 2000, 6500),
+    next_star=111,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 完美金沙南瓜种子
 HomeSeed_111 = HomeSeed(
@@ -994,6 +1384,12 @@ HomeSeed_111 = HomeSeed(
     harvest=(400904, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(1000, 2500, 6500),
+    next_star=112,
+    size=(2, 2),
+    field_types=(1, 3),
 )
 # 臻品金沙南瓜种子
 HomeSeed_112 = HomeSeed(
@@ -1009,4 +1405,10 @@ HomeSeed_112 = HomeSeed(
     harvest=(400905, 4),
     grow_seconds=14400,
     need_water=60,
+    regrow_seconds=0,
+    crop_type=2,
+    seed_odds=(0, 2500, 7500),
+    next_star=0,
+    size=(2, 2),
+    field_types=(1, 3),
 )
