@@ -15,6 +15,9 @@ from tasks.map.resource.resource import angle_diff, distance, load_map
 
 PLANE = 100000
 WOLF_NODE = Teleport.find('狼嚎平原·星脉节点')
+# Facing of the landing points, world_borthpos.borthPoint ry in 1/100 degree: after a teleport the character and
+# the camera look this way
+LANDING_YAW = {1000001: 6.3, 1000002: 125.1, 1000004: 204.3, 1000011: 118.5, 2000001: 105.1}
 
 
 def track(image, prior, radius=None):
@@ -91,7 +94,60 @@ class TestMinimapPosition:
         assert abs(angle_diff(result.camera, 182)) <= 10
 
 
+class TestLandings:
+    """
+    Landing points of the tables are the ground truth: position within 1 m, the arrow and the camera within
+    10 degrees of the facing of the landing
+    """
+
+    def check(self, image, teleport_id, metres=1.0, degrees=10, camera=True):
+        teleport = Teleport.find(teleport_id)
+        result = track(image, teleport.landing) if teleport.arrival_plane_id == PLANE else None
+        if result is None:
+            tracker = MinimapTracker(teleport.arrival_plane_id)
+            tracker.set_plane(teleport.arrival_plane_id, position=teleport.landing)
+            result = tracker.update(image, now=10.)
+        assert_near(result.position, teleport.landing, metres)
+        yaw = LANDING_YAW[teleport_id]
+        assert abs(angle_diff(result.rotation, yaw)) <= degrees
+        if camera:
+            assert abs(angle_diff(result.camera, yaw)) <= degrees
+        # The same without a prior
+        tracker = MinimapTracker(teleport.arrival_plane_id)
+        tracker.update(image, now=10.)
+        assert_near(tracker.update(image, now=10.3).position, teleport.landing, metres)
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_wolf(self, main: UI):
+        self.check(main.device.image, 1000001)
+
+    @image('map/minimap/landing_yifeng.webp')
+    def test_yifeng(self, main: UI):
+        self.check(main.device.image, 1000002)
+
+    @image('map/minimap/landing_yuanyan.webp')
+    def test_yuanyan(self, main: UI):
+        self.check(main.device.image, 1000004)
+
+    @image('map/minimap/landing_huishi.webp')
+    def test_huishi(self, main: UI):
+        self.check(main.device.image, 1000011)
+
+    @image('map/minimap/village_landing.webp')
+    def test_village(self, main: UI):
+        # 夏露露村 (200000): the minimap draws the texture as it is, the world turned by 180 degrees.
+        # The bright village map hides the view cone
+        self.check(main.device.image, 2000001, degrees=15, camera=False)
+
+
 class TestMinimapUnknown:
+    @image('map/minimap/landing_mufeng_fading.webp')
+    def test_fading_in(self, main: UI):
+        # Right after a teleport the disc is still fading in, the tree behind shows instead of the map
+        teleport = Teleport.find(1000013)
+        assert track(main.device.image, teleport.landing).position is None
+        assert track_global(main.device.image)[1].position is None
+
     @image('map/minimap/landing_wolf_icons.webp')
     def test_wrong_prior(self, main: UI):
         # The true position is outside of every search window: unknown, not the best wrong place
@@ -135,3 +191,16 @@ def test_map_transform_matches_plane_keyword():
         ratio = plane.px_per_m / keyword.px_per_m
         assert abs((u - plane.centre_px[0]) - (tu - tw / 2) * ratio) < 1e-6
         assert abs((v - plane.centre_px[1]) - (tv - th / 2) * ratio) < 1e-6
+
+
+class TestDetectPlane:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_detect(self, main: UI):
+        tracker = MinimapTracker()
+        assert tracker.detect_plane(main.device.image) == PLANE
+        result = tracker.update(main.device.image, now=10.)
+        assert_near(result.position, WOLF_NODE.landing, 1.0)
+
+    @image('base/menu.webp')
+    def test_detect_none(self, main: UI):
+        assert MinimapTracker().detect_plane(main.device.image) is None

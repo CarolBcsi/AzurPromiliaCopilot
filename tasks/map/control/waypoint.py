@@ -115,7 +115,7 @@ class GotoController:
     # Closer than this, walk
     WALK_DISTANCE = 5.
     # Release the joystick when the last fix is older than this
-    DEADMAN = 0.8
+    DEADMAN = 0.5
     # Give up when no fix for this long
     LOST_TIMEOUT = 12.
     # Learn the camera from moves longer than this between two fixes, held this long at the same angle
@@ -404,7 +404,7 @@ class GotoController:
                 self.settling = True
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold
-        run = self.waypoint.speed == 'run' and remain > self.walk_distance()
+        run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())
         return self._steer(target_bearing, run, now, age=age)
 
     def walk_distance(self):
