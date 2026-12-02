@@ -208,3 +208,17 @@ class TestWorldGoto:
             RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10., 10.)))], unreachable=[])
         assert main.route_run(plan, lambda stop: DONE).done == 1
         assert [c[1] for c in script.calls if c[0] == 'goto'] == [[(10., 10.), (10., 10.)]]
+
+    @image('base/world_day.webp')
+    def test_trapped_restart(self, main: World):
+        # Stuck on the way to the first stop: the second one starts at the landing again
+        main.DETOUR_SIDES = ()
+        script = Script(main, goto=[['stuck']])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        run = main.route_run(plan, lambda stop: DONE)
+        assert (run.done, run.failed) == (1, 1)
+        assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
+            ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
+        del main.DETOUR_SIDES

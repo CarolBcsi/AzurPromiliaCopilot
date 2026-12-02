@@ -335,6 +335,7 @@ class World(MapControl, BigMap):
         self.map_init(teleport.arrival_plane, teleport.landing)
         failures = 0
         via = []
+        trapped = False
         for stop in leg.stops:
             if stop.is_via:
                 via.append(stop.position)
@@ -345,11 +346,15 @@ class World(MapControl, BigMap):
                 via = []
                 run.skipped += 1
                 continue
+            if trapped:
+                # Stuck at the stop before: walking on from there is often stuck too, start at the landing again
+                via = self.route_restart(teleport, stop)
             start, started = self.minimap.position, time.time()
             result = self.route_walk(via, stop)
             via = []
             if result == 'lost':
                 result = self.route_reteleport(teleport, stop)
+            trapped = result == 'stuck'
             self.route_walk_log(stop, result, start, started)
             if result == 'arrive':
                 outcome = handler(stop)
@@ -394,6 +399,21 @@ class World(MapControl, BigMap):
         if end is not None:
             text += f', at ({end[0]:.1f}, {end[1]:.1f}), {math.dist(end, stop.position):.2f} m off'
         logger.info(text)
+
+    def route_restart(self, teleport, stop):
+        """
+        Teleport to the landing of the leg again.
+
+        Returns:
+            list: Via points from the landing to the stop, [] if the teleport failed (walk from where it stands)
+        """
+        logger.info(f'Stuck before, teleport to {teleport.cn} again')
+        if not self.teleport(teleport):
+            return []
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        walk = load_walk(teleport.arrival_plane)
+        roads = load_roads(teleport.arrival_plane) if walk is not None else None
+        return route_points(walk, roads, teleport.landing, stop.position).points[:-1]
 
     def route_reteleport(self, teleport, stop):
         """
