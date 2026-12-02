@@ -89,7 +89,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: kibo ==========
     """
     # ----- KiboCatch -----
-    # Scheduler: "alasio.SchedulerEnableU04"
+    # Scheduler: "alasio.SchedulerU04"
     KiboCatch: "kibo.KiboCatch"
 
     """

@@ -51,17 +51,16 @@
         "task": "KiboCatch",
         "group": "Scheduler",
         "arg": "Enable",
-        "cls": "SchedulerEnableU04",
-        "i18ngroup": "SchedulerEnable",
+        "cls": "SchedulerU04",
         "dt": "enable",
-        "value": true,
+        "value": false,
         "option": ["true", "false"]
       },
       "NextRun": {
         "task": "KiboCatch",
         "group": "Scheduler",
         "arg": "NextRun",
-        "cls": "SchedulerEnableU04",
+        "cls": "SchedulerU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
