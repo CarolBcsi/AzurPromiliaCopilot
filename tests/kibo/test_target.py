@@ -1,49 +1,74 @@
+import math
+
 from tasks.kibo.keywords import KiboSpecies
-from tasks.kibo.target import KIBO_RADIUS, kibo_targets, landing_distance, landing_teleports, species_options, \
-    target_species
+from tasks.kibo.target import KIBO_RADIUS, SPOT_LINK, KiboSpotLog, group_spots, kibo_spots, landing_distance, \
+    landing_teleports, species_options, target_species, wild_placements
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import plan_route
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
 
-class TestKiboTargets:
-    def test_near_landings(self):
+class TestSpots:
+    def test_placements(self):
+        placements = wild_placements(100000)
+        assert placements
+        assert all(t.kind == 'kibo' and target_species(t).catchable for t in placements)
+
+    def test_groups(self):
+        placements = wild_placements(100000)
+        groups = group_spots(placements)
+        assert sum(len(g) for g in groups) == len(placements)
+        # A spot is within reach of its middle placement
+        for group in groups:
+            assert any(all(math.dist(a.position, b.position) <= SPOT_LINK for b in group) for a in group)
+        sizes = [len(g) for g in groups]
+        assert sizes == sorted(sizes, reverse=True)
+
+    def test_spots_near_landings(self):
         teleports = landing_teleports(100000)
-        targets = kibo_targets(100000, teleports)
-        assert targets
-        assert all(t.kind == 'kibo' and target_species(t).catchable for t in targets)
-        assert all(landing_distance(t, teleports) <= KIBO_RADIUS for t in targets)
-        distances = [landing_distance(t, teleports) for t in targets]
-        assert distances == sorted(distances)
-        # The nearest wild kibo of 新芽山谷: 红宝虫 13 m from 缘岩山地·星脉节点
-        assert target_species(targets[0]).cn == '红宝虫'
-        assert 12 < distances[0] < 14
+        spots = kibo_spots(100000, teleports)
+        assert spots
+        assert all(landing_distance(s, teleports) <= KIBO_RADIUS for s in spots)
+        counts = [s.item_id for s in spots]
+        assert counts == sorted(counts, reverse=True)
 
     def test_wolf_plain(self):
-        # Only the landing of 狼嚎平原: 加杜 16 m south-east of it comes first
-        teleports = [Teleport.find(WOLF_NODE)]
-        targets = kibo_targets(100000, teleports, radius=30)
-        assert [target_species(t).cn for t in targets[:3]] == ['加杜', '加杜', '拉加野猪']
-        assert all(t.key.startswith('100000:') for t in targets)
+        # The open ground around 狼嚎平原·星脉节点: one spot of many placements next to the landing
+        wolf = Teleport.find(WOLF_NODE)
+        spots = kibo_spots(100000, [wolf], radius=40)
+        best = spots[0]
+        assert best.item_id >= 8
+        assert landing_distance(best, [wolf]) < 30
 
     def test_species(self):
         chicken = KiboSpecies.find('菜鸡')
-        targets = kibo_targets(100000, landing_teleports(100000), species=[chicken])
-        assert targets and all(target_species(t) == chicken for t in targets)
+        spots = kibo_spots(100000, landing_teleports(100000), species=[chicken])
+        assert spots and all(target_species(s) == chicken for s in spots)
 
-    def test_locked_teleport(self):
-        wolf = Teleport.find(WOLF_NODE)
-        teleports = landing_teleports(100000, exclude=[wolf])
-        assert wolf not in teleports
-        assert all(t.arrival_plane_id == 100000 and t.kind != 'gate' for t in teleports)
+    def test_log_first(self, tmp_path):
+        teleports = landing_teleports(100000)
+        spots = kibo_spots(100000, teleports)
+        log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        last = spots[-1]
+        log.add(last, now=100)
+        log.save()
+        log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        assert log.caught(last) == 1
+        # A spot where a kibo was caught comes first, whatever the data says
+        assert kibo_spots(100000, teleports, log=log)[0].key == last.key
+        # Then the ones where kibo were seen
+        seen = spots[-2]
+        log.add(seen, caught=False)
+        assert log.seen(seen) == 1 and log.caught(seen) == 0
+        assert [s.key for s in kibo_spots(100000, teleports, log=log)[:2]] == [last.key, seen.key]
 
     def test_plan(self):
         teleports = [Teleport.find(WOLF_NODE)]
-        targets = kibo_targets(100000, teleports, radius=40)
-        plan = plan_route(targets, teleports, plane=100000, max_leg_length=300, time_limit=2)
+        spots = kibo_spots(100000, teleports, radius=80)
+        plan = plan_route(spots, teleports, plane=100000, max_leg_length=300, time_limit=2)
         assert plan.legs and all(leg.teleport == teleports[0] for leg in plan.legs)
-        assert sorted(t.key for t in plan.targets) == sorted(t.key for t in targets)
+        assert sorted(t.key for t in plan.targets) == sorted(t.key for t in spots)
 
 
 class TestSpeciesOptions:
