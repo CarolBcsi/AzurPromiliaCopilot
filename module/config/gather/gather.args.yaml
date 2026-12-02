@@ -11,3 +11,6 @@ Gather:
     TimeLimit:
       value: 30
       range: 5~240
+    EggTimeLimit:
+      value: 10
+      range: 1~60

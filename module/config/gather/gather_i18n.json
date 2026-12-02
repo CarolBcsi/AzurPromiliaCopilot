@@ -13,8 +13,10 @@
     "Targets": {
       "zh-CN": {
         "name": "采集物",
-        "help": "要采集的东西，选一个分类就是这一类的全部。顺序不影响路线。",
+        "help": "要采集的东西，选一个分类就是这一类的全部。“订单所需”是家园订单生产还缺的原料，“野外的奇波蛋”会去捡地图上的奇波蛋。顺序不影响路线。",
         "option_i18n": {
+          "GatherNeeds": "订单所需",
+          "GatherEgg": "野外的奇波蛋",
           "GatherCategory_1": "浆果（全部）",
           "GatherCategory_2": "药材（全部）",
           "GatherCategory_3": "花卉（全部）",
@@ -72,8 +74,10 @@
       },
       "en-US": {
         "name": "Items",
-        "help": "What to gather; a category means all of its items. The order does not change the route.",
+        "help": "What to gather; a category means all of its items. \"What the orders need\" is the raw material home production is short of for the orders, \"Wild kibo eggs\" picks up the eggs on the map. The order does not change the route.",
         "option_i18n": {
+          "GatherNeeds": "What the orders need",
+          "GatherEgg": "Wild kibo eggs",
           "GatherCategory_1": "Berries (all)",
           "GatherCategory_2": "Herbs (all)",
           "GatherCategory_3": "Flowers (all)",
@@ -156,6 +160,16 @@
       "en-US": {
         "name": "Time limit (minutes)",
         "help": "How long one run may take; the nodes left wait for the next run."
+      }
+    },
+    "EggTimeLimit": {
+      "zh-CN": {
+        "name": "奇波蛋时间上限（分钟）",
+        "help": "每次最多花多久去捡野外的奇波蛋，算在时间上限里。捡走的蛋大约 70 小时后才会再出现。"
+      },
+      "en-US": {
+        "name": "Egg time limit (minutes)",
+        "help": "How long one run may spend on wild kibo eggs, within the time limit. A taken egg comes back after about 70 hours."
       }
     }
   }

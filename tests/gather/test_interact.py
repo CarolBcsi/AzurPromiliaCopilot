@@ -4,7 +4,8 @@ The 采集 rows of the interaction list and the toast of what was gathered, on c
 """
 from alasio.testing.screenshot import image
 
-from tasks.gather.interact import GatherInteract, node_names, node_row
+from module.base.button import ClickButton
+from tasks.gather.interact import GatherInteract, GatherRow, name_match, node_names, node_row, toast_amount
 from tasks.gather.keywords import GatherItem
 from tasks.map.route.planner import RouteStop
 from tasks.map.route.target import select_targets
@@ -26,6 +27,27 @@ def test_node_names():
     # A tree yields two items
     assert sorted(node_names(stop_of(400534, categories=['tree']))) == ['纤维', '软木']
     assert node_names(RouteStop(position=(0., 0.), kind='via')) == []
+    # Wild eggs: 神秘的蛋？？ on the row
+    assert node_names(stop_of(600540, categories=['kibo_egg'])) == ['神秘的蛋', '奇波蛋']
+
+
+def test_names_and_amounts():
+    # The row shows the plant, the item has a quality prefix
+    assert name_match('狼椒', ['普通狼椒']) and name_match('岚灵花', ['岚灵花'])
+    assert not name_match('椒', ['普通狼椒']) and not name_match('灌木', ['岚灵花'])
+    assert (toast_amount('尘石x10'), toast_amount('岚灵花x1'), toast_amount('岚灵花'), toast_amount('软木 X 3')) \
+        == (10, 1, 1, 3)
+
+
+def test_pickaxe_row():
+    def row(kind, name, y):
+        return GatherRow(button=ClickButton((786, y, 882, y + 26)), kind=kind, name=name)
+
+    rows = [row('pick', '狼椒', 303), row('hit', '高大的树', 352)]
+    # A tree's row is the only pickaxe row when its name is none of its items, a flower has no such fallback
+    assert node_row(rows, ['软木', '纤维'], kind='tree') is rows[1]
+    assert node_row(rows, ['岚灵花'], kind='flower') is None
+    assert node_row(rows + [row('hit', '尘石', 401)], ['软木', '纤维'], kind='tree') is None
 
 
 class TestRows:

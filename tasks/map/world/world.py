@@ -32,7 +32,8 @@ from tasks.map.bigmap.bigmap import BigMap
 from tasks.map.control.control import MapControl
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, Teleport
-from tasks.map.route.planner import RouteStop, walk_costs
+from tasks.map.route.planner import RouteStop, route_points, walk_costs
+from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import load_walk
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
@@ -48,9 +49,11 @@ class RouteRun:
     # Teleports of legs that were not activated
     locked: list = field(default_factory=list)
     # Why the run stopped before the end: 'time', 'failures', 'teleports' (none activated on the map),
-    # '' if it ran to the end
+    # 'enough' (the caller has what it went for), '' if it ran to the end
     aborted: str = ''
     started: float = field(default_factory=time.time)
+    # enough() of route_run()
+    enough: object = field(default=None, repr=False)
 
     def __str__(self):
         seconds = time.time() - self.started
@@ -187,7 +190,7 @@ class World(MapControl, BigMap):
                 return False
             self.map_init(teleport.arrival_plane, teleport.landing)
             start = teleport.landing
-        points = walk.path(start, position) if walk is not None else [position]
+        points = route_points(walk, load_roads(plane) if walk is not None else None, start, position).points
         stop = RouteStop(position=points[-1], kind='goto')
         return self.route_walk(points[:-1], stop, threshold=threshold) == 'arrive'
 
@@ -198,9 +201,17 @@ class World(MapControl, BigMap):
         Returns:
             str: 'arrive', 'stuck', 'timeout', 'lost' (position not found again)
         """
+        threshold = threshold or self.route_threshold(stop)
         waypoints = [Waypoint(tuple(p), expected_end=self.world_interrupts()) for p in via]
-        waypoints.append(Waypoint(tuple(stop.position), threshold=threshold or self.STOP_THRESHOLD,
-                                  blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
+        if threshold < self.STOP_THRESHOLD:
+            # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
+            waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1.,
+                                      expected_end=self.world_interrupts()))
+            waypoints.append(Waypoint(tuple(stop.position), threshold=threshold, speed='walk',
+                                      blocked_threshold=threshold, expected_end=self.world_interrupts()))
+        else:
+            waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
+                                      blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
         names = {check.__name__ for check in self.world_interrupts()}
         detours = list(self.DETOUR_SIDES)
         while waypoints:
@@ -263,7 +274,7 @@ class World(MapControl, BigMap):
     Routes
     """
 
-    def route_run(self, plan, handler, record=None, deadline=None):
+    def route_run(self, plan, handler, record=None, deadline=None, enough=None):
         """
         Run the legs of a RoutePlan.
 
@@ -272,6 +283,7 @@ class World(MapControl, BigMap):
             handler (callable): handler(stop) -> 'done', 'failed' or 'skip', called on arrival at each target
             record (RouteRecord): Updated with every stop and saved at the end, targets it has are skipped
             deadline (float): time.time() after which no new stop is started
+            enough (callable): enough() -> True when the run has what it went for, checked before each stop
 
         Returns:
             RouteRun:
@@ -279,6 +291,7 @@ class World(MapControl, BigMap):
         logger.hr('Route run', level=1)
         logger.info(f'Route: {plan.stats()}')
         run = RouteRun()
+        run.enough = enough
         try:
             for leg in plan.legs:
                 if self._route_over(run, deadline):
@@ -293,6 +306,8 @@ class World(MapControl, BigMap):
     def _route_over(self, run, deadline):
         if deadline is not None and time.time() >= deadline:
             run.aborted = 'time'
+        elif run.enough is not None and run.enough():
+            run.aborted = 'enough'
         return bool(run.aborted)
 
     def route_leg(self, leg, handler, record, deadline, run):
@@ -320,6 +335,7 @@ class World(MapControl, BigMap):
         self.map_init(teleport.arrival_plane, teleport.landing)
         failures = 0
         via = []
+        trapped = False
         for stop in leg.stops:
             if stop.is_via:
                 via.append(stop.position)
@@ -330,11 +346,15 @@ class World(MapControl, BigMap):
                 via = []
                 run.skipped += 1
                 continue
+            if trapped:
+                # Stuck at the stop before: walking on from there is often stuck too, start at the landing again
+                via = self.route_restart(teleport, stop)
             start, started = self.minimap.position, time.time()
             result = self.route_walk(via, stop)
             via = []
             if result == 'lost':
                 result = self.route_reteleport(teleport, stop)
+            trapped = result == 'stuck'
             self.route_walk_log(stop, result, start, started)
             if result == 'arrive':
                 outcome = handler(stop)
@@ -363,6 +383,13 @@ class World(MapControl, BigMap):
             else:
                 run.skipped += 1
 
+    def route_threshold(self, stop):
+        """
+        Returns:
+            float: Metres from a stop that count as arrived, overridden for stops that need to be closer
+        """
+        return self.STOP_THRESHOLD
+
     def route_walk_log(self, stop, result, start, started):
         """One line per walk: time, straight distance, where it ended and how far from the stop"""
         end = self.minimap.position
@@ -372,6 +399,21 @@ class World(MapControl, BigMap):
         if end is not None:
             text += f', at ({end[0]:.1f}, {end[1]:.1f}), {math.dist(end, stop.position):.2f} m off'
         logger.info(text)
+
+    def route_restart(self, teleport, stop):
+        """
+        Teleport to the landing of the leg again.
+
+        Returns:
+            list: Via points from the landing to the stop, [] if the teleport failed (walk from where it stands)
+        """
+        logger.info(f'Stuck before, teleport to {teleport.cn} again')
+        if not self.teleport(teleport):
+            return []
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        walk = load_walk(teleport.arrival_plane)
+        roads = load_roads(teleport.arrival_plane) if walk is not None else None
+        return route_points(walk, roads, teleport.landing, stop.position).points[:-1]
 
     def route_reteleport(self, teleport, stop):
         """
@@ -386,7 +428,8 @@ class World(MapControl, BigMap):
             return 'lost'
         self.map_init(teleport.arrival_plane, teleport.landing)
         walk = load_walk(teleport.arrival_plane)
-        points = walk.path(teleport.landing, stop.position) if walk is not None else [stop.position]
+        roads = load_roads(teleport.arrival_plane) if walk is not None else None
+        points = route_points(walk, roads, teleport.landing, stop.position).points
         return self.route_walk(points[:-1], stop)
 
     """

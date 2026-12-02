@@ -163,9 +163,9 @@ class TestWorldGoto:
         walks = []
         main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
         main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
-        # A node 36 m from where the player stands: walk from there
+        # A node 36 m from where the player stands: walk from there, along the road where it is cheaper
         assert main.world_goto(100000, (-252.3, -627.9))
-        assert script.calls == [] and walks[-1] == ([], (-252.3, -627.9))
+        assert script.calls == [] and walks[-1][1] == (-252.3, -627.9)
         # The landing of the farthest teleport: teleport there, the walk is nothing
         assert main.world_goto(100000, far.landing)
         assert script.calls == [('nearest', far.landing), ('init', far.landing)]
@@ -187,3 +187,38 @@ class TestWorldGoto:
         gotos = [c[1] for c in script.calls if c[0] == 'goto']
         assert gotos == [[(0., 20.)], [(6., -3.)], [(0., 20.)]]
         main.minimap.position = None
+
+    @image('base/world_day.webp')
+    def test_enough(self, main: World):
+        # The caller has what it went for after two stops
+        Script(main)
+        done = []
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(*[target(k, k, k) for k in range(1, 5)]))],
+            unreachable=[])
+        run = main.route_run(plan, lambda stop: done.append(stop.object_id) or DONE, enough=lambda: len(done) >= 2)
+        assert (run.done, run.aborted, done) == (2, 'enough', [1, 2])
+
+    @image('base/world_day.webp')
+    def test_close_stop(self, main: World):
+        # A stop that needs to be close: run to 3 m, walk the rest
+        script = Script(main)
+        main.route_threshold = lambda stop: 0.8
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10., 10.)))], unreachable=[])
+        assert main.route_run(plan, lambda stop: DONE).done == 1
+        assert [c[1] for c in script.calls if c[0] == 'goto'] == [[(10., 10.), (10., 10.)]]
+
+    @image('base/world_day.webp')
+    def test_trapped_restart(self, main: World):
+        # Stuck on the way to the first stop: the second one starts at the landing again
+        main.DETOUR_SIDES = ()
+        script = Script(main, goto=[['stuck']])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        run = main.route_run(plan, lambda stop: DONE)
+        assert (run.done, run.failed) == (1, 1)
+        assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
+            ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
+        del main.DETOUR_SIDES

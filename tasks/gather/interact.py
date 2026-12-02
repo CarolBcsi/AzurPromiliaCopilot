@@ -5,8 +5,11 @@ On the world HUD the interactions in range are listed right of the character, on
 y 364, 49 px apart: an icon and a name. A hand (GATHER_PICK) picks a plant at once; a pickaxe (GATHER_HIT)
 swings at a stone, an ore or a tree until it breaks, about 4 s. A single tap does either and the row goes away;
 what was gathered then shows as a toast left of the character for a second or two: 岚灵花x1, 尘石x10.
-Several nodes in range make several rows (狼椒, 岚灵花, 狼椒): the one with the node's name is tapped.
+Several nodes in range make several rows (狼椒, 岚灵花, 狼椒): the one with the node's name is tapped. The row
+shows the name of the plant, which can be shorter than the item (狼椒 for 普通狼椒); a tree's row is the only
+pickaxe row when its name is none of its items. Wild eggs have the row 神秘的蛋？？.
 """
+import re
 from dataclasses import dataclass
 
 from alasio.base.timer import Timer
@@ -47,6 +50,12 @@ def _spawner_items():
 SPAWNER_ITEMS = _spawner_items()
 
 
+# Names of a wild egg on its row and its toast, e.g. 神秘的蛋？？, 普通的恩赞奇波蛋x1
+EGG_NAMES = ['神秘的蛋', '奇波蛋']
+# Categories of nodes that take the pickaxe (world_interact 67 / 320): their single pickaxe row is theirs
+HIT_KINDS = ('stone', 'ore', 'tree', 'fruit')
+
+
 def node_names(stop):
     """
     Names the row and the toast of a node can show: the items its spawner yields.
@@ -57,20 +66,49 @@ def node_names(stop):
     target = stop.target
     if target is None:
         return []
+    if target.kind == 'kibo_egg':
+        return list(EGG_NAMES)
     return [item.cn for item in SPAWNER_ITEMS.get(target.spawner, [])]
 
 
 def name_match(text, names):
-    text = text.replace(' ', '')
-    return any(name and name in text for name in names)
-
-
-def node_row(rows, names):
     """
     Returns:
-        GatherRow | None: The first row with one of the names
+        bool: If the OCR text is one of the names, or a part of one of at least two characters (狼椒, 普通狼椒)
     """
-    return next((row for row in rows if name_match(row.name, names)), None)
+    text = text.replace(' ', '')
+    return any(name and (name in text or (len(text) >= 2 and text in name)) for name in names)
+
+
+def node_row(rows, names, kind=''):
+    """
+    Args:
+        rows (list[GatherRow]):
+        names (list[str]): node_names()
+        kind (str): Category of the node, e.g. 'tree'
+
+    Returns:
+        GatherRow | None: The first row with one of the names, else the only pickaxe row of a node that takes
+            the pickaxe
+    """
+    row = next((row for row in rows if name_match(row.name, names)), None)
+    if row is None and kind in HIT_KINDS:
+        hits = [row for row in rows if row.kind == 'hit']
+        if len(hits) == 1:
+            row = hits[0]
+    return row
+
+
+def toast_amount(text):
+    """
+    Args:
+        text (str): OCR of a toast, e.g. 尘石x10
+
+    Returns:
+        int: The amount, 1 if none is read
+    """
+    found = re.search(r'[xX×]\s*(\d+)', text)
+    return int(found.group(1)) if found else 1
 
 
 class GatherInteract(UI):
@@ -98,13 +136,19 @@ class GatherInteract(UI):
         rows.sort(key=lambda r: r.button.area[1])
         return rows
 
+    # OCR of the last toast that confirmed a node, e.g. 尘石x10
+    gather_toast_text = ''
+
     def gather_toast(self, names):
         """
         Returns:
             bool: If the toast of one of the names shows
         """
         text = Ocr(GATHER_TOAST).ocr_single_line(self.device.image)
-        return name_match(text, names)
+        if name_match(text.split('x')[0].split('X')[0].split('×')[0], names):
+            self.gather_toast_text = text
+            return True
+        return False
 
     def gather_interact(self, stop):
         """
@@ -118,7 +162,9 @@ class GatherInteract(UI):
             out: page_main
         """
         names = node_names(stop)
+        kind = stop.target.kind if stop.target is not None else stop.kind
         logger.info(f'Gather {stop}: {names}')
+        self.gather_toast_text = ''
         appear = Timer(self.GATHER_ROW_WAIT, count=3).start()
         toast = Timer(self.GATHER_TOAST_WAIT)
         retap = Timer(self.GATHER_RETAP)
@@ -140,7 +186,7 @@ class GatherInteract(UI):
                     continue
                 continue
             rows = self.gather_rows()
-            row = node_row(rows, names)
+            row = node_row(rows, names, kind=kind)
             if row is not None:
                 # The row goes away within a second of a tap that took
                 if taps and not retap.reached():
