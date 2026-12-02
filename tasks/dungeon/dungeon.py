@@ -299,6 +299,10 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         plan = []
         if not conf.WeeklyRuns:
             return plan
+        self.config.DungeonWeeklyLosses.update()
+        if self.config.DungeonWeeklyLosses.Value:
+            logger.info('A weekly run was lost today, the weekly runs wait for tomorrow')
+            return plan
         for name in (conf.WeeklyWeapon, conf.WeeklyMaterial):
             if name == 'none':
                 continue
@@ -315,7 +319,7 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
     def dungeon_weekly_run(self, stage, need, reserve):
         """
         Runs of a stage for the weekly tasks, at its highest unlocked difficulty. A lost fight leaves the
-        rest of them for the next day.
+        weekly runs for the next day (DungeonWeeklyLosses), the task runs several times a day.
 
         Returns:
             tuple[int, bool]: Runs claimed, and False if the stamina ran out before the runs were done
@@ -331,7 +335,8 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         self.combat(cost=cost, limit=need, reserve=reserve)
         self.dungeon_claimed_add(stage)
         if self.combat_defeated:
-            logger.warning(f'Lost the fight of {stage.cn}, its weekly runs wait for the next day')
+            logger.warning(f'Lost the fight of {stage.cn}, the weekly runs wait for tomorrow')
+            self.config.DungeonWeeklyLosses.add()
             return self.combat_claimed, True
         return self.combat_claimed, self.combat_claimed >= need
 

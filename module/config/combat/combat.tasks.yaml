@@ -6,6 +6,7 @@ Dungeon:
     DungeonLossesToday:
     DungeonWeekWeapon:
     DungeonWeekMaterial:
+    DungeonWeeklyLosses:
     StaminaPotion:
     PotionUsedToday:
   displays:

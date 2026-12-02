@@ -403,6 +403,18 @@
       }
     }
   },
+  "DungeonWeeklyLosses": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日每周委托失败",
+        "help": "今天每周委托战斗失败的次数，失败一次就等到明天，04:00 重置"
+      },
+      "en-US": {
+        "name": "Weekly Runs Lost Today",
+        "help": "Weekly commission fights lost today, one loss waits for tomorrow, resets at 04:00"
+      }
+    }
+  },
   "DungeonWeekWeapon": {
     "_info": {
       "zh-CN": {

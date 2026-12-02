@@ -19,8 +19,8 @@
       "combat/combat_i18n.json"
     ],
     "config": {
-      "task": ["Dungeon", "Weekly", "Crisis", "WorldFight"],
-      "group": []
+      "task": ["Weekly", "Crisis", "WorldFight"],
+      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"]]
     }
   },
   "dashboard": {

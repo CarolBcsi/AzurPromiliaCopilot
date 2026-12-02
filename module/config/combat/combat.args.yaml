@@ -83,6 +83,15 @@ DungeonLossesToday:
       dt: static-hide
       value: "04:00"
 
+# Weekly runs lost today: one loss ends them for the day (not on the dashboard)
+DungeonWeeklyLosses:
+  parent: DashboardAmount
+  dashboard_color: "#e05a5a"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
 DungeonWeekWeapon:
   parent: DashboardAmount
   dashboard_color: "#c9a13b"

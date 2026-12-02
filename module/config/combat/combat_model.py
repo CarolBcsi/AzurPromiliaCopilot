@@ -71,6 +71,10 @@ class DungeonLossesToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
+class DungeonWeeklyLosses(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
 LITERAL_DungeonWeekWeapon_ServerUpdate = t.Literal['weekday1-04:00']
 
 

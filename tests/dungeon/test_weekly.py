@@ -17,6 +17,8 @@ class StubDungeon(Dungeon):
         super().__init__(config=Config('template', task='Dungeon'),
                          device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
         self.stamina = stamina
+        # Stages whose fights are lost
+        self.lose = set()
         self.runs = []
         self.delays = []
 
@@ -30,6 +32,11 @@ class StubDungeon(Dungeon):
         return dungeon, 1, 30
 
     def combat(self, cost, limit=0, reserve=0, claim=True):
+        if self._stage in self.lose:
+            self.runs.append((self._stage, 'lost'))
+            self.combat_claimed = self.combat_done = 0
+            self.combat_defeated = True
+            return 0
         claimed = min(limit or self.stamina, self.stamina)
         self.stamina -= claimed
         self.runs.append((self._stage, claimed))
@@ -59,7 +66,7 @@ def stub(monkeypatch):
     main = StubDungeon()
     # The expiry check of a counter needs the server time of a real config
     for group in (main.config.DungeonWeekWeapon, main.config.DungeonWeekMaterial, main.config.DungeonRunsToday,
-                  main.config.DungeonLossesToday, main.config.PotionUsedToday):
+                  main.config.DungeonLossesToday, main.config.PotionUsedToday, main.config.DungeonWeeklyLosses):
         monkeypatch.setattr(type(group), 'update', lambda self: None)
     # Remember the stage each combat() is for
     prepare = StubDungeon.dungeon_prepare
@@ -125,3 +132,16 @@ class TestWeeklyRun:
         stub.run()
         # Max runs of the day: the weekly runs take them
         assert stub.runs == [(WEAPON, 2)]
+
+    def test_lost_waits_for_tomorrow(self, stub):
+        # 武备获取 I lost (live 12-03: 苍雷之卫 and 烈炎之佑 with native auto): the configured stage goes on,
+        # the next run of the task the same day does not try the weekly stage again
+        stub.lose = {WEAPON}
+        stub.stamina = 4
+        stub.run()
+        assert stub.runs == [(WEAPON, 'lost'), ('DailyDungeon_101', 4)]
+        assert stub.config.DungeonWeeklyLosses.Value == 1
+        stub.runs.clear()
+        stub.stamina = 2
+        stub.run()
+        assert stub.runs == [('DailyDungeon_101', 2)]

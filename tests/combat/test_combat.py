@@ -337,3 +337,15 @@ class TestCutscene:
         assert main.is_combat_cutscene()
         assert main.handle_story_skip()
         assert str(main.device.clicks[-1]) == 'STORY_SKIP'
+
+
+class TestWeaponHud:
+    @image('combat/weapon_approach.webp')
+    def test_approach(self, main: Combat):
+        # 苍雷之卫 I: 前往调查 0/1 with the target 15 m ahead, native auto battle 待机中, and no auto toggle
+        # on this HUD: the walk must start without it
+        from assets.combat.state.asset import COMBAT_APPROACH, COMBAT_AUTO_ON
+        assert main.appear(COMBAT_APPROACH)
+        assert main.is_auto_standby()
+        assert not main.appear(COMBAT_AUTO_ON)
+        assert main.is_combat_executing()
