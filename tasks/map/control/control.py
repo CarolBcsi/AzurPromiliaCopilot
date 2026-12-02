@@ -54,6 +54,8 @@ class MapControl(NavState):
     OBSTACLE_SIDE = (-4., 0., 4.)
     # Save the learned walk grid after this many metres walked
     LEARN_SAVE_METRES = 200.
+    # Walk through the via points of the walk grid where the straight line is bad
+    NAV_GRID = True
 
     @cached_property
     def minimap(self) -> MinimapTracker:
@@ -139,7 +141,7 @@ class MapControl(NavState):
         Returns:
             list[tuple]: Ending at end
         """
-        walk = self.nav_walk(plane)
+        walk = self.nav_walk(plane) if self.NAV_GRID else None
         if walk is None:
             return [tuple(end)]
         return walk.path(start, end)
