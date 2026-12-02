@@ -21,3 +21,28 @@ class TestFieldHud:
         # Native auto battle on, nothing in reach: not a fight for the walk
         assert main.is_auto_standby()
         assert not main.is_world_combat()
+
+
+class TestCombo:
+    @image('combat/field_combo.webp')
+    def test_field_fight(self, main: FieldCombat):
+        # 倚风林地, a Lv.14 creature provoked by the field fight: the COMBO counter is the sign,
+        # its bar is too small at this distance
+        assert main.is_combo()
+
+    @image('combat/field_after.webp')
+    def test_field_after(self, main: FieldCombat):
+        # The creature is gone, loot toasts, the counter faded
+        assert not main.is_combo()
+
+    @image('combat/combo_dungeon.webp')
+    def test_dungeon(self, main: FieldCombat):
+        assert main.is_combo()
+
+    @image('combat/team_s1_start.webp')
+    def test_world_idle(self, main: FieldCombat):
+        assert not main.is_combo()
+
+    @image('combat/stall_28404.webp')
+    def test_no_hits(self, main: FieldCombat):
+        assert not main.is_combo()

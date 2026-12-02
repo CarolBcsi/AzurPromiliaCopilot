@@ -98,7 +98,7 @@ class FieldCombat(CombatState, CombatTeam):
         One step of fighting by hand
 
         Args:
-            bars (list[EnemyBar]): Enemies on screen
+            bars (list[EnemyBar]): Enemies on screen, may be empty when only the COMBO counter tells
         """
         if self._field_skill.reached():
             self.field_tap(FIGHT_SKILL)
@@ -109,8 +109,8 @@ class FieldCombat(CombatState, CombatTeam):
         if self.is_kibo_ready():
             self.field_tap(FIGHT_KIBO)
         # Step toward the nearest enemy when it is far: its bar is small and high on the screen
-        bar = bars[0]
-        if bar.w < 60 and bar.y < 300:
+        bar = bars[0] if bars else None
+        if bar is not None and bar.w < 60 and bar.y < 300:
             dx = max(min((bar.center[0] - 640) / 320, 1.), -1.)
             self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=-JOYSTICK_RADIUS, duration=0.6)
         self.field_attack()
@@ -171,7 +171,8 @@ class FieldCombat(CombatState, CombatTeam):
 
             bars = enemy_bars(self.device.image)
             auto = self.is_auto_fighting()
-            if bars or auto:
+            combo = self.is_combo()
+            if bars or auto or combo:
                 fought = True
                 idle.clear()
                 hp = self.hp_ratio()
