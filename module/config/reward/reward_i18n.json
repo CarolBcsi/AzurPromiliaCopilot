@@ -3,11 +3,11 @@
     "_info": {
       "zh-CN": {
         "name": "免费福利",
-        "help": "领取不花钱的奖励：邮件附件、每日签到、星之旅录、活动、星临图志和商城里的免费礼包。只领取，不会购买或兑换任何东西。登录时自动弹出的月卡奖励和签到页面在任何任务中都会自动处理"
+        "help": "领取不花钱的奖励：邮件附件、每日签到、星之旅录、活动、星临图志、成就点数奖励和商城里的免费礼包。只领取，不会购买或兑换任何东西。登录时自动弹出的月卡奖励和签到页面在任何任务中都会自动处理"
       },
       "en-US": {
         "name": "Freebies",
-        "help": "Claims the rewards that cost nothing: mail attachments, the daily sign-in, the journey record, events, the kibo codex and the free packs of the shop. Only claims, never buys or exchanges anything. The monthly card reward and the sign-in page that pop up at login are handled during any task"
+        "help": "Claims the rewards that cost nothing: mail attachments, the daily sign-in, the journey record, events, the kibo codex, the achievement point milestones and the free packs of the shop. Only claims, never buys or exchanges anything. The monthly card reward and the sign-in page that pop up at login are handled during any task"
       }
     },
     "Mail": {
@@ -58,6 +58,16 @@
       "en-US": {
         "name": "Kibo codex survey rewards",
         "help": "Claim the survey rewards of the kibo codex 星临图志 (kibo survey level ups)"
+      }
+    },
+    "Achievement": {
+      "zh-CN": {
+        "name": "成就奖励",
+        "help": "成就点数达到下一档（每 100 点）时，在「成就」页领取该档奖励（秘虹晶和尤尼）。成就点数随游戏进度自动累积"
+      },
+      "en-US": {
+        "name": "Achievement rewards",
+        "help": "When the achievement points reach the next milestone (every 100 points), claim its reward (秘虹晶 and 尤尼) on the 成就 page. Points come in by themselves as you play"
       }
     },
     "Shop": {

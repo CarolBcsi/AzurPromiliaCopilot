@@ -194,6 +194,12 @@ page_shop.link(MENU_CLOSE, destination=page_menu)
 page_codex = Page(CODEX_CHECK)
 page_menu.link(MENU_GOTO_CODEX, destination=page_codex)
 page_codex.link(MENU_CLOSE, destination=page_menu)
+# 成就, the achievements and their point milestones (rewards audit, extras)
+from assets.freebies.asset import ACHIEVEMENT_CHECK, MENU_GOTO_ACHIEVEMENT  # noqa: E402
+
+page_achievement = Page(ACHIEVEMENT_CHECK)
+page_menu.link(MENU_GOTO_ACHIEVEMENT, destination=page_achievement)
+page_achievement.link(MENU_CLOSE, destination=page_menu)
 
 """
 Homestead (tasks/home)
