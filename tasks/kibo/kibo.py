@@ -111,6 +111,12 @@ class KiboCatch(KiboCatchUI, World):
             self.kibo_log.add(spot)
             self.kibo_log.save()
 
+    def kibo_seen_add(self, spot):
+        # A kibo locked on and not caught: it lives here, the spot is worth another look
+        if self.kibo_log is not None:
+            self.kibo_log.add(spot, caught=False)
+            self.kibo_log.save()
+
     def kibo_turn_around(self):
         """
         Turn the camera to the other half of the circle, closed loop on the view cone of the minimap
@@ -159,6 +165,8 @@ class KiboCatch(KiboCatchUI, World):
                 if result == 'no_card':
                     self.kibo_no_card = True
                     raise KiboHuntOver('No 星结卡 left above the reserve')
+                if self.kibo_seen:
+                    self.kibo_seen_add(spot)
                 break
             if result == 'refused':
                 # Star-link does not open here, e.g. in a fight

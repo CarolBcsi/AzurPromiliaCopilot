@@ -133,10 +133,11 @@ def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, log=None):
         teleports (list[Teleport]): Teleports that may be used
         species: KiboSpecies keywords or ids, None for any catchable kibo
         radius (float): Metres around the landing points
-        log (KiboSpotLog): Spots where kibo were found, they come first
+        log (KiboSpotLog): Spots where kibo were caught or seen, they come first
 
     Returns:
-        list[RouteTarget]: Spots near the landing points, the most kibo first (found ones, then placements)
+        list[RouteTarget]: Spots near the landing points, the most kibo first: caught there, seen there, then
+            placements of the data
     """
     spots = []
     for group in group_spots(wild_placements(plane, species=species)):
@@ -145,8 +146,9 @@ def kibo_spots(plane, teleports, species=None, radius=KIBO_RADIUS, log=None):
             spots.append(spot)
 
     def key(spot):
-        found = log.caught(spot) if log is not None else 0
-        return -found, -spot.item_id, landing_distance(spot, teleports)
+        caught = log.caught(spot) if log is not None else 0
+        seen = log.seen(spot) if log is not None else 0
+        return -caught, -seen, -spot.item_id, landing_distance(spot, teleports)
 
     spots.sort(key=key)
     return spots
@@ -192,9 +194,23 @@ class KiboSpotLog:
         """
         return self.spots.get(spot.key, {}).get('caught', 0)
 
-    def add(self, spot, now=None):
-        entry = self.spots.setdefault(spot.key, {'caught': 0, 'position': list(spot.position)})
-        entry['caught'] += 1
+    def seen(self, spot):
+        """
+        Returns:
+            int: Kibo locked on at a spot so far, caught or not
+        """
+        return self.spots.get(spot.key, {}).get('seen', 0)
+
+    def add(self, spot, caught=True, now=None):
+        """
+        Args:
+            spot (RouteTarget):
+            caught (bool): False for a kibo locked on but not caught
+        """
+        entry = self.spots.setdefault(spot.key, {'caught': 0, 'seen': 0, 'position': list(spot.position)})
+        entry['seen'] = entry.get('seen', 0) + 1
+        if caught:
+            entry['caught'] = entry.get('caught', 0) + 1
         entry['time'] = int(time.time() if now is None else now)
 
     def save(self):

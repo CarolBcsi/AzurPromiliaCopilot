@@ -141,6 +141,8 @@ def card_family(image, area):
 class KiboCatchUI(UI):
     # Species of the last kibo caught, None if unknown
     caught_kibo: 'KiboSpecies | None' = None
+    # If the last catch() locked on a kibo, caught or not
+    kibo_seen = False
 
     """
     Star-link mode
@@ -490,6 +492,7 @@ class KiboCatchUI(UI):
         """
         logger.hr('Kibo catch', level=2)
         self.caught_kibo = None
+        self.kibo_seen = False
         result = None
         thrown = 0
         entered = 0
@@ -566,6 +569,7 @@ class KiboCatchUI(UI):
                 result = 'missed' if thrown else 'none'
                 continue
             thrown += 1
+            self.kibo_seen = True
 
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result

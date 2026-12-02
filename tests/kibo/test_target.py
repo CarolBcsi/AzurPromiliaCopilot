@@ -57,6 +57,11 @@ class TestSpots:
         assert log.caught(last) == 1
         # A spot where a kibo was caught comes first, whatever the data says
         assert kibo_spots(100000, teleports, log=log)[0].key == last.key
+        # Then the ones where kibo were seen
+        seen = spots[-2]
+        log.add(seen, caught=False)
+        assert log.seen(seen) == 1 and log.caught(seen) == 0
+        assert [s.key for s in kibo_spots(100000, teleports, log=log)[:2]] == [last.key, seen.key]
 
     def test_plan(self):
         teleports = [Teleport.find(WOLF_NODE)]
