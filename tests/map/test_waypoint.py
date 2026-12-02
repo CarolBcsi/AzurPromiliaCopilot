@@ -5,7 +5,7 @@ speed after a short acceleration, observed at about 3 frames per second with noi
 import numpy as np
 
 from tasks.map.control.waypoint import Command, GotoController, MotionModel, Waypoint, ensure_waypoints
-from tasks.map.resource.resource import distance
+from tasks.map.resource.resource import angle_diff, distance
 
 
 class Wall:
@@ -80,8 +80,12 @@ class Character:
             self.p = q
 
 
-def simulate(controller, character, seconds=40., interval=0.33, age=0.15, noise=0.15, blackout=None, seed=0):
+def simulate(controller, character, seconds=40., interval=0.33, age=0.15, noise=0.15, blackout=None, seed=0,
+             cone=None):
     """
+    Args:
+        cone: callable(t, character, rng) -> the view cone the minimap reads, None if not readable
+
     Returns:
         tuple[str, list]: Final action, log of (time, position, command)
     """
@@ -92,6 +96,8 @@ def simulate(controller, character, seconds=40., interval=0.33, age=0.15, noise=
         position = tuple(character.p + rng.normal(0, noise, 2))
         if blackout is not None and blackout[0] <= t < blackout[1]:
             position = None
+        if cone is not None:
+            controller.camera_hint(cone(t, character, rng))
         command = controller.step(position, t, age=age)
         log.append((t, tuple(character.p), command))
         # The command takes effect after the processing time
@@ -203,6 +209,56 @@ class TestGoto:
         assert action == 'arrive'
         assert controller.retouches == 1
         assert distance(character.p, (20., 5.)) <= 1.8
+
+    @staticmethod
+    def cone(t, character, rng):
+        # The cone reads CONE_OFFSET off the camera, with noise, one reading in eight far off
+        if rng.uniform() < 0.125:
+            return float(rng.uniform(0, 360))
+        return (character.camera - GotoController.CONE_OFFSET + rng.normal(0, 4)) % 360
+
+    def test_cone_is_the_camera(self):
+        controller = GotoController(Waypoint((-30., 25.)), camera=300.)
+        character = Character((0., 0.), camera=140.)
+        action, log = simulate(controller, character, cone=self.cone)
+        assert action == 'arrive'
+        assert distance(character.p, (-30., 25.)) <= 1.8
+        assert abs(angle_diff(controller.camera, 140.)) < 8
+
+    def test_cone_follows_a_turned_camera(self):
+        # The game turns the camera on its own (after a jump on a mount): the cone follows within frames
+        controller = GotoController(Waypoint((40., 30.)))
+        character = Character((0., 0.), camera=40.)
+
+        def cone(t, character, rng):
+            if t > 2.:
+                character.camera = 160.
+            return self.cone(t, character, rng)
+
+        action, log = simulate(controller, character, cone=cone)
+        assert action == 'arrive'
+        assert abs(angle_diff(controller.camera, 160.)) < 8
+
+    def test_slide_not_learnt_while_the_cone_reads(self):
+        # Pushed east, the character slides north along a wall: with the cone readable the camera stays
+        controller = GotoController(Waypoint((50., 0.)))
+        t, position = 0., (0., 0.)
+        for _ in range(12):
+            controller.camera_hint(0. - GotoController.CONE_OFFSET)
+            controller.step(position, t)
+            t += 0.33
+            position = (position[0], position[1] + 1.2)
+        assert abs(angle_diff(controller.camera, 0.)) < 1
+
+    def test_riding_does_not_jump(self):
+        class Riding(MotionModel):
+            JUMP = False
+
+        wall = Wall((10., -50.), (10., 50.), jumpable=True)
+        character = Character((0., 0.), camera=0., walls=[wall])
+        action, log = simulate(GotoController(Waypoint((30., 0.)), motion=Riding), character)
+        assert action == 'stuck'
+        assert not any(c.action == 'jump' for _, _, c in log)
 
     def test_already_there(self):
         controller = GotoController(Waypoint((1., 1.)))
