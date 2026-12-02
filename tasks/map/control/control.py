@@ -45,7 +45,9 @@ class MountMotion(MotionModel):
 class MapControl(NavState):
     # Seconds between two screenshots while walking, the loop is about 0.3 s with ADB screenshots
     GOTO_SCREENSHOT_INTERVAL = 0.1
-    # Ride when the walk left is at least this long, get off this far from the end
+    # Ride when the walk left is at least this long, get off this far from the end. Most rides stall 50-80 m in
+    # and go on on foot, still the walks of 50-150 m arrived more often riding: nav soak 11 of 27 riding from
+    # 50 m, 6 of 25 on foot (the same tours with riding from 150 m on), 31-43 against 25 m per minute walking
     MOUNT_DISTANCE = 50.
     DISMOUNT_DISTANCE = 10.
     # Seconds to wait for the mount to show up or to go away, and for the button to show at all

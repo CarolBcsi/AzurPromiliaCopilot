@@ -135,6 +135,10 @@ class MinimapTracker:
     # The world HUD scores 0.69-0.83, other pages at most 0.22 (560 captures)
     RIM_RADII = (75.5, 76.5, 77.5)
     RIM_VISIBLE = 0.45
+    # Share of the rim brighter than the disc inside it, when the scene outside is as bright as the rim: a white
+    # rock or crystal right behind the minimap (nav soak: 2 walks lost for 12 s at 0.22 by the rule above, 1.0
+    # by this one; pages without the minimap 0.33 at most, the HUD 0.83 and up)
+    RIM_INSIDE = 0.75
 
     def __init__(self, plane=None):
         self.plane = None
@@ -256,7 +260,8 @@ class MinimapTracker:
 
     def minimap_visible(self, image):
         """
-        Whether the world HUD shows the minimap: its thin rim is a circle brighter than both of its sides
+        Whether the world HUD shows the minimap: its thin rim is a circle brighter than both of its sides,
+        or than the disc inside it when the scene behind is bright
 
         Returns:
             bool:
@@ -264,14 +269,16 @@ class MinimapTracker:
         x, y = MINIMAP_CENTER
         half = 82
         luma = image[y - half:y + half + 1, x - half:x + half + 1].astype(np.float32).mean(axis=2).ravel()
-        best = 0.
+        both, inside = 0., 0.
         for (ring, s_ring), (inner, s_inner), (outer, s_outer) in self._rim_index():
             def sector_mean(index, sectors):
                 return np.bincount(sectors, weights=luma[index], minlength=36) / np.maximum(
                     np.bincount(sectors, minlength=36), 1)
-            diff = sector_mean(ring, s_ring) - np.maximum(sector_mean(inner, s_inner), sector_mean(outer, s_outer))
-            best = max(best, float((diff > 4).mean()))
-        return best >= self.RIM_VISIBLE
+            ring_mean, inner_mean = sector_mean(ring, s_ring), sector_mean(inner, s_inner)
+            diff = ring_mean - np.maximum(inner_mean, sector_mean(outer, s_outer))
+            both = max(both, float((diff > 4).mean()))
+            inside = max(inside, float((ring_mean - inner_mean > 4).mean()))
+        return both >= self.RIM_VISIBLE or inside >= self.RIM_INSIDE
 
     def get_mask(self, crop):
         """
