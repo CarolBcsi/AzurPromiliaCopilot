@@ -266,10 +266,12 @@ page_worldmap.link(WORLDMAP_BACK, destination=page_bigmap)
 """
 Kibo (tasks/kibo): star-link mode and the showcase of a kibo just caught
 """
-from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE, STARLINK_CHECK, STARLINK_EXIT  # noqa: E402
+from assets.kibo.card.asset import CARD_BIG  # noqa: E402
+from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE, STARLINK_EXIT  # noqa: E402
 
-# Star-link mode of the world, the world HUD hidden, left by its red X
-page_starlink = Page(STARLINK_CHECK)
+# Star-link mode of the world, the world HUD hidden, left by its red X. Checked by the selected card of the
+# card column, the throw button is translucent and does not match over a bright scene
+page_starlink = Page(CARD_BIG)
 page_starlink.link(STARLINK_EXIT, destination=page_main)
 # Showcase of a kibo just caught, closed by tapping the blank area. It ends in page_main
 page_get_pet = Page(GET_PET_CHECK)

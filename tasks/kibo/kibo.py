@@ -37,6 +37,8 @@ class KiboCatch(KiboCatchUI, World):
     # and from there the kibo is near the level of the crosshair. Blocked on the way this close is close enough
     STOP_THRESHOLD = 14.
     STOP_BLOCKED = 20.
+    # A kibo of the data may have been caught by the player, or wander off: many misses in a row are normal
+    FAILURES_IN_ROW = 15
 
     # Kibo to catch in this run, caught so far, and if the cards ran out
     kibo_need = 0

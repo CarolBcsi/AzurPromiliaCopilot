@@ -13,9 +13,11 @@ How it goes on the Android client (CN 1.0.1, 1280x720, found live on 2026-12-02)
 - With the crosshair on a kibo its success rate shows above the crosshair in white (「100%」) with a coloured
   arc around it. The rate lingers a moment after the crosshair left the kibo, a lock is confirmed on a still
   camera before throwing.
-- Releasing throws. A miss costs nothing, the card comes back. A hit plays the star-link for ~3 s and ends on
-  the showcase of the kibo (name, level, NEW for a new species, 一键放生 / 选择小屋 / 查看详情), closed by
-  tapping the blank area. Star-link mode is left by itself.
+- Releasing throws. A miss costs nothing, the card comes back and the mode stays. A hit plays the star-link
+  for ~6 s and leaves the mode by itself. A new species then shows its showcase (name, level, NEW,
+  一键放生 / 选择小屋 / 查看详情), closed by tapping the blank area; a species caught before shows a StarLink
+  banner (星结成功！) on the world HUD that turns into a notice: Lv.9 嘟噜, 奇波星结进度 3/5, +50.
+- Riding a mount works the same, the throw button sits 35 px further left.
 """
 import re
 from dataclasses import dataclass
@@ -26,15 +28,16 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.kibo.card.asset import CARD_BIG, CARD_SMALL
-from assets.kibo.catch.asset import GET_PET_CHECK, GET_PET_CLOSE, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT
-from module.base.button import ClickButton
+from assets.kibo.catch.asset import (
+    CATCH_NOTICE, GET_PET_CHECK, GET_PET_CLOSE, LOCK_BONUS, STARLINK_CHECK, STARLINK_ENTER, STARLINK_EXIT)
+from module.base.button import ClickButton, get_button
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
 from tasks.kibo.card import FAMILIES
 from tasks.kibo.keywords import KiboSpecies
 
-# Where the throw button is held, the centre of its glyph
+# Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526)
 THROW_POINT = (1057, 527)
 # px of scene the camera turns per px the finger moves while the throw button is held
 AIM_GAIN = 4.1
@@ -65,9 +68,11 @@ class OcrRate(Ocr):
 OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
 # Name of the kibo on its showcase, e.g. 嘟噜
 OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
+# Level and name on the notice of a catch, e.g. Lv.9 嘟噜
+OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 
 
-def aim_sweep(width=120, step=10, rows=(0, 10, 20)):
+def aim_sweep(width=100, step=10, rows=(0, 12)):
     """
     Finger offsets of the aim, from the view straight ahead outwards: right, then left, then the same
     a bit lower and lower again, for the kibo closer to the feet.
@@ -139,9 +144,10 @@ class KiboCatchUI(UI):
     def is_in_starlink(self, interval=0):
         """
         Returns:
-            bool: In star-link mode, the throw button not held
+            bool: In star-link mode: the throw button not held, or the selected card of the column
+                (the throw button is translucent and may not match over a bright scene)
         """
-        return self.appear(STARLINK_CHECK, interval=interval)
+        return self.appear(STARLINK_CHECK, interval=interval) or self.appear(CARD_BIG, interval=interval)
 
     def is_target_locked(self):
         """
@@ -151,6 +157,14 @@ class KiboCatchUI(UI):
         x1, y1, x2, y2 = RATE_AREA
         white = int((self.device.image[y1:y2, x1:x2].min(axis=2) >= 230).sum())
         return white >= RATE_WHITE
+
+    def is_target_aimed(self):
+        """
+        Returns:
+            bool: If the crosshair is on a kibo right now: its rate shows and the bonus rows beside it.
+                The rate lingers a moment after the crosshair left the kibo, the bonus rows do not
+        """
+        return self.is_target_locked() and self.appear(LOCK_BONUS)
 
     def starlink_rate(self):
         """
@@ -193,6 +207,23 @@ class KiboCatchUI(UI):
             if self.ui_additional():
                 continue
 
+    def handle_starlink_exit(self, interval=3):
+        """
+        Click the red X of star-link mode. Over a bright background the X does not match, it is clicked by
+        its place, the same for riding a mount.
+
+        Returns:
+            bool: If clicked
+        """
+        if not self.is_in_starlink():
+            return False
+        timer = self.get_interval_timer(STARLINK_EXIT, interval=interval)
+        if not timer.reached():
+            return False
+        self.device.click(STARLINK_EXIT)
+        timer.reset()
+        return True
+
     def starlink_leave(self, skip_first_screenshot=True):
         """
         Pages:
@@ -203,8 +234,7 @@ class KiboCatchUI(UI):
         for _ in self.loop(skip_first=skip_first_screenshot):
             if self.is_in_main():
                 break
-            if self.is_in_starlink(interval=3):
-                self.device.click(STARLINK_EXIT)
+            if self.handle_starlink_exit():
                 continue
             if self.handle_get_pet():
                 continue
@@ -302,7 +332,7 @@ class KiboCatchUI(UI):
         builder.send()
         self.device.stuck_record_clear()
 
-    def starlink_aim(self, sweep=None, settle=250, confirm=350):
+    def starlink_aim(self, sweep=None, settle=250, confirm=200):
         """
         Hold the throw button and turn the camera until the crosshair is on a kibo, then release: the throw.
         When no kibo comes under the crosshair the finger goes back and is released there, which throws at
@@ -311,7 +341,7 @@ class KiboCatchUI(UI):
         Args:
             sweep: Finger offsets to try, see aim_sweep()
             settle (int): ms to wait after each move for the camera
-            confirm (int): ms of still camera a lock has to last
+            confirm (int): ms of still camera the crosshair has to stay on the kibo
 
         Returns:
             bool: If thrown at a kibo
@@ -322,8 +352,13 @@ class KiboCatchUI(UI):
         """
         if sweep is None:
             sweep = aim_sweep()
-        logger.info('Star-link aim')
-        origin = THROW_POINT
+        # The throw button of the last match, it moves when riding a mount
+        if self.appear(STARLINK_CHECK):
+            x1, y1, x2, y2 = get_button(STARLINK_CHECK).button
+            origin = ((x1 + x2) // 2, (y1 + y2) // 2)
+        else:
+            origin = THROW_POINT
+        logger.info(f'Star-link aim from {origin}')
         point = origin
         builder = TouchBuilder(self.device, contact=3)
         locked = False
@@ -342,13 +377,13 @@ class KiboCatchUI(UI):
                 self._aim_send(builder)
                 point = target
                 self.device.screenshot()
-                if not self.is_target_locked():
+                if not self.is_target_aimed():
                     continue
-                # The rate lingers after the crosshair passed the kibo, it has to stay on a still camera
+                # Still on the kibo with the camera still, a kibo walks
                 builder.wait(confirm)
                 self._aim_send(builder)
                 self.device.screenshot()
-                if self.is_target_locked():
+                if self.is_target_aimed():
                     rate = OCR_RATE.ocr_single_line(self.device.image)
                     logger.info(f'Star-link target locked at {dx:+d},{dy:+d}, rate {rate}%')
                     locked = True
@@ -393,6 +428,24 @@ class KiboCatchUI(UI):
             return True
         return True
 
+    def handle_catch_notice(self):
+        """
+        The notice of a catch on the world HUD, for a kibo whose species was caught before.
+
+        Returns:
+            bool: If the notice shows
+        """
+        if not self.appear(CATCH_NOTICE):
+            return False
+        if self.caught_kibo is None:
+            name = OCR_CATCH_NOTICE_NAME.ocr_single_line(self.device.image)
+            try:
+                self.caught_kibo = KiboSpecies.find_ocr(name)
+            except Exception:
+                logger.warning(f'Unknown kibo caught: {name!r}')
+            logger.attr('KiboCaught', self.caught_kibo)
+        return True
+
     def catch(self, card='cheapest', reserve=0, throws=3, skip_first_screenshot=True):
         """
         Catch the kibo in front of the player.
@@ -418,9 +471,11 @@ class KiboCatchUI(UI):
         thrown = 0
         entered = 0
         card_checked = False
-        # After a hit the star-link plays ~6 s before the showcase, with ~2.5 s without the rate shown;
-        # after a miss the plain crosshair stays
+        # After a hit the star-link plays ~6 s, with ~2.5 s without the rate shown; after a miss the plain
+        # crosshair stays
         miss_timer = Timer(4, count=8)
+        # Back on the world HUD after a throw, the notice of the catch follows the StarLink banner
+        notice_timer = Timer(6, count=12)
         for _ in self.loop(skip_first=skip_first_screenshot):
             if result is not None and self.is_in_main():
                 break
@@ -428,6 +483,18 @@ class KiboCatchUI(UI):
                 result = 'caught'
                 continue
             if self.is_in_main():
+                if thrown:
+                    # Star-link mode closes by itself after a catch
+                    if self.handle_catch_notice():
+                        result = 'caught'
+                        break
+                    if not notice_timer.started():
+                        notice_timer.start()
+                    if notice_timer.reached():
+                        logger.warning('Star-link mode closed without a catch')
+                        result = 'missed'
+                        break
+                    continue
                 if entered >= 3:
                     logger.warning('Star-link mode does not open')
                     result = 'refused'
@@ -435,6 +502,7 @@ class KiboCatchUI(UI):
                 if self.handle_starlink_enter():
                     entered += 1
                 continue
+            notice_timer.clear()
             if not self.is_in_starlink():
                 # The star-link playing over the HUD, a popup
                 if self.ui_additional():
@@ -443,8 +511,7 @@ class KiboCatchUI(UI):
             # In star-link mode
             entered = 0
             if result is not None:
-                if self.appear_then_click(STARLINK_EXIT, interval=3):
-                    continue
+                self.handle_starlink_exit()
                 continue
             if thrown:
                 if self.is_target_locked():

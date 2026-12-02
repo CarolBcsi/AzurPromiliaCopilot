@@ -6,6 +6,18 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/kibo/catch'
 
+# World HUD after a catch of a kibo caught before (no showcase), the notice 奇波星结进度 under its name
+CATCH_NOTICE = Asset(
+    path=_path_, name='CATCH_NOTICE',
+    search=(35, 380, 180, 520),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(55, 444, 141, 460), color=(113, 116, 110)
+            # source='~world_catch_notice.webp'
+        ),
+    )
+)
 # The showcase of a kibo just caught, the button 选择小屋 of the bottom row (一键放生 is left of it, never click there)
 GET_PET_CHECK = Asset(
     path=_path_, name='GET_PET_CHECK',
@@ -27,10 +39,26 @@ GET_PET_CLOSE = Asset(
         ),
     )
 )
-# Star-link mode, the white card glyph of the throw button 长按瞄准, matched by its white shape. Hold it to aim, release to throw
+# Star-link mode, 星结卡加成, the first bonus row right of the crosshair. It shows while the crosshair is on a kibo, not while the rate lingers after the crosshair left it
+LOCK_BONUS = Asset(
+    path=_path_, name='LOCK_BONUS',
+    search=(700, 320, 900, 410),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(744, 341, 812, 356), color=(122, 122, 116)
+            # source='~starlink_lock_day.webp'
+        ),
+        Template(
+            frame=2, area=(744, 341, 812, 356), color=(112, 114, 111)
+            # source='~starlink_lock_night.webp'
+        ),
+    )
+)
+# Star-link mode, the white card glyph of the throw button 长按瞄准, matched by its white shape. Hold it to aim, release to throw. Riding a mount it sits 35 px further left
 STARLINK_CHECK = Asset(
     path=_path_, name='STARLINK_CHECK',
-    search=(1018, 489, 1097, 571),
+    search=(985, 489, 1097, 571),
     button=(1040, 510, 1074, 545),
     match=Template.match_template_luma,
     template=lambda: (
@@ -55,10 +83,10 @@ STARLINK_ENTER = Asset(
         ),
     )
 )
-# Star-link mode, the red X that leaves it. Hidden while the throw button is held
+# Star-link mode, the red X that leaves it, at (1170, 375) when riding a mount. Hidden while the throw button is held; over a bright background it does not match, it is clicked by its place
 STARLINK_EXIT = Asset(
     path=_path_, name='STARLINK_EXIT',
-    button=(1160, 356, 1200, 396),
+    button=(1163, 360, 1187, 390),
     match=Template.match_template_luma,
     template=lambda: (
         Template(

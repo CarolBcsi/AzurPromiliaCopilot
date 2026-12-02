@@ -37,6 +37,28 @@ class TestStarlinkMode:
         assert main.is_in_starlink()
         assert column(main) == (COLUMN, [1])
 
+    @image('kibo/starlink_bright.webp')
+    def test_bright_scene(self, main: KiboCatchUI):
+        # The white fur of the mount behind the translucent buttons: the card column tells
+        assert main.is_in_starlink()
+        assert main.ui_get_current_page() == page_starlink
+        assert main.handle_starlink_exit()
+        assert [button.name for button in main.device.clicks] == ['STARLINK_EXIT']
+
+    @image('kibo/starlink_mounted.webp')
+    def test_mounted(self, main: KiboCatchUI):
+        # Riding a mount the throw button sits further left, a kibo is near the crosshair
+        assert main.is_in_starlink()
+        assert main.ui_get_current_page() == page_starlink
+        assert column(main) == ([('green', 73), ('blue', 7), ('blue', 10), ('purple', 4), ('gold', 5)], [0])
+
+    @image('kibo/world_catch_notice.webp')
+    def test_catch_notice(self, main: KiboCatchUI):
+        # A kibo of a species caught before: no showcase, the notice on the world HUD
+        assert main.is_in_main()
+        assert main.handle_catch_notice()
+        assert main.caught_kibo == KiboSpecies.find('嘟噜')
+
     @image('kibo/world_after_catch.webp')
     def test_world(self, main: KiboCatchUI):
         # The world HUD after a catch, with the 新发现 notice of the new species
@@ -49,13 +71,15 @@ class TestTarget:
     @image('kibo/starlink_locked_day.webp')
     def test_locked(self, main: KiboCatchUI):
         assert main.is_target_locked()
+        assert main.is_target_aimed()
         assert main.starlink_rate() == 100
 
     @image('kibo/starlink_locked_held.webp')
     def test_locked_aiming(self, main: KiboCatchUI):
         # While the throw button is held its glyph follows the finger, the column stays
-        assert not main.is_in_starlink()
+        assert main.is_in_starlink()
         assert main.is_target_locked()
+        assert main.is_target_aimed()
         assert main.starlink_rate() == 100
         assert column(main) == (COLUMN, [0])
 
@@ -63,6 +87,7 @@ class TestTarget:
     def test_fading(self, main: KiboCatchUI):
         # The crosshair left the kibo (behind a tree), the rate fades to grey: no throw here
         assert not main.is_target_locked()
+        assert not main.is_target_aimed()
         assert main.starlink_rate() == 0
 
 
@@ -94,4 +119,4 @@ class TestGetPet:
         assert main.ui_get_current_page() == page_get_pet
         assert main.handle_get_pet()
         assert main.caught_kibo == KiboSpecies.find('嘟噜')
-        assert [str(button) for button in main.device.clicks] == ['GET_PET_CLOSE']
+        assert [button.name for button in main.device.clicks] == ['GET_PET_CLOSE']
