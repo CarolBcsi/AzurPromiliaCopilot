@@ -215,6 +215,9 @@ class FieldCombat(CombatState, CombatTeam):
                     logger.info('Nothing left on screen, the fight is over')
                     result = 'win'
                     break
+                # Attacks go on: an enemy out of sight for a moment (a jump, a burrow, a phase change) shows up
+                # again in the COMBO counter, a dead one does not
+                self.field_attack()
                 continue
             # Creatures that are not fighting show a name label only, no HP bar: lock on to the nearest
             # one and attack, it starts the fight (a creature that does not attack ignores native auto)
