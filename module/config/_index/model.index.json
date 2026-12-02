@@ -1,5 +1,6 @@
 {
   "alas/alas_model.py": {},
+  "chest/chest_model.py": {},
   "combat/combat_model.py": {},
   "dashboard/dashboard_model.py": {},
   "gather/gather_model.py": {},

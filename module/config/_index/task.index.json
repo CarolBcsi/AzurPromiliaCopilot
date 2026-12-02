@@ -32,6 +32,13 @@
     },
     "config": {"task": ["DataUpdate"], "group": []}
   },
+  "Chest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Chest"},
+      "Chest": {"file": "chest/chest_model.py", "cls": "Chest", "task": "Chest"}
+    },
+    "config": {"task": ["Chest"], "group": []}
+  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
