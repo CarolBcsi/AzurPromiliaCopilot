@@ -410,12 +410,16 @@ class MinimapTracker:
         return self._arrow_templates
 
     def _arrow_error(self, region, angle):
+        """
+        Returns:
+            float: 1 - normalised correlation of the arrow at this angle, the best place around the centre.
+                Normalised, so a bright or a dark map under the arrow does not matter
+        """
         template, mask = self.arrow_templates[angle % 360]
-        count = mask.sum()
-        if count < 10:
+        if mask.sum() < 10:
             return np.inf
-        result = cv2.matchTemplate(region, template, cv2.TM_SQDIFF, mask=cv2.merge([mask] * 3))
-        return float(result.min()) / count / 3
+        result = match_masked(region, template, mask)
+        return 1. - float(result.max())
 
     def update_rotation(self, image):
         """
