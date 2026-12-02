@@ -52,8 +52,8 @@
       "kibo/kibo_i18n.json"
     ],
     "config": {
-      "task": [],
-      "group": [["KiboCatch", "KiboCatch"], ["KiboCatch", "Scheduler"]]
+      "task": ["KiboCatch"],
+      "group": []
     }
   },
   "reward": {

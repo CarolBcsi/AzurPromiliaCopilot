@@ -16,10 +16,3 @@ KiboCatch:
     CardReserve:
       value: 5
       range: 0~9999
-
-# Spots tried recently: "<plane>:<object id>=<unix time>" until when each is skipped, see tasks/kibo/target.py
-KiboSpots:
-  args:
-    Record:
-      value: ""
-      hide: true

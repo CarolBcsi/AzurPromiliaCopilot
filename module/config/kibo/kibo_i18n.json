@@ -284,11 +284,5 @@
         "help": "Keep at least this many of each card, e.g. for hatching"
       }
     }
-  },
-  "KiboSpots": {
-    "_info": {
-      "zh-CN": {"name": "星结过的地点", "help": ""},
-      "en-US": {"name": "Spots Tried", "help": ""}
-    }
   }
 }

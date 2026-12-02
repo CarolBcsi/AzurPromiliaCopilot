@@ -96,8 +96,7 @@
   "KiboCatch": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboCatch"},
-      "KiboCatch": {"file": "kibo/kibo_model.py", "cls": "KiboCatch", "task": "KiboCatch"},
-      "KiboSpots": {"file": "kibo/kibo_model.py", "cls": "KiboSpots", "task": "KiboCatch"}
+      "KiboCatch": {"file": "kibo/kibo_model.py", "cls": "KiboCatch", "task": "KiboCatch"}
     },
     "config": {"task": ["KiboCatch"], "group": []}
   },

@@ -40,7 +40,3 @@ class KiboCatch(a.GroupBase):
     Species: LITERAL_KiboCatch_Species = 'any'
     Card: LITERAL_KiboCatch_Card = 'cheapest'
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 5
-
-
-class KiboSpots(a.GroupBase):
-    Record: str = ''
