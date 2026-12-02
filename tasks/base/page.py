@@ -143,7 +143,7 @@ from assets.combat.page.asset import (  # noqa: E402
     COMMISSION_STAR_ON,
 )
 from assets.crisis.page.asset import CRISIS_CHECK  # noqa: E402
-from assets.dungeon.page.asset import DAILY_CHECK  # noqa: E402
+from assets.dungeon.page.asset import COMMISSION_GOTO_MAIN, DAILY_CHECK, MAIN_QUEST_CHECK  # noqa: E402
 from assets.weekly.page.asset import WEEKLY_CHECK  # noqa: E402
 
 page_commission = Page(COMMISSION_REGIONAL_ON)
@@ -165,6 +165,11 @@ page_commission.link(COMMISSION_GOTO_WEEKLY, destination=page_weekly_remnant)
 page_crisis = Page(CRISIS_CHECK)
 page_crisis.link(MENU_BACK, destination=page_commission_star)
 page_commission_star.link(COMMISSION_GOTO_CRISIS, destination=page_crisis)
+
+# 主线委托: the chapters of the main commissions, their stages open the 单人挑战 setup page
+page_main_quest = Page(MAIN_QUEST_CHECK)
+page_main_quest.link(MENU_BACK, destination=page_commission)
+page_commission.link(COMMISSION_GOTO_MAIN, destination=page_main_quest)
 
 """
 Bag (tasks/data_update, tasks/combat/potion)

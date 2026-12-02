@@ -10,13 +10,13 @@ from assets.dungeon.page.asset import (
 )
 from module.ocr.ocr import Digit, Ocr
 from module.ui.switch import Switch
-from tasks.base.page import page_dungeon_daily, page_main
-from tasks.combat.combat import Combat
+from tasks.base.page import page_dungeon_daily, page_main, page_main_quest
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.potion import StaminaPotion
 from tasks.combat.stamina import STAMINA_MINUTES
 from tasks.combat.team import CombatTeam
 from tasks.dungeon.keywords import DailyDungeon
+from tasks.dungeon.main_quest import MAIN_QUEST_COST, MainQuest
 
 DUNGEON_TAB = Switch('DungeonTab', is_selector=True)
 DUNGEON_TAB.add_state('DailyDungeonTab_1', DUNGEON_TAB_MATERIAL)
@@ -54,7 +54,7 @@ def difficulty_lower(losses, fallback, losses_per_step):
     return losses // max(losses_per_step, 1)
 
 
-class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
+class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
     def dungeon_title(self):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
@@ -340,6 +340,77 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             return self.combat_claimed, True
         return self.combat_claimed, self.combat_claimed >= need
 
+    def dungeon_main_quest_need(self):
+        """
+        Returns:
+            int: Runs of the main quest the weekly task 完成5次主线委托 still asks for
+        """
+        conf = self.config.Dungeon
+        if not conf.WeeklyRuns or conf.WeeklyMainQuest == 'none':
+            return 0
+        self.config.DungeonWeeklyLosses.update()
+        if self.config.DungeonWeeklyLosses.Value:
+            return 0
+        self.config.MainQuestWeek.update()
+        return max(conf.WeeklyRuns - self.config.MainQuestWeek.Value, 0)
+
+    def dungeon_main_quest_run(self, need, reserve):
+        """
+        Runs of the configured main quest stage, a stage the player cleared already.
+
+        Returns:
+            tuple[int, bool]: Runs claimed, and False if the stamina ran out before the runs were done
+
+        Pages:
+            in: Any
+            out: page_main_quest
+        """
+        code = self.config.Dungeon.WeeklyMainQuest
+        logger.hr(f'Main quest {code}', level=1)
+        logger.info(f'Main quest {code}: {need} runs of the week left')
+        self.potion_run(need=MAIN_QUEST_COST + reserve)
+        if self.config.Dungeon.ActiveSlot:
+            self.ui_ensure(page_main)
+            self.team_active_set(self.config.Dungeon.ActiveSlot)
+        self.ui_ensure(page_main_quest)
+        stamina = self.stamina_get()
+        if stamina is None or stamina < MAIN_QUEST_COST + reserve:
+            logger.info(f'Stamina {stamina}, not enough for the main quest')
+            return 0, False
+        if not self.main_quest_stage_set(code):
+            logger.error(f'Main quest {code} not found, please choose a stage you cleared')
+            return 0, True
+        self.main_quest_running = True
+        try:
+            self.combat(cost=MAIN_QUEST_COST, limit=need, reserve=reserve)
+        finally:
+            self.main_quest_running = False
+        if self.combat_claimed:
+            self.config.DungeonRunsToday.add(self.combat_claimed)
+            self.config.MainQuestWeek.update()
+            self.config.MainQuestWeek.add(self.combat_claimed)
+        self.main_quest_leave()
+        if self.combat_defeated:
+            logger.warning(f'Lost the fight of main quest {code}, the weekly runs wait for tomorrow')
+            self.config.DungeonWeeklyLosses.add()
+            return self.combat_claimed, True
+        return self.combat_claimed, self.combat_claimed >= need
+
+    def dungeon_weekly_runs(self, dungeon, reserve):
+        """
+        Returns:
+            list[tuple[callable, int]]: The weekly runs to do before the configured stage, each a function of
+                the runs wanted that returns (claimed, enough), and the runs wanted.
+                The main quest first, its stage is the easiest of them.
+        """
+        runs = []
+        need = self.dungeon_main_quest_need()
+        if need:
+            runs.append((lambda n: self.dungeon_main_quest_run(n, reserve), need))
+        for stage, need in self.dungeon_weekly_plan(dungeon):
+            runs.append((lambda n, s=stage: self.dungeon_weekly_run(s, n, reserve), need))
+        return runs
+
     def dungeon_claimed_add(self, stage):
         """
         Count the claims of the last combat()
@@ -438,10 +509,10 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         # The other tabs the weekly tasks of the battle pass ask for come first, the configured stage gets
         # the rest of the stamina
         rest = True
-        for stage, need in self.dungeon_weekly_plan(dungeon):
+        for weekly_run, need in self.dungeon_weekly_runs(dungeon, reserve):
             if limit:
                 need = min(need, limit)
-            claimed, enough = self.dungeon_weekly_run(stage, need, reserve)
+            claimed, enough = weekly_run(need)
             quest = quest or claimed > 0
             if limit:
                 limit -= claimed
@@ -450,6 +521,9 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
                     break
             if not enough:
                 rest = False
+                break
+            if self.config.DungeonWeeklyLosses.Value:
+                # A lost weekly fight, the other weekly runs wait for tomorrow too
                 break
         while rest:
             # Potions first, the bag is another page. Fights follow as long as potions were used
