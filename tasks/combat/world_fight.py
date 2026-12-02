@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
@@ -7,6 +9,16 @@ from tasks.world.keywords import WorldBoss
 
 # Elites start a fight within 3 m (world_enemy_group enterBattleRange), stop next to them
 ELITE_THRESHOLD = 3
+# Big map markers of elites the server places (MapMarkerType): 未知气息·头目, 未知气息·影
+RANDOM_ELITE_MARKERS = (26, 28)
+
+
+class FightTarget(NamedTuple):
+    # Name in the logs
+    name: str
+    plane: int
+    # World (x, z)
+    position: tuple
 
 
 def elite_options():
@@ -23,12 +35,12 @@ class WorldFight(FieldCombat, World):
     and their drops.
     """
 
-    def world_fight_elite(self, boss):
+    def world_fight_target(self, target):
         """
         Go to an elite and fight it.
 
         Args:
-            boss (WorldBoss):
+            target (FightTarget):
 
         Returns:
             str: Result of field_fight(), or 'unreachable'
@@ -37,20 +49,32 @@ class WorldFight(FieldCombat, World):
             in: Any
             out: page_main
         """
-        logger.hr(f'World fight {boss.cn}', level=1)
-        if not self.world_goto(boss.plane_id, boss.position, threshold=ELITE_THRESHOLD):
-            logger.warning(f'{boss.cn} not reached')
+        logger.hr(f'World fight {target.name}', level=1)
+        if not self.world_goto(target.plane, target.position, threshold=ELITE_THRESHOLD):
+            logger.warning(f'{target.name} not reached')
             return 'unreachable'
         return self.field_fight()
+
+    def world_fight_targets(self):
+        """
+        Returns:
+            list[FightTarget]: Elites to visit, in order: the ones of the settings at their fixed places.
+                The elites the server places (big map markers RANDOM_ELITE_MARKERS) come first once the
+                big map scan is on main.
+        """
+        targets = []
+        for name in self.config.WorldFight.Elites:
+            boss = WorldBoss.find(name)
+            targets.append(FightTarget(boss.cn, boss.plane_id, boss.position))
+        return targets
 
     @alasio_task('WorldFight')
     def run(self):
         wanted = self.config.WorldFight.Count
         beaten = 0
-        for name in self.config.WorldFight.Elites:
-            boss = WorldBoss.find(name)
-            result = self.world_fight_elite(boss)
-            logger.attr(f'WorldFight {boss.cn}', result)
+        for target in self.world_fight_targets():
+            result = self.world_fight_target(target)
+            logger.attr(f'WorldFight {target.name}', result)
             if result == 'win':
                 beaten += 1
                 if beaten >= wanted:

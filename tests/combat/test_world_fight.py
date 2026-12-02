@@ -16,3 +16,15 @@ class TestWorldFight:
         assert WorldFight.is_world_combat is FieldCombat.is_world_combat
         assert WorldFight.handle_world_combat is FieldCombat.handle_world_combat
         assert World.is_world_combat is not FieldCombat.is_world_combat
+
+
+class TestWorldFightTargets:
+    from alasio.testing.screenshot import image
+
+    @image('combat/team_s1_start.webp')
+    def test_targets(self, main: WorldFight):
+        targets = main.world_fight_targets()
+        assert [t.name for t in targets] == ['钻山蜥', '菜鸡']
+        assert all(t.plane == 100000 for t in targets)
+        # Fixed places of the elites in world metres
+        assert abs(targets[0].position[0] - 307.3) < 1 and abs(targets[0].position[1] + 139.7) < 1
