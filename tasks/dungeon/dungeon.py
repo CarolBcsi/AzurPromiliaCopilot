@@ -216,6 +216,46 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
         logger.error(f'Lost the fights of {dungeon.cn} on every difficulty today, try again tomorrow')
         return None
 
+    def dungeon_prepare(self, dungeon, reserve):
+        """
+        Select the stage and difficulty to fight on the catalog. When a run is affordable, put the
+        configured member on the field first: a commission starts with the character on the field
+        in the world.
+
+        Args:
+            dungeon (DailyDungeon): The configured stage
+            reserve (int): Stamina to keep
+
+        Returns:
+            tuple[DailyDungeon, int, int] | None: Stage, difficulty (1 is I) and the stamina of one claim,
+                None if nothing is left to try today
+
+        Pages:
+            in: Any
+            out: page_dungeon_daily, stage and difficulty selected
+        """
+        self.ui_ensure(page_dungeon_daily)
+        selected = self.dungeon_select(dungeon, self.config.DungeonLossesToday.Value)
+        if selected is None:
+            return None
+        stage, difficulty = selected
+        cost = self.dungeon_get_cost(stage, difficulty)
+        slot = self.config.Dungeon.ActiveSlot
+        if not slot:
+            return stage, difficulty, cost
+        stamina = self.stamina_get()
+        if stamina is None or stamina < cost + reserve:
+            return stage, difficulty, cost
+        self.ui_ensure(page_main)
+        self.team_active_set(slot)
+        # The catalog keeps its selection, this only checks it again
+        self.ui_ensure(page_dungeon_daily)
+        selected = self.dungeon_select(dungeon, self.config.DungeonLossesToday.Value)
+        if selected is None:
+            return None
+        stage, difficulty = selected
+        return stage, difficulty, cost
+
     def dungeon_get_cost(self, dungeon, difficulty):
         """
         Returns:
@@ -303,18 +343,12 @@ class Dungeon(Combat, CombatDifficulty, CombatTeam, StaminaPotion):
             # Potions first, the bag is another page. Fights follow as long as potions were used
             if potion:
                 self.potion_run(need=cost + reserve)
-            # A commission starts with the character on the field in the world
-            if self.config.Dungeon.ActiveSlot:
-                self.ui_ensure(page_main)
-                self.team_active_set(self.config.Dungeon.ActiveSlot)
-            self.ui_ensure(page_dungeon_daily)
-            selected = self.dungeon_select(dungeon, self.config.DungeonLossesToday.Value)
-            if selected is None:
+            prepared = self.dungeon_prepare(dungeon, reserve)
+            if prepared is None:
                 tomorrow = True
                 break
-            stage, difficulty = selected
+            stage, difficulty, cost = prepared
             name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
-            cost = self.dungeon_get_cost(stage, difficulty)
 
             done = self.combat(cost=cost, limit=limit, reserve=reserve)
             if self.combat_claimed:
