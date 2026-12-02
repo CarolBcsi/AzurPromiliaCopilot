@@ -34,6 +34,12 @@ class HomeProduct(Keyword):
     time: int
     tab: str
     type: int
+    # Production groups of the buildings that make it (home_building_production.groupId), e.g. (4, 17)
+    group: Tuple[int, ...] = ()
+    # One material of each slot: (((table, id, amount), ...), ...), e.g. 木炭 from 软木 or 硬木
+    choices: Tuple[tuple, ...] = ()
+    # Most made by one production run
+    limit: int = 0
 
 
 @dataclass(repr=False, eq=False)

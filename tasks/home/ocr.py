@@ -27,3 +27,29 @@ class MaterialCounter(DigitCounter):
         # A 2 px margin, no scaling: wider margins or an upscale bring the "9/4" -> "914" misread back
         out = cv2.copyMakeBorder(out, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=255)
         return cv2.cvtColor(out, cv2.COLOR_GRAY2RGB)
+
+
+
+class NeedCounter(MaterialCounter):
+    """
+    A counter whose needed amount is one of known ones, of the order or the recipe. Even cut out
+    tightly the slash may come back as one digit ("7/7" -> "717", "6437/3" -> "643713"), the owned
+    part is what comes before it.
+    """
+
+    def __init__(self, button, needs, name=None):
+        super().__init__(button, name=name)
+        self.needs = tuple(needs)
+
+    def format_result(self, result):
+        text = result.replace(' ', '')
+        if '/' not in text and text.isdigit():
+            found = []
+            for need in set(self.needs):
+                n = str(need)
+                if text.endswith(n) and len(text) > len(n) + 1 and text[-len(n) - 1] in '17':
+                    found.append((int(text[:-len(n) - 1]), need))
+            if len(found) == 1:
+                have, need = found[0]
+                return have, need - have, need
+        return super().format_result(result)
