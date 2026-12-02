@@ -46,6 +46,21 @@ class TestFallback:
         # Option off: never lower, the task waits for tomorrow after a loss instead
         assert difficulty_lower(5, False, 2) == 0
 
+    def test_start_from_last_win(self):
+        from types import SimpleNamespace
+
+        def losses(today, start, fallback=True):
+            config = SimpleNamespace(DungeonLossesToday=SimpleNamespace(Value=today),
+                                     Dungeon=SimpleNamespace(FallbackStart=start, Fallback=fallback))
+            return Dungeon.dungeon_losses(SimpleNamespace(config=config))
+
+        # Yesterday won after II and I were lost twice each (FallbackLosses 2): the settings get one try,
+        # the first loss goes on with the fallback stage, a loss there with its next difficulty
+        assert [losses(n, 4) for n in range(4)] == [0, 4, 5, 6]
+        # The settings won last time, or the option is off: the losses of today only
+        assert [losses(n, 0) for n in range(4)] == [0, 1, 2, 3]
+        assert losses(1, 4, fallback=False) == 1
+
     @image('dungeon/catalog.webp')
     def test_lower_difficulty(self, main: Dungeon):
         import pytest
