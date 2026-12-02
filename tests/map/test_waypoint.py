@@ -239,6 +239,14 @@ class TestGoto:
         assert action == 'arrive'
         assert abs(angle_diff(controller.camera, 160.)) < 8
 
+    def test_cone_misreads_in_a_row(self):
+        # On water: readings off by 60-110 deg, 3 of 5, the camera stays
+        controller = GotoController(Waypoint((50., 0.)))
+        offset = GotoController.CONE_OFFSET
+        for reading in (118, 118, 193, 118, 182, 230, 121, 124):
+            controller.camera_hint(reading - offset)
+        assert abs(angle_diff(controller.camera, 120.)) < 6
+
     def test_slide_not_learnt_while_the_cone_reads(self):
         # Pushed east, the character slides north along a wall: with the cone readable the camera stays
         controller = GotoController(Waypoint((50., 0.)))

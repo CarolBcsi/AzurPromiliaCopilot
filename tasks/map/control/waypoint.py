@@ -21,14 +21,6 @@ from alasio.logger import logger
 from tasks.map.resource.resource import angle_diff, bearing, distance
 
 
-def circular_median(angles):
-    """
-    Returns:
-        float: The angle of the list nearest to all the others, degrees
-    """
-    return min(angles, key=lambda a: sum(abs(angle_diff(a, b)) for b in angles))
-
-
 @dataclass
 class Waypoint:
     # Position to go to, (x, z) world metres
@@ -131,12 +123,15 @@ class GotoController:
     DEADMAN = 0.5
     # Give up when no fix for this long
     LOST_TIMEOUT = 12.
-    # The camera is the median of the last readings of the view cone, one now and then is off. The joystick's up
-    # is CONE_OFFSET from the cone: travel against cone on 1100 free runs of the nav soak, -2.9 deg, sd 6.9.
+    # The camera is the view cone of the minimap. The joystick's up is CONE_OFFSET from the cone: travel against
+    # cone on 1100 free runs of the nav soak, -2.9 deg, sd 6.9. A reading within CONE_JUMP of the camera
+    # moves it half way; one further off only counts when the reading before agrees with it within CONE_AGREE,
+    # the camera turned; else it is a misread (on water up to 3 of 5 readings were off by 60-110 deg).
     # The travel only teaches the camera after CONE_FRAMES frames without a readable cone: learnt from the
     # travel, a slide along a wall or the turn of a mount gave cameras 40-100 deg off for whole walks
-    CONE_READINGS = 3
     CONE_OFFSET = -3.
+    CONE_JUMP = 25.
+    CONE_AGREE = 15.
     CONE_FRAMES = 2
     # Learn the camera from moves longer than this between two fixes, held this long at the same angle
     LEARN_DISTANCE = 0.6
@@ -160,7 +155,7 @@ class GotoController:
     # no move at all this long after the finger went down, lift it and put it down again
     RETOUCH_TIME = 1.5
     RETOUCH_DISTANCE = 0.5
-    RETOUCH_MAX = 2
+    RETOUCH_MAX = 1
 
     def __init__(self, waypoint: Waypoint, end=True, camera=None, motion=MotionModel):
         self.waypoint = waypoint
@@ -170,8 +165,8 @@ class GotoController:
         # Bearing that the joystick up pushes to; None until the minimap cone or a move tells
         self.camera = camera
         self.camera_learnt = 0
-        # Last readings of the view cone, frames since the last one
-        self.cones = []
+        # Last reading of the view cone as a camera, frames since it
+        self.cone_last = None
         self.cone_age = self.CONE_FRAMES + 1
         self.start_time = None
         self.start_distance = None
@@ -216,10 +211,17 @@ class GotoController:
         """
         if camera is None:
             return
-        self.cones.append(camera % 360)
-        del self.cones[:-self.CONE_READINGS]
+        camera = (camera + self.CONE_OFFSET) % 360
+        last, self.cone_last = self.cone_last, camera
         self.cone_age = 0
-        self.camera = (circular_median(self.cones) + self.CONE_OFFSET) % 360
+        if self.camera is None:
+            self.camera = camera
+            return
+        diff = angle_diff(camera, self.camera)
+        if abs(diff) <= self.CONE_JUMP:
+            self.camera = (self.camera + 0.5 * diff) % 360
+        elif last is not None and abs(angle_diff(camera, last)) <= self.CONE_AGREE:
+            self.camera = camera
 
     def screen_during(self, t0, t1):
         """
@@ -272,7 +274,7 @@ class GotoController:
             self.camera_learnt = 1
             return
         diff = angle_diff(observed, self.camera)
-        if (self.camera_learnt >= 2 or self.cones) and abs(diff) > self.LEARN_OUTLIER:
+        if (self.camera_learnt >= 2 or self.cone_last is not None) and abs(diff) > self.LEARN_OUTLIER:
             return
         weight = 0.6 if self.camera_learnt < 2 else 0.35
         self.camera = (self.camera + weight * diff) % 360

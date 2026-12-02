@@ -56,6 +56,11 @@ class MapControl(NavState):
     MOUNT_REFUSED_DISTANCE = 15.
     # A stuck walk marks what is ahead as blocked and goes around, this many times per waypoint
     REPLAN_MAX = 3
+    # Directions a stuck walk steps back to, from its heading: straight back, then the sides with a jump. The way
+    # back is not always free: the follower kibo trails right behind the character (nav soak: it stood behind
+    # the character at the spots where back alone did not move)
+    BACK_OFF = (180., 90., -90.)
+    BACK_OFF_MOVED = 0.5
     # Metres ahead of the character that a stuck walk marks as blocked, and to its sides: a wall is wider
     # than one cell of the grid (4 m)
     OBSTACLE_AHEAD = (2., 4.5)
@@ -406,6 +411,7 @@ class MapControl(NavState):
         controller = GotoController(waypoint, end=end, camera=self.map_camera, motion=motion)
         joystick = self.joystick
         combat = dict(hp=0., hurt=0, quiet=0.)
+        dismounted = 0
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -432,6 +438,13 @@ class MapControl(NavState):
                 joystick.release()
                 return ['combat']
 
+            if self.nav_riding:
+                # The game takes the mount away in water: swim on with the speeds on foot
+                dismounted = dismounted + 1 if not self.is_mounted() else 0
+                if dismounted >= 2:
+                    logger.info('Got off the mount without a tap: water')
+                    self.nav_riding = False
+                    controller.motion = MotionModel
             result = self.minimap.update(self.device.image, now=now, rotation=False)
             if result.position is not None:
                 # Walking is progress, the stuck detection of the device is for screens that never change
@@ -531,7 +544,7 @@ class MapControl(NavState):
                 target = waypoint.position
             heading = bearing(position, target)
             moved = self.nav_back_off(heading)
-            if moved < 0.3 and here is not None and distance(here, position) < 1.:
+            if moved < self.BACK_OFF_MOVED and here is not None and distance(here, position) < 1.:
                 # It moves in no direction: trapped, the caller teleports
                 logger.warning(f'Goto {waypoint}: trapped at {position}')
                 self._nav_count('trapped')
@@ -544,21 +557,31 @@ class MapControl(NavState):
     def nav_back_off(self, heading, seconds=0.8):
         """
         Step back from what the character ran into, so the way around does not start in its corner.
+        Straight back first, then to the sides with a jump, until a step moves.
 
         Args:
             heading: Bearing the character was going to
 
         Returns:
-            float: Metres moved, 0 if unknown
+            float: Metres moved by the step that moved, 0 if none did
         """
-        before = self.minimap.position
         self.joystick.camera = self.map_camera or 0.
-        self.joystick.hold((heading + 180) % 360, seconds, run=False)
-        self.device.screenshot()
-        result = self.minimap.update(self.device.image, rotation=False)
-        if before is None or result.position is None:
-            return 0.
-        return distance(before, result.position)
+        for index, turn in enumerate(self.BACK_OFF):
+            before = self.minimap.position
+            self.joystick.steer((heading + turn) % 360)
+            if index:
+                self.joystick.jump()
+            time.sleep(seconds)
+            self.joystick.release()
+            self.device.screenshot()
+            result = self.minimap.update(self.device.image, rotation=False)
+            if before is None or result.position is None:
+                return 0.
+            moved = distance(before, result.position)
+            logger.info(f'Back off {turn:.0f} from {heading:.0f}: moved {moved:.1f}m')
+            if moved >= self.BACK_OFF_MOVED:
+                return moved
+        return 0.
 
     def goto(self, *waypoints):
         """

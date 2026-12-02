@@ -261,3 +261,62 @@ class TestMountButton:
         # Pink and yellow flowers behind the translucent button are not a yellow saddle
         assert not main.is_mounted()
         assert main.is_mount_available()
+
+
+class TestBackOff:
+    @image('map/control/hud_on_foot.webp')
+    def test_sides_when_the_way_back_is_blocked(self, main: MapControl):
+        """Straight back does not move (the follower kibo behind), the first side with a jump does"""
+        steps = []
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                steps.append(bearing)
+
+            def jump(self):
+                steps.append('jump')
+
+            def release(self):
+                pass
+
+        class Result:
+            def __init__(self, position):
+                self.position = position
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                # The step straight back goes nowhere, the side steps move 1 m
+                if len(steps) > 1:
+                    self.position = (self.position[0] + 1., self.position[1])
+                return Result(self.position)
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        assert main.nav_back_off(0., seconds=0.) == 1.
+        assert steps == [180., 90., 'jump']
+
+    @image('map/control/hud_on_foot.webp')
+    def test_trapped(self, main: MapControl):
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                return self
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        assert main.nav_back_off(90., seconds=0.) == 0.
