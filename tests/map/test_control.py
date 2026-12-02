@@ -320,3 +320,19 @@ class TestBackOff:
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
         assert main.nav_back_off(90., seconds=0.) == 0.
+
+
+class TestRoadDetour:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_roads_after_two_stuck(self, main: MapControl):
+        """A wall the walk grid never learns: the straight line twice, then around by the roads"""
+        start, target = (137.3, -311.6), (229.3, -329.6)
+        wall = ((150., -326.), (150., -250.))
+        walker = Walker(main, start, walls=[wall])
+        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_block = lambda position, heading, wide=False: None
+        assert main.goto(Waypoint(target)) == ['arrive']
+        assert main.nav_stats.get('road_detour') == 1
+        assert main.minimap.position == target
+        # The roads go south round the end of the wall
+        assert min(p[1] for p in walker.visited) < -326

@@ -25,6 +25,7 @@ from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
+from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, load_walk
 
 
@@ -58,6 +59,13 @@ class MapControl(NavState):
     MOUNT_REFUSED_DISTANCE = 15.
     # A stuck walk marks what is ahead as blocked and goes around, this many times per waypoint
     REPLAN_MAX = 3
+    # From this way around on, once, the roads (the game's walking paths) when they lead there with at least
+    # ROAD_DETOUR_MIN metres on them and at most ROAD_DETOUR_EXTRA metres longer than the straight line: the walk
+    # grid did not see what stopped the walk twice (nav soak: 13 of 41 stuck spots have a road of 20 m+ to the
+    # target)
+    ROAD_DETOUR = 2
+    ROAD_DETOUR_MIN = 20.
+    ROAD_DETOUR_EXTRA = 100.
     # Directions a stuck walk steps back to, from its heading: straight back, then the sides with a jump. The way
     # back is not always free: the follower kibo trails right behind the character (nav soak: it stood behind
     # the character at the spots where back alone did not move)
@@ -211,6 +219,28 @@ class MapControl(NavState):
         if walk is None:
             return [tuple(end)]
         return walk.path(start, end)
+
+    def nav_road_path(self, start, end, plane=None):
+        """
+        Points to walk from start to end over the roads, see ROAD_DETOUR.
+
+        Returns:
+            list[tuple] | None: Ending at end, None if no road leads there or it is too long a way round
+        """
+        plane = plane or self.minimap.plane
+        walk = self.nav_walk(plane)
+        if walk is None or not self.NAV_ROADS:
+            return None
+        route = load_roads(plane).route(walk, start, end)
+        if route is None or route.road < self.ROAD_DETOUR_MIN:
+            return None
+        length, here = 0., start
+        for point in route.points:
+            length += distance(here, point)
+            here = point
+        if length > distance(start, end) + self.ROAD_DETOUR_EXTRA:
+            return None
+        return [tuple(p) for p in route.points]
 
     def nav_block(self, position, heading, wide=False):
         """
@@ -513,10 +543,20 @@ class MapControl(NavState):
         """
         replans = 0
         last_stuck = None
+        road_tried = False
         while 1:
             motion = MountMotion if self.nav_riding else MotionModel
             here = self.minimap.position
-            via = self.nav_path(here, waypoint.position)[:-1] if here is not None else []
+            path = None
+            if here is not None and replans >= self.ROAD_DETOUR and not road_tried:
+                path = self.nav_road_path(here, waypoint.position)
+                if path:
+                    road_tried = True
+                    logger.info(f'Goto {waypoint}: around by the roads')
+                    self._nav_count('road_detour')
+            if path is None and here is not None:
+                path = self.nav_path(here, waypoint.position)
+            via = path[:-1] if path else []
             if via:
                 points = [(round(p[0], 1), round(p[1], 1)) for p in via]
                 logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')
