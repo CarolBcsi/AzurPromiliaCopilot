@@ -174,5 +174,20 @@
         "en-US": "Freebies"
       }
     }
+  },
+  "chest": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "野外宝箱",
+        "en-US": "Field Chests"
+      }
+    },
+    "card-Chest-Chest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "野外宝箱",
+        "en-US": "Field Chests"
+      }
+    }
   }
 }

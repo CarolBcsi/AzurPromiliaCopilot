@@ -6,6 +6,7 @@ from .mod_entry import MOD_ENTRY
 
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
+    from ..chest import chest_model as chest
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..gather import gather_model as gather
@@ -83,6 +84,13 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Freebies -----
     # Scheduler: "alasio.SchedulerEnableU04"
     Freebies: "reward.Freebies"
+
+    """
+    ========== nav: chest ==========
+    """
+    # ----- Chest -----
+    # Scheduler: "alasio.SchedulerU04"
+    Chest: "chest.Chest"
 
     """
     ========== nav: dashboard ==========
