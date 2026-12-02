@@ -131,8 +131,22 @@ class TestMount:
 
 
 class TestState:
-    @image('map/minimap/landing_wolf_icons.webp')
+    @image('map/control/hud_on_foot.webp')
     def test_on_foot(self, main: MapControl):
-        # The collected capture keeps only the minimap, the mount button area is black: no button
         assert not main.is_mounted()
+        assert main.is_mount_available()
+
+    @image('map/control/hud_riding.webp')
+    def test_riding(self, main: MapControl):
+        assert main.is_mounted()
+        assert main.is_mount_available()
+
+    @image('map/control/hud_home.webp')
+    def test_no_mount_in_the_homestead(self, main: MapControl):
+        assert not main.is_mounted()
+        assert not main.is_mount_available()
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_masked(self, main: MapControl):
+        # The minimap captures black out the rest of the HUD: no mount button
         assert not main.is_mount_available()
