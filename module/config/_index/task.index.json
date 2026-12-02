@@ -58,6 +58,13 @@
     },
     "config": {"task": ["Crisis"], "group": []}
   },
+  "WorldFight": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},
+      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"}
+    },
+    "config": {"task": ["WorldFight"], "group": []}
+  },
   "Dashboard": {
     "group": {
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},

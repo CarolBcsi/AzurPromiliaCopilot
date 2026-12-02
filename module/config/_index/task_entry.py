@@ -68,3 +68,7 @@ class TaskEntryGenerated(AlasioScheduler):
     def Weekly(self):
         from tasks.weekly.weekly import Weekly
         Weekly(config=self.config, device=self.device).run()
+
+    def WorldFight(self):
+        from tasks.combat.world_fight import WorldFight
+        WorldFight(config=self.config, device=self.device).run()

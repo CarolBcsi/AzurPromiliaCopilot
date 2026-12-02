@@ -51,6 +51,10 @@ class ConfigGenerated(AlasioConfigBase):
     Crisis: "combat.Crisis"
     CrisisRunsToday: "combat.CrisisRunsToday"
 
+    # ----- WorldFight -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldFight: "combat.WorldFight"
+
     """
     ========== nav: home ==========
     """

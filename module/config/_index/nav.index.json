@@ -78,6 +78,13 @@
         "zh-CN": "危机讨伐",
         "en-US": "Crisis"
       }
+    },
+    "card-WorldFight-WorldFight": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "野外头目",
+        "en-US": "Field Elites"
+      }
     }
   },
   "home": {
