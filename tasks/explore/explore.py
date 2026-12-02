@@ -38,6 +38,8 @@ EXPLORE_KINDS = ('star_node', 'simple_node')
 EXPLORE_WALK = 700.
 # Metres from the node object that count as arrived, the row 激活星脉节点 shows within 6 m
 EXPLORE_THRESHOLD = 3.
+# Checks in a row the big map cannot be read in before a plane is given up
+EXPLORE_UNREAD = 2
 
 # Results of a node
 ACTIVATED = 'activated'
@@ -221,16 +223,29 @@ class Explore(FieldCombat, ChestOpen):
         results = {}
         nodes = explore_nodes(plane)
         todo = []
+        unread = 0
         for node in nodes:
             if node in self.teleport_locked:
                 # Found locked since the daily reset
                 todo.append(node)
                 continue
             state = self.teleport_activated(node)
+            if state is False and node not in self.teleport_locked:
+                # Not drawn once: a covered icon or a view gone wrong in the fog (live: 沐风小径, activated), the
+                # second miss counts
+                state = self.teleport_activated(node)
+            if state is None:
+                # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0)
+                unread += 1
+                if unread >= EXPLORE_UNREAD:
+                    logger.warning(f'Explore: the big map of {MapPlane.find(plane).cn} cannot be read, skipped')
+                    return results
+                continue
+            unread = 0
             if state:
                 results[node] = ALREADY
-            elif state is False:
-                # 追踪, or not drawn on the map
+            else:
+                # 追踪, or not drawn on the map twice
                 self.teleport_locked.add(node)
                 todo.append(node)
         ways = ExploreWays(plane)

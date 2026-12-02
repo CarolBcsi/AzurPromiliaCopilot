@@ -23,8 +23,11 @@ def teleports(ids):
 class Script:
     """Stubs of the device-facing steps of Explore, recording the calls"""
 
-    def __init__(self, explore, activated=ACTIVATED_IDS, walks=None, story_on=(), activates=()):
+    def __init__(self, explore, activated=ACTIVATED_IDS, walks=None, story_on=(), activates=(), missed=(), unread=()):
         self.calls = []
+        # Ids whose icon is missed on the first check, ids the big map cannot be read for
+        self.missed = set(missed)
+        self.unread = set(unread)
         # Ids activated now, ids a walk arrives at (all if None), walks that run into a story, ids the tap activates
         self.activated = set(activated)
         self.walks = walks
@@ -38,6 +41,12 @@ class Script:
 
     def teleport_activated(self, teleport):
         self.calls.append(('check', teleport.id))
+        if teleport.id in self.unread:
+            return None
+        if teleport.id in self.missed:
+            # Not drawn once: not locked yet
+            self.missed.discard(teleport.id)
+            return False
         if teleport.id in self.activated:
             self.explore.teleport_locked.discard(teleport)
             return True
@@ -107,3 +116,16 @@ class TestExplore:
         results = main.explore_plane(100000, time.time() - 1)
         assert not [c for c in script.calls if c[0] == 'goto']
         assert all(r == ALREADY for r in results.values())
+
+    @image('base/world_day.webp')
+    def test_scan(self, main: Explore):
+        # 沐风小径 missed once and found the second time: activated, a landing, not walked to
+        script = Script(main, missed={1000013})
+        results = {t.id: r for t, r in main.explore_plane(100000, time.time() + 600).items()}
+        assert results[1000013] == ALREADY
+        assert [c for c in script.calls if c == ('check', 1000013)] == [('check', 1000013)] * 2
+        assert ('goto', 1000013) not in script.calls
+        # A map that cannot be read (all fog): given up after two checks, nothing walked
+        script = Script(main, unread={t.id for t in explore_nodes(100000)})
+        assert main.explore_plane(100000, time.time() + 600) == {}
+        assert len(script.calls) == 2
