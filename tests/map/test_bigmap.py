@@ -65,6 +65,12 @@ class TestPlane:
     def test_village(self, main: BigMap):
         assert main.bigmap_plane() == VILLAGE
 
+    @image('map/bigmap/label_under_name.webp')
+    def test_label_under_name_capture(self, main: BigMap):
+        # The area label 风障山坞 drawn right under the map name (12-03 11:52): the old box (560, 26, 720, 64) read
+        # '新靖山谷', the name row alone reads the name
+        assert main.bigmap_plane() == VALLEY
+
     def test_label_under_name(self):
         # Reads of the name with the area label 风障山坞 under it (kibo track, live): no map, not another map
         candidates = [p for p in MapPlane.instances.values() if not p.parent_id]
