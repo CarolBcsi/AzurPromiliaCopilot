@@ -66,6 +66,9 @@ def main():
                         help='walk the way of the route planner, over the roads where cheaper, as waypoints')
     parser.add_argument('--bench', default='',
                         help='walk the fixed tours of a benchmark file (dev_tools/nav_bench.py), every walk once')
+    parser.add_argument('--chain', action='store_true',
+                        help='bench: after a failed walk go on from where it stopped (before 12-03: one failure '
+                             'handed its end to the next walks), default back to the landing as World does')
     parser.add_argument('--fresh', action='store_true',
                         help='nothing remembered by earlier runs (obstacles, walked cells), the run keeps its own')
     args = parser.parse_args()
@@ -272,17 +275,20 @@ def main():
             logger.info(f'Soak walk: {entry}')
             if final is None or outcome.startswith('error'):
                 break
-            if outcome != 'arrive' and (math.dist(here, final) < 3 or stats.get('trapped')):
-                # Did not get away from where it stood, or caught where it moves in no direction: teleport out,
-                # as a route would. A benchmark walks the rest of the tour from the landing again
-                if not args.bench:
-                    logger.info('Soak: stuck where it stands, next tour')
-                    break
-                logger.info('Bench: stuck where it stands, back to the landing')
+            stuck_here = outcome != 'arrive' and (math.dist(here, final) < 3 or stats.get('trapped'))
+            if args.bench and outcome != 'arrive' and (stuck_here or not args.chain):
+                # A benchmark walks the rest of the tour from the landing again, as World starts again at the landing
+                # of a leg after a stuck stop; --chain: only when it did not get away from where it stood (one
+                # failure then handed its end to the next walks, 12-03 14:29 four walks after one)
+                logger.info('Bench: failed, back to the landing')
                 if not self.teleport(teleport):
                     break
                 self.map_init(args.plane, position=teleport.landing)
                 final = teleport.landing
+            elif stuck_here:
+                # Did not get away from where it stood, or caught where it moves in no direction: teleport out
+                logger.info('Soak: stuck where it stands, next tour')
+                break
             here = final
 
     # Summary
@@ -300,7 +306,7 @@ def main():
     elapsed = time.time() - start
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
-        bench=os.path.basename(args.bench) if args.bench else None, fresh=args.fresh,
+        bench=os.path.basename(args.bench) if args.bench else None, fresh=args.fresh, chain=args.chain,
         arrived_within_3_5=sum(1 for w in arrived if w['error'] is not None and w['error'] <= 3.5),
         minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
