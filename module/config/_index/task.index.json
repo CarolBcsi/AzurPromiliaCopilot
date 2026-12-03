@@ -40,6 +40,7 @@
       "DungeonLossesToday": {"file": "combat/combat_model.py", "cls": "DungeonLossesToday", "task": "Dungeon"},
       "DungeonWeekWeapon": {"file": "combat/combat_model.py", "cls": "DungeonWeekWeapon", "task": "Dungeon"},
       "DungeonWeekMaterial": {"file": "combat/combat_model.py", "cls": "DungeonWeekMaterial", "task": "Dungeon"},
+      "MainQuestWeek": {"file": "combat/combat_model.py", "cls": "MainQuestWeek", "task": "Dungeon"},
       "DungeonWeeklyLosses": {"file": "combat/combat_model.py", "cls": "DungeonWeeklyLosses", "task": "Dungeon"},
       "StaminaPotion": {"file": "combat/combat_model.py", "cls": "StaminaPotion", "task": "Dungeon"},
       "PotionUsedToday": {"file": "combat/combat_model.py", "cls": "PotionUsedToday", "task": "Dungeon"}

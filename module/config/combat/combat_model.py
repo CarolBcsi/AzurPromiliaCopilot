@@ -27,6 +27,11 @@ LITERAL_Dungeon_WeeklyWeapon = t.Literal[
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
 ]
 LITERAL_Dungeon_WeeklyMaterial = t.Literal['none', 'DailyDungeon_101', 'DailyDungeon_102', 'DailyDungeon_103']
+LITERAL_Dungeon_WeeklyMainQuest = t.Literal[
+    'none', '1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '2-1', '2-2', '2-3', '2-4', '2-5', '2-6', '2-7',
+    '3-1', '3-2', '3-3', '3-4', '3-5', '3-6', '3-7', '4-1', '4-2', '4-3', '4-4', '4-5', '4-6', '4-7', '4-8', '4-9',
+    '4-10',
+]
 
 
 class Dungeon(a.GroupBase):
@@ -42,6 +47,7 @@ class Dungeon(a.GroupBase):
     WeeklyRuns: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
     WeeklyWeapon: LITERAL_Dungeon_WeeklyWeapon = 'DailyDungeon_301'
     WeeklyMaterial: LITERAL_Dungeon_WeeklyMaterial = 'DailyDungeon_102'
+    WeeklyMainQuest: LITERAL_Dungeon_WeeklyMainQuest = '1-1'
 
 
 LITERAL_StaminaPotion_Expiring = t.Literal['do_not_use', 'before_expire', 'when_short']
@@ -79,6 +85,10 @@ LITERAL_DungeonWeekWeapon_ServerUpdate = t.Literal['weekday1-04:00']
 
 
 class DungeonWeekWeapon(a.DashboardAmount):
+    ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
+
+
+class MainQuestWeek(a.DashboardAmount):
     ServerUpdate: LITERAL_DungeonWeekWeapon_ServerUpdate = 'weekday1-04:00'
 
 

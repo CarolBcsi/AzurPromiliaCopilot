@@ -92,6 +92,14 @@
         "dt": "select",
         "value": "DailyDungeon_102",
         "option": ["none", "DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103"]
+      },
+      "WeeklyMainQuest": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "WeeklyMainQuest",
+        "dt": "select",
+        "value": "1-1",
+        "option": ["none", "1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7", "3-1", "3-2", "3-3", "3-4", "3-5", "3-6", "3-7", "4-1", "4-2", "4-3", "4-4", "4-5", "4-6", "4-7", "4-8", "4-9", "4-10"]
       }
     },
     "Scheduler": {
@@ -186,6 +194,26 @@
       "Value": {
         "task": "Dungeon",
         "group": "DungeonWeekMaterial",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "MainQuestWeek": {
+      "_info": {"group": "MainQuestWeek", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#8c7ae6"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "MainQuestWeek",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "MainQuestWeek",
         "arg": "Value",
         "i18ngroup": "DashboardAmount",
         "dt": "input-int",

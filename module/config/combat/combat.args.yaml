@@ -40,6 +40,11 @@ Dungeon:
     WeeklyMaterial:
       value: DailyDungeon_102
       option: [ none, DailyDungeon_102 ]
+    # 完成5次主线委托: a stage of 主线委托 the player cleared, fought again
+    WeeklyMainQuest:
+      value: 1-1
+      # option list is generated from tasks/dungeon/main_quest.py, see module/config/gen.py
+      option: [ none, 1-1 ]
 
 StaminaPotion:
   args:
@@ -95,6 +100,14 @@ DungeonWeeklyLosses:
 DungeonWeekWeapon:
   parent: DashboardAmount
   dashboard_color: "#c9a13b"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+MainQuestWeek:
+  parent: DashboardAmount
+  dashboard_color: "#8c7ae6"
   args:
     ServerUpdate:
       dt: static-hide

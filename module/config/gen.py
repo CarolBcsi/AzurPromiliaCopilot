@@ -37,6 +37,8 @@ class Generator(IndexGenerator):
         for key, tab in (('WeeklyWeapon', 3), ('WeeklyMaterial', 1)):
             data = deep_set(data, keys=f'Dungeon.args.{key}.option',
                             value=['none'] + [d.name for d in _daily_dungeons() if d.tab == tab])
+        from tasks.dungeon.main_quest import MAIN_QUEST_STAGES
+        data = deep_set(data, keys='Dungeon.args.WeeklyMainQuest.option', value=['none'] + list(MAIN_QUEST_STAGES))
         from tasks.combat.world_fight import elite_options
         data = deep_set(data, keys='WorldFight.args.Elites.option', value=[b.name for b in elite_options()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
@@ -60,6 +62,10 @@ class Generator(IndexGenerator):
                     data = deep_set(data, keys=['Dungeon', key, lang, 'option_i18n', d.name], value=d.text(lang))
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
+            from tasks.dungeon.main_quest import MAIN_QUEST_STAGES
+            for code, (title, level) in MAIN_QUEST_STAGES.items():
+                data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', code],
+                                value=f'{code} {title} (Lv.{level})')
             from tasks.combat.world_fight import elite_options
             for b in elite_options():
                 label = f'{b.plane.text(lang)} - {b.text(lang)}' if b.plane is not None else b.text(lang)
