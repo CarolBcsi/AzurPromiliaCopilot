@@ -1,6 +1,6 @@
 from alasio.testing.screenshot import image
 
-from assets.home.hatch.asset import HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE
+from assets.home.hatch.asset import HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE, HATCH_START
 from tasks.base.page import page_home_hatch
 from tasks.codex.record import CodexRecord
 from tasks.home.hatch import OCR_CARD_NAME, card_tile, egg_candidates
@@ -72,6 +72,30 @@ class TestDawnEgg:
         assert 545 <= (x1 + x2) // 2 <= 600 and 240 <= (y1 + y2) // 2 <= 290
         assert all(ids(eggs) == [20101001] for _, _, eggs in options[1:])
         assert main.hatch_record() == (8, 0)
+
+
+class TestQueue:
+    @image('codex/hatch_one_started.webp')
+    def test_one_hatching(self, main: Home, tmp_path):
+        # 河狸仔蛋 hatches (孵化中), the panel offers 取消孵化 for it: 9 eggs are free
+        main._hatch_codex = codex(tmp_path, collected=[500258])
+        assert len(main.hatch_free_eggs()) == 9
+        assert not main.appear(HATCH_START)
+        assert all(ids(eggs) != [30004017] for _, _, eggs in main.hatch_egg_options())
+
+    @image('codex/hatch_queue.webp')
+    def test_queue(self, main: Home, tmp_path):
+        # one egg hatches at a time: 河狸仔蛋 孵化中, 小雪狼蛋 / 普通的恩赞 / 曦光之蛋 队列中 (等待中), 6 eggs free
+        main._hatch_codex = codex(tmp_path, collected=[500258])
+        assert len(main.hatch_free_eggs()) == 6
+        assert main.hatch_record() == (6, 4)
+        options = main.hatch_egg_options()
+        assert all(ids(eggs) == [20101001] for _, _, eggs in options)
+
+    @image('home/hatch_building_idle.webp')
+    def test_number(self, main: Home):
+        tile, state = main.hatch_tiles()[0]
+        assert main.hatch_tile_number(tile) == 11
 
 
 class TestCardChooser:

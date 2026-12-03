@@ -316,6 +316,11 @@ Kibo codex (tasks/codex): 特殊兑换, the shop of the 村长 of 夏露露村, 
 星临图志 itself is page_codex of the freebies block.
 """
 from assets.codex.shop.asset import SHOP_CHECK  # noqa: E402
+from assets.home.hatch.asset import HATCH_CARDS_CHECK  # noqa: E402
 
 page_codex_shop = Page(SHOP_CHECK)
 page_codex_shop.link(MENU_CLOSE, destination=page_main)
+# 选择使用的星结卡, the card chooser of an egg in the hatchery (tasks/home/hatch.py), closed by its own X
+HATCH_CARDS_CLOSE = ClickButton((1138, 130, 1172, 164), name='HATCH_CARDS_CLOSE')
+page_hatch_cards = Page(HATCH_CARDS_CHECK)
+page_hatch_cards.link(HATCH_CARDS_CLOSE, destination=page_home_hatch)

@@ -49,8 +49,9 @@ OCR_PANEL_NAME = Ocr((795, 432, 1010, 464), name='OCR_PANEL_NAME')
 OCR_PANEL_QUANTITY = Digit((990, 570, 1055, 598), name='OCR_PANEL_QUANTITY')
 OCR_PANEL_COST = Digit((712, 646, 790, 674), name='OCR_PANEL_COST')
 SHOP_PLUS = ClickButton((1116, 568, 1158, 602), name='SHOP_PLUS')
-# A drag of the grid shows the third row of goods (焰哞哞蛋, 小芽狐蛋) whole
-GOODS_DRAG = ((290, 520), (290, 300))
+# A drag of the grid shows the third row of goods (焰哞哞蛋, 小芽狐蛋) whole. It starts between two columns of cards:
+# a drag that starts on a card does not move the grid (live)
+GOODS_DRAG = ((368, 560), (368, 280))
 WEEK = 7 * 24 * 3600
 
 
@@ -159,13 +160,20 @@ class CodexEggShopUI(World):
             out[goods] = (left, ClickButton((x1 - 30, y1 + 24, x2 + 30, y1 + 96), name=f'SHOP_{goods.name}'))
         return out
 
+    def shop_settle(self):
+        """The goods fade in with the panel and after a drag, read them once they stand still"""
+        self.wait_until_stable(ClickButton((60, 170, 530, 610), name='SHOP_GOODS'))
+
     def shop_drag(self, down=True):
-        """Drag the goods grid, `down` shows the goods further down"""
+        """
+        Drag the goods grid by a row, `down` shows the goods further down. A drag holds at its end: a swipe flings
+        the grid past the eggs (live: from the books to the equipment)
+        """
         start, end = GOODS_DRAG
         if not down:
             start, end = end, start
-        self.device.swipe(start, end, name='SHOP_GOODS_DRAG')
-        self.wait_until_stable(ClickButton((60, 170, 530, 610), name='SHOP_GOODS'))
+        self.device.drag(start, end, point_random=(-5, -5, 5, 5), name='SHOP_GOODS_DRAG')
+        self.shop_settle()
 
     def shop_read(self):
         """
@@ -176,6 +184,7 @@ class CodexEggShopUI(World):
             in: page_codex_shop
             out: page_codex_shop, the grid at the top
         """
+        self.shop_settle()
         offers = {goods: left for goods, (left, _) in self.shop_offers().items()}
         if len(offers) < len(shop_eggs()):
             self.shop_drag(down=True)

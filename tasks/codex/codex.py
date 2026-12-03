@@ -19,7 +19,7 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
-from tasks.base.page import page_codex
+from tasks.base.page import page_codex, page_menu
 from tasks.base.ui import UI
 from tasks.codex.keywords import CodexEntry
 from tasks.codex.record import CodexRecord
@@ -188,6 +188,13 @@ class KiboCodexUI(UI):
         logger.hr('Kibo codex read', level=1)
         self.ui_ensure(page_codex)
         self.wait_until_stable(ClickButton((60, 140, 1220, 580), name='CODEX_CARDS'))
+        first = self.codex_label(0)
+        if first is None or first.order != 0:
+            # left open on another page (live: on the last one, after a read); it opens on its first page
+            logger.info(f'Codex shows {first.label if first else "an unknown page"}, open it again')
+            self.ui_goto(page_menu)
+            self.ui_goto(page_codex)
+            self.wait_until_stable(ClickButton((60, 140, 1220, 580), name='CODEX_CARDS'))
         total = len(CodexEntry.instances)
         ordered = CodexEntry.ordered()
         seen = {}

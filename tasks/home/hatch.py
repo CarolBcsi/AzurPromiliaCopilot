@@ -1,3 +1,5 @@
+import re
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -8,7 +10,7 @@ from assets.home.hatch.asset import (
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
-from tasks.base.page import page_home_building, page_home_hatch
+from tasks.base.page import HATCH_CARDS_CLOSE, page_home_building, page_home_hatch
 from tasks.codex.keywords import CodexEntry
 from tasks.codex.plan import egg_rank, hatch_card, labour_order
 from tasks.codex.record import CodexRecord
@@ -31,6 +33,12 @@ OCR_SHOWCASE_NAME = Ocr((128, 64, 330, 100), name='OCR_SHOWCASE_NAME')
 HATCH_ROWS = 4
 # Rank of an egg whose label cannot be read: after every egg that can
 UNKNOWN_EGG = (9,)
+# The interval of a tap on an egg of the grid, whichever egg it is
+HATCH_EGG_TAP = ClickButton((0, 0, 1, 1), name='HATCH_EGG')
+# The pill over the nest of an egg in the queue of a hatchery: green 孵化中 (the one hatching, a hatchery hatches
+# one egg at a time) and orange 队列中 (waiting). Their colours: the text is too thin to match as a template, a
+# sub-pixel shift of the pill drops it to 0.74 (live)
+BADGE_COLORS = ((100, 145, 55), (240, 165, 75))
 # The card on the egg card at the right: a tap opens the card chooser 选择使用的星结卡
 HATCH_CARD_SWAP = ClickButton((906, 206, 946, 266), name='HATCH_CARD_SWAP')
 # 去调整 of the dialog 原本选定的星结卡已在游戏中被用尽, where the 确认 of other dialogs is
@@ -41,7 +49,6 @@ CARD_TILE_X0, CARD_TILE_DX = 357, 121.5
 CARD_TILES = 5
 # Name of the card selected in the chooser, e.g. 奇特的星结卡 (every name has six characters, a magnifier follows)
 OCR_CARD_NAME = Ocr((234, 356, 360, 390), name='OCR_CARD_NAME')
-HATCH_CARDS_CLOSE = ClickButton((1138, 130, 1172, 164), name='HATCH_CARDS_CLOSE')
 
 
 def card_tile(index):
@@ -89,6 +96,9 @@ class HomeHatch(HomeBuildingList):
     _hatch_codex = None
     # Work types by need, from the labour file of HomeLabour (tasks/codex/plan.labour_order)
     _hatch_labour = None
+    # Eggs of the grid found not startable in this visit (their nest areas), and the egg tapped last
+    _hatch_busy = ()
+    _hatch_tapped = None
 
     def hatch_codex(self):
         """
@@ -160,6 +170,16 @@ class HomeHatch(HomeBuildingList):
                 self.device.image)
             out.append((tile, state))
         return out
+
+    def hatch_tile_number(self, tile):
+        """
+        Returns:
+            int: The number of a hatchery in the building list, NO.11 above its name, 0 if not readable
+        """
+        x1, y1 = tile.area[:2]
+        text = Ocr((x1 - 62, y1 - 96, x1 + 24, y1 - 60), name='OCR_HATCH_NUMBER').ocr_single_line(self.device.image)
+        found = re.search(r'(\d+)', text)
+        return int(found.group(1)) if found else 0
 
     def hatch_ready_rows(self):
         return len(self.match_multi(HATCH_READY, search=None))
@@ -276,8 +296,9 @@ class HomeHatch(HomeBuildingList):
 
     def hatch_free_eggs(self):
         """
-        The eggs of the grid that are in no slot: a nest without the tick of an egg in a slot. The rim of the nest
-        shows under any egg, a dark 曦光之蛋 too; the selected egg is one of them.
+        The eggs of the grid that are in no slot: a nest without the tick of a hatched egg, the 孵化中 of the
+        hatching one or the 队列中 of one waiting in the queue (a hatchery hatches one egg at a time, the rows are
+        its queue). The rim of the nest shows under any egg, a dark 曦光之蛋 too; the selected egg is one of them.
 
         Returns:
             list[ClickButton]: The rims of their nests, from top to bottom
@@ -294,6 +315,10 @@ class HomeHatch(HomeBuildingList):
             # the tick sits at the top left of its egg, 50 px above the rim
             if any(center - 30 <= x <= center and y1 - 70 <= y <= y1 - 30 for x, y in ticks):
                 continue
+            # the pill right above the rim, its centre 11 px right of the rim's
+            pill = (center - 12, y1 - 11, center + 34, y1 - 1)
+            if any(self.image_color_count(pill, color, threshold=221, count=60) for color in BADGE_COLORS):
+                continue
             out.append(nest)
         return out
 
@@ -309,12 +334,15 @@ class HomeHatch(HomeBuildingList):
         record, order = self.hatch_codex(), self.hatch_labour()
         out = []
         for nest in self.hatch_free_eggs():
+            if tuple(nest.area) in self._hatch_busy:
+                continue
             x1, y1, x2, y2 = nest.area
             center = (x1 + x2) // 2
             text = Ocr((center - 46, y2 + 1, center + 46, y2 + 19), name='OCR_EGG_LABEL').ocr_single_line(
                 self.device.image)
             eggs = egg_candidates(text)
             button = ClickButton((center - 20, y1 - 48, center + 20, y1 - 8), name='HATCH_EGG')
+            button.nest = tuple(nest.area)
             out.append((min((egg_rank(egg, record, order) for egg in eggs), default=UNKNOWN_EGG), button, eggs))
         out.sort(key=lambda option: option[0])
         return out
@@ -403,8 +431,15 @@ class HomeHatch(HomeBuildingList):
         logger.hr('Hatch incubate', level=2)
         started = 0
         idle_last = -1
+        self._hatch_busy = set()
+        self._hatch_tapped = None
         for _ in self.loop(skip_first=False):
             if self.handle_hatch_popup():
+                continue
+            # the card chooser covers the panel, its check does not match under it (live)
+            if self.appear(HATCH_CARDS_CHECK):
+                if not self.hatch_card_choose():
+                    break
                 continue
             if not self.on_page(page_home_hatch):
                 continue
@@ -418,10 +453,6 @@ class HomeHatch(HomeBuildingList):
                 idle_last = idle
             if not idle:
                 break
-            if self.appear(HATCH_CARDS_CHECK):
-                if not self.hatch_card_choose():
-                    break
-                continue
             options = self.hatch_egg_options()
             if self.appear(HATCH_START):
                 # the panel selects an egg by itself, it is started only if no other egg in no slot is better
@@ -434,18 +465,30 @@ class HomeHatch(HomeBuildingList):
                             self.device.click(HATCH_CARD_SWAP)
                             timer.reset()
                         continue
+                    self._hatch_tapped = None
                     if self.appear_then_click(HATCH_START, interval=3):
                         logger.info(f'Hatch start: {eggs[0].cn if eggs else "an unreadable egg"}')
+                        # the dialog of the cost comes a second later; an egg tapped meanwhile voids the start (live)
+                        self.interval_reset(HATCH_EGG_TAP, interval=3)
                     continue
+            tapped = self._hatch_tapped
+            if tapped is not None and not self.appear(HATCH_START) and self.get_interval_timer(
+                    HATCH_EGG_TAP, interval=3).reached():
+                # the egg tapped last shows no 开始孵化: it hatches or has hatched in a slot, whatever the grid shows
+                logger.info(f'Hatch: the egg at {tapped} is in a slot')
+                self._hatch_busy.add(tapped)
+                self._hatch_tapped = None
+                continue
             if not options:
                 logger.info('No egg left to start')
                 self.hatch_eggs_out = True
                 break
             rank, egg, eggs = options[0]
-            timer = self.get_interval_timer(egg, interval=3)
+            timer = self.get_interval_timer(HATCH_EGG_TAP, interval=3)
             if timer.reached():
                 logger.info(f'Hatch select: {eggs[0].cn if eggs else "an unreadable egg"} {rank}')
                 self.device.click(egg)
+                self._hatch_tapped = egg.nest
                 timer.reset()
         return started
 
@@ -500,16 +543,24 @@ class HomeHatch(HomeBuildingList):
         taken = 0
         eggs = None
         busy = rows = 0
+        # a hatchery stays in view across a drag of the list, it is visited once
+        visited = set()
         for _ in range(12):
             for tile, state in self.hatch_tiles():
-                logger.attr('HatchState', state)
-                # 待收取: kibo to take; 空闲中: free rows for new eggs; a busy hatchery is left alone
-                fill = incubate and '空闲' in state and not self.hatch_cards_out and not self.hatch_eggs_out
+                number = self.hatch_tile_number(tile)
+                if number and number in visited:
+                    continue
+                logger.attr('HatchState', f'NO.{number} {state}')
+                # 待收取: kibo to take; 空闲中: free rows for new eggs; 工作中: an egg hatches, the other rows may be
+                # free (live: 1 of 4 rows busy shows 工作中), the visit ends at once if none is
+                fill = (incubate and ('空闲' in state or '工作' in state)
+                        and not self.hatch_cards_out and not self.hatch_eggs_out)
                 if '待收取' in state or fill:
                     got, eggs, used = self.hatchery_visit(tile)
                     taken += got
                     busy += used
                     rows += HATCH_ROWS
+                    visited.add(number)
             if not self.building_scroll(down=True):
                 break
 
