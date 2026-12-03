@@ -70,18 +70,9 @@ def main():
 
     from module.base.button import get_button
 
-    images = []
-    for name, path in iter_images(args.images, args.list):
-        try:
-            image = image_load(path)
-        except Exception as e:
-            print(f'skip {path}: {e}')
-            continue
-        if image.shape[:2] != (720, 1280):
-            continue
-        images.append((name, image))
-    print(f'{len(images)} screenshots')
-
+    # One screenshot in memory at a time: every asset is matched against it, then it is dropped (keeping all of
+    # them took 10 GB over the private captures and the host ran out of memory)
+    buttons = []
     for folder in iter_asset_folders(args.folders, everything=args.all):
         module = importlib.import_module(folder.replace('/', '.') + '.asset')
         for name, asset in sorted(vars(module).items()):
@@ -89,19 +80,31 @@ def main():
                 continue
             if args.only and args.only not in name:
                 continue
-            button = get_button(asset)
-            matched, near = [], []
-            for image_name, image in images:
-                result = button.match(image)
-                if result:
-                    matched.append(f'{image_name}({result.similarity:.2f})')
-                elif result.similarity >= args.min:
-                    near.append(f'{image_name}({result.similarity:.2f},c{result.colordiff:.0f})')
-            print(f'\n{folder}/{name}  method={button.templates[0].method}')
-            print(f'  match {len(matched)}: ' + ' '.join(matched))
-            if near:
-                print(f'  near  {len(near)}: ' + ' '.join(near))
+            buttons.append((folder, name, get_button(asset), [], []))
 
+    count = 0
+    for image_name, path in iter_images(args.images, args.list):
+        try:
+            image = image_load(path)
+        except Exception as e:
+            print(f'skip {path}: {e}')
+            continue
+        if image.shape[:2] != (720, 1280):
+            continue
+        count += 1
+        for _, _, button, matched, near in buttons:
+            result = button.match(image)
+            if result:
+                matched.append(f'{image_name}({result.similarity:.2f})')
+            elif result.similarity >= args.min:
+                near.append(f'{image_name}({result.similarity:.2f},c{result.colordiff:.0f})')
+    print(f'{count} screenshots')
+
+    for folder, name, button, matched, near in buttons:
+        print(f'\n{folder}/{name}  method={button.templates[0].method}')
+        print(f'  match {len(matched)}: ' + ' '.join(matched))
+        if near:
+            print(f'  near  {len(near)}: ' + ' '.join(near))
 
 if __name__ == '__main__':
     main()
