@@ -241,6 +241,12 @@ def world_projection(folder):
                                {'id': '11', 'name': {}, 'action': 1, 'ability': '', 'priority': 0, 'range': 2.0,
                                 'icon': None}],
         'world_gates': [
+            {'id': '200135', 'scene': 101, 'plane': 101000, 'kind': 'air_wall',
+             'resource': 'pre_airwall_neutralfield_02.prefab', 'position': [0.01, 0.0, 0.0], 'rotation': [0, 0, 0],
+             'scale': 0.0, 'regions': [], 'appear': None, 'disappear': None, 'initially_off': False, 'story': None,
+             'lines': [], 'trigger': None, 'trigger_config': None, 'buff': None,
+             'shape': {'lines': [[[0, 0], [1000, 0], [1000, 1000], [0, 1000], [0, 0]]], 'boxes': [], 'spheres': []},
+             'border_reach': {'101004': 0.073, '101001': 0.88}, 'lines_hold_arrival': [True]},
             {'id': '200943', 'scene': 100, 'plane': 100000, 'kind': 'air_wall',
              'resource': 'pre_airwall_forestfield_01_storm.prefab', 'position': [0.01, 0.0, 0.0],
              'rotation': [0, 0, 0], 'scale': 0.0, 'regions': [100000], 'appear': None,
@@ -432,6 +438,9 @@ def test_generation_idempotent(tmp_path):
     assert 'WorldGate_200943' in gate and 'regions=(100005,)' in gate and "disappear='12045#106019#4'" in gate
     assert "cn='呜哇…那边看起来很不妙，我们还是…不要过去吧…'" in gate
     assert 'footprint=((-500, 300), (-300, 200), (-250, 450), (-450, 550))' in gate and 'buff=4001' in gate
+    # the permanent border: its loop, the arrival inside, each region's reachable share
+    assert 'keeps_inside=True' in gate and 'region_reach=((101001, 0.88), (101004, 0.073))' in gate
+    assert 'loop=((0, 0), (1000, 0), (1000, 1000), (0, 1000), (0, 0))' in gate
 
 
 def test_stale_icon_removed(tmp_path):

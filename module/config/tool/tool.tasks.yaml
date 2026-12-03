@@ -1,0 +1,4 @@
+DeviceCheck:
+  tool: true
+  displays:
+    - [ { info: DeviceCheck } ]

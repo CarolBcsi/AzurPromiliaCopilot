@@ -82,5 +82,9 @@
   "SpecialExchange": {
     "zh-CN": "特殊兑换",
     "en-US": "Special Exchange"
+  },
+  "DeviceCheck": {
+    "zh-CN": "设备检查",
+    "en-US": "Device check"
   }
 }

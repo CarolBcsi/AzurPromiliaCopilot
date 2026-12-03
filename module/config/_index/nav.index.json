@@ -356,5 +356,19 @@
         "en-US": "Special Exchange"
       }
     }
+  },
+  "tool": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "工具",
+        "en-US": "Tools"
+      }
+    },
+    "card-DeviceCheck-DeviceCheck": {
+      "i18n": {
+        "zh-CN": "设备检查",
+        "en-US": "Device check"
+      }
+    }
   }
 }
