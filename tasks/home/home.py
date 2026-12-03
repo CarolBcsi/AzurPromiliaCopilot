@@ -6,6 +6,7 @@ from alasio.logger import logger
 
 from tasks.base.page import page_home
 from tasks.home.collect import HomeCollect
+from tasks.home.construct import HomeConstruct
 from tasks.home.cook import HomeCook
 from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
@@ -17,8 +18,8 @@ from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
 
 
-class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeForge, HomeProduce,
-           HomeOrder):
+class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeForge, HomeConstruct,
+           HomeProduce, HomeOrder):
     @alasio_task('Home')
     def run(self):
         """
@@ -37,9 +38,10 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, Hom
         if self.config.HomeLabour.Enable and (self.hub_chips.get('workers', 0) > 0 or self.labour_upgrade_due()):
             self.labour()
         if self.config.HomeBuild.Enable:
-            # 家园扩建 opens new ground, then the fields go on it
+            # 家园扩建 opens new ground, then the buildings and the fields go on it
             self.expand()
             self.build_fields()
+            self.construct()
         if self.config.HomeFarm.Enable:
             self.farm()
         if self.config.HomeCook.Enable:

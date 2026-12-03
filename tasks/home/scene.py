@@ -321,6 +321,9 @@ BUILD_SEARCH = ('down', 'down', 'left', 'left', 'up', 'up', 'up', 'right', 'righ
 # Where field rows are tried, in order: the block of 2026-12-03 north-east of the spawn, then the far side of that
 # area where the expansion of 家园扩建·一 opened ground
 FIELD_SPOTS = (FIELD_SPOT, BUILD_SPOT)
+# Where buildings are tried, in order: the four quarters of the homestead framed by its paths (north-east, the one of
+# the fields first), the middle of each; a quarter not opened yet shows no 耕作模式 and is passed
+BUILD_SPOTS = ((-36.8, 25.5), (-18.2, 25.5), (-36.8, -23.2), (42.2, 25.5), (42.2, -23.2), BUILD_SPOT)
 
 
 class HomeBuild(HomeScene):
@@ -437,16 +440,25 @@ class HomeBuild(HomeScene):
             in: the homestead scene
             out: the homestead scene
         """
-        if not self.world_goto(SCENE_PLANE, BUILD_SPOT, threshold=2):
-            return 0
         placed = 0
-        for _ in range(6):
+        for spot in BUILD_SPOTS:
+            if not self.world_goto(SCENE_PLANE, spot, threshold=2):
+                continue
+            for _ in self.loop(skip_first=False, timeout=1.5):
+                pass
+            if not self.appear(FARM_MODE_ENTER):
+                logger.info(f'{spot} is no buildable area')
+                continue
+            for _ in range(6):
+                self.device.screenshot()
+                if not self.build_shortcut_count():
+                    break
+                if not self.build_place_one():
+                    break
+                placed += 1
             self.device.screenshot()
             if not self.build_shortcut_count():
                 break
-            if not self.build_place_one():
-                break
-            placed += 1
         logger.attr('BuildingsPlaced', placed)
         return placed
 
