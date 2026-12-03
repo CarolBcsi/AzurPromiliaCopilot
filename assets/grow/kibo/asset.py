@@ -53,14 +53,14 @@ FRUIT_CHECK = Asset(
         ),
     )
 )
-# 奇波喂食, the fruits: the - of a card with fruits selected
+# 奇波喂食, the fruits: the - of a card with fruits given, the cream badge with its bar only (its place on the card varies)
 FRUIT_MINUS = Asset(
     path=_path_, name='FRUIT_MINUS',
     search=(15, 95, 580, 360),
     template=lambda: (
         Template(
-            area=(25, 102, 49, 125), color=(218, 213, 189)
-            # source='~s35_fruit_one.webp'
+            area=(312, 116, 330, 132), color=(214, 211, 186)
+            # source='~l03_fruit_weitian.webp'
         ),
     )
 )

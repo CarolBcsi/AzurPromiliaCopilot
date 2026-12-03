@@ -17,6 +17,9 @@ SOUL_SLOT = ClickButton((955, 225, 1065, 335), name='SOUL_SLOT')
 # Level-up page of a 灵子: "6 / 50" and "0/35"
 OCR_SOUL_LEVEL = Ocr((1035, 110, 1150, 158), name='OCR_SOUL_LEVEL')
 OCR_SOUL_EXP = DigitCounter((1050, 182, 1112, 201), name='OCR_SOUL_EXP')
+# 装备替换: the 灵子 of the character on the right, "Lv.6/50" and "0/35"
+OCR_REPLACE_LEVEL = Ocr((930, 236, 1040, 266), name='OCR_REPLACE_LEVEL')
+OCR_REPLACE_EXP = DigitCounter((1195, 247, 1250, 268), name='OCR_REPLACE_EXP')
 
 
 def parse_level_cap(text):
@@ -61,6 +64,45 @@ class GrowSoul(GrowCharacter):
                     self.interval_reset(EQUIP_TAB, interval=3)
                 continue
 
+    def soul_replace_read(self):
+        """
+        Returns:
+            tuple[int, int, int, int]: Level, cap, exp and exp to the next level of the 灵子 of the character
+
+        Pages:
+            in: 装备替换
+        """
+        level, cap = parse_level_cap(OCR_REPLACE_LEVEL.ocr_single_line(self.device.image).replace('Lv.', ''))
+        exp, _, total = OCR_REPLACE_EXP.ocr_single_line(self.device.image)
+        logger.attr('SoulOfCharacter', f'Lv{level}/{cap} {exp}/{total}')
+        return level, cap, exp, total
+
+    def soul_peek(self, row):
+        """
+        Args:
+            row (int): Roster row of the character
+
+        Returns:
+            tuple[int, int, int, int]: As soul_replace_read(), the 灵子 slides in: two equal reads
+
+        Pages:
+            in: page_character
+            out: page_character
+        """
+        self.soul_replace_enter(row)
+        last, now = None, None
+        stable = Timer(0.5, count=2).start()
+        for _ in self.loop(timeout=8):
+            now = self.soul_replace_read()
+            if now != last:
+                last = now
+                stable.reset()
+                continue
+            if now[0] and stable.reached():
+                break
+        self.soul_leave()
+        return now
+
     def soul_enhance_enter(self):
         """
         Pages:
@@ -75,7 +117,7 @@ class GrowSoul(GrowCharacter):
         self.wait_until_stable(SOUL_CONFIRM)
 
     def soul_cells(self):
-        return SOUL_CELLS.cells(self.device.image, self.match_multi(SOUL_MINUS))
+        return SOUL_CELLS.cells(self.device.image, self.match_multi(SOUL_MINUS, search=None))
 
     def soul_read(self):
         """
@@ -201,7 +243,7 @@ class GrowSoul(GrowCharacter):
             panel.cells = self.soul_cells()
             logger.attr('SoulStock', {c.item.cn: c.count for c in panel.cells})
             plan = plan_fn(panel)
-            given = self.items_give(plan, self.soul_cells) if plan else {}
+            given = self.items_give(plan, self.soul_cells, SOUL_MINUS) if plan else {}
             self.soul_picker_close()
             if given:
                 self.soul_confirm()

@@ -47,6 +47,9 @@ class Cell:
     # Given count
     given: int
     button: ClickButton
+    # Where its given count is read, and where its - shows once some are given
+    given_area: Tuple[int, int, int, int] = (0, 0, 0, 0)
+    minus_area: Tuple[int, int, int, int] = (0, 0, 0, 0)
 
 
 @dataclass(frozen=True)
@@ -91,13 +94,14 @@ class CellRow:
             # A 灵子 shows LV30, an experience item its count
             if not text.isdigit():
                 continue
+            given_area = (x2 - 45, self.given_y[0], x2 - 4, self.given_y[1])
             given = 0
             if any(x1 - 12 <= (b.area[0] + b.area[2]) // 2 <= x1 + 30 for b in minus_buttons):
-                given = Digit((x2 - 45, self.given_y[0], x2 - 4, self.given_y[1]),
-                              name='OCR_CELL_GIVEN').ocr_single_line(image)
+                given = Digit(given_area, name='OCR_CELL_GIVEN').ocr_single_line(image)
             button = ClickButton((x1 + 15, self.top + 15, x2 - 15, self.count_y[0] - 8),
                                  name=f'CELL_{items[quality].name}')
-            out.append(Cell(item=items[quality], count=int(text), given=given, button=button))
+            out.append(Cell(item=items[quality], count=int(text), given=given, button=button, given_area=given_area,
+                            minus_area=(x1 - 24, self.top - 14, x1 + 40, self.top + 30)))
         return out
 
 

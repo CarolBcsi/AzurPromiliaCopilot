@@ -47,18 +47,20 @@ def fruit_cells(image, minus_buttons):
         # "x100", "暂未获得" when there is none
         digits = ''.join(c for c in text if c.isdigit())
         count = int(digits) if digits else 0
+        given_area = (x0 + 205, y0 + 1, x0 + 254, y0 + 20)
         given = 0
         if any(x0 - 20 <= (b.area[0] + b.area[2]) // 2 <= x0 + 15 and y0 - 15 <= (b.area[1] + b.area[3]) // 2 <= y0 + 20
                for b in minus_buttons):
-            given = Digit((x0 + 205, y0 + 1, x0 + 254, y0 + 20), name='OCR_FRUIT_GIVEN').ocr_single_line(image)
+            given = Digit(given_area, name='OCR_FRUIT_GIVEN').ocr_single_line(image)
         button = ClickButton((x0 + 20, y0 + 40, x0 + 230, y0 + 75), name=f'FRUIT_{item.name}')
-        out.append(Cell(item=item, count=count, given=given, button=button))
+        out.append(Cell(item=item, count=count, given=given, button=button, given_area=given_area,
+                        minus_area=(x0 - 30, y0 - 20, x0 + 30, y0 + 35)))
     return out
 
 
 class GrowKibo(GrowCharacter):
     def fruit_cells(self):
-        return fruit_cells(self.device.image, self.match_multi(FRUIT_MINUS))
+        return fruit_cells(self.device.image, self.match_multi(FRUIT_MINUS, search=None))
 
     def is_kibo_detail(self):
         return self.appear(KIBO_DETAIL) or self.match_white(KIBO_DETAIL, similarity=0.65)
@@ -177,7 +179,7 @@ class GrowKibo(GrowCharacter):
         for _ in self.loop(timeout=30):
             if self.appear(FRUIT_CHECK):
                 settle.reset()
-                if self.match_multi(FRUIT_MINUS):
+                if self.match_multi(FRUIT_MINUS, search=None):
                     self.appear_then_click(FEED_CONFIRM, interval=3)
                     continue
                 # Nothing given, close the fruits
@@ -215,7 +217,7 @@ class GrowKibo(GrowCharacter):
             panel.cells = self.fruit_cells()
             logger.attr('FruitStock', {c.item.cn: c.count for c in panel.cells})
             plan = plan_fn(panel)
-            given = self.items_give(plan, self.fruit_cells) if plan else {}
+            given = self.items_give(plan, self.fruit_cells, FRUIT_MINUS) if plan else {}
             if not given:
                 self.fruit_confirm()
                 break

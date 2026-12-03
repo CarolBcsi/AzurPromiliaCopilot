@@ -202,26 +202,31 @@ class Grow(GrowKibo, GrowSoul, ActivityUI):
 
     def grow_daily_soul(self):
         """
-        One level-up of a 灵子: the one of the lowest team member first.
+        One level-up of a 灵子: the 灵子 of the team whose next level is the cheapest.
 
         Returns:
             bool: If a level went up
         """
         logger.hr('Daily 灵子 level-up', level=2)
         self.character_enter()
-        rows = self.roster_team_rows()
-        levels = {row: self.character_select(row)[0] for row in rows}
-        for row in sorted(rows, key=lambda r: (levels[r], r)):
-            def fn(panel):
-                line = GrowLine.soul(panel_rarity(panel))
-                return self.plan_fn(line, panel.level + 1, self.config.Grow.CrystalReserve,
-                                    self.config.Grow.UniReserve)(panel)
+        need = {}
+        for row in self.roster_team_rows():
+            level, cap, exp, total = self.soul_peek(row)
+            if level and level < cap and total:
+                need[row] = total - exp
+        logger.attr('SoulNextLevel', need)
+        if not need:
+            logger.info('No 灵子 of the team can level up')
+            return False
 
-            before, after = self.soul_level_up(row, fn)
-            if after > before:
-                return True
-        logger.info('No 灵子 of the team can level up')
-        return False
+        def fn(panel):
+            line = GrowLine.soul(panel_rarity(panel))
+            return self.plan_fn(line, panel.level + 1, self.config.Grow.CrystalReserve,
+                                self.config.Grow.UniReserve)(panel)
+
+        row = min(need, key=lambda r: (need[r], r))
+        before, after = self.soul_level_up(row, fn)
+        return after > before
 
     def grow_daily_kibo(self, player_level):
         """

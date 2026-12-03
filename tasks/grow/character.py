@@ -13,7 +13,7 @@ from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_character, page_menu
 from tasks.base.ui import UI
-from tasks.grow.cells import LEVEL_CELLS, Cell, cell_of, stock_of
+from tasks.grow.cells import LEVEL_CELLS, Cell, stock_of
 from tasks.grow.keywords import ExpItem
 from tasks.grow.plan import stock_exp
 
@@ -210,46 +210,67 @@ class GrowCharacter(UI):
     Giving items
     """
 
-    def items_give(self, plan, read_cells):
+    def cell_given(self, cell, minus):
+        """
+        Args:
+            cell (Cell):
+            minus: The - badge of a cell with items given
+
+        Returns:
+            int: Given count of one cell on the current screenshot, 0 without its -
+        """
+        if not get_button(minus).match(self.device.image, search=cell.minus_area):
+            return 0
+        return Digit(cell.given_area, name='OCR_CELL_GIVEN').ocr_single_line(self.device.image)
+
+    def items_give(self, plan, read_cells, minus):
         """
         Tap the cells one tap at a time until the given counts are the plan. The next tap waits until the screen
-        shows the last one, a tap the game refuses (the exp at its cap) ends the giving of that item.
+        shows the last one, a tap the game refuses (the exp at its cap) ends the giving of that item. The cells
+        are read once, then only the count of the cell tapped.
 
         Args:
             plan (dict[ExpItem, int]):
             read_cells (callable): Returns the cells on the current screenshot
+            minus: The - badge of a cell with items given
 
         Returns:
-            dict[ExpItem, int]: Given counts
+            dict[ExpItem, int]: Given counts, read again at the end
         """
         logger.info(f'Give: { {item.cn: n for item, n in plan.items()} }')
+        cells = {cell.item: cell for cell in read_cells()}
+        given = {item: cell.given for item, cell in cells.items()}
         refused = set()
-        # (item, its given count at the tap), the tap the screen does not show yet
+        # The item of the tap the screen does not show yet
         pending = None
         pending_timer = Timer(1.5, count=3)
-        cells = []
-        for _ in self.loop(timeout=120):
-            cells = read_cells()
+        for _ in self.loop(skip_first=True, timeout=120):
             if pending is not None:
-                cell = cell_of(cells, pending[0])
-                if cell is not None and cell.given == pending[1]:
+                now = self.cell_given(cells[pending], minus)
+                # A lower read is a frame mid-update, wait for the next one
+                if now <= given[pending]:
                     if not pending_timer.reached():
                         continue
-                    logger.info(f'Tap on {pending[0].cn} not taken')
-                    refused.add(pending[0])
+                    logger.info(f'Tap on {pending.cn} not taken')
+                    refused.add(pending)
+                else:
+                    given[pending] = now
+                    # One item per tap: 26 taps on one cell are no stuck loop. A tap that is not taken stays in the
+                    # record, so a cell that never counts up still ends in an error
+                    self.device.click_record_remove(cells[pending].button)
                 pending = None
             todo = None
             for item, want in plan.items():
-                cell = cell_of(cells, item)
-                if cell is not None and cell.given < want and item not in refused:
-                    todo = cell
+                if item in cells and given[item] < want and item not in refused:
+                    todo = item
                     break
             if todo is None:
                 break
-            self.device.click(todo.button)
-            pending = (todo.item, todo.given)
+            self.device.click(cells[todo].button)
+            pending = todo
             pending_timer.reset()
-        given = {cell.item: cell.given for cell in cells if cell.given}
+        self.device.screenshot()
+        given = {cell.item: cell.given for cell in read_cells() if cell.given}
         logger.attr('Given', {item.cn: n for item, n in given.items()})
         return given
 
@@ -287,7 +308,7 @@ class GrowCharacter(UI):
         self.wait_until_stable(LEVEL_CONFIRM)
 
     def level_cells(self):
-        return LEVEL_CELLS.cells(self.device.image, self.match_multi(CELL_MINUS))
+        return LEVEL_CELLS.cells(self.device.image, self.match_multi(CELL_MINUS, search=None))
 
     def level_panel_read(self):
         """
@@ -332,7 +353,7 @@ class GrowCharacter(UI):
             if not self.appear(LEVEL_CHECK):
                 settle.reset()
                 continue
-            if self.match_multi(CELL_MINUS):
+            if self.match_multi(CELL_MINUS, search=None):
                 if self.appear_then_click(LEVEL_CONFIRM, interval=3):
                     clicked = True
                     settle.reset()
@@ -386,7 +407,7 @@ class GrowCharacter(UI):
             plan = plan_fn(panel)
             if not plan:
                 break
-            given = self.items_give(plan, self.level_cells)
+            given = self.items_give(plan, self.level_cells, CELL_MINUS)
             if not given:
                 logger.warning('Nothing could be given')
                 break

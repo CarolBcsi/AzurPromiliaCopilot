@@ -1,8 +1,8 @@
 from alasio.testing.screenshot import image
 
-from assets.grow.kibo.asset import FEED_CHECK, FRUIT_CHECK, TEAM_CHECK
-from assets.grow.level.asset import LEVEL_CAPPED, LEVEL_UP_POPUP
-from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_PICKER_CHECK
+from assets.grow.kibo.asset import FEED_CHECK, FRUIT_CHECK, FRUIT_MINUS, TEAM_CHECK
+from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_UP_POPUP
+from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_MINUS, SOUL_PICKER_CHECK
 from tasks.base.page import (
     page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
 from tasks.grow.character import OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, leading_number
@@ -61,6 +61,14 @@ class TestLevelPanel:
         assert (panel.level, panel.exp) == (50, 46)
         assert GrowLine.hero().level_after(32, 1646, 55100, 100)[:2] == (50, 46)
 
+    @image('grow/level_given.webp')
+    def test_cell_given(self, main: Grow):
+        # The count of one cell alone, as read between two taps
+        cells = {cell.item: cell for cell in main.level_cells()}
+        assert main.cell_given(cells[CRYSTAL[2000]], CELL_MINUS) == 25
+        assert main.cell_given(cells[CRYSTAL[500]], CELL_MINUS) == 0
+        assert main.cell_given(cells[CRYSTAL[5000]], CELL_MINUS) == 1
+
     @image('grow/level_capped.webp')
     def test_capped(self, main: Grow):
         assert main.ui_get_current_page() == page_level
@@ -117,6 +125,17 @@ class TestSoul:
         # Only the experience items, never a 灵子 of the rows below
         assert len(cells) == 4
 
+    @image('grow/soul_replace_30.webp')
+    def test_replace_read(self, main: Grow):
+        assert main.ui_get_current_page() == page_soul_replace
+        assert main.soul_replace_read() == (30, 50, 0, 1750)
+
+    @image('grow/soul_picker.webp')
+    def test_picker_given(self, main: Grow):
+        cells = {cell.item: cell for cell in main.soul_cells()}
+        assert main.cell_given(cells[CRYSTAL[100]], SOUL_MINUS) == 1
+        assert main.cell_given(cells[CRYSTAL[500]], SOUL_MINUS) == 0
+
     def test_parse(self):
         assert parse_level_cap('6 / 50') == (6, 50)
         assert parse_level_cap('30/50') == (30, 50)
@@ -150,6 +169,16 @@ class TestKibo:
                                                              FRUIT[5000]: 0}
         assert {cell.item: cell.given for cell in cells} == {FRUIT[100]: 1, FRUIT[500]: 0, FRUIT[2000]: 0,
                                                              FRUIT[5000]: 0}
+
+    @image('grow/fruit_given_second.webp')
+    def test_fruits_second(self, main: Grow):
+        # The - of the second card sits lower on its card than on the first
+        cells = {cell.item: cell for cell in main.fruit_cells()}
+        assert {item: cell.given for item, cell in cells.items()} == {FRUIT[100]: 0, FRUIT[500]: 1, FRUIT[2000]: 0,
+                                                                      FRUIT[5000]: 0}
+        assert cells[FRUIT[500]].count == 22
+        assert main.cell_given(cells[FRUIT[500]], FRUIT_MINUS) == 1
+        assert main.cell_given(cells[FRUIT[100]], FRUIT_MINUS) == 0
 
     @image('grow/kibo_box.webp')
     def test_box(self, main: Grow):

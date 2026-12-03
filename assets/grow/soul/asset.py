@@ -59,13 +59,13 @@ SOUL_ENHANCE = Asset(
         ),
     )
 )
-# Material picker of a 灵子: the - of a cell with items given
+# Material picker of a 灵子: the - of a cell with items given, the cream badge with its bar only
 SOUL_MINUS = Asset(
     path=_path_, name='SOUL_MINUS',
-    search=(40, 108, 500, 152),
+    search=(48, 110, 500, 150),
     template=lambda: (
         Template(
-            area=(56, 118, 80, 141), color=(204, 199, 181)
+            area=(58, 121, 76, 137), color=(207, 201, 178)
             # source='~s19_soul_pick_one.webp'
         ),
     )
