@@ -2777,6 +2777,21 @@
     221
    ]
   },
+  "UI/Icon/Item/tex_icon_item_kibocard_starcolor.png": {
+   "file": "0cf49395f4009a1f.webp",
+   "items": [
+    "common_item:1000091"
+   ],
+   "size": [
+    104,
+    128
+   ],
+   "source_sha256": "0cf49395f4009a1f662e0f9a61a15055822574d9c10faab92ec6d446d450a61a",
+   "source_size": [
+    180,
+    222
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_kiboproduct01.png": {
    "file": "7648d7a01096e1b0.webp",
    "items": [

@@ -20,6 +20,8 @@ HomeBuilding_1000 = HomeBuilding(
     job=4001,
     labor_types=(2, 10),
     pet_sizes=(1, 2),
+    list_type=1,
+    labor_places=((2, 1),),
     limits=((1, 1), (15, 1)),
 )
 # 奇波餐桌
@@ -49,6 +51,8 @@ HomeBuilding_2004 = HomeBuilding(
     job=3003,
     labor_types=(1,),
     pet_sizes=(1, 2),
+    list_type=2,
+    labor_places=((1, 1),),
     limits=((1, 1), (10, 1)),
 )
 # 武器台
@@ -66,6 +70,8 @@ HomeBuilding_2005 = HomeBuilding(
     job=4002,
     labor_types=(11,),
     pet_sizes=(1, 2),
+    list_type=0,
+    labor_places=((11, 1),),
 )
 # 制革台
 HomeBuilding_2007 = HomeBuilding(
@@ -82,6 +88,8 @@ HomeBuilding_2007 = HomeBuilding(
     job=3004,
     labor_types=(2, 10),
     pet_sizes=(1, 2),
+    list_type=2,
+    labor_places=((2, 1),),
     limits=((1, 1), (25, 1)),
 )
 # 纺车
@@ -99,6 +107,8 @@ HomeBuilding_2008 = HomeBuilding(
     job=3007,
     labor_types=(2, 10),
     pet_sizes=(1, 2),
+    list_type=2,
+    labor_places=((2, 1),),
     limits=((1, 1), (25, 1)),
 )
 # 元素石炉
@@ -116,6 +126,8 @@ HomeBuilding_2009 = HomeBuilding(
     job=3005,
     labor_types=(4,),
     pet_sizes=(1, 2),
+    list_type=1,
+    labor_places=((4, 1),),
     limits=((1, 1),),
 )
 # 防具台
@@ -133,6 +145,8 @@ HomeBuilding_2010 = HomeBuilding(
     job=4003,
     labor_types=(10,),
     pet_sizes=(1, 2),
+    list_type=0,
+    labor_places=((10, 1),),
 )
 # 磨坊
 HomeBuilding_2014 = HomeBuilding(
@@ -149,6 +163,8 @@ HomeBuilding_2014 = HomeBuilding(
     job=3006,
     labor_types=(2, 10),
     pet_sizes=(1, 2),
+    list_type=2,
+    labor_places=((2, 1),),
     limits=((1, 1),),
 )
 # 旱田
@@ -187,6 +203,7 @@ HomeBuilding_2017 = HomeBuilding(
     type=16,
     levels=(20171,),
     tabs=(),
+    labor_places=((5, 2), (6, 1)),
     limits=((1, 1),),
 )
 # 熔炼铺
@@ -204,6 +221,8 @@ HomeBuilding_2020 = HomeBuilding(
     job=3003,
     labor_types=(1,),
     pet_sizes=(1, 2, 3, 4),
+    list_type=2,
+    labor_places=((1, 1),),
     limits=((1, 1),),
 )
 # 制革铺
@@ -221,6 +240,8 @@ HomeBuilding_2021 = HomeBuilding(
     job=3004,
     labor_types=(2, 10),
     pet_sizes=(1, 2, 3, 4),
+    list_type=2,
+    labor_places=((2, 1),),
     limits=((1, 1),),
 )
 # 纺织铺
@@ -238,6 +259,8 @@ HomeBuilding_2022 = HomeBuilding(
     job=3007,
     labor_types=(2, 10),
     pet_sizes=(1, 2, 3, 4),
+    list_type=2,
+    labor_places=((2, 1),),
     limits=((1, 1),),
 )
 # 工作室
@@ -255,6 +278,8 @@ HomeBuilding_2023 = HomeBuilding(
     job=4001,
     labor_types=(2, 10),
     pet_sizes=(1, 2, 3, 4),
+    list_type=1,
+    labor_places=((2, 1),),
     limits=((1, 1),),
 )
 # 锻造铺
@@ -272,6 +297,8 @@ HomeBuilding_2024 = HomeBuilding(
     job=4002,
     labor_types=(11,),
     pet_sizes=(1, 2, 3, 4),
+    list_type=1,
+    labor_places=((11, 1),),
     limits=((1, 1),),
 )
 # 防具铺
@@ -289,6 +316,8 @@ HomeBuilding_2025 = HomeBuilding(
     job=4003,
     labor_types=(10,),
     pet_sizes=(1, 2, 3, 4),
+    list_type=1,
+    labor_places=((10, 1),),
 )
 # 料理铺
 HomeBuilding_2027 = HomeBuilding(
@@ -305,6 +334,8 @@ HomeBuilding_2027 = HomeBuilding(
     job=4007,
     labor_types=(1,),
     pet_sizes=(1, 2, 3, 4),
+    list_type=1,
+    labor_places=((1, 1),),
     limits=((1, 1),),
 )
 # 良田
@@ -566,6 +597,8 @@ HomeBuilding_3023 = HomeBuilding(
     job=5001,
     labor_types=(9,),
     pet_sizes=(1, 2),
+    list_type=1,
+    labor_places=((9, 1),),
     limits=((1, 1), (25, 1), (35, 1)),
 )
 # 奇波神龛
@@ -654,6 +687,8 @@ HomeBuilding_9001 = HomeBuilding(
     job=4006,
     labor_types=(4,),
     pet_sizes=(1, 2),
+    list_type=1,
+    labor_places=((4, 1),),
     limits=((1, 1),),
 )
 # 烹饪锅
@@ -671,6 +706,8 @@ HomeBuilding_10001 = HomeBuilding(
     job=4007,
     labor_types=(1,),
     pet_sizes=(1, 2),
+    list_type=1,
+    labor_places=((1, 1),),
     limits=((1, 1), (15, 1)),
 )
 # 共鸣石台
@@ -688,6 +725,8 @@ HomeBuilding_11001 = HomeBuilding(
     job=4006,
     labor_types=(4,),
     pet_sizes=(1, 2),
+    list_type=2,
+    labor_places=((4, 1),),
     limits=((1, 1),),
 )
 # 林果园
@@ -700,6 +739,7 @@ HomeBuilding_13001 = HomeBuilding(
     type=24,
     levels=(130011,),
     tabs=(),
+    labor_places=((3, 1),),
     limits=((1, 1),),
 )
 # 风铜矿场
@@ -712,6 +752,7 @@ HomeBuilding_13002 = HomeBuilding(
     type=24,
     levels=(130021,),
     tabs=(),
+    labor_places=((7, 1),),
     limits=((1, 1),),
 )
 # 星辉矿场
@@ -724,6 +765,7 @@ HomeBuilding_13003 = HomeBuilding(
     type=24,
     levels=(130031,),
     tabs=(),
+    labor_places=((7, 1),),
     limits=((1, 1),),
 )
 # 元素祭坛
@@ -736,6 +778,7 @@ HomeBuilding_13004 = HomeBuilding(
     type=24,
     levels=(130041,),
     tabs=(),
+    labor_places=((4, 1),),
     limits=((1, 1),),
 )
 # 投食点
@@ -748,6 +791,7 @@ HomeBuilding_13005 = HomeBuilding(
     type=24,
     levels=(130051,),
     tabs=(),
+    labor_places=((9, 1),),
     limits=((1, 1),),
 )
 # 奇波展示台
@@ -772,6 +816,7 @@ HomeBuilding_13011 = HomeBuilding(
     type=24,
     levels=(130111,),
     tabs=(),
+    labor_places=((7, 1),),
     limits=((1, 1),),
 )
 # 镜铁矿场
@@ -784,6 +829,7 @@ HomeBuilding_13012 = HomeBuilding(
     type=24,
     levels=(130121,),
     tabs=(),
+    labor_places=((7, 1),),
     limits=((1, 1),),
 )
 # 空铁矿场
@@ -796,6 +842,7 @@ HomeBuilding_13013 = HomeBuilding(
     type=24,
     levels=(130131,),
     tabs=(),
+    labor_places=((7, 1),),
     limits=((1, 1),),
 )
 # 图腾柱
