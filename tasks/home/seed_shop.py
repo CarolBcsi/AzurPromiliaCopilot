@@ -36,8 +36,12 @@ OCR_PACK_COST = Digit((712, 648, 790, 670), name='OCR_PACK_COST')
 PACK_PLUS = ClickButton((1115, 568, 1158, 600), name='PACK_PLUS')
 # the interval of the taps on a card while the panel does not show its pack
 SHOP_GRID_TIMER = ClickButton(SHOP_GRID, name='SHOP_GRID')
-# The grid dragged by about two rows of packs
-SHOP_LIST = DragList('SHOP_LIST', SHOP_GRID, drag_vector=(0.6, 0.7))
+# The grid dragged by about two rows of packs, from the gap between the second and the third column: a drag that
+# starts on a card does not always move it (live 2026-12-03)
+SHOP_LIST = DragList('SHOP_LIST', SHOP_GRID, drag_vector=(0.6, 0.7), drag_area=(358, 240, 372, 560))
+# - of the panel; "本日限购: 5", what is left to buy today
+PACK_MINUS = ClickButton((888, 568, 930, 600), name='PACK_MINUS')
+OCR_PACK_LIMIT = Digit((1150, 437, 1238, 459), name='OCR_PACK_LIMIT')
 
 SEED_SHOP = 200001
 SHOP_CURRENCY = ('currency', 103)
@@ -220,9 +224,11 @@ class HomeSeedShop(HomeScene):
         Pages:
             in: SEED_SHOP_CHECK
         """
-        # on down from where the grid is, then back up
-        for forward in (True, False):
-            card = SHOP_LIST.insight(self, find=lambda: self.seed_shop_card(goods), forward=forward)
+        # where the grid is, two drags down, two back up: the grid is short, a pack is in one of these views
+        for forward in (None, True, True, False, False):
+            if forward is not None:
+                SHOP_LIST.drag(self, forward=forward)
+            card = self.seed_shop_card(goods)
             if card is not None:
                 return card
         return None
@@ -268,13 +274,38 @@ class HomeSeedShop(HomeScene):
                     if card is not None:
                         self.device.click(card)
                     self.get_interval_timer(SHOP_GRID_TIMER, interval=2).reset()
-            elif read[1] < packs and self.get_interval_timer(PACK_PLUS, interval=0.6).reached():
-                self.device.click(PACK_PLUS)
-                self.device.click_record_remove(PACK_PLUS)
-                self.get_interval_timer(PACK_PLUS, interval=0.6).reset()
+            elif read == last and read[1] != packs:
+                # still at another count: one step, then read again (a slow read took two + for one and went past)
+                button = PACK_PLUS if read[1] < packs else PACK_MINUS
+                if self.get_interval_timer(button, interval=0.6).reached():
+                    self.device.click(button)
+                    self.device.click_record_remove(button)
+                    self.get_interval_timer(button, interval=0.6).reset()
         logger.error(f'Bug: the panel of {goods.cn} reads {last}, expected {expected} (name, packs, cost)')
         self.bug_capture('seed_pack')
         return None
+
+    def seed_shop_left(self, goods, packs):
+        """
+        The packs of the plan, at most what the panel says is left to buy today (本日限购): the plan counts the limit
+        of the data less what this config bought today, another config or the player may have bought some.
+
+        Returns:
+            int: Packs to buy
+
+        Pages:
+            in: SEED_SHOP_CHECK, the card of the pack tapped
+        """
+        target = normalize(goods.cn)
+        for _ in self.loop(skip_first=False, timeout=4):
+            if normalize(OCR_PACK_NAME.ocr_single_line(self.device.image)) != target:
+                continue
+            left = OCR_PACK_LIMIT.ocr_single_line(self.device.image)
+            if 0 < left < packs:
+                logger.info(f'{goods.cn}: {left} left to buy today, {packs} planned')
+                return left
+            return packs
+        return packs
 
     def seed_shop_buy(self, goods, packs, reserve):
         """
@@ -282,7 +313,7 @@ class HomeSeedShop(HomeScene):
         above the reserve.
 
         Returns:
-            int: Coins spent
+            tuple[int, int]: Packs to buy (the plan, at most what is left today) and coins spent
 
         Pages:
             in: SEED_SHOP_CHECK
@@ -291,21 +322,22 @@ class HomeSeedShop(HomeScene):
         card = self.seed_shop_find(goods)
         if card is None:
             logger.warning(f'No {goods.cn} in the shop')
-            return 0
+            return packs, 0
         self.device.click(card)
         self.get_interval_timer(card, interval=2).reset()
+        packs = self.seed_shop_left(goods, packs)
         read = self.seed_shop_settle(goods, packs)
         if read is None:
-            return 0
+            return packs, 0
         _, _, cost, coins = read
         # the last line of defence: the home coin, the reserve
         if not self.appear(SHOP_COIN):
             logger.error(f'Bug: {goods.cn} does not show the 闪亮的硬币 icon, buy nothing')
             self.bug_capture('seed_pack_coin')
-            return 0
+            return packs, 0
         if coins - cost < reserve:
             logger.info(f'Coins {coins} - {cost} would go below the reserve {reserve}')
-            return 0
+            return packs, 0
         logger.info(f'Buy {packs} x {goods.cn} for {cost} 闪亮的硬币')
         timeout = Timer(10, count=20).start()
         clicked = False
@@ -324,11 +356,11 @@ class HomeSeedShop(HomeScene):
                     for _ in self.loop(skip_first=False, timeout=3):
                         if self.handle_reward():
                             break
-                    return coins - after
+                    return packs, coins - after
                 if not clicked and self.appear_then_click(SHOP_BUY, interval=3):
                     clicked = True
                     continue
-        return 0
+        return packs, 0
 
     def seed_shop_trip(self, purchases, reserve):
         """
@@ -349,7 +381,7 @@ class HomeSeedShop(HomeScene):
         self.scene_enter()
         if self.seed_shop_open():
             for goods, packs in purchases:
-                cost = self.seed_shop_buy(goods, packs, reserve)
+                packs, cost = self.seed_shop_buy(goods, packs, reserve)
                 spent += cost
                 results.append((goods.cn, packs, packs if cost else 0))
             self.seed_shop_close()

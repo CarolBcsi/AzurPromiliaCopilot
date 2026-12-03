@@ -322,12 +322,14 @@ class ProductionPanel(HomeUI):
                 out.append(counter)
         return out
 
-    def panel_card(self, needs):
+    def panel_card(self, needs, quantity=True):
         """
         The card at the quantity 1, read until its counters show the needs of one product.
 
         Args:
             needs (list[int]): What one product needs of each material, in any order
+            quantity (bool): The card has a quantity row; the card of a building (工作台, tab 生产) has none, it makes
+                one at a time
 
         Returns:
             tuple[int, list[tuple[int, int]]] | None: The stock of the product and (owned, needed) of each material
@@ -336,7 +338,7 @@ class ProductionPanel(HomeUI):
         Pages:
             in: page_home_produce, a recipe selected
         """
-        if not self.panel_quantity_min():
+        if quantity and not self.panel_quantity_min():
             return None
         materials = []
         for _ in self.loop(skip_first=False, timeout=3):

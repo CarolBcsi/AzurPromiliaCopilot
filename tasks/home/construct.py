@@ -86,7 +86,8 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         else:
             logger.warning(f'The card of {building.cn} did not open')
             return False
-        read = self.panel_card([m[2] for m in recipe.materials])
+        # a building is made one at a time, its card has no quantity
+        read = self.panel_card([m[2] for m in recipe.materials], quantity=False)
         if read is None:
             return False
         _, materials = read
@@ -145,8 +146,6 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         cards = self.construct_cards(caps)
         logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
         for building_id in CONSTRUCT_ORDER:
-            # the tab puts the cards still to build first: a craft moves the cards, read them again
-            cards = self.construct_cards(caps)
             if building_id not in cards:
                 continue
             owned, card = cards[building_id]
@@ -154,6 +153,8 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
                 continue
             if self.construct_one(HomeBuilding.find(building_id), card, reserve):
                 crafted.append(building_id)
+                # the tab puts the cards still to build first: a craft moves the cards, read them again
+                cards = self.construct_cards(caps)
             if not self.panel_idle_rows():
                 break
         if crafted:
