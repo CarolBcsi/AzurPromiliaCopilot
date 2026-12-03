@@ -166,6 +166,22 @@ class TestMinimapFog:
             assert_near(second.position, (-363.6, -175.3), 1.5)
 
 
+class TestMinimapFogCone:
+    @image('map/minimap/fog_all.webp')
+    def test_cone_on_a_map_never_explored(self, main: UI):
+        # 弗利斯城邦 at 探索度 0: the disc is black, no position, but the cone is read on the black for the beacon
+        tracker = MinimapTracker(101000)
+        tracker.set_plane(101000, position=(-96.3, 1078.2), radius=10)
+        result = tracker.update(main.device.image, now=10.)
+        assert result.position is None
+        assert result.camera is not None and abs(angle_diff(result.camera, 120.)) <= 10
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_fog_cone_on_explored_ground(self, main: UI):
+        tracker = MinimapTracker(PLANE)
+        assert tracker.update_camera_fog(tracker.get_minimap(main.device.image)) is None
+
+
 class TestMinimapUnknown:
     @image('map/minimap/landing_mufeng_fading.webp')
     def test_fading_in(self, main: UI):

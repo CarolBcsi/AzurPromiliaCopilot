@@ -8,8 +8,7 @@ A fight in the field: native auto battle shows 自动战斗中 above the HP bar 
 track, COMBAT_FIGHTING), but while the joystick is held the banner reads 玩家接管中 whatever happens. So a walk
 also watches the HP bar: HP going down while walking means something hits the character.
 """
-import time
-
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.combat.state.asset import COMBAT_FIGHTING
@@ -38,6 +37,8 @@ class NavState(UI):
     HURT_DROP = 0.04
     # Below this HP a fight is not fled on foot, the walk stops and its caller decides (teleport away)
     FLEE_HP = 0.4
+    # Seconds between two taps of the follower button
+    FOLLOWER_INTERVAL = 1.
 
     def is_mounted(self):
         """
@@ -89,17 +90,21 @@ class NavState(UI):
         """
         want = 'out' if out else 'away'
         logger.info(f'Follower set: {want}')
+        button = ClickButton(
+            (FOLLOWER_BUTTON[0] - 8, FOLLOWER_BUTTON[1] - 8, FOLLOWER_BUTTON[0] + 8, FOLLOWER_BUTTON[1] + 8),
+            name='FOLLOWER_BUTTON')
+        # The button takes a moment to show the new state (its summon animation hides it): a tap is repeated only
+        # after FOLLOWER_INTERVAL, twice at most
+        interval = Timer(self.FOLLOWER_INTERVAL)
         tapped = 0
         for _ in self.loop(timeout=5):
             state = self.follower_state()
             if state == want:
                 return True
-            if state and tapped < 2:
-                self.device.click(ClickButton(
-                    (FOLLOWER_BUTTON[0] - 8, FOLLOWER_BUTTON[1] - 8, FOLLOWER_BUTTON[0] + 8, FOLLOWER_BUTTON[1] + 8),
-                    name='FOLLOWER_BUTTON'))
+            if state and tapped < 2 and interval.reached():
+                self.device.click(button)
+                interval.reset()
                 tapped += 1
-                time.sleep(1.)
         logger.warning(f'Follower set {want}: no change on the HUD')
         return False
 

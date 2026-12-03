@@ -65,6 +65,42 @@ Item_110001 = Item(
     icon='UI/Icon/Item/tex_icon_item_gift_01.png',
     icon_file='assets/item/icons/4818a64f6ac72a04.webp',
 )
+# 满盛果篮
+Item_110002 = Item(
+    id=110002,
+    name='Item_110002',
+    cn='满盛果篮',
+    en='',
+    jp='山盛り果物かご',
+    quality=2,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_02.png',
+    icon_file='assets/item/icons/f9ff7240a9f46cbf.webp',
+)
+# 手捧花束
+Item_110003 = Item(
+    id=110003,
+    name='Item_110003',
+    cn='手捧花束',
+    en='',
+    jp='ブーケ',
+    quality=2,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_03.png',
+    icon_file='assets/item/icons/af24aa2c41d40196.webp',
+)
+# 红宝虫手帕
+Item_110004 = Item(
+    id=110004,
+    name='Item_110004',
+    cn='红宝虫手帕',
+    en='',
+    jp='ルビッツのハンカチ',
+    quality=2,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_04.png',
+    icon_file='assets/item/icons/6178a321f3ad6f98.webp',
+)
 # 皮革手帐本
 Item_110005 = Item(
     id=110005,
@@ -77,6 +113,42 @@ Item_110005 = Item(
     icon='UI/Icon/Item/tex_icon_item_gift_05.png',
     icon_file='assets/item/icons/821d575947bec267.webp',
 )
+# 烤肉饭兑换券
+Item_110006 = Item(
+    id=110006,
+    name='Item_110006',
+    cn='烤肉饭兑换券',
+    en='',
+    jp='炙り肉丼の引換券',
+    quality=3,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_06.png',
+    icon_file='assets/item/icons/0896c5ca98d2df4d.webp',
+)
+# 特制花草茶
+Item_110007 = Item(
+    id=110007,
+    name='Item_110007',
+    cn='特制花草茶',
+    en='',
+    jp='特製ハーブティー',
+    quality=3,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_07.png',
+    icon_file='assets/item/icons/60127a21890a7665.webp',
+)
+# 冷香蜡烛
+Item_110008 = Item(
+    id=110008,
+    name='Item_110008',
+    cn='冷香蜡烛',
+    en='',
+    jp='冷香キャンドル',
+    quality=3,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_08.png',
+    icon_file='assets/item/icons/236f4374a23b46ae.webp',
+)
 # 水晶饰品套装
 Item_110009 = Item(
     id=110009,
@@ -88,6 +160,18 @@ Item_110009 = Item(
     type=110,
     icon='UI/Icon/Item/tex_icon_item_gift_09.png',
     icon_file='assets/item/icons/d3ed82c3480efd71.webp',
+)
+# 桌上游戏组合
+Item_110010 = Item(
+    id=110010,
+    name='Item_110010',
+    cn='桌上游戏组合',
+    en='',
+    jp='卓上ゲームセット',
+    quality=4,
+    type=110,
+    icon='UI/Icon/Item/tex_icon_item_gift_10.png',
+    icon_file='assets/item/icons/b58e93fc0f283e04.webp',
 )
 # 软木
 Item_300000 = Item(
@@ -2609,6 +2693,126 @@ Item_402003 = Item(
     icon='UI/Icon/Item/tex_icon_item_expitempet04.png',
     icon_file='assets/item/icons/096ede14dd2c3a3c.webp',
 )
+# 惊雷锐冠
+Item_499001 = Item(
+    id=499001,
+    name='Item_499001',
+    cn='惊雷锐冠',
+    en='',
+    jp='轟雷の王冠',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_boarevolution.png',
+    icon_file='assets/item/icons/7ca1a8c307842949.webp',
+)
+# 蝶变映镜
+Item_499002 = Item(
+    id=499002,
+    name='Item_499002',
+    cn='蝶变映镜',
+    en='',
+    jp='蝶変の鏡',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_flyevolution.png',
+    icon_file='assets/item/icons/cf4b5a6c08cd407c.webp',
+)
+# 无畏荣章
+Item_499003 = Item(
+    id=499003,
+    name='Item_499003',
+    cn='无畏荣章',
+    en='',
+    jp='百戦錬磨の栄章',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_lizardevolution.png',
+    icon_file='assets/item/icons/0d7b2a95f4f1566a.webp',
+)
+# 怨念的气息
+Item_499004 = Item(
+    id=499004,
+    name='Item_499004',
+    cn='怨念的气息',
+    en='',
+    jp='怨念の息吹',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_evol01.png',
+    icon_file='assets/item/icons/3ca19bc6da153232.webp',
+)
+# 火热的熔岩
+Item_499005 = Item(
+    id=499005,
+    name='Item_499005',
+    cn='火热的熔岩',
+    en='',
+    jp='灼熱の溶岩',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_evol02.png',
+    icon_file='assets/item/icons/83e3e8775a00eedf.webp',
+)
+# 格外坚硬的矿石
+Item_499006 = Item(
+    id=499006,
+    name='Item_499006',
+    cn='格外坚硬的矿石',
+    en='',
+    jp='並外れて硬い鉱石',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_evol03.png',
+    icon_file='assets/item/icons/f875921cb7978c8f.webp',
+)
+# 地底的宝物
+Item_499007 = Item(
+    id=499007,
+    name='Item_499007',
+    cn='地底的宝物',
+    en='',
+    jp='地底の宝物',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_evol04.png',
+    icon_file='assets/item/icons/ccd2e9d66420660f.webp',
+)
+# 雷鸣活木
+Item_499009 = Item(
+    id=499009,
+    name='Item_499009',
+    cn='雷鸣活木',
+    en='',
+    jp='雷鳴の活木',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_striyakevolution.png',
+    icon_file='assets/item/icons/45750361c1bdf7eb.webp',
+)
+# 血月雾华
+Item_499010 = Item(
+    id=499010,
+    name='Item_499010',
+    cn='血月雾华',
+    en='',
+    jp='紅き月の霧華',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_vampevolution.png',
+    icon_file='assets/item/icons/c570247febf110d2.webp',
+)
+# 明暗石
+Item_499011 = Item(
+    id=499011,
+    name='Item_499011',
+    cn='明暗石',
+    en='',
+    jp='明暗石',
+    quality=3,
+    type=499,
+    icon='UI/Icon/Item/tex_icon_item_evol05.png',
+    icon_file='assets/item/icons/8ec6a5ecc3b23e86.webp',
+)
 # 纯粹忆痕
 Item_501000 = Item(
     id=501000,
@@ -2620,6 +2824,54 @@ Item_501000 = Item(
     type=501,
     icon='UI/Icon/Item/tex_icon_item_regularticket.png',
     icon_file='assets/item/icons/3a67027c8419947a.webp',
+)
+# 璀璨忆痕
+Item_501001 = Item(
+    id=501001,
+    name='Item_501001',
+    cn='璀璨忆痕',
+    en='',
+    jp='煌めく痕跡',
+    quality=4,
+    type=501,
+    icon='UI/Icon/Item/tex_icon_item_eventticket.png',
+    icon_file='assets/item/icons/98a2e7cd210ffa76.webp',
+)
+# 析光忆痕
+Item_501002 = Item(
+    id=501002,
+    name='Item_501002',
+    cn='析光忆痕',
+    en='',
+    jp='析光の痕跡',
+    quality=4,
+    type=501,
+    icon='UI/Icon/Item/tex_icon_item_limitedvoucher.png',
+    icon_file='assets/item/icons/6072442858647c8f.webp',
+)
+# 游离的星轨
+Item_502000 = Item(
+    id=502000,
+    name='Item_502000',
+    cn='游离的星轨',
+    en='',
+    jp='遊離する星の軌跡',
+    quality=3,
+    type=502,
+    icon='UI/Icon/Item/tex_icon_item_herochange01.png',
+    icon_file='assets/item/icons/68b7068ad1d3a1e9.webp',
+)
+# 回归的星轨
+Item_502001 = Item(
+    id=502001,
+    name='Item_502001',
+    cn='回归的星轨',
+    en='',
+    jp='回帰する星の軌跡',
+    quality=4,
+    type=502,
+    icon='UI/Icon/Item/tex_icon_item_herochange02.png',
+    icon_file='assets/item/icons/9e2f5102a2a2ffa5.webp',
 )
 # 精致的贝壳
 Item_502002 = Item(
@@ -2668,6 +2920,18 @@ Item_602003 = Item(
     type=355,
     icon='UI/Icon/Item/tex_icon_item_fruit02.png',
     icon_file='assets/item/icons/b52176706580681f.webp',
+)
+# 织造图谱
+Item_605111 = Item(
+    id=605111,
+    name='Item_605111',
+    cn='织造图谱',
+    en='',
+    jp='織物のレシピ',
+    quality=4,
+    type=605,
+    icon='UI/Icon/Item/tex_icon_item_accessory_material_01.png',
+    icon_file='assets/item/icons/1882ab9dbd32a025.webp',
 )
 # 普通的星结卡
 Item_1000001 = Item(
@@ -2788,6 +3052,18 @@ Item_1000091 = Item(
     type=410,
     icon='UI/Icon/Item/tex_icon_item_kibocard_starcolor.png',
     icon_file='assets/item/icons/0cf49395f4009a1f.webp',
+)
+# 星临弦响
+Item_1100026 = Item(
+    id=1100026,
+    name='Item_1100026',
+    cn='星临弦响',
+    en='',
+    jp='星臨の弦音',
+    quality=4,
+    type=605,
+    icon='UI/Icon/Item/tex_icon_item_hero_grade_199002.png',
+    icon_file='assets/item/icons/42b648ef6ff91955.webp',
 )
 # 苗鸡木雕
 Item_1200001 = Item(
@@ -3449,6 +3725,90 @@ Item_1505006 = Item(
     icon='UI/Icon/Item/tex_icon_item_break_4_003.png',
     icon_file='assets/item/icons/733dd688247d33d2.webp',
 )
+# 初级星赐启辉礼盒
+Item_1520001 = Item(
+    id=1520001,
+    name='Item_1520001',
+    cn='初级星赐启辉礼盒',
+    en='',
+    jp='星祝ボックス・初級',
+    quality=0,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
+# 中级星赐启辉礼盒
+Item_1520002 = Item(
+    id=1520002,
+    name='Item_1520002',
+    cn='中级星赐启辉礼盒',
+    en='',
+    jp='星祝ボックス・中級',
+    quality=1,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
+# 高级星赐启辉礼盒
+Item_1520003 = Item(
+    id=1520003,
+    name='Item_1520003',
+    cn='高级星赐启辉礼盒',
+    en='',
+    jp='星祝ボックス・上級',
+    quality=2,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
+# 特级星赐启辉礼盒
+Item_1520004 = Item(
+    id=1520004,
+    name='Item_1520004',
+    cn='特级星赐启辉礼盒',
+    en='',
+    jp='星祝ボックス・特級',
+    quality=3,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
+# 传奇星赐启辉礼盒
+Item_1520005 = Item(
+    id=1520005,
+    name='Item_1520005',
+    cn='传奇星赐启辉礼盒',
+    en='',
+    jp='伝説の星祝ボックス',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
+# 中级首领星赐秘礼
+Item_1520032 = Item(
+    id=1520032,
+    name='Item_1520032',
+    cn='中级首领星赐秘礼',
+    en='',
+    jp='ボス星祝の秘礼・中級',
+    quality=1,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
+# 高级首领星赐秘礼
+Item_1520033 = Item(
+    id=1520033,
+    name='Item_1520033',
+    cn='高级首领星赐秘礼',
+    en='',
+    jp='ボス星祝の秘礼・上級',
+    quality=2,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
+)
 # 角斗尖刺·烁
 Item_1531010 = Item(
     id=1531010,
@@ -3593,6 +3953,18 @@ Item_1533016 = Item(
     icon='UI/Icon/Item/tex_icon_item_gift_3_056.png',
     icon_file='assets/item/icons/05de0c5eb16ab2dc.webp',
 )
+# 永耀之星辰·煌
+Item_1534000 = Item(
+    id=1534000,
+    name='Item_1534000',
+    cn='永耀之星辰·煌',
+    en='',
+    jp='永耀の星辰・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_100.png',
+    icon_file='assets/item/icons/91f43ef96a424387.webp',
+)
 # 角斗尖刺·煌
 Item_1534009 = Item(
     id=1534009,
@@ -3677,6 +4049,42 @@ Item_1534015 = Item(
     icon='UI/Icon/Item/tex_icon_item_gift_4_056.png',
     icon_file='assets/item/icons/68a34b32132e6853.webp',
 )
+# 普通的灵粹
+Item_1600031 = Item(
+    id=1600031,
+    name='Item_1600031',
+    cn='普通的灵粹',
+    en='',
+    jp='普通の霊精',
+    quality=0,
+    type=401,
+    icon='UI/Icon/Item/tex_icon_item_equipmentupgrade_0_1.png',
+    icon_file='assets/item/icons/0ac78418b36d3a1d.webp',
+)
+# 凝聚的灵粹
+Item_1600032 = Item(
+    id=1600032,
+    name='Item_1600032',
+    cn='凝聚的灵粹',
+    en='',
+    jp='結晶の霊精',
+    quality=1,
+    type=401,
+    icon='UI/Icon/Item/tex_icon_item_equipmentupgrade_0_2.png',
+    icon_file='assets/item/icons/0f0b7477e2fdc19e.webp',
+)
+# 涌动的灵粹
+Item_1600033 = Item(
+    id=1600033,
+    name='Item_1600033',
+    cn='涌动的灵粹',
+    en='',
+    jp='湧動の霊精',
+    quality=2,
+    type=401,
+    icon='UI/Icon/Item/tex_icon_item_equipmentupgrade_0_3.png',
+    icon_file='assets/item/icons/4bbfeff7d007e535.webp',
+)
 # 萦光的灵粹
 Item_1600034 = Item(
     id=1600034,
@@ -3701,6 +4109,90 @@ Item_1600035 = Item(
     icon='UI/Icon/Item/tex_icon_item_equipmentupgrade_0_5.png',
     icon_file='assets/item/icons/8d8be2109c698bfc.webp',
 )
+# 恒光之蛋·自选
+Item_1600050 = Item(
+    id=1600050,
+    name='Item_1600050',
+    cn='恒光之蛋·自选',
+    en='',
+    jp='恒光のタマゴ・選択',
+    quality=4,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_xingkonglibao.png',
+    icon_file='assets/item/icons/6a0792a159165c14.webp',
+)
+# 波力果
+Item_1700001 = Item(
+    id=1700001,
+    name='Item_1700001',
+    cn='波力果',
+    en='',
+    jp='波動の果実',
+    quality=3,
+    type=320,
+    icon='UI/Icon/Item/tex_icon_item_attack_01.png',
+    icon_file='assets/item/icons/bd2090245dfa79c4.webp',
+)
+# 命灯笼
+Item_1700002 = Item(
+    id=1700002,
+    name='Item_1700002',
+    cn='命灯笼',
+    en='',
+    jp='命のランタン',
+    quality=3,
+    type=320,
+    icon='UI/Icon/Item/tex_icon_item_hp_01.png',
+    icon_file='assets/item/icons/72db76af094bbda0.webp',
+)
+# 鳞壳果
+Item_1700003 = Item(
+    id=1700003,
+    name='Item_1700003',
+    cn='鳞壳果',
+    en='',
+    jp='鱗殻の果実',
+    quality=3,
+    type=320,
+    icon='UI/Icon/Item/tex_icon_item_defense_01.png',
+    icon_file='assets/item/icons/f63442e6d01ad03e.webp',
+)
+# 尖尖果
+Item_1700004 = Item(
+    id=1700004,
+    name='Item_1700004',
+    cn='尖尖果',
+    en='',
+    jp='とんがりの実',
+    quality=3,
+    type=320,
+    icon='UI/Icon/Item/tex_icon_item_break_01.png',
+    icon_file='assets/item/icons/89365b305efc3c29.webp',
+)
+# 刺球果
+Item_1700005 = Item(
+    id=1700005,
+    name='Item_1700005',
+    cn='刺球果',
+    en='',
+    jp='とんがり玉の実',
+    quality=3,
+    type=320,
+    icon='UI/Icon/Item/tex_icon_item_crit_01.png',
+    icon_file='assets/item/icons/2766d82dc1d0c4d5.webp',
+)
+# 灵晶果
+Item_1700006 = Item(
+    id=1700006,
+    name='Item_1700006',
+    cn='灵晶果',
+    en='',
+    jp='霊晶の実',
+    quality=3,
+    type=320,
+    icon='UI/Icon/Item/tex_icon_item_mark_01.png',
+    icon_file='assets/item/icons/2ba40d2515558613.webp',
+)
 # 青涩的源脉果
 Item_1720001 = Item(
     id=1720001,
@@ -3712,6 +4204,78 @@ Item_1720001 = Item(
     type=321,
     icon='UI/Icon/Item/tex_icon_item_soul_fruit01.png',
     icon_file='assets/item/icons/a3a1ed78ddd0616f.webp',
+)
+# 成熟的源脉果
+Item_1720002 = Item(
+    id=1720002,
+    name='Item_1720002',
+    cn='成熟的源脉果',
+    en='',
+    jp='熟した源脈の実',
+    quality=2,
+    type=321,
+    icon='UI/Icon/Item/tex_icon_item_soul_fruit02.png',
+    icon_file='assets/item/icons/8b71278dac094372.webp',
+)
+# 饱满的源脉果
+Item_1720003 = Item(
+    id=1720003,
+    name='Item_1720003',
+    cn='饱满的源脉果',
+    en='',
+    jp='大粒の源脈の実',
+    quality=3,
+    type=321,
+    icon='UI/Icon/Item/tex_icon_item_soul_fruit03.png',
+    icon_file='assets/item/icons/1174d668c0b823bd.webp',
+)
+# 完美的源脉果
+Item_1720004 = Item(
+    id=1720004,
+    name='Item_1720004',
+    cn='完美的源脉果',
+    en='',
+    jp='逸品の源脈の実',
+    quality=4,
+    type=321,
+    icon='UI/Icon/Item/tex_icon_item_soul_fruit04.png',
+    icon_file='assets/item/icons/aad4ffb73249933c.webp',
+)
+# 斗士之果
+Item_1750080 = Item(
+    id=1750080,
+    name='Item_1750080',
+    cn='斗士之果',
+    en='',
+    jp='ファイターの実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 潜能训练补给
+Item_1760000 = Item(
+    id=1760000,
+    name='Item_1760000',
+    cn='潜能训练补给',
+    en='',
+    jp='潜在能力訓練の補給',
+    quality=2,
+    type=411,
+    icon='UI/Icon/Item/tex_icon_item_pet_train.png',
+    icon_file='assets/item/icons/fa443548bfb8841a.webp',
+)
+# 源金果
+Item_1799901 = Item(
+    id=1799901,
+    name='Item_1799901',
+    cn='源金果',
+    en='',
+    jp='源金の実',
+    quality=4,
+    type=330,
+    icon='UI/Icon/Item/tex_icon_item_origingold_fruit.png',
+    icon_file='assets/item/icons/7428cede59d23b66.webp',
 )
 # 寻识图腾（大）
 Item_1800006 = Item(
@@ -3857,6 +4421,78 @@ Item_2020002 = Item(
     icon='UI/Icon/Item/tex_icon_item_metallurgy_20.png',
     icon_file='assets/item/icons/b29b4f4add8ce041.webp',
 )
+# 小雪狼的回响
+Item_2200003 = Item(
+    id=2200003,
+    name='Item_2200003',
+    cn='小雪狼的回响',
+    en='',
+    jp='モフンガの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500020.png',
+    icon_file='assets/item/icons/93ad16c7f7fb5950.webp',
+)
+# 焰哞哞的回响
+Item_2200050 = Item(
+    id=2200050,
+    name='Item_2200050',
+    cn='焰哞哞的回响',
+    en='',
+    jp='モーモの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500244.png',
+    icon_file='assets/item/icons/a13eb2bd11134c02.webp',
+)
+# 小芽狐的回响
+Item_2200053 = Item(
+    id=2200053,
+    name='Item_2200053',
+    cn='小芽狐的回响',
+    en='',
+    jp='リーフォの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500258.png',
+    icon_file='assets/item/icons/8725c1952cd6a9f8.webp',
+)
+# 河狸仔的回响
+Item_2200054 = Item(
+    id=2200054,
+    name='Item_2200054',
+    cn='河狸仔的回响',
+    en='',
+    jp='ビリバーの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500261.png',
+    icon_file='assets/item/icons/27e327a621dbaa28.webp',
+)
+# 青华幼狐的回响
+Item_2200079 = Item(
+    id=2200079,
+    name='Item_2200079',
+    cn='青华幼狐的回响',
+    en='',
+    jp='青華の幼狐の反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500609.png',
+    icon_file='assets/item/icons/7a39a843bb5adb25.webp',
+)
+# 曦光回响礼盒
+Item_2300000 = Item(
+    id=2300000,
+    name='Item_2300000',
+    cn='曦光回响礼盒',
+    en='',
+    jp='暁光の反響ボックス',
+    quality=3,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_box1.png',
+    icon_file='assets/item/icons/ee5250fd5be21847.webp',
+)
 # 玻璃镜片
 Item_3100001 = Item(
     id=3100001,
@@ -3976,6 +4612,18 @@ Item_3100016 = Item(
     type=300,
     icon='UI/Icon/Item/tex_icon_item_purecrystal.png',
     icon_file='assets/item/icons/5876284930327977.webp',
+)
+# 家园扩建许可
+Item_9000000 = Item(
+    id=9000000,
+    name='Item_9000000',
+    cn='家园扩建许可',
+    en='',
+    jp='農園拡張許可',
+    quality=4,
+    type=300,
+    icon='UI/Icon/Item/tex_icon_item_souvenir23.png',
+    icon_file='assets/item/icons/adb00059395acb98.webp',
 )
 # 普通金麦面包
 Item_9000101 = Item(

@@ -1,5 +1,6 @@
 from alasio.testing.screenshot import image
 
+from module.config.config_file import ConfigFile
 from tasks.base.page import page_codex
 from tasks.codex.codex import KiboCodex, card_collected, fill_page
 from tasks.codex.keywords import CodexEntry
@@ -76,7 +77,7 @@ class TestCodexPage:
 
 class TestRecord:
     def test_record(self, tmp_path):
-        record = CodexRecord(str(tmp_path / 'apc.codex.json'))
+        record = CodexRecord(ConfigFile('apc', 'codex', folder=str(tmp_path)))
         assert not record.known and record.missing() == []
         assert not record.is_missing(500261)
         record.update([500258, 500259, 500262], now=1000)
@@ -87,6 +88,6 @@ class TestRecord:
         assert not record.is_missing(198003)
         assert record.add(500261) and not record.add(500261)
         record.save()
-        again = CodexRecord(str(tmp_path / 'apc.codex.json'))
+        again = CodexRecord(ConfigFile('apc', 'codex', folder=str(tmp_path)))
         assert again.collected == {500258, 500259, 500261, 500262} and again.time == 1000
         assert again.age(now=1600) == 600

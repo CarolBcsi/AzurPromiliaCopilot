@@ -45,13 +45,6 @@
     },
     "config": {"task": ["KiboCodex"], "group": []}
   },
-  "KiboEggShop": {
-    "group": {
-      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerEggShop", "task": "KiboEggShop"},
-      "KiboEggShop": {"file": "codex/codex_model.py", "cls": "KiboEggShop", "task": "KiboEggShop"}
-    },
-    "config": {"task": ["KiboEggShop"], "group": []}
-  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -202,6 +195,25 @@
       "Freebies": {"file": "reward/reward_model.py", "cls": "Freebies", "task": "Freebies"}
     },
     "config": {"task": ["Freebies"], "group": []}
+  },
+  "Shop": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Shop"},
+      "ShopCrisis": {"file": "shop/shop_model.py", "cls": "ShopCrisis", "task": "Shop"},
+      "ShopDusk": {"file": "shop/shop_model.py", "cls": "ShopDusk", "task": "Shop"},
+      "ShopStarTrack": {"file": "shop/shop_model.py", "cls": "ShopStarTrack", "task": "Shop"},
+      "ShopShiny": {"file": "shop/shop_model.py", "cls": "ShopShiny", "task": "Shop"},
+      "ShopTickets": {"file": "shop/shop_model.py", "cls": "ShopTickets", "task": "Shop"},
+      "ShopShinySpent": {"file": "shop/shop_model.py", "cls": "ShopShinySpent", "task": "Shop"}
+    },
+    "config": {"task": ["Shop"], "group": []}
+  },
+  "SpecialExchange": {
+    "group": {
+      "Scheduler": {"file": "shop/shop_model.py", "cls": "SchedulerSpecialExchange", "task": "SpecialExchange"},
+      "SpecialExchange": {"file": "shop/shop_model.py", "cls": "SpecialExchange", "task": "SpecialExchange"}
+    },
+    "config": {"task": ["SpecialExchange"], "group": []}
   },
   "DeviceCheck": {
     "group": {},

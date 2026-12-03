@@ -60,7 +60,10 @@ def test_gen_codex(tmp_path):
     assert 'species=(500609,),\n    sure=False' in hatch
     assert 'species=(),\n    sure=False' in hatch
 
-    shop = files['tasks/codex/keywords/shop.py']
-    assert 'CodexShopEgg_1301005' in shop and 'CodexShopEgg_1301001' not in shop
-    assert "cost=('common_item', 502002, 75)" in shop and "refresh=(5, '1')" in shop and 'egg=20004001' in shop
+    # the eggs of 特殊兑换 are ShopGoods of shop 130100 like every other good of it
+    assert 'tasks/codex/keywords/shop.py' not in files
+    generator.gen_shop()
+    goods = generator.files['tasks/shop/keywords/goods.py']
+    assert 'ShopGoods_1301005' in goods and "item=('pet_egg', 20004001, 1)" in goods
+    assert "cost=('common_item', 502002, 75)" in goods and "refresh=(5, '1')" in goods and 'limit=2' in goods
     assert ('common_item', 502002) in generator.items_used
