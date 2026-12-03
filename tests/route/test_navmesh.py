@@ -128,3 +128,35 @@ def test_player_links_and_paths():
     # Down from the terrace: a drop; up onto it there is no way
     assert [p.kind for p in linked.path((1., 4.), (1., 1.)) if isinstance(p, LinkPoint)] == ['drop']
     assert linked.path((1., 1.), (1., 4.)) is None
+
+
+def test_player_links_and_colliders():
+    from dev_tools.route_extract import player_links
+    from tests.route.test_colliders import place, scene
+    mesh, heights = mesh_with_heights([(0, 0, 0.), (2.6, 0, 1.), (0, 2.6, 4.)])
+
+    class Fine:
+        # The raster of the colliders' check: 0.5 m from the corner (-1, 6); the mesh's own heights are not looked at
+        width, height, cell, origin = 40, 20, 0.5, (-1., 6.)
+
+        @staticmethod
+        def cell_of(x, z):
+            return -1, -1
+
+    def links(colliders):
+        found = player_links(mesh, heights, np.zeros(0, np.int64), np.asarray(mesh._starts), Fine,
+                             np.full((1, 1), np.nan), min_part=1, colliders=colliders)
+        return {(int(mesh.parts[s]), int(mesh.parts[d])): k for s, d, k in zip(found['src'], found['dst'],
+                                                                                found['kind'])}, found['blocked']
+
+    ground, ledge, terrace = (int(mesh.parts[mesh.locate(p)]) for p in ((1., 1.), (3.6, 1.), (1., 3.6)))
+    # A wall 3 m high between the ground and the ledge: no jump, no drop there; the terrace's drop stays
+    wall = scene([(2, place(2.3, 1.5, 1., 0.3, 3., 2.), 0, 0, 0, 0)])
+    kinds, blocked = links(wall)
+    assert (ground, ledge) not in kinds and (ledge, ground) not in kinds and blocked >= 2
+    assert kinds[(terrace, ground)] == 3
+    # A crown 8-9 m up over the gap is overhead: the links stay (at 5-6 m it would stand in the way of the drop from
+    # the 4 m terrace)
+    crown = scene([(2, place(2.3, 8.5, 1., 0.6, 1., 2.), 0, 0, 0, 0)])
+    kinds, blocked = links(crown)
+    assert kinds[(ground, ledge)] == 2 and kinds[(ledge, ground)] == 3 and blocked == 0
