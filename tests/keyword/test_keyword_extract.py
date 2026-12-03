@@ -99,9 +99,31 @@ def make_projection(folder):
                               'drop_time': 1800, 'species': [500023]}],
     }
     data.update(world_projection(folder))
+    data.update(grow_projection())
     for name, value in data.items():
         with open(os.path.join(folder, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump(value, f, ensure_ascii=False)
+
+
+def grow_projection():
+    """Minimal progression datasets: two heroes with the same ranks, a 灵子, level curves, an experience item"""
+    ranks = [{'rank': 0, 'level_cap': 50, 'condition': '2009|3',
+              'cost': [ref('currency', 2, 1), ref('currency', 2, 20000)]},
+             {'rank': 1, 'level_cap': 60, 'condition': '', 'cost': []}]
+    return {
+        'heroes': [{'id': str(i), 'name': zh(n), 'ranks': ranks}
+                   for i, n in ((199001, '星临者'), (101010, '涂山小玉'))],
+        'hero_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
+                        {'level': 2, 'exp': 15, 'condition': '2004|20'}],
+        'kibo_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
+                        {'level': 2, 'exp': 0, 'condition': '2004|1'}],
+        'soulessences': [{'id': '10055', 'name': zh('远古秘钥'), 'rarity': 2, 'ranks': [
+            {'rank': 1, 'level_cap': 30, 'condition': '2004|20', 'cost': [ref('currency', 2, 10000)]}]}],
+        'soulessence_levels': [{'rarity': 2, 'level': 1, 'exp': 10, 'exp_all': 0},
+                               {'rarity': 2, 'level': 2, 'exp': 15, 'exp_all': 10}],
+        'exp_items': [{'item': 'common_item:400101', 'exp': 100, 'target': 'hero_soul', 'quality': 0}],
+        'world_difficulties': [{'id': '3', 'name': zh('进阶'), 'note': zh('lv.11-lv.60'), 'task': 991030}],
+    }
 
 
 def world_projection(folder):
@@ -204,6 +226,13 @@ def test_generation_idempotent(tmp_path):
     assert "refresh=(4, '040000')" in files['tasks/home/keywords/shop.py']
     assert 'time_reduct=9000' in files['tasks/home/keywords/labor.py']
     assert 'limits=((1, 1), (15, 1))' in files['tasks/home/keywords/building.py']
+    # Progression: one line for all heroes, the 星识等级 of a level, the world difficulty of a breakthrough
+    line = files['tasks/grow/keywords/line.py']
+    assert 'LevelStep(level=2, exp=15, player_level=20)' in line
+    assert "cost=(('currency', 2, 1), ('currency', 2, 20000))" in line and 'world_difficulty=3' in line
+    assert 'GrowLine_12' in line
+    assert 'exp=100' in files['tasks/grow/keywords/exp.py'] and 'Item_400101' in item
+    assert "note='lv.11-lv.60'" in files['tasks/grow/keywords/difficulty.py']
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
