@@ -11,6 +11,17 @@
       "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
     }
   },
+  "chest": {
+    "file": "chest/chest_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "chest/chest_i18n.json"
+    ],
+    "config": {
+      "task": ["Chest"],
+      "group": []
+    }
+  },
   "combat": {
     "file": "combat/combat_config.json",
     "i18n": [
@@ -31,6 +42,17 @@
     ],
     "config": {
       "task": ["Dashboard"],
+      "group": []
+    }
+  },
+  "explore": {
+    "file": "explore/explore_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "explore/explore_i18n.json"
+    ],
+    "config": {
+      "task": ["Explore"],
       "group": []
     }
   },
