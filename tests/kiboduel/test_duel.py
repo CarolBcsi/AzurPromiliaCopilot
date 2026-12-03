@@ -4,6 +4,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kiboduel.asset import (
     DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
     DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
+from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
 from tasks.kiboduel.duel import DUEL_INTERACT, OCR_DUEL_START, OCR_INTERACT
 from tasks.kiboduel.kiboduel import KiboDuel
 
@@ -63,15 +64,18 @@ class TestDuelBattle:
         assert main.appear(DUEL_PAUSE)
         assert main.appear(DUEL_AUTO_LOCKED)
         assert not main.is_in_main()
+        # A duel left running: any task's popup handling pauses it to give it up
+        assert main.ui_additional()
+        assert clicks(main) == ['DUEL_PAUSE']
 
     @image('kiboduel/forfeit_dialog.webp')
     def test_forfeit_dialog(self, main: KiboDuel):
-        # 是否放弃对决？ with 取消 / 放弃对决: the only dialog the duel confirms, the popup handlers leave it
+        # 是否放弃对决？ with 取消 / 放弃对决: not the 提示 dialog, the duel leftover handler confirms it
         assert main.appear(DUEL_FORFEIT_CHECK)
         assert main.appear(DUEL_FORFEIT_CONFIRM)
         assert not main.appear(POPUP_CONFIRM)
-        assert not main.ui_additional()
-        assert not main.device.clicks
+        assert main.ui_additional()
+        assert clicks(main) == ['DUEL_FORFEIT_CONFIRM']
 
     @image('kiboduel/defeat.webp')
     def test_defeat(self, main: KiboDuel):
@@ -91,3 +95,20 @@ def test_duels_needed():
     assert duels_needed(daily=0, weekly=2, days_left=3) == 0
     # Weekly done, the daily still wants its one
     assert duels_needed(daily=1, weekly=0, days_left=5) == 1
+
+
+class TestDuelPages:
+    @image('kiboduel/prep_ready.webp')
+    def test_prep(self, main: KiboDuel):
+        assert main.ui_get_current_page() == page_duel_prep
+        assert page_main in page_duel_prep.links
+
+    @image('kiboduel/editor_two_empty.webp')
+    def test_editor(self, main: KiboDuel):
+        assert main.ui_get_current_page() == page_duel_editor
+        assert page_duel_prep in page_duel_editor.links
+
+    @image('kiboduel/defeat.webp')
+    def test_result(self, main: KiboDuel):
+        assert main.ui_get_current_page() == page_duel_result
+        assert page_duel_result.links[page_main] == DUEL_EXIT

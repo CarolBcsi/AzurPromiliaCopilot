@@ -5,8 +5,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.kiboduel.asset import (
-    DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
-    DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
+    DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
 from module.base.button import ClickButton
 from module.device.control import insert_swipe
 from module.ocr.ocr import Ocr
@@ -160,10 +159,9 @@ class KiboDuelUI(UI):
             tried.add(card.name)
             logger.info(f'Duel team add a Lv.{level} kibo')
             self.duel_drag(card, slots[0])
-            # The card settles into the slot
-            settle = Timer(1.5, count=2).start()
-            for _ in self.loop():
-                if settle.reached():
+            # The card settles into the slot: one empty slot less
+            for _ in self.loop(timeout=3):
+                if len(self.match_multi(DUEL_SLOT_EMPTY, search=None)) < len(slots):
                     break
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
@@ -208,27 +206,12 @@ class KiboDuelUI(UI):
 
         Pages:
             in: the duel
-            out: the result page DUEL DEFEAT
+            out: page_duel_result (DUEL DEFEAT)
         """
         logger.hr('Duel forfeit', level=2)
         for _ in self.loop(timeout=90):
             if self.appear(DUEL_DEFEAT):
                 return True
-            # Only the dialog 是否放弃对决？ is confirmed
-            if self.appear(DUEL_FORFEIT_CHECK) and self.appear_then_click(DUEL_FORFEIT_CONFIRM, interval=3):
-                continue
-            if self.appear_then_click(DUEL_PAUSE, interval=3):
+            if self.handle_duel_leftover():
                 continue
         return False
-
-    def duel_exit(self):
-        """
-        Pages:
-            in: the result page of the duel
-            out: page_main
-        """
-        for _ in self.loop(timeout=120):
-            if self.is_in_main():
-                break
-            if self.appear_then_click(DUEL_EXIT, interval=3):
-                continue
