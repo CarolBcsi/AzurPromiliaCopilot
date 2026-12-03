@@ -39,13 +39,16 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_main
 from tasks.combat.field import FieldCombat
+from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
+from tasks.map.keywords import closed_gates
 from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import quest_marker
-from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives
+from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
+from tasks.story.progress import story_done
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
@@ -143,6 +146,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     _handin_last = None
     # Between two reads of the companion's line during a walk
     _gate_timer = None
+    # Where the main story stands, the step being done: what the walls of the world ask for
+    story_progress = None
 
     """
     Walking: an area not opened yet
@@ -171,11 +176,19 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
 
     def story_goto(self, plane, position, threshold):
         """
-        World.world_goto, ended by an area the story has not opened yet: the step is gated, not yet.
+        World.world_goto, not into an area the story has not opened yet (a wall of WorldGate still up for where the
+        story stands), ended by the companion's warning at one: the step is gated, not yet.
 
         Returns:
             bool: If arrived
         """
+        if self.story_progress is not None:
+            for gate in closed_gates(plane, story_done(self.story_progress)):
+                if gate.covers(*position):
+                    logger.warning(f'Story walk: ({position[0]:.1f}, {position[1]:.1f}) is behind {gate}, '
+                                   f'open at {gate.opens_at}')
+                    self.story_blocker = 'gated'
+                    return False
         try:
             return self.world_goto(plane, position, threshold=threshold)
         except StoryGated:
@@ -456,6 +469,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             out: page_main
         """
         logger.hr(f'Story step {state}', level=2)
+        if state.quest.is_main:
+            self.story_progress = state
         objectives = step_objectives(state.quest, state.step, state.target)
         objective = objectives[0] if objectives else None
         form = form_name(objective.form) if objective is not None else 'unknown'
@@ -478,7 +493,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.ui_goto_main()
             return
         if form == 'follow':
-            self.story_follow(state)
+            self.story_follow(state, objective)
             return
         goal = self.story_goal(objectives)
         if goal is not None and goal.kind != 'landing':
@@ -509,24 +524,49 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             plane, position = target
             self.story_goto(plane, position, threshold=STORY_ARRIVE)
 
-    def story_follow(self, state):
+    def story_follow(self, state, objective):
         """
-        A follow step (跟随米蒂): the NPC walks a path ahead and the step moves on when it arrives. Walk to where its
-        walk ends (the next step's target), then wait there for the step to move on.
+        A follow step (跟随米蒂): the NPC walks a path ahead (its behaviour tree's world_path_node, in the data) and
+        the step moves on when it arrives. Walk the same path behind it at a walk, then wait for the step to move
+        on; without the path, walk to where it ends (the next step's target) and wait there.
 
         Args:
             state (QuestState):
+            objective (QuestObjective):
         """
-        goal = next_goal(state.quest, state.step)
-        if goal is None:
-            logger.warning(f'Story follow {state.target.cn}: no end known')
-            self.story_blocker = 'follow'
-            return
-        logger.info(f'Story follow {state.target.cn} to {goal}')
-        self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+        if objective.path_points and objective.plane:
+            logger.info(f'Story follow {state.target.cn} along path {objective.path}, '
+                        f'{len(objective.path_points)} points')
+            self.story_follow_path(objective)
+        else:
+            goal = next_goal(state.quest, state.step)
+            if goal is None:
+                logger.warning(f'Story follow {state.target.cn}: no end known')
+                self.story_blocker = 'follow'
+                return
+            logger.info(f'Story follow {state.target.cn} to {goal}')
+            self.story_goto(goal.plane, goal.position, threshold=goal.radius)
         if self.story_blocker:
             return
         self.story_wait_step(state, FOLLOW_WAIT)
+
+    def story_follow_path(self, objective):
+        """
+        Walk the NPC's path from the point nearest to the character, at a walk: the NPC starts when the player
+        comes near (its tree: MoveStart#4) and walks ahead.
+
+        Returns:
+            bool: If the walk got to the end
+        """
+        here = self.world_position()
+        if here is None or here[0].id != objective.plane:
+            logger.warning('Story follow: not on the map of the path')
+            return False
+        points = [xz(p) for p in objective.path_points]
+        start = min(range(len(points)), key=lambda i: math.dist(points[i], here[1]))
+        waypoints = [Waypoint(p, speed='walk', expected_end=self.world_interrupts()) for p in points[start:]]
+        results = self.goto(*waypoints)
+        return bool(results) and results[-1] == 'arrive'
 
     def story_walk_marker(self, state, arrive=MARKER_ARRIVE, timeout=MARKER_TIMEOUT):
         """
