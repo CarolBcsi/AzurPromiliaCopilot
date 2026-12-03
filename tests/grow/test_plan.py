@@ -128,3 +128,25 @@ class TestLevelTargets:
         assert level_targets([Member(soul3, 50, 0, 50, 0)], 10 ** 6) == {0: 50}
         assert level_targets([Member(soul3, 1, 0, 50, 0)], 5) == {0: 1}
         assert level_targets([Member(soul3, 1, 0, 3, 0)], 10 ** 6) == {0: 3}
+
+
+class TestLevelTargetsPriority:
+    def test_weakest_first(self):
+        from tasks.grow.plan import level_targets
+        soul2, soul3 = GrowLine.soul(2), GrowLine.soul(3)
+        # 12-04: 涂山小玉 (row 0, HP 3670) 灵子 Lv31, 末音 (row 1, 4097) Lv30, avatar (row 2, 4966) Lv40
+        members = [Member(soul3, 31, 50, 50, 0), Member(soul3, 30, 0, 50, 1), Member(soul2, 40, 0, 50, 2)]
+        targets = level_targets(members, 20000, priority=[0, 1, 2])
+        # Everything goes to 小玉's until her cap or the budget
+        assert targets[0] > 35 and targets[1] == 30 and targets[2] == 40
+        # Her cap first, then the next
+        targets = level_targets(members, 10 ** 6, priority=[0, 1, 2])
+        assert targets == {0: 50, 1: 50, 2: 50}
+
+    def test_rows_not_in_priority_last(self):
+        from tasks.grow.plan import level_targets
+        soul3 = GrowLine.soul(3)
+        members = [Member(soul3, 1, 0, 50, 0), Member(soul3, 1, 0, 50, 1)]
+        targets = level_targets(members, 300, priority=[1])
+        # Row 1 takes Lv1 -> 10 (270 exp), row 0 the rest after it (Lv1 -> 3, 25 exp)
+        assert targets == {1: 10, 0: 3}

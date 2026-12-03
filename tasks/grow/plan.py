@@ -184,18 +184,37 @@ def skill_plan(levels, budget, max_level=SKILL_MAX):
     return out
 
 
-def level_targets(members, budget):
+def level_targets(members, budget, priority=None):
     """
-    Spread an exp budget over members, the cheapest next level first: the stats of a level are about the same at
-    every level while its cost grows, so this gives the most levels (and stats) for the exp.
+    Spread an exp budget over members.
+
+    Without a priority the cheapest next level first: the stats of a level are about the same at every level while
+    its cost grows, so this gives the most levels (and stats) for the exp. With a priority (member indexes, e.g. the
+    team by HP, lowest first) each member in turn takes levels up to its cap before the next one gets any: the
+    weakest member is raised first, the team wipes when it falls.
 
     Args:
         members (list[Member]):
         budget (int): Experience that may be spent
+        priority (list[int]): Member indexes in the order they are served, None for the cheapest levels first
 
     Returns:
         dict[int, int]: Member index -> level to reach
     """
+    if priority is not None:
+        by = {m.index: m for m in members}
+        targets = {m.index: m.level for m in members}
+        for index in [i for i in priority if i in by] + [m.index for m in members if m.index not in priority]:
+            member = by[index]
+            level, exp = member.level, member.exp
+            while level < member.cap:
+                cost = member.line.exp_to(level, exp, level + 1)
+                if cost > budget:
+                    break
+                budget -= cost
+                level, exp = level + 1, 0
+            targets[index] = level
+        return targets
     by = {m.index: m for m in members}
     state = {m.index: (m.level, m.exp) for m in members}
     targets = {m.index: m.level for m in members}

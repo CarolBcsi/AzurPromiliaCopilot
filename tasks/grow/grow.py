@@ -313,10 +313,14 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
             for slot in range(len(GEAR_SLOTS)):
                 self.gear_enhance(row, slot, reserve)
 
-    def grow_team_soul(self):
+    def grow_team_soul(self, hp=None):
         """
-        The 灵子 of the team levelled with the 星脉结晶 above the reserves, the cheapest next level first
-        (characters are capped by 星识等级, the crystals have nothing better to do).
+        The 灵子 of the team levelled with the 星脉结晶 above the reserves (characters are capped by 星识等级, the
+        crystals have nothing better to do): the 灵子 of the member with the lowest HP first, each to its cap, then
+        the next. Without the HP the cheapest next levels first.
+
+        Args:
+            hp (dict[int, int]): Roster row -> HP of the team members
         """
         logger.hr('Team 灵子', level=2)
         self.character_enter()
@@ -339,7 +343,8 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         if small is not None:
             available[small] = max(available[small] - self.daily_keep, 0)
         budget = stock_exp(available)
-        targets = level_targets(members, budget)
+        priority = sorted(hp, key=lambda row: (hp[row], row)) if hp else None
+        targets = level_targets(members, budget, priority=priority)
         logger.attr('SoulTargets', {souls[m.index].cn: f'{m.level} -> {targets[m.index]}' for m in members})
         leveled = False
         for member in members:
@@ -372,7 +377,7 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
             leveled.add('hero')
         if self.config.Grow.TeamGear:
             self.grow_team_gear()
-        if self.config.Grow.TeamSoul and self.grow_team_soul():
+        if self.config.Grow.TeamSoul and self.grow_team_soul({row: stats.hp for row, stats in before.items()}):
             leveled.add('soul')
         if self.config.Grow.TeamStar:
             self.grow_team_star()
