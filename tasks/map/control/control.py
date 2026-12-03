@@ -15,6 +15,7 @@ import json
 import math
 import os
 import time
+from dataclasses import replace
 
 import numpy as np
 
@@ -79,14 +80,28 @@ class MapControl(NavState):
     OBSTACLE_SIDE = (-4., 0., 4.)
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
-    # Save the learned walk grid after this many metres walked
+    # Save the learned walk grid after this many metres walked, fixes closer than TRACK_STEP to the last one kept
+    # are not part of the track
     LEARN_SAVE_METRES = 200.
+    TRACK_STEP = 1.5
+    # Links between parts of the navigation mesh: a via point with a kind (a LinkPoint of the route planner) is
+    # where the walk leaves its part for the next point. 'jump' / 'gap': reach the take-off within LINK_TAKEOFF m,
+    # run at the landing and jump; 'drop': run on over the edge; 'step': walk on, the stall jump does the rest.
+    # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
+    # way across; one that did not is a stuck walk there, marked so the plan stops using it
+    LINK_TAKEOFF = 1.
+    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2}
+    LINK_ACROSS = 0.8
+    # Seconds at a walk towards the landing before a jump, to face it
+    LINK_TURN = 0.25
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
     # plus RECKON_DRIFT of the metres reckoned
     RECKON_RELOCATE = 20.
     RECKON_MAX = 30.
+    # Every RECKON_BEACON metres reckoned, nav_beacon_fix() (a tracked node on the world HUD) resets the reckoning
+    RECKON_BEACON = 8.
     RECKON_RADIUS = 3.
     RECKON_DRIFT = 0.15
     # Walk through the via points of the walk grid where the straight line is bad
@@ -110,6 +125,9 @@ class MapControl(NavState):
     nav_riding = False
     # Where the HUD last refused to ride, None if it did not
     nav_mount_refused = None
+    # Put the follower kibo away when stuck twice at one spot (nav_follower_away: it is away now, by the walk)
+    NAV_FOLLOWER_AWAY = True
+    nav_follower_away = False
 
     def map_init(self, plane, position=None, radius=None):
         """
@@ -320,12 +338,20 @@ class MapControl(NavState):
                 logger.warning(f'Failed to read {file}: {e}')
 
     def nav_track_add(self, position):
+        """
+        A fix of the walk, for WalkGrid.learn(). Only where the character got on: a fix within TRACK_STEP of the last
+        one kept is the character pushing at a wall, the error of the minimap (1-2 m) would put walked cells into
+        the wall (bigmap 12-03: 438 of 5016 learned cells were blocked ones, and the plans went into a canyon)
+        """
         plane = self.minimap.plane
         if not plane or position is None:
             return
         track = self._nav_track.setdefault(plane, [[], 0.])
         if track[0]:
-            track[1] += distance(track[0][-1], position)
+            step = distance(track[0][-1], position)
+            if step < self.TRACK_STEP:
+                return
+            track[1] += step
         track[0].append(tuple(position))
 
     def nav_learn(self, force=False):
@@ -463,6 +489,7 @@ class MapControl(NavState):
         combat = dict(hp=0., hurt=0, quiet=0.)
         dismounted = 0
         reckon = None
+        reckon_relocate = self.RECKON_RELOCATE
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -503,29 +530,53 @@ class MapControl(NavState):
                 self.device.stuck_record_clear()
                 self.nav_track_add(position)
                 reckon = None
-            elif controller.last_position is not None:
-                # Fog of war, or the minimap unreadable: go on by dead reckoning
+                reckon_relocate = self.RECKON_RELOCATE
+            elif controller.last_position is not None or self.minimap.position is not None:
+                # Fog of war, or the minimap unreadable: go on by dead reckoning, from the last fix, or from where the
+                # walk was told the character is (a landing: on a map never visited the minimap is all black)
                 if reckon is None:
-                    logger.info('No fix of the minimap, dead reckoning')
-                    reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    if controller.last_position is not None:
+                        reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    else:
+                        reckon = DeadReckoning(self.minimap.position, now)
+                    logger.info(f'No fix of the minimap, dead reckoning from '
+                                f'({reckon.position[0]:.1f}, {reckon.position[1]:.1f})')
                     self._nav_count('reckon')
                 position, local = reckon.update(controller, now), True
+                if reckon.metres >= self.RECKON_BEACON:
+                    # A tracked node on the world HUD tells where she is, where the minimap and the big map can not
+                    beacon = self.nav_beacon_fix()
+                    if beacon is not None:
+                        logger.info(f'Beacon fix ({beacon[0]:.1f}, {beacon[1]:.1f}), reckoned '
+                                    f'({position[0]:.1f}, {position[1]:.1f}): {distance(position, beacon):.1f}m off')
+                        self._nav_count('beacon')
+                        reckon = DeadReckoning(beacon, now)
+                        reckon_relocate = self.RECKON_RELOCATE
+                        position = beacon
                 self.minimap.reckon(position, self.RECKON_RADIUS + self.RECKON_DRIFT * reckon.metres, now)
                 self.device.stuck_record_clear()
-                if reckon.metres >= self.RECKON_RELOCATE:
+                if reckon.metres >= self.RECKON_MAX:
+                    logger.warning(f'Goto {waypoint}: no fix for {reckon.metres:.0f}m of dead reckoning')
+                    return ['lost']
+                if reckon.metres >= reckon_relocate:
                     joystick.release()
                     fixed = self.nav_relocate()
+                    # The big map took its time standing still, not walking; ask it again only after as many
+                    # metres more (bigmap 12-03 12:05: asked every frame on a map all fog, the time of each ask
+                    # reckoned as running, 178 m in 50 s)
+                    reckon.time = time.time()
+                    reckon_relocate = reckon.metres + self.RECKON_RELOCATE
                     if fixed is not None:
                         logger.info(f'Reckoned ({position[0]:.1f}, {position[1]:.1f}), relocated '
                                     f'({fixed[0]:.1f}, {fixed[1]:.1f}): {distance(position, fixed):.1f}m off')
                         self._nav_count('relocate')
                         self.minimap.reckon(fixed, self.RECKON_RADIUS)
                         reckon = DeadReckoning(fixed, time.time())
+                        reckon_relocate = self.RECKON_RELOCATE
                         controller.last_position, controller.last_time = fixed, time.time()
-                        continue
-                    if reckon.metres >= self.RECKON_MAX:
-                        logger.warning(f'Goto {waypoint}: no fix for {reckon.metres:.0f}m of dead reckoning')
-                        return ['lost']
+                    controller = GotoController(waypoint, end=end, camera=controller.camera, motion=motion)
+                    controller.last_position, controller.last_time = reckon.position, time.time()
+                    continue
             controller.camera_hint(result.camera)
             command = controller.step(position, now, age=time.time() - now, local=local)
             reckoned = f' reckoned ({position[0]:.1f}, {position[1]:.1f})' if reckon is not None else ''
@@ -619,11 +670,25 @@ class MapControl(NavState):
                 logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')
             # The point it walks to when it stops
             target = waypoint.position
-            for point in via:
-                target = tuple(point)
-                result = self._goto(Waypoint(target, expected_end=waypoint.expected_end), end=False, motion=motion)
+            for k, point in enumerate(via):
+                # A LinkPoint is a tuple with a kind, keep it
+                target = point if isinstance(point, tuple) else tuple(point)
+                kind = getattr(point, 'kind', None)
+                link = kind in self.LINK_HOLD
+                if link and self.nav_riding:
+                    # A jump on a mount clears nothing
+                    self.mount_set(False)
+                    motion = MotionModel
+                result = self._goto(Waypoint(target, threshold=self.LINK_TAKEOFF if link else None,
+                                             expected_end=waypoint.expected_end), end=False, motion=motion)
                 if result != ['arrive']:
                     break
+                if link:
+                    landing = via[k + 1] if k + 1 < len(via) else waypoint.position
+                    if not self.nav_link(kind, target, landing):
+                        # The stuck walk below marks the way to the landing
+                        target, result = landing, ['stuck']
+                        break
             else:
                 target = waypoint.position
                 result = self._goto(waypoint, end=end, motion=motion)
@@ -650,8 +715,71 @@ class MapControl(NavState):
                 return ['stuck']
             again = last_stuck is not None and distance(last_stuck, position) < 6.
             last_stuck = position
+            if again and self.NAV_FOLLOWER_AWAY and not self.nav_follower_away and self.follower_state() == 'out':
+                # Stuck twice at one spot, in a pocket of rocks the follower kibo may stand in the way back:
+                # put it away for the rest of the walk, the walk brings it back at its end
+                if self.follower_set(False):
+                    self.nav_follower_away = True
+                    self._nav_count('follower_away')
             self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
+
+    def nav_link(self, kind, takeoff, landing):
+        """
+        Cross a link of the navigation mesh from its take-off point, see LINK_HOLD.
+
+        Args:
+            kind (str): 'jump', 'gap' or 'drop'
+            takeoff: (x, z) where the character stands, a LinkPoint
+            landing: (x, z) on the other part
+
+        Returns:
+            bool: If it got across, True too when the minimap can not tell (the next walk does)
+        """
+        if self.nav_riding:
+            self.mount_set(False)
+        heading = bearing(takeoff, landing)
+        across = distance(takeoff, landing)
+        height = getattr(takeoff, 'height', 0.)
+        logger.info(f'Link {kind} ({takeoff[0]:.1f}, {takeoff[1]:.1f}) -> ({landing[0]:.1f}, {landing[1]:.1f}), '
+                    f'{across:.1f}m across, {height:+.1f}m')
+        self._nav_count(f'link_{kind}')
+        joystick = self.joystick
+        joystick.camera = self.map_camera or 0.
+        if kind in ('jump', 'gap'):
+            # Face the landing first at a walk: from a standstill the jump went the way she faced, 2 of 3 failed
+            # jumps of the live check (12-03 14:0x) went off 30-50 deg to the side of the landing
+            joystick.steer(heading, run=False)
+            time.sleep(self.LINK_TURN)
+        joystick.steer(heading, run=True)
+        if kind in ('jump', 'gap'):
+            time.sleep(0.15)
+            joystick.jump()
+        time.sleep(self.LINK_HOLD.get(kind, 1.))
+        joystick.release()
+        time.sleep(0.4)
+        self.device.screenshot()
+        here = self.minimap.update(self.device.image, rotation=False).position
+        if here is None:
+            return True
+        rad = math.radians(heading)
+        progress = (here[0] - takeoff[0]) * math.sin(rad) + (here[1] - takeoff[1]) * math.cos(rad)
+        ok = progress >= max(self.LINK_ACROSS * across, 0.5)
+        logger.info(f'Link {kind}: {progress:.1f}m of {across:.1f}m across, {"over" if ok else "failed"}')
+        if ok:
+            self._nav_count(f'link_{kind}_ok')
+        return ok
+
+    def nav_beacon_fix(self):
+        """
+        Where the player is from a node tracked on the world HUD (追踪 on the big map: the node's icon with its
+        distance, where it is on screen), for maps whose minimap and big map are fog. None here; Explore tracks a
+        node and reads it (tasks/map/bigmap/track.py tracked_marker, marker_position).
+
+        Returns:
+            tuple[float, float] | None: World (x, z)
+        """
+        return None
 
     def nav_relocate(self):
         """
@@ -717,15 +845,35 @@ class MapControl(NavState):
                     self.mount_set(True)
                 for index, waypoint in enumerate(waypoints):
                     end = index == len(waypoints) - 1
+                    kind = getattr(waypoint.position, 'kind', None)
+                    link = kind in self.LINK_HOLD and not end
+                    if link:
+                        # A take-off point of the caller (World keeps the LinkPoints of its plan)
+                        if self.nav_riding:
+                            self.mount_set(False)
+                        if waypoint.threshold is None or waypoint.threshold > self.LINK_TAKEOFF:
+                            waypoint = replace(waypoint, threshold=self.LINK_TAKEOFF)
                     if self.nav_riding and end:
                         self._ride_to_dismount(waypoint)
                     result = self._goto_around(waypoint, end=end)
+                    if result == ['arrive'] and link:
+                        landing = waypoints[index + 1].position
+                        if not self.nav_link(kind, waypoint.position, landing):
+                            here = self.minimap.position
+                            if here is not None:
+                                self.nav_block(here, bearing(here, landing))
+                            result = ['arrive', 'stuck']
                     results += result
-                    if result != ['arrive']:
+                    if result[-1] != 'arrive':
                         logger.warning(f'Goto stopped at {waypoint}: {result}')
                         break
                 if self.nav_riding:
                     self.mount_set(False)
+                if self.nav_follower_away:
+                    if results and results[-1] == 'arrive':
+                        self._nav_count('follower_away_arrive')
+                    self.follower_set(True)
+                    self.nav_follower_away = False
         finally:
             self.device.screenshot_interval_set()
             self.nav_learn()

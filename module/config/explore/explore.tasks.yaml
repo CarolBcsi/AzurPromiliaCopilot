@@ -1,0 +1,6 @@
+Explore:
+  groups:
+    Scheduler: SchedulerU04
+    Explore:
+  displays:
+    - [ Explore, Scheduler ]

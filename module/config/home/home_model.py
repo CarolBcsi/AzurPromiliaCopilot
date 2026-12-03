@@ -23,6 +23,17 @@ class HomeFarm(a.GroupBase):
     Enable: bool = True
     Filler: LITERAL_HomeFarm_Filler = 'slow'
     SeedReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 10
+    BuySeeds: bool = True
+    CoinReserve: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 20000
+    DailySpend: e.Annotated[int, m.Meta(ge=0, le=100000)] = 2000
+
+
+class HomeBuild(a.GroupBase):
+    Enable: bool = True
+    NoLandLevel: int = 0
+    Waiting: int = 0
+    Expanded: int = 0
+    ExpandTried: str = ''
 
 
 LITERAL_HomeCook_Recipe = t.Literal[
@@ -108,11 +119,20 @@ class HomeFeed(a.GroupBase):
 
 class HomeHatch(a.GroupBase):
     Enable: bool = True
-    Incubate: bool = False
+    Incubate: bool = True
+    CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 20
 
 
 class HomeLabour(a.GroupBase):
     Enable: bool = True
+    Swap: bool = False
+    Equipped: str = ''
+    UpgradeDay: str = ''
+
+
+class HomeForge(a.GroupBase):
+    Enable: bool = True
+    WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
 
 
 LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']

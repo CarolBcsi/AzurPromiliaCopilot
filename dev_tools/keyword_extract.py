@@ -14,8 +14,9 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ICON_DIR = 'assets/item/icons'
@@ -57,6 +58,15 @@ def _ref(entry):
 
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
+# 特殊兑换, the shop of 夏露露村's 村长: its eggs become CodexShopEgg
+CODEX_EGG_SHOPS = (130100,)
+# Texts of pet_egg that name the species it hatches, '、' between several: (pattern, the egg always hatches one)
+EGG_HATCH_TEXTS = (
+    (re.compile(r'可以孵化出(.+?)的蛋'), True),  # 小雪狼蛋; 曦光之蛋 lists six
+    (re.compile(r'必定孵化获得(.+?)。'), True),  # 恒光的星云伊欧蛋
+    (re.compile(r'必定在六次孵化(?:之内)?获得(.+?)。'), False),  # 冰鳞之蛋: at the latest in the sixth hatch
+    (re.compile(r'似乎含有(.+?)的气息'), False),  # 闪耀的奇波蛋·火: a hint, the element decides
+)
 
 
 def _work(work):
@@ -233,7 +243,20 @@ class Generator:
                 reward_preview=self.use(_refs(top['reward_preview'])),
             )
             module.add('DailyDungeon', kwargs['name'], comment=f'{kwargs["cn"]} / {_cn(top, "tab_name")}', **kwargs)
-        self.finish('dungeon', [tab_module, module])
+        # 主线委托: chapters and stages
+        quest = self.module('dungeon', 'main_quest', ['MainQuestChapter', 'MainQuestStage'])
+        for row in sorted(self.data.load('main_quest_chapters'), key=lambda r: (r['sort'], _int(r['id']))):
+            kwargs = self.kw(row, 'MainQuestChapter', _int(row['id']))
+            kwargs.update(label=(row['label'] or {}).get('zh-CN', ''), sort=row['sort'],
+                          stages=tuple(_int(s) for s in row['stages']), unlock=row['unlock'] or '')
+            quest.add('MainQuestChapter', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('main_quest_stages'), key=lambda r: (r['chapter'], r['sort'], _int(r['id']))):
+            kwargs = self.kw(row, 'MainQuestStage', _int(row['id']))
+            kwargs.update(code=row['code'], chapter=row['chapter'], sort=row['sort'], level=row['recommended_level'],
+                          stamina=_int(row['cost'][0]['amount']), dungeon_id=_int(row['dungeon_id']),
+                          unlock=row['unlock'] or '')
+            quest.add('MainQuestStage', kwargs['name'], comment=f'{row["code"]} {kwargs["cn"]}', **kwargs)
+        self.finish('dungeon', [tab_module, module, quest])
 
     def gen_crisis(self):
         rows = self.data.load('crisis_stages')
@@ -298,6 +321,14 @@ class Generator:
         for row in self.data.load('home_buildings'):
             groups[_int(row['group'])].append(row)
         production = {_int(r['id']): r for r in self.data.load('home_production_buildings')}
+        gathering = {_int(r['building_group']): r for r in self.data.load('home_gathering_buildings')}
+        # The farm's jobs: the ones with a behaviour of their own (播种, 灌溉, 收获; the others run the generic one, 4),
+        # at the building their work types name (耕作小屋)
+        farm_jobs = [r for r in self.data.load('home_labor_jobs')
+                     if r['labor_type'] and r.get('behaviour') in (1, 2, 3)]
+        type_buildings = {_int(r['id']): {n.get('zh-CN') for names in (r.get('buildings_by_size') or {}).values()
+                                          for n in names}
+                          for r in self.data.load('home_labor_types')}
         limits = defaultdict(list)
         for row in self.data.load('home_building_limits'):
             if row['home_level'] is not None:
@@ -314,7 +345,16 @@ class Generator:
             if work:
                 kwargs.update(production_group=work['production_group'] or 0, queues=work['queues'] or 0,
                               job=work['job'] or 0, labor_types=tuple(work['labor_types']),
-                              pet_sizes=tuple(work['pet_sizes']))
+                              pet_sizes=tuple(work['pet_sizes']), list_type=work.get('list_type') or 0)
+                if work['labor_types']:
+                    kwargs.update(labor_places=((work['labor_types'][0], 1),))
+            elif group in gathering and gathering[group]['labor_type']:
+                kwargs.update(labor_places=((gathering[group]['labor_type'], 1),))
+            else:
+                places = Counter(r['labor_type'] for r in farm_jobs
+                                 if kwargs['cn'] in type_buildings.get(r['labor_type'], ()))
+                if places:
+                    kwargs.update(labor_places=tuple(sorted(places.items())))
             if limits.get(group):
                 kwargs.update(limits=tuple(sorted(limits[group])))
             building.add('HomeBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
@@ -402,6 +442,10 @@ class Generator:
         modules = []
         level = self.module('home', 'level', ['HomeLevel'])
         rows = sorted(self.data.load('home_levels'), key=lambda r: r['level'])
+        # The field groups (旱田, 良田): the groups of the buildings of home_field_types
+        group_of = {_int(r['id']): _int(r['group']) for r in self.data.load('home_buildings')}
+        fields = sorted({group_of[f['building']] for f in self.data.load('home_field_types')
+                         if f['building'] in group_of})
         # Only the groups whose limit changes with the level, the others are HomeBuilding.limits
         varying = {g for g in rows[0]['building_caps'] if len({r['building_caps'][g] for r in rows}) > 1}
         for row in rows:
@@ -409,7 +453,8 @@ class Generator:
             caps = sorted((_int(g), n) for g, n in row['building_caps'].items() if g in varying)
             kwargs.update(level=row['level'], exp=row['exp'], worker_max=row['worker_max'],
                           dispatch_worker_max=row['dispatch_worker_max'], pasture_worker_max=row['pasture_worker_max'],
-                          table_food_max=row['table_food_max'], caps=tuple(caps), reward=self.use(_refs(row['reward'])))
+                          table_food_max=row['table_food_max'], caps=tuple(caps), reward=self.use(_refs(row['reward'])),
+                          plots=sum(row['building_caps'].get(str(g), 0) for g in fields))
             level.add('HomeLevel', kwargs['name'], **kwargs)
         modules.append(level)
         labor = self.module('home', 'labor', ['HomeLaborEfficiency', 'HomeLaborJob', 'HomeLaborType'])
@@ -656,6 +701,16 @@ class Generator:
                           filter=row['filter_show'], dynamic=row['dynamic'], zoom=tuple(row['zoom'] or ()))
             marker.add('MapMarkerType', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(marker)
+        # The rows of the world HUD, those with a text
+        interaction = self.module('map', 'interaction', ['WorldInteraction'])
+        for row in sorted(self.data.load('world_interactions'), key=lambda r: _int(r['id'])):
+            if not (row['name'] or {}).get('zh-CN'):
+                continue
+            kwargs = self.kw(row, 'WorldInteraction', _int(row['id']))
+            kwargs.update(action=row['action'] or 0, ability=row['ability'] or '', priority=row['priority'] or 0,
+                          range=row['range'] or 0., icon=row['icon'] or '')
+            interaction.add('WorldInteraction', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(interaction)
         self.finish('map', modules)
         self.gen_objects(planes)
 
@@ -799,7 +854,123 @@ class Generator:
             kwargs.update(rarity=row['rarity'], element=row['element'], icon=row['icon'] or '', pet=row['pet'] or 0,
                           hatch_seconds=row['hatch_seconds'] or 0, world_item=row['world_item'] or 0)
             species.add('KiboEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('kibo', [labour, species])
+        # 星结卡, named after their items; the fixed card has none
+        card = self.module('kibo', 'card', ['StarlinkCardKind'])
+        for row in sorted(self.data.load('starlink_cards'), key=lambda r: (r['rarity_order'], _int(r['id']))):
+            if not row['item']:
+                continue
+            item = _int(row['item'].split(':')[1])
+            self.use((('common_item', item, None),))
+            kwargs = self.kw(row, 'StarlinkCardKind', _int(row['id']))
+            kwargs.update(item=item, power=row['catch_value'], quality=row['quality'] or 0,
+                          rarity_order=row['rarity_order'], fixed=row['fixed'])
+            card.add('StarlinkCardKind', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('kibo', [labour, species, card])
+
+    def gen_codex(self):
+        """
+        星临图志 (the kibo codex): its cards, what each egg hatches, the eggs of the 特殊兑换 shop
+        """
+        rows = sorted(self.data.load('kibo_species'), key=lambda r: _int(r['id']))
+        entry = self.module('codex', 'entry', ['CodexEntry'])
+        cards = sorted((r for r in rows if r.get('iconography_show') and r.get('iconography')),
+                       key=lambda r: (r['iconography'], r.get('iconography_suffix') or '', _int(r['id'])))
+        for order, row in enumerate(cards):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'CodexEntry', ident)
+            suffix = row.get('iconography_suffix') or ''
+            kwargs.update(number=row['iconography'], suffix=suffix, species=ident, order=order,
+                          special=bool(row.get('special')))
+            entry.add('CodexEntry', kwargs['name'], comment=f'NO.{row["iconography"]}{suffix} {kwargs["cn"]}',
+                      **kwargs)
+        # A name of several species (苗鸡, the plain one and its special one) is the plain one
+        by_name = {}
+        for row in sorted(rows, key=lambda r: (bool(r.get('special')), _int(r['id']))):
+            by_name.setdefault(_cn(row), _int(row['id']))
+        hatch = self.module('codex', 'egg', ['EggHatch'])
+        for row in sorted(self.data.load('kibo_eggs'), key=lambda r: _int(r['id'])):
+            text = _cn(row, 'description')
+            species, sure = [], False
+            for pattern, always in EGG_HATCH_TEXTS:
+                for found in pattern.findall(text):
+                    named = [by_name[name] for name in found.split('、') if name in by_name]
+                    if named:
+                        sure = sure or always
+                        species += [s for s in named if s not in species]
+            kwargs = self.kw(row, 'EggHatch', _int(row['id']))
+            kwargs.update(egg=_int(row['id']), species=tuple(species), sure=sure and bool(species))
+            hatch.add('EggHatch', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        shop = self.module('codex', 'shop', ['CodexShopEgg'])
+        for row in sorted(self.data.load('shop_goods'), key=lambda r: (r['shop'] or 0, r['order'] or 0, _int(r['id']))):
+            if row['shop'] not in CODEX_EGG_SHOPS or row['deleted']:
+                continue
+            item, cost = _refs(row['item'], tables=('pet_egg',)), _refs(row['cost'])
+            if not item or not cost:
+                continue
+            kwargs = self.kw(row, 'CodexShopEgg', _int(row['id']))
+            kwargs.update(shop=row['shop'], egg=item[0][1], cost=self.use(cost)[0], limit=row['limit'] or 0,
+                          refresh=(row['refresh_type'] or 0, row['refresh_param'] or ''), order=row['order'] or 0)
+            shop.add('CodexShopEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('codex', [entry, hatch, shop])
+
+    def gen_grow(self):
+        """Level curves and breakthrough ranks of characters, kibo and 灵子, experience items, world difficulties"""
+        def condition(text, kind):
+            # '2004|20' -> 20 for kind 2004 (星识等级), '2009|3' -> 3 for kind 2009 (世界难度)
+            parts = str(text or '').split('|')
+            return _int(parts[1]) if len(parts) > 1 and _int(parts[0]) == kind else 0
+
+        def levels(rows):
+            return tuple(_Call('LevelStep', dict(level=r['level'], exp=r['exp'], player_level=condition(
+                r.get('condition'), 2004))) for r in sorted(rows, key=lambda r: r['level']))
+
+        def ranks(rows):
+            return tuple(_Call('RankStep', dict(
+                rank=r['rank'], level_cap=r['level_cap'], cost=self.use(_refs(r['cost'])),
+                world_difficulty=condition(r['condition'], 2009), player_level=condition(r['condition'], 2004)))
+                for r in sorted(rows, key=lambda r: r['rank']))
+
+        def same(records, what):
+            # The game gives every character (every 灵子 of a rarity) the same ranks, one line stands for all
+            signatures = {json.dumps(r['ranks'], sort_keys=True) for r in records}
+            if len(signatures) != 1:
+                raise SystemExit(f'{what}: ranks differ between rows, GrowLine needs one line per row')
+            return records[0]['ranks']
+
+        module = self.module('grow', 'line', ['GrowLine', 'LevelStep', 'RankStep'])
+        heroes = self.data.load('heroes')
+        module.add('GrowLine', 'GrowLine_1', comment='角色', id=1, name='GrowLine_1', cn='角色', en='',
+                   jp='キャラクター', kind='hero', rarity=0, levels=levels(self.data.load('hero_levels')),
+                   ranks=ranks(same(heroes, 'heroes')))
+        module.add('GrowLine', 'GrowLine_2', comment='奇波', id=2, name='GrowLine_2', cn='奇波', en='', jp='キボ',
+                   kind='kibo', rarity=0, levels=levels(self.data.load('kibo_levels')), ranks=())
+        souls = defaultdict(list)
+        for row in self.data.load('soulessences'):
+            souls[row['rarity']].append(row)
+        soul_levels = defaultdict(list)
+        for row in self.data.load('soulessence_levels'):
+            soul_levels[row['rarity']].append(row)
+        for rarity in sorted(soul_levels):
+            ident = 10 + rarity
+            module.add('GrowLine', f'GrowLine_{ident}', comment=f'灵子, rarity {rarity}', id=ident,
+                       name=f'GrowLine_{ident}', cn='灵子', en='', jp='アニマ', kind='soul', rarity=rarity,
+                       levels=levels(soul_levels[rarity]),
+                       ranks=ranks(same(souls[rarity], f'灵子 rarity {rarity}')) if souls[rarity] else ())
+        items = {(i['table'], _int(i['id'])): i for i in self.data.load('items')}
+        exp = self.module('grow', 'exp', ['ExpItem'])
+        for row in sorted(self.data.load('exp_items'), key=lambda r: (r['target'], r['exp'])):
+            table, _, ident = row['item'].partition(':')
+            ident = _int(ident)
+            self.use(((table, ident, None),))
+            kwargs = self.kw(items[(table, ident)], 'ExpItem', ident)
+            kwargs.update(item=ident, exp=row['exp'], target=row['target'], quality=row['quality'] or 0)
+            exp.add('ExpItem', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        difficulty = self.module('grow', 'difficulty', ['WorldDifficulty'])
+        for row in sorted(self.data.load('world_difficulties'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'WorldDifficulty', _int(row['id']))
+            kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
+            difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('grow', [module, exp, difficulty])
 
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""
@@ -865,6 +1036,8 @@ class Generator:
         self.gen_world()
         self.gen_gather()
         self.gen_kibo()
+        self.gen_codex()
+        self.gen_grow()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
         self.files[f'{MAP_ICON_DIR}/index.json'] = json.dumps(

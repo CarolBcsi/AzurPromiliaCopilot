@@ -6,6 +6,15 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/dungeon/page'
 
+COMMISSION_GOTO_MAIN = Asset(
+    path=_path_, name='COMMISSION_GOTO_MAIN',
+    template=lambda: (
+        Template(
+            area=(762, 154, 838, 173), color=(196, 193, 187)
+            # source='~wf3_after_back.webp'
+        ),
+    )
+)
 # Daily commission catalog: the title 日常委托
 DAILY_CHECK = Asset(
     path=_path_, name='DAILY_CHECK',
@@ -50,6 +59,17 @@ DUNGEON_TAB_WEAPON = Asset(
         Template(
             area=(947, 604, 970, 648), color=(198, 212, 202)
             # source='~daily_weapon.webp'
+        ),
+    )
+)
+# 主线委托: the title, one frame per chapter art behind it
+MAIN_QUEST_CHECK = Asset(
+    path=_path_, name='MAIN_QUEST_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(75, 26, 163, 53), color=(202, 195, 174)
+            # source='~ent_main.webp'
         ),
     )
 )

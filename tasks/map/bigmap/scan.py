@@ -17,8 +17,8 @@ from alasio.logger import logger
 
 from assets.map.bigmap.asset import BIGMAP_DETAIL_CHECK
 from tasks.map.bigmap.bigmap import BigMap
-from tasks.map.bigmap.markers import MarkerFinder, merge_markers
-from tasks.map.bigmap.view import SCREEN_CENTRE, default_scale
+from tasks.map.bigmap.markers import MarkerFinder, StaticMarkers, fog_mask, merge_markers
+from tasks.map.bigmap.view import SCREEN_CENTRE, default_scale, fog_ratio
 from tasks.map.keywords import MapMarkerType, MapRegion
 
 # Screen px between two views: the map on screen less a margin
@@ -141,9 +141,17 @@ class BigmapScan(BigMap):
         points = scan_points(plane, step=(SCAN_STEP_PX[0] / px_per_m, SCAN_STEP_PX[1] / px_per_m))
         for index, point in enumerate(points):
             logger.info(f'Bigmap scan view {index + 1}/{len(points)} at ({point[0]:.0f}, {point[1]:.0f})')
+            # Each view starts from where the last one ended, under the fog that is all there is to go by
             screen = self.bigmap_goto(point, area=(SCREEN_CENTRE[0] - 120, SCREEN_CENTRE[1] - 80,
-                                                   SCREEN_CENTRE[0] + 120, SCREEN_CENTRE[1] + 80))
+                                                   SCREEN_CENTRE[0] + 120, SCREEN_CENTRE[1] + 80), prior=self.view)
             if screen is None:
+                continue
+            if fog_ratio(self.device.image) > 0.9:
+                # Nothing but the static markers under the fog
+                for marker in finder.find_in_fog(self.device.image, self.view, fog_mask(self.device.image),
+                                                 StaticMarkers.of(plane)):
+                    marker.position = self.view.world(*marker.point)
+                    found.append(marker)
                 continue
             found += self.bigmap_markers(finder=finder, settle=False)
         markers = merge_markers([m for m in found if m.position is not None])

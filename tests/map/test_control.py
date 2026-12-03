@@ -40,8 +40,10 @@ class Walker:
         main.mount_set = self.mount_set
         main.nav_learn = lambda force=False: None
         main.nav_back_off = self.back_off
+        main.nav_link = self.link
         main.device.screenshot_interval_set = lambda interval=None: None
         self.backed = 0.5
+        self.links = []
 
     def goto(self, waypoint, end=True, motion=None):
         here = self.main.minimap.position
@@ -66,6 +68,12 @@ class Walker:
         self.mounts.append(ride)
         self.riding = ride
         self.main.nav_riding = ride
+        return True
+
+    def link(self, kind, takeoff, landing):
+        """Over a link of the mesh to its landing"""
+        self.links.append(kind)
+        self.main.minimap.position = tuple(landing)
         return True
 
     def back_off(self, heading, seconds=0.8):
@@ -385,3 +393,149 @@ class TestMarkSolid:
         i0, j0 = walk.cell_of(-220., -612.)
         ahead = [walk.cell_of(-220. + side, -612. + 3.) for side in (-3., -1., 0., 1., 3.)]
         assert all(c in cells for c in ahead if c != (i0, j0))
+
+
+class TestFollower:
+    @image('map/control/follower_out.webp')
+    def test_out(self, main: MapControl):
+        assert main.follower_state() == 'out'
+
+    @image('map/control/follower_away.webp')
+    def test_away(self, main: MapControl):
+        assert main.follower_state() == 'away'
+
+    @image('map/control/hud_on_foot.webp')
+    def test_stuck_twice_puts_it_away(self, main: MapControl):
+        """Stuck twice at one spot: the follower goes away for the rest of the walk, and comes back at its end"""
+        wall = ((-226., -560.), (-214., -560.))
+        walker = Walker(main, (-220., -580.), walls=[wall])
+        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_block = lambda position, heading, wide=False: None
+        walker.backed = 0.6
+        states = []
+        main.follower_state = lambda: 'out'
+
+        def follower_set(out):
+            states.append(out)
+            return True
+
+        main.follower_set = follower_set
+        assert main.goto(Waypoint((-220., -540.))) == ['stuck']
+        assert states == [False, True]
+        assert main.nav_stats.get('follower_away') == 1
+        assert not main.nav_follower_away
+
+
+class TestLinks:
+    """Links between parts of the navigation mesh: the take-off point is a LinkPoint with its kind"""
+
+    @staticmethod
+    def links(main, ok=True):
+        crossed = []
+
+        def nav_link(kind, takeoff, landing):
+            crossed.append((kind, tuple(takeoff), tuple(landing)))
+            if ok:
+                main.minimap.position = tuple(landing)
+            return ok
+
+        main.nav_link = nav_link
+        return crossed
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_via_link(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+        walker = Walker(main, (-220., -612.))
+        takeoff, landing, target = LinkPoint(-220., -600., 'drop', -3.3), (-220., -598.), (-220., -580.)
+        main.nav_path = lambda a, b, plane=None: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)]
+        crossed = self.links(main)
+        assert main.goto(Waypoint(target)) == ['arrive']
+        assert crossed == [('drop', (-220., -600.), landing)]
+        assert walker.visited[0] == (-220., -600.)
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_failed_link_is_stuck(self, main: MapControl):
+        """The link does not work: a stuck walk there, marked, and the way around without it"""
+        from tasks.map.route.navmesh import LinkPoint
+        Walker(main, (-220., -612.))
+        takeoff, landing, target = LinkPoint(-220., -600., 'jump', 1.2), (-220., -597.), (-220., -580.)
+        plans = []
+
+        def nav_path(a, b, plane=None):
+            plans.append(a)
+            return [takeoff, landing, tuple(b)] if len(plans) == 1 else [tuple(b)]
+
+        main.nav_path = nav_path
+        marks = []
+        main.nav_block = lambda position, heading, wide=False: marks.append(round(heading))
+        crossed = self.links(main, ok=False)
+        assert main.goto(Waypoint(target)) == ['arrive']
+        assert len(crossed) == 1 and len(plans) == 2
+        # Marked towards the landing, north
+        assert marks == [0] or marks == [360]
+        assert main.nav_stats.get('replan') == 1
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_riding_gets_off_before_a_link(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+        walker = Walker(main, (-220., -700.))
+        takeoff, landing = LinkPoint(-220., -600., 'gap', 0.4), (-220., -598.)
+        main.nav_path = lambda a, b, plane=None: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)]
+        self.links(main)
+        assert main.goto(Waypoint((-220., -560.))) == ['arrive']
+        assert walker.mounts[:2] == [True, False]
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_caller_link_waypoint(self, main: MapControl):
+        """World's waypoints keep the LinkPoints of its plan: one result per waypoint, the link crossed between"""
+        from tasks.map.route.navmesh import LinkPoint
+        Walker(main, (-220., -612.))
+        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        crossed = self.links(main)
+        takeoff = LinkPoint(-220., -600., 'drop', -3.3)
+        result = main.goto(Waypoint(takeoff), Waypoint((-220., -598.)), Waypoint((-220., -580.)))
+        assert result == ['arrive', 'arrive', 'arrive']
+        assert crossed == [('drop', (-220., -600.), (-220., -598.))]
+
+    @image('map/control/hud_on_foot.webp')
+    def test_nav_link_jump(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+        actions = []
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                actions.append(('steer', round(bearing), run))
+
+            def jump(self):
+                actions.append('jump')
+
+            def release(self):
+                actions.append('release')
+
+        class Result:
+            def __init__(self, position):
+                self.position = position
+
+        landed = {}
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                return Result(landed.get('at', self.position))
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        main.LINK_HOLD = {'jump': 0., 'gap': 0., 'drop': 0.}
+        main.LINK_TURN = 0.
+        takeoff = LinkPoint(0., 0., 'jump', 1.0)
+        # Over: 2.5 m along a 2.2 m link
+        landed['at'] = (2.5, 0.)
+        assert main.nav_link('jump', takeoff, (2.2, 0.))
+        # Face the landing at a walk, then run and jump
+        assert actions == [('steer', 90, False), ('steer', 90, True), 'jump', 'release']
+        # Against the wall at the take-off
+        landed['at'] = (0.3, 0.)
+        assert not main.nav_link('jump', takeoff, (2.2, 0.))
+        assert main.nav_stats['link_jump'] == 2 and main.nav_stats['link_jump_ok'] == 1

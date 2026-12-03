@@ -1,0 +1,12 @@
+KiboCodex:
+  groups:
+    Scheduler: SchedulerCodex
+  displays:
+    - [ Scheduler ]
+
+KiboEggShop:
+  groups:
+    Scheduler: SchedulerEggShop
+    KiboEggShop:
+  displays:
+    - [ KiboEggShop, Scheduler ]

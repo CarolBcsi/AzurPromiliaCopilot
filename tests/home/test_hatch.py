@@ -90,10 +90,14 @@ class TestPanel:
 class TestPopup:
     @image('home/hatch_popup_cards_out.webp')
     def test_cards_out(self, main: Home):
-        # 原本选定的星结卡已在游戏中被用尽，是否调整本次孵化使用的星结卡？ 取消 / 去调整
+        # 原本选定的星结卡已在游戏中被用尽，是否调整本次孵化使用的星结卡？ 取消 / 去调整: choose another card
         main.hatch_cards_out = False
         assert main.handle_hatch_popup()
-        assert main.hatch_cards_out
+        assert not main.hatch_cards_out
+        assert str(main.device.clicks[-1]) == 'POPUP_ADJUST'
+        # no card can be spared any more: cancel
+        main.hatch_cards_out = True
+        assert main.handle_hatch_popup()
         assert str(main.device.clicks[-1]) == str(get_button(POPUP_CANCEL))
 
     @image('home/hatch_showcase.webp')

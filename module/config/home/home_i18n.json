@@ -81,6 +81,52 @@
         "name": "Seeds to keep",
         "help": "Keep at least this many of every seed, they are not planted"
       }
+    },
+    "BuySeeds": {
+      "zh-CN": {
+        "name": "购买种子",
+        "help": "种子不够种满田地时，去家园里栗栗花小铺用闪亮的硬币买种子。只买计划要种的、在每日限购内，确认价格是闪亮的硬币后才购买"
+      },
+      "en-US": {
+        "name": "Buy seeds",
+        "help": "When the seeds in stock cannot fill the plots, buy them at 栗栗花小铺 in the homestead with 闪亮的硬币: only what the plan plants, within the daily limits, after checking the price is in 闪亮的硬币"
+      }
+    },
+    "CoinReserve": {
+      "zh-CN": {
+        "name": "保留硬币",
+        "help": "购买种子后闪亮的硬币不低于这个数"
+      },
+      "en-US": {
+        "name": "Coins to keep",
+        "help": "Seeds are never bought below this many 闪亮的硬币"
+      }
+    },
+    "DailySpend": {
+      "zh-CN": {
+        "name": "每日种子花费上限",
+        "help": "每天（04:00 重置）买种子最多花这么多闪亮的硬币"
+      },
+      "en-US": {
+        "name": "Seed spending a day",
+        "help": "At most this many 闪亮的硬币 on seeds a day (resets at 04:00)"
+      }
+    }
+  },
+  "HomeBuild": {
+    "_info": {
+      "zh-CN": {
+        "name": "开垦田地",
+        "help": "家园中枢显示未开垦时，进入家园，在可建造区域的空地上按家园等级允许的数量开垦旱田和良田（不消耗材料），一块挨一块排列。只开垦空地，不移动、不收纳家园里已有的任何东西。没有空地时等家园等级提升或家园扩建后再试。"
+      },
+      "en-US": {
+        "name": "Cultivate fields",
+        "help": "When the hub shows 未开垦, go into the homestead and cultivate the 旱田 and 良田 the home level allows on free ground of a buildable area (it costs nothing), next to each other. Only free ground is used, nothing in the homestead is moved or stored. Without free ground it waits for the next home level or expansion."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
     }
   },
   "HomeCook": {
@@ -783,11 +829,11 @@
     "_info": {
       "zh-CN": {
         "name": "孵化桩",
-        "help": "在建筑管理里打开每个孵化桩，领取孵化完成的奇波。"
+        "help": "在建筑管理里打开每个孵化桩，领取孵化完成的奇波；新奇波会记入奇波图鉴。"
       },
       "en-US": {
         "name": "Hatchery",
-        "help": "Open every hatchery in the building management and take the kibo that have hatched."
+        "help": "Open every hatchery in the building management and take the kibo that have hatched; new kibo go into the kibo codex."
       }
     },
     "Enable": {
@@ -797,11 +843,21 @@
     "Incubate": {
       "zh-CN": {
         "name": "孵化新蛋",
-        "help": "空闲的孵化位放入第一个可孵化的奇波蛋，会消耗奇波蛋和默认的星结卡。星结卡用完时本次不再孵化。"
+        "help": "孵化桩一次孵一个蛋（约 3 小时 20 分），其余在 4 个孵化位里排队；每次家园运行都把孵化位补满。先孵图鉴里还没有的奇波的蛋，其次是家园工种评分高的奇波，随机蛋最后。每个蛋用一张白、绿、蓝色中最便宜的星结卡（星结卡不影响孵出的奇波），不改游戏里的默认星结卡"
       },
       "en-US": {
         "name": "Start new eggs",
-        "help": "Put the first egg that can hatch into each free slot. This spends kibo eggs and the default star bond card; when the cards run out, no more eggs are started in that run."
+        "help": "A hatchery hatches one egg at a time (about 3 h 20 min), the others wait in its 4 rows; every homestead run fills the rows again. Eggs of species the codex lacks first, then species with high homestead labour scores, random eggs last. Each egg takes the cheapest white, green or blue star bond card (the card does not change the kibo); the default card of the game is left as it is"
+      }
+    },
+    "CardReserve": {
+      "zh-CN": {
+        "name": "保留星结卡",
+        "help": "孵化后每种星结卡至少留下这么多，留给星结奇波"
+      },
+      "en-US": {
+        "name": "Cards to keep",
+        "help": "Leave at least this many of each star bond card after hatching, for catching kibo"
       }
     }
   },
@@ -819,6 +875,42 @@
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
       "en-US": {"name": "Enable", "help": ""}
+    },
+    "Swap": {
+      "zh-CN": {
+        "name": "替换更好的奇波（试验）",
+        "help": "劳作位已满时，每天一次用评分更高的空闲奇波替换同工种排在后面的奇波。还在验证：筛选列表不总按该工种评分排序，多工种奇波会被来回替换，默认关闭"
+      },
+      "en-US": {
+        "name": "Swap in better kibo (trial)",
+        "help": "With the pool full, once a day put a free kibo in for a weaker one of its work type. Still being checked: the filtered list is not always sorted by the score of the type and kibo with several types were swapped back and forth, off by default"
+      }
+    }
+  },
+  "HomeForge": {
+    "_info": {
+      "zh-CN": {
+        "name": "锻造铺",
+        "help": "每周在锻造铺打造装备，完成战令任务「在家园中打造5件装备」。用库存材料打造，缺少的青铜锭、月麻布等交给「生产订单材料」制作（需开启），矿石等原料交给采集。不派驻奇波，只打造最低品质。"
+      },
+      "en-US": {
+        "name": "Forge",
+        "help": "Forge equipment at the 锻造铺 every week for the battle pass task 在家园中打造5件装备. It uses the materials in stock; missing 青铜锭, 月麻布 and the like are made by Make order goods (when it is on), raw materials go to gathering. No kibo is stationed, the pieces are of the lowest quality."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "WeeklyTarget": {
+      "zh-CN": {
+        "name": "每周打造数量",
+        "help": "每周（周一 04:00 重置）打造这么多件"
+      },
+      "en-US": {
+        "name": "Pieces a week",
+        "help": "Forge this many pieces a week (resets Monday 04:00)"
+      }
     }
   },
   "HomeProduce": {

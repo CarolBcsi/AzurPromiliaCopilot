@@ -10,6 +10,8 @@ from assets.combat.finish.asset import (
     CRISIS_STATISTICS,
     DEFEAT_CHECK,
     DEFEAT_EXIT,
+    MAIN_RESULT_AGAIN,
+    MAIN_RESULT_BACK,
     RESULT_AGAIN,
     RESULT_BACK,
 )
@@ -165,6 +167,8 @@ class Combat(CombatState, CombatStamina):
             # Still on the result page after 再次挑战, same interval as combat_finish()
             if self.appear_then_click(RESULT_AGAIN, interval=3):
                 continue
+            if self.appear_then_click(MAIN_RESULT_AGAIN, interval=3):
+                continue
         return True
 
     """
@@ -313,6 +317,17 @@ class Combat(CombatState, CombatStamina):
                         return False
                 else:
                     if self.appear_then_click(RESULT_BACK, interval=3):
+                        continue
+                continue
+            # 主线委托: 返回 / 再次挑战 / 下一关, its buttons sit further left
+            if self.appear(MAIN_RESULT_AGAIN):
+                if again is None:
+                    again = self._combat_can_again()
+                if again:
+                    if self.appear_then_click(MAIN_RESULT_AGAIN, interval=3):
+                        return False
+                else:
+                    if self.appear_then_click(MAIN_RESULT_BACK, interval=3):
                         continue
                 continue
             # Crisis: MVP -> score -> result with its own 返回

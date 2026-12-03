@@ -11,6 +11,28 @@
       "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
     }
   },
+  "chest": {
+    "file": "chest/chest_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "chest/chest_i18n.json"
+    ],
+    "config": {
+      "task": ["Chest"],
+      "group": []
+    }
+  },
+  "codex": {
+    "file": "codex/codex_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "codex/codex_i18n.json"
+    ],
+    "config": {
+      "task": ["KiboCodex", "KiboEggShop"],
+      "group": []
+    }
+  },
   "combat": {
     "file": "combat/combat_config.json",
     "i18n": [
@@ -20,7 +42,7 @@
     ],
     "config": {
       "task": ["Weekly", "Crisis", "WorldFight"],
-      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"]]
+      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"]]
     }
   },
   "dashboard": {
@@ -34,6 +56,17 @@
       "group": []
     }
   },
+  "explore": {
+    "file": "explore/explore_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "explore/explore_i18n.json"
+    ],
+    "config": {
+      "task": ["Explore"],
+      "group": []
+    }
+  },
   "gather": {
     "file": "gather/gather_config.json",
     "i18n": [
@@ -42,6 +75,17 @@
     ],
     "config": {
       "task": ["Gather"],
+      "group": []
+    }
+  },
+  "grow": {
+    "file": "grow/grow_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "grow/grow_i18n.json"
+    ],
+    "config": {
+      "task": ["Grow"],
       "group": []
     }
   },
@@ -64,6 +108,17 @@
     ],
     "config": {
       "task": ["KiboCatch"],
+      "group": []
+    }
+  },
+  "kiboduel": {
+    "file": "kiboduel/kiboduel_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "kiboduel/kiboduel_i18n.json"
+    ],
+    "config": {
+      "task": ["KiboDuel"],
       "group": []
     }
   },

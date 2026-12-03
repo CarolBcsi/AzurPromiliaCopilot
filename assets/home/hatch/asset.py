@@ -6,6 +6,27 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/home/hatch'
 
+# Hatchery, the title 选择使用的星结卡 of the card chooser
+HATCH_CARDS_CHECK = Asset(
+    path=_path_, name='HATCH_CARDS_CHECK',
+    template=lambda: (
+        Template(
+            area=(170, 152, 324, 175), color=(174, 174, 172)
+            # source='~hatch_cards.webp'
+        ),
+    )
+)
+# Hatchery card chooser, 使用 the selected card for this egg (设为默认 is never pressed)
+HATCH_CARDS_USE = Asset(
+    path=_path_, name='HATCH_CARDS_USE',
+    button=(867, 513, 1117, 553),
+    template=lambda: (
+        Template(
+            area=(984, 522, 1025, 545), color=(107, 108, 109)
+            # source='~hatch_cards.webp'
+        ),
+    )
+)
 # Hatchery egg card, the red 当前选择的星结卡不足, the default star bond card is used up
 HATCH_CARD_SHORT = Asset(
     path=_path_, name='HATCH_CARD_SHORT',
@@ -62,6 +83,18 @@ HATCH_IDLE = Asset(
         ),
     )
 )
+# Hatchery egg grid, the bottom rim of the nest under any egg, whatever its colour; eggs in a slot carry HATCH_SLOTTED
+HATCH_NEST = Asset(
+    path=_path_, name='HATCH_NEST',
+    search=(370, 125, 800, 650),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(461, 293, 513, 302), color=(169, 149, 132)
+            # source='~hatch_panel_green.webp'
+        ),
+    )
+)
 # Hatchery queue, 孵化完成! of a row whose kibo can be taken
 HATCH_READY = Asset(
     path=_path_, name='HATCH_READY',
@@ -71,6 +104,17 @@ HATCH_READY = Asset(
         Template(
             area=(228, 409, 292, 425), color=(104, 84, 42)
             # source='~hatch_close_1.webp'
+        ),
+    )
+)
+# Hatchery egg grid, the green tick at the top left of an egg that is in a slot
+HATCH_SLOTTED = Asset(
+    path=_path_, name='HATCH_SLOTTED',
+    search=(370, 125, 800, 650),
+    template=lambda: (
+        Template(
+            area=(385, 137, 399, 151), color=(204, 241, 226)
+            # source='~hatch_panel_ready.webp'
         ),
     )
 )

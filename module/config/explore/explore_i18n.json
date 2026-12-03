@@ -1,0 +1,42 @@
+{
+  "Explore": {
+    "_info": {
+      "zh-CN": {
+        "name": "激活传送点",
+        "help": "从已激活的传送点走到还没激活的星脉节点和简易节点并激活，之后野外宝箱、采集、星结奇波能去的地方更多。不推进剧情和任务：路上出现剧情就跳过并放弃这个节点。每个节点每次只试一次。"
+      },
+      "en-US": {
+        "name": "Activate Teleports",
+        "help": "Walk from the activated teleports to the 星脉节点 and 简易节点 not activated yet and activate them, so field chests, gathering and kibo catching reach further. No story or quests are advanced: a story dialog on the way is skipped and that node is given up. One try per node per run."
+      }
+    },
+    "Planes": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "在哪些地图激活传送点，按顺序。弗利斯城邦需要星识等级 25。",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Maps to activate teleports on, in this order. 弗利斯城邦 opens at 星识 level 25.",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "每次最多花多少分钟。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes one run may take at most."
+      }
+    }
+  }
+}

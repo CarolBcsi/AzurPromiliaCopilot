@@ -1,0 +1,421 @@
+from dataclasses import dataclass, field
+from typing import Dict, List
+
+from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
+from alasio.logger import logger
+
+from assets.base.page.asset import MENU_CLOSE
+from assets.grow.character.asset import (
+    CHARACTER_CHECK, CHARACTER_LEVEL_UP, DETAIL_TAB_ON, TEAM_BADGE_1, TEAM_BADGE_2, TEAM_BADGE_3)
+from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_CHECK, LEVEL_CONFIRM, LEVEL_UP_POPUP
+from module.base.button import ClickButton, get_button
+from module.ocr.ocr import Digit, DigitCounter, Ocr
+from tasks.base.page import page_character, page_menu
+from tasks.base.ui import UI
+from tasks.grow.cells import LEVEL_CELLS, Cell, stock_of
+from tasks.grow.keywords import ExpItem
+from tasks.grow.plan import stock_exp
+
+# 星识等级 on the main menu, "Lv.25" right of the player name; the name itself is never read
+OCR_PLAYER_LEVEL = Ocr((425, 52, 480, 75), name='OCR_PLAYER_LEVEL')
+
+# Roster of 角色: portraits down the left, the team first, each member with the badge of its slot
+ROSTER_X = 68
+ROSTER_Y = 138
+ROSTER_PITCH = 80
+ROSTER_VISIBLE = 7
+TEAM_BADGES = (TEAM_BADGE_1, TEAM_BADGE_2, TEAM_BADGE_3)
+# Selected character: level and exp on the bar at the right, "33" and "46/2400"
+OCR_CHAR_LEVEL = Digit((930, 220, 970, 243), name='OCR_CHAR_LEVEL')
+OCR_CHAR_EXP = DigitCounter((1095, 223, 1170, 241), name='OCR_CHAR_EXP')
+# Its kibo at the bottom left, "23⁄乌尔"
+OCR_KIBO_BADGE = Ocr((128, 586, 250, 610), name='OCR_KIBO_BADGE')
+DETAIL_TAB = ClickButton((96, 660, 196, 686), name='DETAIL_TAB')
+
+# 升级 panel: the level ring and its exp, the 尤尼 owned
+OCR_PANEL_LEVEL = Digit((1000, 125, 1078, 168), name='OCR_PANEL_LEVEL')
+OCR_PANEL_EXP = DigitCounter((1000, 168, 1078, 188), name='OCR_PANEL_EXP')
+OCR_UNI = Digit((1095, 24, 1175, 50), name='OCR_UNI')
+# LEVEL UP after a level-up is closed by a tap anywhere
+POPUP_BLANK = ClickButton((560, 600, 720, 660), name='POPUP_BLANK')
+# 尤尼 a level-up costs per exp (measured: 100 exp cost 20, 55100 cost 11020)
+UNI_PER_EXP = 0.2
+
+
+def roster_button(row):
+    y = ROSTER_Y + ROSTER_PITCH * row
+    return ClickButton((ROSTER_X - 25, y - 25, ROSTER_X + 25, y + 25), name=f'ROSTER_{row}')
+
+
+def leading_number(text):
+    """'23乌尔' -> 23, '50/蓬尾狐' -> 50, 0 if it does not start with digits"""
+    digits = ''
+    for char in text:
+        if char.isdigit():
+            digits += char
+        elif digits:
+            break
+    return int(digits) if digits else 0
+
+
+@dataclass
+class Panel:
+    """What a level-up panel shows"""
+    level: int
+    exp: int
+    # Exp to the next level, 0 if not shown
+    total: int
+    cells: List[Cell]
+    uni: int
+    # Cannot level up now, e.g. 星识等级30可继续升级
+    capped: bool
+
+    @property
+    def stock(self) -> Dict[ExpItem, int]:
+        return stock_of(self.cells)
+
+
+@dataclass
+class Spending:
+    """What a run of Grow spent, for the log"""
+    items: Dict[ExpItem, int] = field(default_factory=dict)
+    uni: int = 0
+    # 'character row 2: Lv33 -> Lv50', ...
+    changes: List[str] = field(default_factory=list)
+
+    def add(self, what, before, after, given, uni=0):
+        """
+        Args:
+            what (str): e.g. 'character row 2'
+            before (int): Level before
+            after (int): Level after
+            given (dict[ExpItem, int]): Items used
+            uni (int): 尤尼 used
+        """
+        for item, n in given.items():
+            self.items[item] = self.items.get(item, 0) + n
+        self.uni += max(uni, 0)
+        exp = sum(item.exp * n for item, n in given.items())
+        self.changes.append(f'{what}: Lv{before} -> Lv{after}, {exp} exp, {max(uni, 0)} 尤尼, '
+                            f'{ {item.cn: n for item, n in given.items()} }')
+        logger.attr('Spent', self.changes[-1])
+
+    def log(self):
+        logger.hr('Grow spent', level=2)
+        for change in self.changes:
+            logger.info(change)
+        logger.attr('SpentItems', {item.cn: n for item, n in self.items.items()})
+        logger.attr('SpentExp', sum(item.exp * n for item, n in self.items.items()))
+        logger.attr('SpentUni', self.uni)
+
+
+class GrowCharacter(UI):
+    @cached_property
+    def spending(self):
+        return Spending()
+
+    def player_level_get(self):
+        """
+        Returns:
+            int: 星识等级, 0 if unreadable
+
+        Pages:
+            in: Any
+            out: page_menu
+        """
+        self.ui_ensure(page_menu)
+        level = 0
+        for _ in self.loop(timeout=3):
+            level = leading_number(OCR_PLAYER_LEVEL.ocr_single_line(self.device.image).replace('Lv.', ''))
+            if level:
+                break
+        logger.attr('PlayerLevel', level)
+        return level
+
+    def character_enter(self):
+        """
+        Pages:
+            in: Any
+            out: page_character, tab 详情
+        """
+        self.ui_ensure(page_character)
+        for _ in self.loop(timeout=10):
+            if self.appear(DETAIL_TAB_ON):
+                break
+            if self.appear(CHARACTER_CHECK) and self.get_interval_timer(DETAIL_TAB, interval=2).reached():
+                self.device.click(DETAIL_TAB)
+                self.interval_reset(DETAIL_TAB, interval=2)
+
+    def roster_team_rows(self):
+        """
+        Returns:
+            list[int]: Roster rows of the team members from the top, the team comes first in the roster
+
+        Pages:
+            in: page_character
+        """
+        rows = []
+        for row, badge in enumerate(TEAM_BADGES):
+            y = ROSTER_Y + ROSTER_PITCH * row
+            if not get_button(badge).match(self.device.image, search=(104, y - 22, 144, y + 24)):
+                break
+            rows.append(row)
+        logger.attr('TeamRows', rows)
+        return rows
+
+    def character_select(self, row):
+        """
+        Select a character in the roster and read it.
+
+        Args:
+            row (int): Roster row from the top, 0 to ROSTER_VISIBLE - 1
+
+        Returns:
+            tuple[int, int, int]: (level, exp, exp to the next level)
+
+        Pages:
+            in: page_character, tab 详情
+        """
+        self.device.click(roster_button(row))
+        # The detail of the new character slides in: wait for two equal reads
+        last, now = None, None
+        stable = Timer(0.5, count=2).start()
+        for _ in self.loop(timeout=8):
+            level = OCR_CHAR_LEVEL.ocr_single_line(self.device.image)
+            exp, _, total = OCR_CHAR_EXP.ocr_single_line(self.device.image)
+            now = (level, exp, total)
+            if now != last:
+                last = now
+                stable.reset()
+                continue
+            if level > 0 and stable.reached():
+                break
+        logger.attr(f'Character {row}', f'Lv{now[0]} {now[1]}/{now[2]}')
+        return now
+
+    def character_kibo_level(self):
+        """
+        Returns:
+            int: Level of the kibo of the selected character, from its badge, 0 if none
+
+        Pages:
+            in: page_character, tab 详情
+        """
+        level = leading_number(OCR_KIBO_BADGE.ocr_single_line(self.device.image))
+        logger.attr('KiboOfCharacter', level)
+        return level
+
+    """
+    Giving items
+    """
+
+    def cell_given(self, cell, minus):
+        """
+        Args:
+            cell (Cell):
+            minus: The - badge of a cell with items given
+
+        Returns:
+            int: Given count of one cell on the current screenshot, 0 without its -
+        """
+        if not get_button(minus).match(self.device.image, search=cell.minus_area):
+            return 0
+        return Digit(cell.given_area, name='OCR_CELL_GIVEN').ocr_single_line(self.device.image)
+
+    def items_give(self, plan, read_cells, minus):
+        """
+        Tap the cells one tap at a time until the given counts are the plan. The next tap waits until the screen
+        shows the last one, a tap the game refuses (the exp at its cap) ends the giving of that item. The cells
+        are read once, then only the count of the cell tapped.
+
+        Args:
+            plan (dict[ExpItem, int]):
+            read_cells (callable): Returns the cells on the current screenshot
+            minus: The - badge of a cell with items given
+
+        Returns:
+            dict[ExpItem, int]: Given counts, read again at the end
+        """
+        logger.info(f'Give: { {item.cn: n for item, n in plan.items()} }')
+        cells = {cell.item: cell for cell in read_cells()}
+        given = {item: cell.given for item, cell in cells.items()}
+        refused = set()
+        # The item of the tap the screen does not show yet
+        pending = None
+        pending_timer = Timer(1.5, count=3)
+        for _ in self.loop(skip_first=True, timeout=120):
+            if pending is not None:
+                now = self.cell_given(cells[pending], minus)
+                # A lower read is a frame mid-update, wait for the next one
+                if now <= given[pending]:
+                    if not pending_timer.reached():
+                        continue
+                    logger.info(f'Tap on {pending.cn} not taken')
+                    refused.add(pending)
+                else:
+                    given[pending] = now
+                    # One item per tap: 26 taps on one cell are no stuck loop. A tap that is not taken stays in the
+                    # record, so a cell that never counts up still ends in an error
+                    self.device.click_record_remove(cells[pending].button)
+                pending = None
+            todo = None
+            for item, want in plan.items():
+                if item in cells and given[item] < want and item not in refused:
+                    todo = item
+                    break
+            if todo is None:
+                break
+            self.device.click(cells[todo].button)
+            pending = todo
+            pending_timer.reset()
+        self.device.screenshot()
+        given = {cell.item: cell.given for cell in read_cells() if cell.given}
+        logger.attr('Given', {item.cn: n for item, n in given.items()})
+        return given
+
+    def handle_level_up_popup(self):
+        """
+        LEVEL UP / 属性提升 after a level-up of a character or a 灵子
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(LEVEL_UP_POPUP):
+            if self.get_interval_timer(POPUP_BLANK, interval=1.5).reached():
+                self.device.click(POPUP_BLANK)
+                self.interval_reset(POPUP_BLANK, interval=1.5)
+                return True
+        return False
+
+    """
+    升级 panel of a character
+    """
+
+    def level_panel_enter(self):
+        """
+        Pages:
+            in: page_character, a character selected
+            out: 升级 panel
+        """
+        logger.info('Level panel enter')
+        for _ in self.loop(timeout=20):
+            if self.appear(LEVEL_CHECK):
+                break
+            if self.appear_then_click(CHARACTER_LEVEL_UP, interval=3):
+                continue
+        # The items fade in with the panel
+        self.wait_until_stable(LEVEL_CONFIRM)
+
+    def level_cells(self):
+        return LEVEL_CELLS.cells(self.device.image, self.match_multi(CELL_MINUS, search=None))
+
+    def level_panel_read(self):
+        """
+        Returns:
+            Panel:
+
+        Pages:
+            in: 升级 panel
+        """
+        image = self.device.image
+        capped = self.appear(LEVEL_CAPPED)
+        level = OCR_PANEL_LEVEL.ocr_single_line(image)
+        exp, _, total = OCR_PANEL_EXP.ocr_single_line(image)
+        uni = OCR_UNI.ocr_single_line(image)
+        cells = [] if capped else self.level_cells()
+        panel = Panel(level=level, exp=exp, total=total, cells=cells, uni=uni, capped=capped)
+        logger.attr('LevelPanel', f'Lv{level} {exp}/{total} capped={capped} uni={uni} '
+                                  f'stock={ {c.item.cn: c.count for c in cells} }')
+        if cells:
+            self.config.GrowCrystalExp.set(stock_exp(panel.stock))
+        return panel
+
+    def level_confirm(self):
+        """
+        Tap 升级 until the given items are used, close LEVEL UP.
+
+        Pages:
+            in: 升级 panel, items given
+            out: 升级 panel, nothing given
+        """
+        logger.info('Level confirm')
+        clicked = False
+        # LEVEL UP comes 2-4 s after the tap, after a blur; none when the level did not change
+        settle = Timer(3, count=6)
+        for _ in self.loop(timeout=30):
+            if self.handle_level_up_popup():
+                settle.reset()
+                continue
+            # 本次有N点强化经验溢出，溢出后经验不返还: the plan keeps the overflow below one small item
+            if self.handle_popup_confirm():
+                continue
+            if not self.appear(LEVEL_CHECK):
+                settle.reset()
+                continue
+            if self.match_multi(CELL_MINUS, search=None):
+                if self.appear_then_click(LEVEL_CONFIRM, interval=3):
+                    clicked = True
+                    settle.reset()
+                continue
+            if not clicked:
+                logger.warning('Nothing given to confirm')
+                break
+            if not settle.started():
+                settle.start()
+            if settle.reached():
+                break
+
+    def level_panel_close(self):
+        """
+        Pages:
+            in: 升级 panel
+            out: page_character
+        """
+        for _ in self.loop(timeout=20):
+            if self.appear(CHARACTER_CHECK) and not self.appear(LEVEL_CHECK):
+                break
+            if self.handle_level_up_popup():
+                continue
+            if self.appear(LEVEL_CHECK) and self.appear_then_click(MENU_CLOSE, interval=2):
+                continue
+
+    def character_level_up(self, plan_fn, what='character'):
+        """
+        Open the 升级 panel of the selected character, give what `plan_fn` asks for, confirm, again while it asks
+        for more, close the panel.
+
+        Args:
+            plan_fn (callable): Panel -> dict[ExpItem, int], empty to stop
+            what (str): Name of it in the log of what was spent
+
+        Returns:
+            tuple[int, int]: Level before and after
+
+        Pages:
+            in: page_character, a character selected
+            out: page_character
+        """
+        self.level_panel_enter()
+        self.device.screenshot()
+        panel = self.level_panel_read()
+        before = panel.level
+        for _ in range(4):
+            if panel.capped:
+                logger.info('Character at its level cap')
+                break
+            plan = plan_fn(panel)
+            if not plan:
+                break
+            given = self.items_give(plan, self.level_cells, CELL_MINUS)
+            if not given:
+                logger.warning('Nothing could be given')
+                break
+            self.level_confirm()
+            self.device.screenshot()
+            last = panel
+            panel = self.level_panel_read()
+            self.spending.add(f'{what}', last.level, panel.level, given, last.uni - panel.uni)
+        self.level_panel_close()
+        logger.attr('CharacterLevel', f'{before} -> {panel.level}')
+        return before, panel.level

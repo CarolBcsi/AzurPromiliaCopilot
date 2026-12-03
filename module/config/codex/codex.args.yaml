@@ -1,0 +1,23 @@
+# Weekly, Monday 04:00 server time: the reset of the weekly limits of 特殊兑换
+SchedulerCodex:
+  parent: SchedulerEnable
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+SchedulerEggShop:
+  parent: Scheduler
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+KiboEggShop:
+  args:
+    Buy:
+      value: labour
+      option: [ missing, labour ]
+    ShellReserve:
+      value: 50
+      range: 0~99999

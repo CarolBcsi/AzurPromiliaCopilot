@@ -92,6 +92,14 @@
         "dt": "select",
         "value": "DailyDungeon_102",
         "option": ["none", "DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103"]
+      },
+      "WeeklyMainQuest": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "WeeklyMainQuest",
+        "dt": "select",
+        "value": "1-1",
+        "option": ["none", "1-1", "1-2", "1-3", "1-4", "1-5", "1-6", "1-7", "1-8", "2-1", "2-2", "2-3", "2-4", "2-5", "2-6", "2-7", "3-1", "3-2", "3-3", "3-4", "3-5", "3-6", "3-7", "4-1", "4-2", "4-3", "4-4", "4-5", "4-6", "4-7", "4-8", "4-9", "4-10"]
       }
     },
     "Scheduler": {
@@ -186,6 +194,26 @@
       "Value": {
         "task": "Dungeon",
         "group": "DungeonWeekMaterial",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "MainQuestWeek": {
+      "_info": {"group": "MainQuestWeek", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#8c7ae6"},
+      "Time": {
+        "task": "Dungeon",
+        "group": "MainQuestWeek",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dungeon",
+        "group": "MainQuestWeek",
         "arg": "Value",
         "i18ngroup": "DashboardAmount",
         "dt": "input-int",
@@ -373,22 +401,13 @@
   "card-WorldFight-WorldFight": {
     "_info": {"group": "WorldFight", "arg": "_info", "card": "card-WorldFight-WorldFight"},
     "WorldFight": {
-      "Elites": {
-        "task": "WorldFight",
-        "group": "WorldFight",
-        "arg": "Elites",
-        "dt": "filter-order",
-        "value": ["WorldBoss_1001017", "WorldBoss_1001010"],
-        "option": ["WorldBoss_1001010", "WorldBoss_1001011", "WorldBoss_1001012", "WorldBoss_1001013", "WorldBoss_1001014", "WorldBoss_1001015", "WorldBoss_1001016", "WorldBoss_1001017", "WorldBoss_1001018", "WorldBoss_1001019", "WorldBoss_1011005", "WorldBoss_1011006", "WorldBoss_1011007", "WorldBoss_1011008", "WorldBoss_1011009", "WorldBoss_1011010", "WorldBoss_1011011", "WorldBoss_1011012"],
-        "layout": "vert"
-      },
       "Count": {
         "task": "WorldFight",
         "group": "WorldFight",
         "arg": "Count",
         "dt": "input-int",
-        "value": 1,
-        "ge": 1,
+        "value": 0,
+        "ge": 0,
         "le": 10
       }
     },
@@ -409,6 +428,26 @@
         "cls": "SchedulerU04",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "WorldFightToday": {
+      "_info": {"group": "WorldFightToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#d9822b"},
+      "Time": {
+        "task": "WorldFight",
+        "group": "WorldFightToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "WorldFight",
+        "group": "WorldFightToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
       }
     }
   }

@@ -146,6 +146,13 @@ class TestRouteRun:
         Script(main, goto=[['lost'], ['arrive']])
         run = main.route_run(plan, lambda stop: FAILED if stop.object_id == 1 else DONE)
         assert (run.done, run.failed) == (6, 1)
+        # Lost over and over at the same spot (an air wall the minimap cannot follow): found every time, still the
+        # walk gives up after RELOCATIONS, then once more from the landing
+        lost = 2 * (main.RELOCATIONS + 1)
+        script = Script(main, goto=[['lost']] * lost)
+        run = main.route_run(plan, lambda stop: DONE)
+        assert (run.done, run.failed) == (0, 1)
+        assert len([c for c in script.calls if c[0] == 'goto']) == lost
 
     @image('base/world_day.webp')
     def test_record_reached(self, main: World, tmp_path):
@@ -248,6 +255,18 @@ class TestWorldGoto:
         assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
             ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
         del main.DETOUR_SIDES
+
+    @image('base/world_day.webp')
+    def test_link_points_reach_the_walk(self, main: World):
+        # A take-off point of the navigation mesh stays a LinkPoint in the waypoint the walk gets
+        from tasks.map.route.navmesh import LinkPoint
+        seen = []
+        main.goto = lambda *waypoints: seen.extend(waypoints) or ['arrive'] * len(waypoints)
+        jump = LinkPoint(5., 5., 'jump', 1.2)
+        stop = RouteStop(position=(10., 10.), kind='goto')
+        assert main.route_walk([jump, (7., 7.)], stop) == 'arrive'
+        assert seen[0].position.kind == 'jump' and seen[0].position.height == 1.2 and seen[1].position == (7., 7.)
+        del main.goto
 
     @image('base/world_day.webp')
     def test_nav_relocate(self, main: World):

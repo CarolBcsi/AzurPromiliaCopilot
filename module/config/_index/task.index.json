@@ -32,6 +32,26 @@
     },
     "config": {"task": ["DataUpdate"], "group": []}
   },
+  "Chest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Chest"},
+      "Chest": {"file": "chest/chest_model.py", "cls": "Chest", "task": "Chest"}
+    },
+    "config": {"task": ["Chest"], "group": []}
+  },
+  "KiboCodex": {
+    "group": {
+      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerCodex", "task": "KiboCodex"}
+    },
+    "config": {"task": ["KiboCodex"], "group": []}
+  },
+  "KiboEggShop": {
+    "group": {
+      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerEggShop", "task": "KiboEggShop"},
+      "KiboEggShop": {"file": "codex/codex_model.py", "cls": "KiboEggShop", "task": "KiboEggShop"}
+    },
+    "config": {"task": ["KiboEggShop"], "group": []}
+  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -40,6 +60,7 @@
       "DungeonLossesToday": {"file": "combat/combat_model.py", "cls": "DungeonLossesToday", "task": "Dungeon"},
       "DungeonWeekWeapon": {"file": "combat/combat_model.py", "cls": "DungeonWeekWeapon", "task": "Dungeon"},
       "DungeonWeekMaterial": {"file": "combat/combat_model.py", "cls": "DungeonWeekMaterial", "task": "Dungeon"},
+      "MainQuestWeek": {"file": "combat/combat_model.py", "cls": "MainQuestWeek", "task": "Dungeon"},
       "DungeonWeeklyLosses": {"file": "combat/combat_model.py", "cls": "DungeonWeeklyLosses", "task": "Dungeon"},
       "StaminaPotion": {"file": "combat/combat_model.py", "cls": "StaminaPotion", "task": "Dungeon"},
       "PotionUsedToday": {"file": "combat/combat_model.py", "cls": "PotionUsedToday", "task": "Dungeon"}
@@ -64,7 +85,8 @@
   "WorldFight": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},
-      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"}
+      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"},
+      "WorldFightToday": {"file": "combat/combat_model.py", "cls": "WorldFightToday", "task": "WorldFight"}
     },
     "config": {"task": ["WorldFight"], "group": []}
   },
@@ -89,10 +111,26 @@
       "HomeLevel": {"file": "dashboard/dashboard_model.py", "cls": "HomeLevel", "task": "Dashboard"},
       "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
+      "HomeSeedSpend": {"file": "dashboard/dashboard_model.py", "cls": "HomeSeedSpend", "task": "Dashboard"},
+      "HomeForgedWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeForgedWeek", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
-      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
+      "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
+      "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
+      "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
+      "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
+      "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
+  },
+  "Explore": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Explore"},
+      "Explore": {"file": "explore/explore_model.py", "cls": "Explore", "task": "Explore"}
+    },
+    "config": {"task": ["Explore"], "group": []}
   },
   "Gather": {
     "group": {
@@ -101,16 +139,25 @@
     },
     "config": {"task": ["Gather"], "group": []}
   },
+  "Grow": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Grow"},
+      "Grow": {"file": "grow/grow_model.py", "cls": "Grow", "task": "Grow"}
+    },
+    "config": {"task": ["Grow"], "group": []}
+  },
   "Home": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Home"},
       "Home": {"file": "home/home_model.py", "cls": "Home", "task": "Home"},
       "HomeCollect": {"file": "home/home_model.py", "cls": "HomeCollect", "task": "Home"},
       "HomeFarm": {"file": "home/home_model.py", "cls": "HomeFarm", "task": "Home"},
+      "HomeBuild": {"file": "home/home_model.py", "cls": "HomeBuild", "task": "Home"},
       "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "Home"},
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
       "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "Home"},
       "HomeLabour": {"file": "home/home_model.py", "cls": "HomeLabour", "task": "Home"},
+      "HomeForge": {"file": "home/home_model.py", "cls": "HomeForge", "task": "Home"},
       "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
@@ -122,6 +169,13 @@
       "KiboCatch": {"file": "kibo/kibo_model.py", "cls": "KiboCatch", "task": "KiboCatch"}
     },
     "config": {"task": ["KiboCatch"], "group": []}
+  },
+  "KiboDuel": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboDuel"},
+      "KiboDuel": {"file": "kiboduel/kiboduel_model.py", "cls": "KiboDuel", "task": "KiboDuel"}
+    },
+    "config": {"task": ["KiboDuel"], "group": []}
   },
   "Redeem": {
     "group": {
@@ -175,8 +229,17 @@
       "HomeLevel": {"file": "dashboard/dashboard_model.py", "cls": "HomeLevel", "task": "Dashboard"},
       "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
+      "HomeSeedSpend": {"file": "dashboard/dashboard_model.py", "cls": "HomeSeedSpend", "task": "Dashboard"},
+      "HomeForgedWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeForgedWeek", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
-      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
+      "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
+      "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
+      "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
+      "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
+      "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

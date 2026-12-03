@@ -6,11 +6,13 @@ Dungeon:
     DungeonLossesToday:
     DungeonWeekWeapon:
     DungeonWeekMaterial:
+    MainQuestWeek:
     DungeonWeeklyLosses:
     StaminaPotion:
     PotionUsedToday:
   displays:
-    - [ Dungeon, Scheduler, DungeonRunsToday, DungeonLossesToday, DungeonWeekWeapon, DungeonWeekMaterial ]
+    - [ Dungeon, Scheduler, DungeonRunsToday, DungeonLossesToday, DungeonWeekWeapon, DungeonWeekMaterial,
+        MainQuestWeek ]
     - [ StaminaPotion, PotionUsedToday ]
 
 Weekly:
@@ -32,5 +34,6 @@ WorldFight:
   groups:
     Scheduler: SchedulerU04
     WorldFight:
+    WorldFightToday:
   displays:
-    - [ WorldFight, Scheduler ]
+    - [ WorldFight, Scheduler, WorldFightToday ]

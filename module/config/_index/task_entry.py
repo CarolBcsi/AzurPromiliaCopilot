@@ -37,6 +37,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.battle_pass.battle_pass import BattlePass
         BattlePass(config=self.config, device=self.device).run()
 
+    def Chest(self):
+        from tasks.chest.chest import Chest
+        Chest(config=self.config, device=self.device).run()
+
     def Crisis(self):
         from tasks.crisis.crisis import Crisis
         Crisis(config=self.config, device=self.device).run()
@@ -53,6 +57,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.dungeon.dungeon import Dungeon
         Dungeon(config=self.config, device=self.device).run()
 
+    def Explore(self):
+        from tasks.explore.explore import Explore
+        Explore(config=self.config, device=self.device).run()
+
     def Freebies(self):
         from tasks.freebies.freebies import Freebies
         Freebies(config=self.config, device=self.device).run()
@@ -61,6 +69,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.gather.gather import Gather
         Gather(config=self.config, device=self.device).run()
 
+    def Grow(self):
+        from tasks.grow.grow import Grow
+        Grow(config=self.config, device=self.device).run()
+
     def Home(self):
         from tasks.home.home import Home
         Home(config=self.config, device=self.device).run()
@@ -68,6 +80,18 @@ class TaskEntryGenerated(AlasioScheduler):
     def KiboCatch(self):
         from tasks.kibo.kibo import KiboCatch
         KiboCatch(config=self.config, device=self.device).run()
+
+    def KiboCodex(self):
+        from tasks.codex.codex import KiboCodex
+        KiboCodex(config=self.config, device=self.device).run()
+
+    def KiboDuel(self):
+        from tasks.kiboduel.kiboduel import KiboDuel
+        KiboDuel(config=self.config, device=self.device).run()
+
+    def KiboEggShop(self):
+        from tasks.codex.shop import KiboEggShop
+        KiboEggShop(config=self.config, device=self.device).run()
 
     def Redeem(self):
         from tasks.redeem.redeem import Redeem
