@@ -40,8 +40,14 @@ from tasks.map.bigmap.markers import overlays
 from tasks.map.bigmap.view import (
     SCREEN_CENTRE, BigmapView, NodeIcon, default_scale, find_player, fog_ratio, locate_labels, locate_texture)
 
-# Map name at the top centre of the big map
-OCR_PLANE = Ocr((560, 26, 720, 64), name='OCR_BIGMAP_PLANE')
+# Map name at the top centre of the big map, its row only: the name is drawn over the map, an area label of the
+# map can lie under it (live: "新风障山坞", "新幢谷坞" near 风障山坞)
+OCR_PLANE = Ocr((572, 32, 708, 58), name='OCR_BIGMAP_PLANE')
+# Reads of the map name, the map moved by PLANE_DRAG screen px in between, before the name counts as unreadable
+PLANE_READS = 3
+PLANE_DRAG = (0, 150)
+# Reads in a row of the map just chosen on the world map that may stay unreadable
+PLANE_UNKNOWN = 3
 # Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
 OCR_TITLE = Ocr((945, 28, 1255, 64), name='OCR_BIGMAP_TITLE')
 # Area labels written on the map
@@ -171,7 +177,8 @@ class BigMap(UI):
     def bigmap_plane(self):
         """
         Returns:
-            MapPlane | None: Map the big map shows, from its name at the top centre
+            MapPlane | None: Map the big map shows, from its name at the top centre, matched against the names of
+                the top-level maps; None if it does not match one (an area label under it)
 
         Pages:
             in: page_bigmap
@@ -182,6 +189,28 @@ class BigMap(UI):
         logger.attr('BigmapPlane', plane)
         self.plane = plane
         return plane
+
+    def bigmap_plane_read(self):
+        """
+        The map the big map shows. The name stays where it is when the map moves, an area label under it does not:
+        an unreadable name is read again after a short drag.
+
+        Returns:
+            MapPlane | None: None if still unreadable after PLANE_READS reads
+
+        Pages:
+            in: page_bigmap
+        """
+        for trial in range(PLANE_READS):
+            if trial:
+                logger.info('Bigmap name unreadable, move the map and read again')
+                self._bigmap_drag_counted(*PLANE_DRAG)
+                self.view = None
+                self.device.screenshot()
+            plane = self.bigmap_plane()
+            if plane is not None:
+                return plane
+        return None
 
     def _worldmap_entry(self, plane):
         """
@@ -214,7 +243,8 @@ class BigMap(UI):
         plane = MapPlane.find(plane)
         logger.info(f'Bigmap plane set: {plane.cn}')
         self.bigmap_open()
-        if self.bigmap_plane() == plane:
+        # Another map, or the name unreadable: choose it on the world map, never switch on an unreadable name
+        if self.bigmap_plane_read() == plane:
             return True
 
         self.ui_goto(page_worldmap)
@@ -234,10 +264,22 @@ class BigMap(UI):
             self.ui_goto(page_bigmap)
             return False
 
+        unknown = 0
         for _ in self.loop():
             if self.appear(BIGMAP_GOTO_WORLD):
-                if self.bigmap_plane() == plane:
+                current = self.bigmap_plane()
+                if current == plane:
                     break
+                if current is None:
+                    # The map chosen on the world map with its name spoilt, or still fading in: the world map said
+                    # which one it is
+                    unknown += 1
+                    if unknown >= PLANE_UNKNOWN:
+                        logger.info(f'Bigmap name unreadable, {plane.cn} as chosen on the world map')
+                        self.plane = plane
+                        break
+                    continue
+                unknown = 0
                 # Opened another map
                 if self.appear_then_click(BIGMAP_GOTO_WORLD, interval=3):
                     continue

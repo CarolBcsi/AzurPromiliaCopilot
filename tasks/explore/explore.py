@@ -136,21 +136,6 @@ class Explore(FieldCombat, ChestOpen):
     # Set when the standard handling closed a story dialog
     explore_story = False
 
-    def nav_relocate(self):
-        """
-        The walk in the fog of war goes on by dead reckoning (feat-nav), the big map bounds the drift every 20 m:
-        unexplored ground is where Explore walks. As the nav soak does it; to move to World once it has it.
-
-        Returns:
-            tuple[float, float] | None: World (x, z) on the plane of the minimap
-        """
-        found = self.bigmap_player()
-        self.ui_goto_main()
-        if found is None:
-            return None
-        plane, position = found
-        return position if plane.id == self.minimap.plane else None
-
     def handle_story_skip(self, interval=2):
         if super().handle_story_skip(interval=interval):
             self.explore_story = True

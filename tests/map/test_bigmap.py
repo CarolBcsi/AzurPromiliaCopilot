@@ -65,6 +65,31 @@ class TestPlane:
     def test_village(self, main: BigMap):
         assert main.bigmap_plane() == VILLAGE
 
+    def test_label_under_name(self):
+        # Reads of the name with the area label 风障山坞 under it (kibo track, live): no map, not another map
+        candidates = [p for p in MapPlane.instances.values() if not p.parent_id]
+        for text in ('新风障山坞', '新幢谷坞'):
+            assert MapPlane.find_ocr(text, candidates=candidates) is None
+
+    @image('map/bigmap/open.webp')
+    def test_unreadable_name(self, main: BigMap):
+        # An unreadable name is read again after a drag, PLANE_READS times, and then counts as unknown
+        from tasks.map.bigmap.bigmap import OCR_PLANE, PLANE_READS
+        drags = []
+        main._bigmap_drag_counted = lambda dx, dy: drags.append((dx, dy))
+        main.device.screenshot = lambda: main.device.image
+        reads = iter(['新风障山坞', '新幢谷坞', '新风障山坞'])
+        original = OCR_PLANE.ocr_single_line
+        OCR_PLANE.ocr_single_line = lambda image: next(reads)
+        try:
+            assert main.bigmap_plane_read() is None
+        finally:
+            OCR_PLANE.ocr_single_line = original
+        assert len(drags) == PLANE_READS - 1
+        # Readable at once: no drag
+        drags.clear()
+        assert main.bigmap_plane_read() == VALLEY and not drags
+
     @image('map/bigmap/worldmap.webp')
     def test_worldmap_entries(self, main: BigMap):
         entry = main._worldmap_entry(VALLEY)
