@@ -455,6 +455,46 @@
         "value": 0,
         "ge": 0
       }
+    },
+    "KiboDuelToday": {
+      "_info": {"group": "KiboDuelToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e8a33d"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboDuelToday",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboDuelToday",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "KiboDuelWeek": {
+      "_info": {"group": "KiboDuelWeek", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e8a33d"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboDuelWeek",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboDuelWeek",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
     }
   }
 }

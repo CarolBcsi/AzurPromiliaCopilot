@@ -13,6 +13,7 @@ if t.TYPE_CHECKING:
     from ..gather import gather_model as gather
     from ..home import home_model as home
     from ..kibo import kibo_model as kibo
+    from ..kiboduel import kiboduel_model as kiboduel
     from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
 
@@ -127,6 +128,13 @@ class ConfigGenerated(AlasioConfigBase):
     Explore: "explore.Explore"
 
     """
+    ========== nav: kiboduel ==========
+    """
+    # ----- KiboDuel -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboDuel: "kiboduel.KiboDuel"
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
@@ -151,3 +159,5 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWorkers: "dashboard.HomeWorkers"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
+    KiboDuelToday: "dashboard.KiboDuelToday"
+    KiboDuelWeek: "dashboard.KiboDuelWeek"
