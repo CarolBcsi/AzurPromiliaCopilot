@@ -171,6 +171,20 @@ page_main_quest = Page(MAIN_QUEST_CHECK)
 page_main_quest.link(MENU_BACK, destination=page_commission)
 page_commission.link(COMMISSION_GOTO_MAIN, destination=page_main_quest)
 
+# What a commission leaves on screen when a session stops after its fight (tasks/combat). Combat flows handle
+# them themselves; these are the ways out when no task expects them: the chest 打开宝箱 is left with
+# 不领取结算, which costs nothing, the result page BATTLE RESULTS with 返回 to the catalog of the stage
+from assets.combat.finish.asset import (  # noqa: E402
+    CHEST_CHECK, CHEST_DECLINE, MAIN_RESULT_BACK, RESULT_BACK,
+)
+
+page_combat_result = Page(RESULT_BACK)
+page_combat_result.link(RESULT_BACK, destination=page_dungeon_daily)
+page_main_quest_result = Page(MAIN_RESULT_BACK)
+page_main_quest_result.link(MAIN_RESULT_BACK, destination=page_main_quest)
+page_combat_chest = Page(CHEST_CHECK)
+page_combat_chest.link(CHEST_DECLINE, destination=page_combat_result)
+
 """
 入门训练 (extras), the training card at the bottom left of 地区委托. No task goes there, it is in the graph
 so that a game left on it can be left: its return arrow is not MENU_BACK.
