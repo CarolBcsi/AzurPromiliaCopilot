@@ -155,6 +155,21 @@ class TestRouteRun:
         assert len([c for c in script.calls if c[0] == 'goto']) == lost
 
     @image('base/world_day.webp')
+    def test_record_reached(self, main: World, tmp_path):
+        # The record learns from failures whether the walk got there
+        class Record(RouteRecord):
+            def failed(self, target, now=None, reached=False):
+                calls.append((target.object_id, reached))
+
+        calls = []
+        Script(main, goto=[['stuck'], ['arrive']])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        main.route_run(plan, lambda stop: FAILED, record=Record(str(tmp_path / 'apc.route.json')))
+        assert calls == [(1, False), (2, True)]
+
+    @image('base/world_day.webp')
     def test_deadline(self, main: World):
         Script(main)
         plan = RoutePlan(plane=100000, legs=[
@@ -240,6 +255,18 @@ class TestWorldGoto:
         assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
             ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
         del main.DETOUR_SIDES
+
+    @image('base/world_day.webp')
+    def test_nav_relocate(self, main: World):
+        # A walk reckoning in the fog asks the big map; another map or no fix is no position
+        main.ui_goto_main = lambda: None
+        plane, main.minimap.plane = main.minimap.plane, 100000
+        for found, expected in (((MapPlane.find(100000), (1., 2.)), (1., 2.)),
+                                ((MapPlane.find(101000), (1., 2.)), None), (None, None)):
+            main.bigmap_player = lambda found=found: found
+            assert main.nav_relocate() == expected
+        del main.bigmap_player, main.ui_goto_main
+        main.minimap.plane = plane
 
 
 def test_teleport_record(tmp_path):

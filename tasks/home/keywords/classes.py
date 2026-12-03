@@ -269,6 +269,34 @@ class HomeForging(Keyword):
 
 
 @dataclass(repr=False, eq=False)
+class HomeBuildingRecipe(Keyword):
+    """
+    A 工作台 recipe that makes a building (products rows with a home_building output), named after it: tab '301'
+    生产 the buildings and fields (旱田), tab '303' the decorations (篝火柱)
+    """
+    instances: ClassVar = {}
+
+    # HomeBuilding (building group) id, and the home_building row (level) it makes, one of HomeBuilding.levels
+    building: int
+    level: int
+    tab: str
+    # ((table, id, amount), ...)
+    materials: Tuple[tuple, ...]
+    # One material of each slot: (((table, id, amount), ...), ...)
+    choices: Tuple[tuple, ...]
+    # The unit of HomeProduct.time
+    time: int
+    limit: int
+    satiety: int
+    # unlockCondition of the table: '11012#<HomeTechnology type>#<level>' a technology level, '2004#<星识等级>',
+    # '12045#<task>#<step>' a story step, '61001#<faction>#<level>' a reputation level
+    unlock: str
+    # HomeTechnology id of an unlock '11012#<type>#<level>', 星识等级 of an unlock '2004#<level>', else 0
+    technology: int = 0
+    player_level: int = 0
+
+
+@dataclass(repr=False, eq=False)
 class HomeRanchDrop(Keyword):
     """What a kibo makes on the ranch (home_drop rows of pet_home_talent.farmProducts)"""
     instances: ClassVar = {}

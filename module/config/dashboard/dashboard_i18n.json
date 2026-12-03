@@ -119,6 +119,36 @@
       "en-US": {"name": "Hatchery slots in use", "help": ""}
     }
   },
+  "HomeLevel": {
+    "_info": {
+      "zh-CN": {"name": "家园等级", "help": ""},
+      "en-US": {"name": "Home level", "help": ""}
+    }
+  },
+  "HomePlots": {
+    "_info": {
+      "zh-CN": {
+        "name": "已开垦田地",
+        "help": "家园中放置的田地 / 家园等级允许的田地，未开垦的田地要在家园编辑中放置"
+      },
+      "en-US": {
+        "name": "Plots placed",
+        "help": "Plots placed in the homestead / plots the home level allows; the others are placed in the homestead editor"
+      }
+    }
+  },
+  "HomeWorkers": {
+    "_info": {
+      "zh-CN": {
+        "name": "劳作奇波",
+        "help": "劳作管理中的奇波 / 家园等级允许的人数"
+      },
+      "en-US": {
+        "name": "Working kibo",
+        "help": "Kibo in labour management / places the home level allows"
+      }
+    }
+  },
   "KiboCaughtToday": {
     "_info": {
       "zh-CN": {

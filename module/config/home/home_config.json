@@ -55,29 +55,20 @@
         "dt": "checkbox",
         "value": true
       },
-      "Seed": {
+      "Filler": {
         "task": "Home",
         "group": "HomeFarm",
-        "arg": "Seed",
+        "arg": "Filler",
         "dt": "select",
-        "value": "HomeSeed_1",
-        "option": ["HomeSeed_1", "HomeSeed_2", "HomeSeed_3", "HomeSeed_4", "HomeSeed_5", "HomeSeed_6", "HomeSeed_7", "HomeSeed_8", "HomeSeed_9", "HomeSeed_10", "HomeSeed_11", "HomeSeed_12", "HomeSeed_13", "HomeSeed_14", "HomeSeed_15", "HomeSeed_16", "HomeSeed_17", "HomeSeed_18", "HomeSeed_19", "HomeSeed_20", "HomeSeed_21", "HomeSeed_22", "HomeSeed_23", "HomeSeed_24", "HomeSeed_25", "HomeSeed_26", "HomeSeed_27", "HomeSeed_28", "HomeSeed_29", "HomeSeed_30", "HomeSeed_31", "HomeSeed_32", "HomeSeed_93", "HomeSeed_94", "HomeSeed_95", "HomeSeed_96", "HomeSeed_97", "HomeSeed_98", "HomeSeed_99", "HomeSeed_100", "HomeSeed_101", "HomeSeed_102", "HomeSeed_103", "HomeSeed_104", "HomeSeed_105", "HomeSeed_106", "HomeSeed_107", "HomeSeed_108", "HomeSeed_109", "HomeSeed_110", "HomeSeed_111", "HomeSeed_112"]
-      },
-      "SeedsPerRun": {
-        "task": "Home",
-        "group": "HomeFarm",
-        "arg": "SeedsPerRun",
-        "dt": "input-int",
-        "value": 16,
-        "ge": 1,
-        "le": 99
+        "value": "slow",
+        "option": ["slow", "fast", "none"]
       },
       "SeedReserve": {
         "task": "Home",
         "group": "HomeFarm",
         "arg": "SeedReserve",
         "dt": "input-int",
-        "value": 0,
+        "value": 10,
         "ge": 0,
         "le": 9999
       }
@@ -167,6 +158,18 @@
         "arg": "Incubate",
         "dt": "checkbox",
         "value": false
+      }
+    }
+  },
+  "card-Home-HomeLabour": {
+    "_info": {"group": "HomeLabour", "arg": "_info", "card": "card-Home-HomeLabour"},
+    "HomeLabour": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeLabour",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
       }
     }
   },

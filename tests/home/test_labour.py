@@ -1,0 +1,71 @@
+from alasio.testing.screenshot import image
+
+from tasks.home.home import Home
+from tasks.home.keywords import HomeBuilding
+from tasks.home.labour import labour_demand, labour_next
+
+ACCOUNT = ['工作台', '星辉矿场', '林果园', '共鸣石台', '烹饪锅', '风铜矿场', '熔炉', '元素石炉', '元素祭坛', '炼金台',
+           '孵化桩', '投食点', '制革台', '纺车', '耕作小屋']
+
+
+def buildings(names):
+    return [next(b for b in HomeBuilding.instances.values() if b.cn == n) for n in names]
+
+
+class TestPlan:
+    def test_demand(self):
+        demand = labour_demand(buildings(ACCOUNT))
+        # 燃火 熔炉 烹饪锅, 手工 工作台 制革台 纺车, 伐木 林果园, 元素 石炉 炼金 共鸣 祭坛, the farm 2 耕作 + 1 浇水,
+        # 采矿 two mines, 照料 孵化桩 投食点
+        assert demand == {1: 2, 2: 3, 3: 1, 4: 4, 5: 2, 6: 1, 7: 2, 9: 2}
+        # the farm is not in the building list, it is there anyway
+        assert labour_demand(buildings([n for n in ACCOUNT if n != '耕作小屋'])) == demand
+
+    def test_next(self):
+        demand = {1: 2, 2: 3, 3: 1, 4: 4, 5: 2, 6: 1, 7: 2, 9: 2}
+        # the NUM column of the capture: 元素 3 for 4 places is the only type short
+        counts = {1: 2, 2: 6, 3: 4, 4: 3, 5: 9, 6: 2, 7: 6, 9: 4, 11: 0}
+        assert labour_next(demand, counts) == 4
+        # every type covered: the one with the least spare kibo for its places, then the fewest kibo a place
+        assert labour_next(demand, {**counts, 4: 4}) in (1, 4)
+        assert labour_next(demand, {**counts, 4: 5}) == 1
+        assert labour_next({}, counts) is None
+
+
+class TestPage:
+    @image('home/labour_element.webp')
+    def test_element(self, main: Home):
+        assert main.labour_pool() == (22, 29)
+        tiles = main.labour_tiles()
+        assert len(tiles) == 13
+        # the best three of 元素 are in the pool already (冰灵偶 27 added by hand), the first free one is next
+        assert [(r, c) for r, c, pooled, busy in tiles if pooled] == [(0, 0), (0, 2), (0, 3)]
+        assert [(r, c) for r, c, pooled, busy in tiles if not pooled and not busy][0] == (0, 1)
+
+    @image('home/labour_wood.webp')
+    def test_tags(self, main: Home):
+        tiles = main.labour_tiles()
+        busy = [(r, c) for r, c, pooled, b in tiles if b]
+        assert (0, 2) in busy, 'a kibo of a battle squad'
+
+    @image('home/labour_page.webp')
+    def test_page(self, main: Home):
+        from tasks.base.page import page_home_labour
+        assert main.ui_get_current_page() == page_home_labour
+        assert main.labour_pool() == (22, 29)
+        assert main.labour_counts() == {1: 2, 2: 6, 3: 4, 4: 3, 5: 9, 6: 2, 7: 6, 9: 4, 11: 0}
+        # 奇波小屋1号 unfiltered: a kibo of a riding squad and three on the ranch
+        assert [busy for r, c, pooled, busy in main.labour_tiles()] == [True, True, True, True]
+
+    @image('home/labour_filter_popup.webp')
+    def test_filter_popup(self, main: Home):
+        from assets.home.labour.asset import LABOUR_FILTER_CHECK
+        from tasks.home.labour import OCR_FILTER_COUNT
+        assert main.appear(LABOUR_FILTER_CHECK)
+        assert OCR_FILTER_COUNT.ocr_single_line(main.device.image)[0::2] == (0, 9)
+
+    @image('home/labour_filter_popup.webp')
+    def test_filter_left_open(self, main: Home):
+        # an interrupted run left the popup open: it is closed with its own X before anything else
+        assert main.ui_additional()
+        assert [str(c) for c in main.device.clicks] == ['LABOUR_FILTER_CLOSE']

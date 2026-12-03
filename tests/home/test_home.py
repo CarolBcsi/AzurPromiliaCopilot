@@ -33,6 +33,7 @@ class TestPage:
         assert main.appear(HOME_COLLECT)
         assert main.appear(HOME_COLLECT_RANCH)
         assert main.get_hub_satiety() == (25, 12100)
+        assert main.get_hub_chips() == {'workers': 3, 'plots': 12, 'pasture': 3}
 
     @image('home/hub_low_food.webp')
     def test_hub_low_food(self, main: Home):
@@ -158,6 +159,7 @@ class TestLive:
         # 2000/18700 is wider than the counter used to be, the old box read "2000/1870"
         assert main.ui_get_current_page() == page_home
         assert main.get_hub_satiety() == (2000, 18700)
+        assert main.get_hub_chips() == {'workers': 8, 'plots': 32, 'pasture': 9}
 
     @image('home/hub_no_basket.webp')
     def test_hub_no_basket(self, main: Home):
