@@ -124,24 +124,24 @@ class HomeScene(World, HomeUI):
         """
         logger.hr('Scene enter', level=2)
         self.ui_ensure(page_main)
-        # the scene loads for 10-15 s after the confirm
+        # the scene loads for 10-15 s after the confirm; the HUD has to stay a moment, the character lands on the spawn
+        landed = Timer(1.5, count=3)
         for _ in self.loop(skip_first=False, timeout=90):
             if self.is_in_scene():
-                break
+                landed.start()
+                if landed.reached():
+                    break
+                continue
+            landed.clear()
             if self.scene_dialog('进入'):
                 self.appear_then_click(POPUP_CONFIRM, interval=3)
                 continue
             if self.is_in_main():
-                if self.get_interval_timer(SCENE_TOGGLE, interval=5).reached():
-                    self.device.click(SCENE_TOGGLE)
-                    self.get_interval_timer(SCENE_TOGGLE, interval=5).reset()
+                self.click_interval(SCENE_TOGGLE, interval=5)
                 continue
             # the loading screen
             self.device.stuck_record_clear()
             self.ui_additional()
-        # settle on the spawn
-        for _ in self.loop(skip_first=False, timeout=2):
-            pass
         self.map_init(SCENE_PLANE, position=SCENE_SPAWN, radius=30)
 
     def scene_leave(self):
@@ -158,9 +158,7 @@ class HomeScene(World, HomeUI):
                 self.appear_then_click(POPUP_CONFIRM, interval=3)
                 continue
             if self.is_in_scene():
-                if self.get_interval_timer(SCENE_TOGGLE, interval=5).reached():
-                    self.device.click(SCENE_TOGGLE)
-                    self.get_interval_timer(SCENE_TOGGLE, interval=5).reset()
+                self.click_interval(SCENE_TOGGLE, interval=5)
                 continue
             self.device.stuck_record_clear()
             if self.ui_additional():
@@ -654,12 +652,16 @@ class HomeExpand(HomeBuild):
         """
         logger.hr('Expand: permit', level=2)
         self.ui_ensure(page_home_rare_shop)
-        self.device.click(RARE_TAB_ITEMS)
-        for _ in self.loop(skip_first=False, timeout=2):
-            pass
+        # 珍品道具, the tab of the permit
+        results = []
+        for _ in self.loop(skip_first=False, timeout=8):
+            results = OCR_RARE_GRID.detect_and_ocr(self.device.image)
+            if any(PERMIT in r.ocr_text for r in results):
+                break
+            self.click_interval(RARE_TAB_ITEMS, interval=3)
         card = None
         state = 'failed'
-        for result in OCR_RARE_GRID.detect_and_ocr(self.device.image):
+        for result in results:
             if PERMIT in result.ocr_text:
                 x1, y1, x2, y2 = result.box
                 card = ClickButton((x1 - 40, y1 - 110, x2 + 20, y1 - 10), name='PERMIT_CARD')
@@ -685,18 +687,19 @@ class HomeExpand(HomeBuild):
         return state
 
     def expand_buy_card(self, card):
+        price = 0
         for _ in self.loop(skip_first=False, timeout=6):
             if PERMIT in OCR_RARE_CARD_TITLE.ocr_single_line(self.device.image):
-                break
-            if self.get_interval_timer(card, interval=2).reached():
-                self.device.click(card)
-                self.get_interval_timer(card, interval=2).reset()
+                # the price fades in with the card
+                price = parse_wan(OCR_RARE_PRICE.ocr_single_line(self.device.image))
+                if price == PERMIT_PRICE:
+                    break
+                continue
+            self.click_interval(card, interval=2)
         else:
-            return 'failed'
-        for _ in self.loop(skip_first=False, timeout=1):
-            pass
+            if not price:
+                return 'failed'
         image = self.device.image
-        price = parse_wan(OCR_RARE_PRICE.ocr_single_line(image))
         coins = OCR_RARE_COINS.ocr_single_line(image)
         if coins <= 0:
             # 49.6万 on the bar: read the dashboard record instead
@@ -750,9 +753,7 @@ class HomeExpand(HomeBuild):
                 for result in texts:
                     if TALK_EXPAND in result.ocr_text:
                         button = ClickButton(result.box, name='TALK_EXPAND')
-                        if self.get_interval_timer(button, interval=3).reached():
-                            self.device.click(button)
-                            self.get_interval_timer(button, interval=3).reset()
+                        self.click_interval(button, interval=3)
                         break
         self.scene_leave()
         logger.attr('Expanded', done)

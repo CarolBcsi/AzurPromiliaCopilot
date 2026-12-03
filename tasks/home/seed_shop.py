@@ -19,6 +19,7 @@ from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN, TALK_S
 from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
+from module.ui.draggable_list import DragList
 from tasks.home.keywords import HomeSeed, HomeShopGoods
 from tasks.home.scene import HomeScene
 
@@ -35,6 +36,8 @@ OCR_PACK_COST = Digit((712, 648, 790, 670), name='OCR_PACK_COST')
 PACK_PLUS = ClickButton((1115, 568, 1158, 600), name='PACK_PLUS')
 # the interval of the taps on a card while the panel does not show its pack
 SHOP_GRID_TIMER = ClickButton(SHOP_GRID, name='SHOP_GRID')
+# The grid dragged by about two rows of packs
+SHOP_LIST = DragList('SHOP_LIST', SHOP_GRID, drag_vector=(0.6, 0.7))
 
 SEED_SHOP = 200001
 SHOP_CURRENCY = ('currency', 103)
@@ -217,13 +220,9 @@ class HomeSeedShop(HomeScene):
         Pages:
             in: SEED_SHOP_CHECK
         """
-        for down in (None, True, True, False, False):
-            if down is not None:
-                start, end = ((293, 540), (293, 260)) if down else ((293, 260), (293, 540))
-                self.device.drag(start, end, name='SHOP_DRAG')
-                for _ in self.loop(skip_first=False, timeout=1.5):
-                    pass
-            card = self.seed_shop_card(goods)
+        # on down from where the grid is, then back up
+        for forward in (True, False):
+            card = SHOP_LIST.insight(self, find=lambda: self.seed_shop_card(goods), forward=forward)
             if card is not None:
                 return card
         return None

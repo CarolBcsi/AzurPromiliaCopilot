@@ -293,9 +293,7 @@ class HomeLabour(HomeBuildingList):
                 # "工种 1/9" once the type is ticked; a tap while the popup slides in is lost
                 ticked, _, _ = OCR_FILTER_COUNT.ocr_single_line(self.device.image)
                 if ticked != 1:
-                    if self.get_interval_timer(tick, interval=2).reached():
-                        self.device.click(tick)
-                        self.get_interval_timer(tick, interval=2).reset()
+                    self.click_interval(tick, interval=2)
                     continue
                 if self.appear_then_click(LABOUR_FILTER_CONFIRM, interval=2):
                     continue

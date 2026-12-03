@@ -377,10 +377,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
                 self.seed_card_close()
                 return False
             if self.appear(SEED_CHECK):
-                timer = self.get_interval_timer(stack, interval=3)
-                if timer.reached():
-                    self.device.click(stack)
-                    timer.reset()
+                if self.click_interval(stack, interval=3):
                     clicked = True
                 continue
             if self.ui_additional():
