@@ -28,6 +28,24 @@ CATEGORIES = ('stone', 'ore', 'fruit', 'herb', 'crop', 'tree', 'flower', 'fibre'
 WATCHDOG = 600
 
 
+def plan_kind(walk, a, b):
+    """
+    Which planner answers a walk from a to b, as WalkGrid.path() decides
+
+    Returns:
+        str: 'straight', 'mesh' (a path on the game's navigation mesh), 'grid' (A* on the walk grid), 'none'
+    """
+    if walk is None:
+        return 'none'
+    path = walk.path(a, b)
+    if len(path) == 1:
+        return 'straight'
+    via = walk.mesh_path(a, b) if hasattr(walk, 'mesh_path') else None
+    if via is not None and len(via) == len(path) and all(math.dist(p, q) < 0.01 for p, q in zip(via, path)):
+        return 'mesh'
+    return 'grid'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', default='apc')
@@ -203,6 +221,7 @@ def main():
             stats_before = dict(self.nav_stats)
             t0 = time.time()
             road = None
+            plan = plan_kind(self.nav_walk(args.plane), here, target)
             try:
                 self.ui_ensure(page_main)
                 blocked = blocked_threshold(category) if args.bench else 3.5
@@ -222,7 +241,7 @@ def main():
             error = math.dist(final, target) if final is not None else None
             stats = {k: v - stats_before.get(k, 0) for k, v in self.nav_stats.items() if v - stats_before.get(k, 0)}
             entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident, stats=stats,
-                         road=road,
+                         road=road, plan=plan,
                          start=[round(v, 1) for v in here], target=list(target), straight=round(straight, 1),
                          result=outcome, seconds=round(seconds, 1),
                          final=[round(v, 1) for v in final] if final else None,
@@ -275,6 +294,9 @@ def main():
         error_mean=round(sum(w['error'] for w in arrived if w['error'] is not None) / len(arrived), 2)
         if arrived else None,
         failures=classes,
+        plans={kind: [sum(1 for w in walk_entries if w.get('plan') == kind),
+                      sum(1 for w in arrived if w.get('plan') == kind)]
+               for kind in sorted({w.get('plan') for w in walk_entries if w.get('plan')})},
         nav_stats=dict(self.nav_stats),
     )
     faulthandler.cancel_dump_traceback_later()
