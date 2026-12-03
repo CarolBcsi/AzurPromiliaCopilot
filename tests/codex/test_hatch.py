@@ -63,12 +63,12 @@ class TestUnstaffed:
     """
 
     @image('home/hatch_unstaffed.webp')
-    def test_page(self, main: Home):
+    def test_page(self, main: HomeHatchTask):
         assert main.ui_get_current_page() == page_home_hatch
         assert main.hatch_idle_rows() == 4
 
     @image('home/hatch_unstaffed_free_egg.webp')
-    def test_start(self, main: Home, tmp_path):
+    def test_start(self, main: HomeHatchTask, tmp_path):
         assert main.ui_page_appear(page_home_hatch)
         # a free egg selected: 开始孵化 for 5小时0分钟 (当前选择的星结卡不足: the chooser takes a card)
         assert main.appear(HATCH_START)
@@ -77,7 +77,7 @@ class TestUnstaffed:
         assert ids(eggs) == [20101001]
 
     @image('home/produce_furnace_bronze.webp')
-    def test_other_building(self, main: Home):
+    def test_other_building(self, main: HomeHatchTask):
         # the title of another building is no hatchery
         assert not main.ui_page_appear(page_home_hatch)
 
