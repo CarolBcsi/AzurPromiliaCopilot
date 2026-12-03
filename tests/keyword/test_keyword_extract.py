@@ -187,7 +187,7 @@ def world_projection(folder):
         'world_markers': [
             {'id': '1000001', 'name': zh('狼嚎平原·星脉节点'), 'type': 2, 'plane': 100000, 'region': 100004,
              'position': [-227.322, 137.31, -602.819], 'landing': landing, 'unlock': None, 'icon': icon,
-             'fog_mask': 'UI/MapMask/Sdf/tex_map_sdf_001_a1__ig.png', 'object': 200128},
+             'fog_mask': 'UI/MapMask/Sdf/tex_map_sdf_001_a1__ig.png', 'fog_mask_unlocked': True, 'object': 200128},
             {'id': '1004003', 'name': zh('新芽山谷'), 'type': 16, 'plane': 100000, 'region': 100004,
              'position': [-126.6, 200, -1036.4], 'landing': None, 'unlock': None, 'icon': None, 'fog_mask': None,
              'object': 200029}],
@@ -204,7 +204,8 @@ def world_projection(folder):
                           'zone': 100013, 'position': [-154.11, 103.613, -326.54],
                           'landing': {'position': [-161.681, 107.156, -367.974]}, 'enemy_group': 102,
                           'enemies': [400062], 'enemy': 400062, 'pet': 0, 'element': [7, 3], 'appear': '2007#106013',
-                          'unlock': None, 'reborn': '6|60', 'icon': None,
+                          'unlock': None, 'reborn': '6|60', 'icon': None, 'levels': [[1, 30], [2, 48]],
+                          'catch_hp': 2100,
                           'first_chest': {'id': 101, 'reward_display': [ref('currency', 3, 1)]}}],
         'gather_items': [{'id': '1001', 'name': zh('红果'), 'category': 1, 'category_name': zh('浆果'),
                           'item': 'common_item:400101', 'spawners': [11000], 'placed': {'100': 75}}],
@@ -297,6 +298,9 @@ def test_generation_idempotent(tmp_path):
     assert objects['objects']['enemy_fixed'] == [[-260, -560, 100, 300001, 99010, 100004, 3282]]
     assert objects['objects']['star_node'][0][-1] == 1000001
     assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
+    assert 'levels=((1, 30), (2, 48))' in files['tasks/world/keywords/boss.py']
+    assert 'catch_hp=2100' in files['tasks/world/keywords/boss.py']
+    assert 'fog_hidden=True' in teleport
     # Gather items register their item, so the icon template comes along
     assert 'Item_400101' in files['tasks/item/keywords/item.py']
     species = files['tasks/kibo/keywords/species.py']
