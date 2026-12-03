@@ -29,7 +29,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_labour
 from tasks.home.building import HomeBuildingList
-from tasks.home.keywords import HomeLaborType
+from tasks.home.keywords import HomeBuilding, HomeLaborType
 
 # The work types in the order of the NUM column of the page and of the filter popup
 WORK_TYPES = (1, 2, 3, 4, 5, 6, 7, 9, 11)
@@ -56,9 +56,8 @@ UPGRADE_ORDER = (6, 11, 1, 2, 9, 4, 5, 7, 3)
 SCARCE = (6, 11)
 # Tags under a kibo that is busy elsewhere: 放牧中 (ranch), 骑乘小队, 战斗小队; misreads seen: 共放收中
 BUSY_TAGS = ('放牧', '牧中', '收中', '小队', '骑乘', '战斗')
-# Places of the work types at a building without a production group: the farm and the gathering ones
-FARM = {5: 2, 6: 1}
-GATHER = {'林果园': 3, '矿场': 7, '元素祭坛': 4, '投食点': 9}
+# 耕作小屋, a tab of its own beside the building list
+FARM_HOUSE = 2017
 
 
 def tile_center(row, column):
@@ -73,19 +72,13 @@ def labour_demand(buildings):
     Returns:
         Counter: Work type -> places at the buildings
     """
-    # every homestead has its 耕作小屋, a tab of its own beside the building list
-    demand = Counter(FARM)
-    for building in buildings:
-        if building.cn == '耕作小屋':
-            continue
-        types = [t for t in building.labor_types if t in WORK_TYPES]
-        if types:
-            # one kibo per production building, of any of its types; the first is the main one
-            demand[types[0]] += 1
-            continue
-        for suffix, labor in GATHER.items():
-            if building.cn.endswith(suffix):
-                demand[labor] += 1
+    # every homestead has its 耕作小屋, not in the building list
+    demand = Counter()
+    for building in [HomeBuilding.find(FARM_HOUSE)] + [b for b in buildings if b.id != FARM_HOUSE]:
+        # a production building one kibo of its first work type, a gathering one of its type, the farm one per job
+        for labor, places in building.labor_places:
+            if labor in WORK_TYPES:
+                demand[labor] += places
     return demand
 
 

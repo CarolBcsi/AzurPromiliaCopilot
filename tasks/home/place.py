@@ -47,7 +47,7 @@ HOME_AREAS = (
 # Stand-in for HomeBuilding.size (asked of mapdata 2026-12-03): home_object.homeItemSize of home_building.objId of the
 # first level, metres on the grid, of the buildings HomeConstruct crafts
 BUILDING_SIZES = {
-    1000: (3, 4), 2004: (2, 4), 2007: (3, 4), 2008: (2, 4), 2014: (2, 4), 2021: (6, 8), 3023: (2, 4), 5001: (7, 7),
+    1000: (3, 4), 2004: (2, 4), 2007: (3, 4), 2008: (2, 4), 2014: (2, 4), 2024: (6, 8), 3023: (2, 4), 5001: (7, 7),
     8001: (3, 3), 10001: (2, 4), 13010: (2, 2), 13011: (6, 5),
 }
 # A field, 旱田 2016 and 良田 2033

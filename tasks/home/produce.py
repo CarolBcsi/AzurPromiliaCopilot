@@ -25,28 +25,6 @@ from tasks.home.ocr import NeedCounter
 from tasks.home.order import HomeOrder
 from tasks.item.keywords import resolve_item
 
-# Production group (table home_building_production, groupId) -> HomeBuilding id.
-# A stand-in until the data projection carries it next to the buildings.
-PRODUCTION_BUILDINGS = {
-    1: 1000,  # 工作台
-    4: 2004,  # 熔炉
-    5: 2008,  # 纺车
-    6: 2007,  # 制革台
-    7: 2009,  # 元素石炉
-    8: 11001,  # 共鸣石台
-    9: 10001,  # 烹饪锅
-    14: 2014,  # 磨坊
-    17: 2020,  # 熔炼铺
-    18: 2021,  # 制革铺
-    19: 2022,  # 纺织铺
-    20: 2023,  # 工作室
-    24: 2027,  # 料理铺
-    30: 9001,  # 炼金台
-}
-# Production groups whose recipes are a list with the name inside each cell (productListype 2),
-# the others are a grid with the name under each picture, like the cooking pot
-LIST_GROUPS = {4, 5, 6, 8, 14, 17, 18, 19}
-
 # The panel of a production building is the one of the cooking pot: queue on the left, recipes in the
 # middle, the card of the selected recipe on the right
 RECIPE_AREA = (345, 120, 825, 640)
@@ -72,6 +50,15 @@ PRODUCE_ROW_PITCH = 66
 PRODUCE_BATCH = 200
 
 
+@cache
+def production_buildings():
+    """
+    Returns:
+        dict[int, HomeBuilding]: Production group (home_building_production.groupId) -> the building of it
+    """
+    return {b.production_group: b for b in HomeBuilding.instances.values() if b.production_group}
+
+
 def recipe_buildings(recipe):
     """
     Args:
@@ -80,7 +67,8 @@ def recipe_buildings(recipe):
     Returns:
         list[HomeBuilding]: Buildings that make it, the basic one first (熔炉 before 熔炼铺)
     """
-    return [HomeBuilding.find(PRODUCTION_BUILDINGS[g]) for g in recipe.group if g in PRODUCTION_BUILDINGS]
+    groups = production_buildings()
+    return [groups[g] for g in recipe.group if g in groups]
 
 
 @cache
@@ -269,7 +257,8 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             ClickButton | None: The cell of a recipe in view, found by its name
         """
         target = normalize(recipe.cn)
-        grid = not set(recipe.group) & LIST_GROUPS
+        # productListype 2: a list with the name inside each cell, else a grid with the name under each picture
+        grid = all(b.list_type != 2 for b in recipe_buildings(recipe))
         for result in OCR_RECIPE_LIST.detect_and_ocr(self.device.image):
             if normalize(result.ocr_text) != target:
                 continue

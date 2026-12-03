@@ -451,7 +451,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         level = self.home_level()
         if level is None:
             return 0
-        return max(level.cap(2016) + level.cap(2033) - self.hub_chips.get('plots', 0), 0)
+        return max(level.plots - self.hub_chips.get('plots', 0), 0)
 
     def farm_buy_seeds(self, stock, queued, plots, hours, demand, free):
         """

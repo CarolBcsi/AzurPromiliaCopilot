@@ -1,5 +1,5 @@
 from tasks.home.keywords import HomeBuilding
-from tasks.home.produce import PRODUCTION_BUILDINGS, item_recipe, material_keys, production_needs, recipe_buildings
+from tasks.home.produce import item_recipe, material_keys, production_buildings, production_needs, recipe_buildings
 from tasks.item.keywords import Item
 
 BRONZE = ('common_item', 353016)  # 青铜锭
@@ -16,8 +16,10 @@ def names(keys):
 
 class TestRecipes:
     def test_buildings(self):
-        for building in PRODUCTION_BUILDINGS.values():
-            assert HomeBuilding.find(building)
+        # the production groups of the data: 熔炉 4, 熔炼铺 17, 烹饪锅 9
+        groups = production_buildings()
+        assert (groups[4].cn, groups[17].cn, groups[9].cn) == ('熔炉', '熔炼铺', '烹饪锅')
+        assert all(isinstance(b, HomeBuilding) for b in groups.values())
         assert [b.cn for b in recipe_buildings(item_recipe(BRONZE))] == ['熔炉', '熔炼铺']
         assert [b.cn for b in recipe_buildings(item_recipe(CHIME))] == ['工作台', '工作室']
 

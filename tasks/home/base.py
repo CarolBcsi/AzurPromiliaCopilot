@@ -130,8 +130,7 @@ class HomeUI(UI):
         self.record_satiety(*self.hub_satiety)
         level = self.home_level()
         if level is not None:
-            plots = level.cap(2016) + level.cap(2033)
-            self.config.HomePlots.set(max(plots - self.hub_chips['plots'], 0), plots)
+            self.config.HomePlots.set(max(level.plots - self.hub_chips['plots'], 0), level.plots)
             self.config.HomeWorkers.set(max(level.worker_max - self.hub_chips['workers'], 0), level.worker_max)
         return self.hub_chips
 
