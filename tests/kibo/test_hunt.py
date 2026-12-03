@@ -87,3 +87,18 @@ def test_hatching_eggs():
     plan = planner.plan(collected=())
     assert [(t.species, t.kind) for t in plan] == [(18, 'egg_shop'), (19, 'egg')]
     assert 'shop 130100' in plan[0].detail and plan[1].detail == 'eggs 3001, 3002'
+
+
+def test_hunt_spots():
+    from tasks.kibo.hunt import hunt_spots
+    from tasks.kibo.keywords import KiboSource
+    from tasks.map.keywords import Teleport
+    spots = hunt_spots(collected=(), plane=100000)
+    assert spots and all(s.kind == 'kibo' and s.plane == 100000 and s.ref in KiboSource.instances for s in spots)
+    landings = [t for t in Teleport.instances.values()
+                if t.kind != 'gate' and t.landing and t.arrival_plane_id == 100000]
+
+    def near(spot):
+        return min(math.dist(spot.position, t.landing[:2]) for t in landings)
+    assert [near(s) for s in spots] == sorted(near(s) for s in spots)
+    assert hunt_spots(collected=set(KiboSource.instances), plane=100000) == []

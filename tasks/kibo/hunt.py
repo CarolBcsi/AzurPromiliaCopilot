@@ -285,7 +285,7 @@ def hunt_plan(collected, locked=(), planes=HUNT_PLANES, walker=None):
     Returns:
         list[HuntTarget]:
     """
-    from tasks.codex.keywords import CodexShopEgg, EggHatch
+    from tasks.codex.keywords import EggHatch
     from tasks.kibo.keywords import KiboSource
     from tasks.map.keywords import MapRegion, Teleport
     from tasks.world.keywords import WorldBoss
@@ -298,8 +298,54 @@ def hunt_plan(collected, locked=(), planes=HUNT_PLANES, walker=None):
     for entry in EggHatch.instances.values():
         for species in entry.species:
             hatch.setdefault(species, []).append(entry.egg)
-    shop_eggs = {offer.egg: (offer.id, offer.shop) for offer in CodexShopEgg.instances.values()}
     planner = HuntPlanner(KiboSource.instances.values(), Teleport.instances.values(), locked, planes,
                           region_of=region_of, walker=walker, bosses=dict(WorldBoss.instances), hatch=hatch,
-                          shop_eggs=shop_eggs)
+                          shop_eggs=shop_eggs())
     return planner.plan(collected)
+
+
+def shop_eggs():
+    """
+    Returns:
+        dict: KiboEgg id -> (shop good id, shop id) of the goods selling it: the shops' goods (tasks/shop) where the
+            generated keywords have them, the 特殊兑换 eggs (CodexShopEgg) before
+    """
+    try:
+        from tasks.shop.keywords import ShopGoods
+    except ImportError:
+        from tasks.codex.keywords import CodexShopEgg
+        return {offer.egg: (offer.id, offer.shop) for offer in CodexShopEgg.instances.values()}
+    out = {}
+    for good in ShopGoods.instances.values():
+        item = getattr(good, 'item', ()) or ()
+        if len(item) >= 2 and item[0] == 'pet_egg':
+            out.setdefault(int(item[1]), (good.id, getattr(good, 'shop', 0)))
+    return out
+
+
+def hunt_spots(collected, locked=(), plane=HUNT_PLANES[0]):
+    """
+    The wild spots of the species a user's codex lacks on one map, as RouteTargets like target.kibo_spots() builds
+    them (the middle of the placements, the key of the first): out of the fog, on a map with a usable landing, the
+    nearest to a landing first.
+
+    Args:
+        collected (iterable[int]): KiboSpecies ids of the user's codex
+        locked (iterable[Teleport | int]): teleports found locked
+        plane (int):
+
+    Returns:
+        list[RouteTarget]:
+    """
+    from tasks.kibo.keywords import KiboSource
+    from tasks.kibo.target import group_spots, landing_distance, spot_target, wild_placements
+    from tasks.map.keywords import Teleport
+    collected = set(collected)
+    missing = [k.id for k in KiboSource.instances.values() if k.id not in collected and k.catchable]
+    teleports = list(Teleport.instances.values())
+    landings = usable_landings(teleports, locked, (plane,)).get(plane, [])
+    if not landings or not missing:
+        return []
+    fog = fogged_regions(teleports, locked)
+    found = [spot_target(group) for group in group_spots(wild_placements(plane, species=missing))]
+    return sorted((s for s in found if s.region not in fog), key=lambda s: landing_distance(s, landings))

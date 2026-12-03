@@ -6,10 +6,18 @@ usable landings. A check for a developer; the output is an account's state and i
     python -m dev_tools.kibo_hunt --codex <file> --teleports <file> --top 40
 """
 import argparse
+import json
 import os
 import sys
 import time
 from collections import Counter
+
+
+def read(file):
+    if not os.path.exists(file):
+        return {}
+    with open(file, encoding='utf-8') as f:
+        return json.load(f)
 
 
 def main(argv=None):
@@ -21,19 +29,20 @@ def main(argv=None):
     args = parser.parse_args(argv)
     import module  # noqa: F401
     from alasio.ext import env
-    from tasks.codex.record import CodexRecord
     from tasks.kibo.hunt import hunt_plan
     from tasks.kibo.keywords import KiboSource
-    from tasks.map.world.teleports import TeleportRecord
     folder = os.path.join(str(env.PROJECT_ROOT), 'config')
-    codex = CodexRecord(args.codex or os.path.join(folder, f'{args.config}.codex.json'))
-    teleports = TeleportRecord(args.teleports or os.path.join(folder, f'{args.config}.teleports.json'))
-    started = time.time()
-    plan = hunt_plan(codex.collected, teleports.teleports())
+    # The two records as KiboCodex and World write them: {'collected': [species]}, {'locked': {teleport: until}}
+    codex = read(args.codex or os.path.join(folder, f'{args.config}.codex.json'))
+    collected = {int(k) for k in codex.get('collected', [])}
+    now = time.time()
+    locked = {int(k) for k, until in read(args.teleports or os.path.join(
+        folder, f'{args.config}.teleports.json')).get('locked', {}).items() if until > now}
+    plan = hunt_plan(collected, locked)
     missing = {t.species for t in plan}
-    have = len(codex.collected & set(KiboSource.instances))
-    print(f'codex {have} of {len(KiboSource.instances)}, {len(missing)} missing, '
-          f'{len(teleports.teleports())} teleports locked; planned in {time.time() - started:.0f}s')
+    have = len(collected & set(KiboSource.instances))
+    print(f'codex {have} of {len(KiboSource.instances)}, {len(missing)} missing, {len(locked)} teleports locked; '
+          f'planned in {time.time() - now:.0f}s')
     best = {}
     for target in plan:
         best.setdefault(target.species, target)
