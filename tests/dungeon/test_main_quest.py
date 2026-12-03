@@ -6,7 +6,8 @@ from assets.combat.prepare.asset import SETUP_CHECK, SETUP_START
 from assets.dungeon.page.asset import MAIN_QUEST_CHECK
 from tasks.base.page import page_main_quest
 from tasks.dungeon.dungeon import Dungeon
-from tasks.dungeon.main_quest import MAIN_QUEST_STAGES, MainQuest
+from tasks.dungeon.keywords import MainQuestChapter, MainQuestStage
+from tasks.dungeon.main_quest import MainQuest
 
 
 class TestMainQuestPage:
@@ -39,9 +40,13 @@ class TestMainQuestPage:
         assert main.is_combat_ready()
 
     def test_stages(self):
-        assert len(MAIN_QUEST_STAGES) == 32
-        assert MAIN_QUEST_STAGES['1-1'] == ('离故土', 10)
-        assert list(MAIN_QUEST_STAGES)[-1] == '4-10'
+        # The generated keywords of dungeon_entrust: 32 stages, all 30 stamina at the claim
+        assert len(MainQuestStage.all()) == 32
+        stage = MainQuestStage.find_code('1-1')
+        assert (stage.cn, stage.level, stage.stamina) == ('离故土', 10, 30)
+        assert stage.chapter_keyword.cn == '萨满手札'
+        assert MainQuestChapter.find(4).cn == '狂风将至'
+        assert MainQuestStage.find_code('4-10').cn == '除狂厄'
 
 
 class TestMainQuestOther:
