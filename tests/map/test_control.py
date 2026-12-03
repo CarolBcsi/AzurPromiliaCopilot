@@ -6,6 +6,8 @@ import math
 
 from alasio.testing.screenshot import image
 
+from module.config.config_file import ConfigFile
+
 from tasks.map.control.control import MapControl, MountMotion
 from tasks.map.control.waypoint import Waypoint
 
@@ -198,7 +200,7 @@ class TestObstacleMemory:
     def test_two_runs_needed(self, main: MapControl):
         import tempfile
         folder = tempfile.mkdtemp()
-        main._blocked_file = lambda plane: f'{folder}/nav_{plane}.json'
+        main._blocked_file = lambda plane: ConfigFile('apc', f'nav_{plane}', folder=str(folder))
         main.__dict__['minimap'] = FakeTracker((-207.1, -616.1))
         main.nav_block((-207.1, -616.1), 180.)
         cells = main.nav_blocked_cells(100000)
@@ -299,15 +301,15 @@ class TestBackOff:
 
         class Tracker(FakeTracker):
             def update(self, image, rotation=True):
-                # The step straight back goes nowhere, the side steps move 1 m
+                # The step straight back goes nowhere, the side step moves 1 m
                 if len(steps) > 1:
-                    self.position = (self.position[0] + 1., self.position[1])
+                    self.position = (1., 0.)
                 return Result(self.position)
 
         main.__dict__['minimap'] = Tracker((0., 0.))
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
-        assert main.nav_back_off(0., seconds=0.) == 1.
+        assert main.nav_back_off(0., seconds=0.3) == 1.
         assert steps == [180., 90., 'jump']
 
     @image('map/control/hud_on_foot.webp')
@@ -331,7 +333,7 @@ class TestBackOff:
         main.__dict__['minimap'] = Tracker((0., 0.))
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
-        assert main.nav_back_off(90., seconds=0.) == 0.
+        assert main.nav_back_off(90., seconds=0.1) == 0.
 
 
 class TestRoadDetour:
@@ -362,14 +364,13 @@ class TestGridCells:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_old_obstacles_on_the_grid_of_now(self, main: MapControl, tmp_path):
         """Obstacles remembered on a 4 m grid land on the cells of now they cover"""
-        import json
         walk = main.nav_walk(100000)
-        file = tmp_path / 'nav.json'
         i, j = 100, 150
-        file.write_text(json.dumps(dict(plane=100000, cell=4.0, origin=list(walk.origin), blocked=[[i, j, 3]])))
+        ConfigFile('apc', 'nav_old', folder=str(tmp_path)).save(
+            dict(plane=100000, cell=4.0, origin=list(walk.origin), blocked=[[i, j, 3]]))
         main.__dict__['minimap'] = FakeTracker((0., 0.))
-        main._blocked_file = lambda plane: str(file)
-        main._learned_file = lambda plane: str(tmp_path / 'walk.json')
+        main._blocked_file = lambda plane: ConfigFile('apc', 'nav_old', folder=str(tmp_path))
+        main._learned_file = lambda plane: ConfigFile('apc', 'walk_none', folder=str(tmp_path))
         main.__dict__['_nav_learned_planes'] = set()
         main.__dict__['_nav_blocked_saved'] = {}
         main.nav_learned_load()
@@ -517,6 +518,8 @@ class TestLinks:
         class Result:
             def __init__(self, position):
                 self.position = position
+                # The arrow points at the landing at once
+                self.rotation = 90.
 
         landed = {}
 

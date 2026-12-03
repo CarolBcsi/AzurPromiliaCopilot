@@ -289,6 +289,28 @@ class TestGoto:
         assert action == 'arrive'
         assert all(abs(angle_diff(c, 300.)) < 30 for c in cameras[1:] if c is not None)
 
+    def test_carried_by_a_river(self):
+        # 残迹深涧 12-03 19:19: carried east by the water whatever the joystick does, the cone reading the camera
+        # (0 deg) all the time: the camera stays with the cone, it does not swing with the run
+        class River(Character):
+            def advance(self, seconds):
+                super().advance(seconds)
+                self.p = self.p + np.array([8. * seconds, 0.])
+
+        def cone(t, character, rng):
+            return (character.camera - GotoController.CONE_OFFSET + rng.normal(0, 2)) % 360
+
+        cameras = []
+        controller = GotoController(Waypoint((-40., 5.)))
+        character = River((0., 0.), camera=0.)
+
+        def watch(t, character, rng):
+            cameras.append(controller.camera)
+            return cone(t, character, rng)
+
+        simulate(controller, character, cone=watch, seconds=8.)
+        assert all(abs(angle_diff(c, 0.)) < 15 for c in cameras[2:] if c is not None)
+
     def test_travel_corrects_a_flipped_camera(self):
         # The camera taken from a flipped reading: the first free run the other way puts it right
         controller = GotoController(Waypoint((50., 0.)), camera=270.)

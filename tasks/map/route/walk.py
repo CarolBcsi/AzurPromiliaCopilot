@@ -11,7 +11,7 @@ playable area is replaced by an A* path on the grid, simplified to a few via poi
     via = walk.path((-220.0, -611.9), (-92.7, -511.3))   # [(x, z), ...] ending at the target
 
 Walked tracks can teach the grid where the character really went (`learn()`), e.g. from the positions the
-minimap tracker logs; the learned cells are stored apart from the generated asset (`save_learned()`).
+minimap tracker logs; the learned cells are stored apart from the generated asset (`learned()`, in a ConfigFile).
 """
 import heapq
 import json
@@ -581,20 +581,22 @@ class WalkGrid:
         self._cost = None
         return int(self.walked.sum()) - before
 
-    def save_learned(self, file):
-        """Learned cells as a small JSON list of [i, j]"""
-        os.makedirs(os.path.dirname(file) or '.', exist_ok=True)
+    def learned(self):
+        """
+        Returns:
+            dict: The learned cells for a ConfigFile, {'plane', 'cell', 'origin', 'walked': [[i, j], ...]}
+        """
         cells = np.argwhere(self.walked)
-        with open(file, 'w', encoding='utf-8') as f:
-            json.dump({'plane': self.plane, 'cell': self.cell, 'origin': self.origin,
-                       'walked': cells[:, ::-1].tolist()}, f, separators=(',', ':'))
+        return {'plane': self.plane, 'cell': self.cell, 'origin': list(self.origin), 'walked': cells[:, ::-1].tolist()}
 
-    def load_learned(self, file):
-        """Walked cells saved by save_learned(), also of a grid of other cells (an older walk grid)"""
-        if not os.path.exists(file):
-            return 0
-        with open(file, encoding='utf-8') as f:
-            data = json.load(f)
+    def load_learned(self, data):
+        """
+        Args:
+            data (dict): learned() as a ConfigFile loaded it, also of a grid of other cells (an older walk grid)
+
+        Returns:
+            int: Cells read
+        """
         cells = data.get('walked', [])
         if data.get('cell') != self.cell or tuple(data.get('origin', ())) != self.origin:
             if not data.get('cell') or len(data.get('origin', ())) != 2:
