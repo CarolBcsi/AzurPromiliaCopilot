@@ -174,7 +174,9 @@ class HomeScene(World, HomeUI):
             # a shop of the scene left open, 栗栗花小铺
             if self.appear(SEED_SHOP_CHECK) and self.appear_then_click(MENU_CLOSE, interval=3):
                 continue
-            if self.appear(BUILD_CHECK) and self.appear_then_click(BUILD_CANCEL, interval=3):
+            # 建造模式 left open: its X puts the building back into its cell
+            if self.appear(BUILD_CHECK):
+                self.click_interval(BUILD_CANCEL, interval=3)
                 continue
         self.minimap.plane = None
 
