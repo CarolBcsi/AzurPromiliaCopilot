@@ -46,7 +46,7 @@ class TestDragViews:
         from tasks.dungeon.main_quest import MAIN_QUEST_CARD_LIST
         views = {
             # x1, y1, x2, y2 of the cards measured on the captures of task_weekly_*, main_quest, dungeon/catalog
-            TASK_CARD_LIST: (190, 340, 750, 600),
+            TASK_CARD_LIST: (320, 440, 740, 560),
             MAIN_QUEST_CARD_LIST: (650, 150, 1240, 540),
             DUNGEON_CARD_LIST: (40, 160, 710, 560),
         }
@@ -92,11 +92,19 @@ def test_progress_read_whole_row(clock, monkeypatch):
     monkeypatch.setattr(type(main), 'ui_ensure', lambda self, destination, skip_first_screenshot=True: None)
     from tasks.battle_pass import progress
     monkeypatch.setattr(progress.BATTLE_PASS_TAB, 'set', lambda state, main: True)
-    monkeypatch.setattr(progress.BATTLE_PASS_TASK_TAB, 'set', lambda state, main: True)
+
+    def tab_set(state, main):
+        # A tab opens its row at the first card, Switch.set() ends on a screenshot of it
+        device.position = 0
+        main.device.screenshot()
+        return True
+
+    monkeypatch.setattr(progress.BATTLE_PASS_TASK_TAB, 'set', tab_set)
     cards = main.battle_pass_progress('weekly')
     names = {task.name for task in cards}
     assert {'BattlePassTask_1001203', 'BattlePassTask_1001205', 'BattlePassTask_1001204',
             'BattlePassTask_1001206', 'BattlePassTask_1001211'} <= names
     assert device.outside == 0
-    # Back to the start (not moved there), then to the end: one drag that does not move in each direction
-    assert len(device.drags) <= 6
+    # From the first card (the tab opened anew) to the end: two drags that do not move there
+    assert all(p2[0] < p1[0] for p1, p2 in device.drags)
+    assert len(device.drags) <= 5

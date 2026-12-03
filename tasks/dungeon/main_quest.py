@@ -87,6 +87,9 @@ class MainQuest(Combat):
         if not self.main_quest_chapter_set(chapter, skip_first_screenshot=skip_first_screenshot):
             return False
         dragged = False
+        # Codes on screen before the last drag: the same after it is the end of the list (the cards look alike,
+        # the image of a moved list can compare as unmoved)
+        before = None
         for _ in self.loop(timeout=40):
             if self.appear(SETUP_CHECK):
                 logger.info(f'Main quest stage {code} {MainQuestStage.find_code(code).cn}')
@@ -99,11 +102,13 @@ class MainQuest(Combat):
                 self.click_interval(stages[code].button, interval=2)
                 continue
             if stages:
-                # Three cards at a time, the list scrolls sideways; a drag that does not move it is at its end
+                if before is not None and set(stages) == before:
+                    break
+                before = set(stages)
+                # Three cards at a time, the list scrolls sideways
                 shown = [int(c.split('-')[1]) for c in stages if c.startswith(f'{chapter}-')]
                 dragged = True
-                if not MAIN_QUEST_CARD_LIST.drag(self, forward=not (shown and index < min(shown))):
-                    break
+                MAIN_QUEST_CARD_LIST.drag(self, forward=not (shown and index < min(shown)))
         logger.warning(f'Main quest stage {code} not found')
         return False
 

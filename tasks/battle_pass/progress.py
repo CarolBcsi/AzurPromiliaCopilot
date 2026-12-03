@@ -15,11 +15,13 @@ from tasks.daily.activity import parse_progress
 OCR_TASK_TITLES = (180, 360, 1000, 422)
 OCR_TASK_PROGRESS = (180, 482, 1000, 520)
 OCR_TASK_BUTTONS = (180, 550, 1000, 592)
-# The row of cards between the tabs on the left and the art on the right: a drag that starts or ends on the art
-# moves nothing (live 12-03 23:37, twelve drags from x 923-986)
-TASK_CARD_LIST = DragList('BATTLE_PASS_TASK_LIST', area=(190, 340, 750, 600), direction='right')
-# Drags to read a tab, the weekly one has 12 cards, three on screen
-TASK_LIST_DRAGS = 8
+# The row of cards between the tabs on the left and the art on the right. A drag that starts or ends on the art
+# moves nothing (live 12-03 23:37, twelve drags from x 923-986), nor one that ends left of x ~300 (live 12-04
+# 00:36: three of six; kept right of 320 all eleven moved)
+# The finger goes over the card bodies, below the titles and above the buttons
+TASK_CARD_LIST = DragList('BATTLE_PASS_TASK_LIST', area=(320, 440, 740, 560), direction='right')
+# Drags to read a tab, the weekly one has 12 cards, three on screen, a drag moves one or two
+TASK_LIST_DRAGS = 12
 # Width of a card, its texts are grouped by their x
 TASK_CARD_WIDTH = 180
 
@@ -74,9 +76,13 @@ class BattlePassProgress(UI):
             task = BattlePassTask.find_ocr(''.join(texts), candidates=candidates)
             if task is None:
                 continue
-            claimed = any('领取' in r.ocr_text for r in under(buttons, x))
+            # 已领取, cut to 已领 at the edge of the screen
+            claimed = any('已领' in r.ocr_text or '领取' in r.ocr_text for r in under(buttons, x))
             text = ''.join(r.ocr_text for r in under(progress, x))
-            current, total = parse_progress(text, task.target) if text else (0, task.target)
+            if not claimed and not text:
+                # A card cut at the edge of the row: its progress is not on screen, read it in another view
+                continue
+            current, total = parse_progress(text, task.target) if text else (task.target, task.target)
             cards.append(TaskCard(task=task, current=task.target if claimed else current, total=total,
                                   claimed=claimed))
         return cards
@@ -95,16 +101,27 @@ class BattlePassProgress(UI):
         logger.hr(f'Battle pass progress {tab}', level=2)
         self.ui_ensure(page_battle_pass)
         BATTLE_PASS_TAB.set('task', main=self)
+        # Through another tab: the row opens at its first card. A row that hit its start with a drag back can
+        # ignore the drags after it until the tab is opened again (live 12-04 00:39-00:41)
+        BATTLE_PASS_TASK_TAB.set('daily' if tab != 'daily' else 'weekly', main=self)
         BATTLE_PASS_TASK_TAB.set(tab, main=self)
-        # Back to the first card: a drag that does not move the row is at its end
-        for _ in range(TASK_LIST_DRAGS):
-            if not TASK_CARD_LIST.drag(self, forward=False):
-                break
+        # The cards look alike, a row moved by two cards compares as unmoved (live 12-04 00:28): the end of the row
+        # is where drags leave the same cards on screen, twice in a row as one drag in a few does not take
+        def names():
+            return [card.task.name for card in self.battle_pass_task_cards(tab)]
+
         found = {}
+        same = 0
         for _ in range(TASK_LIST_DRAGS):
-            for card in self.battle_pass_task_cards(tab):
-                found.setdefault(card.task, card)
-            if not TASK_CARD_LIST.drag(self, forward=True):
+            cards = self.battle_pass_task_cards(tab)
+            for card in cards:
+                # A card read in several views: the most complete read
+                known = found.get(card.task)
+                if known is None or (card.claimed, card.current) > (known.claimed, known.current):
+                    found[card.task] = card
+            TASK_CARD_LIST.drag(self, forward=True)
+            same = same + 1 if names() == [card.task.name for card in cards] else 0
+            if same >= 2:
                 break
         # Drags that repeat on purpose, out of the record of clicks
         self.device.click_record_clear()
