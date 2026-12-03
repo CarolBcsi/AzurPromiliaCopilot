@@ -78,5 +78,9 @@
   "Freebies": {
     "zh-CN": "免费福利",
     "en-US": "Freebies"
+  },
+  "DeviceCheck": {
+    "zh-CN": "设备检查",
+    "en-US": "Device check"
   }
 }

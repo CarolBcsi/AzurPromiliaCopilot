@@ -157,6 +157,10 @@ class ConfigGenerated(AlasioConfigBase):
     KiboDuel: "kiboduel.KiboDuel"
 
     """
+    ========== nav: tool ==========
+    """
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
