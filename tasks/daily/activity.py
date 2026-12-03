@@ -9,6 +9,7 @@ from assets.daily.asset import (
     ACTIVITY_CHECK, ACTIVITY_DAILY_ON, ACTIVITY_WEEKLY_ON, ROW_CLAIM, ROW_CLAIMED, ROW_GOTO, ROW_PROGRESS)
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
+from module.ui.scroll import Scroll
 from module.ui.switch import Switch
 from tasks.base.page import page_activity
 from tasks.base.ui import UI
@@ -26,9 +27,11 @@ CHESTS = {20: 428, 40: 603, 60: 778, 80: 953, 100: 1129}
 LIST_AREA = ClickButton((650, 125, 1000, 550), name='ACTIVITY_LIST')
 # Rows whose status is outside of this range are cut by the edge of the list
 ROW_Y_RANGE = (150, 525)
-# Scrollbar thumb at the top / bottom end of its track
-SCROLL_TOP = (1254, 133, 1256, 141)
-SCROLL_BOTTOM = (1254, 533, 1256, 541)
+# The scrollbar right of the list, a white line of 2 px that can not be held: the list is dragged on the column
+# of the titles. A page of 0.7 moves the list by ~290 px, less than the 375 px of ROW_Y_RANGE, so every row is read
+ACTIVITY_SCROLL = Scroll((1252, 133, 1258, 541), color=(255, 255, 255), name='ACTIVITY_SCROLL',
+                         drag_area=(880, 180, 920, 500))
+ACTIVITY_PAGE = 0.7
 
 ROW_STATES = (
     ('claimable', ROW_CLAIM),
@@ -156,32 +159,32 @@ class ActivityUI(UI):
         return rows
 
     def is_list_top(self):
-        return self.image_color_count(SCROLL_TOP, color=(255, 255, 255), threshold=221, count=10)
+        return ACTIVITY_SCROLL.at_top(main=self)
 
     def is_list_bottom(self):
-        return self.image_color_count(SCROLL_BOTTOM, color=(255, 255, 255), threshold=221, count=10)
+        return ACTIVITY_SCROLL.at_bottom(main=self)
 
     def activity_list_scroll(self, direction):
         """
-        Drag the list by about 2.5 rows. A drag holds before releasing, so the list does not fling.
+        Move the list by most of a page, then wait until it stands still.
 
         Args:
             direction (str): up to see the rows above, down to see the rows below
+
+        Returns:
+            bool: If dragged, False if the list can not move that way (no scrollbar)
         """
         if direction == 'down':
-            self.device.drag((900, 470), (900, 190), name='ACTIVITY_LIST_DOWN')
+            dragged = ACTIVITY_SCROLL.next_page(main=self, page=ACTIVITY_PAGE)
         else:
-            self.device.drag((900, 190), (900, 470), name='ACTIVITY_LIST_UP')
+            dragged = ACTIVITY_SCROLL.prev_page(main=self, page=ACTIVITY_PAGE)
         self.wait_until_stable(LIST_AREA)
+        return bool(dragged)
 
     def activity_list_top(self):
-        for _ in range(6):
-            self.device.screenshot()
-            if self.is_list_top():
-                return True
-            self.activity_list_scroll('up')
-        logger.warning('Activity list did not reach the top')
-        return False
+        ACTIVITY_SCROLL.set_top(main=self)
+        self.wait_until_stable(LIST_AREA)
+        return True
 
     def activity_claim_row(self, row):
         """
@@ -206,12 +209,9 @@ class ActivityUI(UI):
                     if r.state == 'claimable' and abs(r.button.area[1] - y) < 30]
             if here:
                 confirm.clear()
-                if self.get_interval_timer(row.button, interval=2).reached():
-                    self.device.click(row.button)
-                    self.interval_reset(row.button, interval=2)
+                self.click_interval(row.button, interval=2)
                 continue
-            if not confirm.started():
-                confirm.start()
+            confirm.start()
             if confirm.reached():
                 break
 
@@ -230,8 +230,7 @@ class ActivityUI(UI):
         self.activity_list_top()
         quests = {}
         claims = 0
-        for _ in range(12):
-            self.device.screenshot()
+        for _ in self.loop():
             rows = self.activity_rows(tab=tab)
             claimable = [row for row in rows if row.state == 'claimable']
             if claimable and claims < 15:
@@ -245,9 +244,9 @@ class ActivityUI(UI):
                 quests.setdefault(row.quest.name if row.quest is not None else row.title, row)
             if self.is_list_bottom():
                 break
-            self.activity_list_scroll('down')
-        else:
-            logger.warning('Activity list did not reach the bottom')
+            if not self.activity_list_scroll('down'):
+                logger.warning('Activity list did not reach the bottom')
+                break
         return list(quests.values())
 
     def activity_claim_chests(self, points):
@@ -276,13 +275,10 @@ class ActivityUI(UI):
             chest = self.activity_claimable_chest(points)
             if chest is not None:
                 confirm.clear()
-                if self.get_interval_timer(chest, interval=3).reached():
-                    self.device.click(chest)
-                    self.interval_reset(chest, interval=3)
+                if self.click_interval(chest, interval=3):
                     opened += 1
                 continue
-            if not confirm.started():
-                confirm.start()
+            confirm.start()
             if confirm.reached():
                 break
         return opened
