@@ -329,6 +329,22 @@ page_get_pet = Page(GET_PET_CHECK)
 page_get_pet.link(GET_PET_CLOSE, destination=page_main)
 
 """
+Kibo duel (tasks/kiboduel, extras): the prep page and the team editor of a duelist, the result page of a duel.
+A duel still running is given up by PopupHandler.handle_duel_leftover(), its result page is then left here.
+"""
+from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT  # noqa: E402
+
+# 奇波对决 after talking to a duelist: the two teams, 开始对决 and 阵容编辑, its X goes back to the world
+page_duel_prep = Page(DUEL_EDIT)
+page_duel_prep.link(MENU_CLOSE, destination=page_main)
+# 阵容编辑, the duel team editor, its return arrow goes back to the prep page
+page_duel_editor = Page(DUEL_EDITOR_SAVE)
+page_duel_editor.link(MENU_BACK, destination=page_duel_prep)
+# DUEL DEFEAT, after a duel given up or lost: 退出挑战 loads back into the world
+page_duel_result = Page(DUEL_DEFEAT)
+page_duel_result.link(DUEL_EXIT, destination=page_main)
+
+"""
 Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings
 """
 from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402

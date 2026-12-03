@@ -62,10 +62,8 @@ class AchievementReward(UI):
                 buttons = OCR_ACHIEVEMENT_REWARD.matched_ocr(self.device.image, '领取')
                 buttons = [b for b in buttons if b.ocr_text == '领取']
                 if buttons:
-                    if self.get_interval_timer(buttons[0].button, interval=3).reached():
+                    if self.click_interval(buttons[0].button, interval=3):
                         logger.info('Achievement milestone claim')
-                        self.device.click(buttons[0].button)
-                        self.interval_reset(buttons[0].button, interval=3)
                     continue
                 if self.appear_then_click(ACHIEVEMENT_REWARD_CLOSE, interval=3):
                     continue
@@ -73,15 +71,12 @@ class AchievementReward(UI):
             if self.appear(ACHIEVEMENT_CHECK):
                 if claimed or listed:
                     # Back on the page after the reward, or the list had nothing
-                    if not back.started():
-                        back.start()
+                    back.start()
                     if back.reached():
                         break
                     continue
-                if self.get_interval_timer(ACHIEVEMENT_CHEST, interval=3).reached():
+                if self.click_interval(ACHIEVEMENT_CHEST, interval=3):
                     logger.info('Achievement milestone reached, open its chest')
-                    self.device.click(ACHIEVEMENT_CHEST)
-                    self.interval_reset(ACHIEVEMENT_CHEST, interval=3)
                 continue
         return claimed
 
