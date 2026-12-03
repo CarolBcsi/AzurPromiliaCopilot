@@ -100,20 +100,27 @@ def objective_goal(objective):
     return None
 
 
-def step_objectives(quest, step):
+def step_objectives(quest, step, target=None):
     """
     Args:
         quest (Quest):
         step (QuestStep):
+        target (QuestTarget): The line of the step the HUD shows, for a step of several lines
 
     Returns:
-        list[QuestObjective]: The objectives of the graph node that shows this step, its own first
+        list[QuestObjective]: The objectives of the graph node that shows this step: the target's own first, then the
+            step's, then the others of the node. An objective names the step, or one of its targets when the step has
+            several (美食更胜言语 1612: the dishes 16120 / 16121)
     """
     graph = quest.graph
-    if graph is None:
+    if graph is None or step is None:
         return []
-    node = graph.node_of_step(step.id)
-    if node is None:
-        return []
-    own = [o for o in node.objectives if o.step == step.id]
-    return own + [o for o in node.objectives if o.step != step.id]
+    ids = [target.id] if target is not None else []
+    ids += [step.id] + [t for t in step.targets if t not in ids]
+    for ident in ids:
+        node = graph.node_of_step(ident)
+        if node is None:
+            continue
+        objectives = list(node.objectives)
+        return sorted(objectives, key=lambda o: ids.index(o.step) if o.step in ids else len(ids))
+    return []

@@ -69,6 +69,18 @@ QUEST_DIALOGS = ('是否传送至目标附近',)
 # The counts under the item cards of the hand-in panel, "0/1"
 OCR_HANDIN_COUNTS = Ocr((830, 560, 1190, 606), name='OCR_HANDIN_COUNTS')
 COUNT = re.compile(r'(\d+)\s*/\s*(\d+)')
+# The line a companion says at the bottom while walking (story_convenient type 3, 下插)
+OCR_STORY_LINE = Ocr((240, 566, 1040, 602), name='OCR_STORY_LINE')
+# What the companion says at an area the story has not opened yet: 露米 at 迹影崖谷 (air wall and poison until
+# 歧路分途 / 圣树的职责), story_convenient 111001 呜哇…那边看起来很不妙，我们还是…不要过去吧… and 111002
+# 不去那边，不去那边，我不想去嘛！星临者…！
+GATE_WARNINGS = ('看起来很不妙', '不去那边')
+# Seconds between two reads of that line during a walk
+GATE_INTERVAL = 2
+
+
+class StoryGated(Exception):
+    """A walk of the story ran into an area the story has not opened yet"""
 
 
 @dataclass
@@ -119,6 +131,48 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     story_blocker = ''
     # The hand-in counts read last, a decision needs two equal reads (the panel slides in)
     _handin_last = None
+    # Between two reads of the companion's line during a walk
+    _gate_timer = None
+
+    """
+    Walking: an area not opened yet
+    """
+
+    def is_story_gated(self):
+        """
+        Returns:
+            bool: If the companion says the area ahead is not to be entered yet (a gate of the story)
+        """
+        if self._gate_timer is None:
+            self._gate_timer = Timer(GATE_INTERVAL)
+        if not self._gate_timer.reached():
+            return False
+        self._gate_timer.reset()
+        text = OCR_STORY_LINE.ocr_single_line(self.device.image)
+        return any(warning in text for warning in GATE_WARNINGS)
+
+    def world_interrupts(self):
+        return super().world_interrupts() + [self.is_story_gated]
+
+    def handle_world_interrupt(self, name):
+        if name == 'is_story_gated':
+            raise StoryGated(name)
+        return super().handle_world_interrupt(name)
+
+    def story_goto(self, plane, position, threshold):
+        """
+        World.world_goto, ended by an area the story has not opened yet: the step is gated, not yet.
+
+        Returns:
+            bool: If arrived
+        """
+        try:
+            return self.world_goto(plane, position, threshold=threshold)
+        except StoryGated:
+            logger.warning('Story walk: the companion says the area ahead is not open yet')
+            self.story_capture('gated')
+            self.story_blocker = 'gated'
+            return False
 
     """
     Where the story stands
@@ -392,7 +446,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             out: page_main
         """
         logger.hr(f'Story step {state}', level=2)
-        objectives = step_objectives(state.quest, state.step)
+        objectives = step_objectives(state.quest, state.step, state.target)
         objective = objectives[0] if objectives else None
         form = form_name(objective.form) if objective is not None else 'unknown'
         if objective is not None:
@@ -415,15 +469,17 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             return
         goal = self.story_goal(objectives)
         if goal is not None and goal.kind != 'landing':
-            self.world_goto(goal.plane, goal.position, threshold=goal.radius)
+            self.story_goto(goal.plane, goal.position, threshold=goal.radius)
         else:
             # The data has no place for the target itself: where the game shows it
             target = self.story_target(state)
             if target is not None:
                 plane, position = target
-                self.world_goto(plane, position, threshold=STORY_ARRIVE)
+                self.story_goto(plane, position, threshold=STORY_ARRIVE)
             elif goal is not None:
-                self.world_goto(goal.plane, goal.position, threshold=goal.radius)
+                self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+        if self.story_blocker:
+            return
         self.story_act(state, fight=form == 'fight')
 
     def story_goal(self, objectives):

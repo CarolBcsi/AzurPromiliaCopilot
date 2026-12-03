@@ -116,3 +116,15 @@ class TestCraft:
         assert cooking_of(9000301).cn == '惊奇爆谷'
         assert cooking_of(9004201).cn == '星临者素肉丸'
         assert cooking_of(123) is None
+
+
+class TestStepTargets:
+    def test_dishes(self):
+        # 美食更胜言语 1612 shows three dishes, the graph's objective names the target 16120 (普通惊奇爆谷)
+        from tasks.story.keywords import Quest, QuestStep, QuestTarget
+        from tasks.story.objective import step_objectives
+        quest, step = Quest.find(106016), QuestStep.find(1612)
+        objectives = step_objectives(quest, step, QuestTarget.find(16120))
+        assert objectives and objectives[0].step == 16120
+        assert objectives[0].condition == '12041|9000301|1'
+        assert step_objectives(quest, step) == objectives

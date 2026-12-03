@@ -186,3 +186,23 @@ class TestHandIn:
     def test_no_panel(self, main: StoryQuest):
         assert not main.handle_hand_in()
         assert not main.handle_quest_popup()
+
+
+class TestGate:
+    @image('story/dialogue.webp')
+    def test_line_area(self, main: StoryQuest):
+        # The bottom line of an NPC chat is where the companion's walking lines show: read, no gate in it
+        from tasks.story.story import OCR_STORY_LINE
+        assert '家园能变成今天这个样子' in OCR_STORY_LINE.ocr_single_line(main.device.image)
+        assert not main.is_story_gated()
+
+    @image('base/world_day.webp')
+    def test_warning(self, main: StoryQuest, monkeypatch):
+        # 露米 near 迹影崖谷 before the story opens it (story_convenient 111001)
+        from tasks.story import story
+        monkeypatch.setattr(story.OCR_STORY_LINE, 'ocr_single_line',
+                            lambda image: '呜哇…那边看起来很不妙，我们还是…不要过去吧…')
+        assert main.is_story_gated()
+        assert not main.is_story_gated(), 'read every GATE_INTERVAL seconds'
+        with pytest.raises(story.StoryGated):
+            main.handle_world_interrupt('is_story_gated')
