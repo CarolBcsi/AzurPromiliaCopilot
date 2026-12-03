@@ -91,18 +91,25 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         logger.hr('Dungeon stage set', level=2)
         DUNGEON_TAB.set(dungeon.tab_keyword.name, main=self)
         order = sorted([d for d in DailyDungeon.all() if d.tab == dungeon.tab], key=lambda d: d.sort)
+        dragged = False
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             if self.dungeon_title() == dungeon.cn:
                 logger.info(f'Stage selected: {dungeon.cn}')
+                if dragged:
+                    # Drags that repeat on purpose, out of the record of clicks
+                    self.device.click_record_clear()
                 return True
             cards = self.dungeon_cards(dungeon)
             if dungeon in cards:
                 self.click_interval(cards[dungeon].button, interval=2)
                 continue
             if cards:
-                # Toward the target, the cards are in the order of the data
+                # Toward the target, the cards are in the order of the data; a drag that does not move the list
+                # is at its end
                 visible = [order.index(d) for d in cards]
-                DUNGEON_CARD_LIST.drag(self, forward=order.index(dungeon) > max(visible))
+                dragged = True
+                if not DUNGEON_CARD_LIST.drag(self, forward=order.index(dungeon) > max(visible)):
+                    break
         logger.warning(f'Stage {dungeon.cn} not selected')
         return False
 

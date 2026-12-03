@@ -15,7 +15,11 @@ from tasks.daily.activity import parse_progress
 OCR_TASK_TITLES = (180, 360, 1000, 422)
 OCR_TASK_PROGRESS = (180, 482, 1000, 520)
 OCR_TASK_BUTTONS = (180, 550, 1000, 592)
-TASK_CARD_LIST = DragList('BATTLE_PASS_TASK_LIST', area=(180, 240, 1000, 600), direction='right')
+# The row of cards between the tabs on the left and the art on the right: a drag that starts or ends on the art
+# moves nothing (live 12-03 23:37, twelve drags from x 923-986)
+TASK_CARD_LIST = DragList('BATTLE_PASS_TASK_LIST', area=(190, 340, 750, 600), direction='right')
+# Drags to read a tab, the weekly one has 12 cards, three on screen
+TASK_LIST_DRAGS = 8
 # Width of a card, its texts are grouped by their x
 TASK_CARD_WIDTH = 180
 
@@ -92,16 +96,18 @@ class BattlePassProgress(UI):
         self.ui_ensure(page_battle_pass)
         BATTLE_PASS_TAB.set('task', main=self)
         BATTLE_PASS_TASK_TAB.set(tab, main=self)
-        TASK_CARD_LIST.drag_to_start(self)
+        # Back to the first card: a drag that does not move the row is at its end
+        for _ in range(TASK_LIST_DRAGS):
+            if not TASK_CARD_LIST.drag(self, forward=False):
+                break
         found = {}
-
-        def read():
+        for _ in range(TASK_LIST_DRAGS):
             for card in self.battle_pass_task_cards(tab):
                 found.setdefault(card.task, card)
-            # Never found: the list is read to its end
-            return None
-
-        TASK_CARD_LIST.insight(self, find=read)
+            if not TASK_CARD_LIST.drag(self, forward=True):
+                break
+        # Drags that repeat on purpose, out of the record of clicks
+        self.device.click_record_clear()
         for card in found.values():
             logger.info(f'Battle pass {tab}: {card}')
         return found
