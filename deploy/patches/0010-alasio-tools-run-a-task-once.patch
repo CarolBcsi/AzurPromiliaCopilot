@@ -976,10 +976,10 @@ index 088f465..d9169de 100644
          {handleMultiEdit}
 diff --git a/frontend/src/lib/components/arg/CardTool.svelte b/frontend/src/lib/components/arg/CardTool.svelte
 new file mode 100644
-index 0000000..4ab6118
+index 0000000..125dcfa
 --- /dev/null
 +++ b/frontend/src/lib/components/arg/CardTool.svelte
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,153 @@
 +<script lang="ts">
 +  import { useWorkerState } from "$lib/components/aside/state.svelte";
 +  import type { WORKER_STATE } from "$lib/components/aside/types";
@@ -1045,8 +1045,10 @@ index 0000000..4ab6118
 +    displayState.value === "restarting" || displayState.value === "updating" || displayState.value === "resuming",
 +  );
 +
++  // The log of this tool: while it runs, and after a failed run (its status
++  // points at the log, also on a card opened after the run)
 +  $effect(() => {
-+    if (isMine && !isStopped) {
++    if (isMine && displayState.value !== "idle") {
 +      showLog = true;
 +    }
 +  });
@@ -1133,10 +1135,10 @@ index 0000000..4ab6118
 +</div>
 diff --git a/frontend/src/lib/components/arg/CardTool.svelte.test.ts b/frontend/src/lib/components/arg/CardTool.svelte.test.ts
 new file mode 100644
-index 0000000..830e679
+index 0000000..47b7ca2
 --- /dev/null
 +++ b/frontend/src/lib/components/arg/CardTool.svelte.test.ts
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,130 @@
 +/**
 + * Tests for the run controls of a tool card (CardTool.svelte)
 + *
@@ -1256,9 +1258,11 @@ index 0000000..830e679
 +  });
 +
 +  it("tells a failed run and starts again", async () => {
-+    const { target } = await mountTool("error", "Tool");
++    const { target, props } = await mountTool("error", "Tool");
 +    expect(buttons(target)[0].disabled).toBe(false);
 +    expect(status(target)).toBe(t.Scheduler.ToolFailed());
++    // the status points at the log, the card shows it
++    expect(props.showLog).toBe(true);
 +
 +    // the error of another run is not this tool's
 +    const other = await mountTool("error", null);
