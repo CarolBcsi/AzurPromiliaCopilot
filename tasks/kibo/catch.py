@@ -43,7 +43,7 @@ from tasks.kibo.plate import kibo_plates
 THROW_POINT = (1057, 527)
 # px of scene the camera turns per px the finger moves while the throw button is held, across and up / down
 AIM_GAIN = 4.1
-AIM_GAIN_Y = 3.3
+AIM_GAIN_Y = 4.0
 # The crosshair, the centre of the screen
 CROSSHAIR = (640, 360)
 # The success rate of the target under the crosshair, white text above it
@@ -599,7 +599,7 @@ class KiboCatchUI(UI):
             # A little less than the error, the camera settles within 0.4 s and a walking kibo moves meanwhile
             x, y = hold.offset
             move = (int(round(ex / AIM_GAIN * 0.9)), int(round(ey / AIM_GAIN_Y * 0.9)))
-            hold.move((x + move[0], y + move[1]), wait=150)
+            hold.move((x + move[0], y + move[1]), wait=400)
             expect = (body[0] - move[0] * AIM_GAIN, body[1] - move[1] * AIM_GAIN_Y)
         logger.info('Crosshair not on the kibo within the looks')
         return False
