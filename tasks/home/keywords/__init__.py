@@ -2,6 +2,7 @@
 # ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
 from .classes import *
 from .building import *
+from .block import *
 from .product import *
 from .cooking import *
 from .seed import *
