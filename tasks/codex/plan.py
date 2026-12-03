@@ -8,6 +8,11 @@ counters), plus the 星彩 / 异色 roll of 幻彩的星结卡; the talents and 
 when the kibo is obtained). The card stays with the kibo as the frame of its card. So a hatch takes the weakest
 card the account can spare, the strong ones stay for catching.
 """
+import json
+import os
+
+from alasio.ext import env
+
 from tasks.codex.keywords import CodexShopEgg, EggHatch
 from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboSpecies
@@ -33,18 +38,49 @@ def labour_best(species):
     return max((max(work.score) for work in keyword.labour if work.score), default=0)
 
 
-def labour_need(species):
+def labour_order(config_name=None, file=None):
     """
+    Work types by need: the short ones first, the most short first (more places at the buildings than kibo of
+    that type in the labour pool, config/<name>.labour.json that HomeLabour writes), then LABOUR_PRIORITY.
+
+    Args:
+        config_name (str): Config whose labour file to read
+        file (str): The file itself, for tests
+
     Returns:
-        int: Place in LABOUR_PRIORITY of the most needed work type of the species, len(LABOUR_PRIORITY) if none
+        tuple[int, ...]: KiboLabour ids
+    """
+    if file is None and config_name is not None:
+        file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config_name}.labour.json')
+    short = {}
+    if file is not None and os.path.exists(file):
+        with open(file, encoding='utf-8') as f:
+            types = json.load(f).get('types', {})
+        for labour, row in types.items():
+            gap = int(row.get('places', 0)) - int(row.get('pool', 0))
+            if gap > 0:
+                short[int(labour)] = gap
+    rest = [t for t in LABOUR_PRIORITY if t not in short]
+    ordered = sorted(short, key=lambda t: (-short[t], LABOUR_PRIORITY.index(t) if t in LABOUR_PRIORITY else 99))
+    return tuple(ordered + rest)
+
+
+def labour_need(species, order=LABOUR_PRIORITY):
+    """
+    Args:
+        species (int):
+        order (tuple[int, ...]): Work types by need, labour_order()
+
+    Returns:
+        int: Place in `order` of the most needed work type of the species, len(order) if none
     """
     keyword = KiboSpecies.instances.get(int(species))
     works = keyword.labour if keyword is not None else ()
-    places = [LABOUR_PRIORITY.index(w.labour) for w in works if w.labour in LABOUR_PRIORITY]
-    return min(places, default=len(LABOUR_PRIORITY))
+    places = [order.index(w.labour) for w in works if w.labour in order]
+    return min(places, default=len(order))
 
 
-def egg_rank(egg, record):
+def egg_rank(egg, record, order=LABOUR_PRIORITY):
     """
     Sort key of an egg in the hatchery, the smallest first:
     1. eggs that always hatch a species the codex lacks, the larger the share of such species the earlier;
@@ -55,6 +91,7 @@ def egg_rank(egg, record):
     Args:
         egg (KiboEgg):
         record (CodexRecord):
+        order (tuple[int, ...]): Work types by need, labour_order(), breaks ties of equal scores
 
     Returns:
         tuple:
@@ -64,7 +101,7 @@ def egg_rank(egg, record):
     sure = hatch is not None and hatch.sure
     missing = sum(1 for s in species if record.is_missing(s)) / len(species) if species else 0.
     labour = max((labour_best(s) for s in species), default=0)
-    need = min((labour_need(s) for s in species), default=len(LABOUR_PRIORITY))
+    need = min((labour_need(s, order) for s in species), default=len(order))
     if sure and missing > 0:
         tier = 0
     elif sure and labour >= LABOUR_WANTED:
@@ -96,7 +133,7 @@ def hatch_card(cards, reserve):
     return None
 
 
-def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
+def plan_egg_purchase(offers, record, shells, reserve, policy='labour', order=LABOUR_PRIORITY):
     """
     Eggs of 特殊兑换 to buy now: one egg of each species the codex lacks, then the second egg of those, then the
     eggs of species with a strong labour score (each egg rolls its own score). Never below the reserve, never
@@ -110,6 +147,7 @@ def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
         reserve (int): 精致的贝壳 never spent
         policy (str): 'missing' for eggs of species the codex lacks only,
             'labour' for those first, then eggs of species with a strong labour score
+        order (tuple[int, ...]): Work types by need, labour_order()
 
     Returns:
         list[tuple[CodexShopEgg, int]]: (egg, how many) in the order to buy, one entry per egg
@@ -121,7 +159,7 @@ def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
         species = goods.hatch.species if goods.egg in EggHatch.instances else ()
         missing = any(record.is_missing(s) for s in species)
         labour = max((labour_best(s) for s in species), default=0)
-        need = min((labour_need(s) for s in species), default=len(LABOUR_PRIORITY))
+        need = min((labour_need(s, order) for s in species), default=len(order))
         if missing and left >= goods.limit:
             # the first egg completes the codex, the next ones are labour rolls
             rounds.append(((0, -labour, need, goods.order), goods, 1))

@@ -10,7 +10,7 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_building, page_home_hatch
 from tasks.codex.keywords import CodexEntry
-from tasks.codex.plan import egg_rank, hatch_card
+from tasks.codex.plan import egg_rank, hatch_card, labour_order
 from tasks.codex.record import CodexRecord
 from tasks.home.building import BUILDING_LIST, HomeBuildingList
 from tasks.home.keywords import HomeBuilding
@@ -87,6 +87,8 @@ class HomeHatch(HomeBuildingList):
     hatch_eggs_out = False
     # The codex record of this run: which species the account lacks (tasks/codex)
     _hatch_codex = None
+    # Work types by need, from the labour file of HomeLabour (tasks/codex/plan.labour_order)
+    _hatch_labour = None
 
     def hatch_codex(self):
         """
@@ -96,6 +98,15 @@ class HomeHatch(HomeBuildingList):
         if self._hatch_codex is None:
             self._hatch_codex = CodexRecord.for_config(self.config.config_name)
         return self._hatch_codex
+
+    def hatch_labour(self):
+        """
+        Returns:
+            tuple[int, ...]: Work types by need, loaded once a run
+        """
+        if self._hatch_labour is None:
+            self._hatch_labour = labour_order(self.config.config_name)
+        return self._hatch_labour
 
     def hatch_showcase_note(self):
         """
@@ -295,7 +306,7 @@ class HomeHatch(HomeBuildingList):
         Pages:
             in: page_home_hatch
         """
-        record = self.hatch_codex()
+        record, order = self.hatch_codex(), self.hatch_labour()
         out = []
         for nest in self.hatch_free_eggs():
             x1, y1, x2, y2 = nest.area
@@ -304,7 +315,7 @@ class HomeHatch(HomeBuildingList):
                 self.device.image)
             eggs = egg_candidates(text)
             button = ClickButton((center - 20, y1 - 48, center + 20, y1 - 8), name='HATCH_EGG')
-            out.append((min((egg_rank(egg, record) for egg in eggs), default=UNKNOWN_EGG), button, eggs))
+            out.append((min((egg_rank(egg, record, order) for egg in eggs), default=UNKNOWN_EGG), button, eggs))
         out.sort(key=lambda option: option[0])
         return out
 
@@ -374,7 +385,8 @@ class HomeHatch(HomeBuildingList):
             tuple[tuple, list[KiboEgg]]: Rank and the eggs it can be of the egg on the card at the right
         """
         eggs = egg_candidates(OCR_EGG_TITLE.ocr_single_line(self.device.image))
-        return min((egg_rank(egg, self.hatch_codex()) for egg in eggs), default=UNKNOWN_EGG), eggs
+        record, order = self.hatch_codex(), self.hatch_labour()
+        return min((egg_rank(egg, record, order) for egg in eggs), default=UNKNOWN_EGG), eggs
 
     def hatch_incubate(self):
         """

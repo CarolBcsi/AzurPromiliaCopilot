@@ -24,7 +24,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_codex_shop, page_main
 from tasks.codex.codex import KiboCodexUI
 from tasks.codex.keywords import CodexShopEgg
-from tasks.codex.plan import plan_egg_purchase, shop_eggs
+from tasks.codex.plan import labour_order, plan_egg_purchase, shop_eggs
 from tasks.codex.record import CodexRecord
 from tasks.map.world.world import World
 
@@ -290,7 +290,7 @@ class CodexEggShopUI(World):
         if shells >= 0:
             offers = self.shop_read()
             plan = plan_egg_purchase(list(offers.items()), record, shells, reserve=self.config.KiboEggShop.ShellReserve,
-                                     policy=self.config.KiboEggShop.Buy)
+                                     policy=self.config.KiboEggShop.Buy, order=labour_order(self.config.config_name))
             logger.attr('ShopPlan', ', '.join(f'{g.cn} x{n}' for g, n in plan) or 'nothing')
             for goods, count in plan:
                 bought += self.shop_buy(goods, count)

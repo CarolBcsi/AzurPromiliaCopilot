@@ -1,5 +1,8 @@
+import json
+
 from tasks.codex.keywords import CodexShopEgg, EggHatch
-from tasks.codex.plan import egg_rank, hatch_card, labour_best, plan_egg_purchase, shop_eggs
+from tasks.codex.plan import (
+    LABOUR_PRIORITY, egg_rank, hatch_card, labour_best, labour_order, plan_egg_purchase, shop_eggs)
 from tasks.codex.record import CodexRecord
 from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboEgg
@@ -112,3 +115,21 @@ class TestPurchase:
         plan = plan_egg_purchase(self.offers(left=1), r, shells=200, reserve=50)
         assert sum(n for _, n in plan) == 2
         assert all(isinstance(g, CodexShopEgg) for g, _ in plan)
+
+
+class TestLabourOrder:
+    def test_no_file(self, tmp_path):
+        assert labour_order(file=str(tmp_path / 'none.json')) == LABOUR_PRIORITY
+
+    def test_short_first(self, tmp_path):
+        # HomeLabour's file: 伐木 has 2 places and 0 kibo, 耕作 3 places 2 kibo; 浇水 is covered
+        file = tmp_path / 'apc.labour.json'
+        file.write_text(json.dumps({'version': 1, 'time': 1, 'types': {
+            '6': {'name': '浇水', 'places': 1, 'pool': 2}, '3': {'name': '伐木', 'places': 2, 'pool': 0},
+            '5': {'name': '耕作', 'places': 3, 'pool': 2}}}), encoding='utf-8')
+        order = labour_order(file=str(file))
+        assert order[:2] == (3, 5) and order[2:] == tuple(t for t in LABOUR_PRIORITY if t not in (3, 5))
+        # then 小雪狼 (伐木) comes first of the shop eggs
+        r = record([500258, 500020, 500261, 500244])
+        plan = plan_egg_purchase([(g, 2) for g in shop_eggs()], r, shells=200, reserve=50, order=order)
+        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2)]
