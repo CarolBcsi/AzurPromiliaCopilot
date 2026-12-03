@@ -68,7 +68,7 @@ class ConfigFile:
         Write the data with the version. The old file stays whole until the new one replaces it.
 
         Args:
-            dict: JSON-serialisable
+            data (dict): JSON-serialisable
         """
         data = {'version': self.version, **{k: v for k, v in data.items() if k != 'version'}}
         os.makedirs(os.path.dirname(self.file) or '.', exist_ok=True)
