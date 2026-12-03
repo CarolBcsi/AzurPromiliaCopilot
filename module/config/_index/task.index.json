@@ -114,7 +114,10 @@
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
       "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
       "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
-      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
+      "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
+      "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -215,6 +218,13 @@
     },
     "config": {"task": ["SpecialExchange"], "group": []}
   },
+  "Stroll": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "Stroll"},
+      "Stroll": {"file": "tool/tool_model.py", "cls": "Stroll", "task": "Stroll"}
+    },
+    "config": {"task": ["Stroll"], "group": []}
+  },
   "DeviceCheck": {
     "group": {},
     "config": {"task": [], "group": []}
@@ -255,7 +265,10 @@
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
       "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
       "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
-      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
+      "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
+      "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

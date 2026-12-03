@@ -369,6 +369,13 @@
         "zh-CN": "设备检查",
         "en-US": "Device check"
       }
+    },
+    "card-Stroll-Stroll": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "全图逛街",
+        "en-US": "Full-map Stroll"
+      }
     }
   }
 }
