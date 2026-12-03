@@ -16,6 +16,11 @@ PRIVACY_AREAS = (
     # Names under the three team cards of 单人挑战, the setup page of commissions:
     # the protagonist carries the nickname, in whichever slot it is
     (650, 552, 1175, 590),
+    # Kibo duel: the name plate of the prep page, the name pill of the loading and first-kibo screens,
+    # the name over the HP bar of the duel
+    (30, 655, 270, 697),
+    (0, 108, 160, 142),
+    (170, 8, 330, 36),
 )
 
 

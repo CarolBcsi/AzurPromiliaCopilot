@@ -253,5 +253,20 @@
         "en-US": "Activate Teleports"
       }
     }
+  },
+  "kiboduel": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "奇波对决",
+        "en-US": "Kibo Duel"
+      }
+    },
+    "card-KiboDuel-KiboDuel": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波对决",
+        "en-US": "Kibo Duel"
+      }
+    }
   }
 }

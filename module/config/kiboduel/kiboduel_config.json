@@ -1,0 +1,45 @@
+{
+  "card-KiboDuel-KiboDuel": {
+    "_info": {"group": "KiboDuel", "arg": "_info", "card": "card-KiboDuel-KiboDuel"},
+    "KiboDuel": {
+      "DailyTarget": {
+        "task": "KiboDuel",
+        "group": "KiboDuel",
+        "arg": "DailyTarget",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 0,
+        "le": 5
+      },
+      "WeeklyTarget": {
+        "task": "KiboDuel",
+        "group": "KiboDuel",
+        "arg": "WeeklyTarget",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 0,
+        "le": 21
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboDuel",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboDuel",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}

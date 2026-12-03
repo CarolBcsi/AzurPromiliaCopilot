@@ -138,3 +138,19 @@ KiboCaughtWeek:
     ServerUpdate:
       dt: static-hide
       value: "weekday1-04:00"
+
+KiboDuelToday:
+  parent: DashboardAmount
+  dashboard_color: "#e8a33d"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+KiboDuelWeek:
+  parent: DashboardAmount
+  dashboard_color: "#e8a33d"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"

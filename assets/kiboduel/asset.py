@@ -1,0 +1,142 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/kiboduel'
+
+# The padlock of the duel auto battle, locked below the region level III
+DUEL_AUTO_LOCKED = Asset(
+    path=_path_, name='DUEL_AUTO_LOCKED',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1187, 22, 1215, 52), color=(64, 61, 61)
+            # source='~k11_battle_full.webp'
+        ),
+    )
+)
+# The minus at the upper right of a kibo card of the box that is in the duel team
+DUEL_CARD_IN = Asset(
+    path=_path_, name='DUEL_CARD_IN',
+    search=(28, 90, 425, 640),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(105, 99, 128, 121), color=(225, 216, 206)
+            # source='~k02_editor.webp'
+        ),
+    )
+)
+# Title 奇波对决 of the duel prep page and of its team editor
+DUEL_CHECK = Asset(
+    path=_path_, name='DUEL_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(78, 28, 163, 51), color=(116, 103, 110)
+            # source='~k08_saved.webp'
+        ),
+    )
+)
+# DUEL DEFEAT, the result page of a lost or given up duel
+DUEL_DEFEAT = Asset(
+    path=_path_, name='DUEL_DEFEAT',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(449, 139, 829, 173), color=(58, 66, 73)
+            # source='~k14_after_exit.webp'
+        ),
+    )
+)
+# 阵容编辑 at the bottom right of the duel prep page, opens the team editor
+DUEL_EDIT = Asset(
+    path=_path_, name='DUEL_EDIT',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1193, 652, 1252, 702), color=(117, 118, 130)
+            # source='~k08_saved.webp'
+        ),
+    )
+)
+# 保存修改 of the duel team editor
+DUEL_EDITOR_SAVE = Asset(
+    path=_path_, name='DUEL_EDITOR_SAVE',
+    button=(978, 660, 1255, 694),
+    template=lambda: (
+        Template(
+            area=(1081, 668, 1150, 686), color=(119, 120, 122)
+            # source='~k07_dragged2.webp'
+        ),
+    )
+)
+# 退出挑战 of the duel result page, back to the world
+DUEL_EXIT = Asset(
+    path=_path_, name='DUEL_EXIT',
+    button=(370, 560, 645, 594),
+    template=lambda: (
+        Template(
+            area=(474, 567, 538, 584), color=(129, 130, 131)
+            # source='~k14_after_exit.webp'
+        ),
+    )
+)
+# 是否放弃对决？ of the dialog the pause button opens
+DUEL_FORFEIT_CHECK = Asset(
+    path=_path_, name='DUEL_FORFEIT_CHECK',
+    template=lambda: (
+        Template(
+            area=(581, 347, 687, 366), color=(180, 184, 184)
+            # source='~k12_pause.webp'
+        ),
+    )
+)
+# 放弃对决, the right button of the dialog 是否放弃对决？
+DUEL_FORFEIT_CONFIRM = Asset(
+    path=_path_, name='DUEL_FORFEIT_CONFIRM',
+    button=(765, 447, 990, 477),
+    template=lambda: (
+        Template(
+            area=(852, 452, 924, 471), color=(118, 120, 120)
+            # source='~k12_pause.webp'
+        ),
+    )
+)
+# Pause II at the top right of a duel, opens the dialog 放弃对决
+DUEL_PAUSE = Asset(
+    path=_path_, name='DUEL_PAUSE',
+    button=(1230, 18, 1270, 58),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1236, 22, 1264, 52), color=(96, 83, 94)
+            # source='~k11_battle_full.webp'
+        ),
+    )
+)
+# The + of an empty slot of the duel team in the editor
+DUEL_SLOT_EMPTY = Asset(
+    path=_path_, name='DUEL_SLOT_EMPTY',
+    search=(715, 150, 1262, 585),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1039, 460, 1076, 498), color=(188, 187, 206)
+            # source='~k02_editor.webp'
+        ),
+    )
+)
+# 开始对决, the yellow button of the prep page once the team has 8 kibo (编成8只奇波开启对决 before)
+DUEL_START = Asset(
+    path=_path_, name='DUEL_START',
+    button=(505, 664, 782, 698),
+    template=lambda: (
+        Template(
+            area=(606, 668, 680, 691), color=(213, 183, 95)
+            # source='~k08_saved.webp'
+        ),
+    )
+)
