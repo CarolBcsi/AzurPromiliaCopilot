@@ -10,6 +10,12 @@ from module.config.config_file import ConfigFile
 
 from tasks.map.control.control import MapControl, MountMotion
 from tasks.map.control.waypoint import Waypoint
+from tasks.map.route.walk import WalkPath
+
+
+def plan_of(points):
+    """A nav_plan() that plans points(start, end), a way on the mesh"""
+    return lambda a, b, plane=None, radius=0.: WalkPath(points(a, b), 'mesh')
 
 
 def crosses(p, q, a, b):
@@ -132,6 +138,29 @@ class TestGotoAround:
         # On, off at the wall, then around on foot
         assert walker.mounts[:2] == [True, False]
         assert main.minimap.position == (-220., -540.)
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_way_is_not_walked(self, main: MapControl):
+        # Neither the mesh nor the grid has a way: no blind line, the caller chooses another start
+        walker = Walker(main, (-220., -612.))
+        main.nav_plan = lambda a, b, plane=None, radius=0.: WalkPath([], 'no_route', 'test')
+        assert main.goto(Waypoint((-220., -580.))) == ['unreachable']
+        assert walker.visited == [] and main.nav_stats.get('unreachable') == 1
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_plan_to_the_arrival_range(self, main: MapControl):
+        # The target inside a rock: the mesh's way ends next to it, walked to, then the target itself
+        walker = Walker(main, (-220., -612.))
+        radii = []
+
+        def nav_plan(a, b, plane=None, radius=0.):
+            radii.append(radius)
+            return WalkPath([(-221., -600.), (-221.5, -583.)], 'mesh')
+
+        main.nav_plan = nav_plan
+        assert main.goto(Waypoint((-220., -580.), threshold=2., blocked_threshold=3.5)) == ['arrive']
+        assert walker.visited == [(-221., -600.), (-221.5, -583.), (-220., -580.)]
+        assert radii == [3.5]
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_results_per_waypoint(self, main: MapControl):
@@ -343,7 +372,7 @@ class TestRoadDetour:
         start, target = (137.3, -311.6), (229.3, -329.6)
         wall = ((150., -326.), (150., -250.))
         walker = Walker(main, start, walls=[wall])
-        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [tuple(b)])
         main.nav_block = lambda position, heading, wide=False: None
         roads = []
 
@@ -410,7 +439,7 @@ class TestFollower:
         """Stuck twice at one spot: the follower goes away for the rest of the walk, and comes back at its end"""
         wall = ((-226., -560.), (-214., -560.))
         walker = Walker(main, (-220., -580.), walls=[wall])
-        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [tuple(b)])
         main.nav_block = lambda position, heading, wide=False: None
         walker.backed = 0.6
         states = []
@@ -448,7 +477,7 @@ class TestLinks:
         from tasks.map.route.navmesh import LinkPoint
         walker = Walker(main, (-220., -612.))
         takeoff, landing, target = LinkPoint(-220., -600., 'drop', -3.3), (-220., -598.), (-220., -580.)
-        main.nav_path = lambda a, b, plane=None: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)])
         crossed = self.links(main)
         assert main.goto(Waypoint(target)) == ['arrive']
         assert crossed == [('drop', (-220., -600.), landing)]
@@ -462,11 +491,11 @@ class TestLinks:
         takeoff, landing, target = LinkPoint(-220., -600., 'jump', 1.2), (-220., -597.), (-220., -580.)
         plans = []
 
-        def nav_path(a, b, plane=None):
+        def nav_path(a, b):
             plans.append(a)
             return [takeoff, landing, tuple(b)] if len(plans) == 1 else [tuple(b)]
 
-        main.nav_path = nav_path
+        main.nav_plan = plan_of(nav_path)
         marks = []
         main.nav_block = lambda position, heading, wide=False: marks.append(round(heading))
         crossed = self.links(main, ok=False)
@@ -481,7 +510,7 @@ class TestLinks:
         from tasks.map.route.navmesh import LinkPoint
         walker = Walker(main, (-220., -700.))
         takeoff, landing = LinkPoint(-220., -600., 'gap', 0.4), (-220., -598.)
-        main.nav_path = lambda a, b, plane=None: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)])
         self.links(main)
         assert main.goto(Waypoint((-220., -560.))) == ['arrive']
         assert walker.mounts[:2] == [True, False]
@@ -491,7 +520,7 @@ class TestLinks:
         """World's waypoints keep the LinkPoints of its plan: one result per waypoint, the link crossed between"""
         from tasks.map.route.navmesh import LinkPoint
         Walker(main, (-220., -612.))
-        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [tuple(b)])
         crossed = self.links(main)
         takeoff = LinkPoint(-220., -600., 'drop', -3.3)
         result = main.goto(Waypoint(takeoff), Waypoint((-220., -598.)), Waypoint((-220., -580.)))

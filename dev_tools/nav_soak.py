@@ -9,6 +9,9 @@ chests) one after the other, each 20-120 m from the previous one, through the vi
 The tours are drawn from the seed before the run, the same seed gives the same tours whatever the walks do:
 two runs with the same seed compare two versions of the walk (e.g. --no-roads, then with the roads).
 Every failure is logged with a screenshot of the device (private: log/nav_soak/<run>/, the UID is on it).
+A benchmark (--bench) starts every walk where World starts it (World.world_start, select.choose_start): on from
+where the walk before ended, or a teleport to the landing that gets there sooner, a landing after a failed walk;
+a target no start has a way to is 'unresolved', not walked, and counted apart from the failures.
 At the end: walks, success rate, metres per minute, failure classes, as text and log/nav_soak/<run>/summary.json.
 Run it while holding the device lock, with the production scheduler stopped.
 """
@@ -30,22 +33,16 @@ WATCHDOG = 600
 DEVICE_DEAD = 2
 
 
-def plan_kind(walk, a, b):
+def plan_kind(walk, a, b, radius=0.):
     """
-    Which planner answers a walk from a to b, as WalkGrid.path() decides
-
     Returns:
-        str: 'straight', 'mesh' (a path on the game's navigation mesh), 'grid' (A* on the walk grid), 'none'
+        str: The status of the walk grid's plan from a to b (WalkGrid.plan): 'straight', 'mesh' (a way on the game's
+            navigation mesh), 'grid' (A* on the walk grid, the mesh has none), 'no_route', 'search_limit',
+            'endpoint_unknown'; 'none' without a walk grid
     """
     if walk is None:
         return 'none'
-    path = walk.path(a, b)
-    if len(path) == 1:
-        return 'straight'
-    via = walk.mesh_path(a, b) if hasattr(walk, 'mesh_path') else None
-    if via is not None and len(via) == len(path) and all(math.dist(p, q) < 0.01 for p, q in zip(via, path)):
-        return 'mesh'
-    return 'grid'
+    return walk.plan(a, b, radius=radius).status
 
 
 def main():
@@ -67,8 +64,11 @@ def main():
     parser.add_argument('--bench', default='',
                         help='walk the fixed tours of a benchmark file (dev_tools/nav_bench.py), every walk once')
     parser.add_argument('--chain', action='store_true',
-                        help='bench: after a failed walk go on from where it stopped (before 12-03: one failure '
-                             'handed its end to the next walks), default back to the landing as World does')
+                        help='bench with --walk-on: after a failed walk go on from where it stopped (before 12-03: '
+                             'one failure handed its end to the next walks), default back to the landing of the tour')
+    parser.add_argument('--walk-on', action='store_true',
+                        help='bench: every walk from where the one before ended, no choice of the start (before '
+                             '12-03 22:00)')
     parser.add_argument('--fresh', action='store_true',
                         help='nothing remembered by earlier runs (obstacles, walked cells), the run keeps its own')
     args = parser.parse_args()
@@ -77,24 +77,16 @@ def main():
     from alasio.logger import logger
     from module.config.config_file import ConfigFile
     from tasks.base.page import page_main
-    from tasks.map.bigmap.bigmap import BigMap
-    from tasks.map.control.control import MapControl
     from tasks.map.control.waypoint import Waypoint
     from tasks.map.keywords import MapRegion, Teleport
     from tasks.map.route.objects import load_objects
     from tasks.map.route.planner import route_points
     from tasks.map.route.roads import load_roads
+    from tasks.map.world.world import World
     from dev_tools.nav_bench import blocked_threshold
 
-    class NavSoak(MapControl, BigMap):
-        def nav_relocate(self):
-            # Fog of war: the big map tells where the player is
-            found = self.bigmap_player()
-            self.ui_goto_main()
-            if found is None:
-                return None
-            plane, position = found
-            return position if plane.id == self.minimap.plane else None
+    class NavSoak(World):
+        # World.nav_relocate: in the fog of war the big map tells where the player is
 
         def mount_set(self, ride):
             ok = super().mount_set(ride)
@@ -116,6 +108,8 @@ def main():
     os.makedirs(out, exist_ok=True)
     self = NavSoak(args.config)
     self.device.disable_stuck_detection()
+    # The teleports found locked by earlier runs of the config: a start choice leaves them out (read, not saved)
+    self.world_teleports_load()
     if args.fresh:
         # What earlier runs remembered changes the plans: a fresh run starts from the walk grid alone
         self._learned_file = lambda plane: ConfigFile('fresh', f'walk_{plane}', folder=out)
@@ -234,21 +228,53 @@ def main():
         dead[0] = 0
         self.map_init(args.plane, position=teleport.landing)
         here = teleport.landing
+        # A failed walk before: the next one starts at a landing if one has a way there, as World does
+        trapped = False
         for category, ident, target in chain:
             if time.time() >= deadline:
                 break
+            blocked = blocked_threshold(category) if args.bench else 3.5
+            start_kind, start_teleport = 'walk', None
+            if args.bench and not args.walk_on:
+                t0 = time.time()
+                try:
+                    self.ui_ensure(page_main)
+                    choice = self.world_start(args.plane, target, self.minimap.position, radius=blocked,
+                                              landing=trapped)
+                except Exception as e:
+                    logger.error(f'Start raised {type(e).__name__}: {e}')
+                    logger.error(traceback.format_exc())
+                    device_error(e)
+                    break
+                trapped = False
+                if choice is not None:
+                    start_kind = choice.kind
+                if start_kind == 'teleport':
+                    start_teleport = choice.teleport.id
+                    record(kind='teleport', teleport=start_teleport, result='ok', reason='start',
+                           seconds=round(time.time() - t0, 1))
+                    here = choice.teleport.landing
+                if start_kind == 'unresolved':
+                    entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident,
+                                 start_kind='unresolved', start=[round(v, 1) for v in here], target=list(target),
+                                 straight=round(math.dist(here, target), 1), result='unresolved', stats={},
+                                 reach=self.nav_reaches(here, target, args.plane, metres=blocked),
+                                 reach_landing=self.nav_reaches(teleport.landing, target, args.plane, metres=blocked),
+                                 seconds=round(time.time() - t0, 1), final=None, error=None)
+                    record(**entry)
+                    logger.info(f'Soak walk: {entry}')
+                    continue
             straight = math.dist(here, target)
             stats_before = dict(self.nav_stats)
             t0 = time.time()
             road = None
-            plan = plan_kind(self.nav_walk(args.plane), here, target)
+            plan = plan_kind(self.nav_walk(args.plane), here, target, radius=blocked)
             # Whether the game's mesh has a way there at all, one-way drops only downhill: from where the walk
             # starts, and from the landing of the tour
-            reach = self.nav_reaches(here, target, args.plane)
-            reach_landing = self.nav_reaches(teleport.landing, target, args.plane)
+            reach = self.nav_reaches(here, target, args.plane, metres=blocked)
+            reach_landing = self.nav_reaches(teleport.landing, target, args.plane, metres=blocked)
             try:
                 self.ui_ensure(page_main)
-                blocked = blocked_threshold(category) if args.bench else 3.5
                 waypoints = [Waypoint(target, threshold=2., blocked_threshold=blocked)]
                 if args.route:
                     way = route_points(self.nav_walk(args.plane), load_roads(args.plane), here, target)
@@ -268,6 +294,7 @@ def main():
             error = math.dist(final, target) if final is not None else None
             stats = {k: v - stats_before.get(k, 0) for k, v in self.nav_stats.items() if v - stats_before.get(k, 0)}
             entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident, stats=stats,
+                         start_kind=start_kind, start_teleport=start_teleport,
                          road=road, plan=plan, reach=reach, reach_landing=reach_landing,
                          start=[round(v, 1) for v in here], target=list(target), straight=round(straight, 1),
                          result=outcome, seconds=round(seconds, 1),
@@ -281,7 +308,10 @@ def main():
             if final is None or outcome.startswith('error'):
                 break
             stuck_here = outcome != 'arrive' and (math.dist(here, final) < 3 or stats.get('trapped'))
-            if args.bench and outcome != 'arrive' and (stuck_here or not args.chain):
+            if args.bench and not args.walk_on:
+                # The start of the next walk is chosen, a landing first after this failure
+                trapped = outcome != 'arrive'
+            elif args.bench and outcome != 'arrive' and (stuck_here or not args.chain):
                 # A benchmark walks the rest of the tour from the landing again, as World starts again at the landing
                 # of a leg after a stuck stop; --chain: only when it did not get away from where it stood (one
                 # failure then handed its end to the next walks, 12-03 14:29 four walks after one)
@@ -299,15 +329,17 @@ def main():
     # Summary
     walk_entries = [w for w in walks if w.get('kind') == 'walk']
     arrived = [w for w in walk_entries if w['result'] == 'arrive']
+    unresolved = [w for w in walk_entries if w['result'] == 'unresolved']
+    walked = [w for w in walk_entries if w['result'] != 'unresolved']
     classes = {}
-    for w in walk_entries:
+    for w in walked:
         if w['result'] != 'arrive':
             near = w['error'] is not None and w['error'] <= 5
             result = 'trapped' if w['stats'].get('trapped') else w['result']
             key = f'{result}_{"near" if near else "far"}'
             classes[key] = classes.get(key, 0) + 1
     teleport_entries = [w for w in walks if w.get('kind') == 'teleport']
-    walking = sum(w['seconds'] for w in walk_entries)
+    walking = sum(w['seconds'] for w in walked)
     elapsed = time.time() - start
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
@@ -317,16 +349,23 @@ def main():
         teleports=len(teleport_entries),
         teleports_failed=sum(1 for w in teleport_entries if w['result'] != 'ok'),
         walks=len(walk_entries), arrived=len(arrived),
-        success=round(len(arrived) / len(walk_entries), 3) if walk_entries else None,
+        # Counted apart: targets no start had a way to, not walked; success is of the walks walked
+        unresolved=len(unresolved), walked=len(walked),
+        success=round(len(arrived) / len(walked), 3) if walked else None,
+        success_of_all=round(len(arrived) / len(walk_entries), 3) if walk_entries else None,
+        starts={kind: [sum(1 for w in walked if w.get('start_kind') == kind),
+                       sum(1 for w in arrived if w.get('start_kind') == kind)]
+                for kind in sorted({w.get('start_kind') for w in walked if w.get('start_kind')})},
+        start_teleports=sum(1 for w in teleport_entries if w.get('reason') == 'start'),
         metres=round(sum(w['straight'] for w in arrived), 1),
         metres_per_walk_minute=round(sum(w['straight'] for w in arrived) / (walking / 60), 1) if walking else None,
         metres_per_minute=round(sum(w['straight'] for w in arrived) / (elapsed / 60), 1) if elapsed else None,
         error_mean=round(sum(w['error'] for w in arrived if w['error'] is not None) / len(arrived), 2)
         if arrived else None,
         failures=classes,
-        plans={kind: [sum(1 for w in walk_entries if w.get('plan') == kind),
+        plans={kind: [sum(1 for w in walked if w.get('plan') == kind),
                       sum(1 for w in arrived if w.get('plan') == kind)]
-               for kind in sorted({w.get('plan') for w in walk_entries if w.get('plan')})},
+               for kind in sorted({w.get('plan') for w in walked if w.get('plan')})},
         # [walks, arrived] by whether the mesh has a way from the landing / from the start: True, False, None (off)
         reach_landing={str(v): [sum(1 for w in walk_entries if w.get('reach_landing') is v),
                                 sum(1 for w in arrived if w.get('reach_landing') is v)] for v in (True, False, None)},

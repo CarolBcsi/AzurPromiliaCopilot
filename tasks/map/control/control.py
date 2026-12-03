@@ -27,7 +27,7 @@ from tasks.map.control.waypoint import DeadReckoning, GotoController, MotionMode
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
-from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, load_walk
+from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, WalkPath, load_walk
 
 
 class MountMotion(MotionModel):
@@ -64,6 +64,9 @@ class MapControl(NavState):
     # ROAD_DETOUR_MIN metres on them and at most ROAD_DETOUR_EXTRA metres longer than the straight line: the walk
     # grid did not see what stopped the walk twice (nav soak: 13 of 41 stuck spots have a road of 20 m+ to the
     # target)
+    # Metres round a target where standing reaches it, nav_reaches(): the gatherables of the bench arrive within
+    # 3.5 m, the big ones within 5 m
+    NAV_REACH_METRES = 3.5
     ROAD_DETOUR = 2
     ROAD_DETOUR_MIN = 20.
     ROAD_DETOUR_EXTRA = 100.
@@ -238,23 +241,28 @@ class MapControl(NavState):
                 cells.add(cell)
         return cells
 
-    def nav_path(self, start, end, plane=None):
+    def nav_plan(self, start, end, plane=None, radius=0.):
         """
-        Points to walk from start to end: [end] for a straight line, via points around lakes, cliffs and the
-        obstacles found by stuck walks.
+        The way from start to end (WalkGrid.plan): the straight line if it is good, the game's navigation mesh to
+        within `radius` of end, else the walk grid's A* around lakes, cliffs and the obstacles found by stuck walks.
+        A plan that found nothing has no points, never the line to end (outside review 12-03, section 2).
 
         Returns:
-            list[tuple]: Ending at end
+            WalkPath: .points ending at end or near it, .status, .ok
         """
         walk = self.nav_walk(plane) if self.NAV_GRID else None
         if walk is None:
-            return [tuple(end)]
-        return walk.path(start, end)
+            return WalkPath([tuple(end)], 'straight')
+        return walk.plan(start, end, radius=radius)
 
-    def nav_reaches(self, start, end, plane=None):
+    def nav_reaches(self, start, end, plane=None, metres=None):
         """
-        If the game's navigation mesh has a way from start to end: through its triangles both ways, over the
-        player's links only the way they go (a drop is one way down)
+        If the game's navigation mesh has a way from start to somewhere within `metres` of end: the mesh's exact
+        directed reachability, through its triangles both ways, over the player's links only the way they go
+        (a drop is one way down). The NPC mesh leaves out some steps the player takes: False is no way it knows.
+
+        Args:
+            metres: Where standing reaches end, default NAV_REACH_METRES
 
         Returns:
             bool | None: None if the plane has no mesh or an end is off it
@@ -263,12 +271,7 @@ class MapControl(NavState):
         mesh = walk.mesh if walk is not None else None
         if mesh is None or start is None or end is None:
             return None
-        a, b = mesh.locate(start), mesh.locate(end)
-        if a < 0 or b < 0:
-            return None
-        if mesh.parts[a] != mesh.parts[b]:
-            return False
-        return a == b or mesh.corridor(a, b, tuple(start), tuple(end)) is not None
+        return mesh.reaches(start, end, radius=self.NAV_REACH_METRES if metres is None else metres)
 
     def nav_road_path(self, start, end, plane=None):
         """
@@ -689,8 +692,21 @@ class MapControl(NavState):
                     logger.info(f'Goto {waypoint}: around by the roads')
                     self._nav_count('road_detour')
             if path is None and here is not None:
-                path = self.nav_path(here, waypoint.position)
-            via = path[:-1] if path else []
+                plan = self.nav_plan(here, waypoint.position, radius=max(waypoint.get_threshold(end),
+                                                                          waypoint.blocked_threshold))
+                if not plan.ok:
+                    # Neither the mesh nor the grid has a way: not walked, the caller chooses another start
+                    logger.warning(f'Goto {waypoint}: no way from ({here[0]:.1f}, {here[1]:.1f}), '
+                                   f'{plan.status} {plan.reason}')
+                    self._nav_count('unreachable')
+                    return ['unreachable']
+                path = plan.points
+            # The plan ends at the waypoint, or where the mesh reaches next to it (its arrival range): that point
+            # is walked to as well, the waypoint itself last
+            if path and distance(path[-1], waypoint.position) < 0.01:
+                via = path[:-1]
+            else:
+                via = list(path or [])
             if via:
                 points = [(round(p[0], 1), round(p[1], 1)) for p in via]
                 logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')

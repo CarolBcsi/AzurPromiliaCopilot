@@ -10,9 +10,11 @@ route planner (tasks/map/route) together, in world metres (x, z):
             self.route_run(plan, self.gather_stop, record=record, deadline=deadline)
 
 A route runs leg by leg: teleport to the landing of the leg, then walk to each stop through its via points and
-let the handler act there ('done', 'failed' or 'skip', see RouteRecord). A lost position is found again on the
-big map, or by teleporting to the landing of the leg again; a teleport that is not activated is replaced by the
-nearest one that is, unless the walk from there is long across country (the leg is skipped). Teleports found
+let the handler act there ('done', 'failed' or 'skip', see RouteRecord). Every walk starts where world_start()
+says (tasks/map/route/select.py): on from where she stands, or at the usable landing whose walk gets there sooner,
+a landing after a stuck stop; a stop no start has a way to is left unresolved. A lost position is found again on
+the big map, or by teleporting to the landing of the leg again; a teleport that is not activated is replaced by
+the nearest one that is, unless the walk from there is long across country (the leg is skipped). Teleports found
 locked are remembered until the next daily reset (world_teleports_load / world_teleports_save, teleports.py).
 
 Interruptions are extension points for the other features, override them in a subclass or a mixin:
@@ -34,8 +36,9 @@ from tasks.map.bigmap.scan import BigmapScan
 from tasks.map.control.control import MapControl
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, Teleport
-from tasks.map.route.planner import RouteStop, route_points, walk_costs
+from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.route.roads import load_roads
+from tasks.map.route.select import choose_start
 from tasks.map.world.teleports import TeleportRecord
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
@@ -47,6 +50,8 @@ class RouteRun:
     done: int = 0
     failed: int = 0
     skipped: int = 0
+    # Stops no start had a way to (world_start): not walked, apart from the failed
+    unresolved: int = 0
     legs: int = 0
     # Teleports of legs that were not activated
     locked: list = field(default_factory=list)
@@ -61,6 +66,8 @@ class RouteRun:
         seconds = time.time() - self.started
         text = (f'RouteRun(legs={self.legs}, done={self.done}, failed={self.failed}, skipped={self.skipped}, '
                 f'{seconds / 60:.1f} min')
+        if self.unresolved:
+            text += f', unresolved={self.unresolved}'
         if self.locked:
             text += f', locked={self.locked}'
         if self.aborted:
@@ -69,10 +76,9 @@ class RouteRun:
 
 
 class World(MapControl, BigmapScan):
-    # Walk instead of teleporting when the target is this close, or when walking there is shorter than walking
-    # from the nearest landing plus TELEPORT_METRES (a teleport takes 15-28 s, about 90 m of running)
+    # On a plane without a walk grid: walk instead of teleporting when the target is this close (with a grid,
+    # world_start() chooses)
     WALK_LIMIT = 80.
-    TELEPORT_METRES = 90.
     # Metres from a stop that count as arrived; blocked this close counts too, a node on a bush or a ledge is
     # within the 3 m of its 采集 row
     STOP_THRESHOLD = 2.
@@ -167,8 +173,8 @@ class World(MapControl, BigmapScan):
 
     def world_goto(self, plane, position, threshold=None):
         """
-        Go to a position: walk if it is close on the same map, otherwise teleport to the nearest activated
-        landing first, then walk around lakes and cliffs with the via points of the walk grid.
+        Go to a position: walk from where the player stands or teleport to a landing first, as world_start()
+        chooses, then walk around lakes and cliffs with the via points of the walk grid.
 
         Args:
             plane (MapPlane | int | str):
@@ -186,24 +192,79 @@ class World(MapControl, BigmapScan):
         position = (float(position[0]), float(position[1]))
         logger.hr(f'World goto {plane.cn} ({position[0]:.1f}, {position[1]:.1f})', level=2)
         here = self.world_position()
+        standing = here[1] if here is not None and here[0].id == plane.id else None
+        choice = self.world_start(plane, position, standing, radius=self.route_radius(threshold or self.STOP_THRESHOLD))
+        if choice is None:
+            # No walk grid on the plane: walk when it is close, else from the nearest activated landing
+            start = standing if standing is not None and math.dist(standing, position) <= self.WALK_LIMIT else None
+            if start is None:
+                teleport = self.teleport_nearest(plane, position)
+                if teleport is None:
+                    return False
+                self.map_init(teleport.arrival_plane, teleport.landing)
+                start = teleport.landing
+        elif choice.kind == 'unresolved':
+            return False
+        else:
+            start = choice.teleport.landing if choice.kind == 'teleport' else standing
         walk = self.nav_walk(plane)
-        start = None
-        if here is not None and here[0].id == plane.id:
-            landings = [t.landing for t in self.world_teleports(plane)]
-            direct = float(walk_costs(walk, [here[1]], [position])[0])
-            via_landing = min((float(c) for c in walk_costs(walk, landings, [position] * len(landings))),
-                              default=math.inf)
-            if direct <= self.WALK_LIMIT or direct <= via_landing + self.TELEPORT_METRES:
-                start = here[1]
-        if start is None:
-            teleport = self.teleport_nearest(plane, position)
-            if teleport is None:
-                return False
-            self.map_init(teleport.arrival_plane, teleport.landing)
-            start = teleport.landing
         points = route_points(walk, load_roads(plane) if walk is not None else None, start, position).points
         stop = RouteStop(position=points[-1], kind='goto')
         return self.route_walk(points[:-1], stop, threshold=threshold) == 'arrive'
+
+    def world_start(self, plane, position, standing=None, radius=None, landing=False):
+        """
+        Where the walk to a position starts, carried out (select.choose_start, the one policy of the walks in the
+        world): on from where she stands, or a teleport to the usable landing of the plane whose walk gets there
+        sooner. Landings the mesh has no way from are left out; a teleport that fails is left out and the choice
+        made again.
+
+        Args:
+            plane (MapPlane | int | str):
+            position (tuple[float, float]): Where the walk goes
+            standing (tuple[float, float]): Where she stands on that plane, None if not known
+            radius (float): Metres round the position where standing reaches it, default NAV_REACH_METRES
+            landing (bool): Start at a landing if one has a way there, from where she stands only if none has
+                (stuck on the walk before: walking on from there is often stuck again)
+
+        Returns:
+            StartChoice | None: 'walk' from where she stands, 'teleport' arrived at the landing of .teleport,
+                'unresolved' if no start has a way there; None if the plane has no walk grid
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        walk = self.nav_walk(plane)
+        if walk is None:
+            return None
+        position = (float(position[0]), float(position[1]))
+        radius = self.NAV_REACH_METRES if radius is None else radius
+        tried = set()
+        while 1:
+            landings = [t for t in self.world_teleports(plane) if t not in tried]
+            choice = choose_start(walk, None if landing else standing, position, landings, radius=radius)
+            if choice.kind == 'unresolved' and landing and standing is not None:
+                landing = False
+                continue
+            text = f'Start to ({position[0]:.1f}, {position[1]:.1f}): {choice.kind}'
+            if choice.teleport is not None:
+                text += f' {choice.teleport.cn}'
+            if choice.path is not None:
+                text += f', {choice.path.status} plan of {choice.seconds:.0f}s'
+            if choice.kind == 'unresolved':
+                logger.warning(f'{text}, no start has a way there')
+            else:
+                logger.info(text)
+            if choice.kind != 'teleport':
+                if tried:
+                    # A failed teleport leaves the big map open
+                    self.ui_goto_main()
+                return choice
+            if self.teleport(choice.teleport):
+                self.map_init(choice.teleport.arrival_plane, choice.teleport.landing)
+                return choice
+            tried.add(choice.teleport)
 
     def route_walk(self, via, stop, threshold=None):
         """
@@ -238,6 +299,9 @@ class World(MapControl, BigmapScan):
             waypoints = waypoints[reached:]
             if last in names:
                 self.handle_world_interrupt(last)
+                if last in ('is_world_combat', 'is_world_dead'):
+                    # A fight or a revive moved her: the walk plans the way to the stop from where she is now
+                    waypoints = [w for w in waypoints if w.position == tuple(stop.position)] or waypoints[-1:]
                 continue
             if last == 'lost':
                 relocations += 1
@@ -383,18 +447,29 @@ class World(MapControl, BigmapScan):
                 via = []
                 run.skipped += 1
                 continue
-            if trapped:
-                # Stuck at the stop before: walking on from there is often stuck too, start at the landing again
-                via = self.route_restart(teleport, stop)
-            elif self.route_cut_off(teleport, stop):
-                # The stop before left her where the mesh has no way on to this one (a rock top, below a one-way
-                # drop) but the landing has: start at the landing again (bench 12-03: 5 of 7 failed walks)
-                via = self.route_restart(teleport, stop)
+            # On from where the stop before left her, or at a landing: where the mesh has no way on from there (a rock
+            # top, below a one-way drop; bench 12-03: 5 of 7 failed walks), where a landing is sooner, and after a
+            # stuck stop
+            begin = self.route_start(teleport, stop, trapped=trapped)
+            if begin is None:
+                via, trapped = [], False
+                run.unresolved += 1
+                continue
+            teleport, restart = begin
+            if restart is not None:
+                via = restart
             start, started = self.minimap.position, time.time()
             result = self.route_walk(via, stop)
             via = []
             if result == 'lost':
                 result = self.route_reteleport(teleport, stop)
+            elif result == 'unreachable':
+                # No way on from where the walk got (a fight moved her, a via point beyond a drop): once more from
+                # where world_start() says now
+                again = self.route_start(teleport, stop, trapped=True)
+                if again is not None:
+                    teleport = again[0]
+                    result = self.route_walk(again[1] or [], stop)
             trapped = result == 'stuck'
             self.route_walk_log(stop, result, start, started)
             if result == 'arrive':
@@ -479,6 +554,14 @@ class World(MapControl, BigmapScan):
         """
         return self.STOP_THRESHOLD
 
+    def route_radius(self, threshold):
+        """
+        Returns:
+            float: Metres round a stop where route_walk() arrives with this threshold: blocked within STOP_BLOCKED
+                counts too, but for a stop that needs to be closer
+        """
+        return threshold if threshold < self.STOP_THRESHOLD else max(threshold, self.STOP_BLOCKED)
+
     def route_walk_log(self, stop, result, start, started):
         """One line per walk: time, straight distance, where it ended and how far from the stop"""
         end = self.minimap.position
@@ -489,15 +572,39 @@ class World(MapControl, BigmapScan):
             text += f', at ({end[0]:.1f}, {end[1]:.1f}), {math.dist(end, stop.position):.2f} m off'
         logger.info(text)
 
-    def route_cut_off(self, teleport, stop):
+    def route_start(self, teleport, stop, trapped=False):
+        """
+        Start the walk to a stop where world_start() says, within the arrival range of route_walk().
+
+        Args:
+            teleport (Teleport): The landing the leg goes on with
+            trapped (bool): Stuck on the way to the stop before: a landing as long as one has a way there
+
+        Returns:
+            tuple[Teleport, list | None] | None: The landing the leg goes on with (the one teleported to, else the
+                one it had) and the via points from it, None to walk on with the via of the leg; None if no start
+                has a way to the stop
+        """
+        choice = self.world_start(teleport.arrival_plane, stop.position, self.minimap.position,
+                                  radius=self.route_radius(self.route_threshold(stop)), landing=trapped)
+        if choice is None:
+            # No walk grid on the plane: the landing of the leg again after a stuck stop
+            return teleport, (self.route_restart(teleport, stop) if trapped else None)
+        if choice.kind == 'unresolved':
+            return None
+        if choice.kind == 'teleport':
+            return choice.teleport, self.route_via(choice.teleport, stop.position)
+        return teleport, None
+
+    def route_via(self, teleport, position):
         """
         Returns:
-            bool: If the navigation mesh has no way from where she stands to the stop, but one from the landing
+            list: Via points from the landing of a teleport to a position: the roads where cheaper, the detours of
+                the walk grid
         """
-        plane = teleport.arrival_plane
-        if self.nav_reaches(self.minimap.position, stop.position, plane) is not False:
-            return False
-        return self.nav_reaches(teleport.landing, stop.position, plane) is True
+        walk = self.nav_walk(teleport.arrival_plane)
+        roads = load_roads(teleport.arrival_plane) if walk is not None else None
+        return route_points(walk, roads, teleport.landing, position).points[:-1]
 
     def route_restart(self, teleport, stop):
         """
@@ -510,9 +617,7 @@ class World(MapControl, BigmapScan):
         if not self.teleport(teleport):
             return []
         self.map_init(teleport.arrival_plane, teleport.landing)
-        walk = self.nav_walk(teleport.arrival_plane)
-        roads = load_roads(teleport.arrival_plane) if walk is not None else None
-        return route_points(walk, roads, teleport.landing, stop.position).points[:-1]
+        return self.route_via(teleport, stop.position)
 
     def route_reteleport(self, teleport, stop):
         """
@@ -526,10 +631,7 @@ class World(MapControl, BigmapScan):
         if not self.teleport(teleport):
             return 'lost'
         self.map_init(teleport.arrival_plane, teleport.landing)
-        walk = self.nav_walk(teleport.arrival_plane)
-        roads = load_roads(teleport.arrival_plane) if walk is not None else None
-        points = route_points(walk, roads, teleport.landing, stop.position).points
-        return self.route_walk(points[:-1], stop)
+        return self.route_walk(self.route_via(teleport, stop.position), stop)
 
     """
     Interruptions, extension points
