@@ -71,6 +71,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
     HomeHatch: "home.HomeHatch"
+    HomeLabour: "home.HomeLabour"
     HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
 
@@ -128,5 +129,8 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWheat: "dashboard.HomeWheat"
     HomeEgg: "dashboard.HomeEgg"
     HomeHatching: "dashboard.HomeHatching"
+    HomeLevel: "dashboard.HomeLevel"
+    HomePlots: "dashboard.HomePlots"
+    HomeWorkers: "dashboard.HomeWorkers"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"

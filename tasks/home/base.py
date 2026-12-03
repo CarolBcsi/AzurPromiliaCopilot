@@ -1,14 +1,30 @@
+import re
+
 from alasio.logger import logger
 
 from assets.home.hub.asset import HARVEST_CHECK, HARVEST_CLOSE, UPGRADE_CHECK
-from module.ocr.ocr import DigitCounter
+from assets.home.labour.asset import LABOUR_FILTER_CHECK
+from module.base.button import ClickButton
+from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
+from tasks.home.keywords import HomeLevel
 
 # Satiety counter above the 奇波餐桌 button of the hub, "550/12400". It is centred, more digits widen it both ways
 OCR_HUB_SATIETY = DigitCounter((816, 565, 922, 591), name='OCR_HUB_SATIETY')
+# Chips at the top left of the hub while something is free: "未派驻:3" "未开垦:12" "未放养:3"
+OCR_HUB_CHIPS = Ocr((20, 85, 230, 240), name='OCR_HUB_CHIPS')
+HUB_CHIPS = {'未派驻': 'workers', '未开垦': 'plots', '未放养': 'pasture'}
+# The X of the filter popup of 劳作管理
+LABOUR_FILTER_CLOSE = ClickButton((1222, 105, 1255, 138), name='LABOUR_FILTER_CLOSE')
+# Level badge on top of the 收获物品 receipt
+OCR_HOME_LEVEL = Digit((610, 72, 670, 118), name='OCR_HOME_LEVEL')
 
 
 class HomeUI(UI):
+    # chips and table satiety of the hub read on this run, see home_state()
+    hub_chips = {}
+    hub_satiety = (0, 0)
+
     def on_page(self, page):
         """
         For the state loops of a chore: whether the screen is on `page`, handling
@@ -32,9 +48,15 @@ class HomeUI(UI):
         """
         if self.appear(HARVEST_CHECK) and self.appear_then_click(HARVEST_CLOSE, interval=interval):
             logger.info('Close harvest receipt')
+            self.record_home_level()
             return True
         if self.appear_then_click(UPGRADE_CHECK, interval=interval):
             logger.info('Close homestead level up')
+            return True
+        # the filter of 劳作管理 left open by an interrupted run covers the page and its return arrow
+        if self.appear(LABOUR_FILTER_CHECK, interval=interval):
+            logger.info('Close the labour filter')
+            self.device.click(LABOUR_FILTER_CLOSE)
             return True
         return False
 
@@ -53,6 +75,62 @@ class HomeUI(UI):
         """
         current, _, total = OCR_HUB_SATIETY.ocr_single_line(self.device.image)
         return current, total
+
+    def get_hub_chips(self):
+        """
+        Pages:
+            in: page_home
+
+        Returns:
+            dict[str, int]: Free worker places, empty plots, free pasture places
+                ('workers', 'plots', 'pasture'), 0 for a chip that does not show
+        """
+        out = dict.fromkeys(HUB_CHIPS.values(), 0)
+        for result in OCR_HUB_CHIPS.detect_and_ocr(self.device.image):
+            res = re.search(r'(未派驻|未开垦|未放养)\D*(\d+)', result.ocr_text)
+            if res:
+                out[HUB_CHIPS[res.group(1)]] = int(res.group(2))
+        logger.attr('HubChips', out)
+        return out
+
+    def record_home_level(self):
+        """
+        The level badge of the 收获物品 receipt: the home level decides the plots, the workers and the table.
+
+        Pages:
+            in: the 收获物品 receipt
+        """
+        level = OCR_HOME_LEVEL.ocr_single_line(self.device.image)
+        if 0 < level <= 100 and level != self.config.HomeLevel.Value:
+            self.config.HomeLevel.set(level)
+
+    def home_level(self):
+        """
+        Returns:
+            HomeLevel | None: The level last read on a receipt
+        """
+        return HomeLevel.find_or_none(f'HomeLevel_{self.config.HomeLevel.Value}')
+
+    def home_state(self):
+        """
+        Read the chips of the hub, the free places the chores plan with, and record the use of the plots
+        and the workers.
+
+        Returns:
+            dict[str, int]: See get_hub_chips()
+
+        Pages:
+            in: page_home
+        """
+        self.hub_chips = self.get_hub_chips()
+        self.hub_satiety = self.get_hub_satiety()
+        self.record_satiety(*self.hub_satiety)
+        level = self.home_level()
+        if level is not None:
+            plots = level.cap(2016) + level.cap(2033)
+            self.config.HomePlots.set(max(plots - self.hub_chips['plots'], 0), plots)
+            self.config.HomeWorkers.set(max(level.worker_max - self.hub_chips['workers'], 0), level.worker_max)
+        return self.hub_chips
 
     def record_satiety(self, current, total):
         if total > 0 and current <= total:

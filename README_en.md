@@ -17,11 +17,12 @@ After the 04:00 reset the scheduler restarts the game and works through the logi
 
 ## Features
 
-- **Commissions**: Daily Commissions to spend stamina (stage and difficulty of your choice, chained with play again), Weekly Remnant rewards, Crisis, using the game's own auto battle.
+- **Commissions**: Daily Commissions to spend stamina (stage and difficulty of your choice, chained with play again). Before entering, the team member of a chosen slot is put on the field; a fight that deals no damage for two minutes is left, the difficulty is lowered, and when every difficulty is lost another stage of the same tab is used, so the day's stamina is spent. A weekly plan first runs the 5 武备获取 and 5 基础材料 commissions the battle pass asks for. Weekly Remnant rewards, Crisis. Uses the game's own auto battle; boss intros are skipped.
 - **Stamina potions**: expiring 凝萃原初水滴 are used before they vanish, 原初水滴 can be used when stamina runs short, with a reserve and a daily limit.
-- **Rewards**: daily and weekly activity, battle pass, mail, daily sign-in, monthly card, journey record, event tasks, kibo codex, free packs of the shop.
-- **Homestead**: collect, replant the farm, cook, feed the kibo, submit orders. Any seed and any food, recognised by the game's own icons.
-- **AFK farming**: starts the game, restarts it after the 04:00 reset to claim the monthly card and the sign-in, restarts and reruns a task when the game gets stuck, keeps track of stamina, activity, keys and currencies on the dashboard.
+- **Rewards**: daily and weekly activity, battle pass, mail, daily sign-in, monthly card, journey record, event tasks, kibo codex, free packs of the shop, achievement milestones. Gift codes: entered for you once listed in the settings, never submitted twice (off by default).
+- **Homestead**: collect; the farm plants what the fields can grow until the next run, crops the orders need first; free kibo are assigned to the buildings short of workers by work type and score; feeding and cooking cover what the working kibo eat; submit orders, take hatched kibo from the hatcheries (starting new eggs optional); optionally makes the goods open orders need in the furnace, workbench and other buildings, then submits them. Seeds and foods recognised by the game's own icons.
+- **AFK farming**: starts the game, confirms and waits out game resource updates, restarts after the 04:00 reset to claim the monthly card and the sign-in, restarts and reruns a task at once when the game is stuck or not running, skips story dialogues, shows stamina, activity, keys, currencies, homestead and hatchery on the dashboard, masks the UID and nickname on error screenshots, updates itself.
+- **Open world (in development, off by default)**: big-map teleports, minimap positioning (about 0.1 m off at landings), routes over the game's own roads. Gathering, field elites, kibo catching, chests and teleport activation are being verified one by one on the device.
 - **Web and desktop**: the Alasio GUI, desktop packages for Windows / macOS / Linux (arm64 boards included), or the web UI alone on a server.
 
 ## Install [![](https://img.shields.io/github/downloads/X-Zero-L/AzurPromiliaCopilot/total?color=4e4c97)](https://github.com/X-Zero-L/AzurPromiliaCopilot/releases)
@@ -60,7 +61,7 @@ Set these in the game.
 | 野外 BOSS 登场演出 (field boss entrance) | 关闭 (off) |
 | 操作布局 (control layout) | 默认 (default) |
 
-Your team must be able to clear the chosen difficulty of Daily Commissions, Weekly Remnant and Crisis with the game's auto battle. A commission starts with the character you control in the open world, so switch to the strongest one before leaving APC to it.
+Your team must clear the chosen difficulty with the game's auto battle. A commission starts with the character on the field in the open world; APC puts slot 1 of the team on the field before entering (configurable), so put your strongest character in slot 1.
 
 ## How to Report Bugs
 
@@ -71,10 +72,12 @@ Your team must be able to clear the chosen difficulty of Daily Commissions, Week
 ## Known Issues
 
 - **Official CN server only**, 1280x720 only.
-- **No open world yet**: gathering, chests, 3D navigation.
-- **When commission enemies spawn out of reach of the auto battle**, the character walks to find them but may still fail on time; it then retries the next day. Being improved.
-- **Commission chests are claimed at x1**, cutscenes are not skipped but waited out.
-- **The homestead only knows 普通金麦 seeds and 5 foods for now**, all kinds become selectable once it switches to the game-data icons.
+- **Open-world tasks are off by default**: in the terrain of 新芽山谷 about four to five walks in ten reach their target today (rock niches, cliff edges, the follower kibo blocking the way back), and kibo catching does not aim well enough yet (the game shows the catch rate as soon as a kibo is selected, not when the crosshair is on it). Gathering, chests, kibo catching and field elites stay off until they are fixed on the device, one by one.
+- **Some commissions need a strong team**: the lowest 武备获取 difficulty asks for a Lv.30+ team of three; if yours loses, set 每周武备获取关卡 to none. Daily Commissions that are lost lower the difficulty, then switch stage, at most one loss a day.
+- **Some weekly battle-pass tasks are not done yet**: 星结 20 kibo and special kibo (waiting for kibo catching), kibo duels (need a duel team of 8 kibo), forging equipment at home (the 锻造铺 must be placed in the homestead editor first), main-story commissions (replays of cleared stages, being verified).
+- **The homestead does not buy seeds or place fields yet**: seeds come from 栗栗花小铺 (an NPC in the homestead, walked to and talked to), fields and the 锻造铺 are placed in the homestead's building areas; both are being built on the device. Until then the farm plants from stock.
+- **Commission chests are claimed at x1**.
+- **When GitHub is unreachable**, the update page shows an error; APC keeps working, and the install guide describes a manual upgrade.
 - **An unexpected popup** that APC does not know makes a task stuck, the scheduler then restarts the game and reruns the task. Please report it as above.
 
 ## Development

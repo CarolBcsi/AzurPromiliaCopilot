@@ -81,6 +81,18 @@ class HomeHatching(a.DashboardDynamicTotal):
     pass
 
 
+class HomeLevel(a.DashboardAmount):
+    pass
+
+
+class HomePlots(a.DashboardDynamicTotal):
+    pass
+
+
+class HomeWorkers(a.DashboardDynamicTotal):
+    pass
+
+
 class KiboCaughtToday(a.DashboardAmount):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 
