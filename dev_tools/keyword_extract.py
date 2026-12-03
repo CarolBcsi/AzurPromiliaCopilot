@@ -3,10 +3,12 @@ Generate tasks/<feature>/keywords/*.py, assets/item/icons/, assets/map/icons/ an
 from game data.
 
 The input is a projection made by AzurPromiliaData (`promilia-data project-current`), the
-data repo is not a runtime dependency of APC. See docs/DATA.md.
+data repo is not a runtime dependency of APC. See docs/DATA.md. The few tables the projection does not carry
+(world_interact) are read from the decoded tables of the data repo, `--tables`, by default `<data>/../CN/tables`
+with the JP tables beside them (`<data>/../JP/tables`).
 
-    python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/output/apc-3292500
-    APC_DATA=/path/to/apc-3292500 python -m dev_tools.keyword_extract
+    python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/apc
+    APC_DATA=/path/to/apc-3292500 python -m dev_tools.keyword_extract --tables /path/to/tables-3292500/tables
     python -m dev_tools.keyword_extract --check     # exit 1 if generated files are outdated
 """
 import argparse
@@ -127,6 +129,62 @@ class Data:
         return {'cn': values.get('zh-CN', ''), 'en': values.get('en-US', ''), 'jp': values.get('ja-JP', '')}
 
 
+class Tables:
+    """
+    Decoded tables of the client (`<repo>/CN/tables/<name>.json`), for the datasets the projection does not carry.
+    Text columns become {'zh-CN': ..., 'ja-JP': ...} like in the projection, the JP text from the row of the same id
+    in the JP tables beside them (`<repo>/JP/tables`), if there are any.
+    """
+
+    def __init__(self, folder):
+        self.folder = os.path.abspath(folder)
+        jp = os.path.abspath(os.path.join(self.folder, '..', '..', 'JP', 'tables'))
+        self.jp_folder = jp if os.path.isdir(jp) else None
+
+    @staticmethod
+    def _read(folder, name):
+        with open(os.path.join(folder, f'{name}.json'), encoding='utf-8') as f:
+            return json.load(f)
+
+    def rows(self, name):
+        """
+        Returns:
+            list[dict]: Rows of the table
+        """
+        table = self._read(self.folder, name)
+        texts = table['texts'].get('zh-CN', {})
+        jp_texts, jp_rows = {}, {}
+        if self.jp_folder is not None and os.path.exists(os.path.join(self.jp_folder, f'{name}.json')):
+            jp = self._read(self.jp_folder, name)
+            jp_texts = jp['texts'].get('ja-JP', {})
+            jp_rows = {row['id']: row for row in jp['rows'] if 'id' in row}
+        columns = [c['name'] for c in table['columns'] if c.get('text')]
+        out = []
+        for row in table['rows']:
+            row = dict(row)
+            other = jp_rows.get(row.get('id'), {})
+            for column in columns:
+                row[column] = {'zh-CN': texts.get(row[column], ''), 'ja-JP': jp_texts.get(other.get(column), '')}
+            out.append(row)
+        return out
+
+    @property
+    def version(self):
+        """Data version of the tables, as Data.version writes it"""
+        info = {}
+        for name in ('version.json', 'manifest.json'):
+            path = os.path.join(self.folder, '..', name)
+            if os.path.exists(path):
+                with open(path, encoding='utf-8') as f:
+                    info = json.load(f)
+                break
+        resources = info.get('resource_versions', {})
+        order = ('static_package', 'default_package', 'raw_base_package', 'raw_nostreaming_package',
+                 'raw_streaming_package')
+        return (f'tables of client {info.get("client_version", "?")}, resources '
+                + '.'.join(resources.get(k, '?') for k in order))
+
+
 class Module:
     """One generated python file"""
 
@@ -182,8 +240,10 @@ def render(value, indent, prefix='', force=False):
 
 
 class Generator:
-    def __init__(self, data: Data):
+    def __init__(self, data: Data, tables: Tables = None):
         self.data = data
+        # None in tests of other features only, main() requires the tables
+        self.tables = tables
         self.files = {}  # path -> content (str or bytes)
         self.items_used = set()  # (table, id)
         self.icon_index = {}
@@ -666,8 +726,30 @@ class Generator:
                           filter=row['filter_show'], dynamic=row['dynamic'], zoom=tuple(row['zoom'] or ()))
             marker.add('MapMarkerType', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(marker)
+        if self.tables is not None:
+            modules.append(self.gen_interact())
         self.finish('map', modules)
         self.gen_objects(planes)
+
+    def gen_interact(self):
+        """
+        Interaction rows of the world HUD (world_interact), one keyword per text: the text is what tells rows
+        apart on screen, the ids that show it are kept
+        """
+        module = Module('tasks/map/keywords/interact.py', ['Interaction'], self.tables.version)
+        groups = {}
+        for row in sorted(self.tables.rows('world_interact'), key=lambda r: _int(r['id'])):
+            text = row['desc']['zh-CN'].strip()
+            if text:
+                groups.setdefault(text, []).append(row)
+        for text, rows in groups.items():
+            first = rows[0]
+            ident = _int(first['id'])
+            kwargs = dict(id=ident, name=f'Interaction_{ident}', cn=text, en='', jp=first['desc']['ja-JP'].strip())
+            kwargs.update(ids=tuple(_int(r['id']) for r in rows), action=_int(first['interactAction']),
+                          icon=first['icon'] or '')
+            module.add('Interaction', kwargs['name'], comment=text, **kwargs)
+        return module
 
     def gen_objects(self, planes):
         """assets/map/<plane>/objects.json: placed objects by category, one row per line"""
@@ -963,11 +1045,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--data', default=os.environ.get('APC_DATA'),
                         help='AzurPromiliaData project-current output, default $APC_DATA')
+    parser.add_argument('--tables', help='decoded CN tables of the data repo, default <data>/../CN/tables')
     parser.add_argument('--check', action='store_true', help='only report outdated files')
     args = parser.parse_args(argv)
     if not args.data:
         parser.error('--data or APC_DATA is required')
-    files = Generator(Data(args.data)).generate()
+    tables = args.tables or os.path.join(args.data, '..', 'CN', 'tables')
+    if not os.path.exists(os.path.join(tables, 'world_interact.json')):
+        parser.error(f'No decoded tables at {tables}, give them with --tables (world_interact is not in the '
+                     f'projection)')
+    files = Generator(Data(args.data), Tables(tables)).generate()
     changed = write(files, check=args.check)
     for path in changed:
         print(('outdated: ' if args.check else 'updated: ') + path)
