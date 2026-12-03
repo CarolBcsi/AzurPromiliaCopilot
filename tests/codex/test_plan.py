@@ -1,5 +1,6 @@
 import json
 
+from module.config.config_file import ConfigFile
 from tasks.codex.keywords import CodexShopEgg, EggHatch
 from tasks.codex.plan import (
     LABOUR_PRIORITY, egg_rank, hatch_card, labour_best, labour_order, plan_egg_purchase, shop_eggs)
@@ -16,7 +17,7 @@ SPARROW = KiboEgg.find('火花雀蛋')
 
 
 def record(collected):
-    r = CodexRecord('/nonexistent/apc.codex.json')
+    r = CodexRecord(ConfigFile('apc', 'codex', folder='/nonexistent'))
     r.update(collected, now=1)
     return r
 
@@ -58,7 +59,7 @@ class TestEggRank:
 
     def test_unknown_codex(self):
         # never read: nothing counts as missing, labour first
-        r = CodexRecord('/nonexistent/apc.codex.json')
+        r = CodexRecord(ConfigFile('apc', 'codex', folder='/nonexistent'))
         assert sorted([RANDOM, SPARROW, WOLF], key=lambda e: egg_rank(e, r)) == [WOLF, SPARROW, RANDOM]
 
 
@@ -119,7 +120,7 @@ class TestPurchase:
 
 class TestLabourOrder:
     def test_no_file(self, tmp_path):
-        assert labour_order(file=str(tmp_path / 'none.json')) == LABOUR_PRIORITY
+        assert labour_order(file=ConfigFile('none', 'labour', folder=str(tmp_path))) == LABOUR_PRIORITY
 
     def test_short_first(self, tmp_path):
         # HomeLabour's file: 伐木 has 2 places and 0 kibo, 耕作 3 places 2 kibo; 浇水 is covered
@@ -127,7 +128,7 @@ class TestLabourOrder:
         file.write_text(json.dumps({'version': 1, 'time': 1, 'types': {
             '6': {'name': '浇水', 'places': 1, 'pool': 2}, '3': {'name': '伐木', 'places': 2, 'pool': 0},
             '5': {'name': '耕作', 'places': 3, 'pool': 2}}}), encoding='utf-8')
-        order = labour_order(file=str(file))
+        order = labour_order(file=ConfigFile('apc', 'labour', folder=str(tmp_path)))
         assert order[:2] == (3, 5) and order[2:] == tuple(t for t in LABOUR_PRIORITY if t not in (3, 5))
         # then 小雪狼 (伐木) comes first of the shop eggs
         r = record([500258, 500020, 500261, 500244])

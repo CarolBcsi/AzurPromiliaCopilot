@@ -8,11 +8,7 @@ counters), plus the 星彩 / 异色 roll of 幻彩的星结卡; the talents and 
 when the kibo is obtained). The card stays with the kibo as the frame of its card. So a hatch takes the weakest
 card the account can spare, the strong ones stay for catching.
 """
-import json
-import os
-
-from alasio.ext import env
-
+from module.config.config_file import ConfigFile
 from tasks.codex.keywords import CodexShopEgg, EggHatch
 from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboSpecies
@@ -38,25 +34,23 @@ def labour_best(species):
     return max((max(work.score) for work in keyword.labour if work.score), default=0)
 
 
-def labour_order(config_name=None, file=None):
+def labour_order(config=None, file=None):
     """
     Work types by need: the short ones first, the most short first (more places at the buildings than kibo of
     that type in the labour pool, config/<name>.labour.json that HomeLabour writes), then LABOUR_PRIORITY.
 
     Args:
-        config_name (str): Config whose labour file to read
-        file (str): The file itself, for tests
+        config (Config | str): Config whose labour file to read, or its name
+        file (ConfigFile): The file itself, for tests
 
     Returns:
         tuple[int, ...]: KiboLabour ids
     """
-    if file is None and config_name is not None:
-        file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config_name}.labour.json')
+    if file is None and config is not None:
+        file = ConfigFile(config, 'labour')
     short = {}
-    if file is not None and os.path.exists(file):
-        with open(file, encoding='utf-8') as f:
-            types = json.load(f).get('types', {})
-        for labour, row in types.items():
+    if file is not None:
+        for labour, row in file.load().get('types', {}).items():
             gap = int(row.get('places', 0)) - int(row.get('pool', 0))
             if gap > 0:
                 short[int(labour)] = gap

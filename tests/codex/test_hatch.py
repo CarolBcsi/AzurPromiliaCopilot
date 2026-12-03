@@ -1,6 +1,7 @@
 from alasio.testing.screenshot import image
 
 from assets.home.hatch.asset import HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE, HATCH_START
+from module.config.config_file import ConfigFile
 from tasks.base.page import page_home_hatch
 from tasks.codex.record import CodexRecord
 from tasks.home.hatch import OCR_CARD_NAME, card_tile, egg_candidates
@@ -14,7 +15,7 @@ def ids(eggs):
 
 
 def codex(tmp_path, collected=()):
-    record = CodexRecord(str(tmp_path / 'apc.codex.json'))
+    record = CodexRecord(ConfigFile('apc', 'codex', folder=str(tmp_path)))
     record.update(collected, now=1)
     return record
 

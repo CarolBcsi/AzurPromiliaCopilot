@@ -1,3 +1,4 @@
+from module.config.config_file import ConfigFile
 from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import Shop, ShopGoods
 from tasks.shop.planner import Offer, goods_class, parse_filter, plan_purchase
@@ -18,7 +19,7 @@ def spent(plan, gacha=None):
 
 
 def record(collected):
-    r = CodexRecord('/nonexistent/apc.codex.json')
+    r = CodexRecord(ConfigFile('apc', 'codex', folder='/nonexistent'))
     r.update(collected, now=1)
     return r
 
