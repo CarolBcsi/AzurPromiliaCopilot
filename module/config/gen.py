@@ -39,8 +39,6 @@ class Generator(IndexGenerator):
                             value=['none'] + [d.name for d in _daily_dungeons() if d.tab == tab])
         from tasks.dungeon.main_quest import MAIN_QUEST_STAGES
         data = deep_set(data, keys='Dungeon.args.WeeklyMainQuest.option', value=['none'] + list(MAIN_QUEST_STAGES))
-        from tasks.combat.world_fight import elite_options
-        data = deep_set(data, keys='WorldFight.args.Elites.option', value=[b.name for b in elite_options()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
         data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
         groups = {}
@@ -66,10 +64,6 @@ class Generator(IndexGenerator):
             for code, (title, level) in MAIN_QUEST_STAGES.items():
                 data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', code],
                                 value=f'{code} {title} (Lv.{level})')
-            from tasks.combat.world_fight import elite_options
-            for b in elite_options():
-                label = f'{b.plane.text(lang)} - {b.text(lang)}' if b.plane is not None else b.text(lang)
-                data = deep_set(data, keys=['WorldFight', 'Elites', lang, 'option_i18n', b.name], value=label)
             surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
             tier = '难度' if lang == 'zh-CN' else 'Tier '
             for stage in _crisis_stages():
