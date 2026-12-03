@@ -10,6 +10,23 @@ from alasio.logger import logger
 
 LANGS = ('zh-CN', 'en-US')
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
+# Groups of the shops with the class filter of tasks/shop/planner.py, and the names of the classes
+SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'SpecialExchange')
+SHOP_FILTER_I18N = {
+    'gacha': ('抽卡券（忆痕）', 'Gacha tickets'),
+    'runes': ('灵子与星赐', 'Runes and 星赐'),
+    'gear': ('装备与装备材料', 'Equipment'),
+    'kibo': ('奇波养成（潜能、源脉、因子、回响）', 'Kibo growth'),
+    'materials': ('灵粹', 'Spirit essences'),
+    'exp': ('经验（星脉结晶、星语果）', 'Experience'),
+    'cards': ('星结卡', 'Star bond cards'),
+    'eggs': ('奇波蛋（图鉴缺少的优先）', 'Kibo eggs (codex gaps first)'),
+    'evolution': ('奇波进化道具', 'Kibo evolution items'),
+    'gifts': ('好感礼物', 'Affection gifts'),
+    'buildings': ('家园建筑（图腾）', 'Home buildings'),
+    'books': ('书籍', 'Books'),
+    'currency': ('尤尼', 'Uni'),
+}
 
 
 def _daily_dungeons():
@@ -128,6 +145,22 @@ class Generator(IndexGenerator):
             for plane in GATHER_PLANES:
                 data = deep_set(data, keys=['Gather', 'Planes', lang, 'option_i18n', f'MapPlane_{plane}'],
                                 value=MapPlane.find(plane).text(lang))
+        return data
+
+    @args_yaml_postprocess('shop')
+    def shop_options(cls, data):
+        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS
+        for group in SHOP_FILTER_GROUPS:
+            data = deep_set(data, keys=f'{group}.args.Filter.option', value=list(FILTER_OPTIONS))
+            data = deep_set(data, keys=f'{group}.args.Filter.value', value=FILTER_DEFAULT)
+        return data
+
+    @i18n_json_postprocess('shop')
+    def shop_i18n(cls, data):
+        for group in SHOP_FILTER_GROUPS:
+            for name, texts in SHOP_FILTER_I18N.items():
+                for lang, text in zip(LANGS, texts):
+                    data = deep_set(data, keys=[group, 'Filter', lang, 'option_i18n', name], value=text)
         return data
 
     @args_yaml_postprocess('kibo')

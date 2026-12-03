@@ -80,15 +80,18 @@ def goods_class(goods):
     return TABLE_CLASS.get(table, 'never')
 
 
-def parse_filter(text):
+def parse_filter(value):
     """
     Args:
-        text (str): 'gacha > runes > ...', the classes to buy in order
+        value (str | tuple[str, ...]): The classes to buy in order, 'gacha > runes > ...' or the value of a
+            filter-order arg, ('gacha', 'runes', ...)
 
     Returns:
         list[str]:
     """
-    return [token.strip() for token in str(text).replace('\n', '>').split('>') if token.strip() in FILTER_OPTIONS]
+    if isinstance(value, str):
+        value = value.replace('\n', '>').split('>')
+    return [token.strip() for token in value if token.strip() in FILTER_OPTIONS]
 
 
 def cheapest_tiers(goods_list):

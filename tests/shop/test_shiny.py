@@ -1,0 +1,111 @@
+import os
+
+from alasio.base.image.imfile import image_load
+from alasio.testing.screenshot import image
+
+from assets.freebies.asset import SHOP_DIALOG_CLOSE
+from assets.home.scene.asset import RARE_BUY
+from module.config.config import Config
+from tasks.shop.keywords import ShopGoods
+from tasks.shop.shiny import SHINY_BALANCE, SHINY_DIALOG, SHINY_GRID, SHINY_SHOPS, ShinyShop
+from tests.sim import SimDevice
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+CANDIDATES = [g for shop in SHINY_SHOPS for g in shop.goods]
+
+
+def cards(main):
+    return [(c.goods.id, c.left, c.price, c.locked) for c in main.shop_cards(SHINY_GRID, CANDIDATES)]
+
+
+class TestGrid:
+    @image('shop/shiny_top.webp')
+    def test_top(self, main: ShinyShop):
+        # a capture from before 星识 25: 角色养成 at the top, the two 纯粹忆痕 for 3000 told apart by the order of the
+        # data; 追忆的丝绪 for 1000 and for 2000 by the price
+        assert SHINY_BALANCE.ocr_single_line(main.device.image) == 389000
+        assert cards(main) == [
+            (2030101, 2, 3000, False), (2030201, 2, 3000, False), (2030102, 1, 2000, False),
+            (2030104, 5, 1000, False), (2030203, 20, 2000, False), (2030103, 1, 2500, False),
+            (2030112, 1, 2000, False), (2030107, 1, 500, False), (2030108, 1, 500, False),
+            (2030109, 1, 500, False), (2030110, 1, 500, False), (2030111, 1, 500, False)]
+
+    @image('shop/shiny_kibo.webp')
+    def test_kibo(self, main: ShinyShop):
+        found = cards(main)
+        # 星彩的恩赞奇波蛋 for 1000 (permanent 2) and 2500 (permanent 3); the monthly 潜能训练补给 shows 本期限购:5/5
+        assert found[:6] == [
+            (2040103, 2, 1000, False), (2040202, 3, 2500, False), (2040203, 5, 1000, False),
+            (2040102, 2, 90, False), (2040201, 30, 30, False), (2040101, 4, 18, False)]
+        # the second row is above 星识 24
+        assert all(locked for *_, locked in found[6:]) and len(found) == 12
+
+    @image('home/rare_shop_sold.webp')
+    def test_sold(self, main: ShinyShop):
+        found = {g: (left, locked) for g, left, _, locked in cards(main)}
+        # 家园扩建许可 bought: 已售罄, 永久限购:0
+        assert found[2080301] == (0, False)
+        assert found[2080302] == (1, False)
+
+    @image('shop/shiny_end.webp')
+    def test_end(self, main: ShinyShop):
+        found = {g: (left, locked) for g, left, _, locked in cards(main)}
+        # the end of the list: the gifts, the four for 1000 weekly 20; the row above is cut
+        assert found[2060201] == (20, False) and found[2060204] == (20, False)
+        assert found[2060301][1] and found[2060304][1]
+
+
+class TestDialog:
+    @image('home/rare_shop_permit.webp')
+    def test_dialog(self, main: ShinyShop):
+        assert main.appear(SHOP_DIALOG_CLOSE) and main.appear(RARE_BUY)
+        assert main.shop_dialog_goods(SHINY_DIALOG, CANDIDATES) == ShopGoods.find(2080301)
+        assert SHINY_DIALOG.quantity.ocr_single_line(main.device.image) == 1
+        assert SHINY_DIALOG.price.ocr_single_line(main.device.image) == 100000
+
+
+class PermitShop(SimDevice):
+    """
+    闪亮奇珍 on real frames: the card of 家园扩建许可 opens its dialog, 购买 gives the 获得 popup, a tap on it shows
+    the grid with the permit sold out (moved to the end of its section)
+    """
+    frames = {'grid': 'home/rare_shop_items.webp', 'dialog': 'home/rare_shop_permit.webp',
+              'reward': 'base/popup_get_reward.webp', 'sold': 'home/rare_shop_sold.webp'}
+
+    def __init__(self, clock):
+        self.state = 'grid'
+        self.images = {k: image_load(os.path.join(ROOT, 'collection', v)) for k, v in self.frames.items()}
+        super().__init__(clock)
+
+    def render(self):
+        return self.images[self.state]
+
+    def on_click(self, button):
+        if self.state == 'grid' and button.name == 'SHOP_CARD_2080301':
+            self.state = 'dialog'
+        elif self.state == 'dialog' and button.name == 'RARE_BUY':
+            self.state = 'reward'
+        elif self.state == 'reward' and button.name == 'GET_REWARD':
+            self.state = 'sold'
+
+
+class TestBuy:
+    def test_buy_once(self, clock):
+        device = PermitShop(clock)
+        main = ShinyShop(Config('template'), device=device)
+        card = next(c for c in main.shop_cards(SHINY_GRID, CANDIDATES) if c.goods.id == 2080301)
+        assert (card.left, card.price) == (1, 100000)
+        assert main.shop_buy(SHINY_GRID, SHINY_DIALOG, card, 1, CANDIDATES) == 1
+        assert device.state == 'sold'
+        # the buy button once, whatever the game takes to answer
+        assert sum('RARE_BUY' in str(b) for b in device.clicks) == 1
+
+    def test_wrong_price(self, clock):
+        # the dialog of the permit for goods of another price: closed, nothing bought
+        device = PermitShop(clock)
+        main = ShinyShop(Config('template'), device=device)
+        card = next(c for c in main.shop_cards(SHINY_GRID, CANDIDATES) if c.goods.id == 2080301)
+        card.goods = ShopGoods.find(2080302)
+        assert main.shop_buy(SHINY_GRID, SHINY_DIALOG, card, 1, CANDIDATES) == 0
+        assert not any('RARE_BUY' in str(b) for b in device.clicks)

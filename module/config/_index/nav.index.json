@@ -234,13 +234,6 @@
         "zh-CN": "任务设置",
         "en-US": "Scheduler"
       }
-    },
-    "card-KiboEggShop-KiboEggShop": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "特殊兑换",
-        "en-US": "Special Exchange"
-      }
     }
   },
   "redeem": {
@@ -300,6 +293,52 @@
       "i18n": {
         "zh-CN": "奇波对决",
         "en-US": "Kibo Duel"
+      }
+    }
+  },
+  "shop": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "商店",
+        "en-US": "Shops"
+      }
+    },
+    "card-Shop-Shop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "商店",
+        "en-US": "Shops"
+      }
+    },
+    "card-Shop-ShopCrisis": {
+      "i18n": {
+        "zh-CN": "危机讨伐（钥晶片）",
+        "en-US": "危机讨伐 (钥晶片)"
+      }
+    },
+    "card-Shop-ShopDusk": {
+      "i18n": {
+        "zh-CN": "日渡尘影（晦影星沙）",
+        "en-US": "日渡尘影 (晦影星沙)"
+      }
+    },
+    "card-Shop-ShopStarTrack": {
+      "i18n": {
+        "zh-CN": "星轨兑换（星轨）",
+        "en-US": "星轨兑换 (星轨)"
+      }
+    },
+    "card-Shop-ShopShiny": {
+      "i18n": {
+        "zh-CN": "闪亮奇珍（闪亮的硬币）",
+        "en-US": "闪亮奇珍 (闪亮的硬币)"
+      }
+    },
+    "card-SpecialExchange-SpecialExchange": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "特殊兑换",
+        "en-US": "Special Exchange"
       }
     }
   }

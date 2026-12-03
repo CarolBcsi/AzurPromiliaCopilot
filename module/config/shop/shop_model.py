@@ -1,0 +1,66 @@
+import typing as t
+
+import alasio.config.alasio.group_export as a
+import msgspec as m
+import typing_extensions as e
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m module.config.gen ```
+
+LITERAL_ShopCrisis_Filter = t.Literal[
+    'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts', 'buildings', 'books',
+    'currency',
+]
+
+
+class ShopCrisis(a.GroupBase):
+    Enable: bool = True
+    Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
+        'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
+    )
+
+
+class ShopDusk(a.GroupBase):
+    Enable: bool = True
+    Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
+        'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
+    )
+
+
+class ShopStarTrack(a.GroupBase):
+    Enable: bool = True
+    Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
+        'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
+    )
+
+
+class ShopShiny(a.GroupBase):
+    Enable: bool = True
+    Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
+        'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
+    )
+    WeeklySpend: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 50000
+    CoinReserve: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 20000
+
+
+LITERAL_ShopTickets_ServerUpdate = t.Literal['weekday1-04:00']
+
+
+class ShopTickets(a.DashboardAmount):
+    ServerUpdate: LITERAL_ShopTickets_ServerUpdate = 'weekday1-04:00'
+
+
+class ShopShinySpent(a.DashboardAmount):
+    ServerUpdate: LITERAL_ShopTickets_ServerUpdate = 'weekday1-04:00'
+
+
+class SchedulerSpecialExchange(a.Scheduler):
+    ServerUpdate: LITERAL_ShopTickets_ServerUpdate = 'weekday1-04:00'
+
+
+class SpecialExchange(a.GroupBase):
+    Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
+        'gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
+    )
+    ShellReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 0

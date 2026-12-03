@@ -41,6 +41,8 @@ class TestClasses:
 
     def test_filter(self):
         assert parse_filter('gacha > runes\n> eggs > nonsense') == ['gacha', 'runes', 'eggs']
+        # the value of a filter-order arg
+        assert parse_filter(('runes', 'eggs', 'nonsense')) == ['runes', 'eggs']
 
 
 class TestShiny:
