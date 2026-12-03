@@ -257,9 +257,11 @@ class MapControl(NavState):
         """
         plane = plane or self.minimap.plane
         walk = self.nav_walk(plane)
-        if walk is None or not self.NAV_ROADS:
+        roads = load_roads(plane)
+        # a plane without a road network (the homestead) walks the grid only
+        if walk is None or roads is None or not self.NAV_ROADS:
             return None
-        route = load_roads(plane).route(walk, start, end)
+        route = roads.route(walk, start, end)
         if route is None or route.road < self.ROAD_DETOUR_MIN:
             return None
         length, here = 0., start
