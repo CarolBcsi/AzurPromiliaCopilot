@@ -287,6 +287,7 @@ def test_generation_idempotent(tmp_path):
     assert 'texture_size=(8192, 8192)' in plane and 'tiles=(8, 8, 1024)' in plane
     teleport = files['tasks/map/keywords/teleport.py']
     assert "kind='star_node'" in teleport and 'landing=(-220.018, -611.864)' in teleport
+    assert 'height=137.31' in teleport and 'landing_height=137.31' in teleport
     assert "kind='gate'" in teleport and 'arrival_plane_id=100000' in teleport
     assert "icon_file='assets/map/icons/cdcdcdcdcdcdcdcd.webp'" in teleport
     assert 'MapZone_100013' in files['tasks/map/keywords/region.py']
