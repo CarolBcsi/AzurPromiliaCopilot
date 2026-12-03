@@ -11,12 +11,13 @@ from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily, page_main, page_main_quest
+from tasks.battle_pass.keywords import BattlePassTask
+from tasks.battle_pass.progress import BattlePassProgress
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.potion import StaminaPotion
 from tasks.combat.stamina import STAMINA_MINUTES
 from tasks.combat.team import CombatTeam
-from tasks.dungeon.keywords import DailyDungeon
-from tasks.dungeon.keywords import MainQuestStage
+from tasks.dungeon.keywords import DailyDungeon, MainQuestStage
 from tasks.dungeon.main_quest import MainQuest
 from tasks.weekly.keywords import WeeklyBoss
 
@@ -55,7 +56,15 @@ def difficulty_lower(losses, fallback, losses_per_step):
     return losses // max(losses_per_step, 1)
 
 
-class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
+# Weekly tasks of 游记 the weekly runs are for, and the counters of APC that stand in for an unreadable card
+WEEKLY_TASK_COUNTERS = {
+    'BattlePassTask_1001203': 'DungeonWeekWeapon',
+    'BattlePassTask_1001204': 'DungeonWeekMaterial',
+    'BattlePassTask_1001205': 'MainQuestWeek',
+}
+
+
+class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePassProgress):
     def dungeon_title(self):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
@@ -385,6 +394,31 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
             return None
         return self.config.Dungeon.MaxRuns - self.config.DungeonRunsToday.Value
 
+    def dungeon_weekly_sync(self, dungeon):
+        """
+        Take the progress of the weekly tasks from 游记 when the counters say runs are left: the game counts the
+        runs done by hand too (a coverage audit found 主线委托 4/5 there and 3 in APC). A card that cannot be read
+        leaves its counter as it is.
+
+        Pages:
+            in: Any
+            out: page_battle_pass if read
+        """
+        if not self.dungeon_main_quest_need() and not self.dungeon_weekly_plan(dungeon):
+            return
+        cards = self.battle_pass_progress('weekly')
+        for name, counter_name in WEEKLY_TASK_COUNTERS.items():
+            card = cards.get(BattlePassTask.find(name))
+            if card is None:
+                logger.warning(f'Battle pass card {name} not read, keep the counter {counter_name}')
+                continue
+            counter = getattr(self.config, counter_name)
+            counter.update()
+            value = card.total if card.done else card.current
+            if counter.Value != value:
+                logger.info(f'{counter_name}: {counter.Value} -> {value}, from 游记 ({card})')
+                counter.set(value)
+
     def dungeon_weekly(self, dungeon, reserve):
         """
         The runs the weekly tasks of the battle pass still ask for, before the configured stage: the main quest
@@ -533,6 +567,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
         reserve = self.config.Dungeon.StaminaReserve + self.dungeon_weekly_reserve()
         runs = self.config.DungeonRunsToday.Value
         result = 'stamina'
+        self.dungeon_weekly_sync(dungeon)
         if self.dungeon_weekly(dungeon, reserve):
             result = self.dungeon_run(dungeon, reserve)
         if self.config.DungeonRunsToday.Value > runs:
