@@ -113,6 +113,47 @@ class TestScrollDrag:
         assert p2[1] > p1[1]
 
 
+class TestSnappingList:
+    """
+    The activity list (live 12-03): 11 rows of 113 px seen through 425 px, the bar is the track of y 133-541; a drag
+    loses ~30 px to the touch slop and the list snaps to a row, so a correction shorter than half a row snaps back
+    """
+    VIEW = (650, 125, 1000, 550)
+    BAR = (1252, 133, 1258, 541)
+
+    def device(self, clock):
+        return SimList(clock, view=self.VIEW, rows=11, pitch=113, bar=self.BAR, snap=True, click_limit=12)
+
+    def test_src_threshold_gets_stuck(self, clock):
+        # 0.05 is a third of a row: the corrections snap back until the click guard
+        device = self.device(clock)
+        scroll = Scroll(self.BAR, color=(255, 255, 255), name='SIM_SCROLL', drag_area=(880, 180, 920, 500))
+        with pytest.raises(RuntimeError):
+            for _ in range(5):
+                scroll.next_page(module(device), page=0.7)
+
+    def test_activity_scroll(self, clock):
+        from tasks.daily.activity import ACTIVITY_PAGE, ActivityScroll
+        device = self.device(clock)
+        main = module(device)
+        scroll = ActivityScroll(self.BAR, color=(255, 255, 255), name='SIM_SCROLL', drag_area=(880, 180, 920, 500))
+        read = set()
+        for _ in range(8):
+            # Rows read where activity_rows() reads them: the status centre inside ROW_Y_RANGE (150-525)
+            read.update(row for row in range(11)
+                        if 150 - 125 <= row * 113 + 56 - device.offset <= 525 - 125)
+            if scroll.at_bottom(main):
+                break
+            assert scroll.next_page(main, page=ACTIVITY_PAGE) <= 2
+        assert scroll.at_bottom(main) and device.offset == device.max_offset
+        assert read == set(range(11)), 'no row skipped between two pages'
+        # Back to the top: an end is reached at the end, not a row before it
+        scroll.set_top(main)
+        assert device.offset == 0
+        # Each set that got there left the click record
+        assert device.pending == 0 and 'SIM_SCROLL' in device.records_removed
+
+
 class TestAdaptiveScroll:
     def test_thumb_on_a_dark_track(self):
         image = np.full((720, 1280, 3), 60, dtype=np.uint8)
