@@ -390,7 +390,8 @@ def test_plan_real():
             here = stop.position
     stats = plan.stats()
     # blocked_share: straight segments that needed a detour, around rocks, cliffs and 灌木
-    assert stats['metres_per_target'] < 80 and stats['blocked_share'] < 0.6 and stats['planning_seconds'] < 10
+    # Planning time: well under 10 s alone, up to twice that with the other tracks running on the same board
+    assert stats['metres_per_target'] < 80 and stats['blocked_share'] < 0.6 and stats['planning_seconds'] < 20
     # The big map shows only the activated teleports: with two of them every target still has a leg
     two = [Teleport.find('狼嚎平原·星脉节点'), Teleport.find('倚风林地·星脉节点')]
     plan = plan_route(copper, two)

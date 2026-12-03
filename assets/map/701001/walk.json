@@ -32,7 +32,14 @@
   "triangles": 16229,
   "character_radius": 0.4,
   "max_slope": 45,
-  "climb": 0.7
+  "climb": 0.7,
+  "asset": {
+   "triangles": 7905,
+   "vertices": 6200,
+   "links": 18930,
+   "portal_links": 108,
+   "links_dropped": 0
+  }
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
  "sources": "434926c96699e42e4b21b7d9a45ae6c1435e934d5c0a9719d743b916cd35fe01",

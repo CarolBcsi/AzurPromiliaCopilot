@@ -16,6 +16,8 @@ import math
 import os
 import time
 
+import numpy as np
+
 from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
@@ -108,6 +110,9 @@ class MapControl(NavState):
     nav_riding = False
     # Where the HUD last refused to ride, None if it did not
     nav_mount_refused = None
+    # Put the follower kibo away when stuck twice at one spot (nav_follower_away: it is away now, by the walk)
+    NAV_FOLLOWER_AWAY = True
+    nav_follower_away = False
 
     def map_init(self, plane, position=None, radius=None):
         """
@@ -268,12 +273,14 @@ class MapControl(NavState):
         forward = (math.sin(rad), math.cos(rad))
         right = (math.cos(rad), -math.sin(rad))
         marked = set()
-        aheads = self.OBSTACLE_AHEAD + (7.,) if wide else self.OBSTACLE_AHEAD
-        sides = (-8.,) + self.OBSTACLE_SIDE + (8.,) if wide else self.OBSTACLE_SIDE
-        for ahead in aheads:
-            for side in sides:
-                cell = walk.cell_of(position[0] + ahead * forward[0] + side * right[0],
-                                    position[1] + ahead * forward[1] + side * right[1])
+        near, far = self.OBSTACLE_AHEAD[0], (7. if wide else self.OBSTACLE_AHEAD[-1])
+        side = 8. if wide else max(abs(v) for v in self.OBSTACLE_SIDE)
+        # The whole area at half a cell, a mark with gaps lets the way around through it on a fine grid
+        step = walk.cell / 2
+        for ahead in np.arange(near, far + 1e-6, step):
+            for offset in np.arange(-side, side + 1e-6, step):
+                cell = walk.cell_of(position[0] + ahead * forward[0] + offset * right[0],
+                                    position[1] + ahead * forward[1] + offset * right[1])
                 if cell != here and walk.contains(*cell):
                     marked.add(cell)
         # One stuck walk counts once per cell
@@ -301,11 +308,17 @@ class MapControl(NavState):
             if count:
                 logger.info(f'Walk grid {plane}: {count} walked cells learned')
         file = self._blocked_file(plane)
-        if os.path.exists(file):
+        if os.path.exists(file) and walk is not None:
             try:
                 with open(file, encoding='utf-8') as f:
                     data = json.load(f)
-                self._nav_blocked_saved[plane] = {(int(i), int(j)): int(n) for i, j, n in data.get('blocked', [])}
+                cell, origin = float(data.get('cell', walk.cell)), data.get('origin', walk.origin)
+                saved = {}
+                for i, j, n in data.get('blocked', []):
+                    # Cells of a grid of another size (4 m before the navigation mesh, 2 m after) as cells of this one
+                    for c in walk.cells_from([(int(i), int(j))], cell, origin):
+                        saved[c] = max(saved.get(c, 0), int(n))
+                self._nav_blocked_saved[plane] = saved
             except (OSError, ValueError, TypeError) as e:
                 logger.warning(f'Failed to read {file}: {e}')
 
@@ -640,6 +653,12 @@ class MapControl(NavState):
                 return ['stuck']
             again = last_stuck is not None and distance(last_stuck, position) < 6.
             last_stuck = position
+            if again and self.NAV_FOLLOWER_AWAY and not self.nav_follower_away and self.follower_state() == 'out':
+                # Stuck twice at one spot, in a pocket of rocks the follower kibo may stand in the way back:
+                # put it away for the rest of the walk, the walk brings it back at its end
+                if self.follower_set(False):
+                    self.nav_follower_away = True
+                    self._nav_count('follower_away')
             self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
 
@@ -716,6 +735,11 @@ class MapControl(NavState):
                         break
                 if self.nav_riding:
                     self.mount_set(False)
+                if self.nav_follower_away:
+                    if results and results[-1] == 'arrive':
+                        self._nav_count('follower_away_arrive')
+                    self.follower_set(True)
+                    self.nav_follower_away = False
         finally:
             self.device.screenshot_interval_set()
             self.nav_learn()
