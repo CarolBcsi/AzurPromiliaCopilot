@@ -166,6 +166,19 @@ class TestLocate:
         assert abs(free.px_per_m - 2.1215) < 0.02
         assert distance(free.screen(*free.centre), texture.screen(*free.centre)) < 3
 
+    def test_name_is_no_label(self):
+        # The big map of 弗利斯城邦 never explored (live 12-03): all fog, OCR finds only the map name at the top, and
+        # 弗利斯城邦 is also an area label of that map; the name is no label, nothing to fit
+        from dataclasses import dataclass
+
+        @dataclass
+        class Result:
+            ocr_text: str
+            center: tuple
+
+        fris = MapPlane.find(101000)
+        assert locate_labels([Result('弗利斯城邦', (640, 45)), Result('探索度lv0', (1222, 518))], fris) is None
+
     @image('map/bigmap/zoom_max.webp')
     def test_labels_other_zoom(self, main: BigMap):
         # Largest zoom: the texture at the opening zoom does not match, two labels give the scale
