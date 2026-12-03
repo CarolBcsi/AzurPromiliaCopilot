@@ -21,7 +21,9 @@ from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
 
 
-# The body of a kibo from the centre of the icon of its plate, screen px: 30-60 px below at 20-5 m
+# Where the body of a kibo is guessed from the centre of the icon of its plate, screen px. Not measured on a body:
+# by eye the body is 30-60 px below at 20-5 m, this is the start, the throws at one kibo try 40-68 px below
+# (AIM_PATTERN) and log each outcome to calibrate it
 PLATE_BODY = (-15, 40)
 # Plates are looked for in this area: the card column, the buttons and the top bar never carry one
 PLATE_AREA = (100, 40, 1180, 640)

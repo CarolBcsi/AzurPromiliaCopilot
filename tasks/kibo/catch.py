@@ -420,6 +420,18 @@ class KiboCatchUI(UI):
                 self.interval_reset(want.button, interval=2)
         return None
 
+    def starlink_card_count(self):
+        """
+        Returns:
+            int | None: Cards left of the selected card, None if the column is not readable
+
+        Pages:
+            in: star-link mode
+        """
+        self.device.screenshot()
+        selected = [slot for slot in self.starlink_cards() if slot.selected]
+        return selected[0].count if selected else None
+
     """
     Aim and throw
     """
@@ -556,26 +568,39 @@ class KiboCatchUI(UI):
         Pages:
             in: star-link mode, the throw button held
         """
-        last = start if start is not None else CROSSHAIR
+        # Where the plate of the kibo is expected on the next look: after a turn of the camera the scene moves by
+        # the turn, so the same kibo is looked for where it was minus that shift, not where it was
+        expect = start if start is not None else CROSSHAIR
+        tracking = False
+        on = 0
         for _ in range(steps):
             self.device.screenshot()
             plates = kibo_plates(self.device.image)
             if not plates:
                 logger.info('No kibo plate')
                 return False
-            plate = min(plates, key=lambda p: p.distance(last))
-            if last is not CROSSHAIR and last != start and plate.distance(last) > AIM_SAME:
-                logger.info(f'Kibo plate lost, nearest {plate}')
+            plate = min(plates, key=lambda p: p.distance(expect))
+            if tracking and plate.distance(expect) > AIM_SAME:
+                logger.info(f'Kibo plate lost, nearest {plate} to {expect}')
                 return False
-            last = plate.body
-            ex, ey = last[0] + offset[0] - CROSSHAIR[0], last[1] + offset[1] - CROSSHAIR[1]
+            tracking = True
+            body = plate.body
+            ex, ey = body[0] + offset[0] - CROSSHAIR[0], body[1] + offset[1] - CROSSHAIR[1]
             if abs(ex) <= AIM_ON and abs(ey) <= AIM_ON:
-                self.aim_last = (plate.icon, offset)
-                logger.info(f'Crosshair on the kibo of {plate}, offset {offset}')
-                return True
+                # Two fresh looks in a row on the kibo, the second one after the camera settled
+                on += 1
+                if on >= 2:
+                    self.aim_last = (plate.icon, offset)
+                    logger.info(f'Crosshair on the kibo of {plate}, offset {offset}')
+                    return True
+                expect = body
+                continue
+            on = 0
             # A little less than the error, the camera settles within 0.4 s and a walking kibo moves meanwhile
             x, y = hold.offset
-            hold.move((int(round(x + ex / AIM_GAIN * 0.9)), int(round(y + ey / AIM_GAIN_Y * 0.9))), wait=150)
+            move = (int(round(ex / AIM_GAIN * 0.9)), int(round(ey / AIM_GAIN_Y * 0.9)))
+            hold.move((x + move[0], y + move[1]), wait=150)
+            expect = (body[0] - move[0] * AIM_GAIN, body[1] - move[1] * AIM_GAIN_Y)
         logger.info('Crosshair not on the kibo within the looks')
         return False
 
@@ -606,14 +631,13 @@ class KiboCatchUI(UI):
                 # The sweep stopped at a kibo, its plate is near the crosshair now; without a plate in sight the
                 # middle of the selection. A miss costs nothing, the card comes back
                 thrown = self.aim_plate(hold, offset=offset) or (self.aim_centre(hold) if centre else True)
-            if thrown:
-                rate = OCR_RATE.ocr_single_line(self.device.image)
-                logger.info(f'Star-link throw at {hold.offset[0]:+d},{hold.offset[1]:+d}, rate {rate}%')
         finally:
             if thrown:
                 hold.release()
             else:
                 hold.cancel()
+        if thrown:
+            logger.info(f'Star-link throw at {hold.offset[0]:+d},{hold.offset[1]:+d}')
         return thrown
 
     """
@@ -687,6 +711,7 @@ class KiboCatchUI(UI):
         result = None
         thrown = 0
         card_checked = False
+        card_count = None
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
         # button is tapped every 3 s
         refuse_timer = Timer(8, count=3)
@@ -751,18 +776,25 @@ class KiboCatchUI(UI):
                     miss_timer.start()
                     if not miss_timer.reached():
                         continue
-                logger.info('Star-link missed')
-                if self.throws_log:
-                    self.throws_log[-1]['result'] = 'miss'
+                logger.info('Star-link not caught')
+                # A card that missed comes back to the column, one that hit and broke free is used up
+                count = self.starlink_card_count()
+                if self.throws_log and count is not None and card_count is not None:
+                    self.throws_log[-1]['result'] = {card_count: 'miss_refunded', card_count - 1: 'hit_failed'}.get(
+                        count, 'unknown')
+                if count is not None:
+                    card_count = count
                 miss_timer.clear()
                 if thrown >= throws:
                     logger.warning(f'Kibo not caught after {thrown} throws')
                     result = 'missed'
                     continue
             if not card_checked:
-                if self.starlink_card_set(card=card, reserve=reserve) is None:
+                slot = self.starlink_card_set(card=card, reserve=reserve)
+                if slot is None:
                     result = 'no_card'
                     continue
+                card_count = slot.count
                 card_checked = True
             offset = AIM_PATTERN[thrown % len(AIM_PATTERN)]
             if not self.starlink_aim(offset=offset):
@@ -773,11 +805,12 @@ class KiboCatchUI(UI):
             throw_timer.reset()
             plate = self.aim_last[0] if self.aim_last else None
             self.throws_log.append({'plate': plate, 'offset': offset if plate else None,
-                                    'rate': OCR_RATE.ocr_single_line(self.device.image), 'result': ''})
+                                    'rate': OCR_RATE.ocr_single_line(self.device.image), 'count': card_count,
+                                    'result': 'unknown'})
             logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
         if result == 'caught' and self.throws_log:
-            self.throws_log[-1]['result'] = 'hit'
+            self.throws_log[-1]['result'] = 'caught'
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result
