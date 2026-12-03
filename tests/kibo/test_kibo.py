@@ -211,8 +211,9 @@ class TestKiboCodexOrder:
         keep = [t for leg in plans[0].legs for t in leg.targets][-1].ref
         everything = {t.ref for plan in plans for leg in plan.legs for t in leg.targets}
         # A codex with everything but the species of the last spot: its spots lead the first map now
-        file = tmp_path / 'apc.codex.json'
-        file.write_text(json.dumps({'collected': sorted(everything - {keep}), 'time': 1}), encoding='utf-8')
-        monkeypatch.setattr(codex_record.CodexRecord, 'for_config', classmethod(lambda cls, name: cls(str(file))))
+        (tmp_path / 'apc.codex.json').write_text(
+            json.dumps({'collected': sorted(everything - {keep}), 'time': 1}), encoding='utf-8')
+        file = ConfigFile('apc', 'codex', folder=str(tmp_path))
+        monkeypatch.setattr(codex_record.CodexRecord, 'for_config', classmethod(lambda cls, config: cls(file)))
         plans = main.kibo_plans(record_at(tmp_path), need=4)
         assert plans[0].legs[0].targets[0].ref == keep

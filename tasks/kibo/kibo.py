@@ -100,7 +100,7 @@ class KiboCatch(KiboCatchUI, World):
         # Any species counts for the quests; one the codex lacks also moves the codex and 奇波侦查队, its spots first
         missing = set()
         if species is None:
-            missing = {s.id for s in missing_species(CodexRecord.for_config(self.config.config_name))}
+            missing = {s.id for s in missing_species(CodexRecord.for_config(self.config))}
 
         def value(leg):
             kibo = sum(max(log.caught(t) if log is not None else 0, 1) * (MISSING_WEIGHT if t.ref in missing else 1)
