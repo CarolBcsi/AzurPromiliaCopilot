@@ -4,7 +4,7 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from assets.grow.character.asset import CHARACTER_CHECK, DETAIL_TAB_ON
 from assets.grow.kibo.asset import (
-    FEED_BUTTON, FEED_CHECK, FEED_CONFIRM, FRUIT_CHECK, FRUIT_MINUS, KIBO_CHECK, KIBO_DETAIL, TEAM_CHECK)
+    FEED_BUTTON, FEED_CHECK, FEED_CONFIRM, FRUIT_CHECK, FRUIT_MINUS, KIBO_CHECK, KIBO_DETAIL, KIBO_FEED, TEAM_CHECK)
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_kibo
@@ -106,7 +106,7 @@ class GrowKibo(GrowCharacter):
         for _ in self.loop(timeout=20):
             if self.appear(FEED_CHECK):
                 break
-            if self.appear(KIBO_CHECK) and self.appear_then_click(FEED_BUTTON, interval=3):
+            if self.appear(KIBO_CHECK) and self.appear_then_click(KIBO_FEED, interval=3):
                 continue
         self.wait_until_stable(FEED_BUTTON)
 
