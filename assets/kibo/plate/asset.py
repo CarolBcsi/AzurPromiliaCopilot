@@ -23,5 +23,9 @@ KIBO_PLATE_ICON = Asset(
             frame=3, area=(447, 321, 463, 337), color=(98, 104, 86)
             # source='~plate_grass.webp'
         ),
+        Template(
+            frame=4, area=(414, 318, 430, 334), color=(89, 124, 148)
+            # source='~plate_day.webp'
+        ),
     )
 )

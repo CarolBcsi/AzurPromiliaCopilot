@@ -33,3 +33,9 @@ class TestPlate:
     def test_none(self, main: KiboCatchUI):
         # No kibo near, the dot of the crosshair is no plate
         assert kibo_plates(main.device.image) == []
+
+    @image('kibo/plate_world_day.webp')
+    def test_world_day(self, main: KiboCatchUI):
+        # Daylight, the plate of a 嘟噜 over bright wheat (the fourth template)
+        plates = kibo_plates(main.device.image)
+        assert any(near(p, 422, 326) for p in plates)
