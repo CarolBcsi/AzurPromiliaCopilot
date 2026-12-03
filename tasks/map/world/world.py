@@ -386,6 +386,10 @@ class World(MapControl, BigmapScan):
             if trapped:
                 # Stuck at the stop before: walking on from there is often stuck too, start at the landing again
                 via = self.route_restart(teleport, stop)
+            elif self.route_cut_off(teleport, stop):
+                # The stop before left her where the mesh has no way on to this one (a rock top, below a one-way
+                # drop) but the landing has: start at the landing again (bench 12-03: 5 of 7 failed walks)
+                via = self.route_restart(teleport, stop)
             start, started = self.minimap.position, time.time()
             result = self.route_walk(via, stop)
             via = []
@@ -484,6 +488,16 @@ class World(MapControl, BigmapScan):
         if end is not None:
             text += f', at ({end[0]:.1f}, {end[1]:.1f}), {math.dist(end, stop.position):.2f} m off'
         logger.info(text)
+
+    def route_cut_off(self, teleport, stop):
+        """
+        Returns:
+            bool: If the navigation mesh has no way from where she stands to the stop, but one from the landing
+        """
+        plane = teleport.arrival_plane
+        if self.nav_reaches(self.minimap.position, stop.position, plane) is not False:
+            return False
+        return self.nav_reaches(teleport.landing, stop.position, plane) is True
 
     def route_restart(self, teleport, stop):
         """

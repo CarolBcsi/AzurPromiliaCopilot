@@ -242,6 +242,10 @@ def main():
             t0 = time.time()
             road = None
             plan = plan_kind(self.nav_walk(args.plane), here, target)
+            # Whether the game's mesh has a way there at all, one-way drops only downhill: from where the walk
+            # starts, and from the landing of the tour
+            reach = self.nav_reaches(here, target, args.plane)
+            reach_landing = self.nav_reaches(teleport.landing, target, args.plane)
             try:
                 self.ui_ensure(page_main)
                 blocked = blocked_threshold(category) if args.bench else 3.5
@@ -264,7 +268,7 @@ def main():
             error = math.dist(final, target) if final is not None else None
             stats = {k: v - stats_before.get(k, 0) for k, v in self.nav_stats.items() if v - stats_before.get(k, 0)}
             entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident, stats=stats,
-                         road=road, plan=plan,
+                         road=road, plan=plan, reach=reach, reach_landing=reach_landing,
                          start=[round(v, 1) for v in here], target=list(target), straight=round(straight, 1),
                          result=outcome, seconds=round(seconds, 1),
                          final=[round(v, 1) for v in final] if final else None,
@@ -323,6 +327,11 @@ def main():
         plans={kind: [sum(1 for w in walk_entries if w.get('plan') == kind),
                       sum(1 for w in arrived if w.get('plan') == kind)]
                for kind in sorted({w.get('plan') for w in walk_entries if w.get('plan')})},
+        # [walks, arrived] by whether the mesh has a way from the landing / from the start: True, False, None (off)
+        reach_landing={str(v): [sum(1 for w in walk_entries if w.get('reach_landing') is v),
+                                sum(1 for w in arrived if w.get('reach_landing') is v)] for v in (True, False, None)},
+        reach_start={str(v): [sum(1 for w in walk_entries if w.get('reach') is v),
+                              sum(1 for w in arrived if w.get('reach') is v)] for v in (True, False, None)},
         nav_stats=dict(self.nav_stats),
     )
     faulthandler.cancel_dump_traceback_later()

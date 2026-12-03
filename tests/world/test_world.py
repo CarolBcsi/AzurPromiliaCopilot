@@ -260,6 +260,45 @@ class TestWorldGoto:
         del main.DETOUR_SIDES
 
     @image('base/world_day.webp')
+    def test_cut_off_restart(self, main: World):
+        # The first stop left her where the mesh has no way on to the second one, the landing has one: the second
+        # starts at the landing again
+        script = Script(main)
+        # She stands where map_init put her, then at the end of each walk
+        init, goto = main.map_init, main.goto
+
+        def map_init(plane, position=None, radius=None):
+            main.minimap.position = position
+            return init(plane, position, radius)
+
+        def walk(*waypoints):
+            main.minimap.position = waypoints[-1].position
+            return goto(*waypoints)
+
+        main.map_init, main.goto = map_init, walk
+        main.nav_reaches = lambda start, end, plane=None: tuple(start) == (0., 0.)
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        run = main.route_run(plan, lambda stop: DONE)
+        assert run.done == 2
+        assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
+            ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
+        del main.nav_reaches
+
+    @image('base/world_day.webp')
+    def test_cut_off_landing_too(self, main: World):
+        # Neither she nor the landing has a mesh way there: walk on from where she stands
+        script = Script(main)
+        main.nav_reaches = lambda start, end, plane=None: False
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        assert main.route_run(plan, lambda stop: DONE).done == 2
+        assert [c for c in script.calls if c[0] == 'teleport'] == [('teleport', 1)]
+        del main.nav_reaches
+
+    @image('base/world_day.webp')
     def test_link_points_reach_the_walk(self, main: World):
         # A take-off point of the navigation mesh stays a LinkPoint in the waypoint the walk gets
         from tasks.map.route.navmesh import LinkPoint

@@ -249,6 +249,25 @@ class MapControl(NavState):
             return [tuple(end)]
         return walk.path(start, end)
 
+    def nav_reaches(self, start, end, plane=None):
+        """
+        If the game's navigation mesh has a way from start to end: through its triangles both ways, over the
+        player's links only the way they go (a drop is one way down)
+
+        Returns:
+            bool | None: None if the plane has no mesh or an end is off it
+        """
+        walk = load_walk(plane or self.minimap.plane)
+        mesh = walk.mesh if walk is not None else None
+        if mesh is None or start is None or end is None:
+            return None
+        a, b = mesh.locate(start), mesh.locate(end)
+        if a < 0 or b < 0:
+            return None
+        if mesh.parts[a] != mesh.parts[b]:
+            return False
+        return a == b or mesh.corridor(a, b, tuple(start), tuple(end)) is not None
+
     def nav_road_path(self, start, end, plane=None):
         """
         Points to walk from start to end over the roads, see ROAD_DETOUR.
