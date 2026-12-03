@@ -61,15 +61,12 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
     def dungeon_cards(self, dungeon):
         """
         Returns:
-            dict[DailyDungeon, BoxedResult]: Visible cards of the tab of `dungeon`
+            dict[DailyDungeon, OcrResultButton]: Visible cards of the tab of `dungeon`
         """
         candidates = [d for d in DailyDungeon.all() if d.tab == dungeon.tab]
-        cards = {}
-        for result in Ocr(OCR_DUNGEON_CARDS, name='DungeonCards').detect_and_ocr(self.device.image):
-            keyword = DailyDungeon.find_ocr(result.ocr_text, candidates=candidates)
-            if keyword is not None:
-                cards[keyword] = result
-        return cards
+        results = Ocr(OCR_DUNGEON_CARDS, name='DungeonCards').matched_ocr(
+            self.device.image, DailyDungeon, candidates=candidates)
+        return {result.matched_keyword: result for result in results}
 
     def dungeon_stage_set(self, dungeon, skip_first_screenshot=True):
         """

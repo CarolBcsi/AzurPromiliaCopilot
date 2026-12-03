@@ -4,6 +4,7 @@ import time
 import numpy as np
 
 from alasio.base.op.rng import random_rectangle_point
+from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
@@ -13,6 +14,10 @@ from module.exception import RequestHumanTakeover
 
 MAATOUCH_LOCAL = 'bin/MaaTouch/maatouch'
 MAATOUCH_REMOTE = '/data/local/tmp/maatouch'
+# Android key codes
+KEYCODE_ENTER = 66
+KEYCODE_DEL = 67
+KEYCODE_MOVE_END = 123
 
 
 def ensure_int(*args):
@@ -82,6 +87,40 @@ def insert_swipe(p0, p3, speed=15, min_distance=10):
         points = [p0.astype(int).tolist(), p3.astype(int).tolist()]
 
     return points
+
+
+def random_rectangle_vector(vector, box, padding=10):
+    """
+    Place a drag of `vector` at a random place of `box`, both ends inside it
+    (SRC module/base/utils/utils.py:72 random_rectangle_vector_opted, without its white and black lists).
+    A vector longer than the box is cut to the box.
+
+    Args:
+        vector (tuple): (x, y) from the start to the end
+        box (tuple): (x1, y1, x2, y2)
+        padding (int): Pixels kept from the edges of the box
+
+    Returns:
+        tuple[tuple[int, int], tuple[int, int]]: Start and end point
+    """
+    vector = np.array(vector, dtype=float)
+    x1, y1, x2, y2 = box
+    low = np.array([x1 + padding, y1 + padding], dtype=float)
+    high = np.array([x2 - padding, y2 - padding], dtype=float)
+    high = np.maximum(high, low)
+    # Starts from which the end is still inside the box
+    start_low = np.maximum(low, low - vector)
+    start_high = np.minimum(high, high - vector)
+    start = np.empty(2)
+    for axis in range(2):
+        if start_low[axis] <= start_high[axis]:
+            start[axis] = np.random.uniform(start_low[axis], start_high[axis])
+        else:
+            # Longer than the box: from its middle, the ends are cut to the box below
+            start[axis] = (low[axis] + high[axis] - vector[axis]) / 2
+    end = np.clip(start + vector, low, high)
+    start = np.clip(start, low, high)
+    return ensure_int(*start), ensure_int(*end)
 
 
 class TouchBuilder:
@@ -299,6 +338,52 @@ class Control(Connection):
             self.click_adb(x, y)
         else:
             self.click_maatouch(x, y)
+
+    def multi_click(self, button, n, interval=(0.1, 0.2)):
+        """
+        Click a button n times in a row, e.g. the + of a counter (SRC module/device/control.py:49).
+        The series counts as one click in the click record.
+
+        Args:
+            button:
+            n (int):
+            interval (int, float, tuple): Seconds between two clicks
+        """
+        button = get_button(button)
+        self.handle_control_check(button)
+        click_timer = Timer(0.1)
+        for _ in range(n):
+            remain = ensure_time(interval) - click_timer.current_time()
+            if remain > 0:
+                time.sleep(remain)
+            click_timer.reset()
+            self.click(button, control_check=False)
+
+    def input_text(self, text, name='INPUT_TEXT'):
+        """
+        Type into the input box of Android that the game opened over itself, replacing what it holds,
+        then ENTER gives the text to the game and closes the box
+        (ALAS module/device/method/adb_input.py:31 input_text_adb, with key events instead of an editor dump).
+        `input` types into what has the focus, whichever keyboard the device has.
+
+        Args:
+            text (str): Digits and ASCII letters, a quantity or a code
+            name (str): Name in the click record
+        """
+        self.handle_control_check(name)
+        logger.info(f'Input text: {text}')
+        # The box holds what the field had, maybe selected: from its end, delete it all
+        self.adb_shell(['input', 'keyevent', str(KEYCODE_MOVE_END)] + [str(KEYCODE_DEL)] * 40)
+        self.adb_shell(['input', 'text', text])
+        self.adb_shell(['input', 'keyevent', str(KEYCODE_ENTER)])
+
+    def is_ime_shown(self):
+        """
+        Returns:
+            bool: If the input box of Android (and its keyboard) is up over the game
+        """
+        output = self.adb_shell(['dumpsys', 'input_method'])
+        return 'mInputShown=true' in output
 
     def long_click(self, button, duration=(1, 1.2)):
         """

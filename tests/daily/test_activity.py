@@ -2,7 +2,7 @@ from alasio.testing.screenshot import image
 
 from assets.daily.asset import ACTIVITY_DAILY_ON, ACTIVITY_WEEKLY_ON
 from tasks.base.page import page_activity
-from tasks.daily.activity import ACTIVITY_TAB
+from tasks.daily.activity import ACTIVITY_SCROLL, ACTIVITY_TAB
 from tasks.daily.daily_quest import DailyQuest
 
 
@@ -62,6 +62,22 @@ class TestActivityRows:
         rows = main.activity_rows(tab='weekly')
         assert all(row.quest is not None and row.quest.tab == 'weekly' for row in rows)
         assert main.is_list_bottom()
+
+
+class TestActivityScroll:
+    @image('daily/daily_claimable.webp')
+    def test_top(self, main: DailyQuest):
+        assert ACTIVITY_SCROLL.cal_position(main) == 0
+        # Already at the top: no drag, no wait
+        assert main.activity_list_top()
+        assert main.device.drags == []
+
+    @image('daily/daily_bottom.webp')
+    def test_bottom(self, main: DailyQuest):
+        assert ACTIVITY_SCROLL.cal_position(main) > 0.99
+        # Nothing below: no drag
+        assert not main.activity_list_scroll('down')
+        assert main.device.drags == []
 
 
 class TestActivityChest:
