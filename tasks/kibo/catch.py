@@ -634,9 +634,8 @@ class KiboCatchUI(UI):
             return False
         if self.caught_kibo is None:
             name = OCR_GET_PET_NAME.ocr_single_line(self.device.image)
-            try:
-                self.caught_kibo = KiboSpecies.find_ocr(name)
-            except Exception:
+            self.caught_kibo = KiboSpecies.find_ocr(name)
+            if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
             logger.attr('KiboCaught', self.caught_kibo)
         # Tap the blank area at the bottom, 一键放生 of the button row above must never be hit
@@ -655,9 +654,8 @@ class KiboCatchUI(UI):
             return False
         if self.caught_kibo is None:
             name = OCR_CATCH_NOTICE_NAME.ocr_single_line(self.device.image)
-            try:
-                self.caught_kibo = KiboSpecies.find_ocr(name)
-            except Exception:
+            self.caught_kibo = KiboSpecies.find_ocr(name)
+            if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
             logger.attr('KiboCaught', self.caught_kibo)
         return True
@@ -688,8 +686,10 @@ class KiboCatchUI(UI):
         self.throws_log = []
         result = None
         thrown = 0
-        entered = 0
         card_checked = False
+        # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
+        # button is tapped every 3 s
+        refuse_timer = Timer(8, count=3)
         # After a hit the star-link plays 6 s or more with the rate gone for a while, a kibo caught before
         # ends on the StarLink banner without a showcase; after a miss the plain crosshair stays
         miss_timer = Timer(8, count=16)
@@ -716,19 +716,18 @@ class KiboCatchUI(UI):
                     if self.handle_catch_notice():
                         result = 'caught'
                         break
-                    if not notice_timer.started():
-                        notice_timer.start()
+                    notice_timer.start()
                     if notice_timer.reached():
                         logger.warning('Star-link mode closed without a catch')
                         result = 'missed'
                         break
                     continue
-                if entered >= 3:
+                if refuse_timer.started() and refuse_timer.reached():
                     logger.warning('Star-link mode does not open')
                     result = 'refused'
                     break
                 if self.handle_starlink_enter():
-                    entered += 1
+                    refuse_timer.start()
                 continue
             notice_timer.clear()
             if not self.is_in_starlink():
@@ -737,7 +736,7 @@ class KiboCatchUI(UI):
                     continue
                 continue
             # In star-link mode
-            entered = 0
+            refuse_timer.clear()
             if result is not None:
                 self.handle_starlink_exit()
                 continue
@@ -749,8 +748,7 @@ class KiboCatchUI(UI):
                     continue
                 if not locked:
                     # The star-link of a hit plays with the rate gone, a miss leaves the plain crosshair
-                    if not miss_timer.started():
-                        miss_timer.start()
+                    miss_timer.start()
                     if not miss_timer.reached():
                         continue
                 logger.info('Star-link missed')

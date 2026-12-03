@@ -189,7 +189,7 @@ class KiboCatch(KiboCatchUI, World):
         if record is None:
             record = RouteRecord.for_config(self.config.config_name)
         if self.kibo_log is None:
-            self.kibo_log = KiboSpotLog.for_config(self.config.config_name)
+            self.kibo_log = KiboSpotLog.for_config(self.config)
         self.kibo_need = need
         self.kibo_caught = 0
         self.kibo_no_card = False
