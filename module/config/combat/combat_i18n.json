@@ -747,71 +747,33 @@
     "_info": {
       "zh-CN": {
         "name": "野外头目",
-        "help": "前往野外头目所在处击败它，完成日常“击败或星结1只头目或特异体奇波”，并获得掉落"
+        "help": "击败野外头目，完成日常、每周「击败或星结1只/3只头目或特异体奇波」和战令「挑战或星结3只特异体奇波」：先看活跃度任务还缺几只（危机讨伐的首领也算），从已激活的传送点按路程选最近的头目；队伍血量都低时不打，不使用复活道具"
       },
       "en-US": {
         "name": "Field Elites",
-        "help": "Go to elites (头目) of the open world and beat them: the daily quest to beat an elite, and their drops"
-      }
-    },
-    "Elites": {
-      "zh-CN": {
-        "name": "头目",
-        "help": "按顺序前往，击败的数量够了就停下；已被击败、还没刷新的头目会跳过",
-        "option_i18n": {
-          "WorldBoss_1001010": "新芽山谷 - 菜鸡",
-          "WorldBoss_1001011": "新芽山谷 - 黄羽阿尔比",
-          "WorldBoss_1001012": "新芽山谷 - 音霸蛙",
-          "WorldBoss_1001013": "新芽山谷 - 晶晶萤",
-          "WorldBoss_1001014": "新芽山谷 - 雷雷云",
-          "WorldBoss_1001015": "新芽山谷 - 菇噜噜",
-          "WorldBoss_1001016": "新芽山谷 - 炎晶甲",
-          "WorldBoss_1001017": "新芽山谷 - 钻山蜥",
-          "WorldBoss_1001018": "新芽山谷 - 星鳐",
-          "WorldBoss_1001019": "新芽山谷 - 火岩卫",
-          "WorldBoss_1011005": "弗利斯城邦 - 蓝羽西格尼",
-          "WorldBoss_1011006": "弗利斯城邦 - 蓝晶刺",
-          "WorldBoss_1011007": "弗利斯城邦 - 羊面悍狼",
-          "WorldBoss_1011008": "弗利斯城邦 - 猎燃狂鲨",
-          "WorldBoss_1011009": "弗利斯城邦 - 利牙虎",
-          "WorldBoss_1011010": "弗利斯城邦 - 森境鹿",
-          "WorldBoss_1011011": "弗利斯城邦 - 暗夜守望者",
-          "WorldBoss_1011012": "弗利斯城邦 - 环影猴"
-        }
-      },
-      "en-US": {
-        "name": "Elites",
-        "help": "Visited in this order until enough are beaten; one that is not there (beaten, not back yet) is skipped",
-        "option_i18n": {
-          "WorldBoss_1001010": "新芽山谷 - 菜鸡",
-          "WorldBoss_1001011": "新芽山谷 - 黄羽阿尔比",
-          "WorldBoss_1001012": "新芽山谷 - 音霸蛙",
-          "WorldBoss_1001013": "新芽山谷 - 晶晶萤",
-          "WorldBoss_1001014": "新芽山谷 - 雷雷云",
-          "WorldBoss_1001015": "新芽山谷 - 菇噜噜",
-          "WorldBoss_1001016": "新芽山谷 - 炎晶甲",
-          "WorldBoss_1001017": "新芽山谷 - 钻山蜥",
-          "WorldBoss_1001018": "新芽山谷 - 星鳐",
-          "WorldBoss_1001019": "新芽山谷 - 火岩卫",
-          "WorldBoss_1011005": "弗利斯城邦 - 蓝羽西格尼",
-          "WorldBoss_1011006": "弗利斯城邦 - 蓝晶刺",
-          "WorldBoss_1011007": "弗利斯城邦 - 羊面悍狼",
-          "WorldBoss_1011008": "弗利斯城邦 - 猎燃狂鲨",
-          "WorldBoss_1011009": "弗利斯城邦 - 利牙虎",
-          "WorldBoss_1011010": "弗利斯城邦 - 森境鹿",
-          "WorldBoss_1011011": "弗利斯城邦 - 暗夜守望者",
-          "WorldBoss_1011012": "弗利斯城邦 - 环影猴"
-        }
+        "help": "Beat elites (头目) of the open world for the daily and weekly quests \"defeat or star-link 1 / 3 elites or special kibo\" and the battle pass one: the activity page tells how many are still needed (a 危机讨伐 boss counts too), the elites nearest to activated teleports go first; no fight when the whole team is low, no revive items"
       }
     },
     "Count": {
       "zh-CN": {
-        "name": "每天击败数量",
-        "help": "日常任务只需要 1 只"
+        "name": "每天额外击败数量",
+        "help": "任务「击败或星结1只/3只头目或特异体奇波」还缺多少就打多少（危机讨伐的首领也算）；这里是每天再多打的头目数量，为了掉落。0 为只打任务需要的"
       },
       "en-US": {
-        "name": "Elites per Day",
-        "help": "The daily quest needs one"
+        "name": "Extra Elites a Day",
+        "help": "The task beats as many elites as the quests \"defeat or star-link 1 / 3 elites or special kibo\" still need (a 危机讨伐 boss counts too); this is how many more a day, for their drops. 0 for only what the quests need"
+      }
+    }
+  },
+  "WorldFightToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日击败头目",
+        "help": "今天在野外击败的头目数量，04:00 重置"
+      },
+      "en-US": {
+        "name": "Elites Today",
+        "help": "Elites beaten in the open world today, resets at 04:00"
       }
     }
   }

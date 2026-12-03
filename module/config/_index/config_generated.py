@@ -60,6 +60,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- WorldFight -----
     # Scheduler: "alasio.SchedulerU04"
     WorldFight: "combat.WorldFight"
+    WorldFightToday: "combat.WorldFightToday"
 
     """
     ========== nav: home ==========

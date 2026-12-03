@@ -34,5 +34,6 @@ WorldFight:
   groups:
     Scheduler: SchedulerU04
     WorldFight:
+    WorldFightToday:
   displays:
-    - [ WorldFight, Scheduler ]
+    - [ WorldFight, Scheduler, WorldFightToday ]
