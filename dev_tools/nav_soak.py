@@ -13,6 +13,7 @@ At the end: walks, success rate, metres per minute, failure classes, as text and
 Run it while holding the device lock, with the production scheduler stopped.
 """
 import argparse
+import faulthandler
 import json
 import math
 import os
@@ -23,12 +24,34 @@ import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORIES = ('stone', 'ore', 'fruit', 'herb', 'crop', 'tree', 'flower', 'fibre', 'chest')
+# Seconds without a walk or a teleport recorded before the run counts as hung
+WATCHDOG = 600
+# Device or game errors in a row (EmulatorNotRunningError, GameNotRunningError) before the run stops
+DEVICE_DEAD = 2
+
+
+def plan_kind(walk, a, b):
+    """
+    Which planner answers a walk from a to b, as WalkGrid.path() decides
+
+    Returns:
+        str: 'straight', 'mesh' (a path on the game's navigation mesh), 'grid' (A* on the walk grid), 'none'
+    """
+    if walk is None:
+        return 'none'
+    path = walk.path(a, b)
+    if len(path) == 1:
+        return 'straight'
+    via = walk.mesh_path(a, b) if hasattr(walk, 'mesh_path') else None
+    if via is not None and len(via) == len(path) and all(math.dist(p, q) < 0.01 for p, q in zip(via, path)):
+        return 'mesh'
+    return 'grid'
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--config', default='apc')
-    parser.add_argument('--minutes', type=float, default=25.)
+    parser.add_argument('--minutes', type=float, default=None, help='default 25, a benchmark runs to its end')
     parser.add_argument('--seed', type=int, default=None)
     parser.add_argument('--plane', type=int, default=100000)
     parser.add_argument('--teleports', default='', help='teleport ids to start from, default every one of the map')
@@ -41,6 +64,10 @@ def main():
                         help='the walk grid without its roads and object obstacles')
     parser.add_argument('--route', action='store_true',
                         help='walk the way of the route planner, over the roads where cheaper, as waypoints')
+    parser.add_argument('--bench', default='',
+                        help='walk the fixed tours of a benchmark file (dev_tools/nav_bench.py), every walk once')
+    parser.add_argument('--fresh', action='store_true',
+                        help='nothing remembered by earlier runs (obstacles, walked cells), the run keeps its own')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -53,8 +80,18 @@ def main():
     from tasks.map.route.objects import load_objects
     from tasks.map.route.planner import route_points
     from tasks.map.route.roads import load_roads
+    from dev_tools.nav_bench import blocked_threshold
 
     class NavSoak(MapControl, BigMap):
+        def nav_relocate(self):
+            # Fog of war: the big map tells where the player is
+            found = self.bigmap_player()
+            self.ui_goto_main()
+            if found is None:
+                return None
+            plane, position = found
+            return position if plane.id == self.minimap.plane else None
+
         def mount_set(self, ride):
             ok = super().mount_set(ride)
             if not ok and self.is_mount_available():
@@ -75,6 +112,10 @@ def main():
     os.makedirs(out, exist_ok=True)
     self = NavSoak(args.config)
     self.device.disable_stuck_detection()
+    if args.fresh:
+        # What earlier runs remembered changes the plans: a fresh run starts from the walk grid alone
+        self._learned_file = lambda plane: os.path.join(out, f'walk_{plane}.json')
+        self._blocked_file = lambda plane: os.path.join(out, f'nav_{plane}.json')
 
     teleports = [t for t in Teleport.instances.values()
                  if t.arrival_plane_id == args.plane and t.landing and not t.is_gate]
@@ -95,10 +136,19 @@ def main():
     logger.info(f'Soak: {len(teleports)} teleports, {len(candidates)} targets')
 
     # The tours, drawn before the run: a landing (never the one of the tour before, the character's own
-    # arrow covers the node on the big map) and a chain of targets, each 20-120 m from the one before
+    # arrow covers the node on the big map) and a chain of targets, each 20-120 m from the one before.
+    # A benchmark brings its own tours
     plan = []
     last_teleport = None
-    for _ in range(200):
+    if args.bench:
+        with open(args.bench, encoding='utf-8') as f:
+            bench = json.load(f)
+        for tour in bench['tours']:
+            teleport = Teleport.find(tour['teleport'])
+            if teleport not in teleports:
+                teleports.append(teleport)
+            plan.append((teleport, [(w['category'], w['object'], tuple(w['target'])) for w in tour['walks']]))
+    for _ in range(0 if args.bench else 200):
         teleport = rng.choice([t for t in teleports if t.id != last_teleport] or teleports)
         last_teleport = teleport.id
         chain = []
@@ -111,10 +161,16 @@ def main():
             here = chain[-1][2]
         plan.append((teleport, chain))
 
+    # A walk that hangs (12-03 07:17 bench: no line for 17 min, every thread in a futex wait after a big map
+    # read) dumps the stacks of all threads into the log and ends the run, walks.jsonl keeps what was walked
+    faulthandler.enable()
+    faulthandler.dump_traceback_later(WATCHDOG, exit=True)
+
     walks = []
     failures = []
     start = time.time()
-    deadline = start + args.minutes * 60
+    minutes = args.minutes if args.minutes is not None else (1e6 if args.bench else 25.)
+    deadline = start + minutes * 60
     tours = 0
     failed = {}
 
@@ -129,12 +185,25 @@ def main():
         return file
 
     def record(**kwargs):
+        faulthandler.dump_traceback_later(WATCHDOG, exit=True)
         walks.append(kwargs)
         with open(os.path.join(out, 'walks.jsonl'), 'a', encoding='utf-8') as f:
             f.write(json.dumps(kwargs, ensure_ascii=False) + '\n')
 
+    # Errors of a dead device or game in a row: the run stops after DEVICE_DEAD of them (12-03 11:14 the
+    # container died, the soak went on tour after tour); production restarts the device and the game
+    dead = [0]
+
+    def device_error(e):
+        if type(e).__name__ in ('EmulatorNotRunningError', 'GameNotRunningError', 'RequestHumanTakeover'):
+            dead[0] += 1
+        else:
+            dead[0] = 0
+
     for teleport, chain in plan:
-        if time.time() >= deadline:
+        if time.time() >= deadline or dead[0] >= DEVICE_DEAD:
+            if dead[0] >= DEVICE_DEAD:
+                logger.error(f'Soak: {dead[0]} device errors in a row, stop')
             break
         if teleport not in teleports:
             continue
@@ -146,6 +215,7 @@ def main():
             ok = self.teleport(teleport)
         except Exception as e:
             logger.error(f'Teleport raised {type(e).__name__}: {e}')
+            device_error(e)
             ok = False
         if not ok:
             file = screenshot('teleport_failed')
@@ -157,6 +227,7 @@ def main():
                 teleports.remove(teleport)
             continue
         record(kind='teleport', teleport=teleport.id, result='ok', seconds=round(time.time() - t0, 1))
+        dead[0] = 0
         self.map_init(args.plane, position=teleport.landing)
         here = teleport.landing
         for category, ident, target in chain:
@@ -166,9 +237,11 @@ def main():
             stats_before = dict(self.nav_stats)
             t0 = time.time()
             road = None
+            plan = plan_kind(self.nav_walk(args.plane), here, target)
             try:
                 self.ui_ensure(page_main)
-                waypoints = [Waypoint(target, threshold=2., blocked_threshold=3.5)]
+                blocked = blocked_threshold(category) if args.bench else 3.5
+                waypoints = [Waypoint(target, threshold=2., blocked_threshold=blocked)]
                 if args.route:
                     way = route_points(self.nav_walk(args.plane), load_roads(args.plane), here, target)
                     road = round(way.road, 1)
@@ -179,12 +252,15 @@ def main():
             except Exception as e:
                 logger.error(f'Goto raised {type(e).__name__}: {e}')
                 logger.error(traceback.format_exc())
+                device_error(e)
                 final, outcome = None, f'error:{type(e).__name__}'
+            else:
+                dead[0] = 0
             seconds = time.time() - t0
             error = math.dist(final, target) if final is not None else None
             stats = {k: v - stats_before.get(k, 0) for k, v in self.nav_stats.items() if v - stats_before.get(k, 0)}
             entry = dict(kind='walk', tour=tours, teleport=teleport.id, category=category, object=ident, stats=stats,
-                         road=road,
+                         road=road, plan=plan,
                          start=[round(v, 1) for v in here], target=list(target), straight=round(straight, 1),
                          result=outcome, seconds=round(seconds, 1),
                          final=[round(v, 1) for v in final] if final else None,
@@ -198,9 +274,15 @@ def main():
                 break
             if outcome != 'arrive' and (math.dist(here, final) < 3 or stats.get('trapped')):
                 # Did not get away from where it stood, or caught where it moves in no direction: teleport out,
-                # as a route would
-                logger.info('Soak: stuck where it stands, next tour')
-                break
+                # as a route would. A benchmark walks the rest of the tour from the landing again
+                if not args.bench:
+                    logger.info('Soak: stuck where it stands, next tour')
+                    break
+                logger.info('Bench: stuck where it stands, back to the landing')
+                if not self.teleport(teleport):
+                    break
+                self.map_init(args.plane, position=teleport.landing)
+                final = teleport.landing
             here = final
 
     # Summary
@@ -218,6 +300,8 @@ def main():
     elapsed = time.time() - start
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
+        bench=os.path.basename(args.bench) if args.bench else None, fresh=args.fresh,
+        arrived_within_3_5=sum(1 for w in arrived if w['error'] is not None and w['error'] <= 3.5),
         minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
         teleports_failed=sum(1 for w in teleport_entries if w['result'] != 'ok'),
@@ -229,8 +313,12 @@ def main():
         error_mean=round(sum(w['error'] for w in arrived if w['error'] is not None) / len(arrived), 2)
         if arrived else None,
         failures=classes,
+        plans={kind: [sum(1 for w in walk_entries if w.get('plan') == kind),
+                      sum(1 for w in arrived if w.get('plan') == kind)]
+               for kind in sorted({w.get('plan') for w in walk_entries if w.get('plan')})},
         nav_stats=dict(self.nav_stats),
     )
+    faulthandler.cancel_dump_traceback_later()
     with open(os.path.join(out, 'summary.json'), 'w', encoding='utf-8') as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
     print('SOAK', json.dumps(summary, ensure_ascii=False))

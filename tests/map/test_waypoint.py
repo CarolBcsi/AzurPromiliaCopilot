@@ -4,7 +4,7 @@ speed after a short acceleration, observed at about 3 frames per second with noi
 """
 import numpy as np
 
-from tasks.map.control.waypoint import Command, GotoController, MotionModel, Waypoint, ensure_waypoints
+from tasks.map.control.waypoint import Command, DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.resource.resource import angle_diff, distance
 
 
@@ -28,7 +28,7 @@ class Character:
     START_WALK = 0.35
     START_RUN = 0.15
 
-    def __init__(self, position, camera, walls=(), motion=MotionModel, ignore_touches=0):
+    def __init__(self, position, camera, walls=(), motion=MotionModel, ignore_touches=0, ignore_releases=0):
         self.p = np.array(position, float)
         self.camera = camera
         self.walls = list(walls)
@@ -44,6 +44,8 @@ class Character:
         # The game ignores the first touches after idling
         self.ignore_touches = ignore_touches
         self.ignored = False
+        # A mount that runs on after the first releases
+        self.ignore_releases = ignore_releases
 
     def apply(self, command: Command):
         if command.action in ('steer', 'jump'):
@@ -56,6 +58,8 @@ class Character:
             self.run = command.run
             if command.action == 'jump':
                 self.jump_until = self.time + 0.6
+        elif command.action == 'release' and self.ignore_releases > 0:
+            self.ignore_releases -= 1
         elif command.action == 'release' or command.is_end:
             self.down = False
 
@@ -81,10 +85,11 @@ class Character:
 
 
 def simulate(controller, character, seconds=40., interval=0.33, age=0.15, noise=0.15, blackout=None, seed=0,
-             cone=None):
+             cone=None, reckon=False):
     """
     Args:
         cone: callable(t, character, rng) -> the view cone the minimap reads, None if not readable
+        reckon: In the blackout, go on by dead reckoning as MapControl does in the fog
 
     Returns:
         tuple[str, list]: Final action, log of (time, position, command)
@@ -92,10 +97,17 @@ def simulate(controller, character, seconds=40., interval=0.33, age=0.15, noise=
     rng = np.random.default_rng(seed)
     t = 0.
     log = []
+    dead = None
     while t < seconds:
         position = tuple(character.p + rng.normal(0, noise, 2))
         if blackout is not None and blackout[0] <= t < blackout[1]:
             position = None
+            if reckon:
+                if dead is None:
+                    dead = DeadReckoning(controller.last_position, controller.last_time)
+                position = dead.update(controller, t)
+        else:
+            dead = None
         if cone is not None:
             controller.camera_hint(cone(t, character, rng))
         command = controller.step(position, t, age=age)
@@ -267,6 +279,58 @@ class TestGoto:
         action, log = simulate(GotoController(Waypoint((30., 0.)), motion=Riding), character)
         assert action == 'stuck'
         assert not any(c.action == 'jump' for _, _, c in log)
+
+    def test_fog_dead_reckoning(self):
+        # 4 s of fog half way: the walk goes on by the joystick and the speed it measured, then arrives on fixes
+        waypoint = Waypoint((40., 10.))
+        character = Character((0., 0.), camera=30.)
+        action, log = simulate(GotoController(waypoint), character, blackout=(4., 8.), reckon=True)
+        assert action == 'arrive'
+        assert distance(character.p, waypoint.position) <= waypoint.endpoint_threshold + 0.3
+        # It kept walking in the fog: no release in the blackout
+        assert all(c.action != 'release' for t, _, c in log if 4.5 <= t < 8.)
+
+    def test_fog_without_reckoning_stops(self):
+        controller = GotoController(Waypoint((40., 10.)))
+        character = Character((0., 0.), camera=30.)
+        action, log = simulate(controller, character, blackout=(4., 30.))
+        assert action == 'lost'
+
+    def test_reckoning_drift(self):
+        # Straight run, the fix lost: reckoned 15 m against the truth
+        controller = GotoController(Waypoint((100., 0.)))
+        character = Character((0., 0.), camera=0.)
+        dead = None
+        t = 0.
+        while t < 9.:
+            if t < 3.:
+                command = controller.step(tuple(character.p), t)
+            else:
+                if dead is None:
+                    dead = DeadReckoning(controller.last_position, controller.last_time)
+                command = controller.step(dead.update(controller, t), t)
+            character.advance(0.15)
+            character.apply(command)
+            character.advance(0.18)
+            t += 0.33
+        assert dead.metres > 15
+        assert distance(dead.position, character.p) < 0.1 * dead.metres + 1.
+
+    def test_runs_on_after_the_release(self):
+        # A mount does not take the release: it runs past the target and on at 7.9 m/s, the walk steers it back
+        class Riding(MotionModel):
+            WALK_SPEED = 7.9
+            RUN_SPEED = 7.9
+            COAST_RUN = 2.
+            COAST_WALK = 2.
+
+        controller = GotoController(Waypoint((60., 0.)), motion=Riding)
+        character = Character((0., 0.), camera=0., motion=Riding, ignore_releases=1)
+        action, log = simulate(controller, character)
+        assert action == 'arrive'
+        assert distance(character.p, (60., 0.)) <= 3.
+        released = [t for t, _, c in log if c.action == 'release']
+        assert released and any(c.action == 'steer' for t, _, c in log if t > released[0])
 
     def test_already_there(self):
         controller = GotoController(Waypoint((1., 1.)))

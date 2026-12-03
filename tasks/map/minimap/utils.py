@@ -46,6 +46,26 @@ def glyph_mask(image, threshold=200, dilate=5):
     return mask
 
 
+def fog_mask(image, level=45, edge=9):
+    """
+    Unexplored ground of the minimap: drawn black, with a yellow line along its edge
+
+    Args:
+        image (np.ndarray): RGB
+        level (int): A pixel is black if all of its channels are below this
+        edge (int): Grow the black by this kernel size, over the yellow line
+
+    Returns:
+        np.ndarray: uint8, 1 on the fog and its edge
+    """
+    dark = (image.max(axis=2) < level).astype(np.uint8)
+    # Dark specks of the map or of icon outlines are not fog
+    dark = cv2.morphologyEx(dark, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    if not dark.any():
+        return dark
+    return cv2.dilate(dark, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (edge, edge)))
+
+
 def match_masked(image, template, mask):
     """
     Masked TM_CCOEFF_NORMED, flat areas give 0 instead of nan / inf

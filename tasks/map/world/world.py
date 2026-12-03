@@ -89,6 +89,9 @@ class World(MapControl, BigmapScan):
     # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up. Off:
     # MapControl.goto goes around obstacles on the walk grid itself (feat-nav), (1, -1) to add these steps
     DETOUR_SIDES = ()
+    # A walk that loses the position this many times gives up: stuck where the minimap cannot follow (an air wall
+    # at the edge of the map), the big map finds the same spot every time
+    RELOCATIONS = 3
     DETOUR_BACK = 3.
     DETOUR_SIDE = 6.
 
@@ -220,8 +223,9 @@ class World(MapControl, BigmapScan):
         else:
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
                                       blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
-        names = {check.__name__ for check in self.world_interrupts()}
+        names = {check.__name__ for check in self.world_interrupts() + self.nav_interrupts()}
         detours = list(self.DETOUR_SIDES)
+        relocations = 0
         while waypoints:
             results = self.goto(*waypoints)
             reached = sum(1 for r in results if r == 'arrive')
@@ -234,7 +238,8 @@ class World(MapControl, BigmapScan):
                 self.handle_world_interrupt(last)
                 continue
             if last == 'lost':
-                if self.world_relocate():
+                relocations += 1
+                if relocations <= self.RELOCATIONS and self.world_relocate():
                     continue
                 return 'lost'
             if last == 'stuck' and detours:
@@ -277,6 +282,25 @@ class World(MapControl, BigmapScan):
             return False
         self.map_init(found[0], position=found[1], radius=30)
         return True
+
+    def nav_relocate(self):
+        """
+        The position from the big map, for a walk that reckons its way where the minimap gives no fix (fog of war);
+        MapControl calls it every 20 m reckoned.
+
+        Returns:
+            tuple[float, float] | None: (x, z) if found on the map of the walk
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        found = self.bigmap_player()
+        self.ui_goto_main()
+        if found is None:
+            return None
+        plane, position = found
+        return position if plane.id == self.minimap.plane else None
 
     """
     Routes

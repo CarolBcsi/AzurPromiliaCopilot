@@ -338,6 +338,84 @@
         "ge": 0
       }
     },
+    "HomeLevel": {
+      "_info": {"group": "HomeLevel", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#a3c76d"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeLevel",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeLevel",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "HomePlots": {
+      "_info": {"group": "HomePlots", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#c7a46d"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomePlots",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomePlots",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "HomePlots",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "HomeWorkers": {
+      "_info": {"group": "HomeWorkers", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#6dc7b4"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeWorkers",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeWorkers",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "HomeWorkers",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboCaughtToday": {
       "_info": {"group": "KiboCaughtToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#7bc96f"},
       "Time": {

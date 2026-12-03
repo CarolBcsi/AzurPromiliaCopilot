@@ -221,6 +221,9 @@ class UI(PopupHandler):
         Returns:
             bool: If handled any popup.
         """
+        # never stay on a page that sells for premium currency
+        if self.handle_premium_shop():
+            return True
         if self.handle_reward():
             return True
         # Opens by itself on the first login after the daily reset

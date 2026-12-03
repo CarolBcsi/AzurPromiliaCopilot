@@ -37,6 +37,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.battle_pass.battle_pass import BattlePass
         BattlePass(config=self.config, device=self.device).run()
 
+    def Chest(self):
+        from tasks.chest.chest import Chest
+        Chest(config=self.config, device=self.device).run()
+
     def Crisis(self):
         from tasks.crisis.crisis import Crisis
         Crisis(config=self.config, device=self.device).run()
@@ -52,6 +56,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def Dungeon(self):
         from tasks.dungeon.dungeon import Dungeon
         Dungeon(config=self.config, device=self.device).run()
+
+    def Explore(self):
+        from tasks.explore.explore import Explore
+        Explore(config=self.config, device=self.device).run()
 
     def Freebies(self):
         from tasks.freebies.freebies import Freebies

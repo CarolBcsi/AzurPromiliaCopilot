@@ -65,6 +65,37 @@ class TestPlane:
     def test_village(self, main: BigMap):
         assert main.bigmap_plane() == VILLAGE
 
+    @image('map/bigmap/label_under_name.webp')
+    def test_label_under_name_capture(self, main: BigMap):
+        # The area label 风障山坞 drawn right under the map name (12-03 11:52): the old box (560, 26, 720, 64) read
+        # '新靖山谷', the name row alone reads the name
+        assert main.bigmap_plane() == VALLEY
+
+    def test_label_under_name(self):
+        # Reads of the name with the area label 风障山坞 under it (kibo track, live): no map, not another map
+        candidates = [p for p in MapPlane.instances.values() if not p.parent_id]
+        for text in ('新风障山坞', '新幢谷坞'):
+            assert MapPlane.find_ocr(text, candidates=candidates) is None
+
+    @image('map/bigmap/open.webp')
+    def test_unreadable_name(self, main: BigMap):
+        # An unreadable name is read again after a drag, PLANE_READS times, and then counts as unknown
+        from tasks.map.bigmap.bigmap import OCR_PLANE, PLANE_READS
+        drags = []
+        main._bigmap_drag_counted = lambda dx, dy: drags.append((dx, dy))
+        main.device.screenshot = lambda: main.device.image
+        reads = iter(['新风障山坞', '新幢谷坞', '新风障山坞'])
+        original = OCR_PLANE.ocr_single_line
+        OCR_PLANE.ocr_single_line = lambda image: next(reads)
+        try:
+            assert main.bigmap_plane_read() is None
+        finally:
+            OCR_PLANE.ocr_single_line = original
+        assert len(drags) == PLANE_READS - 1
+        # Readable at once: no drag
+        drags.clear()
+        assert main.bigmap_plane_read() == VALLEY and not drags
+
     @image('map/bigmap/worldmap.webp')
     def test_worldmap_entries(self, main: BigMap):
         entry = main._worldmap_entry(VALLEY)
@@ -134,6 +165,19 @@ class TestLocate:
         free = locate_labels(results, VALLEY, scale=0)
         assert abs(free.px_per_m - 2.1215) < 0.02
         assert distance(free.screen(*free.centre), texture.screen(*free.centre)) < 3
+
+    def test_name_is_no_label(self):
+        # The big map of 弗利斯城邦 never explored (live 12-03): all fog, OCR finds only the map name at the top, and
+        # 弗利斯城邦 is also an area label of that map; the name is no label, nothing to fit
+        from dataclasses import dataclass
+
+        @dataclass
+        class Result:
+            ocr_text: str
+            center: tuple
+
+        fris = MapPlane.find(101000)
+        assert locate_labels([Result('弗利斯城邦', (640, 45)), Result('探索度lv0', (1222, 518))], fris) is None
 
     @image('map/bigmap/zoom_max.webp')
     def test_labels_other_zoom(self, main: BigMap):
@@ -342,3 +386,17 @@ class TestCoveredIcon:
     def test_two_misses(self):
         from tasks.map.bigmap.bigmap import TELEPORT_MISSES
         assert TELEPORT_MISSES == 2
+
+    @image('map/bigmap/node_under_arrow.webp')
+    def test_predicted_view(self, main: BigMap):
+        # The icon under the arrow counts as covered where the view is localised, on a view predicted under the fog
+        # the texture under the point says nothing: no icon there is unknown, nothing is tapped
+        teleport = Teleport.find(1000002)
+        view = locate_texture(main.device.image, VALLEY)
+        main.loop = lambda timeout=None: iter([None])
+        main.view = view
+        point = view.screen(*teleport.position)
+        assert main._teleport_icon(teleport, point) == point
+        main.view = view.moved(0, 0)
+        assert main.view.method == 'predict'
+        assert main._teleport_icon(teleport, point) is None

@@ -1,10 +1,10 @@
 {
  "plane": 200000,
  "scene": 200,
- "cell": 4.0,
+ "cell": 2.0,
  "size": [
-  88,
-  88
+  175,
+  175
  ],
  "origin": [
   -155.0,
@@ -14,48 +14,62 @@
   "0": "blocked",
   "1": "land",
   "2": "water",
-  "3": "sparse",
-  "4": "steep"
+  "6": "road",
+  "7": "near"
  },
  "generator": {
-  "version": 2,
-  "playable_m": 120.0,
-  "sparse_m": 40.0,
-  "water_free_m": 25.0,
-  "water_min_area": 1500.0,
-  "water_ratio": 10.0,
-  "steep": 1.2,
-  "texture_px_per_m": 1.0
+  "version": 3,
+  "source": "nav_mesh",
+  "raster_m": 0.5,
+  "cliff_m": 1.0,
+  "blocked_share": 0.5,
+  "clear_m": 1.25,
+  "playable_m": 120.0
+ },
+ "nav_mesh": {
+  "scene": 200,
+  "art_scene": "unity_charluluvillage_art",
+  "triangles": 25371,
+  "character_radius": 0.4,
+  "max_slope": 50,
+  "climb": 0.45,
+  "asset": {
+   "triangles": 15409,
+   "vertices": 13593,
+   "links": 34522,
+   "portal_links": 158,
+   "links_dropped": 0
+  }
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
- "sources": "bea892ff823bbe2f46de825c12577525bd0c54665076c500ef0f042a80110413",
+ "sources": "4ac8cfd2e467347cd5d7e58f73d6dc73154ddc884d9bbfa8af44cba5390fc9c1",
  "share": {
-  "blocked": 0.6211,
-  "land": 0.3755,
-  "water": 0.0034,
-  "sparse": 0.0,
-  "steep": 0.0
+  "blocked": 0.6787,
+  "land": 0.0631,
+  "water": 0.0422,
+  "road": 0.0302,
+  "near": 0.1859
  },
  "check": {
   "bush": {
    "objects": 19,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 0.0526
   },
   "challenge": {
    "objects": 2,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 0.5
   },
   "chest": {
    "objects": 8,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 0.375
   },
   "crop": {
    "objects": 51,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 0.0392
   },
   "enemy_fixed": {
    "objects": 6,
@@ -69,8 +83,8 @@
   },
   "kibo": {
    "objects": 119,
-   "on_water": 0.0,
-   "blocked": 0.0
+   "on_water": 0.0084,
+   "blocked": 0.0168
   },
   "kibo_puzzle": {
    "objects": 6,
@@ -79,28 +93,28 @@
   },
   "npc": {
    "objects": 466,
-   "on_water": 0.0,
-   "blocked": 0.0
+   "on_water": 0.0086,
+   "blocked": 0.0429
   },
   "other": {
    "objects": 28,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 0.25
   },
   "portal": {
    "objects": 5,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 0.6
   },
   "quest": {
    "objects": 150,
-   "on_water": 0.0,
-   "blocked": 0.0
+   "on_water": 0.0133,
+   "blocked": 0.06
   },
   "readable": {
    "objects": 2,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 1.0
   },
   "spirit_puzzle": {
    "objects": 3,

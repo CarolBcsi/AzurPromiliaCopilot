@@ -339,9 +339,14 @@ def locate_labels(results, plane, scale=None):
     # (name, screen x, screen y, u, v), a name written twice gives two candidates
     points = []
     for result in results:
+        x, y = result.center
+        if any(x1 <= x <= x2 and y1 <= y <= y2 for x1, y1, x2, y2 in UI_AREAS):
+            # The map name at the top and the buttons are no labels of the map: 弗利斯城邦 is also an area label of
+            # its map, a map all fog (live, 探索度 lv0) was fitted to its own name
+            continue
         for label in labels.get(normalize(result.ocr_text), []):
             u, v = plane.world_to_map(*label.position)
-            points.append((label.cn, *result.center, u, v))
+            points.append((label.cn, x, y, u, v))
     if not points:
         logger.info('Bigmap labels: no area label on screen')
         return None

@@ -37,6 +37,8 @@ class Generator(IndexGenerator):
         for key, tab in (('WeeklyWeapon', 3), ('WeeklyMaterial', 1)):
             data = deep_set(data, keys=f'Dungeon.args.{key}.option',
                             value=['none'] + [d.name for d in _daily_dungeons() if d.tab == tab])
+        from tasks.dungeon.main_quest import MAIN_QUEST_STAGES
+        data = deep_set(data, keys='Dungeon.args.WeeklyMainQuest.option', value=['none'] + list(MAIN_QUEST_STAGES))
         from tasks.combat.world_fight import elite_options
         data = deep_set(data, keys='WorldFight.args.Elites.option', value=[b.name for b in elite_options()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
@@ -60,6 +62,10 @@ class Generator(IndexGenerator):
                     data = deep_set(data, keys=['Dungeon', key, lang, 'option_i18n', d.name], value=d.text(lang))
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
+            from tasks.dungeon.main_quest import MAIN_QUEST_STAGES
+            for code, (title, level) in MAIN_QUEST_STAGES.items():
+                data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', code],
+                                value=f'{code} {title} (Lv.{level})')
             from tasks.combat.world_fight import elite_options
             for b in elite_options():
                 label = f'{b.plane.text(lang)} - {b.text(lang)}' if b.plane is not None else b.text(lang)
@@ -78,27 +84,21 @@ class Generator(IndexGenerator):
     @args_yaml_postprocess('home')
     def home_options(cls, data):
         from tasks.home.cook import cook_recipes
-        from tasks.home.farm import seed_options
         from tasks.home.feed import food_options
         data = deep_set(data, keys='HomeCook.args.Recipe.option', value=[r.name for r in cook_recipes()])
-        # every seed and food the game data has an icon for, see tasks/home/strip.py
-        data = deep_set(data, keys='HomeFarm.args.Seed.option', value=[s.name for s in seed_options()])
+        # every food the game data has an icon for, see tasks/home/strip.py
         data = deep_set(data, keys='HomeFeed.args.Foods.option', value=[f.name for f in food_options()])
         return data
 
     @i18n_json_postprocess('home')
     def home_i18n(cls, data):
         from tasks.home.cook import cook_recipes
-        from tasks.home.farm import seed_options
         from tasks.home.feed import food_options
         for lang in ('zh-CN', 'en-US'):
             # en is empty in the current client, text() falls back to Chinese
             for recipe in cook_recipes():
                 data = deep_set(data, keys=['HomeCook', 'Recipe', lang, 'option_i18n', recipe.name],
                                 value=recipe.text(lang))
-            for seed in seed_options():
-                data = deep_set(data, keys=['HomeFarm', 'Seed', lang, 'option_i18n', seed.name],
-                                value=seed.text(lang))
             for food in food_options():
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],

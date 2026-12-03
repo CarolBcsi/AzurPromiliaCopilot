@@ -14,7 +14,7 @@ from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, order_tour, plan_route, usable_teleports
 from tasks.map.route.record import NEVER, RouteRecord, next_daily_reset, respawn_time
 from tasks.map.route.target import RouteTarget, select_targets
-from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WATER, WalkGrid, load_walk
+from tasks.map.route.walk import BLOCKED, LAND, NEAR, OBSTACLE, ROAD, SNAP_M, WATER, WalkGrid, load_walk
 
 UTC8 = timezone(timedelta(hours=8))
 
@@ -302,18 +302,70 @@ def test_walk_grids():
     for ident in (100000, 101000, 200000, 701001):
         walk = load_walk(ident)
         plane = MapPlane.find(ident)
-        assert walk.cell == 4 and walk.width * walk.cell >= plane.scene_size[0]
+        # From the navigation mesh of the scene
+        assert walk.cell == 2 and walk.width * walk.cell >= plane.scene_size[0]
         assert walk.origin == pytest.approx((plane.centre[0] - plane.scene_size[0] / 2,
                                              plane.centre[1] + plane.scene_size[1] / 2))
-        # Every object, landing and label stands on land
-        points = [(r[0], r[1]) for rows in load_objects(ident).objects.values() for r in rows]
-        points += [t.landing for t in Teleport.instances.values() if t.landing and t.arrival_plane_id == ident]
-        points += [label.position for label in MapLabel.instances.values() if label.plane_id == ident]
-        inside = [walk.cell_of(*p) for p in points if walk.contains(*walk.cell_of(*p))]
-        assert all(walk.classes[j, i] in (LAND, OBSTACLE, ROAD) for i, j in inside)
-        # 灌木 are obstacles, unless a road goes through their cell
+        # Landings and labels reach the main walkable part of the map within SNAP_M, nearly every object too (an ore
+        # on its rock, a fruit tree: the walk ends next to them)
+        main = int(np.bincount(walk.labels.ravel())[1:].argmax()) + 1
+
+        def reached(points):
+            cells = [walk.cell_of(*p) for p in points if walk.contains(*walk.cell_of(*p))]
+            return [walk.snap(cell, part=main) is not None for cell in cells]
+
+        assert all(reached([t.landing for t in Teleport.instances.values()
+                            if t.landing and t.arrival_plane_id == ident]))
+        assert all(reached([label.position for label in MapLabel.instances.values() if label.plane_id == ident]))
+        objects = reached([(r[0], r[1]) for rows in load_objects(ident).objects.values() for r in rows])
+        assert np.mean(objects) > 0.98
+        # 灌木 are obstacles, unless a road goes through their cell or the mesh has no ground there
         bushes = [walk.cell_of(r[0], r[1]) for r in load_objects(ident).rows('bush')]
-        assert all(walk.classes[j, i] in (OBSTACLE, ROAD) for i, j in bushes if walk.contains(i, j))
+        assert all(walk.classes[j, i] in (OBSTACLE, ROAD, BLOCKED) for i, j in bushes if walk.contains(i, j))
+
+
+def test_snap_and_parts():
+    grid = synthetic_grid()
+    # An end on a blocked cell is searched from the nearest walkable cell, the path still ends there
+    a, b = (90., 100.), (101., 150.)
+    assert grid.classes[grid.cell_of(*b)[::-1]] == BLOCKED
+    via = grid.path(a, b)
+    assert via[-1] == b and not grid.line(a, via[0]).is_blocked
+    # An end on a small island next to the main part moves to the main part; a far island has no path, no search
+    island = synthetic_grid()
+    island.classes[20:23, 20:23] = BLOCKED
+    island.classes[21, 21] = LAND
+    island._cost = None
+    assert island.labels[21, 21] != island.labels[50, 10]
+    found = island.astar((20., 100.), (43., 157.))
+    assert found is not None and found[-1][0] != (21, 21)
+    far = synthetic_grid()
+    far.classes[0:40, 60:100] = BLOCKED
+    far.classes[10, 80] = LAND
+    far._cost = None
+    assert far.astar((20., 100.), (161., 179.)) is None
+
+
+def test_learned_from_coarser_grid(tmp_path):
+    coarse = WalkGrid(np.full((50, 50), LAND, np.uint8), cell=4., origin=(0., 200.), plane=1)
+    coarse.learn([(10., 190.), (20., 190.), (30., 190.)])
+    file = str(tmp_path / 'apc.walk_1.json')
+    coarse.save_learned(file)
+    fine = synthetic_grid()
+    assert fine.load_learned(file) > 0
+    # The 4 m cells (2..7, 2) are the 2 m cells (4..15, 4..5)
+    assert fine.walked[4:6, 4:16].all() and not fine.walked[6:, :].any() and not fine.walked[:4, :].any()
+    assert fine.cells_from([(0, 0)], 4., (0., 200.)) == [(0, 0), (0, 1), (1, 0), (1, 1)]
+
+
+def test_near_cells_are_avoided():
+    grid = synthetic_grid()
+    # A band of 'near' cells across the straight line: the path goes around it when that is not much longer
+    grid.classes[45:55, 25:35] = NEAR
+    grid._cost = None
+    a, b = (40., 100.), (90., 100.)
+    via = grid.path(a, b)
+    assert len(via) > 1 and grid.path_cost(a, via) < grid.line(a, b).cost
 
 
 def test_plan_real():
@@ -327,13 +379,19 @@ def test_plan_real():
         assert leg.start in landings
         here = leg.start
         for stop in leg.stops:
-            # No planned segment ends on or crosses a blocked cell
-            assert walk.classes[walk.cell_of(*stop.position)[::-1]] != BLOCKED
-            assert not walk.line(here, stop.position).is_blocked
+            # No planned segment crosses a blocked cell, but where it leaves or reaches a node on a rock
+            length = math.dist(here, stop.position)
+            trim = SNAP_M + walk.cell
+            if length > 2 * trim:
+                t0, t1 = trim / length, 1 - trim / length
+                inner = [(here[0] + (stop.position[0] - here[0]) * t, here[1] + (stop.position[1] - here[1]) * t)
+                         for t in (t0, t1)]
+                assert not walk.line(*inner).is_blocked
             here = stop.position
     stats = plan.stats()
-    # blocked_share: straight segments that needed a detour, around 灌木 mostly
-    assert stats['metres_per_target'] < 80 and stats['blocked_share'] < 0.2 and stats['planning_seconds'] < 10
+    # blocked_share: straight segments that needed a detour, around rocks, cliffs and 灌木
+    # Planning time: well under 10 s alone, up to twice that with the other tracks running on the same board
+    assert stats['metres_per_target'] < 80 and stats['blocked_share'] < 0.6 and stats['planning_seconds'] < 20
     # The big map shows only the activated teleports: with two of them every target still has a leg
     two = [Teleport.find('狼嚎平原·星脉节点'), Teleport.find('倚风林地·星脉节点')]
     plan = plan_route(copper, two)

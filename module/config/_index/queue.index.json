@@ -11,6 +11,10 @@
     "zh-CN": "数据更新",
     "en-US": "Data Update"
   },
+  "Chest": {
+    "zh-CN": "野外宝箱",
+    "en-US": "Field Chests"
+  },
   "Dungeon": {
     "zh-CN": "日常委托",
     "en-US": "Daily Commissions"
@@ -26,6 +30,10 @@
   "WorldFight": {
     "zh-CN": "野外头目",
     "en-US": "Field Elites"
+  },
+  "Explore": {
+    "zh-CN": "激活传送点",
+    "en-US": "Activate Teleports"
   },
   "Gather": {
     "zh-CN": "采集",

@@ -1,9 +1,10 @@
 """
 The homestead economy keywords generated from the game data: seeds with their full grow times and seed odds,
 cooking with every ingredient, home levels and building limits, kibo labour, talents, prices, the seed shop,
-forging and the ranch.
+forging, the ranch and the workbench's building recipes.
 """
-from tasks.home.keywords import (HomeBuilding, HomeCooking, HomeFood, HomeForging, HomeLaborEfficiency,
+from tasks.home.keywords import (HomeBuilding, HomeBuildingRecipe, HomeCooking, HomeFood, HomeForging,
+                                 HomeLaborEfficiency,
                                  HomeLaborJob, HomeLaborType, HomeLevel, HomeRanchDrop, HomeSeed, HomeSellPrice,
                                  HomeShopGoods, HomeTalent, HomeTechnology)
 from tasks.item.keywords import Currency, Item
@@ -72,3 +73,18 @@ def test_prices_shop_forging_ranch():
     eggs = HomeRanchDrop.find(10001)
     assert (eggs.cn, eggs.min, eggs.drop_time) == ('新鲜的蛋', 3, 1800) and eggs.species
     assert HomeTechnology.find(1002401).player_level == 35
+
+
+def test_building_recipes():
+    recipes = list(HomeBuildingRecipe.instances.values())
+    assert sum(r.tab == '301' for r in recipes) == 32 and sum(r.tab == '303' for r in recipes) == 18
+    field = HomeBuildingRecipe.find(710028)
+    # 旱田 at the 工作台: 尘石 x100, 纤维 x10, one level of the 旱田 group
+    assert (field.cn, field.building, field.materials) == \
+        ('旱田', 2016, (('common_item', 301000, 100), ('common_item', 317001, 10)))
+    assert field.level in HomeBuilding.find(2016).levels and Item.find(301000).cn == '尘石'
+    # Unlocked by a technology, by the player level, or by a story step
+    furnace = HomeBuildingRecipe.find(710010)
+    assert (furnace.unlock, furnace.technology) == ('11012#11010#1', 1101001)
+    assert HomeTechnology.find(1101001).cn == '基础工业II'
+    assert (HomeBuildingRecipe.find(710000).player_level, HomeBuildingRecipe.find(710001).technology) == (1, 0)

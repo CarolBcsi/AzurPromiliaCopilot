@@ -17,7 +17,7 @@ AzurPromiliaData 在游戏更新后更新数据，拉取后在 APC 里重新生�
 git -C /path/to/AzurPromiliaData pull
 python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/apc   # 或 APC_DATA=...
 python -m dev_tools.keyword_extract --data ... --check   # 生成物与数据一致时退出码 0
-python -m dev_tools.route_extract grid --data ...         # 路线规划的可走网格（用 objects.json 和地图贴图），--check 同上
+python -m dev_tools.route_extract grid --data ...         # 路线规划的可走网格（用游戏的导航网格 nav_meshes，没有时用 objects.json 和地图贴图），--check 同上
 python -m module.config.gen                               # 配置选项由关键字生成
 ```
 
@@ -35,7 +35,7 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/daily/keywords` | `ActivityQuest` | 日常 / 周常活跃 20 条：`tab`、`target`（进度分母）、`points`（x20 / x40）、`jump`（`activity`） |
 | `tasks/battle_pass/keywords` | `BattlePassTask` | 游记任务：`tab`（daily / weekly / season）、`target`、`exp`（`battle_pass_task`） |
 | `tasks/home/keywords` | `HomeBuilding`、`HomeProduct`、`HomeCooking`、`HomeSeed`、`HomeFood`、`HomeOrder` | 建筑组（生产组、队列数、奇波工作与工种、体型、按家园等级的数量上限）；制造配方（产出、材料、时间）；烹饪配方（如小份波波饼：4 金麦，10 秒，5 个品质的产出；`Material.quality=False` 是不计入品质的材料，如禽肉卷饼的新鲜的禽肉）；种子（普通金麦种子：900 秒，每颗收 4；果树 `grow_seconds` 到第一次收获、`regrow_seconds` 每次再生；`seed_odds` 下一星种子 / 同种子 / 无，‱）；食物（`pet_satiety` 进家园饱腹度）；订单（需求、奖励；同名订单有多条，用 `find_all`） |
-| `tasks/home/keywords` | `HomeLevel`、`HomeLaborType`、`HomeLaborJob`、`HomeLaborEfficiency`、`HomeTalent`、`HomeSellPrice`、`HomeShopGoods`、`HomeTechnology`、`HomeForging`、`HomeRanchDrop` | 家园等级（工人、牧场工人、餐桌饱腹度、`cap(group)` 建筑数量上限，如 18 级旱田 24 块、良田 4 块）；工种、工作（饱腹消耗 秒/点）、劳作分数效果表（‱）；天赋；交易站收购价；栗栗花商店商品（种子包、价格、限购、刷新、星识等级）；科技；锻造铺配方；牧场产物（`home_level`、`home_building_num`、`home_labor_*`、`home_talent`、`home_exchange_item`、`goods`、`home_technology`、`accessory_product`、`home_drop`） |
+| `tasks/home/keywords` | `HomeLevel`、`HomeLaborType`、`HomeLaborJob`、`HomeLaborEfficiency`、`HomeTalent`、`HomeSellPrice`、`HomeShopGoods`、`HomeTechnology`、`HomeForging`、`HomeRanchDrop`、`HomeBuildingRecipe` | 家园等级（工人、牧场工人、餐桌饱腹度、`cap(group)` 建筑数量上限，如 18 级旱田 24 块、良田 4 块）；工种、工作（饱腹消耗 秒/点）、劳作分数效果表（‱）；天赋；交易站收购价；栗栗花商店商品（种子包、价格、限购、刷新、星识等级）；科技；锻造铺配方；牧场产物；工作台造建筑的配方（`tab` 301 生产：建筑与田地，303：装饰；材料、时间、解锁条件，科技解锁指向 `HomeTechnology`）（`home_level`、`home_building_num`、`home_labor_*`、`home_talent`、`home_exchange_item`、`goods`、`home_technology`、`accessory_product`、`home_drop`、`products` 产出为建筑的行） |
 | `tasks/item/keywords` | `Item`、`Currency`、`resolve_item()` | 以上模块引用到的道具 / 货币：`quality`、`type`、游戏图标路径 `icon`、模板 `icon_file` |
 | `assets/item/icons/` | — | 道具图标，`<源 PNG sha256 前 16 位>.webp`，最长边 128 px，带透明通道；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的道具 |
 | `tasks/map/keywords` | `MapPlane`、`MapRegion`、`MapZone`、`MapPlace`、`MapLabel`、`Teleport`、`MapMarkerType` | 有小地图贴图的地图 19 张（新芽山谷 100000、弗利斯城邦 101000、家园 701001、夏露露村 200000 …）：贴图、切块、解出尺寸、中心、场景尺寸、旋转，`world_to_map()` / `map_to_world()`；区域 9 / 等级区 33 / 地点 43 的多边形，`at(plane, x, z)` 查点所在区域；大地图地名 44 个；传送点 29 个（星脉节点 / 简易节点 / 日渡塔遗迹）+ 跨地图出口 4 个：位置、落点、到达地图、显示条件、图标；大地图筛选类型 36 个（`world_area`、`world_borthpos`、`world_filter_mark`、`world_filter`） |
@@ -43,7 +43,8 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/gather/keywords` | `GatherCategory`、`GatherItem`、`CollectionBuilding` | 采集物页签 5 个、采集物 48 种（道具、产出它的 spawner、各地图节点数）、野外采集建筑 36 座（`world_collecting`、`home_collection_world`） |
 | `tasks/kibo/keywords` | `KiboSpecies`、`KiboEgg`、`KiboLabour` | 奇波 258 种（属性、阶别、可否捕捉、栖息地点、劳作工种与评分、野外摆放数）、奇波蛋 94 种（孵化时间、能确定时孵出的奇波）、工种 9 个（`pet`、`pet_home_talent`、`pet_egg`、`home_labor_type`） |
 | `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点）；文件头还有刷新规则 `reborn`（spawner → `spawnerReborn`）和出现条件 `appear`（物件 → `appearCond`） |
-| `assets/map/<plane>/walk.{png,json}` | — | 路线规划用的可走网格，4 m 一格：不可达 / 陆地 / 水 / 稀疏 / 陡坡，由 `dev_tools/route_extract.py` 从地图贴图（水的颜色模型用本图的物件训练）、物件位置和高度、边界和空气墙 SDF（空气墙 SDF 相对贴图转了 180°）生成 |
+| `assets/map/<plane>/walk.{png,json}` | `nav_meshes` | 路线规划用的可走网格，2 m 一格：不可达 / 陆地 / 水 / 道路 / 贴近障碍，由 `dev_tools/route_extract.py` 从游戏为场景烘焙的导航网格（角色半径 0.5 m、坡度 50°、台阶 0.45 m）生成：网格按 0.5 m 栅格化，上下两层（桥和桥下的河、悬崖顶和崖下的地面），相邻地面高差超过 1 m 且没有一层接得上的是悬崖；一格一半以上没有地面为不可达，离不可达 1.25 m 以内为「贴近障碍」（代价 3，绕得开就绕），网格的水与道路标签（tag 1 / 4）为水和道路；边界和空气墙 SDF、离已知点 120 m 以外仍为不可达。没有导航网格的地图仍用 4 m 的贴图网格（水的颜色模型、物件位置和高度）。终点在不可达格（矿在石头上、果树）时从 6 m 内最近的可走格起算，也不在网格上相连的小岛上找路 |
+| `assets/map/<plane>/navmesh.npz` | `nav_meshes` | 可玩区域内的导航网格三角形（x、z）、标签、连接与图块交界处的通道，由 `route_extract.py grid` 一并生成；`tasks/map/route/navmesh.py` 在三角形上做 A*，再用漏斗算法拉直（贴墙的通道端点内收 0.6 m）。`WalkGrid.path()` 先问网格：两端在同一连通块、不穿过网格里网格不知道的障碍（灌木、矿、卡住过的格子；穿过时去掉那几个三角形再问，最多 6 次）、长度不超过直线的 1.5 倍或 +10 m 时用它，否则用格子 A* |
 | `assets/map/icons/` | — | 上面关键字用到的地图图标，格式同道具图标；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的关键字 |
 
 道具引用统一为 `(table, id, amount)`，如 `('currency', 3, 30)` = 30 原初之流，用 `resolve_item(ref)` 取对象。

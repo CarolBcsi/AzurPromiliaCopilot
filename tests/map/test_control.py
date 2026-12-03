@@ -134,8 +134,12 @@ class TestGotoAround:
 
 class TestMount:
     @image('map/minimap/landing_wolf_icons.webp')
-    def test_long_walk_rides(self, main: MapControl):
+    def test_long_walk_rides(self, main: MapControl, monkeypatch):
+        # One straight walk: the via points the walk grid puts around obstacles are not what this test is about
+        monkeypatch.setattr(main, 'NAV_GRID', False)
         walker = Walker(main, (-220., -612.))
+        # A straight walk: where the walk grid puts its via points is not the point here
+        main.NAV_GRID = False
         target = (-100., -500.)
         assert main.goto(Waypoint(target)) == ['arrive']
         # On, then off before the end, the last metres on foot
@@ -320,3 +324,95 @@ class TestBackOff:
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
         assert main.nav_back_off(90., seconds=0.) == 0.
+
+
+class TestRoadDetour:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_roads_after_two_stuck(self, main: MapControl):
+        """A wall the walk grid never learns: the straight line twice, then around by the roads, once"""
+        start, target = (137.3, -311.6), (229.3, -329.6)
+        wall = ((150., -326.), (150., -250.))
+        walker = Walker(main, start, walls=[wall])
+        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_block = lambda position, heading, wide=False: None
+        roads = []
+
+        def road_path(a, b, plane=None):
+            roads.append(a)
+            return [(145., -335.), (200., -340.), tuple(b)]
+
+        main.nav_road_path = road_path
+        assert main.goto(Waypoint(target)) == ['arrive']
+        assert main.nav_stats.get('road_detour') == 1
+        assert len(roads) == 1
+        assert main.minimap.position == target
+        # Round the end of the wall
+        assert (145., -335.) in walker.visited
+
+
+class TestGridCells:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_old_obstacles_on_the_grid_of_now(self, main: MapControl, tmp_path):
+        """Obstacles remembered on a 4 m grid land on the cells of now they cover"""
+        import json
+        walk = main.nav_walk(100000)
+        file = tmp_path / 'nav.json'
+        i, j = 100, 150
+        file.write_text(json.dumps(dict(plane=100000, cell=4.0, origin=list(walk.origin), blocked=[[i, j, 3]])))
+        main.__dict__['minimap'] = FakeTracker((0., 0.))
+        main._blocked_file = lambda plane: str(file)
+        main._learned_file = lambda plane: str(tmp_path / 'walk.json')
+        main.__dict__['_nav_learned_planes'] = set()
+        main.__dict__['_nav_blocked_saved'] = {}
+        main.nav_learned_load()
+        saved = main._nav_blocked_saved[100000]
+        assert len(saved) == (4. / walk.cell) ** 2
+        assert set(saved.values()) == {3}
+        x0, z0 = walk.origin[0] + i * 4., walk.origin[1] - j * 4.
+        for c in saved:
+            x, z = walk.centre(*c)
+            assert x0 <= x < x0 + 4 and z0 - 4 < z <= z0
+
+
+class TestMarkSolid:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_mark_has_no_gaps(self, main: MapControl):
+        # On a fine grid the marked area is solid: every cell between the near and far edge is in it
+        main.__dict__['minimap'] = FakeTracker((-220., -612.))
+        main.nav_block((-220., -612.), 0.)
+        walk = main.nav_walk(100000)
+        cells = main._nav_blocked[100000]
+        i0, j0 = walk.cell_of(-220., -612.)
+        ahead = [walk.cell_of(-220. + side, -612. + 3.) for side in (-3., -1., 0., 1., 3.)]
+        assert all(c in cells for c in ahead if c != (i0, j0))
+
+
+class TestFollower:
+    @image('map/control/follower_out.webp')
+    def test_out(self, main: MapControl):
+        assert main.follower_state() == 'out'
+
+    @image('map/control/follower_away.webp')
+    def test_away(self, main: MapControl):
+        assert main.follower_state() == 'away'
+
+    @image('map/control/hud_on_foot.webp')
+    def test_stuck_twice_puts_it_away(self, main: MapControl):
+        """Stuck twice at one spot: the follower goes away for the rest of the walk, and comes back at its end"""
+        wall = ((-226., -560.), (-214., -560.))
+        walker = Walker(main, (-220., -580.), walls=[wall])
+        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_block = lambda position, heading, wide=False: None
+        walker.backed = 0.6
+        states = []
+        main.follower_state = lambda: 'out'
+
+        def follower_set(out):
+            states.append(out)
+            return True
+
+        main.follower_set = follower_set
+        assert main.goto(Waypoint((-220., -540.))) == ['stuck']
+        assert states == [False, True]
+        assert main.nav_stats.get('follower_away') == 1
+        assert not main.nav_follower_away

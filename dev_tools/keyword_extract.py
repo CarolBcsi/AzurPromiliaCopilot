@@ -481,6 +481,30 @@ class Generator:
                           difficulty=row['difficulty'] or 0, drop=row['drop'] or 0)
             forging.add('HomeForging', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(forging)
+        # The 工作台 makes buildings and decorations (output home_building:<level id>, tabs 301 and 303)
+        group_of = {_int(r['id']): _int(r['group']) for r in self.data.load('home_buildings')}
+        technologies = {(r['type'], r['level']): _int(r['id']) for r in self.data.load('home_technologies')}
+        recipe = self.module('home', 'building_recipe', ['HomeBuildingRecipe'])
+        for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
+            output = [o for o in row['output'] if o.get('table') == 'home_building']
+            if not output or _int(output[0]['id']) not in group_of:
+                continue
+            level = _int(output[0]['id'])
+            kwargs = self.kw(row, 'HomeBuildingRecipe', _int(row['id']))
+            choices = tuple(self.use(_refs(options)) for _, options in sorted(
+                (row.get('material_choices') or {}).items(), key=lambda kv: _int(kv[0])))
+            unlock = row['unlock'] or ''
+            parts = unlock.split('#')
+            kwargs.update(building=group_of[level], level=level, tab=row['tab'],
+                          materials=self.use(_refs(row['materials'])),
+                          choices=tuple(c for c in choices if c), time=row['time_seconds'] or 0,
+                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0, unlock=unlock)
+            if parts[0] == '11012' and len(parts) > 2:
+                kwargs['technology'] = technologies.get((_int(parts[1]), _int(parts[2])), 0)
+            elif parts[0] == '2004' and len(parts) > 1:
+                kwargs['player_level'] = _int(parts[1])
+            recipe.add('HomeBuildingRecipe', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(recipe)
         ranch = self.module('home', 'ranch', ['HomeRanchDrop'])
         for row in sorted(self.data.load('home_ranch_drops'), key=lambda r: _int(r['id'])):
             if not row['item'] or not row['item'].startswith('common_item:'):

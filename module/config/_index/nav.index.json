@@ -146,6 +146,12 @@
         "en-US": "Hatchery"
       }
     },
+    "card-Home-HomeLabour": {
+      "i18n": {
+        "zh-CN": "劳作管理",
+        "en-US": "Kibo labour"
+      }
+    },
     "card-Home-HomeProduce": {
       "i18n": {
         "zh-CN": "生产订单材料",
@@ -230,6 +236,36 @@
       "i18n": {
         "zh-CN": "兑换码",
         "en-US": "Gift Codes"
+      }
+    }
+  },
+  "chest": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "野外宝箱",
+        "en-US": "Field Chests"
+      }
+    },
+    "card-Chest-Chest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "野外宝箱",
+        "en-US": "Field Chests"
+      }
+    }
+  },
+  "explore": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "激活传送点",
+        "en-US": "Activate Teleports"
+      }
+    },
+    "card-Explore-Explore": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "激活传送点",
+        "en-US": "Activate Teleports"
       }
     }
   }

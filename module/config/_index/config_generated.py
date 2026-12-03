@@ -6,8 +6,10 @@ from .mod_entry import MOD_ENTRY
 
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
+    from ..chest import chest_model as chest
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
+    from ..explore import explore_model as explore
     from ..gather import gather_model as gather
     from ..grow import grow_model as grow
     from ..home import home_model as home
@@ -44,6 +46,7 @@ class ConfigGenerated(AlasioConfigBase):
     DungeonLossesToday: "combat.DungeonLossesToday"
     DungeonWeekWeapon: "combat.DungeonWeekWeapon"
     DungeonWeekMaterial: "combat.DungeonWeekMaterial"
+    MainQuestWeek: "combat.MainQuestWeek"
     DungeonWeeklyLosses: "combat.DungeonWeeklyLosses"
     StaminaPotion: "combat.StaminaPotion"
     PotionUsedToday: "combat.PotionUsedToday"
@@ -79,6 +82,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
     HomeHatch: "home.HomeHatch"
+    HomeLabour: "home.HomeLabour"
     HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
 
@@ -117,6 +121,20 @@ class ConfigGenerated(AlasioConfigBase):
     Redeem: "redeem.Redeem"
 
     """
+    ========== nav: chest ==========
+    """
+    # ----- Chest -----
+    # Scheduler: "alasio.SchedulerU04"
+    Chest: "chest.Chest"
+
+    """
+    ========== nav: explore ==========
+    """
+    # ----- Explore -----
+    # Scheduler: "alasio.SchedulerU04"
+    Explore: "explore.Explore"
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
@@ -136,6 +154,9 @@ class ConfigGenerated(AlasioConfigBase):
     HomeWheat: "dashboard.HomeWheat"
     HomeEgg: "dashboard.HomeEgg"
     HomeHatching: "dashboard.HomeHatching"
+    HomeLevel: "dashboard.HomeLevel"
+    HomePlots: "dashboard.HomePlots"
+    HomeWorkers: "dashboard.HomeWorkers"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"
