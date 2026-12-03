@@ -44,6 +44,17 @@ class WorldBoss(Keyword):
     # Game path of the map icon and its template in this repo ('' if not exported)
     icon: str
     icon_file: str
+    # ((world difficulty, enemy level), ...): the enemy's level at each 世界难度 (world_difficulty_obj_level)
+    levels: Tuple[tuple, ...] = ()
+    # HP of its catch bar (enemy.catchHp); the fight HP is not in the tables as a value
+    catch_hp: int = 0
+
+    def level(self, difficulty):
+        """
+        Returns:
+            int: The enemy's level at a world difficulty, 0 if the data has none
+        """
+        return dict(self.levels).get(difficulty, 0)
 
     @property
     def plane(self):

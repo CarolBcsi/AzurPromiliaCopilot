@@ -691,7 +691,8 @@ class Generator:
                           arrival_plane_id=arrival or 0, unlock=row['unlock'] or '', icon=row['icon'] or '',
                           icon_file=self.map_icon(row['icon'], f'Teleport_{ident}'), fog_mask=row['fog_mask'] or '',
                           object=row['object'] or 0, height=_round(row['position'][1], 2),
-                          landing_height=_round(landing['position'][1], 2) if landing else 0.)
+                          landing_height=_round(landing['position'][1], 2) if landing else 0.,
+                          fog_hidden=bool(row.get('fog_mask_unlocked')))
             teleport.add('Teleport', kwargs['name'], comment=f'{kwargs["cn"]} / {kind}', **kwargs)
         modules.append(teleport)
 
@@ -789,7 +790,8 @@ class Generator:
                 unlock=row['unlock'] or '', first_chest=chest['id'] if chest else 0,
                 first_chest_reward=self.use(_refs(chest['reward_display'])) if chest else (),
                 reborn=row['reborn'] or '', icon=row['icon'] or '',
-                icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'))
+                icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'),
+                levels=tuple(tuple(lv) for lv in row.get('levels') or ()), catch_hp=row.get('catch_hp') or 0)
             module.add('WorldBoss', kwargs['name'], comment=f'{kwargs["cn"]} / {row["kind"]}', **kwargs)
         self.finish('world', [module])
 
