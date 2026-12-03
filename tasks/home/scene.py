@@ -90,6 +90,12 @@ class HomeScene(World, HomeUI):
             return False
         return super().world_relocate()
 
+    def nav_relocate(self):
+        # a walk that lost its fix in the homestead goes on reckoning, there is no big map to read it on
+        if self.minimap.plane == SCENE_PLANE or self.is_in_scene():
+            return None
+        return super().nav_relocate()
+
     def world_position(self):
         self.ui_goto_main()
         if self.minimap.plane == SCENE_PLANE or self.is_in_scene():
@@ -455,12 +461,15 @@ class HomeBuild(HomeScene):
         if not self.world_goto(SCENE_PLANE, spot, threshold=PLACE_THRESHOLD):
             logger.info(f'Spot {spot} not reached')
             self.place_memory.taken(spot)
+            self.place_memory.save()
             return False
         for _ in self.loop(skip_first=False, timeout=2):
             if self.appear(SHORTCUT_BAR):
                 return True
-        logger.info(f'Spot {spot} is in no building area')
+        # outside the areas, or on a field: the bar hides where the character stands on one
+        logger.info(f'Spot {spot} shows no 快捷栏')
         self.place_memory.taken(spot)
+        self.place_memory.save()
         return False
 
     def build_shortcut_count(self):
@@ -551,14 +560,14 @@ class HomeBuild(HomeScene):
         low, high = footprint_low(memory.sizes()), footprint_high(memory.sizes())
         placed = 0
         for spot in self.build_spots(high, skip=low):
-            if placed >= memory.waiting:
+            if memory.waiting <= 0:
                 break
             if not self.build_goto(spot):
                 continue
             cells = self.build_shortcut_cells()
             if not cells:
                 logger.warning('Nothing waits in the 快捷栏')
-                memory.waiting = placed
+                memory.waiting = 0
                 break
             fit = self.build_try(min(cells))
             if fit is None:
@@ -566,10 +575,12 @@ class HomeBuild(HomeScene):
             if fit:
                 placed += 1
                 memory.taken(spot)
+                memory.waiting -= 1
             else:
                 memory.mark(spot, high)
-        memory.waiting -= placed
-        logger.attr('BuildingsPlaced', f'{placed}, {memory.waiting} wait')
+            # what was found stays if the run stops on the way
+            memory.save()
+        logger.attr('BuildingsPlaced', f'{placed}, {max(memory.waiting, 0)} wait')
         return placed
 
     def build_fields(self, count):
@@ -607,6 +618,7 @@ class HomeBuild(HomeScene):
             made += here
             # a field stands on the spot now, or none fitted
             memory.taken(spot)
+            memory.save()
             self.farm_mode_exit()
         logger.attr('FieldsPlaced', made)
         return made

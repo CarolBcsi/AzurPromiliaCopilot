@@ -21,6 +21,7 @@ from tasks.home.keywords import HomeBuilding, HomeBuildingRecipe
 from tasks.home.ocr import NeedCounter
 from tasks.home.panel import OCR_PANEL_RECIPES, PANEL_QUEUE, PanelTabs, ProductionPanel
 from tasks.home.place import PlaceMemory
+from tasks.home.produce import item_recipe
 
 WORKBENCH = 1000
 # HomeBuilding ids in the order they are crafted: 闪锡矿场 (a mine of a new ore), 磨坊 (flours), 孵化桩 (more eggs),
@@ -29,6 +30,25 @@ WORKBENCH = 1000
 CONSTRUCT_ORDER = (13011, 2014, 3023, 2004, 2008, 10001, 1000, 2007, 8001, 5001, 13010)
 # Columns of the cards of the tab, x of the middle of the name under the picture
 CARD_COLUMNS = (430, 535, 640, 745)
+
+
+def material_refs(materials, counters):
+    """
+    Args:
+        materials (tuple): ((table, id, amount), ...) of a recipe
+        counters (list[tuple[int, int]]): (owned, needed of one) along the card
+
+    Returns:
+        list[tuple[str, int] | None]: (table, id) of each counter, by what one building needs of it
+    """
+    left = list(materials)
+    out = []
+    for _, need in counters:
+        found = next((m for m in left if m[2] == need), None)
+        if found is not None:
+            left.remove(found)
+        out.append(tuple(found[:2]) if found is not None else None)
+    return out
 
 
 def building_recipe(building):
@@ -43,6 +63,9 @@ def building_recipe(building):
 
 
 class HomeConstruct(ProductionPanel, HomeBuildingList):
+    # Products the buildings to craft lack, (table, id) -> amount, made by HomeProduce (needs file "make")
+    construct_make = {}
+
     def construct_cards(self, caps):
         """
         Args:
@@ -91,13 +114,21 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         if read is None:
             return False
         _, materials = read
-        if any(owned - need < reserve for owned, need in materials):
+        # the reserve keeps raw materials; a product (尘石砖 of 奇波展示台) is made for it by HomeProduce
+        refs = material_refs(recipe.materials, materials)
+        keep = [reserve if ref is None or item_recipe(ref) is None else 0 for ref in refs]
+        if any(owned - need < k for (owned, need), k in zip(materials, keep)):
             logger.info(f'{building.cn}: materials {materials} would go below the reserve {reserve}')
-            # what it lacks is gathered, see HomeUI.home_needs_save()
-            if self.home_needs is not None:
-                for ref, (owned, need) in zip([tuple(m[:2]) for m in recipe.materials], materials):
-                    if owned - need < reserve:
-                        self.home_needs[ref] += need + reserve - owned
+            for ref, (owned, need), k in zip(refs, materials, keep):
+                short = need + k - owned
+                if ref is None or short <= 0:
+                    continue
+                if k:
+                    # gathered, see HomeUI.home_needs_save()
+                    if self.home_needs is not None:
+                        self.home_needs[ref] += short
+                else:
+                    self.construct_make[ref] = self.construct_make.get(ref, 0) + short
             return False
         if not self.panel_idle_rows():
             logger.info('No free row in the 工作台')
@@ -141,6 +172,7 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         self.panel_collect()
         PanelTabs(len(workbench.tabs)).set(workbench.tabs.index('301'), main=self)
         crafted = []
+        self.construct_make = {}
         # the raw materials production keeps
         reserve = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
         cards = self.construct_cards(caps)

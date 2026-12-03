@@ -74,8 +74,11 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeForge, H
             quest = True
             # new orders on the board, production makes what they miss
             self.config.task_call('HomeProduce', force_call=False)
-        # the products the forge lacks are made by HomeProduce
-        self.home_needs_save('home', make=self.forge_short or {})
+        # the products the forge and the buildings to craft lack are made by HomeProduce
+        make = dict(self.forge_short or {})
+        for ref, amount in self.construct_make.items():
+            make[ref] = make.get(ref, 0) + amount
+        self.home_needs_save('home', make=make)
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
