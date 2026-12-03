@@ -4,6 +4,8 @@ replaced by a straight move that stops in front of walls.
 """
 import math
 
+import numpy as np
+
 from alasio.testing.screenshot import image
 
 from tasks.map.control.control import MapControl, MountMotion
@@ -136,6 +138,8 @@ class TestMount:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_long_walk_rides(self, main: MapControl):
         walker = Walker(main, (-220., -612.))
+        # A straight walk: where the walk grid puts its via points is not the point here
+        main.NAV_GRID = False
         target = (-100., -500.)
         assert main.goto(Waypoint(target)) == ['arrive']
         # On, then off before the end, the last metres on foot
@@ -336,3 +340,35 @@ class TestRoadDetour:
         assert main.minimap.position == target
         # The roads go south round the end of the wall
         assert min(p[1] for p in walker.visited) < -326
+
+
+class TestGridCells:
+    def test_same_grid(self):
+        from tasks.map.control.control import grid_cells
+        from tasks.map.route.walk import WalkGrid
+        walk = WalkGrid(np.ones((10, 10), np.uint8), 4., (0., 40.))
+        assert grid_cells(walk, 3, 4, 4., (0., 40.)) == [(3, 4)]
+
+    def test_four_metre_cells_on_a_two_metre_grid(self):
+        # The obstacles remembered on the 4 m grid land on the four 2 m cells they cover
+        from tasks.map.control.control import grid_cells
+        from tasks.map.route.walk import WalkGrid
+        walk = WalkGrid(np.ones((20, 20), np.uint8), 2., (0., 40.))
+        cells = grid_cells(walk, 3, 4, 4., (0., 40.))
+        assert sorted(cells) == [(6, 8), (6, 9), (7, 8), (7, 9)]
+        for i, j in cells:
+            x, z = walk.centre(i, j)
+            assert 12 <= x < 16 and 20 < z <= 24
+
+
+class TestMarkSolid:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_mark_has_no_gaps(self, main: MapControl):
+        # On a fine grid the marked area is solid: every cell between the near and far edge is in it
+        main.__dict__['minimap'] = FakeTracker((-220., -612.))
+        main.nav_block((-220., -612.), 0.)
+        walk = main.nav_walk(100000)
+        cells = main._nav_blocked[100000]
+        i0, j0 = walk.cell_of(-220., -612.)
+        ahead = [walk.cell_of(-220. + side, -612. + 3.) for side in (-3., -1., 0., 1., 3.)]
+        assert all(c in cells for c in ahead if c != (i0, j0))

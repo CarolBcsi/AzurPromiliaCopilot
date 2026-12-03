@@ -16,6 +16,8 @@ import math
 import os
 import time
 
+import numpy as np
+
 from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
@@ -27,6 +29,36 @@ from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, load_walk
+
+
+def grid_cells(walk, i, j, cell, origin):
+    """
+    A cell of a walk grid of another size or origin as the cells of this one whose centre is in it
+
+    Args:
+        walk (WalkGrid): The grid of now
+        i, j: The cell of the other grid
+        cell (float): Metres a cell of the other grid
+        origin: World (x, z) of its north-west corner
+
+    Returns:
+        list[tuple[int, int]]:
+    """
+    if np.allclose((cell, origin[0], origin[1]), (walk.cell, walk.origin[0], walk.origin[1])):
+        return [(i, j)] if walk.contains(i, j) else []
+    x0, z0 = origin[0] + i * cell, origin[1] - j * cell
+    out = []
+    # Centres of this grid inside [x0, x0 + cell) x (z0 - cell, z0]
+    a = math.ceil((x0 - walk.origin[0]) / walk.cell - 0.5)
+    b = math.floor((x0 + cell - walk.origin[0]) / walk.cell - 0.5)
+    c = math.ceil((walk.origin[1] - z0) / walk.cell - 0.5)
+    d = math.floor((walk.origin[1] - z0 + cell) / walk.cell - 0.5)
+    for ii in range(a, b + 1):
+        for jj in range(c, d + 1):
+            cx, cz = walk.centre(ii, jj)
+            if x0 <= cx < x0 + cell and z0 - cell < cz <= z0 and walk.contains(ii, jj):
+                out.append((ii, jj))
+    return out
 
 
 class MountMotion(MotionModel):
@@ -268,12 +300,14 @@ class MapControl(NavState):
         forward = (math.sin(rad), math.cos(rad))
         right = (math.cos(rad), -math.sin(rad))
         marked = set()
-        aheads = self.OBSTACLE_AHEAD + (7.,) if wide else self.OBSTACLE_AHEAD
-        sides = (-8.,) + self.OBSTACLE_SIDE + (8.,) if wide else self.OBSTACLE_SIDE
-        for ahead in aheads:
-            for side in sides:
-                cell = walk.cell_of(position[0] + ahead * forward[0] + side * right[0],
-                                    position[1] + ahead * forward[1] + side * right[1])
+        near, far = self.OBSTACLE_AHEAD[0], (7. if wide else self.OBSTACLE_AHEAD[-1])
+        side = 8. if wide else max(abs(v) for v in self.OBSTACLE_SIDE)
+        # The whole area at half a cell, a mark with gaps lets the way around through it on a fine grid
+        step = walk.cell / 2
+        for ahead in np.arange(near, far + 1e-6, step):
+            for offset in np.arange(-side, side + 1e-6, step):
+                cell = walk.cell_of(position[0] + ahead * forward[0] + offset * right[0],
+                                    position[1] + ahead * forward[1] + offset * right[1])
                 if cell != here and walk.contains(*cell):
                     marked.add(cell)
         # One stuck walk counts once per cell
@@ -301,11 +335,17 @@ class MapControl(NavState):
             if count:
                 logger.info(f'Walk grid {plane}: {count} walked cells learned')
         file = self._blocked_file(plane)
-        if os.path.exists(file):
+        if os.path.exists(file) and walk is not None:
             try:
                 with open(file, encoding='utf-8') as f:
                     data = json.load(f)
-                self._nav_blocked_saved[plane] = {(int(i), int(j)): int(n) for i, j, n in data.get('blocked', [])}
+                cell, origin = float(data.get('cell', walk.cell)), data.get('origin', walk.origin)
+                saved = {}
+                for i, j, n in data.get('blocked', []):
+                    # Cells of a grid of another size (4 m before the navigation mesh, 2 m after) as cells of this one
+                    for c in grid_cells(walk, int(i), int(j), cell, origin):
+                        saved[c] = max(saved.get(c, 0), int(n))
+                self._nav_blocked_saved[plane] = saved
             except (OSError, ValueError, TypeError) as e:
                 logger.warning(f'Failed to read {file}: {e}')
 
