@@ -14,6 +14,7 @@ from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteStop, plan_route
 from tasks.map.route.target import select_targets
+from tasks.map.route.walk import ROAD, load_walk
 
 
 def test_options():
@@ -49,9 +50,15 @@ def test_plan_near_landing():
                   + (t.position[1] - wolf.landing[1]) ** 2)[:10]
     plan = plan_route(near, [wolf], plane=100000)
     assert len(plan.legs) == 1 and len(plan.legs[0].targets) == 10 and not plan.unreachable
-    # Over the roads and trails for the most part, a little longer than straight (552 m)
-    stats = plan.stats()
-    assert stats['metres'] < 800 and stats['road_share'] > 0.4 and stats['direct_m'][2] < 80
+    # A little longer than straight (552 m), around the rocks of the navigation mesh, half of it on road ground
+    assert plan.stats()['metres'] < 800
+    walk = load_walk(100000)
+    on_road, here = 0., plan.legs[0].start
+    for stop in plan.legs[0].stops:
+        i, j, step, _ = walk._samples(here, stop.position)
+        on_road += float((walk.classes[j, i] == ROAD).sum() * step)
+        here = stop.position
+    assert on_road > 0.4 * plan.length
 
 
 def test_leg_value():

@@ -17,7 +17,7 @@ AzurPromiliaData 在游戏更新后更新数据，拉取后在 APC 里重新生�
 git -C /path/to/AzurPromiliaData pull
 python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/apc   # 或 APC_DATA=...
 python -m dev_tools.keyword_extract --data ... --check   # 生成物与数据一致时退出码 0
-python -m dev_tools.route_extract grid --data ...         # 路线规划的可走网格（用 objects.json 和地图贴图），--check 同上
+python -m dev_tools.route_extract grid --data ...         # 路线规划的可走网格（用游戏的导航网格 nav_meshes，没有时用 objects.json 和地图贴图），--check 同上
 python -m module.config.gen                               # 配置选项由关键字生成
 ```
 
@@ -43,7 +43,7 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/gather/keywords` | `GatherCategory`、`GatherItem`、`CollectionBuilding` | 采集物页签 5 个、采集物 48 种（道具、产出它的 spawner、各地图节点数）、野外采集建筑 36 座（`world_collecting`、`home_collection_world`） |
 | `tasks/kibo/keywords` | `KiboSpecies`、`KiboEgg`、`KiboLabour` | 奇波 258 种（属性、阶别、可否捕捉、栖息地点、劳作工种与评分、野外摆放数）、奇波蛋 94 种（孵化时间、能确定时孵出的奇波）、工种 9 个（`pet`、`pet_home_talent`、`pet_egg`、`home_labor_type`） |
 | `assets/map/<plane>/objects.json` | — | 地图上全部静态摆放物（约 9000 个 / 张），按分类（`stone` `ore` … `chest` `astraxiom` `challenge` `kibo_puzzle` `wumi` `enemy_fixed` `boss` `kibo` `kibo_egg` `star_node` `collection_building` …）列出 `[x, z, y, id, spawner, region, ref]`；`ref` 的含义写在文件头（怪物组 / 奇波 / 奇波蛋 / 标记点）；文件头还有刷新规则 `reborn`（spawner → `spawnerReborn`）和出现条件 `appear`（物件 → `appearCond`） |
-| `assets/map/<plane>/walk.{png,json}` | — | 路线规划用的可走网格，4 m 一格：不可达 / 陆地 / 水 / 稀疏 / 陡坡，由 `dev_tools/route_extract.py` 从地图贴图（水的颜色模型用本图的物件训练）、物件位置和高度、边界和空气墙 SDF（空气墙 SDF 相对贴图转了 180°）生成 |
+| `assets/map/<plane>/walk.{png,json}` | `nav_meshes` | 路线规划用的可走网格，2 m 一格：不可达 / 陆地 / 水 / 道路 / 贴近障碍，由 `dev_tools/route_extract.py` 从游戏为场景烘焙的导航网格（角色半径 0.5 m、坡度 50°、台阶 0.45 m）生成：网格按 0.5 m 栅格化，上下两层（桥和桥下的河、悬崖顶和崖下的地面），相邻地面高差超过 1 m 且没有一层接得上的是悬崖；一格一半以上没有地面为不可达，离不可达 1.25 m 以内为「贴近障碍」（代价 3，绕得开就绕），网格的水与道路标签（tag 1 / 4）为水和道路；边界和空气墙 SDF、离已知点 120 m 以外仍为不可达。没有导航网格的地图仍用 4 m 的贴图网格（水的颜色模型、物件位置和高度）。终点在不可达格（矿在石头上、果树）时从 6 m 内最近的可走格起算，也不在网格上相连的小岛上找路 |
 | `assets/map/icons/` | — | 上面关键字用到的地图图标，格式同道具图标；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的关键字 |
 
 道具引用统一为 `(table, id, amount)`，如 `('currency', 3, 30)` = 30 原初之流，用 `resolve_item(ref)` 取对象。
