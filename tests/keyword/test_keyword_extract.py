@@ -252,7 +252,7 @@ def world_projection(folder):
                          'reward': [], 'mutex_spawners': []}],
         'quest_targets': [{'id': '1108', 'step': 1108, 'desc': zh('调查周围环境'), 'btn': zh('交谈'), 'deliver': {},
                            'counted': 0}],
-        'quest_graphs': [{'id': '106010', 'root': 3, 'end': 142, 'order': [3, 74, 142], 'nodes': [
+        'quest_graphs': [{'id': '106010', 'root': 3, 'end': 142, 'order': [3, 74, 142, 35], 'nodes': [
             {'id': 74, 'type': 30, 'type_name': 'step', 'prev': [3], 'next': [142], 'conditions': [
                 {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 15950, 'step': 1108,
                  'track': {'transfer': 10050, 'scene': 100, 'plane': 100000, 'object': 10601006,
@@ -262,6 +262,16 @@ def world_projection(folder):
                                                'position': [-106.62, 202.15, -847.87]}, 'range': 3, 'story': 0}],
              'before': [{'handler': 2710, 'kind': 'TaskActionOpenPage', 'page': 'pageTaskBase'}],
              'after': [{'handler': 0, 'kind': None, 'story': 101015}]},
+            {'id': 35, 'type': 30, 'type_name': 'step', 'prev': [], 'next': [], 'conditions': [
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 16400, 'step': 10201001, 'scene': 101,
+                 'scene_plane': 101000, 'track': {'transfer': 10001, 'scene': 100, 'plane': 100000, 'object': 201035,
+                                                  'position': None, 'object_position': [289.65, 204.378, -683.8]}},
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 15950, 'step': 1601, 'npc': 106016002,
+                 'start': 10, 'end': 14,
+                 'track': {'scene': 100, 'plane': 100000, 'object': 106016002, 'position': None},
+                 'npc_data': {'unit': 600622, 'npc': 106016002, 'scene': 100, 'plane': 100000,
+                              'position': [-405.09, 148.1, 141.81]}}],
+             'before': [], 'after': []},
             {'id': 3, 'type': 10, 'type_name': 'start', 'prev': [], 'next': [74], 'conditions': [
                 {'handler': 1100, 'kind': 'ClientTriggerTime', 'class': 15600, 'step': 1514, 'start': 6, 'end': 18,
                  'next_day': 1}], 'before': [], 'after': []},
@@ -373,7 +383,12 @@ def test_generation_idempotent(tmp_path):
     assert "button='交谈'" in target and 'quest=106010' in target and 'counted=False' in target
     assert "map_icon_file='assets/map/icons/" in files['tasks/story/keywords/quest_type.py']
     graph = json.loads(files['assets/story/quest/quest_nodes.json'])['quests'][0]
-    assert [n['id'] for n in graph['nodes']] == [3, 74, 142]
+    assert [n['id'] for n in graph['nodes']] == [3, 74, 142, 35]
+    goto = graph['nodes'][3]['objectives'][0]
+    assert goto['scene'] == 101 and goto['scene_plane'] == 101000 and goto['position'] == [289.65, 204.38, -683.8]
+    # a talk window, the tracked NPC's position as the target
+    timed = graph['nodes'][3]['objectives'][1]
+    assert timed['time'] == [10, 14] and timed['position'] == [-405.09, 148.1, 141.81]
     talk = graph['nodes'][1]['objectives'][0]
     assert talk['kind'] == 'TaskAliveNpcInteractive' and talk['unit'] == 600025 and talk['range'] == 3
     assert talk['form'] == 15950 and 'next_day' not in talk

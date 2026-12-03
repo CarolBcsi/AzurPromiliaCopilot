@@ -166,12 +166,18 @@ class QuestObjective:
     form: int = 0
     # QuestStep shown while it is open, 0 if none
     step: int = 0
-    # Tracked target of the HUD: MapPlane id, position, the teleport landing the game suggests (world_borthpos)
+    # Tracked target of the HUD: MapPlane id, position (the track's own, else the placed position of the tracked
+    # object: a quest NPC or an object of the scene), the teleport landing the game suggests (world_borthpos)
     plane: int = 0
     position: tuple = ()
     landing_plane: int = 0
     landing: tuple = ()
-    # Task NPC (createNpcId), its unit and position, interaction range in metres
+    # Scene a go-to objective (form 16400) arrives in (world_city id: 101 弗利斯城邦, 263 the inside of 领主宅邸, 6217
+    # a mine cave) and its MapPlane id when it is a world map, 0 if none
+    scene: int = 0
+    scene_plane: int = 0
+    # Task NPC (createNpcId), its unit and position (the objective's NPC data, else the quest's NPC list),
+    # interaction range in metres
     npc: int = 0
     unit: int = 0
     npc_plane: int = 0
@@ -183,8 +189,8 @@ class QuestObjective:
     enemies: tuple = ()
     # Items to hand in: ((item, count), ...)
     items: tuple = ()
-    # Game-time window of a ClientTriggerTime (start hour, end hour of the game clock), () if none, and whether it
-    # waits for the next day (the steps reading 等到第二天)
+    # Game-time window (start hour, end hour of the game clock), () if none: of a ClientTriggerTime, and the hours a
+    # task NPC can be talked to (the HUD adds 在10点到14点继续); whether it waits for the next day (等到第二天)
     time: tuple = ()
     next_day: bool = False
     # task_condition of a TaskGuidedAchievementFinish, e.g. '50002|3001' (KiboDuelPass), '' if none
