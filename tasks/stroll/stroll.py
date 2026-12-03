@@ -208,7 +208,9 @@ class Stroll(FieldCombat, World):
                 self.stroll_scan_at = at
                 progress = self.stroll_progress
                 progress.add_scan(self.stroll_plane_id, at)
-                if len(progress.plane(self.stroll_plane_id)['scans']) % self.SCAN_SAVE == 0:
+                count = len(progress.plane(self.stroll_plane_id)['scans'])
+                logger.info(f'Stroll: 集中 at ({at[0]:.1f}, {at[1]:.1f}), tap {tries}, scan {count}')
+                if count % self.SCAN_SAVE == 0:
                     progress.save()
                 return
             if time.time() - tapped < self.SCAN_CONFIRM:
@@ -395,21 +397,24 @@ class Stroll(FieldCombat, World):
         walkable = ground.walkable([t.landing for t in landings], fogged)
         gaps = ground.gaps(swept, walkable, fogged, radius)
         areas = {reason: round(sum(g.area for g in gaps if g.reason == reason)) for reason in REASONS}
-        done = sum(1 for r in state['legs'].values() if r == LEG_DONE)
         logger.hr(f'Stroll report {plane.cn}', level=2)
         logger.attr('StrollPlanned', state.get('planned', {}))
         logger.attr('StrollSwept', f'{ground.share(swept):.2%} of the ground, '
                                    f'{ground.share(swept, ground.ground & ground.within(walkable, radius)):.2%} '
                                    f'of what is in reach, {len(progress.scans(plane.id))} scans, '
-                                   f'{state["seconds"] / 60:.1f} min walking, legs done {done}')
+                                   f'{state["seconds"] / 60:.1f} min walking, legs done {state.get("done", 0)}, '
+                                   f'given up {state.get("given_up", 0)}, points not reached {len(state["failed"])}')
         logger.attr('StrollGaps', areas)
         nodes = star_nodes(plane)
         for region in sorted(fogged):
             area = ground.area((ground.region == region) & ground.ground & ~swept)
             node = nodes.get(region)
             if area and node is not None:
+                # Some regions open with the main story only (迹影崖谷: an air wall and poison until quests
+                # 106019 / 106020), the activation may have to wait for it
                 logger.info(f'Stroll: {node.region.cn if node.region else region} is under fog ({area / 1e6:.2f} km2): '
-                            f'activate {node.cn} first (the task Explore does it), a sweep after it covers it')
+                            f'activate {node.cn} first (Explore does it; may be story-gated), a sweep after it covers '
+                            f'it')
         for gap in gaps[:10]:
             logger.info(f'Stroll gap: {gap}')
         self.stroll_dashboard(plane)

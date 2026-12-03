@@ -93,7 +93,7 @@ class StrollProgress:
         plane = int(plane)
         if plane not in self.planes:
             self.planes[plane] = {'round': FIRST, 'key': '', 'plan': None, 'legs': {}, 'scans': [], 'track': [],
-                                  'failed': [], 'seconds': 0., 'planned': {}}
+                                  'failed': [], 'seconds': 0., 'planned': {}, 'done': 0, 'given_up': 0}
         return self.planes[plane]
 
     def is_done(self, plane):
@@ -131,7 +131,11 @@ class StrollProgress:
         return self.plane(plane)['legs'].get(str(index), '')
 
     def set_leg(self, plane, index, result):
-        self.plane(plane)['legs'][str(index)] = result
+        """The result of a leg of the plan; legs done and given up are counted over the rounds of the sweep"""
+        state = self.plane(plane)
+        state['legs'][str(index)] = result
+        key = 'done' if result == LEG_DONE else 'given_up'
+        state[key] = state.get(key, 0) + 1
 
     def next_leg(self, plane):
         """
