@@ -3053,6 +3053,18 @@ Item_1000091 = Item(
     icon='UI/Icon/Item/tex_icon_item_kibocard_starcolor.png',
     icon_file='assets/item/icons/0cf49395f4009a1f.webp',
 )
+# 星临弦响
+Item_1100026 = Item(
+    id=1100026,
+    name='Item_1100026',
+    cn='星临弦响',
+    en='',
+    jp='星臨の弦音',
+    quality=4,
+    type=605,
+    icon='UI/Icon/Item/tex_icon_item_hero_grade_199002.png',
+    icon_file='assets/item/icons/42b648ef6ff91955.webp',
+)
 # 苗鸡木雕
 Item_1200001 = Item(
     id=1200001,

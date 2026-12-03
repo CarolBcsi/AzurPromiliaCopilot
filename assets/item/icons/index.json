@@ -3002,6 +3002,21 @@
     159
    ]
   },
+  "UI/Icon/Item/tex_icon_item_hero_grade_199002.png": {
+   "file": "42b648ef6ff91955.webp",
+   "items": [
+    "common_item:1100026"
+   ],
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "42b648ef6ff91955f990900f13103d290b15dfc5eae518ceda7b82254cd6dbff",
+   "source_size": [
+    242,
+    240
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_herochange01.png": {
    "file": "68b7068ad1d3a1e9.webp",
    "items": [

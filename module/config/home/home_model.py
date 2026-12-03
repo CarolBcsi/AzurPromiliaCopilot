@@ -29,7 +29,7 @@ class HomeFarm(a.GroupBase):
 
 
 class HomeBuild(a.GroupBase):
-    Enable: bool = True
+    Enable: bool = False
     NoLandLevel: int = 0
     Waiting: int = 0
     Expanded: int = 0

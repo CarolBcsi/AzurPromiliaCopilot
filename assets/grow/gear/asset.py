@@ -1,0 +1,145 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/grow/gear'
+
+# Characters, tab 装备: 详情, opens the summary of the stats
+GEAR_DETAIL = Asset(
+    path=_path_, name='GEAR_DETAIL',
+    button=(870, 535, 1030, 567),
+    template=lambda: (
+        Template(
+            area=(924, 543, 976, 563), color=(80, 82, 84)
+            # source='~v28_moyin_before.webp'
+        ),
+    )
+)
+# The summary of 详情: its header 属性加成
+GEAR_DETAIL_CHECK = Asset(
+    path=_path_, name='GEAR_DETAIL_CHECK',
+    template=lambda: (
+        Template(
+            area=(228, 166, 306, 190), color=(127, 127, 127)
+            # source='~v29_moyin_detail.webp'
+        ),
+    )
+)
+# 装备强化, the level-up page of a piece of gear: the title
+GEAR_ENHANCE_CHECK = Asset(
+    path=_path_, name='GEAR_ENHANCE_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(76, 27, 163, 52), color=(162, 163, 165)
+            # source='~v43_armor_enhance.webp'
+        ),
+    )
+)
+# 装备强化: the text 强化 on the yellow button
+GEAR_ENHANCE_CONFIRM = Asset(
+    path=_path_, name='GEAR_ENHANCE_CONFIRM',
+    button=(990, 600, 1215, 645),
+    template=lambda: (
+        Template(
+            area=(1078, 610, 1122, 636), color=(200, 170, 88)
+            # source='~v43_armor_enhance.webp'
+        ),
+    )
+)
+# Characters, tab 装备: the text 一键装备 on the yellow button (equips the best gear and 灵子 of the bag)
+GEAR_ONE_KEY = Asset(
+    path=_path_, name='GEAR_ONE_KEY',
+    button=(1043, 535, 1212, 567),
+    template=lambda: (
+        Template(
+            area=(1076, 543, 1134, 563), color=(226, 197, 102)
+            # source='~v28_moyin_before.webp'
+        ),
+    )
+)
+# 装备强化: 快速强化 not ticked (an empty circle)
+GEAR_QUICK_OFF = Asset(
+    path=_path_, name='GEAR_QUICK_OFF',
+    template=lambda: (
+        Template(
+            area=(1124, 447, 1218, 469), color=(219, 219, 217)
+            # source='~v43_armor_enhance.webp'
+        ),
+    )
+)
+# 装备强化: 快速强化 ticked (an orange check)
+GEAR_QUICK_ON = Asset(
+    path=_path_, name='GEAR_QUICK_ON',
+    template=lambda: (
+        Template(
+            area=(1124, 447, 1218, 469), color=(245, 229, 207)
+            # source='~v44_quick_enhance.webp'
+        ),
+    )
+)
+# The confirm of 一键赐予: 取消
+STAR_CANCEL = Asset(
+    path=_path_, name='STAR_CANCEL',
+    button=(742, 603, 898, 635),
+    template=lambda: (
+        Template(
+            area=(804, 610, 836, 629), color=(107, 108, 109)
+            # source='~r01_after_error.webp'
+        ),
+    )
+)
+# The confirm of 一键赐予: its button 一键赐予
+STAR_CONFIRM = Asset(
+    path=_path_, name='STAR_CONFIRM',
+    button=(962, 603, 1160, 635),
+    template=lambda: (
+        Template(
+            area=(1030, 609, 1092, 629), color=(95, 97, 96)
+            # source='~r01_after_error.webp'
+        ),
+    )
+)
+# The confirm of 一键赐予: 完成星赐将消耗以下道具，是否进行一键星赐 (the runes, their effect and the cost)
+STAR_CONFIRM_CHECK = Asset(
+    path=_path_, name='STAR_CONFIRM_CHECK',
+    template=lambda: (
+        Template(
+            area=(505, 184, 700, 202), color=(203, 204, 205)
+            # source='~r01_after_error.webp'
+        ),
+    )
+)
+# Characters, tab 星赐: the text 一键赐予 on the yellow button (gives every rune that can be given)
+STAR_ONE_KEY = Asset(
+    path=_path_, name='STAR_ONE_KEY',
+    button=(1013, 585, 1225, 622),
+    template=lambda: (
+        Template(
+            area=(1082, 593, 1160, 614), color=(211, 182, 94)
+            # source='~v50_star_current.webp'
+        ),
+    )
+)
+# The result of 一键赐予: LEVEL UP of the rune, 技能提升 / 属性提升, closed by a tap below
+STAR_RESULT = Asset(
+    path=_path_, name='STAR_RESULT',
+    template=lambda: (
+        Template(
+            area=(606, 300, 674, 320), color=(188, 189, 192)
+            # source='~r04_stuck3.webp'
+        ),
+    )
+)
+# Characters: the tab 星赐 selected, a white pill
+STAR_TAB_ON = Asset(
+    path=_path_, name='STAR_TAB_ON',
+    template=lambda: (
+        Template(
+            area=(238, 660, 300, 684), color=(217, 221, 226)
+            # source='~v50_star_current.webp'
+        ),
+    )
+)

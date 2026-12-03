@@ -68,6 +68,10 @@ def make_projection(folder):
                             'type': 4, 'level': 1, 'production_tabs': []}],
         'home_gathering_buildings': [{'id': '130011', 'building': 130011, 'building_group': 13001, 'labor_type': 3,
                                       'job': 2001}],
+        'home_blocks': [{'id': '101', 'name': zh('1号建筑区'), 'group': 1, 'level': 1, 'sequence': 1, 'block_type': 0,
+                         'start': [-64.0, -30.0], 'end': [-24.0, -5.0], 'size': [40, 25], 'unlock': None},
+                        {'id': '201', 'name': zh('1级牧场'), 'group': 4, 'level': 1, 'sequence': 1, 'block_type': 2,
+                         'start': None, 'end': None, 'size': None, 'unlock': '2004|5'}],
         'home_field_types': [{'id': '1', 'name': zh('旱田'), 'building': 20161}],
         'home_recipes': [{'id': '306001', 'name': zh('尘石砖'), 'output': [ref('common_item', 400101, 1)],
                           'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2}],
@@ -121,9 +125,32 @@ def make_projection(folder):
                               'drop_time': 1800, 'species': [500023]}],
     }
     data.update(world_projection(folder))
+    data.update(grow_projection())
     for name, value in data.items():
         with open(os.path.join(folder, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump(value, f, ensure_ascii=False)
+
+
+def grow_projection():
+    """Minimal progression datasets: two heroes with the same ranks, a 灵子, level curves, an experience item"""
+    ranks = [{'rank': 0, 'level_cap': 50, 'condition': '2009|3',
+              'cost': [ref('currency', 2, 1), ref('currency', 2, 20000)]},
+             {'rank': 1, 'level_cap': 60, 'condition': '', 'cost': []}]
+    return {
+        'heroes': [{'id': str(i), 'name': zh(n), 'ranks': ranks}
+                   for i, n in ((199001, '星临者'), (101010, '涂山小玉'))],
+        'hero_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
+                        {'level': 2, 'exp': 15, 'condition': '2004|20'}],
+        'kibo_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
+                        {'level': 2, 'exp': 0, 'condition': '2004|1'}],
+        'soulessences': [{'id': '10055', 'name': zh('远古秘钥'), 'rarity': 2, 'profession': 0, 'fodder_exp': 200,
+                          'ranks': [
+            {'rank': 1, 'level_cap': 30, 'condition': '2004|20', 'cost': [ref('currency', 2, 10000)]}]}],
+        'soulessence_levels': [{'rarity': 2, 'level': 1, 'exp': 10, 'exp_all': 0},
+                               {'rarity': 2, 'level': 2, 'exp': 15, 'exp_all': 10}],
+        'exp_items': [{'item': 'common_item:400101', 'exp': 100, 'target': 'hero_soul', 'quality': 0}],
+        'world_difficulties': [{'id': '3', 'name': zh('进阶'), 'note': zh('lv.11-lv.60'), 'task': 991030}],
+    }
 
 
 def world_projection(folder):
@@ -161,7 +188,7 @@ def world_projection(folder):
         'world_markers': [
             {'id': '1000001', 'name': zh('狼嚎平原·星脉节点'), 'type': 2, 'plane': 100000, 'region': 100004,
              'position': [-227.322, 137.31, -602.819], 'landing': landing, 'unlock': None, 'icon': icon,
-             'fog_mask': 'UI/MapMask/Sdf/tex_map_sdf_001_a1__ig.png', 'object': 200128},
+             'fog_mask': 'UI/MapMask/Sdf/tex_map_sdf_001_a1__ig.png', 'fog_mask_unlocked': True, 'object': 200128},
             {'id': '1004003', 'name': zh('新芽山谷'), 'type': 16, 'plane': 100000, 'region': 100004,
              'position': [-126.6, 200, -1036.4], 'landing': None, 'unlock': None, 'icon': None, 'fog_mask': None,
              'object': 200029}],
@@ -178,7 +205,8 @@ def world_projection(folder):
                           'zone': 100013, 'position': [-154.11, 103.613, -326.54],
                           'landing': {'position': [-161.681, 107.156, -367.974]}, 'enemy_group': 102,
                           'enemies': [400062], 'enemy': 400062, 'pet': 0, 'element': [7, 3], 'appear': '2007#106013',
-                          'unlock': None, 'reborn': '6|60', 'icon': None,
+                          'unlock': None, 'reborn': '6|60', 'icon': None, 'levels': [[1, 30], [2, 48]],
+                          'catch_hp': 2100,
                           'first_chest': {'id': 101, 'reward_display': [ref('currency', 3, 1)]}}],
         'gather_items': [{'id': '1001', 'name': zh('红果'), 'category': 1, 'category_name': zh('浆果'),
                           'item': 'common_item:400101', 'spawners': [11000], 'placed': {'100': 75}}],
@@ -198,10 +226,59 @@ def world_projection(folder):
                             'rarity_order': 1, 'catch_value': 20, 'fixed': False},
                            {'id': '10', 'item': None, 'name': {}, 'quality': None, 'rarity_order': 10,
                             'catch_value': 9999, 'fixed': True}],
+        'kibo_sources': [{'id': '500001', 'name': zh('迅狼'), 'codex': 1, 'codex_suffix': '', 'rarity': 3,
+                          'catchable': True, 'hint': zh('暂未发现该奇波，可前往新芽山谷-狼嚎平原寻找'),
+                          'hint_place': {'map': '新芽山谷', 'region': '狼嚎平原', 'map_id': 100000,
+                                         'region_id': 100004},
+                          'wild': [{'plane': 100000, 'position': [-74.88, -510.39, 119.2]}],
+                          'fights': [{'plane': 100000, 'position': [-260.04, -560.0, 100.0], 'kind': 'enemy_fixed',
+                                      'group': 3282}],
+                          'bosses': [], 'eggs': [{'egg': 20004001, 'shops': [{'good': 30001, 'shop': 130100}],
+                                                  'wild': []}],
+                          'shops': [], 'habitat': [10063], 'refresh': {'daily': '0#996762|1#1000'}}],
         'world_interactions': [{'id': '31', 'name': zh('激活星脉节点'), 'action': 13, 'ability': 'conversation',
                                 'priority': 0, 'range': 2.0, 'icon': 'UI/Icon/Interact/tex_dungeon_btn_dianji.png'},
                                {'id': '11', 'name': {}, 'action': 1, 'ability': '', 'priority': 0, 'range': 2.0,
                                 'icon': None}],
+        'quest_types': [{'id': '1', 'name': zh('星之旅谣'), 'english': 'MAIN', 'order': 1, 'color': '#EFC600',
+                         'icons': {'map_icon': 'UI/Icon/MapNode/tex_icon_mapnode_csd.png', 'icon': None}}],
+        'quests': [{'id': '106010', 'name': zh('初见新芽山谷'), 'type': 1, 'tab': 1, 'prev': [106009], 'level': 15,
+                    'unlock': '2007#106009|2004#15', 'trigger': None, 'auto_accept': True, 'exp': 1800,
+                    'rewards': [ref('currency', 3, 60)], 'steps': [1108, 1109]}],
+        'quest_steps': [{'id': '1108', 'quest': 106010, 'node': 74, 'desc': zh('离开村子'), 'reward_drop': 16001,
+                         'reward': [{'table': 'common_item', 'id': 1000001, 'min': 1, 'max': 1}],
+                         'mutex_spawners': [70100]},
+                        {'id': '99', 'quest': 100000, 'node': 1, 'desc': zh('别的任务'), 'reward_drop': None,
+                         'reward': [], 'mutex_spawners': []}],
+        'quest_targets': [{'id': '1108', 'step': 1108, 'desc': zh('调查周围环境'), 'btn': zh('交谈'), 'deliver': {},
+                           'counted': 0}],
+        'quest_graphs': [{'id': '106010', 'root': 3, 'end': 142, 'order': [3, 74, 142, 35], 'nodes': [
+            {'id': 74, 'type': 30, 'type_name': 'step', 'prev': [3], 'next': [142], 'conditions': [
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 15950, 'step': 1108,
+                 'track': {'transfer': 10050, 'scene': 100, 'plane': 100000, 'object': 10601006,
+                           'position': [-98.105, 199.191, -854.409],
+                           'transfer_point': {'city': 100, 'plane': 100000, 'position': [-220.018, 137.31, -611.864]}},
+                 'npc': 10601006, 'npc_data': {'unit': 600025, 'npc': 10601006, 'scene': 100, 'plane': 100000,
+                                               'position': [-106.62, 202.15, -847.87]}, 'range': 3, 'story': 0}],
+             'before': [{'handler': 2710, 'kind': 'TaskActionOpenPage', 'page': 'pageTaskBase'}],
+             'after': [{'handler': 0, 'kind': None, 'story': 101015}]},
+            {'id': 35, 'type': 30, 'type_name': 'step', 'prev': [], 'next': [], 'conditions': [
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 16400, 'step': 10201001, 'scene': 101,
+                 'scene_plane': 101000, 'track': {'transfer': 10001, 'scene': 100, 'plane': 100000, 'object': 201035,
+                                                  'position': None, 'object_position': [289.65, 204.378, -683.8]}},
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 15950, 'step': 1601, 'npc': 106016002,
+                 'start': 10, 'end': 14,
+                 'track': {'scene': 100, 'plane': 100000, 'object': 106016002, 'position': None},
+                 'npc_data': {'unit': 600622, 'npc': 106016002, 'scene': 100, 'plane': 100000,
+                              'position': [-405.09, 148.1, 141.81]}}],
+             'before': [], 'after': []},
+            {'id': 3, 'type': 10, 'type_name': 'start', 'prev': [], 'next': [74], 'conditions': [
+                {'handler': 1100, 'kind': 'ClientTriggerTime', 'class': 15600, 'step': 1514, 'start': 6, 'end': 18,
+                 'next_day': 1}], 'before': [], 'after': []},
+            {'id': 142, 'type': 50, 'type_name': 'end', 'prev': [74], 'next': [], 'conditions': [
+                {'handler': 2520, 'kind': 'TaskEnemiesGroupCreateBattle', 'class': 16000, 'step': None,
+                 'enemies': [{'spawner': 40005, 'plane': 100000, 'position': [46.43, 124.49, -354.87]}]}],
+             'before': [], 'after': []}]}],
     }
 
 
@@ -234,6 +311,15 @@ def test_generation_idempotent(tmp_path):
     assert "refresh=(4, '040000')" in files['tasks/home/keywords/shop.py']
     assert 'time_reduct=9000' in files['tasks/home/keywords/labor.py']
     assert 'limits=((1, 1), (15, 1))' in files['tasks/home/keywords/building.py']
+    # Progression: one line for all heroes, the 星识等级 of a level, the world difficulty of a breakthrough
+    line = files['tasks/grow/keywords/line.py']
+    assert 'LevelStep(level=2, exp=15, player_level=20)' in line
+    assert "cost=(('currency', 2, 1), ('currency', 2, 20000))" in line and 'world_difficulty=3' in line
+    assert 'GrowLine_12' in line
+    assert 'exp=100' in files['tasks/grow/keywords/exp.py'] and 'Item_400101' in item
+    assert "note='lv.11-lv.60'" in files['tasks/grow/keywords/difficulty.py']
+    soul = files['tasks/grow/keywords/soul.py']
+    assert "cn='远古秘钥'" in soul and 'rarity=2' in soul
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
@@ -244,6 +330,7 @@ def test_generation_idempotent(tmp_path):
     assert 'texture_size=(8192, 8192)' in plane and 'tiles=(8, 8, 1024)' in plane
     teleport = files['tasks/map/keywords/teleport.py']
     assert "kind='star_node'" in teleport and 'landing=(-220.018, -611.864)' in teleport
+    assert 'height=137.31' in teleport and 'landing_height=137.31' in teleport
     assert "kind='gate'" in teleport and 'arrival_plane_id=100000' in teleport
     assert "icon_file='assets/map/icons/cdcdcdcdcdcdcdcd.webp'" in teleport
     assert 'MapZone_100013' in files['tasks/map/keywords/region.py']
@@ -253,12 +340,15 @@ def test_generation_idempotent(tmp_path):
     assert objects['objects']['enemy_fixed'] == [[-260, -560, 100, 300001, 99010, 100004, 3282]]
     assert objects['objects']['star_node'][0][-1] == 1000001
     assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
+    assert 'levels=((1, 30), (2, 48))' in files['tasks/world/keywords/boss.py']
+    assert 'catch_hp=2100' in files['tasks/world/keywords/boss.py']
+    assert 'fog_hidden=True' in teleport
     # Gather items register their item, so the icon template comes along
     assert 'Item_400101' in files['tasks/item/keywords/item.py']
     species = files['tasks/kibo/keywords/species.py']
     assert 'Habitat(point=10063, plane=100000' in species and 'KiboWork(labour=3, score=(20, 35))' in species
     users = json.loads(files['assets/map/icons/index.json'])['icons']['UI/Icon/MapNode/tex_icon_mapnode_csd.png']
-    assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1']
+    assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1', 'QuestType_1']
     # 主线委托, in the order of the chapter and the stage
     quest = files['tasks/dungeon/keywords/main_quest.py']
     assert "label='Chp.Ⅰ'" in quest and 'stages=(2, 1)' in quest
@@ -272,8 +362,46 @@ def test_generation_idempotent(tmp_path):
     # 星结卡 with an item, the HUD rows with a text
     card = files['tasks/kibo/keywords/card.py']
     assert 'StarlinkCardKind_1' in card and 'power=20' in card and 'StarlinkCardKind_10' not in card
+    # Where species come from, the homestead's areas
+    source = files['tasks/kibo/keywords/source.py']
+    assert 'wild=((100000, -74.9, -510.4),)' in source
+    assert "fights=((100000, -260, -560, 'enemy_fixed', 3282),)" in source
+    assert 'eggs=(20004001,)' in source and 'egg_shops=((20004001, 30001, 130100),)' in source
+    assert 'hint_plane=100000' in source and 'hint_region=100004' in source
+    block = files['tasks/home/keywords/block.py']
+    assert 'start=(-64.0, -30.0)' in block and 'size=(40, 25)' in block and "unlock='2004|5'" in block
     interaction = files['tasks/map/keywords/interaction.py']
     assert 'WorldInteraction_31' in interaction and 'WorldInteraction_11' not in interaction
+    # Quests: the steps and HUD lines of the projected quests only, the graph in play order
+    quest = files['tasks/story/keywords/quest.py']
+    assert 'prev=(106009,)' in quest and 'level=15' in quest and "condition='2007#106009|2004#15'" in quest
+    assert 'steps=(1108, 1109)' in quest and 'exp=1800' in quest
+    step = files['tasks/story/keywords/step.py']
+    assert 'QuestStep_1108' in step and 'QuestStep_99' not in step
+    assert 'targets=(1108,)' in step and "reward=(('common_item', 1000001, 1, 1),)" in step
+    target = files['tasks/story/keywords/target.py']
+    assert "button='交谈'" in target and 'quest=106010' in target and 'counted=False' in target
+    assert "map_icon_file='assets/map/icons/" in files['tasks/story/keywords/quest_type.py']
+    graph = json.loads(files['assets/story/quest/quest_nodes.json'])['quests'][0]
+    assert [n['id'] for n in graph['nodes']] == [3, 74, 142, 35]
+    goto = graph['nodes'][3]['objectives'][0]
+    assert goto['scene'] == 101 and goto['scene_plane'] == 101000 and goto['position'] == [289.65, 204.38, -683.8]
+    # a talk window, the tracked NPC's position as the target
+    timed = graph['nodes'][3]['objectives'][1]
+    assert timed['time'] == [10, 14] and timed['position'] == [-405.09, 148.1, 141.81]
+    talk = graph['nodes'][1]['objectives'][0]
+    assert talk['kind'] == 'TaskAliveNpcInteractive' and talk['unit'] == 600025 and talk['range'] == 3
+    assert talk['form'] == 15950 and 'next_day' not in talk
+    assert graph['nodes'][0]['objectives'][0] == {'kind': 'ClientTriggerTime', 'form': 15600, 'step': 1514,
+                                                  'time': [6, 18], 'next_day': True}
+    assert talk['landing'] == [-220.02, 137.31, -611.86] and talk['npc_position'] == [-106.62, 202.15, -847.87]
+    assert graph['nodes'][1]['after'] == [{'kind': '', 'story': 101015}]
+    assert graph['nodes'][2]['objectives'][0]['enemies'] == [[40005, 100000, [46.43, 124.49, -354.87]]]
+    # The rows build the runtime classes
+    from tasks.story.keywords.classes import _graph
+    built = _graph(graph)
+    assert built.node_of_step(1108).objectives[0].npc_position == (-106.62, 202.15, -847.87)
+    assert built.node(142).objectives[0].enemies == ((40005, 100000, (46.43, 124.49, -354.87)),)
 
 
 def test_stale_icon_removed(tmp_path):

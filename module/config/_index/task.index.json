@@ -112,7 +112,9 @@
       "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
       "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
-      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"}
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
+      "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -129,6 +131,13 @@
       "Gather": {"file": "gather/gather_model.py", "cls": "Gather", "task": "Gather"}
     },
     "config": {"task": ["Gather"], "group": []}
+  },
+  "Grow": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Grow"},
+      "Grow": {"file": "grow/grow_model.py", "cls": "Grow", "task": "Grow"}
+    },
+    "config": {"task": ["Grow"], "group": []}
   },
   "Home": {
     "group": {
@@ -240,7 +249,9 @@
       "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
       "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
-      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"}
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
+      "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

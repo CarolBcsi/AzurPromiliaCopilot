@@ -57,6 +57,32 @@ class TestHatchPanel:
         assert ids(eggs) == [20101001]
 
 
+class TestUnstaffed:
+    """
+    A hatchery without a kibo (a new 孵化桩, 派驻 + over its tile, production 12-03 20:58): no 孵化效率 label,
+    the title 孵化桩 tells the page. It hatches all the same, in 5 h instead of 3 h 20 min with a 照料 kibo.
+    """
+
+    @image('home/hatch_unstaffed.webp')
+    def test_page(self, main: Home):
+        assert main.ui_get_current_page() == page_home_hatch
+        assert main.hatch_idle_rows() == 4
+
+    @image('home/hatch_unstaffed_free_egg.webp')
+    def test_start(self, main: Home, tmp_path):
+        assert main.ui_page_appear(page_home_hatch)
+        # a free egg selected: 开始孵化 for 5小时0分钟 (当前选择的星结卡不足: the chooser takes a card)
+        assert main.appear(HATCH_START)
+        main._hatch_codex = codex(tmp_path)
+        rank, eggs = main.hatch_selected()
+        assert ids(eggs) == [20101001]
+
+    @image('home/produce_furnace_bronze.webp')
+    def test_other_building(self, main: Home):
+        # the title of another building is no hatchery
+        assert not main.ui_page_appear(page_home_hatch)
+
+
 class TestDawnEgg:
     @image('codex/hatch_panel_dawn.webp')
     def test_free_eggs(self, main: Home, tmp_path):

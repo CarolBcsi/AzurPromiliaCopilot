@@ -120,13 +120,7 @@ class EventReward(SurveyReward):
         else:
             logger.warning(f'Event tab {title} not opened')
         # The content of the tab slides in
-        settle = Timer(2, count=4).start()
-        for _ in self.loop():
-            if self.handle_reward():
-                settle.reset()
-                continue
-            if settle.reached():
-                break
+        self.wait_until_stable(EVENT_CONTENT.button, timeout=Timer(3, count=6))
 
     def event_tab_unvisited(self, visited):
         """
@@ -157,10 +151,7 @@ class EventReward(SurveyReward):
         logger.hr('Event rewards', level=2)
         self.ui_ensure(page_event)
         # The tabs slide in after the page opens
-        settle = Timer(1.5, count=3).start()
-        for _ in self.loop():
-            if settle.reached():
-                break
+        self.wait_until_stable(EVENT_TAB_LIST.button, timeout=Timer(3, count=6))
 
         claimed = 0
         visited = set()

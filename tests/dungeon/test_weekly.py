@@ -48,6 +48,9 @@ class StubDungeon(Dungeon):
     def dungeon_potion_left(self):
         return False
 
+    def battle_pass_progress(self, tab='weekly'):
+        return {}
+
     def combat_call_quests(self):
         pass
 
@@ -173,3 +176,33 @@ class TestWeeklyRun:
         stub.stamina = 3
         stub.run()
         assert stub.runs == [('main', 'lost'), ('DailyDungeon_101', 3)]
+
+
+class TestWeeklySync:
+    def test_sync_from_battle_pass(self, stub):
+        # 游记 counts the runs done by hand: 主线委托 4/5 there, 3 in APC (coverage audit 12-03)
+        from tasks.battle_pass.keywords import BattlePassTask
+        from tasks.battle_pass.progress import TaskCard
+
+        def card(name, current, claimed=False):
+            task = BattlePassTask.find(name)
+            return task, TaskCard(task=task, current=current, total=task.target, claimed=claimed)
+
+        stub.config.MainQuestWeek.set(3)
+        stub.config.DungeonWeekWeapon.set(1)
+        cards = dict([card('BattlePassTask_1001205', 4), card('BattlePassTask_1001204', 5, claimed=True)])
+        reads = []
+        stub.battle_pass_progress = lambda tab='weekly': reads.append(tab) or cards
+        stub.dungeon_weekly_sync(DailyDungeon.find('DailyDungeon_101'))
+        assert reads == ['weekly']
+        assert stub.config.MainQuestWeek.Value == 4
+        assert stub.config.DungeonWeekMaterial.Value == 5
+        # The 武备获取 card was not read: its counter stays
+        assert stub.config.DungeonWeekWeapon.Value == 1
+
+    def test_no_read_when_done(self, stub):
+        # The counters say nothing is left this week: no visit to 游记
+        stub.config.MainQuestWeek.set(5)
+        stub.config.DungeonWeekWeapon.set(5)
+        stub.battle_pass_progress = lambda tab='weekly': pytest.fail('no read when nothing is left')
+        stub.dungeon_weekly_sync(DailyDungeon.find('DailyDungeon_101'))

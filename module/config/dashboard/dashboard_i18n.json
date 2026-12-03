@@ -244,5 +244,29 @@
         "help": "Kibo eggs bought at 特殊兑换 this week, resets on Monday 04:00"
       }
     }
+  },
+  "GrowTeamLevel": {
+    "_info": {
+      "zh-CN": {
+        "name": "队伍等级",
+        "help": "当前编队里最低的角色等级 / 养成的目标等级"
+      },
+      "en-US": {
+        "name": "Team Level",
+        "help": "Lowest character level of the current team / the level Growth raises it to"
+      }
+    }
+  },
+  "GrowCrystalExp": {
+    "_info": {
+      "zh-CN": {
+        "name": "星脉结晶经验",
+        "help": "背包里全部星脉结晶合计的经验值"
+      },
+      "en-US": {
+        "name": "星脉结晶 Exp",
+        "help": "Experience in all the 星脉结晶 in the bag"
+      }
+    }
   }
 }

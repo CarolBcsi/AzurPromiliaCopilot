@@ -20,12 +20,14 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.map.bigmap.asset import (
     BIGMAP_DETAIL_CHECK,
     BIGMAP_GOTO_WORLD,
     BIGMAP_MARK_CHECK,
     BIGMAP_TELEPORT,
     BIGMAP_TRACK,
+    BIGMAP_UNTRACK,
     BIGMAP_ZOOM_KNOB,
     WORLDMAP_CHECK,
 )
@@ -37,6 +39,7 @@ from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, p
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.markers import overlays
+from tasks.map.bigmap.track import bigmap_tracked_edge
 from tasks.map.bigmap.view import (
     SCREEN_CENTRE, BigmapView, NodeIcon, default_scale, find_player, fog_ratio, locate_labels, locate_texture)
 
@@ -50,6 +53,8 @@ PLANE_DRAG = (0, 150)
 PLANE_UNKNOWN = 3
 # Times another map may open after choosing one on the world map before giving up
 PLANE_SWITCHES = 3
+# Screen px around the point of a view predicted under the fog where the icon of a teleport is looked for
+PREDICTED_ICON_RADIUS = 100
 # Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
 OCR_TITLE = Ocr((945, 28, 1255, 64), name='OCR_BIGMAP_TITLE')
 # Area labels written on the map
@@ -161,6 +166,8 @@ class BigMap(UI):
     teleport_locked = set()
     # Teleports not found on the map, by how many times in a row; locked after TELEPORT_MISSES
     teleport_missing = {}
+    # Teleports tracked (追踪) by teleport_track(), their icon on the map looks different then
+    teleport_tracked = set()
 
     """
     Map and zoom
@@ -403,6 +410,27 @@ class BigMap(UI):
     Localisation
     """
 
+    def bigmap_readable(self, plane):
+        """
+        If the big map of a plane shows enough of it to be located where it opens: a map never explored is all fog.
+
+        Returns:
+            bool:
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        readable = False
+        if self.bigmap_plane_set(plane):
+            for _ in self.loop(timeout=4):
+                if self.bigmap_locate(labels=False) is not None:
+                    readable = True
+                    break
+        logger.attr('BigmapReadable', f'{MapPlane.find(plane).cn}: {readable}')
+        self.ui_goto_main()
+        return readable
+
     def bigmap_locate(self, prior=None, labels=True):
         """
         Where the big map looks, on the current screenshot.
@@ -599,9 +627,32 @@ class BigMap(UI):
         """
         self.ui_goto(page_bigmap)
 
-    def _teleport_select(self, teleport, trials=3):
+    def bigmap_view_at(self, plane, position):
+        """
+        The view of the big map opened with the player at a world position: the map opens centred on the player, at
+        its own zoom; near an edge it stops at the edge.
+
+        Args:
+            plane (MapPlane | int | str):
+            position (tuple[float, float]): World (x, z) of the player
+
+        Returns:
+            BigmapView: A predicted view
+        """
+        plane = MapPlane.find(plane)
+        scale = self.bigmap_scale or default_scale(plane)
+        u, v = plane.world_to_map(*position)
+        origin = (SCREEN_CENTRE[0] - scale * u, SCREEN_CENTRE[1] - scale * v)
+        return BigmapView(plane, scale, origin, method='predict').clamped()
+
+    def _teleport_select(self, teleport, trials=3, prior=None):
         """
         Tap the teleport on the map until its detail opens.
+
+        Args:
+            teleport (Teleport):
+            trials (int):
+            prior (BigmapView): Where the map is known to look, bigmap_view_at(): on a map all fog the only start
 
         Returns:
             bool | None: If selected, False if nothing with its name could be selected,
@@ -646,7 +697,8 @@ class BigMap(UI):
                 if clicked >= trials:
                     logger.warning(f'Cannot select {teleport.cn}')
                     return False
-                point = self.bigmap_goto(teleport.position)
+                point = self.bigmap_goto(teleport.position, prior=prior)
+                prior = None
                 if point is None:
                     return None
                 # Tap the icon, never the empty map: a tap there opens a panel to place a marker of one's own
@@ -677,8 +729,10 @@ class BigMap(UI):
         """
         icon = NodeIcon.get(teleport.icon_file)
         similarity = 0.
+        # A view predicted under the fog drifts with every drag: look wider, the title of the detail tells the node
+        radius = PREDICTED_ICON_RADIUS if self.view is not None and self.view.method == 'predict' else 24
         for _ in self.loop(timeout=6):
-            similarity, centre = icon.find(self.device.image, point)
+            similarity, centre = icon.find(self.device.image, point, radius=radius)
             if similarity >= NodeIcon.SIMILARITY:
                 logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
                 return centre
@@ -686,6 +740,11 @@ class BigMap(UI):
         predicted = self.view is not None and self.view.method == 'predict'
         if not predicted and is_icon_covered(self.device.image, self.view, point):
             logger.info(f'Teleport icon covered at ({point[0]:.0f}, {point[1]:.0f}), tap it all the same')
+            return point
+        if predicted and teleport in self.teleport_tracked:
+            # A node tracked has another icon on the map (live: 融冬湖 0.82 before 追踪, 0.20 after): tap where the
+            # view puts it, the title of the detail tells
+            logger.info(f'Teleport icon of {teleport.cn} tracked, tap ({point[0]:.0f}, {point[1]:.0f})')
             return point
         logger.warning(f'{teleport.cn} is not drawn at ({point[0]:.0f}, {point[1]:.0f}), similarity {similarity:.3f}')
         return None
@@ -724,7 +783,7 @@ class BigMap(UI):
             if self.ui_additional():
                 continue
 
-    def _teleport_state(self, teleport):
+    def _teleport_state(self, teleport, centre=None):
         """
         Select a teleport on the big map and read its detail.
 
@@ -748,7 +807,8 @@ class BigMap(UI):
             self.bigmap_scale = None
             self.bigmap_plane_set(teleport.plane)
 
-        selected = self._teleport_select(teleport)
+        prior = self.bigmap_view_at(teleport.plane, centre) if centre is not None else None
+        selected = self._teleport_select(teleport, prior=prior)
         if selected is None:
             logger.warning(f'Teleport {teleport.cn}: the big map is not localised')
             return None
@@ -798,7 +858,7 @@ class BigMap(UI):
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
         return True
 
-    def teleport_activated(self, teleport):
+    def teleport_activated(self, teleport, centre=None):
         """
         If a teleport is activated, read on the big map without teleporting: its detail shows 传送, not 追踪.
         teleport_locked follows what it reads.
@@ -818,10 +878,98 @@ class BigMap(UI):
         logger.hr(f'Teleport check {teleport.cn}', level=2)
         if teleport.kind == 'gate' or not teleport.landing:
             raise ScriptError(f'{teleport} is a scene gate, not a teleport')
-        state = self._teleport_state(teleport)
+        state = self._teleport_state(teleport, centre=centre)
         logger.attr('TeleportActivated', f'{teleport.cn}: {state}')
         self.ui_goto_main()
         return state
+
+    def _teleport_select_tracked(self, teleport):
+        """
+        Select the node tracked by its marker pinned to the edge of the map: a tap there centres the map on it, a tap
+        at the centre opens its detail. Under the fog the view is not known, the marker is.
+
+        Returns:
+            bool: If its detail opened
+
+        Pages:
+            in: page_bigmap
+        """
+        for _ in self.loop(timeout=4):
+            edge = bigmap_tracked_edge(self.device.image)
+            if edge is None:
+                continue
+            logger.info(f'Teleport tracked {teleport.cn} pinned at ({edge[0]:.0f}, {edge[1]:.0f})')
+            x, y = (int(round(v)) for v in edge)
+            self.device.click(ClickButton((x - 4, y - 4, x + 5, y + 5), name='BIGMAP_TRACKED_EDGE'))
+            self.view = None
+            for _ in self.loop(timeout=3):
+                pass
+            self.device.click(ClickButton((636, 354, 645, 363), name='BIGMAP_TRACKED_NODE'))
+            for _ in self.loop(timeout=3):
+                if self.appear(BIGMAP_DETAIL_CHECK) and is_teleport_title(self.bigmap_title(), teleport):
+                    logger.info(f'Teleport selected: {teleport.cn}')
+                    return True
+            if self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK):
+                self.ui_goto(page_bigmap)
+            return False
+        return False
+
+    def teleport_track(self, teleport, track=True, centre=None):
+        """
+        追踪 a node that is not activated, or 取消追踪 again: its marker on the world HUD gives the distance and the
+        bearing to it where nothing else gives a position (tasks/map/bigmap/track.py). Tracking a node takes the
+        place of the quest's marker, 取消追踪 brings that back.
+
+        Args:
+            teleport (Teleport | int | str):
+            track (bool): True to track, False to stop tracking
+            centre (tuple[float, float]): Where the player stands, the map opens centred there: on a map all fog
+                the view to start from (a 星脉节点 is drawn grey in the fog, a 简易节点 is not drawn)
+
+        Returns:
+            bool: If it is tracked (track) or not (not track) afterwards; False also for a node of another map than
+                the one the character is on, the game would teleport there first
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        teleport = Teleport.find(teleport)
+        logger.hr(f'Teleport {"track" if track else "untrack"} {teleport.cn}', level=2)
+        done = False
+        if self.bigmap_plane_set(teleport.plane) and (
+                not track and self._teleport_select_tracked(teleport)
+                or self._teleport_select(
+                    teleport, prior=self.bigmap_view_at(teleport.plane, centre) if centre is not None else None)):
+            for _ in self.loop(timeout=8):
+                # The game offers a teleport: 是否传送至目标附近? (tracked all the same), or
+                # 当前并未身处「...」，是否传送至附近? (a node of another map, not tracked). 取消 both, the dialog has
+                # both buttons
+                if self.appear(POPUP_CONFIRM) and self.appear_then_click(POPUP_CANCEL, interval=2):
+                    logger.info('Teleport track: no teleport to it')
+                    continue
+                # Activated already: 传送, nothing to track (live: 丰饶谷地, activated by a walk passing it)
+                if self.appear(BIGMAP_TELEPORT):
+                    logger.info(f'Teleport track: {teleport.cn} is activated')
+                    self.teleport_locked.discard(teleport)
+                    break
+                # 追踪 is inside 取消追踪: the tracked state first
+                tracked = self.appear(BIGMAP_UNTRACK)
+                if tracked == track:
+                    done = True
+                    break
+                if tracked:
+                    self.appear_then_click(BIGMAP_UNTRACK, interval=2)
+                else:
+                    self.appear_then_click(BIGMAP_TRACK, interval=2)
+        tracked = track if done else not track
+        if tracked:
+            self.teleport_tracked.add(teleport)
+        else:
+            self.teleport_tracked.discard(teleport)
+        logger.attr('TeleportTracked', f'{teleport.cn}: {tracked}')
+        self.ui_goto_main()
+        return done
 
     def teleport_nearest(self, plane, position):
         """

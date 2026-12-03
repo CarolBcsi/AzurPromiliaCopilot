@@ -329,6 +329,22 @@ page_get_pet = Page(GET_PET_CHECK)
 page_get_pet.link(GET_PET_CLOSE, destination=page_main)
 
 """
+Kibo duel (tasks/kiboduel, extras): the prep page and the team editor of a duelist, the result page of a duel.
+A duel still running is given up by PopupHandler.handle_duel_leftover(), its result page is then left here.
+"""
+from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT  # noqa: E402
+
+# 奇波对决 after talking to a duelist: the two teams, 开始对决 and 阵容编辑, its X goes back to the world
+page_duel_prep = Page(DUEL_EDIT)
+page_duel_prep.link(MENU_CLOSE, destination=page_main)
+# 阵容编辑, the duel team editor, its return arrow goes back to the prep page
+page_duel_editor = Page(DUEL_EDITOR_SAVE)
+page_duel_editor.link(MENU_BACK, destination=page_duel_prep)
+# DUEL DEFEAT, after a duel given up or lost: 退出挑战 loads back into the world
+page_duel_result = Page(DUEL_DEFEAT)
+page_duel_result.link(DUEL_EXIT, destination=page_main)
+
+"""
 Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings
 """
 from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402
@@ -351,3 +367,62 @@ page_codex_shop.link(MENU_CLOSE, destination=page_main)
 HATCH_CARDS_CLOSE = ClickButton((1138, 130, 1172, 164), name='HATCH_CARDS_CLOSE')
 page_hatch_cards = Page(HATCH_CARDS_CHECK)
 page_hatch_cards.link(HATCH_CARDS_CLOSE, destination=page_home_hatch)
+
+"""
+Grow (tasks/grow): 角色 and 奇波小屋 from the main menu, the level-up panels below 角色.
+The 升级 panel, 编队 and 奇波喂食 close by the usual X / return arrow; 装备替换, the level-up page of a 灵子 and its
+material picker are on a light background and have their own.
+"""
+from assets.grow.character.asset import CHARACTER_CHECK, MENU_GOTO_CHARACTER  # noqa: E402
+from assets.grow.kibo.asset import KIBO_CHECK, MENU_GOTO_KIBO  # noqa: E402
+from assets.grow.level.asset import LEVEL_CHECK  # noqa: E402
+from assets.grow.soul.asset import (  # noqa: E402
+    SOUL_CHECK, SOUL_CLOSE, SOUL_PICKER_CHECK, SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK)
+
+# 角色, the main menu or the HUD; its tabs 详情 星赐 装备 定弦 资料 share the title
+page_character = Page(CHARACTER_CHECK)
+page_menu.link(MENU_GOTO_CHARACTER, destination=page_character)
+page_character.link(MENU_CLOSE, destination=page_menu)
+# 升级 of a character, the + of its level bar
+page_level = Page(LEVEL_CHECK)
+page_level.link(MENU_CLOSE, destination=page_character)
+# 装备替换, the 灵子 and the equipment of a character, the big circle of the tab 装备
+page_soul_replace = Page(SOUL_REPLACE_CHECK)
+page_soul_replace.link(SOUL_REPLACE_BACK, destination=page_character)
+# The material picker over the level-up page of a 灵子, closed by a tap on the card right of it (the tooltip of a
+# picked item covers the middle). Before page_soul: both match
+SOUL_PICKER_CLOSE = ClickButton((820, 300, 900, 400), name='SOUL_PICKER_CLOSE')
+page_soul_picker = Page(SOUL_PICKER_CHECK)
+# Level-up page of a 灵子, 强化 of 装备替换
+page_soul = Page(SOUL_CHECK)
+page_soul_picker.link(SOUL_PICKER_CLOSE, destination=page_soul)
+page_soul.link(SOUL_CLOSE, destination=page_soul_replace)
+# The confirm of 一键赐予 (星赐) with the runes and the cost; a run cut off on it leaves by 取消
+from assets.grow.gear.asset import STAR_CANCEL, STAR_CONFIRM_CHECK  # noqa: E402
+
+page_star_confirm = Page(STAR_CONFIRM_CHECK)
+page_star_confirm.link(STAR_CANCEL, destination=page_character)
+# Its result, LEVEL UP of the rune, closed by a tap below the panel
+from assets.grow.gear.asset import STAR_RESULT  # noqa: E402
+
+STAR_RESULT_CLOSE = ClickButton((560, 600, 720, 660), name='STAR_RESULT_CLOSE')
+page_star_result = Page(STAR_RESULT)
+page_star_result.link(STAR_RESULT_CLOSE, destination=page_character)
+# 奇波小屋, the kibo box
+page_kibo = Page(KIBO_CHECK)
+page_menu.link(MENU_GOTO_KIBO, destination=page_kibo)
+page_kibo.link(MENU_CLOSE, destination=page_menu)
+# 材料返还 after a feed past the cap, closed by a tap below; under it is 奇波喂食, left by its return arrow
+from assets.grow.kibo.asset import FEED_REFUND  # noqa: E402
+
+from assets.grow.kibo.asset import FEED_CHECK, TEAM_CHECK  # noqa: E402
+
+FEED_REFUND_CLOSE = ClickButton((560, 620, 720, 680), name='FEED_REFUND_CLOSE')
+page_feed_refund = Page(FEED_REFUND)
+# 奇波喂食 (and its fruits, same title), from the box or from the magnifier of 编队; its arrow goes back there
+page_feed = Page(FEED_CHECK)
+page_feed.link(MENU_BACK, destination=page_kibo)
+page_feed_refund.link(FEED_REFUND_CLOSE, destination=page_feed)
+# 编队: the team of the main menu, or the kibo of a member opened from 角色; never changed here, only left
+page_team = Page(TEAM_CHECK)
+page_team.link(MENU_CLOSE, destination=page_menu)

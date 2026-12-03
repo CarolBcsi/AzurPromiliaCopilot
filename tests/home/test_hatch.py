@@ -84,6 +84,14 @@ class TestPanel:
     def test_cook_is_no_hatchery(self, main: Home):
         assert main.ui_get_current_page() == page_home_cook
         assert not main.ui_page_appear(page_home_hatch)
+
+    @image('home/hatch_showcase_new.webp')
+    def test_showcase_new_species(self, main: Home):
+        # The showcase of a kibo new to the codex (NEW, a lighter bottom): matched by brightness, the colour differs
+        # (production 12-03 20:49 waited on it until GameStuckError)
+        assert main.appear(SHOWCASE_CLOSE)
+        x1, y1, x2, y2 = get_button(SHOWCASE_CLOSE).button
+        assert y1 > 660 and x1 > 500
         assert not main.appear(HATCH_CARD_SHORT)
 
 

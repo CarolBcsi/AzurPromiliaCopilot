@@ -210,14 +210,20 @@ class Scroll:
         self.drag_interval.clear()
         self.drag_timeout.reset()
         dragged = 0
+        # A position between the ends is reached within drag_threshold, an end only at the end
+        threshold = self.drag_threshold
         if position <= self.edge_threshold:
             random_range = np.subtract(0, self.edge_add)
+            threshold = self.edge_threshold
         if position >= 1 - self.edge_threshold:
             random_range = self.edge_add
+            threshold = self.edge_threshold
 
+        reached = False
         for _ in main.loop(skip_first=skip_first_screenshot):
             current = self.cal_position(main)
-            if abs(position - current) < self.drag_threshold:
+            if abs(position - current) < threshold:
+                reached = True
                 break
             if self.length:
                 self.drag_timeout.reset()
@@ -232,6 +238,11 @@ class Scroll:
                 self.drag(main, current, position, random_range=random_range, distance_check=distance_check)
                 self.drag_interval.reset()
                 dragged += 1
+
+        if dragged and reached:
+            # The drags got the thumb there: progress, not a click repeated on a stuck screen. A long list takes
+            # more drags than GameTooManyClickError allows; a set that never gets there keeps them in the record
+            main.device.click_record_remove(self.name)
 
         return dragged
 
