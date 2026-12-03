@@ -28,7 +28,7 @@ class Character:
     START_WALK = 0.35
     START_RUN = 0.15
 
-    def __init__(self, position, camera, walls=(), motion=MotionModel, ignore_touches=0):
+    def __init__(self, position, camera, walls=(), motion=MotionModel, ignore_touches=0, ignore_releases=0):
         self.p = np.array(position, float)
         self.camera = camera
         self.walls = list(walls)
@@ -44,6 +44,8 @@ class Character:
         # The game ignores the first touches after idling
         self.ignore_touches = ignore_touches
         self.ignored = False
+        # A mount that runs on after the first releases
+        self.ignore_releases = ignore_releases
 
     def apply(self, command: Command):
         if command.action in ('steer', 'jump'):
@@ -56,6 +58,8 @@ class Character:
             self.run = command.run
             if command.action == 'jump':
                 self.jump_until = self.time + 0.6
+        elif command.action == 'release' and self.ignore_releases > 0:
+            self.ignore_releases -= 1
         elif command.action == 'release' or command.is_end:
             self.down = False
 
@@ -311,6 +315,22 @@ class TestGoto:
             t += 0.33
         assert dead.metres > 15
         assert distance(dead.position, character.p) < 0.1 * dead.metres + 1.
+
+    def test_runs_on_after_the_release(self):
+        # A mount does not take the release: it runs past the target and on at 7.9 m/s, the walk steers it back
+        class Riding(MotionModel):
+            WALK_SPEED = 7.9
+            RUN_SPEED = 7.9
+            COAST_RUN = 2.
+            COAST_WALK = 2.
+
+        controller = GotoController(Waypoint((60., 0.)), motion=Riding)
+        character = Character((0., 0.), camera=0., motion=Riding, ignore_releases=1)
+        action, log = simulate(controller, character)
+        assert action == 'arrive'
+        assert distance(character.p, (60., 0.)) <= 3.
+        released = [t for t, _, c in log if c.action == 'release']
+        assert released and any(c.action == 'steer' for t, _, c in log if t > released[0])
 
     def test_already_there(self):
         controller = GotoController(Waypoint((1., 1.)))

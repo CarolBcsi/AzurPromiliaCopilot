@@ -191,6 +191,8 @@ class GotoController:
     STILL_DISTANCE = 0.25
     # The first touch after the character stood idle for a while is sometimes ignored by the game:
     # no move at all this long after the finger went down, lift it and put it down again
+    # Going on this much further from the target after a release is a release the game did not take
+    SETTLE_DRIFT = 3.
     RETOUCH_TIME = 1.5
     RETOUCH_DISTANCE = 0.5
     RETOUCH_MAX = 1
@@ -227,8 +229,9 @@ class GotoController:
         self.best_time = 0.
         self.jumps = 0
         self.jump_best = None
-        # After a predictive release, wait for the character to stop before deciding
+        # After a predictive release, wait for the character to stop before deciding, the distance left then
         self.settling = False
+        self.settle_remain = 0.
         # Position when the finger went down, and the number of times it was put down again
         self.down_position = None
         self.retouches = 0
@@ -426,14 +429,20 @@ class GotoController:
                 return Command('arrive')
             if self.down:
                 self.settling = True
+                self.settle_remain = remain
                 return self._release()
             if not moved:
                 return Command('arrive')
             return Command('wait')
         if self.settling:
-            # Released before the target, wait until the character stands, then go on
-            if moved:
+            # Released before the target, wait until the character stands, then go on. One that goes on away
+            # from the target did not take the release: steer it again (bench 12-03 07:28: a mount ran on 78 m
+            # at 7.8 m/s after the release, the walk waited for it to stop)
+            if moved and remain <= self.settle_remain + self.SETTLE_DRIFT:
                 return Command('wait')
+            if moved:
+                logger.info(f'Goto {self.waypoint}: goes on {remain - self.settle_remain:.1f}m after the release, '
+                            f'steer again')
             self.settling = False
 
         # Timeout
@@ -477,6 +486,7 @@ class GotoController:
             stop_next = stop_now - self.speed * self.interval
             if stop_next < -self.threshold or (abs(stop_now) <= self.threshold and abs(stop_next) >= abs(stop_now)):
                 self.settling = True
+                self.settle_remain = remain
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold
         run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())
