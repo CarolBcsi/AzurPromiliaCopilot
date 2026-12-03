@@ -140,10 +140,6 @@
         "help": "Collect finished food, and cook a new batch while the stock is below the target."
       }
     },
-    "Enable": {
-      "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
-    },
     "Recipe": {
       "zh-CN": {
         "name": "食谱",
@@ -836,10 +832,6 @@
         "help": "Open every hatchery in the building management and take the kibo that have hatched; new kibo go into the kibo codex."
       }
     },
-    "Enable": {
-      "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
-    },
     "Incubate": {
       "zh-CN": {
         "name": "孵化新蛋",
@@ -923,10 +915,6 @@
         "name": "Make order goods",
         "help": "Read what the orders of the board miss and make it in the production buildings from the materials in stock; later runs take the goods and submit the orders. Nothing is bought; raw materials such as ores and fruit only come from gathering. Processed goods in stock (尘石砖, 软木板 ...) are used for the orders too, leave this off if you keep them for buildings."
       }
-    },
-    "Enable": {
-      "zh-CN": {"name": "启用", "help": ""},
-      "en-US": {"name": "Enable", "help": ""}
     },
     "Orders": {
       "zh-CN": {

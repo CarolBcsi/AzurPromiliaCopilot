@@ -1,10 +1,12 @@
 from collections import Counter
+from datetime import timedelta
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
-from tasks.base.page import page_home
+from tasks.base.page import page_home, page_home_cook
+from tasks.home.base import home_hours
 from tasks.home.collect import HomeCollect
 from tasks.home.construct import HomeConstruct
 from tasks.home.cook import HomeCook
@@ -13,21 +15,39 @@ from tasks.home.feed import HomeFeed
 from tasks.home.forge import HomeForge
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
-from tasks.home.scene import HomeExpand
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
+from tasks.home.scene import HomeExpand
+
+# A batch ends a little later than its timer
+CHORE_MARGIN = timedelta(minutes=2)
 
 
-class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeForge, HomeConstruct,
-           HomeProduce, HomeOrder):
+def chore_delay(config, finish):
+    """
+    Delay a chore to the first of its batches to end; if none works, to the pace of the Home task (Home.RunInterval).
+
+    Args:
+        config (Config):
+        finish (list[int]): Seconds until each working row is done
+    """
+    if finish:
+        target = getnow() + timedelta(seconds=min(finish)) + CHORE_MARGIN
+        logger.info(f'Next run when the first batch is done: {target.astimezone()}')
+        config.task_delay(target=target, server_update=True)
+    else:
+        config.task_delay(minute=home_hours(config) * 60, server_update=True)
+
+
+class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeForge, HomeConstruct, HomeOrder):
     @alasio_task('Home')
     def run(self):
         """
-        One trip to the homestead hub: collect, labour, fields, farm, cook, feed, hatch, orders, production.
-        Cooking comes before feeding so the food cooked from fresh wheat is fed in the same run.
-        Goods made for the orders are taken by the collect of the next run, which then submits them.
+        One trip to the homestead hub: collect, labour, buildings and fields, farm, feed, forge, orders.
+        The cooking pot, the hatchery and the production for the orders are tasks of their own (HomeCook, HomeHatch,
+        HomeProduce), each back when its batches are done.
         """
-        # cooking, feeding and orders count for daily / weekly quests
+        # feeding, forging and orders count for daily / weekly quests
         quest = False
         self.home_needs = Counter()
         if self.config.HomeCollect.Enable:
@@ -44,38 +64,65 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, Hom
             self.construct()
         if self.config.HomeFarm.Enable:
             self.farm()
-        if self.config.HomeCook.Enable:
-            quest |= self.cook() > 0
-        if self.config.HomeFeed.Enable:
-            quest |= self.feed() > 0
-        if self.config.HomeHatch.Enable:
-            self.hatch()
+        if self.config.HomeFeed.Enable and self.feed() > 0:
+            quest = True
+            # the stock of food went down, the pot cooks what the next feeds need
+            self.config.task_call('HomeCook', force_call=False)
         if self.config.HomeForge.Enable:
-            # before production: what the forge lacks is made with the order goods
             quest |= self.forge() > 0
-        if self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0:
-            quest |= self.order_submit_all() > 0
-        produce = 0
-        if self.config.HomeProduce.Enable:
-            produce = self.produce()
-
-        if self.config.HomeProduce.Enable:
-            self.home_needs_save()
+        if self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0 and self.order_submit_all() > 0:
+            quest = True
+            # new orders on the board, production makes what they miss
+            self.config.task_call('HomeProduce', force_call=False)
+        # the products the forge lacks are made by HomeProduce
+        self.home_needs_save('home', make=self.forge_short or {})
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
-
         minutes = self.config.Home.RunInterval * 60
-        if produce:
-            # back when the goods are done, the buildings work faster than the base time of the recipes
-            minutes = min(minutes, max(5, produce // 60 + 2))
-        target = None
-        if self.config.HomeProduce.Enable:
-            # A run before the goods of an earlier one are done (server update, started by hand) finds the
-            # buildings busy, their names under bubbles; the time the earlier run set stays if it is sooner.
-            previous = self.config.Scheduler.NextRun
-            if previous is not None and previous > getnow():
-                target = previous
-        logger.info(f'Home done, next run in {minutes} min or after the server update'
-                    + (f' or at {target.astimezone()}' if target else ''))
-        self.config.task_delay(minute=minutes, server_update=True, target=target)
+        logger.info(f'Home done, next run in {minutes} min or after the server update')
+        self.config.task_delay(minute=minutes, server_update=True)
+
+
+class HomeCookTask(HomeCook):
+    @alasio_task('HomeCook')
+    def run(self):
+        """
+        Take the cooked food, cook what two feeds of the table need; back when the batch is done.
+        """
+        self.ui_ensure(page_home)
+        self.home_state()
+        if self.cook() > 0:
+            # a cooking counts for the daily quests
+            self.config.task_call('DailyQuest', force_call=False)
+            self.config.task_call('BattlePass', force_call=False)
+        self.device.screenshot()
+        finish = self.panel_finish_times() if self.ui_page_appear(page_home_cook) else []
+        chore_delay(self.config, finish)
+
+
+class HomeHatchTask(HomeHatch):
+    @alasio_task('HomeHatch')
+    def run(self):
+        """
+        Take the kibo of the hatcheries and start new eggs.
+        """
+        self.hatch()
+        chore_delay(self.config, [])
+
+
+class HomeProduceTask(HomeProduce):
+    @alasio_task('HomeProduce')
+    def run(self):
+        """
+        Make in the production buildings what the orders of the board and the forge miss; back when the first batch
+        is done, the next run takes it and makes the next step of the chain.
+        """
+        self.home_needs = Counter()
+        finish = self.produce()
+        self.home_needs_save('orders')
+        if self.produce_made:
+            # a production counts for the daily quests
+            self.config.task_call('DailyQuest', force_call=False)
+            self.config.task_call('BattlePass', force_call=False)
+        chore_delay(self.config, finish)

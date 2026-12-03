@@ -14,14 +14,13 @@ import time
 from alasio.logger import logger
 
 from module.base.button import ClickButton
-from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building, page_home_produce
+from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeBuildingRecipe
 from tasks.home.ocr import NeedCounter
+from tasks.home.panel import OCR_PANEL_RECIPES, PANEL_QUEUE, PanelTabs, ProductionPanel
 from tasks.home.place import PlaceMemory
-from tasks.home.produce import (
-    OCR_PRODUCT_NAME, OCR_RECIPE_LIST, PRODUCT_MIN, RECIPE_TAB, RECIPE_TAB_PITCH, HomeProduce)
 
 WORKBENCH = 1000
 # HomeBuilding ids in the order they are crafted: 闪锡矿场 (a mine of a new ore), 磨坊 (flours), 孵化桩 (more eggs),
@@ -43,7 +42,7 @@ def building_recipe(building):
     return None
 
 
-class HomeConstruct(HomeProduce):
+class HomeConstruct(ProductionPanel, HomeBuildingList):
     def construct_cards(self, caps):
         """
         Args:
@@ -53,12 +52,10 @@ class HomeConstruct(HomeProduce):
             dict[int, tuple[int, ClickButton]]: HomeBuilding id -> (buildings the homestead has, the card) of the
                 cards in view that show their counter
         """
-        names = {normalize(b.cn): b for b in HomeBuilding.instances.values() if b.id in caps}
+        candidates = [HomeBuilding.find(b) for b in caps]
         out = {}
-        for result in OCR_RECIPE_LIST.detect_and_ocr(self.device.image):
-            building = names.get(normalize(result.ocr_text))
-            if building is None:
-                continue
+        for result in OCR_PANEL_RECIPES.matched_ocr(self.device.image, HomeBuilding, candidates=candidates):
+            building = result.matched_keyword
             x1, y1, x2, y2 = result.box
             column = min(CARD_COLUMNS, key=lambda c: abs(c - (x1 + x2) // 2))
             # "1/3" in white at the bottom right of the picture, just over the name (the cards are drawn askew);
@@ -83,22 +80,16 @@ class HomeConstruct(HomeProduce):
         if recipe is None:
             return False
         for _ in self.loop(skip_first=False, timeout=6):
-            if normalize(OCR_PRODUCT_NAME.ocr_single_line(self.device.image)) == normalize(building.cn):
+            if self.panel_selected(building.cn):
                 break
-            if self.get_interval_timer(card, interval=2).reached():
-                self.device.click(card)
-                self.get_interval_timer(card, interval=2).reset()
+            self.click_interval(card, interval=2)
         else:
             logger.warning(f'The card of {building.cn} did not open')
             return False
-        self.device.click(PRODUCT_MIN)
-        for _ in self.loop(skip_first=False, timeout=1):
-            pass
-        needs = [m[2] for m in recipe.materials]
-        materials = self.produce_materials(sorted(needs))
-        if sorted(n for _, n in materials) != sorted(needs):
-            logger.warning(f'Materials of {building.cn} unreadable: {materials}, expect {needs}')
+        read = self.panel_card([m[2] for m in recipe.materials])
+        if read is None:
             return False
+        _, materials = read
         if any(owned - need < reserve for owned, need in materials):
             logger.info(f'{building.cn}: materials {materials} would go below the reserve {reserve}')
             # what it lacks is gathered, see HomeUI.home_needs_save()
@@ -107,13 +98,11 @@ class HomeConstruct(HomeProduce):
                     if owned - need < reserve:
                         self.home_needs[ref] += need + reserve - owned
             return False
-        idle = self.produce_idle_rows()
-        if not idle:
+        if not self.panel_idle_rows():
             logger.info('No free row in the 工作台')
             return False
         logger.info(f'Craft {building.cn}')
-        self.produce_start(idle)
-        return True
+        return self.panel_start()
 
     def construct(self):
         """
@@ -146,16 +135,13 @@ class HomeConstruct(HomeProduce):
         for _ in self.loop(skip_first=False, timeout=20):
             if self.ui_page_appear(page_home_produce):
                 break
-            if self.get_interval_timer(tile, interval=3).reached():
-                self.device.click(tile)
-                self.get_interval_timer(tile, interval=3).reset()
-        self.wait_until_stable(ClickButton((150, 370, 345, 645), name='PRODUCE_QUEUE'))
-        self.produce_collect()
-        tab = (RECIPE_TAB[0] + RECIPE_TAB_PITCH * workbench.tabs.index('301'), RECIPE_TAB[1])
-        self.device.click(ClickButton((tab[0] - 30, tab[1] - 20, tab[0] + 30, tab[1] + 20), name='RECIPE_TAB'))
-        for _ in self.loop(skip_first=False, timeout=1.5):
-            pass
+            self.click_interval(tile, interval=3)
+        self.wait_until_stable(PANEL_QUEUE)
+        self.panel_collect()
+        PanelTabs(len(workbench.tabs)).set(workbench.tabs.index('301'), main=self)
         crafted = []
+        # the raw materials production keeps
+        reserve = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
         cards = self.construct_cards(caps)
         logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
         for building_id in CONSTRUCT_ORDER:
@@ -166,14 +152,14 @@ class HomeConstruct(HomeProduce):
             owned, card = cards[building_id]
             if owned >= caps[building_id]:
                 continue
-            if self.construct_one(HomeBuilding.find(building_id), card, self.config.HomeProduce.MaterialReserve):
+            if self.construct_one(HomeBuilding.find(building_id), card, reserve):
                 crafted.append(building_id)
-            if not self.produce_idle_rows():
+            if not self.panel_idle_rows():
                 break
         if crafted:
             # HomeBuild places them once the 工作台 is done and they are in the 快捷栏
             memory.waiting, memory.crafted = len(crafted), crafted
-            memory.ready = time.time() + self.produce_busy_seconds()
+            memory.ready = time.time() + self.panel_busy_seconds()
             memory.save()
         logger.attr('Crafted', [HomeBuilding.find(b).cn for b in crafted])
         self.ui_goto(page_home_building)

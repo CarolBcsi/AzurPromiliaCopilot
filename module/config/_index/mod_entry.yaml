@@ -34,7 +34,7 @@ Scheduler:
   # continues the order of the line above it
   scheduler_priority: |-
     RestartDevice > RestartGame
-    > Redeem > Freebies > Home
+    > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce
     > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > KiboEggShop > KiboDuel
     > DailyQuest > BattlePass
     > Explore > Gather > Chest

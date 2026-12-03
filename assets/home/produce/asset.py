@@ -31,8 +31,8 @@ FORGE_CHECK = Asset(
 # 锻造铺: 空闲中 of an idle row of the forging queue
 FORGE_IDLE = Asset(
     path=_path_, name='FORGE_IDLE',
-    match=Template.match_template_luma,
     search=(40, 430, 250, 710),
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(125, 460, 171, 479), color=(77, 76, 72)
@@ -48,6 +48,19 @@ FORGE_START = Asset(
         Template(
             area=(1102, 641, 1166, 660), color=(112, 113, 115)
             # source='~s5_forge_panel.webp'
+        ),
+    )
+)
+# MIN of the quantity row of a production card; the card of a dish (烹饪锅) has it 12 px higher, the match tells where the row is
+PANEL_MIN = Asset(
+    path=_path_, name='PANEL_MIN',
+    search=(850, 530, 910, 590),
+    button=(860, 549, 904, 573),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(868, 554, 892, 568), color=(122, 123, 126)
+            # source='~produce_quantity_29.webp'
         ),
     )
 )

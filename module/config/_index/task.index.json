@@ -153,15 +153,33 @@
       "HomeCollect": {"file": "home/home_model.py", "cls": "HomeCollect", "task": "Home"},
       "HomeFarm": {"file": "home/home_model.py", "cls": "HomeFarm", "task": "Home"},
       "HomeBuild": {"file": "home/home_model.py", "cls": "HomeBuild", "task": "Home"},
-      "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "Home"},
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
-      "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "Home"},
       "HomeLabour": {"file": "home/home_model.py", "cls": "HomeLabour", "task": "Home"},
       "HomeForge": {"file": "home/home_model.py", "cls": "HomeForge", "task": "Home"},
-      "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
     "config": {"task": ["Home"], "group": []}
+  },
+  "HomeCook": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "HomeCook"},
+      "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "HomeCook"}
+    },
+    "config": {"task": ["HomeCook"], "group": []}
+  },
+  "HomeHatch": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "HomeHatch"},
+      "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "HomeHatch"}
+    },
+    "config": {"task": ["HomeHatch"], "group": []}
+  },
+  "HomeProduce": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "HomeProduce"},
+      "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "HomeProduce"}
+    },
+    "config": {"task": ["HomeProduce"], "group": []}
   },
   "KiboCatch": {
     "group": {

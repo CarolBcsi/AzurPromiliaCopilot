@@ -58,7 +58,8 @@ from alasio.testing.screenshot import image  # noqa: E402
 from assets.home.cook.asset import COOK_FINISHED, COOK_START  # noqa: E402
 from tasks.base.page import page_home_cook, page_home_produce  # noqa: E402
 from tasks.home.home import Home  # noqa: E402
-from tasks.home.produce import parse_material  # noqa: E402
+from tasks.home.keywords import HomeBuilding as Building  # noqa: E402
+from tasks.home.panel import PanelTabs, parse_material  # noqa: E402
 
 
 def center(button):
@@ -77,56 +78,60 @@ class TestPanel:
     def test_furnace_bronze(self, main: Home):
         # 熔炉, a list of recipes; 青铜锭 takes 闪锡矿 x2, 木炭 x1, 风铜矿 x1
         assert main.ui_get_current_page() == page_home_produce
-        assert main.is_product_selected(item_recipe(BRONZE))
-        assert main.produce_materials() == [(0, 2), (0, 1), (5564, 1)]
-        assert main.produce_idle_rows() == 4
+        assert main.panel_selected(item_recipe(BRONZE).cn)
+        assert main.panel_materials() == [(0, 2), (0, 1), (5564, 1)]
+        assert main.panel_idle_rows() == 4
         # the name is inside the cell of a list
-        x, y = center(main.recipe_cell(item_recipe(STONE_BRICK)))
+        assert Building.find('熔炉').list_type == 2
+        x, y = center(main.panel_recipe_cell(item_recipe(STONE_BRICK).cn, grid=False))
         assert 600 < x < 660 and 165 < y < 185
 
     @image('home/produce_bronze_counters.webp')
     def test_bronze_counters(self, main: Home):
         # "67/1" of 木炭 read as "6771" on the loose box
-        assert main.is_product_selected(item_recipe(BRONZE))
-        assert main.produce_materials() == [(134, 2), (67, 1), (6421, 1)]
+        assert main.panel_selected(item_recipe(BRONZE).cn)
+        assert main.panel_materials() == [(134, 2), (67, 1), (6421, 1)]
 
     @image('home/produce_furnace_charcoal.webp')
     def test_furnace_charcoal(self, main: Home):
         # 木炭 from 软木, shown in 万
-        assert main.is_product_selected(item_recipe(CHARCOAL))
-        assert main.produce_materials() == [(21000, 1)]
+        assert main.panel_selected(item_recipe(CHARCOAL).cn)
+        assert main.panel_materials() == [(21000, 1)]
 
     @image('home/produce_bench_goods.webp')
     def test_bench_goods(self, main: Home):
         # 工作台, tab 商品: a grid, the picture above the name
         assert main.ui_get_current_page() == page_home_produce
-        x, y = center(main.recipe_cell(item_recipe(CHIME)))
+        # the third of its four tabs is drawn orange
+        assert PanelTabs(4).get(main) == 2
+        x, y = center(main.panel_recipe_cell(item_recipe(CHIME).cn))
         assert abs(x - 741) < 15 and abs(y - 360) < 25
-        x, y = center(main.recipe_cell(item_recipe(('common_item', 1200001))))  # 苗鸡木雕
+        x, y = center(main.panel_recipe_cell(item_recipe(('common_item', 1200001)).cn))  # 苗鸡木雕
         assert abs(x - 529) < 15 and abs(y - 360) < 25
 
     @image('home/produce_brick_done.webp')
     def test_done(self, main: Home):
         assert main.appear(COOK_FINISHED)
-        assert main.produce_idle_rows() == 3
+        assert main.panel_idle_rows() == 3
         assert main.appear(COOK_START)
 
     @image('home/produce_brick_working.webp')
     def test_working(self, main: Home):
         assert not main.appear(COOK_FINISHED)
-        assert main.produce_idle_rows() == 3
+        assert main.panel_idle_rows() == 3
         # the first row makes 10 尘石砖, 1 done, 09秒 left
-        assert main.produce_busy_seconds() == 9
+        assert main.panel_finish_times() == [9]
+        assert main.panel_busy_seconds() == 9
 
     @image('home/produce_stove.webp')
     def test_stove_no_kibo(self, main: Home):
         # 元素石炉 with nobody stationed: no 生产效率 label, the start bar tells the panel
         assert main.ui_get_current_page() == page_home_produce
-        assert main.produce_idle_rows() == 4
-        assert main.produce_busy_seconds() == 0
+        assert main.panel_idle_rows() == 4
+        assert main.panel_busy_seconds() == 0
         # 细碎的星结之辉: the element particle (a choice) comes before the fixed material
-        assert main.produce_materials() == [(1393, 1), (3436, 15)]
-        x, y = center(main.recipe_cell(item_recipe(('common_item', 303001))))  # 闪锡矿
+        assert main.panel_materials() == [(1393, 1), (3436, 15)]
+        x, y = center(main.panel_recipe_cell(item_recipe(('common_item', 303001)).cn))  # 闪锡矿
         assert abs(x - 529) < 15 and abs(y - 200) < 30
 
     @image('home/cook_finished.webp')
@@ -146,6 +151,7 @@ class TestMaterialKeys:
 
     @image('home/produce_quantity_29.webp')
     def test_quantity_typed(self, main: Home):
-        # 29 typed into the card of 闪锡矿 (live 2026-12-03): the box of the field reads 29, the old one read 20
-        from tasks.home.produce import OCR_PRODUCT_QUANTITY
-        assert OCR_PRODUCT_QUANTITY.ocr_single_line(main.device.image) == 29
+        # 29 typed into the card of 闪锡矿 (live 2026-12-03): the box of the field reads 29, the old one read 20;
+        # the row of goods is at y=561
+        assert main.panel_quantity_row() == 561
+        assert main.panel_quantity_ocr(561).ocr_single_line(main.device.image) == 29

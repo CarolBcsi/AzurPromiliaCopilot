@@ -5,22 +5,37 @@ Home:
     HomeCollect:
     HomeFarm:
     HomeBuild:
-    HomeCook:
     HomeFeed:
-    HomeHatch:
     HomeLabour:
     HomeForge:
-    HomeProduce:
     HomeOrder:
   displays:
     - [ Home, Scheduler ]
     - HomeCollect
     - HomeFarm
     - HomeBuild
-    - HomeCook
     - HomeFeed
-    - HomeHatch
     - HomeLabour
     - HomeForge
-    - HomeProduce
     - HomeOrder
+
+HomeCook:
+  groups:
+    Scheduler: SchedulerEnableU04
+    HomeCook:
+  displays:
+    - [ HomeCook, Scheduler ]
+
+HomeHatch:
+  groups:
+    Scheduler: SchedulerEnableU04
+    HomeHatch:
+  displays:
+    - [ HomeHatch, Scheduler ]
+
+HomeProduce:
+  groups:
+    Scheduler: SchedulerU04
+    HomeProduce:
+  displays:
+    - [ HomeProduce, Scheduler ]

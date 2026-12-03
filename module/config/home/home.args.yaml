@@ -39,7 +39,6 @@ HomeBuild:
 
 HomeCook:
   args:
-    Enable: true
     Recipe:
       value: HomeCooking_1051
       option: [ HomeCooking_1051 ]
@@ -63,7 +62,6 @@ HomeFeed:
 
 HomeHatch:
   args:
-    Enable: true
     Incubate: true
     CardReserve:
       value: 20
@@ -91,7 +89,6 @@ HomeForge:
 
 HomeProduce:
   args:
-    Enable: false
     Orders:
       dt: filter-order
       value: high > middle > normal
