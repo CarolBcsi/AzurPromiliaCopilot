@@ -216,5 +216,6 @@ class TestBeacon:
         # No walk on the minimap, no check before the first walk: the record said locked
         assert not [c for c in script.calls if c[0] == 'goto']
         assert script.calls[0] == ('beacon', 1010003)
-        # 弗利斯城·星脉节点 not activated by the stub: the next 星脉节点 within EXPLORE_FOG_WALK, 融冬湖 925 m
-        assert [c[1] for c in script.calls if c[0] == 'beacon'] == [1010003, 1010002]
+        # 弗利斯城·星脉节点 not activated by the stub: the next ones within EXPLORE_FOG_WALK, by value, 丰饶谷地 too
+        beacons = [c[1] for c in script.calls if c[0] == 'beacon']
+        assert beacons[:2] == [1010003, 1010002] and 1010014 in beacons

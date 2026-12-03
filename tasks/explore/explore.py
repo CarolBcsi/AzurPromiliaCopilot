@@ -308,12 +308,12 @@ class Explore(FieldCombat, ChestOpen):
                 unread, todo = todo, []
         if fog:
             # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0), its nodes
-            # are not activated. Walking there needs the marker of a tracked node for a position, and only a
-            # 星脉节点 is drawn in the fog to be tracked; activated, it opens its region of the map
+            # are not activated. Walking there needs the marker of a tracked node for a position; a node not drawn
+            # in the fog cannot be tracked (live: 丰饶谷地 near the landing drawn, 弗利斯城·星脉节点 not)
             logger.warning(f'Explore: the big map of {plane.cn} cannot be read, {len(unread)} nodes count as not '
-                           f'activated, its 星脉节点 are walked to by their marker')
+                           f'activated, its nodes are walked to by their marker')
             self.teleport_locked |= set(unread)
-            todo = [node for node in todo + unread if node.kind == 'star_node']
+            todo = todo + unread
         ways = ExploreWays(plane)
         while todo:
             if limit.reached():
