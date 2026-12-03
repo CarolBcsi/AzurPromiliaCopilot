@@ -86,6 +86,10 @@ AIM_REACH = 72
 AIM_ON = 10
 # A plate farther than this from where the last one was is another kibo, px
 AIM_SAME = 120
+# Where the throws at one kibo go, screen px from the body point under its plate: a miss costs nothing (the card
+# comes back) and the kibo stays, so each throw tries the next point: lower first (the plate floats above the
+# body, a throw at the plate passes over it), then left / right, then wider
+AIM_PATTERN = [(0, 0), (0, 14), (0, 28), (-14, 14), (14, 14), (0, -14), (-24, 28), (24, 28)]
 
 
 class AimHold:
@@ -224,6 +228,10 @@ class KiboCatchUI(UI):
     caught_kibo: 'KiboSpecies | None' = None
     # If the last catch() locked on a kibo, caught or not
     kibo_seen = False
+    # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
+    aim_last = None
+    # The throws of the last catch(): dict(plate, offset, rate, result 'hit' / 'miss')
+    throws_log = []
 
     """
     Star-link mode
@@ -530,7 +538,7 @@ class KiboCatchUI(UI):
         logger.info(f'Star-link selection edges {middle}, middle {x:+d},{y:+d}')
         return self.aim_probe(hold, (x, y), settle=settle)
 
-    def aim_plate(self, hold, steps=8, start=None):
+    def aim_plate(self, hold, steps=8, start=None, offset=(0, 0)):
         """
         Put the crosshair on the body of a kibo by its name plate: find the plate nearest to the crosshair (or to
         `start`), turn the camera by the distance from the crosshair to the body under the plate, look again,
@@ -540,6 +548,7 @@ class KiboCatchUI(UI):
             hold (AimHold):
             steps (int): Looks at most
             start (tuple): Screen point to take the nearest plate to, the crosshair if None
+            offset (tuple): Screen px from the body point to aim at, see AIM_PATTERN
 
         Returns:
             bool: If the crosshair is on the body
@@ -559,9 +568,10 @@ class KiboCatchUI(UI):
                 logger.info(f'Kibo plate lost, nearest {plate}')
                 return False
             last = plate.body
-            ex, ey = last[0] - CROSSHAIR[0], last[1] - CROSSHAIR[1]
+            ex, ey = last[0] + offset[0] - CROSSHAIR[0], last[1] + offset[1] - CROSSHAIR[1]
             if abs(ex) <= AIM_ON and abs(ey) <= AIM_ON:
-                logger.info(f'Crosshair on the kibo of {plate}')
+                self.aim_last = (plate.icon, offset)
+                logger.info(f'Crosshair on the kibo of {plate}, offset {offset}')
                 return True
             # A little less than the error, the camera settles within 0.4 s and a walking kibo moves meanwhile
             x, y = hold.offset
@@ -569,7 +579,7 @@ class KiboCatchUI(UI):
         logger.info('Crosshair not on the kibo within the looks')
         return False
 
-    def starlink_aim(self, sweep=None, centre=True):
+    def starlink_aim(self, sweep=None, centre=True, offset=(0, 0)):
         """
         Hold the throw button, sweep the camera until a kibo is selected, put the crosshair in the middle of the
         selection and release: the throw. Without a kibo the finger is released on the red X, nothing is thrown.
@@ -589,12 +599,13 @@ class KiboCatchUI(UI):
         thrown = False
         try:
             # A kibo with its plate on the screen: aim at it at once
-            if self.aim_plate(hold):
+            self.aim_last = None
+            if self.aim_plate(hold, offset=offset):
                 thrown = True
             elif self.aim_find(hold, sweep):
                 # The sweep stopped at a kibo, its plate is near the crosshair now; without a plate in sight the
                 # middle of the selection. A miss costs nothing, the card comes back
-                thrown = self.aim_plate(hold) or (self.aim_centre(hold) if centre else True)
+                thrown = self.aim_plate(hold, offset=offset) or (self.aim_centre(hold) if centre else True)
             if thrown:
                 rate = OCR_RATE.ocr_single_line(self.device.image)
                 logger.info(f'Star-link throw at {hold.offset[0]:+d},{hold.offset[1]:+d}, rate {rate}%')
@@ -674,6 +685,7 @@ class KiboCatchUI(UI):
         logger.hr('Kibo catch', level=2)
         self.caught_kibo = None
         self.kibo_seen = False
+        self.throws_log = []
         result = None
         thrown = 0
         entered = 0
@@ -681,6 +693,9 @@ class KiboCatchUI(UI):
         # After a hit the star-link plays 6 s or more with the rate gone for a while, a kibo caught before
         # ends on the StarLink banner without a showcase; after a miss the plain crosshair stays
         miss_timer = Timer(8, count=16)
+        # A kibo still selected this long after the throw was missed: the star-link of a hit hides the rate
+        # at once, the kibo of a miss stays in the crosshair
+        throw_timer = Timer(3, count=6)
         # Back on the world HUD after a throw, the notice of the catch follows the StarLink banner
         notice_timer = Timer(6, count=12)
         for _ in self.loop(skip_first=skip_first_screenshot):
@@ -727,15 +742,20 @@ class KiboCatchUI(UI):
                 self.handle_starlink_exit()
                 continue
             if thrown:
-                if self.is_target_locked():
-                    # The kibo is still under the crosshair, or the star-link plays
+                locked = self.is_target_locked()
+                if locked and not throw_timer.reached():
+                    # The kibo is still under the crosshair, or the star-link begins
                     miss_timer.clear()
                     continue
-                if not miss_timer.started():
-                    miss_timer.start()
-                if not miss_timer.reached():
-                    continue
+                if not locked:
+                    # The star-link of a hit plays with the rate gone, a miss leaves the plain crosshair
+                    if not miss_timer.started():
+                        miss_timer.start()
+                    if not miss_timer.reached():
+                        continue
                 logger.info('Star-link missed')
+                if self.throws_log:
+                    self.throws_log[-1]['result'] = 'miss'
                 miss_timer.clear()
                 if thrown >= throws:
                     logger.warning(f'Kibo not caught after {thrown} throws')
@@ -746,11 +766,20 @@ class KiboCatchUI(UI):
                     result = 'no_card'
                     continue
                 card_checked = True
-            if not self.starlink_aim():
+            offset = AIM_PATTERN[thrown % len(AIM_PATTERN)]
+            if not self.starlink_aim(offset=offset):
                 result = 'missed' if thrown else 'none'
                 continue
             thrown += 1
             self.kibo_seen = True
+            throw_timer.reset()
+            plate = self.aim_last[0] if self.aim_last else None
+            self.throws_log.append({'plate': plate, 'offset': offset if plate else None,
+                                    'rate': OCR_RATE.ocr_single_line(self.device.image), 'result': ''})
+            logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
+        if result == 'caught' and self.throws_log:
+            self.throws_log[-1]['result'] = 'hit'
+        logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result
