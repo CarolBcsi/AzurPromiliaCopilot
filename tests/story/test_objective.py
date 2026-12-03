@@ -82,9 +82,11 @@ class TestGraph:
         objectives = step_objectives(quest, step)
         assert objectives[0].step == 1601
         goal = objective_goal(objectives[0])
-        assert (goal.kind, goal.plane) == ('npc', 100000)
+        # The tracked target is the NPC's placed position, done within 30 m
+        assert (goal.kind, goal.plane) == ('target', 100000)
         assert goal.position == (-405.09, 141.81)
         assert goal.radius == 15
+        assert objectives[0].time == (10, 14)
 
     def test_fight_and_village(self):
         from tasks.story.keywords import Quest, QuestStep
@@ -93,9 +95,14 @@ class TestGraph:
         fight = objective_goal(step_objectives(quest, QuestStep.find(1603))[0])
         assert fight.kind == 'enemies'
         assert fight.position == (-430.81, 81.98)
-        # 返回璐璐卡家, in 夏露露村: only the game's landing
-        house = objective_goal(step_objectives(quest, QuestStep.find(1609))[0])
-        assert (house.kind, house.plane) == ('landing', 200000)
+        # 返回璐璐卡家, in 夏露露村: the door of the house, the step is done in the scene of the house (251)
+        objective = step_objectives(quest, QuestStep.find(1609))[0]
+        house = objective_goal(objective)
+        assert (house.kind, house.plane, house.position) == ('target', 200000, (97.68, -69.61))
+        assert (objective.scene, objective.scene_plane) == (251, 251000)
+        # 寻找缇缇与诺诺: the quest NPC placed in the village
+        npc = objective_goal(step_objectives(quest, QuestStep.find(1613))[0])
+        assert (npc.plane, npc.position, npc.radius) == (200000, (-2.12, -6.55), 2.5)
 
 
 class TestCraft:

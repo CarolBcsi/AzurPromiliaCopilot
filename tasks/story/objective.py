@@ -81,13 +81,16 @@ def objective_goal(objective):
         StoryGoal | None: None if the data has no place for it (a dialogue that follows by itself, a time window)
     """
     form = form_name(objective.form)
+    if form == 'fight':
+        radius = FIGHT_RADIUS
+    elif objective.range and objective.range >= APPROACH_RANGE:
+        radius = objective.range / 2
+    else:
+        radius = TALK_RADIUS
+    # The HUD's tracked target, else the placed position of the tracked object (the quest NPC, an object of a scene)
     if objective.position and objective.plane:
-        radius = FIGHT_RADIUS if form == 'fight' else TALK_RADIUS
         return StoryGoal(objective.plane, xz(objective.position), radius, 'target')
     if objective.npc_position and objective.npc_plane:
-        radius = TALK_RADIUS
-        if objective.range and objective.range >= APPROACH_RANGE:
-            radius = objective.range / 2
         return StoryGoal(objective.npc_plane, xz(objective.npc_position), radius, 'npc')
     if objective.enemies:
         _, plane, position = objective.enemies[0]
