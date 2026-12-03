@@ -149,6 +149,30 @@
       }
     }
   },
+  "HomeSeedSpend": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日种子花费",
+        "help": "今天在栗栗花小铺买种子花的闪亮的硬币，04:00 重置"
+      },
+      "en-US": {
+        "name": "Seeds bought today",
+        "help": "闪亮的硬币 spent on seeds at 栗栗花小铺 today, resets at 04:00"
+      }
+    }
+  },
+  "HomeForgedWeek": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周打造装备",
+        "help": "本周在锻造铺打造的装备，周一 04:00 重置"
+      },
+      "en-US": {
+        "name": "Forged this week",
+        "help": "Pieces forged at the 锻造铺 this week, resets Monday 04:00"
+      }
+    }
+  },
   "KiboCaughtToday": {
     "_info": {
       "zh-CN": {
@@ -218,6 +242,30 @@
       "en-US": {
         "name": "Eggs This Week",
         "help": "Kibo eggs bought at 特殊兑换 this week, resets on Monday 04:00"
+      }
+    }
+  },
+  "GrowTeamLevel": {
+    "_info": {
+      "zh-CN": {
+        "name": "队伍等级",
+        "help": "当前编队里最低的角色等级 / 养成的目标等级"
+      },
+      "en-US": {
+        "name": "Team Level",
+        "help": "Lowest character level of the current team / the level Growth raises it to"
+      }
+    }
+  },
+  "GrowCrystalExp": {
+    "_info": {
+      "zh-CN": {
+        "name": "星脉结晶经验",
+        "help": "背包里全部星脉结晶合计的经验值"
+      },
+      "en-US": {
+        "name": "星脉结晶 Exp",
+        "help": "Experience in all the 星脉结晶 in the bag"
       }
     }
   }

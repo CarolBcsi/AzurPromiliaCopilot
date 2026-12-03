@@ -12,6 +12,7 @@ if t.TYPE_CHECKING:
     from ..dashboard import dashboard_model as dashboard
     from ..explore import explore_model as explore
     from ..gather import gather_model as gather
+    from ..grow import grow_model as grow
     from ..home import home_model as home
     from ..kibo import kibo_model as kibo
     from ..kiboduel import kiboduel_model as kiboduel
@@ -67,6 +68,13 @@ class ConfigGenerated(AlasioConfigBase):
     WorldFightToday: "combat.WorldFightToday"
 
     """
+    ========== nav: grow ==========
+    """
+    # ----- Grow -----
+    # Scheduler: "alasio.SchedulerU04"
+    Grow: "grow.Grow"
+
+    """
     ========== nav: home ==========
     """
     # ----- Home -----
@@ -74,10 +82,12 @@ class ConfigGenerated(AlasioConfigBase):
     Home: "home.Home"
     HomeCollect: "home.HomeCollect"
     HomeFarm: "home.HomeFarm"
+    HomeBuild: "home.HomeBuild"
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
     HomeHatch: "home.HomeHatch"
     HomeLabour: "home.HomeLabour"
+    HomeForge: "home.HomeForge"
     HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
 
@@ -169,6 +179,8 @@ class ConfigGenerated(AlasioConfigBase):
     HomeLevel: "dashboard.HomeLevel"
     HomePlots: "dashboard.HomePlots"
     HomeWorkers: "dashboard.HomeWorkers"
+    HomeSeedSpend: "dashboard.HomeSeedSpend"
+    HomeForgedWeek: "dashboard.HomeForgedWeek"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
     KiboDuelToday: "dashboard.KiboDuelToday"
@@ -176,3 +188,5 @@ class ConfigGenerated(AlasioConfigBase):
     KiboCodex: "dashboard.KiboCodex"
     KiboShell: "dashboard.KiboShell"
     KiboEggWeek: "dashboard.KiboEggWeek"
+    GrowTeamLevel: "dashboard.GrowTeamLevel"
+    GrowCrystalExp: "dashboard.GrowCrystalExp"

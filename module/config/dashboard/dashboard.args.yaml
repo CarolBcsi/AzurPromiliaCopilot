@@ -122,6 +122,24 @@ HomeWorkers:
   parent: DashboardDynamicTotal
   dashboard_color: "#6dc7b4"
 
+# 闪亮的硬币 spent on seeds at 栗栗花小铺 today, for the daily cap HomeFarm.DailySpend
+HomeSeedSpend:
+  parent: DashboardAmount
+  dashboard_color: "#9bc46a"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+# Pieces forged at the 锻造铺 this week, for the battle pass task 在家园中打造5件装备
+HomeForgedWeek:
+  parent: DashboardAmount
+  dashboard_color: "#c28a5a"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
 # Kibo caught by KiboCatch, for the daily and the weekly target
 KiboCaughtToday:
   parent: DashboardAmount
@@ -173,3 +191,13 @@ KiboEggWeek:
     ServerUpdate:
       dt: static-hide
       value: "weekday1-04:00"
+
+# Grow: level of the weakest member of the commission team / the level it is raised to
+GrowTeamLevel:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#f07c9a"
+
+# Grow: experience in the 星脉结晶 of the bag (characters and 灵子)
+GrowCrystalExp:
+  parent: DashboardAmount
+  dashboard_color: "#7d9cf0"

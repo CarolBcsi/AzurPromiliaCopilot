@@ -18,6 +18,39 @@ BUILDING_COLLECT = Asset(
         ),
     )
 )
+# 锻造铺: the title 装备制作 of the forging panel
+FORGE_CHECK = Asset(
+    path=_path_, name='FORGE_CHECK',
+    template=lambda: (
+        Template(
+            area=(650, 66, 724, 86), color=(170, 161, 147)
+            # source='~s5_forge_panel.webp'
+        ),
+    )
+)
+# 锻造铺: 空闲中 of an idle row of the forging queue
+FORGE_IDLE = Asset(
+    path=_path_, name='FORGE_IDLE',
+    match=Template.match_template_luma,
+    search=(40, 430, 250, 710),
+    template=lambda: (
+        Template(
+            area=(125, 460, 171, 479), color=(77, 76, 72)
+            # source='~s5_forge_panel.webp'
+        ),
+    )
+)
+# 锻造铺: 开始生产 of the forging panel
+FORGE_START = Asset(
+    path=_path_, name='FORGE_START',
+    button=(1060, 632, 1230, 668),
+    template=lambda: (
+        Template(
+            area=(1102, 641, 1166, 660), color=(112, 113, 115)
+            # source='~s5_forge_panel.webp'
+        ),
+    )
+)
 # Panel of a production building (熔炉, 工作台 ...), 开始生产 of the start bar; the label 生产效率 is missing when no kibo is stationed
 PRODUCE_CHECK = Asset(
     path=_path_, name='PRODUCE_CHECK',
