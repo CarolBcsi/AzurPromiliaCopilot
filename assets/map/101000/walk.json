@@ -19,7 +19,7 @@
   "7": "near"
  },
  "generator": {
-  "version": 4,
+  "version": 5,
   "source": "nav_mesh",
   "raster_m": 0.5,
   "cliff_m": 1.0,
@@ -55,7 +55,9 @@
     "drop": 3562,
     "gap": 700
    },
-   "player_links_blocked": 17005
+   "player_links_blocked": 17005,
+   "components": 7087,
+   "component_links": 570
   }
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
