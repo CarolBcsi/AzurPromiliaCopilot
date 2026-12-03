@@ -96,3 +96,16 @@ class TestGraph:
         # 返回璐璐卡家, in 夏露露村: only the game's landing
         house = objective_goal(step_objectives(quest, QuestStep.find(1609))[0])
         assert (house.kind, house.plane) == ('landing', 200000)
+
+
+class TestCraft:
+    def test_dish(self):
+        from tasks.story.craft import cooking_of, have_item
+        # 美食更胜言语 1612 制作普通惊奇爆谷 and 1617 制作星临者素肉丸 x5, task_conditions of the graph
+        assert have_item('12041|9000301|1') == (9000301, 1)
+        assert have_item('12041|9004201|5') == (9004201, 5)
+        assert have_item('50002|3001') is None, 'a kibo duel is no dish'
+        assert have_item('') is None
+        assert cooking_of(9000301).cn == '惊奇爆谷'
+        assert cooking_of(9004201).cn == '星临者素肉丸'
+        assert cooking_of(123) is None

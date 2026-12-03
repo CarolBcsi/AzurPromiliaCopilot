@@ -8,12 +8,14 @@ time, reading the screen before every step (re-entrant: it works from wherever t
 1. Where the story stands: the HUD tracker (tasks/story/tracker.py), the quest log when the HUD does not show the
    main quest (tasks/story/journal.py). The read is checked against the data: the name must be a main quest
    (Quest, type 1) and the line a target of it (QuestTarget); an unreadable step is never acted on.
-2. A time window ("(在10点到14点继续)"): the clock is moved on to it (tasks/story/game_time.py).
-3. The target: where the game's marker is, on the big map (StoryTarget); go there with World.world_goto (teleport to
-   the best landing, walk, ride, fights on the way by FieldCombat).
-4. At the target: tap the quest's row (task_target btnDesc) and play what follows: dialogues and cutscenes skipped,
+2. What the step asks: the objective of its node in the client's quest graph (tasks/story/objective.py), one small
+   handler per form: talk / go to / fight / hand in at a place, a dish cooked at home (tasks/story/craft.py).
+3. A time window ("(在10点到14点继续)"): the clock is moved on to it (tasks/story/game_time.py).
+4. The target: the NPC, the enemies or the place of the objective; where the data has none, the big map 查看目标
+   opens; go there with World.world_goto (teleport to the best landing, walk, ride, fights on the way).
+5. At the target: tap the quest's row (task_target btnDesc) and play what follows: dialogues and cutscenes skipped,
    fights fought (FieldCombat), the hand-in page filled when the items are there.
-5. The tracker again: another step = advanced. A step that does not move after STORY_STEP_TRIES tries is a blocker
+6. The tracker again: another step = advanced. A step that does not move after STORY_STEP_TRIES tries is a blocker
    for this run (a mini-game, a fight that is lost, items missing): logged with a masked capture, the run ends.
 
 Never: premium currency, stamina, gacha, 放生, team or settings changes; no dialog is confirmed unless it is one of
@@ -39,6 +41,7 @@ from tasks.base.page import page_main
 from tasks.combat.field import FieldCombat
 from tasks.map.interact import INTERACT_AREA
 from tasks.map.world.world import World
+from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.objective import form_name, objective_goal, step_objectives
@@ -54,6 +57,8 @@ STORY_SETTLE = 4
 STORY_ARRIVE = 2.5
 # Texts of the HUD rows that mean nothing to tap, task_target btnDesc
 NO_BUTTON = ('', '-')
+# Forms of objectives StoryQuest has no handler for yet: mini-games and chests, entity checks, chases, level gates
+BLOCKER_FORMS = ('minigame', 'entity', 'chase', 'level')
 
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
@@ -103,7 +108,7 @@ def row_matches(text, button):
     return text == button or (len(button) >= 2 and button in text)
 
 
-class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
+class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     """
     Pages:
         in: Any
@@ -296,13 +301,14 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
         self.appear_then_click(HANDIN_CLOSE, interval=interval)
         return True
 
-    def story_act(self, state, skip_first_screenshot=True):
+    def story_act(self, state, fight=False, skip_first_screenshot=True):
         """
         At the target of a step: tap its row, play what follows (dialogues and cutscenes skipped by ui_additional,
         fights by FieldCombat), until the HUD stays quiet.
 
         Args:
             state (QuestState):
+            fight (bool): The step is a fight: the enemies of the quest stand there, provoke them if they do not come
 
         Returns:
             bool: If the row was tapped or a fight fought
@@ -338,6 +344,14 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
                 continue
             if self.story_blocker:
                 break
+            if fight:
+                # Quest enemies that do not come by themselves: field_fight provokes what stands around
+                fight = False
+                if self.field_fight() == 'retreat':
+                    self.story_blocker = 'fight'
+                    break
+                acted = True
+                continue
             row = self.story_row(state)
             if row is not None:
                 settle.clear()
@@ -380,7 +394,22 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
         logger.hr(f'Story step {state}', level=2)
         if state.window is not None and self.story_time(state.window):
             return
-        goal = self.story_goal(state)
+        objectives = step_objectives(state.quest, state.step)
+        objective = objectives[0] if objectives else None
+        form = form_name(objective.form) if objective is not None else 'unknown'
+        if objective is not None:
+            logger.attr('StoryObjective', f'{form} {objective.kind} {objective.condition}')
+        if form in BLOCKER_FORMS:
+            logger.warning(f'Story step {state.target.cn}: {form} is not handled yet')
+            self.story_blocker = form
+            return
+        if form == 'condition':
+            item = have_item(objective.condition)
+            if item is None or not self.story_cook(*item):
+                self.story_blocker = 'craft'
+            self.ui_goto_main()
+            return
+        goal = self.story_goal(objectives)
         if goal is not None and goal.kind != 'landing':
             self.world_goto(goal.plane, goal.position, threshold=goal.radius)
         else:
@@ -391,19 +420,19 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
                 self.world_goto(plane, position, threshold=STORY_ARRIVE)
             elif goal is not None:
                 self.world_goto(goal.plane, goal.position, threshold=goal.radius)
-        self.story_act(state)
+        self.story_act(state, fight=form == 'fight')
 
-    def story_goal(self, state):
+    def story_goal(self, objectives):
         """
         Where the open step's objective is, from the quest graph.
 
         Args:
-            state (QuestState):
+            objectives (list[QuestObjective]): Of the step's node, its own first
 
         Returns:
             StoryGoal | None:
         """
-        for objective in step_objectives(state.quest, state.step):
+        for objective in objectives:
             goal = objective_goal(objective)
             if goal is not None:
                 logger.attr('StoryGoal', f'{form_name(objective.form)} {objective.kind}: {goal}')
