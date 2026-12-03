@@ -24,10 +24,15 @@ class Interrupted(Exception):
     pass
 
 
+class FakeResult:
+    camera = None
+
+
 class FakeMinimap:
     def __init__(self):
         self.plane = 0
         self.position = None
+        self.result = FakeResult()
 
 
 class FakeJoystick:

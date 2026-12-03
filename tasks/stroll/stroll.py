@@ -26,18 +26,21 @@ import time
 
 from alasio.base.image.imfile import image_save
 from alasio.base.scheduler.task_entry import alasio_task
-from alasio.base.timer import getnow
+from alasio.base.timer import Timer, getnow
 from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.stroll.asset import STROLL_SCAN
 from module.config.config_file import ConfigFile
+from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat
+from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.resource.resource import distance
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
+from tasks.stroll.census import Census
 from tasks.stroll.draw import draw_plan, save_image
 from tasks.stroll.ground import REASONS, fogged_regions, map_ground, plane_landings, star_nodes
 from tasks.stroll.planner import SCAN_STEP, StrollPlan, plan_key, plan_stroll
@@ -69,10 +72,20 @@ class Stroll(FieldCombat, World):
     STROLL_LEG_FAILURES = 3
     # Big map checks of a map that could not be read in a row before its other teleports are left unread
     STROLL_UNREAD = 2
+    # Seconds between two looks for chest indicators on a walk, a look is about 40 ms
+    CENSUS_LOOK = 2.
 
     @cached_property
     def stroll_progress(self):
         return StrollProgress(ConfigFile(self.config, 'stroll'))
+
+    @cached_property
+    def stroll_census(self):
+        return Census(ConfigFile(self.config, 'census'))
+
+    @cached_property
+    def stroll_census_timer(self):
+        return Timer(self.CENSUS_LOOK)
 
     # Where 集中 was last used (confirmed), None if not yet in this run
     stroll_scan_at = None
@@ -94,6 +107,10 @@ class Stroll(FieldCombat, World):
     @property
     def stroll_scan(self):
         return bool(self.config.Stroll.Scan)
+
+    @property
+    def stroll_census_on(self):
+        return bool(self.config.Stroll.Census)
 
     def stroll_planes(self):
         """
@@ -190,6 +207,22 @@ class Stroll(FieldCombat, World):
             self.stroll_progress.add_fix(self.stroll_plane_id, position)
             if self.stroll_scan:
                 self.stroll_scan_step(position)
+            if self.stroll_census_on and self.stroll_census_timer.reached():
+                self.stroll_census_timer.reset()
+                self.stroll_census_look(position)
+
+    def stroll_census_look(self, position):
+        """
+        Chest indicators of the world HUD: where the chests are (distance under the indicator, bearing on screen with
+        the camera of the view cone), into the census for the Chest task. Nothing is opened here.
+        """
+        camera = self.minimap.result.camera
+        if camera is None:
+            return
+        for indicator in chest_indicators(self):
+            chest = indicator_position(indicator, position, camera + GotoController.CONE_OFFSET)
+            if chest is not None and self.stroll_census.add(self.stroll_plane_id, 'chest', chest):
+                logger.info(f'Stroll census: chest at ({chest[0]:.1f}, {chest[1]:.1f}), {indicator}')
 
     def stroll_scan_step(self, position):
         """
@@ -355,6 +388,7 @@ class Stroll(FieldCombat, World):
                     progress.add_seconds(plane.id, time.time() - started)
                     progress.set_leg(plane.id, index, result)
                     progress.save()
+                    self.stroll_census.save()
                     logger.attr('StrollLeg', f'{index + 1}/{len(plan.legs)} {result}, swept '
                                              f'{progress.share(plane.id, self.stroll_radius, self.stroll_scan):.1%}')
                     if result == LEG_LOCKED:
@@ -405,6 +439,7 @@ class Stroll(FieldCombat, World):
                                    f'{state["seconds"] / 60:.1f} min walking, legs done {state.get("done", 0)}, '
                                    f'given up {state.get("given_up", 0)}, points not reached {len(state["failed"])}')
         logger.attr('StrollGaps', areas)
+        logger.attr('StrollCensus', f'chests seen: {len(self.stroll_census.rows(plane.id, "chest"))}')
         nodes = star_nodes(plane)
         for region in sorted(fogged):
             area = ground.area((ground.region == region) & ground.ground & ~swept)

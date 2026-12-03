@@ -15,3 +15,4 @@ class Stroll(a.GroupBase):
     Maps: LITERAL_Stroll_Maps = 'all'
     Radius: e.Annotated[int, m.Meta(ge=50, le=150)] = 100
     Scan: bool = True
+    Census: bool = True

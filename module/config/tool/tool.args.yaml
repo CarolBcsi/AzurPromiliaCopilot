@@ -8,3 +8,4 @@ Stroll:
       value: 100
       range: 50~150
     Scan: true
+    Census: true

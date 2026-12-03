@@ -51,6 +51,16 @@
         "name": "Use 集中",
         "help": "Use 集中 every 30 m on the way to scan nearby gatherables and objects; coverage counts the scans. Off: coverage counts the path walked."
       }
+    },
+    "Census": {
+      "zh-CN": {
+        "name": "记录宝箱",
+        "help": "路上看到野外宝箱的标记时记下宝箱的位置（不去开），给野外宝箱任务用。"
+      },
+      "en-US": {
+        "name": "Record Chests",
+        "help": "Note where field chests are when their marker shows on the way (none is opened), for the field chest task."
+      }
     }
   }
 }

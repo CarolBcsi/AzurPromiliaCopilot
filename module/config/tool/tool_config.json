@@ -25,6 +25,13 @@
         "arg": "Scan",
         "dt": "checkbox",
         "value": true
+      },
+      "Census": {
+        "task": "Stroll",
+        "group": "Stroll",
+        "arg": "Census",
+        "dt": "checkbox",
+        "value": true
       }
     },
     "Scheduler": {
