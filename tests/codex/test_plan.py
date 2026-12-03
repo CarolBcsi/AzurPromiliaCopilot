@@ -45,9 +45,9 @@ class TestEggRank:
         r = record([500258, 500156])
         eggs = [RANDOM, FIRE, HINT, SPARROW, FOX, BEAVER, WOLF, DAWN]
         ranked = sorted(eggs, key=lambda e: egg_rank(e, r))
-        # missing species first: 曦光之蛋 (six species the codex lacks, labour up to 75), then 小雪狼 and 河狸仔
-        # (40-60, the egg id breaks the tie); then the strong labour one the codex has
-        assert ranked[:3] == [DAWN, WOLF, BEAVER]
+        # missing species first: 曦光之蛋 (six species the codex lacks, labour up to 75), then 河狸仔 (浇水, the most
+        # wanted work type) and 小雪狼 (伐木), both 40-60; then the strong labour one the codex has
+        assert ranked[:3] == [DAWN, BEAVER, WOLF]
         assert ranked[3] == FOX
         assert ranked[4] == SPARROW
         assert ranked[5] == HINT
@@ -83,25 +83,27 @@ class TestPurchase:
         assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 2)]
 
     def test_one_each_first(self):
-        # the account of 2026-12-03: 148 shells after one 河狸仔蛋, 河狸仔 / 小雪狼 / 焰哞哞 missing
+        # the account of 2026-12-03: 148 shells after one 河狸仔蛋 (not hatched yet), 河狸仔 / 小雪狼 / 焰哞哞 missing.
+        # The egg bought this week covers 河狸仔; 焰哞哞 (燃火) is wanted more than 小雪狼 (伐木)
         r = record([500258])
         offers = [(g, 1 if g.cn == '河狸仔蛋' else 2) for g in shop_eggs()]
         plan = plan_egg_purchase(offers, r, shells=148, reserve=50)
-        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 1)]
+        assert [(g.cn, n) for g, n in plan] == [('焰哞哞蛋', 1)]
         plan = plan_egg_purchase(offers, r, shells=300, reserve=50)
-        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 1), ('河狸仔蛋', 1), ('焰哞哞蛋', 1)]
-        # missing only: no second eggs
+        assert [(g.cn, n) for g, n in plan] == [('焰哞哞蛋', 1), ('小雪狼蛋', 1), ('河狸仔蛋', 1)]
+        # missing only: one egg of each species not covered this week
         plan = plan_egg_purchase(offers, r, shells=1000, reserve=50, policy='missing')
-        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 1), ('河狸仔蛋', 1), ('焰哞哞蛋', 1)]
+        assert [(g.cn, n) for g, n in plan] == [('焰哞哞蛋', 1), ('小雪狼蛋', 1)]
 
     def test_labour(self):
         r = record([500258, 500020, 500261, 500244])
         plan = plan_egg_purchase(self.offers(), r, shells=1000, reserve=50)
-        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2), ('河狸仔蛋', 2), ('焰哞哞蛋', 2), ('小芽狐蛋', 2)]
+        # by the work type the homestead needs most: 浇水, 燃火, 耕作, 伐木
+        assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 2), ('小芽狐蛋', 2), ('小雪狼蛋', 2)]
         assert plan_egg_purchase(self.offers(), r, shells=1000, reserve=50, policy='missing') == []
-        # the codex has them all and 300 shells: the labour eggs in shop order
+        # the codex has them all and 300 shells: 3 eggs, the most wanted work types first
         plan = plan_egg_purchase(self.offers(), r, shells=300, reserve=50)
-        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2), ('河狸仔蛋', 1)]
+        assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 1)]
 
     def test_limits_and_reserve(self):
         r = record([])

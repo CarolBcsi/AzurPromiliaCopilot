@@ -14,6 +14,10 @@ from tasks.kibo.keywords import KiboSpecies
 
 # A species whose labour score can reach this is worth more rolls (the economy's wanted list: 50-75 ranges)
 LABOUR_WANTED = 50
+# Work types the homestead needs most, the first the most (status/economy.md "Labour wanted", 2026-12-03: 浇水 and
+# 锻造 are thin, then 燃火 and 手工 for the order chains and the second buildings, then 照料 for the hatcheries);
+# it orders eggs of equally strong species. KiboLabour ids
+LABOUR_PRIORITY = (6, 11, 1, 2, 9, 5, 3, 4, 7)
 # Card colours a hatch may take; purple and gold catch bosses and rare kibo
 HATCH_FAMILIES = ('white', 'green', 'blue')
 
@@ -27,6 +31,17 @@ def labour_best(species):
     if keyword is None:
         return 0
     return max((max(work.score) for work in keyword.labour if work.score), default=0)
+
+
+def labour_need(species):
+    """
+    Returns:
+        int: Place in LABOUR_PRIORITY of the most needed work type of the species, len(LABOUR_PRIORITY) if none
+    """
+    keyword = KiboSpecies.instances.get(int(species))
+    works = keyword.labour if keyword is not None else ()
+    places = [LABOUR_PRIORITY.index(w.labour) for w in works if w.labour in LABOUR_PRIORITY]
+    return min(places, default=len(LABOUR_PRIORITY))
 
 
 def egg_rank(egg, record):
@@ -49,6 +64,7 @@ def egg_rank(egg, record):
     sure = hatch is not None and hatch.sure
     missing = sum(1 for s in species if record.is_missing(s)) / len(species) if species else 0.
     labour = max((labour_best(s) for s in species), default=0)
+    need = min((labour_need(s) for s in species), default=len(LABOUR_PRIORITY))
     if sure and missing > 0:
         tier = 0
     elif sure and labour >= LABOUR_WANTED:
@@ -59,7 +75,7 @@ def egg_rank(egg, record):
         tier = 3
     else:
         tier = 4
-    return tier, -missing, -labour, -egg.rarity, egg.id
+    return tier, -missing, -labour, need, -egg.rarity, egg.id
 
 
 def hatch_card(cards, reserve):
@@ -84,7 +100,8 @@ def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
     """
     Eggs of 特殊兑换 to buy now: one egg of each species the codex lacks, then the second egg of those, then the
     eggs of species with a strong labour score (each egg rolls its own score). Never below the reserve, never
-    more than the weekly limit left.
+    more than the weekly limit left. A species of which an egg was bought this week (fewer left than the limit)
+    waits for that egg to hatch, it counts as covered. Equal eggs go by the work type the homestead needs most.
 
     Args:
         offers (list[tuple[CodexShopEgg, int]]): Eggs on sale and the purchases left this week
@@ -104,13 +121,16 @@ def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
         species = goods.hatch.species if goods.egg in EggHatch.instances else ()
         missing = any(record.is_missing(s) for s in species)
         labour = max((labour_best(s) for s in species), default=0)
-        if missing:
+        need = min((labour_need(s) for s in species), default=len(LABOUR_PRIORITY))
+        if missing and left >= goods.limit:
             # the first egg completes the codex, the next ones are labour rolls
-            rounds.append(((0, -labour, goods.order), goods, 1))
+            rounds.append(((0, -labour, need, goods.order), goods, 1))
             if left > 1:
-                rounds.append(((1, -labour, goods.order), goods, left - 1))
+                rounds.append(((1, -labour, need, goods.order), goods, left - 1))
+        elif missing:
+            rounds.append(((1, -labour, need, goods.order), goods, left))
         elif policy == 'labour' and labour >= LABOUR_WANTED:
-            rounds.append(((2, -labour, goods.order), goods, left))
+            rounds.append(((2, -labour, need, goods.order), goods, left))
     if policy == 'missing':
         rounds = [r for r in rounds if r[0][0] == 0]
     rounds.sort(key=lambda r: r[0])
