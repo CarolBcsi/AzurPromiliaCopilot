@@ -9,6 +9,7 @@ The order (coordinator, 2026-12-03): what opens a production line or a feature f
 what the orders, the labour and the forge need; decorations never.
 """
 import re
+import time
 
 from alasio.logger import logger
 
@@ -18,6 +19,7 @@ from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_building, page_home_produce
 from tasks.home.keywords import HomeBuilding, HomeBuildingRecipe
 from tasks.home.ocr import NeedCounter
+from tasks.home.place import PlaceMemory
 from tasks.home.produce import (
     OCR_PRODUCT_NAME, OCR_RECIPE_LIST, PRODUCT_MIN, RECIPE_TAB, RECIPE_TAB_PITCH, HomeProduce)
 
@@ -116,7 +118,7 @@ class HomeConstruct(HomeProduce):
     def construct(self):
         """
         Craft at the 工作台 the buildings the home level allows and the homestead lacks, one of each a run, in the
-        order of CONSTRUCT_ORDER. A building waiting in the 快捷栏 is placed first (HomeBuild.Waiting).
+        order of CONSTRUCT_ORDER. The buildings crafted before are placed first (PlaceMemory.waiting).
 
         Returns:
             int: Buildings crafted
@@ -125,8 +127,9 @@ class HomeConstruct(HomeProduce):
             in: Any
             out: page_home_building
         """
-        conf = self.config.HomeBuild
-        if conf.Waiting:
+        memory = PlaceMemory(self.config)
+        if memory.waiting:
+            logger.info(f'{memory.waiting} buildings crafted before wait to be placed')
             return 0
         level = self.home_level()
         if level is None:
@@ -152,7 +155,7 @@ class HomeConstruct(HomeProduce):
         self.device.click(ClickButton((tab[0] - 30, tab[1] - 20, tab[0] + 30, tab[1] + 20), name='RECIPE_TAB'))
         for _ in self.loop(skip_first=False, timeout=1.5):
             pass
-        crafted = 0
+        crafted = []
         cards = self.construct_cards(caps)
         logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
         for building_id in CONSTRUCT_ORDER:
@@ -164,11 +167,15 @@ class HomeConstruct(HomeProduce):
             if owned >= caps[building_id]:
                 continue
             if self.construct_one(HomeBuilding.find(building_id), card, self.config.HomeProduce.MaterialReserve):
-                crafted += 1
+                crafted.append(building_id)
             if not self.produce_idle_rows():
                 break
-        conf.Waiting = crafted
-        logger.attr('Crafted', crafted)
+        if crafted:
+            # HomeBuild places them once the 工作台 is done and they are in the 快捷栏
+            memory.waiting, memory.crafted = len(crafted), crafted
+            memory.ready = time.time() + self.produce_busy_seconds()
+            memory.save()
+        logger.attr('Crafted', [HomeBuilding.find(b).cn for b in crafted])
         self.ui_goto(page_home_building)
-        return crafted
+        return len(crafted)
 

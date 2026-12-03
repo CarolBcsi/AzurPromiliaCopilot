@@ -95,6 +95,17 @@ FARM_SNAP_ON = Asset(
         ),
     )
 )
+# The hoe of 耕作模式 lit up: the ghost of a field fits where the character stands (grey where a field or the edge is)
+FIELD_HOE_ON = Asset(
+    path=_path_, name='FIELD_HOE_ON',
+    button=(1020, 495, 1095, 570),
+    template=lambda: (
+        Template(
+            area=(1034, 498, 1080, 562), color=(140, 163, 132)
+            # source='~scene_farm_mode.webp'
+        ),
+    )
+)
 # Hub, 闪亮奇珍 (the label under its button)
 HOME_GOTO_RARE_SHOP = Asset(
     path=_path_, name='HOME_GOTO_RARE_SHOP',
@@ -188,6 +199,16 @@ SHOP_COIN = Asset(
         Template(
             area=(690, 649, 710, 669), color=(144, 128, 88)
             # source='~shop_card.webp'
+        ),
+    )
+)
+# The button left of the 快捷栏: the bar shows in the building areas of the homestead only
+SHORTCUT_BAR = Asset(
+    path=_path_, name='SHORTCUT_BAR',
+    template=lambda: (
+        Template(
+            area=(350, 622, 380, 654), color=(92, 103, 93)
+            # source='~scene_area.webp'
         ),
     )
 )

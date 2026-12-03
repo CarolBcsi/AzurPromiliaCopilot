@@ -40,7 +40,7 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, Hom
         if self.config.HomeBuild.Enable:
             # 家园扩建 opens new ground, then the buildings and the fields go on it
             self.expand()
-            self.build_fields()
+            self.build()
             self.construct()
         if self.config.HomeFarm.Enable:
             self.farm()

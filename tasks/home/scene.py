@@ -7,29 +7,34 @@ left with the same icon and 是否要离开家园？. Its HUD is the world HUD (
 has no texture of it, a lost position is not looked up there. A scene chore always leaves the scene again: the
 other tasks start from page_main in the open world.
 
-Buildable areas (可建造区域) light up when the character walks in. Inside one:
-- 耕作模式, the pill above the skill buttons: the hoe 开垦 cultivates a field where the character stands, the soil
-  cards at the bottom count 旱田 / 良田 placed of the caps of the home level (24/44, 0/20). It costs nothing; with
-  吸附对齐 on the fields snap to the grid next to each other. Walking out of the area ends the mode. The farm kibo
-  sow a new field at once.
-- the 快捷栏 (shortcut bar) holds the buildings crafted at the 工作台; a tap starts 建造模式 with the building on the
-  character, ✓ places it where it fits (the status line reads 建筑重合 / 离开建设区域 / 超出放置区域 when it does not).
+Building areas (可建造区域, home_block) light up when the character walks in. Inside one:
+- 耕作模式, the pill above the skill buttons: the hoe 开垦 cultivates a field where the character stands, lit where
+  the ghost of a field fits; the soil cards at the bottom count 旱田 / 良田 placed of the caps of the home level
+  (24/44, 0/20). It costs nothing; with 吸附对齐 on the fields snap to the grid next to each other. Walking out of
+  the area ends the mode. The farm kibo sow a new field at once.
+- the 快捷栏 (shortcut bar, shown in the building areas only) holds the buildings crafted at the 工作台; a tap starts
+  建造模式 with the ghost of the building on the character, ✓ lights up and places it where it fits (the status line
+  reads 建筑重合 / 离开建设区域 / 超出放置区域 when it does not). The minimap is hidden in both modes.
 Outside the areas lies land of the next expansion: 「家园扩建等级2级后解锁」, opened by the 家园扩建 quests of 栗栗花.
+Where APC puts things: tasks/home/place.py.
 """
 import re
 import time
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.scene.asset import (
     BUILD_CHECK, BUILD_CONFIRM, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF,
-    FARM_SNAP_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK)
+    FARM_SNAP_ON, FIELD_HOE_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK, SHORTCUT_BAR)
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
+from tasks.home.place import (
+    FIELD_SIZE, PlaceMemory, footprint_high, footprint_low, place_areas, place_order, place_spots)
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
 
@@ -48,9 +53,12 @@ OCR_FIELD_GOOD = DigitCounter((644, 680, 716, 702), name='OCR_FIELD_GOOD')
 FIELD_CARD_DRY = ClickButton((556, 622, 630, 700), name='FIELD_CARD_DRY')
 FIELD_CARD_GOOD = ClickButton((644, 622, 718, 700), name='FIELD_CARD_GOOD')
 FIELD_HOE = ClickButton((1020, 495, 1095, 570), name='FIELD_HOE')
-# Joystick steps of the farm mode, relative to the camera: about half a field each
+# Steps of the farm mode: slow swipes from inside the joystick, about half a field each (live 2026-12-03)
+FIELD_STEP_FROM = (300, 520)
 FIELD_STEPS = {'right': (370, 520), 'left': (230, 520), 'down': (300, 590), 'up': (300, 450)}
-FIELD_STEP_MS = 450
+FIELD_STEP_SECONDS = 0.45
+# The character digs a field for about 2 s
+FIELD_DIG_SECONDS = 1.8
 
 
 class HomeScene(World, HomeUI):
@@ -217,14 +225,34 @@ class HomeScene(World, HomeUI):
         return (dry, dry_cap), (good, good_cap)
 
     def field_step(self, direction):
-        x, y = FIELD_STEPS[direction]
-        self.device.adb_shell(f'input swipe 300 520 {x} {y} {FIELD_STEP_MS}')
-        for _ in self.loop(skip_first=False, timeout=1):
-            pass
+        """
+        One step of about half a field, `direction` on the screen ('right', 'left', 'down', 'up'): a swipe of adb,
+        its duration is the length of the push.
+        """
+        self.device.swipe_adb(FIELD_STEP_FROM, FIELD_STEPS[direction], FIELD_STEP_SECONDS)
+
+    def field_select(self, good):
+        """
+        Select a soil card, the hoe lights up at once where a field of it fits.
+
+        Args:
+            good (bool): 良田, else 旱田
+
+        Returns:
+            bool: If a field fits where the character stands
+
+        Pages:
+            in: 耕作模式
+        """
+        self.device.click(FIELD_CARD_GOOD if good else FIELD_CARD_DRY)
+        for _ in self.loop(skip_first=False, timeout=Timer(0.6, count=2)):
+            if self.appear(FIELD_HOE_ON):
+                return True
+        return False
 
     def field_cultivate(self, good):
         """
-        Cultivate a field where the character stands.
+        Cultivate a field where the character stands, if the ghost of a field fits there (the hoe is lit).
 
         Args:
             good (bool): 良田, else 旱田
@@ -232,18 +260,33 @@ class HomeScene(World, HomeUI):
         Returns:
             bool | None: If a field was made, None if the farm mode ended (the character left the area)
         """
-        self.device.screenshot()
-        if not self.appear(FARM_MODE_EXIT):
-            return None
-        before = self.field_counts()[1 if good else 0][0]
-        self.device.click_record_clear()
+        # the character slides a moment after a step: the hoe tells the ground where it stops
+        lit = None
+        still = Timer(0.4, count=2)
+        for _ in self.loop(skip_first=False, timeout=3):
+            if not self.appear(FARM_MODE_EXIT):
+                return None
+            now = self.appear(FIELD_HOE_ON)
+            if now != lit:
+                lit = now
+                still.reset()
+            if still.reached():
+                break
+        if not lit:
+            return False
+        index = 1 if good else 0
+        before = self.field_counts()[index][0]
+        # one button for every field of the rows
+        self.device.click_record_remove(FIELD_HOE)
         self.device.click(FIELD_HOE)
-        # the character digs for about 2 s
-        for _ in self.loop(skip_first=False, timeout=2.2):
-            pass
-        if not self.appear(FARM_MODE_EXIT):
-            return None
-        return self.field_counts()[1 if good else 0][0] > before
+        # the character digs for about 2 s, the soil card counts the field
+        dig = Timer(FIELD_DIG_SECONDS, count=3).start()
+        for _ in self.loop(skip_first=False, timeout=6):
+            if not self.appear(FARM_MODE_EXIT):
+                return None
+            if dig.reached() and self.field_counts()[index][0] > before:
+                return True
+        return False
 
     def field_row(self, good, count, direction, first=False):
         """
@@ -272,10 +315,17 @@ class HomeScene(World, HomeUI):
                 misses += 1
         return made
 
-    def field_fill(self, good, count, width=6):
+    def field_fill(self, good, count, width=6, start=True):
         """
         Cultivate up to `count` fields in snake rows from where the character stands: a row to the right, a step
         down, a row to the left ...
+
+        Args:
+            good (bool): 良田, else 旱田
+            count (int):
+            width (int): Fields a row
+            start (bool): Nothing is made if a field does not fit where the character stands, else the row goes on
+                from there (after the fields of the other soil)
 
         Returns:
             int: Fields made
@@ -284,9 +334,9 @@ class HomeScene(World, HomeUI):
             in: 耕作模式
             out: 耕作模式, or the scene if the character left the area
         """
-        card = FIELD_CARD_GOOD if good else FIELD_CARD_DRY
-        self.device.click(card)
-        time.sleep(0.5)
+        if not self.field_select(good) and start:
+            logger.info(f'No {"良田" if good else "旱田"} fits here')
+            return 0
         made = 0
         rows = [('right', True), ('down', False), ('left', False), ('down', False)]
         index = 0
@@ -294,7 +344,7 @@ class HomeScene(World, HomeUI):
         while made < count and stale < 2:
             direction, first = rows[index % len(rows)]
             want = 1 if direction == 'down' else width
-            result = self.field_row(good, min(want, count - made), direction, first=first and index == 0)
+            result = self.field_row(good, min(want, count - made), direction, first=start and first and index == 0)
             if result is None:
                 logger.info('Out of the buildable area')
                 break
@@ -305,83 +355,115 @@ class HomeScene(World, HomeUI):
         return made
 
 
-# Where the field rows of this homestead start: the edge of the buildable area north-east of the spawn
-FIELD_SPOT = (-57.6, 8.7)
-# The cells of the 快捷栏 in a buildable area, the count of the building in each under its picture. A cell emptied by
-# a placement stays empty, the others do not move up
+# The cells of the 快捷栏, shown in the building areas only (SHORTCUT_BAR), the count of the building in each under its
+# picture. A cell emptied by a placement stays empty, the others do not move up
 SHORTCUT_X = (442, 521, 600, 679, 758, 837)
-SHORTCUT_SLOT = ClickButton((410, 602, 476, 676), name='SHORTCUT_SLOT')
-OCR_SHORTCUT_COUNT = Digit((410, 656, 476, 680), name='OCR_SHORTCUT_COUNT')
 
 
 def shortcut_cell(index):
     x = SHORTCUT_X[index]
     return ClickButton((x - 32, 602, x + 32, 676), name=f'SHORTCUT_{index}')
+
+
 # 建造模式: its X, the status line (建筑重合 / 离开建设区域 / 超出放置区域 while it does not fit)
 BUILD_CANCEL = ClickButton((980, 380, 1026, 426), name='BUILD_CANCEL')
 OCR_BUILD_STATUS = Ocr((360, 82, 930, 108), name='OCR_BUILD_STATUS')
-# Where the buildings go: free ground of the buildable area north-east of the spawn (the 锻造铺 stood at its far
-# side on 2026-12-03), searched outwards in steps of the joystick
-BUILD_SPOT = (-41.2, 9.7)
-BUILD_SEARCH = ('down', 'down', 'left', 'left', 'up', 'up', 'up', 'right', 'right', 'right', 'right', 'down',
-                'down', 'down', 'down')
-# Where field rows are tried, in order: the block of 2026-12-03 north-east of the spawn, then the far side of that
-# area where the expansion of 家园扩建·一 opened ground
-FIELD_SPOTS = (FIELD_SPOT, BUILD_SPOT)
-# Where buildings are tried, in order: the four quarters of the homestead framed by its paths (north-east, the one of
-# the fields first), the middle of each; a quarter not opened yet shows no 耕作模式 and is passed
-BUILD_SPOTS = ((-36.8, 25.5), (-18.2, 25.5), (-8.0, 20.0), (-8.0, 35.0), (-36.8, -23.2), (42.2, 25.5),
-               (42.2, -23.2), BUILD_SPOT)
+# Metres from a spot that count as standing on it: a 2x4 building in a quarter of a cell has 0.2-0.5 m each side
+PLACE_THRESHOLD = 1.2
 
 
 class HomeBuild(HomeScene):
-    def build_fields(self):
+    # What the placements found, read by build()
+    place_memory: PlaceMemory = None
+
+    def home_expansion(self):
         """
-        Cultivate the fields the caps of the home level allow and the hub counts as 未开垦, 旱田 first, and place the
-        buildings crafted at the 工作台 that wait in the 快捷栏 (HomeBuild.Waiting). A try that finds no free land
-        waits for the next home level (the land of the next expansion is locked).
+        Returns:
+            int: 家园扩建等级, 2 after 家园扩建·一
+        """
+        return 2 if self.config.HomeBuild.Expanded else 1
+
+    def place_key(self, plots):
+        """
+        Args:
+            plots (int): 未开垦 of the hub
 
         Returns:
-            int: Fields and buildings placed
+            list: The counts of the hub the memory of the full spots holds for, see PlaceMemory.check()
+        """
+        return [self.config.HomeLevel.Value, self.home_expansion(), plots]
+
+    def build_spots(self, size, skip=None):
+        """
+        Args:
+            size (tuple[int, int]): Footprint to place
+            skip (tuple[int, int]): Leave out the spots full for this footprint, default `size`
+
+        Returns:
+            list[tuple[float, float]]: Spots of the open areas to try, the shortest walk from the spawn first
+        """
+        skip = size if skip is None else skip
+        spots = place_spots(place_areas(self.home_expansion()), size)
+        spots = place_order(spots, SCENE_SPAWN, walk=self.nav_walk(SCENE_PLANE))
+        return [spot for spot in spots if not self.place_memory.is_full(spot, skip)]
+
+    def build(self):
+        """
+        Place what waits on the nearest free ground of the building areas: the buildings crafted at the 工作台 (in
+        the 快捷栏) first, then the fields the hub counts as 未开垦, 旱田 first. Nothing placed is moved.
+
+        Returns:
+            int: Buildings and fields placed
 
         Pages:
             in: Any
-            out: page_main in the open world
+            out: page_main in the open world if anything was placed, else unchanged
         """
-        conf = self.config.HomeBuild
-        unplaced = self.hub_chips.get('plots', 0)
-        level = self.config.HomeLevel.Value
-        fields = unplaced > 0 and not (conf.NoLandLevel and conf.NoLandLevel == level)
-        if unplaced > 0 and not fields:
-            logger.info(f'{unplaced} fields to place, no free land found at home level {level}')
-        if not fields and not conf.Waiting:
-            return 0
-        logger.hr('Build homestead', level=1)
-        made = 0
-        self.scene_enter()
-        if fields:
-            # the free ground of the areas, one after the other while fields are left to place
-            for spot in FIELD_SPOTS:
-                if not self.world_goto(SCENE_PLANE, spot, threshold=2) or not self.farm_mode_enter():
-                    continue
-                (dry, dry_cap), (good, good_cap) = self.field_counts()
-                logger.attr('Fields', f'旱田 {dry}/{dry_cap}, 良田 {good}/{good_cap}')
-                if dry < dry_cap:
-                    made += self.field_fill(good=False, count=dry_cap - dry)
-                if good < good_cap and self.appear(FARM_MODE_EXIT):
-                    made += self.field_fill(good=True, count=good_cap - good)
-                self.farm_mode_exit()
-                if made >= unplaced:
-                    break
-            conf.NoLandLevel = 0 if made else level
-        logger.attr('FieldsPlaced', made)
-        if conf.Waiting:
-            placed = self.build_buildings()
-            # what did not fit waits for land
-            conf.Waiting = 0 if placed else conf.Waiting
-            made += placed
-        self.scene_leave()
-        return made
+        memory = self.place_memory = PlaceMemory(self.config)
+        plots = self.hub_chips.get('plots', 0)
+        memory.check(self.place_key(plots))
+        buildings = memory.waiting > 0 and time.time() >= memory.ready
+        if buildings and not self.build_spots(footprint_high(memory.sizes()), skip=footprint_low(memory.sizes())):
+            logger.info(f'{memory.waiting} buildings wait, every spot is full for them')
+            buildings = False
+        fields = plots > 0 and bool(self.build_spots(FIELD_SIZE))
+        if plots > 0 and not fields:
+            logger.info(f'{plots} fields to place, every spot is full')
+        placed = made = 0
+        if buildings or fields:
+            logger.hr('Build homestead', level=1)
+            self.scene_enter()
+            if buildings:
+                placed = self.build_buildings()
+            if fields:
+                made = self.build_fields(plots)
+            self.scene_leave()
+        # the fields made are no more 未开垦 on the hub
+        memory.save(self.place_key(plots - made))
+        return placed + made
+
+    def build_goto(self, spot):
+        """
+        Walk to a spot of a building area. A spot that is not reached or shows no 快捷栏 (no building area there) is
+        remembered full.
+
+        Returns:
+            bool: If standing on it
+
+        Pages:
+            in: the homestead scene
+            out: the homestead scene
+        """
+        if not self.world_goto(SCENE_PLANE, spot, threshold=PLACE_THRESHOLD):
+            logger.info(f'Spot {spot} not reached')
+            self.place_memory.taken(spot)
+            return False
+        for _ in self.loop(skip_first=False, timeout=2):
+            if self.appear(SHORTCUT_BAR):
+                return True
+        logger.info(f'Spot {spot} is in no building area')
+        self.place_memory.taken(spot)
+        return False
 
     def build_shortcut_count(self):
         """
@@ -389,7 +471,7 @@ class HomeBuild(HomeScene):
             int: Buildings in the 快捷栏, 0 when it is empty
 
         Pages:
-            in: the homestead scene, in a buildable area
+            in: the homestead scene, in a building area
         """
         return sum(self.build_shortcut_cells().values())
 
@@ -405,54 +487,58 @@ class HomeBuild(HomeScene):
                 out[index] = count
         return out
 
-    def build_place_one(self, cell=0):
+    def build_try(self, cell):
         """
-        Put the building of a cell of the 快捷栏 where it fits, searching around the character.
+        Put the building of a cell of the 快捷栏 down where the character stands, if its ghost fits there.
 
         Returns:
-            bool: If placed
+            bool | None: If placed, None if 建造模式 did not open
 
         Pages:
-            in: the homestead scene, in a buildable area, a building in the shortcut bar
+            in: the homestead scene, in a building area
             out: the homestead scene
         """
         slot = shortcut_cell(cell)
         for _ in self.loop(skip_first=False, timeout=6):
             if self.appear(BUILD_CHECK):
                 break
-            if self.get_interval_timer(slot, interval=2).reached():
-                self.device.click(slot)
-                self.get_interval_timer(slot, interval=2).reset()
+            self.click_interval(slot, interval=2)
         else:
             logger.warning('建造模式 did not open')
-            return False
-        placed = False
-        for direction in (None,) + BUILD_SEARCH:
-            if direction is not None:
-                self.field_step(direction)
-                self.device.screenshot()
-            if self.appear(BUILD_CONFIRM):
-                logger.info('The building fits here, place it')
-                self.device.click(BUILD_CONFIRM)
-                for _ in self.loop(skip_first=False, timeout=6):
-                    if not self.appear(BUILD_CHECK):
-                        placed = True
-                        break
+            return None
+        # ✓ lights up where the ghost fits, the status line tells why it does not
+        clicked = False
+        nofit = Timer(1, count=3)
+        for _ in self.loop(skip_first=False, timeout=10):
+            if clicked and not self.appear(BUILD_CHECK):
+                logger.info('Building placed')
+                return True
+            if self.appear_then_click(BUILD_CONFIRM, interval=2):
+                clicked = True
+                continue
+            if clicked:
+                continue
+            nofit.start()
+            if nofit.reached():
                 break
-            logger.info(f'No fit: {OCR_BUILD_STATUS.ocr_single_line(self.device.image)}')
-        if not placed:
-            logger.warning('No free spot fits the building')
-            for _ in self.loop(skip_first=False, timeout=6):
-                if not self.appear(BUILD_CHECK):
-                    break
-                if self.get_interval_timer(BUILD_CANCEL, interval=2).reached():
-                    self.device.click(BUILD_CANCEL)
-                    self.get_interval_timer(BUILD_CANCEL, interval=2).reset()
-        return placed
+        logger.info(f'No fit: {OCR_BUILD_STATUS.ocr_single_line(self.device.image)}')
+        self.build_cancel()
+        return False
+
+    def build_cancel(self):
+        """
+        Pages:
+            in: 建造模式
+            out: the homestead scene, the building back in its cell
+        """
+        for _ in self.loop(skip_first=False, timeout=6):
+            if not self.appear(BUILD_CHECK):
+                return
+            self.click_interval(BUILD_CANCEL, interval=2)
 
     def build_buildings(self):
         """
-        Place the buildings crafted at the 工作台 that wait in the 快捷栏, on free ground. Nothing placed is moved.
+        Place the buildings crafted at the 工作台 that wait in the 快捷栏, each at the first spot where its ghost fits.
 
         Returns:
             int: Buildings placed
@@ -461,31 +547,71 @@ class HomeBuild(HomeScene):
             in: the homestead scene
             out: the homestead scene
         """
+        memory = self.place_memory
+        # which cell holds which of the crafted buildings is not known: the spots are those of the largest, a spot is
+        # skipped if the smallest did not fit there and remembered full for the largest
+        low, high = footprint_low(memory.sizes()), footprint_high(memory.sizes())
         placed = 0
-        for spot in BUILD_SPOTS:
-            if not self.world_goto(SCENE_PLANE, spot, threshold=2):
-                continue
-            for _ in self.loop(skip_first=False, timeout=1.5):
-                pass
-            if not self.appear(FARM_MODE_ENTER):
-                logger.info(f'{spot} is no buildable area')
-                continue
-            for _ in range(6):
-                self.device.screenshot()
-                cells = self.build_shortcut_cells()
-                if not cells:
-                    break
-                if not self.build_place_one(min(cells)):
-                    break
-                placed += 1
-                # the next one goes beside it: a few steps away from the new building
-                for direction in ('down', 'down', 'down', 'left', 'left'):
-                    self.field_step(direction)
-            self.device.screenshot()
-            if not self.build_shortcut_count():
+        for spot in self.build_spots(high, skip=low):
+            if placed >= memory.waiting:
                 break
-        logger.attr('BuildingsPlaced', placed)
+            if not self.build_goto(spot):
+                continue
+            cells = self.build_shortcut_cells()
+            if not cells:
+                logger.warning('Nothing waits in the 快捷栏')
+                memory.waiting = placed
+                break
+            fit = self.build_try(min(cells))
+            if fit is None:
+                continue
+            if fit:
+                placed += 1
+                memory.taken(spot)
+            else:
+                memory.mark(spot, high)
+        memory.waiting -= placed
+        logger.attr('BuildingsPlaced', f'{placed}, {memory.waiting} wait')
         return placed
+
+    def build_fields(self, count):
+        """
+        Cultivate up to `count` fields, 旱田 first then 良田, in snake rows from the nearest spots where a field fits.
+
+        Returns:
+            int: Fields made
+
+        Pages:
+            in: the homestead scene
+            out: the homestead scene
+        """
+        memory = self.place_memory
+        made = 0
+        for spot in self.build_spots(FIELD_SIZE):
+            if made >= count:
+                break
+            if not self.build_goto(spot):
+                continue
+            if not self.farm_mode_enter():
+                memory.taken(spot)
+                continue
+            (dry, dry_cap), (good, good_cap) = self.field_counts()
+            logger.attr('Fields', f'旱田 {dry}/{dry_cap}, 良田 {good}/{good_cap}')
+            if dry >= dry_cap and good >= good_cap:
+                logger.info('The caps of the home level are reached')
+                self.farm_mode_exit()
+                break
+            here = 0
+            for kind, placed, cap in ((False, dry, dry_cap), (True, good, good_cap)):
+                if made + here < count and placed < cap and self.appear(FARM_MODE_EXIT):
+                    # the 良田 go on from the end of the rows of 旱田
+                    here += self.field_fill(good=kind, count=min(cap - placed, count - made - here), start=not here)
+            made += here
+            # a field stands on the spot now, or none fitted
+            memory.taken(spot)
+            self.farm_mode_exit()
+        logger.attr('FieldsPlaced', made)
+        return made
 
 
 # 家园扩建·一: the permit 家园扩建许可 of 闪亮奇珍 (珍品道具, 100000 闪亮的硬币, 星识等级 25), handed in to 栗栗花
@@ -651,8 +777,7 @@ class HomeExpand(HomeBuild):
         if state not in ('bought', 'owned'):
             return False
         if self.expand_hand_in():
+            # new ground: the spots found full are forgotten with the old 家园扩建等级, see HomeBuild.place_key()
             conf.Expanded = 1
-            # new ground: the fields wait no more
-            conf.NoLandLevel = 0
             return True
         return False

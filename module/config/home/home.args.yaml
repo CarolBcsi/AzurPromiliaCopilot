@@ -28,14 +28,6 @@ HomeFarm:
 HomeBuild:
   args:
     Enable: true
-    NoLandLevel:
-      dt: input
-      hide: true
-      value: 0
-    Waiting:
-      dt: input
-      hide: true
-      value: 0
     Expanded:
       dt: input
       hide: true

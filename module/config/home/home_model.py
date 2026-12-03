@@ -30,8 +30,6 @@ class HomeFarm(a.GroupBase):
 
 class HomeBuild(a.GroupBase):
     Enable: bool = True
-    NoLandLevel: int = 0
-    Waiting: int = 0
     Expanded: int = 0
     ExpandTried: str = ''
 
