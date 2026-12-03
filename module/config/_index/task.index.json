@@ -203,6 +203,10 @@
     },
     "config": {"task": ["Freebies"], "group": []}
   },
+  "DeviceCheck": {
+    "group": {},
+    "config": {"task": [], "group": []}
+  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
