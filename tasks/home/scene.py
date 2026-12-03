@@ -19,6 +19,7 @@ Building areas (可建造区域, home_block) light up when the character walks i
 Outside the areas lies land of the next expansion: 「家园扩建等级2级后解锁」, opened by the 家园扩建 quests of 栗栗花.
 Where APC puts things: tasks/home/place.py.
 """
+import math
 import os
 import re
 import time
@@ -36,8 +37,10 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
+from tasks.home.ground import free_block, ground_cells
 from tasks.home.place import (
-    FIELD_SIZE, PlaceMemory, footprint_high, footprint_low, place_areas, place_order, place_search, place_spots)
+    FIELD_SIZE, PlaceMemory, area_holds, footprint_high, footprint_low, place_areas, place_order, place_search,
+    place_spots)
 from tasks.map.bigmap.view import TEXTURE_FOLDER
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
@@ -391,6 +394,8 @@ BUILD_CANCEL = ClickButton((980, 380, 1026, 426), name='BUILD_CANCEL')
 OCR_BUILD_STATUS = Ocr((360, 82, 930, 108), name='OCR_BUILD_STATUS')
 # Metres from a spot that count as standing on it: a 2x4 building in a quarter of a cell has 0.2-0.5 m each side
 PLACE_THRESHOLD = 1.2
+# Metres the ghost is walked to free ground in view (right and ahead together), steps of about one metre
+NUDGE_REACH = 4
 
 
 class HomeBuild(HomeScene):
@@ -522,26 +527,17 @@ class HomeBuild(HomeScene):
                 out[index] = count
         return out
 
-    def build_try(self, cell):
+    def build_confirm(self):
         """
-        Put the building of a cell of the 快捷栏 down where the character stands, if its ghost fits there.
+        Put the ghost down if ✓ lights up within a moment.
 
         Returns:
-            bool | None: If placed, None if 建造模式 did not open
+            bool: If placed
 
         Pages:
-            in: the homestead scene, in a building area
-            out: the homestead scene
+            in: 建造模式
+            out: the homestead scene if placed, else 建造模式
         """
-        slot = shortcut_cell(cell)
-        for _ in self.loop(skip_first=False, timeout=6):
-            if self.appear(BUILD_CHECK):
-                break
-            self.click_interval(slot, interval=2)
-        else:
-            logger.warning('建造模式 did not open')
-            return None
-        # ✓ lights up where the ghost fits, the status line tells why it does not
         clicked = False
         nofit = Timer(1, count=3)
         for _ in self.loop(skip_first=False, timeout=10):
@@ -556,7 +552,85 @@ class HomeBuild(HomeScene):
             nofit.start()
             if nofit.reached():
                 break
+        return False
+
+    def build_nudge(self, spot, size):
+        """
+        The ghost does not fit: read the ground in view (red where something stands, grass in a building area of the
+        data, see tasks/home/ground.py), walk the ghost to the nearest free block of its footprint with the joystick
+        and put it down if ✓ lights up there.
+
+        Args:
+            spot (tuple[float, float]): Where the character stands
+            size (tuple[int, int]): Footprint of the building
+
+        Returns:
+            tuple[float, float] | None: Where it was put down, None if not
+
+        Pages:
+            in: 建造模式
+            out: the homestead scene if placed, else 建造模式
+        """
+        camera = self.map_camera
+        if camera is None:
+            return None
+        rad = math.radians(camera)
+        areas = place_areas(self.home_expansion())
+
+        def world(dx, dz):
+            # the camera looks along its bearing: in front is (sin, cos), to the right (cos, -sin)
+            return (spot[0] + dz * math.sin(rad) + dx * math.cos(rad),
+                    spot[1] + dz * math.cos(rad) - dx * math.sin(rad))
+
+        def inside(dx, dz):
+            return any(area_holds(area, world(dx, dz), (1, 1)) for area in areas)
+
+        block = free_block(ground_cells(self.device.image, inside=inside), size)
+        if block is None or abs(block[0]) + abs(block[1]) > NUDGE_REACH:
+            return None
+        dx, dz = block
+        logger.info(f'Free ground in view {dx:+d} m right, {dz:+d} m ahead: the ghost goes there')
+        for direction, steps in (('right' if dx > 0 else 'left', abs(dx)), ('up' if dz > 0 else 'down', abs(dz))):
+            for _ in range(steps):
+                self.field_step(direction)
+        if self.build_confirm():
+            return world(dx, dz)
+        return None
+
+    def build_try(self, cell, spot=None, size=None):
+        """
+        Put the building of a cell of the 快捷栏 down where the character stands, if its ghost fits there, else on
+        the free ground in view nearby (build_nudge).
+
+        Args:
+            cell (int): Cell of the 快捷栏
+            spot (tuple[float, float]): Where the character stands, to look for free ground nearby
+            size (tuple[int, int]): Footprint of the building
+
+        Returns:
+            bool | tuple[float, float] | None: True if placed where the character stands, the spot if placed on the
+                free ground nearby, False if it fits nowhere in view, None if 建造模式 did not open
+
+        Pages:
+            in: the homestead scene, in a building area
+            out: the homestead scene
+        """
+        slot = shortcut_cell(cell)
+        for _ in self.loop(skip_first=False, timeout=6):
+            if self.appear(BUILD_CHECK):
+                break
+            self.click_interval(slot, interval=2)
+        else:
+            logger.warning('建造模式 did not open')
+            return None
+        # ✓ lights up where the ghost fits, the status line tells why it does not
+        if self.build_confirm():
+            return True
         logger.info(f'No fit: {OCR_BUILD_STATUS.ocr_single_line(self.device.image)}')
+        if spot is not None and size is not None:
+            placed = self.build_nudge(spot, size)
+            if placed is not None:
+                return placed
         self.build_cancel()
         return False
 
@@ -597,12 +671,18 @@ class HomeBuild(HomeScene):
                 logger.warning('Nothing waits in the 快捷栏')
                 memory.waiting = 0
                 break
-            fit = self.build_try(min(cells))
+            fit = self.build_try(min(cells), spot=spot, size=high)
             if fit is None:
                 continue
-            if fit:
+            if fit is True:
                 placed += 1
                 memory.place(spot, low)
+                memory.waiting -= 1
+            elif fit:
+                # on the free ground beside the spot
+                placed += 1
+                memory.mark(spot, high)
+                memory.place(fit, low)
                 memory.waiting -= 1
             else:
                 memory.mark(spot, high)
