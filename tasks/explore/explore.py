@@ -241,12 +241,18 @@ class Explore(FieldCombat, ChestOpen):
             bool: If arrived
         """
         plane = node.plane
-        beacon = self.explore_beacon_node(node)
         teleport = self.teleport_nearest(plane, node.position)
-        if teleport is None or beacon is None:
+        if teleport is None:
             return False
-        if not self.teleport_track(beacon, centre=teleport.landing):
-            logger.warning(f'Explore {node.cn}: cannot track {beacon.cn}')
+        # The node itself first: a hidden one shows once a node of its area is activated (live: 融冬湖 after
+        # 丰饶谷地), then the nearest one drawn through the fog
+        beacon = None
+        for candidate in dict.fromkeys([node, self.explore_beacon_node(node)]):
+            if candidate is not None and self.teleport_track(candidate, centre=teleport.landing):
+                beacon = candidate
+                break
+        if beacon is None:
+            logger.warning(f'Explore {node.cn}: nothing to track')
             return False
         # After the big map: the walk starts from the landing, its reckoning too
         self.map_init(teleport.arrival_plane, teleport.landing)

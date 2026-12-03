@@ -52,6 +52,8 @@ PLANE_DRAG = (0, 150)
 PLANE_UNKNOWN = 3
 # Times another map may open after choosing one on the world map before giving up
 PLANE_SWITCHES = 3
+# Screen px around the point of a view predicted under the fog where the icon of a teleport is looked for
+PREDICTED_ICON_RADIUS = 100
 # Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
 OCR_TITLE = Ocr((945, 28, 1255, 64), name='OCR_BIGMAP_TITLE')
 # Area labels written on the map
@@ -724,8 +726,10 @@ class BigMap(UI):
         """
         icon = NodeIcon.get(teleport.icon_file)
         similarity = 0.
+        # A view predicted under the fog drifts with every drag: look wider, the title of the detail tells the node
+        radius = PREDICTED_ICON_RADIUS if self.view is not None and self.view.method == 'predict' else 24
         for _ in self.loop(timeout=6):
-            similarity, centre = icon.find(self.device.image, point)
+            similarity, centre = icon.find(self.device.image, point, radius=radius)
             if similarity >= NodeIcon.SIMILARITY:
                 logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
                 return centre
