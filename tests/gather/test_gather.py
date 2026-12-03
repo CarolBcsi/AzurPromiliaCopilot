@@ -50,15 +50,19 @@ def test_plan_near_landing():
                   + (t.position[1] - wolf.landing[1]) ** 2)[:10]
     plan = plan_route(near, [wolf], plane=100000)
     assert len(plan.legs) == 1 and len(plan.legs[0].targets) == 10 and not plan.unreachable
-    # A little longer than straight (552 m), around the rocks of the navigation mesh, half of it on road ground
-    assert plan.stats()['metres'] < 800
+    # A little longer than straight (552 m): the shortest ways of the navigation mesh, around the rocks it knows and
+    # the bushes, ores and trees of the grid (none crossed but where a stop stands in one), a third on road ground
+    assert plan.stats()['metres'] < 552 * 1.1
     walk = load_walk(100000)
+    obstacles = walk.mesh_obstacles()
     on_road, here = 0., plan.legs[0].start
-    for stop in plan.legs[0].stops:
-        i, j, step, _ = walk._samples(here, stop.position)
+    stops = [stop.position for stop in plan.legs[0].stops]
+    for point in stops:
+        i, j, step, _ = walk._samples(here, point)
         on_road += float((walk.classes[j, i] == ROAD).sum() * step)
-        here = stop.position
-    assert on_road > 0.4 * plan.length
+        assert not walk._crossings(here, point, obstacles, {here, point})
+        here = point
+    assert on_road > 0.25 * plan.length
 
 
 def test_leg_value():

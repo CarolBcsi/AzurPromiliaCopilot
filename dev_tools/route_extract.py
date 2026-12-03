@@ -41,6 +41,7 @@ import json
 import math
 import os
 import sys
+import zipfile
 
 import cv2
 import numpy as np
@@ -444,7 +445,108 @@ def build_nav_grid(source, plane, objects, mesh, record):
         'share': {name: round(float((classes == c).mean()), 4) for c, name in NAV_CLASSES.items()},
         'check': check_objects(classes, grid, objects, f_water >= 0.5),
     }
-    return classes, meta
+    return classes, meta, outside
+
+
+def _npz(arrays):
+    """A .npz of the arrays, the same bytes for the same arrays (no time stamps)"""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, array in arrays.items():
+            data = io.BytesIO()
+            np.lib.format.write_array(data, np.ascontiguousarray(array), allow_pickle=False)
+            info = zipfile.ZipInfo(f'{name}.npy', date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data.getvalue())
+    return buffer.getvalue()
+
+
+def portal_overlap(a0, a1, b0, b1, tolerance=0.01):
+    """
+    The common part of two edges on one line (a T-junction where tiles of the mesh meet), None if there is none.
+
+    Returns:
+        tuple: ((x, z), (x, z)) ends of the common part
+    """
+    a0, a1, b0, b1 = (np.asarray(p, np.float64) for p in (a0, a1, b0, b1))
+    d = a1 - a0
+    length = float(np.hypot(*d))
+    if length < 1e-6:
+        return None
+    u = d / length
+    for p in (b0, b1):
+        if abs(u[0] * (p[1] - a0[1]) - u[1] * (p[0] - a0[0])) > tolerance:
+            return None
+    t = sorted([(float(np.dot(b0 - a0, u)), 0), (float(np.dot(b1 - a0, u)), 1)])
+    lo, hi = max(0., t[0][0]), min(length, t[1][0])
+    if hi - lo < tolerance:
+        return None
+    return tuple((a0 + u * lo).tolist()), tuple((a0 + u * hi).tolist())
+
+
+def nav_asset(mesh, grid, outside):
+    """
+    The navigation mesh of the playable part of a plane for the route planner (tasks/map/route/navmesh.py):
+    triangles whose centre is in the playable area, their connections and the portal of each connection.
+
+    Returns:
+        bytes: navmesh.npz: vertices <f4 (n, 2) x, z; triangles <i4 (m, 3); tags u1 (m,); link_starts <i4 (m + 1,);
+            links <i4 (k,); portal_links <i4 (p,) the connections that share no edge of two vertices (where tiles
+            meet) and portal_points <f4 (p, 4) their portals x0, z0, x1, z1
+        dict: Counts
+    """
+    vertices = mesh['vertices'][:, [0, 2]].astype(np.float64)
+    triangles = mesh['triangles'].astype(np.int64)
+    centre = vertices[triangles].mean(axis=1)
+    i = np.floor((centre[:, 0] - grid.origin[0]) / grid.cell).astype(np.int64)
+    j = np.floor((grid.origin[1] - centre[:, 1]) / grid.cell).astype(np.int64)
+    inside = (i >= 0) & (i < grid.width) & (j >= 0) & (j < grid.height)
+    keep = np.zeros(len(triangles), bool)
+    keep[inside] = ~outside[j[inside], i[inside]]
+    index = np.full(len(triangles), -1, np.int64)
+    index[keep] = np.arange(int(keep.sum()))
+    kept = triangles[keep]
+    used = np.unique(kept)
+    vertex_index = np.full(len(vertices), -1, np.int64)
+    vertex_index[used] = np.arange(len(used))
+    starts, links = mesh['link_starts'].astype(np.int64), mesh['links'].astype(np.int64)
+    src = np.repeat(np.arange(len(triangles)), np.diff(starts))
+    ok = keep[src] & keep[links]
+    src, dst = src[ok], links[ok]
+    # Sorted by triangle, as CSR
+    order = np.lexsort((index[dst], index[src]))
+    src, dst = src[order], dst[order]
+    out_starts = np.searchsorted(index[src], np.arange(int(keep.sum()) + 1)).astype(np.int32)
+    shared = (triangles[src][:, :, None] == triangles[dst][:, None, :]).any(axis=2).sum(axis=1)
+    special = np.nonzero(shared != 2)[0]
+    portal_links, portal_points = [], []
+    for k in special.tolist():
+        a, b = triangles[src[k]], triangles[dst[k]]
+        found = None
+        for ea in ((a[0], a[1]), (a[1], a[2]), (a[2], a[0])):
+            for eb in ((b[0], b[1]), (b[1], b[2]), (b[2], b[0])):
+                found = found or portal_overlap(vertices[ea[0]], vertices[ea[1]], vertices[eb[0]], vertices[eb[1]])
+        if found is not None:
+            portal_links.append(k)
+            portal_points.append([*found[0], *found[1]])
+    # A connection without a portal (touching at a corner) is not walked through
+    drop = np.setdiff1d(special, np.asarray(portal_links, np.int64))
+    if len(drop):
+        keep_link = np.ones(len(src), bool)
+        keep_link[drop] = False
+        new_position = np.cumsum(keep_link) - 1
+        portal_links = new_position[np.asarray(portal_links, np.int64)].tolist() if portal_links else []
+        src, dst = src[keep_link], dst[keep_link]
+        out_starts = np.searchsorted(index[src], np.arange(int(keep.sum()) + 1)).astype(np.int32)
+    arrays = {
+        'vertices': vertices[used].astype(np.float32), 'triangles': vertex_index[kept].astype(np.int32),
+        'tags': mesh['tags'][keep].astype(np.uint8), 'link_starts': out_starts,
+        'links': index[dst].astype(np.int32), 'portal_links': np.asarray(portal_links, np.int32),
+        'portal_points': np.asarray(portal_points, np.float32).reshape(-1, 4),
+    }
+    counts = {'triangles': int(keep.sum()), 'vertices': int(len(used)), 'links': int(len(dst)),
+              'portal_links': len(portal_links), 'links_dropped': int(len(drop))}
+    return _npz(arrays), counts
 
 
 def check_objects(classes, grid, objects, water):
@@ -480,7 +582,9 @@ def generate(data_folder, planes=GRID_PLANES):
         record = meshes.get(plane.scene)
         if record is not None:
             mesh = np.load(os.path.join(data.folder, record['file']))
-            classes, meta = build_nav_grid(source, plane, objects, mesh, record)
+            classes, meta, outside = build_nav_grid(source, plane, objects, mesh, record)
+            files[f'assets/map/{ident}/navmesh.npz'], meta['nav_mesh']['asset'] = nav_asset(
+                mesh, Grid(plane, NAV_CELL), outside)
         else:
             classes, meta = build_grid(source, plane, objects)
         files[f'assets/map/{ident}/walk.png'] = _png(classes)
