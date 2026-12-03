@@ -1,7 +1,7 @@
 import pytest
 from alasio.testing.screenshot import image
 
-from assets.story.quest.asset import QUEST_CHECK, QUEST_GOTO_TARGET, QUEST_TAB_MAIN, QUEST_TAB_SIDE, \
+from assets.story.quest.asset import HANDIN_SUBMIT, QUEST_CHECK, QUEST_GOTO_TARGET, QUEST_TAB_MAIN, QUEST_TAB_SIDE, \
     QUEST_TRACK_TARGET
 from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
 from tasks.base.page import page_main, page_quest, page_time
@@ -152,3 +152,27 @@ class TestParse:
         assert row_matches('前往可疑处。', '前往可疑处')
         assert not row_matches('', '交谈')
         assert not row_matches('特殊兑换', '交谈')
+
+
+class TestHandIn:
+    @image('story/handin_missing.webp')
+    def test_missing(self, main: StoryQuest):
+        # 家园扩建·一: 提交「家园扩建许可」 0/1, the item is not there: the panel is closed, the step blocked
+        assert main.appear(HANDIN_SUBMIT)
+        assert main.handin_counts() == [(0, 1)]
+        assert main.handle_hand_in(), 'first read'
+        assert not main.device.clicks
+        assert main.handle_hand_in()
+        assert main.story_blocker == 'items'
+        assert [str(c) for c in main.device.clicks] == ['HANDIN_CLOSE']
+
+    @image('base/popup_confirm.webp')
+    def test_other_popup(self, main: StoryQuest):
+        # 是否确认关闭拍照界面？ is no quest dialog
+        assert not main.handle_quest_popup()
+        assert not main.device.clicks
+
+    @image('base/world_day.webp')
+    def test_no_panel(self, main: StoryQuest):
+        assert not main.handle_hand_in()
+        assert not main.handle_quest_popup()

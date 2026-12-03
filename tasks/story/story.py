@@ -19,7 +19,9 @@ time, reading the screen before every step (re-entrant: it works from wherever t
 Never: premium currency, stamina, gacha, 放生, team or settings changes; no dialog is confirmed unless it is one of
 the quest's own (是否传送至目标附近？, the skip question, 确认提交 of a hand-in).
 """
+import math
 import os
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -27,6 +29,9 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
+from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -51,6 +56,13 @@ NO_BUTTON = ('', '-')
 
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
+# The message of the dialog 提示
+OCR_POPUP_TEXT = Ocr((300, 316, 1000, 404), name='OCR_POPUP_TEXT')
+# Dialogs of a quest that are confirmed: the game's own free teleport near the target (words notice_task_goto)
+QUEST_DIALOGS = ('是否传送至目标附近',)
+# The counts under the item cards of the hand-in panel, "0/1"
+OCR_HANDIN_COUNTS = Ocr((830, 560, 1190, 606), name='OCR_HANDIN_COUNTS')
+COUNT = re.compile(r'(\d+)\s*/\s*(\d+)')
 
 
 @dataclass
@@ -96,6 +108,11 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
         in: Any
         out: page_main
     """
+    # Why the step at hand cannot go on, set by the handlers: 'items' (a hand-in without the items), 'fight' (the
+    # team had to retreat); '' when nothing stopped it
+    story_blocker = ''
+    # The hand-in counts read last, a decision needs two equal reads (the panel slides in)
+    _handin_last = None
 
     """
     Where the story stands
@@ -222,6 +239,62 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
                     return ClickButton(result.box, name=f'STORY_ROW_{button}')
         return None
 
+    def handle_quest_popup(self, interval=2):
+        """
+        The dialog 提示 of a quest that APC answers: 是否传送至目标附近？ is confirmed, the game teleports near the
+        target for free. Any other 提示 is left to the caller.
+
+        Returns:
+            bool: If clicked
+        """
+        if not self.appear(POPUP_CONFIRM):
+            return False
+        text = ''.join(r.ocr_text for r in OCR_POPUP_TEXT.detect_and_ocr(self.device.image))
+        if any(dialog in text for dialog in QUEST_DIALOGS):
+            if self.appear_then_click(POPUP_CONFIRM, interval=interval):
+                logger.info(f'Quest dialog: {text}, confirm')
+                return True
+        return False
+
+    def handin_counts(self):
+        """
+        Returns:
+            list[tuple[int, int]]: (have, need) of every item the hand-in panel asks for
+
+        Pages:
+            in: the hand-in panel
+        """
+        out = []
+        for result in OCR_HANDIN_COUNTS.detect_and_ocr(self.device.image):
+            matched = COUNT.search(result.ocr_text)
+            if matched is not None:
+                out.append((int(matched.group(1)), int(matched.group(2))))
+        return out
+
+    def handle_hand_in(self, interval=3):
+        """
+        The hand-in panel of a quest (提交, task_target deliverText): submit when every item asked is there, the same
+        read twice; close it otherwise, the step is blocked on the items.
+
+        Returns:
+            bool: If handled
+        """
+        if not self.appear(HANDIN_SUBMIT):
+            self._handin_last = None
+            return False
+        counts = self.handin_counts()
+        if not counts or counts != self._handin_last:
+            self._handin_last = counts
+            return True
+        if all(have >= need for have, need in counts):
+            if self.appear_then_click(HANDIN_SUBMIT, interval=interval):
+                logger.info(f'Hand in: {counts}')
+            return True
+        logger.warning(f'Hand in: items missing {counts}')
+        self.story_blocker = 'items'
+        self.appear_then_click(HANDIN_CLOSE, interval=interval)
+        return True
+
     def story_act(self, state, skip_first_screenshot=True):
         """
         At the target of a step: tap its row, play what follows (dialogues and cutscenes skipped by ui_additional,
@@ -247,14 +320,23 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
                 break
             if not self.is_in_main():
                 settle.clear()
+                if self.handle_hand_in():
+                    acted = True
+                    continue
+                if self.handle_quest_popup():
+                    continue
                 if self.ui_additional():
                     continue
                 continue
             if self.is_world_combat():
                 settle.clear()
-                self.field_fight()
+                if self.field_fight() == 'retreat':
+                    self.story_blocker = 'fight'
+                    break
                 acted = True
                 continue
+            if self.story_blocker:
+                break
             row = self.story_row(state)
             if row is not None:
                 settle.clear()
@@ -305,16 +387,60 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
 
     def story_target(self, state):
         """
-        Where the step's target is.
+        Where the step's target is: 查看目标 of the quest log opens the big map on the target, as a player looks it up.
+        A target far away may be answered with the game's 是否传送至目标附近？ instead, confirmed: the character is
+        then near it.
 
         Args:
             state (QuestState):
 
         Returns:
-            tuple[MapPlane, tuple[float, float]] | None: Map and world (x, z), None if the target is where the
-                character stands (a dialogue, a home step) or unknown
+            tuple[MapPlane, tuple[float, float]] | None: Map and world (x, z), None if the game teleported near it or
+                the big map did not show it
+
+        Pages:
+            in: Any
+            out: page_main
         """
-        return None
+        logger.hr('Story target', level=3)
+        self.journal_main()
+        opened = False
+        timeout = Timer(10, count=10).start()
+        for _ in self.loop():
+            if timeout.reached():
+                logger.warning('Story target: 查看目标 opened nothing')
+                break
+            if self.appear(BIGMAP_GOTO_WORLD):
+                opened = True
+                break
+            if self.handle_quest_popup():
+                # Teleported near the target, the loading screen and the HUD follow
+                self.ui_ensure(page_main)
+                return None
+            if self.appear_then_click(QUEST_GOTO_TARGET, interval=3):
+                continue
+        if not opened:
+            self.ui_goto_main()
+            return None
+        plane = self.bigmap_plane_read()
+        view = None
+        last = None
+        for _ in self.loop(timeout=10):
+            view = self.bigmap_locate(prior=last, labels=last is None)
+            # The map may still be moving to the target, two readings must agree
+            if view is not None and last is not None and \
+                    math.dist(view.origin, last.origin) <= 2:
+                break
+            last = view
+        else:
+            view = None
+        self.ui_goto_main()
+        if plane is None or view is None:
+            logger.warning('Story target: big map not localised')
+            return None
+        position = view.centre
+        logger.attr('StoryTarget', f'{plane.cn} ({position[0]:.1f}, {position[1]:.1f})')
+        return plane, position
 
     def story_run(self, deadline):
         """
@@ -340,12 +466,13 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
                 run.end = 'time'
                 break
             key = state.target.id
-            if tries.get(key, 0) >= STORY_STEP_TRIES:
-                run.blocked[state.target.cn] = 'no progress'
+            if tries.get(key, 0) >= STORY_STEP_TRIES or self.story_blocker:
+                run.blocked[state.target.cn] = self.story_blocker or 'no progress'
                 self.story_capture(f'blocked_{state.target.name}')
                 run.end = 'blocked'
                 break
             tries[key] = tries.get(key, 0) + 1
+            self.story_blocker = ''
             self.story_step(state)
             new = self.story_state()
             if new is not None and new.same(state):

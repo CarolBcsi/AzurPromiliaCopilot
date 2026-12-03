@@ -6,6 +6,29 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/story/quest'
 
+# The round X of the hand-in panel of a quest, closes it without handing in
+HANDIN_CLOSE = Asset(
+    path=_path_, name='HANDIN_CLOSE',
+    button=(1216, 20, 1258, 62),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1220, 24, 1254, 58), color=(155, 158, 157)
+            # source='~st07_talk2_2.webp'
+        ),
+    )
+)
+# 提交 of the hand-in panel of a quest (task_target deliverText), the items asked above it with their counts
+HANDIN_SUBMIT = Asset(
+    path=_path_, name='HANDIN_SUBMIT',
+    button=(832, 648, 1188, 692),
+    template=lambda: (
+        Template(
+            area=(986, 656, 1034, 682), color=(105, 106, 107)
+            # source='~st07_talk2_2.webp'
+        ),
+    )
+)
 # Title 任务 of the quest log, the note icon and its text, the same on every tab
 QUEST_CHECK = Asset(
     path=_path_, name='QUEST_CHECK',
