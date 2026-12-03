@@ -213,11 +213,17 @@ def _objective(c):
     track = c.get('track') or {}
     point = track.get('transfer_point') or {}
     npc = c.get('npc_data') or {}
+    position = track.get('position') or track.get('object_position')
+    if not position and track.get('object') and track['object'] == (c.get('npc') or npc.get('npc')):
+        # The tracked object is the objective's NPC
+        position = npc.get('position')
     out = {
         'kind': c.get('kind') or str(c.get('handler')), 'form': c.get('class') or 0, 'step': c.get('step') or 0,
         'plane': track.get('plane') or 0,
-        'position': _xyz(track.get('position')), 'landing_plane': point.get('plane') or 0,
-        'landing': _xyz(point.get('position')), 'npc': c.get('npc') or npc.get('npc') or 0,
+        'position': _xyz(position),
+        'landing_plane': point.get('plane') or 0,
+        'landing': _xyz(point.get('position')), 'scene': c.get('scene') or 0, 'scene_plane': c.get('scene_plane') or 0,
+        'npc': c.get('npc') or npc.get('npc') or 0,
         'unit': npc.get('unit') or 0, 'npc_plane': npc.get('plane') or 0, 'npc_position': _xyz(npc.get('position')),
         'range': c.get('range') or 0, 'story': c.get('story') or 0,
         'enemies': tuple((e.get('spawner') or 0, e.get('plane') or 0, _xyz(e.get('position')))
