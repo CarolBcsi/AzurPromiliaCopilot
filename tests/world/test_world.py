@@ -282,9 +282,10 @@ class TestWorldGoto:
 
 
 def test_teleport_record(tmp_path):
+    from module.config.config_file import ConfigFile
     from tasks.map.route.record import next_daily_reset
     from tasks.map.world.teleports import TeleportRecord
-    file = str(tmp_path / 'apc.teleports.json')
+    file = ConfigFile('apc', 'teleports', folder=str(tmp_path))
     record = TeleportRecord(file)
     fog, far = Teleport.find(1000003), Teleport.find(1000005)
     now = 1796170000.

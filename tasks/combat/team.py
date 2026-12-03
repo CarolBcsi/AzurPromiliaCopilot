@@ -15,6 +15,9 @@ SIDE_PORTRAITS = [
     ClickButton((1160, 252, 1205, 296), name='TEAM_SIDE_BOTTOM'),
 ]
 ACTIVE_BADGE = (752, 636, 794, 674)
+# HP bars of the side members, left of their portraits on the world HUD: (x1, y1, x2, y2), a white fill from
+# the left 2-3 px high. A member just swapped out shows a dark bar under a lock for a moment
+SIDE_HP_BARS = [(1093, 217, 1172, 223), (1093, 287, 1172, 293)]
 TEAM_SLOTS = (1, 2, 3)
 
 
@@ -40,6 +43,33 @@ class CombatTeam(UI):
             list[int | None]: Slot numbers of the side portraits, top to bottom
         """
         return [self._digit_read(SLOT_DIGITS, area) for area in SIDE_BADGES]
+
+    def team_side_hp(self):
+        """
+        Returns:
+            list[float | None]: HP of the side members, top to bottom, 0 to 1. None when the bar has no fill
+                (swapped out a moment ago, or downed)
+
+        Pages:
+            in: page_main
+        """
+        out = []
+        for x1, y1, x2, y2 in SIDE_HP_BARS:
+            band = self.device.image[y1:y2 + 1, x1:x2 + 1].min(axis=2) > 200
+            row = band[int(band.sum(axis=1).argmax())]
+            if not row[:4].any():
+                out.append(None)
+                continue
+            end, miss = 0, 0
+            for i, lit in enumerate(row):
+                if lit:
+                    end, miss = i + 1, 0
+                else:
+                    miss += 1
+                    if miss > 3:
+                        break
+            out.append(end / len(row))
+        return out
 
     def team_active_slot(self, sides=None):
         """

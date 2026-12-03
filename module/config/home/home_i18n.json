@@ -783,11 +783,11 @@
     "_info": {
       "zh-CN": {
         "name": "孵化桩",
-        "help": "在建筑管理里打开每个孵化桩，领取孵化完成的奇波。"
+        "help": "在建筑管理里打开每个孵化桩，领取孵化完成的奇波；新奇波会记入奇波图鉴。"
       },
       "en-US": {
         "name": "Hatchery",
-        "help": "Open every hatchery in the building management and take the kibo that have hatched."
+        "help": "Open every hatchery in the building management and take the kibo that have hatched; new kibo go into the kibo codex."
       }
     },
     "Enable": {
@@ -797,11 +797,21 @@
     "Incubate": {
       "zh-CN": {
         "name": "孵化新蛋",
-        "help": "空闲的孵化位放入第一个可孵化的奇波蛋，会消耗奇波蛋和默认的星结卡。星结卡用完时本次不再孵化。"
+        "help": "孵化桩一次孵一个蛋（约 3 小时 20 分），其余在 4 个孵化位里排队；每次家园运行都把孵化位补满。先孵图鉴里还没有的奇波的蛋，其次是家园工种评分高的奇波，随机蛋最后。每个蛋用一张白、绿、蓝色中最便宜的星结卡（星结卡不影响孵出的奇波），不改游戏里的默认星结卡"
       },
       "en-US": {
         "name": "Start new eggs",
-        "help": "Put the first egg that can hatch into each free slot. This spends kibo eggs and the default star bond card; when the cards run out, no more eggs are started in that run."
+        "help": "A hatchery hatches one egg at a time (about 3 h 20 min), the others wait in its 4 rows; every homestead run fills the rows again. Eggs of species the codex lacks first, then species with high homestead labour scores, random eggs last. Each egg takes the cheapest white, green or blue star bond card (the card does not change the kibo); the default card of the game is left as it is"
+      }
+    },
+    "CardReserve": {
+      "zh-CN": {
+        "name": "保留星结卡",
+        "help": "孵化后每种星结卡至少留下这么多，留给星结奇波"
+      },
+      "en-US": {
+        "name": "Cards to keep",
+        "help": "Leave at least this many of each star bond card after hatching, for catching kibo"
       }
     }
   },

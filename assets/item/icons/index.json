@@ -2567,6 +2567,21 @@
     240
    ]
   },
+  "UI/Icon/Item/tex_icon_item_homecurrency_01.png": {
+   "file": "14d3e958608cfbd0.webp",
+   "items": [
+    "common_item:502002"
+   ],
+   "size": [
+    116,
+    128
+   ],
+   "source_sha256": "14d3e958608cfbd06eab8aab4b7b62c82c78f0e342a62d3734868f9f3d8a058e",
+   "source_size": [
+    217,
+    239
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_homeproduct101.png": {
    "file": "a3db751dc272f59e.webp",
    "items": [

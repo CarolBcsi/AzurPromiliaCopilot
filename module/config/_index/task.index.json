@@ -39,6 +39,19 @@
     },
     "config": {"task": ["Chest"], "group": []}
   },
+  "KiboCodex": {
+    "group": {
+      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerCodex", "task": "KiboCodex"}
+    },
+    "config": {"task": ["KiboCodex"], "group": []}
+  },
+  "KiboEggShop": {
+    "group": {
+      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerEggShop", "task": "KiboEggShop"},
+      "KiboEggShop": {"file": "codex/codex_model.py", "cls": "KiboEggShop", "task": "KiboEggShop"}
+    },
+    "config": {"task": ["KiboEggShop"], "group": []}
+  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -72,7 +85,8 @@
   "WorldFight": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},
-      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"}
+      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"},
+      "WorldFightToday": {"file": "combat/combat_model.py", "cls": "WorldFightToday", "task": "WorldFight"}
     },
     "config": {"task": ["WorldFight"], "group": []}
   },
@@ -100,7 +114,10 @@
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
-      "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"}
+      "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
+      "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
+      "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -202,7 +219,10 @@
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
       "KiboDuelToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelToday", "task": "Dashboard"},
-      "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"}
+      "KiboDuelWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboDuelWeek", "task": "Dashboard"},
+      "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
+      "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

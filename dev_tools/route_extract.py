@@ -20,7 +20,17 @@ of 0.45 m), a cell is NAV_CELL metres:
   from every known point, as below
 - water: the mesh's water tag; road: its road and path ground materials (tag 4)
 - near: ground closer than NAV_CLEAR_M to a blocked part: walked where nothing better is, cheaper ways keep off
+- cliff: a cell a cliff higher than NAV_JUMP_M crosses (two pixels of ground no layer joins), on the side of the
+  higher ground, is blocked whatever its share (an edge strip is far under half a cell)
+- obstacle: NAV_MARK_SHARE of the cell has a scene collider in the body over the mesh's ground (dev_tools/colliders.py:
+  what the bake left out, the mesh inside a closed solid), widened by the player's radius; the mesh's paths go round
+  it too
+- the cells the game walks its characters through (world_paths) are neither cliff nor obstacle: stairs and ramps
+  the mesh lacks
 - land: the rest
+The navmesh.npz of a plane has the mesh's triangles of the playable part and the player's links between its parts
+(player_links: steps, jumps, drops, gaps); a link with a scene collider standing between its ends (colliders.json of
+the projection, dev_tools/colliders.py) is left out.
 
 From the map textures, a cell is CELL metres, its value a class (walk.json `classes`), the planner turns classes
 into costs:
@@ -46,6 +56,7 @@ import zipfile
 import cv2
 import numpy as np
 
+from dev_tools.colliders import Colliders
 from dev_tools.keyword_extract import ROOT, Data
 
 GENERATOR_VERSION = 2
@@ -61,16 +72,25 @@ TEXTURE_PX_PER_M = 1.
 CLASSES = {0: 'blocked', 1: 'land', 2: 'water', 3: 'sparse', 4: 'steep'}
 BLOCKED, LAND, WATER, SPARSE, STEEP_CLASS = 0, 1, 2, 3, 4
 # Walk grids of the navigation mesh
-NAV_VERSION = 3
+NAV_VERSION = 4
 NAV_CELL = 2.
 NAV_RASTER_M = 0.5
 NAV_CLIFF_M = 1.
 NAV_BLOCKED_SHARE = 0.5
 NAV_CLEAR_M = 1.25
+# A cliff higher than the player jumps (route_extract.LINK_JUMP_M): the cell it crosses is blocked whatever its share
+# of ground (a cliff edge is a strip of a pixel or two, far under half a cell: the grid walked up and down them); on
+# the side of the higher ground where it runs between two cells, so that a ledge or a bridge over lower ground stays
+NAV_JUMP_M = 1.5
+# The scene colliders in the body over the mesh's ground (dev_tools/colliders.py: bushes and plants the bake left
+# out, rocks placed after it, the mesh's ground inside a closed solid), widened by the player's radius: a cell this
+# much of which they cover becomes OBSTACLE (the mesh's paths go round it too), less is near ground
+NAV_BODY_RADIUS_M = 0.35
+NAV_MARK_SHARE = 0.25
 # Tags of the mesh: water, the road and path ground materials
 NAV_WATER_TAG, NAV_ROAD_TAG = 1, 4
-NAV_CLASSES = {0: 'blocked', 1: 'land', 2: 'water', 6: 'road', 7: 'near'}
-ROAD_CLASS, NEAR_CLASS = 6, 7
+NAV_CLASSES = {0: 'blocked', 1: 'land', 2: 'water', 5: 'obstacle', 6: 'road', 7: 'near'}
+OBSTACLE_CLASS, ROAD_CLASS, NEAR_CLASS = 5, 6, 7
 # Planes with objects.json get a grid
 GRID_PLANES = (100000, 101000, 200000, 701001)
 
@@ -383,11 +403,84 @@ def cliff_edges(top, bottom, water, step=NAV_CLIFF_M):
     return edge
 
 
-def build_nav_grid(source, plane, objects, mesh, record):
+def cliff_cells(top, bottom, water, k, step=NAV_JUMP_M, side='high'):
     """
+    The cells a cliff higher than `step` crosses: 4-neighbour pixels of ground that no layer of either joins within
+    `step` (not at water). Not the strips where the triangles above and below a cliff overlap on the raster (two
+    layers in a pixel, cliff_edges): blocking those too took 6 % of the largest part of 弗利斯城邦's grid, its
+    terraces and stairs, and 450 of its objects.
+
+    Args:
+        top, bottom: float32 heights of the two layers, nan without ground
+        water: bool
+        k: pixels a cell side
+        side: where the two pixels are in two cells, block the cell of the 'high' one, the 'low' one or 'both'
+
+    Returns:
+        np.ndarray: bool (height / k, width / k)
+    """
+    h, w = top.shape
+    out = np.zeros((h // k, w // k), bool)
+    for dj, di in ((0, 1), (1, 0)):
+        here = (top[:h - dj, :w - di], bottom[:h - dj, :w - di])
+        there = (top[dj:, di:], bottom[dj:, di:])
+        gap = np.full(here[0].shape, np.inf, np.float32)
+        for u in here:
+            for v in there:
+                gap = np.fmin(gap, np.abs(u - v))
+        both = ~np.isnan(here[0]) & ~np.isnan(there[0])
+        jj, ii = np.nonzero(both & (gap > step) & ~(water[:h - dj, :w - di] | water[dj:, di:]))
+        higher = np.fmax(here[0], here[1])[jj, ii] > np.fmax(there[0], there[1])[jj, ii]
+        a = (jj // k, ii // k)
+        b = ((jj + dj) // k, (ii + di) // k)
+        same = (a[0] == b[0]) & (a[1] == b[1])
+        pick = []
+        if side in ('high', 'both'):
+            pick.append((np.where(higher, a[0], b[0]), np.where(higher, a[1], b[1])))
+        if side in ('low', 'both'):
+            pick.append((np.where(higher, b[0], a[0]), np.where(higher, b[1], a[1])))
+        pick.append((a[0][same], a[1][same]))
+        for cj, ci in pick:
+            ok = (cj < out.shape[0]) & (ci < out.shape[1])
+            out[cj[ok], ci[ok]] = True
+    return out
+
+
+def path_cells(records, plane, grid):
+    """
+    Cells along the steps of the paths the game walks its characters on (walked_paths; a step longer than ROAD_STEP_M
+    is a jump between spawn positions, not walked).
+
+    Returns:
+        np.ndarray: bool (grid.height, grid.width)
+    """
+    out = np.zeros((grid.height, grid.width), bool)
+    for record in walked_paths(records, plane.id):
+        points = [(x, z) for x, _, z in record['points']]
+        for a, b in zip(points, points[1:]):
+            length = math.hypot(b[0] - a[0], b[1] - a[1])
+            if length > ROAD_STEP_M:
+                continue
+            t = np.linspace(0., 1., max(2, int(math.ceil(length / (grid.cell / 4))) + 1))
+            i = np.floor((a[0] + (b[0] - a[0]) * t - grid.origin[0]) / grid.cell).astype(np.int64)
+            j = np.floor((grid.origin[1] - (a[1] + (b[1] - a[1]) * t)) / grid.cell).astype(np.int64)
+            ok = (i >= 0) & (i < grid.width) & (j >= 0) & (j < grid.height)
+            out[j[ok], i[ok]] = True
+    return out
+
+
+def build_nav_grid(source, plane, objects, mesh, record, colliders=None, cliff_side='high', walked=None):
+    """
+    Args:
+        colliders (Colliders): the scene's colliders, None for the mesh alone
+        cliff_side: cliff_cells()
+        walked: bool cells the game walks its characters through (path_cells): no cliff, no collider there (stairs
+            and ramps the mesh lacks, the IK colliders of steps)
+
     Returns:
         np.ndarray: uint8 classes, (height, width)
         dict: walk.json
+        np.ndarray: bool, cells outside the playable area
     """
     grid = Grid(plane, NAV_CELL)
     k = int(round(NAV_CELL / NAV_RASTER_M))
@@ -397,7 +490,17 @@ def build_nav_grid(source, plane, objects, mesh, record):
     road = (tags == NAV_ROAD_TAG) | (np.where(under >= 0, mesh['tags'][np.maximum(under, 0)], 255) == NAV_ROAD_TAG)
     edge = cliff_edges(top, bottom, water)
     hole = ((ids < 0) | edge) & ~water
-    clear = cv2.distanceTransform((~hole).astype(np.uint8), cv2.DIST_L2, 5) * NAV_RASTER_M
+    # The scene colliders in the body over the mesh's walkable ground, widened by the player's radius
+    walked = np.zeros((grid.height, grid.width), bool) if walked is None else walked
+    marks = np.zeros(hole.shape, bool)
+    if colliders is not None:
+        found, _ = colliders.marks(grid.origin, NAV_RASTER_M, np.where(water, np.nan, top),
+                                   np.where(water, np.nan, bottom))
+        r = int(math.ceil(NAV_BODY_RADIUS_M / NAV_RASTER_M))
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+        marks = cv2.dilate((found & ~hole).astype(np.uint8), kernel).astype(bool) & ~hole & ~water
+        marks &= ~np.repeat(np.repeat(walked, k, axis=0), k, axis=1)
+    clear = cv2.distanceTransform((~(hole | marks)).astype(np.uint8), cv2.DIST_L2, 5) * NAV_RASTER_M
 
     def pool(image, how='mean'):
         cells = image.reshape(grid.height, k, grid.width, k)
@@ -405,7 +508,9 @@ def build_nav_grid(source, plane, objects, mesh, record):
 
     f_hole, f_water, f_road = pool(hole.astype(np.float32)), pool(water.astype(np.float32)), \
         pool(road.astype(np.float32))
+    f_mark = pool(marks.astype(np.float32))
     nearest = pool(clear, 'min')
+    cliffs = cliff_cells(top, bottom, water, k, side=cliff_side)
     # The playable area as for the texture grids: the boundary SDFs and the known points
     points = known_points(plane, objects)
     known = np.zeros((grid.height, grid.width), np.uint8)
@@ -428,7 +533,9 @@ def build_nav_grid(source, plane, objects, mesh, record):
     classes[ground] = LAND
     classes[ground & (f_road >= 0.5)] = ROAD_CLASS
     classes[ground & (nearest < NAV_CLEAR_M)] = NEAR_CLASS
+    classes[ground & (f_mark >= NAV_MARK_SHARE)] = OBSTACLE_CLASS
     classes[f_water >= 0.5] = WATER
+    classes[cliffs & ~walked] = BLOCKED
     classes[outside] = BLOCKED
     settings = record.get('settings') or {}
     meta = {
@@ -436,7 +543,12 @@ def build_nav_grid(source, plane, objects, mesh, record):
         'origin': [round(grid.origin[0], 3), round(grid.origin[1], 3)],
         'classes': {str(c): v for c, v in NAV_CLASSES.items()},
         'generator': {'version': NAV_VERSION, 'source': 'nav_mesh', 'raster_m': NAV_RASTER_M, 'cliff_m': NAV_CLIFF_M,
-                      'blocked_share': NAV_BLOCKED_SHARE, 'clear_m': NAV_CLEAR_M, 'playable_m': PLAYABLE_M},
+                      'blocked_share': NAV_BLOCKED_SHARE, 'clear_m': NAV_CLEAR_M, 'playable_m': PLAYABLE_M,
+                      'jump_m': NAV_JUMP_M, 'cliff_side': cliff_side,
+                      'body_radius_m': NAV_BODY_RADIUS_M if colliders is not None else None,
+                      'mark_share': NAV_MARK_SHARE if colliders is not None else None},
+        'cells': {'cliff': int((cliffs & ~outside & ~walked).sum()), 'collider': int((classes == OBSTACLE_CLASS).sum()),
+                  'walked': int(walked.sum())},
         'nav_mesh': {'scene': record['scene'], 'art_scene': record['art_scene'], 'triangles': record['triangles'],
                      'character_radius': settings.get('characterRadius'), 'max_slope': settings.get('maxSlope'),
                      'climb': settings.get('walkableClimb')},
@@ -462,8 +574,11 @@ LINK_DROP_GAP_M = 3.
 LINK_SAMPLE_M = 1.
 LINK_SPACING_M = 3.
 LINK_MIN_PART = 10
-# The ground between the two ends may be at most this much higher than the higher end (no wall in between)
+# The ground between the two ends may be at most this much higher than the higher end (no wall in between); so
+# may the top of a scene collider between them (a rock, a wall, a trunk: dev_tools/colliders.py, on a raster of
+# LINK_COLLIDER_M), but for what is overhead (its underside more than the body over the higher end: a crown, a bridge)
 LINK_CLEAR_M = 0.5
+LINK_COLLIDER_M = 0.25
 # Kinds: walked up a step, jumped up, dropped down (one way), jumped across a gap
 LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap'}
 
@@ -512,10 +627,11 @@ def border_samples(mesh, heights, portal_links, starts):
             'normal': normal[edge]}
 
 
-def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_MIN_PART):
+def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_MIN_PART, colliders=None):
     """
     Links between parts of the mesh the player gets across: a step, a jump up, a drop (one way) or a jump across a
-    gap, where border edges of two parts face each other within the LINK_* limits and no higher ground is between.
+    gap, where border edges of two parts face each other within the LINK_* limits and no higher ground or collider
+    is between.
 
     Args:
         mesh (NavMesh): the triangles of the plane
@@ -524,9 +640,11 @@ def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_M
         fine (Grid): the raster of `top`
         top: float32 height of the top layer of the mesh, nan without ground
         min_part (int): Parts of fewer triangles get no links
+        colliders (Colliders): the scene's colliders, None to look at the mesh alone
 
     Returns:
-        dict: arrays src, dst (triangles), points (k, 6) x0, z0, y0, x1, z1, y1 and kind (LINK_KINDS)
+        dict: arrays src, dst (triangles), points (k, 6) x0, z0, y0, x1, z1, y1 and kind (LINK_KINDS); blocked, the
+            links a collider stood in the way of
     """
     samples = border_samples(mesh, heights, portal_links, starts)
     part = mesh.parts[samples['triangle']]
@@ -552,7 +670,7 @@ def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_M
         i, j = np.nonzero(ok)
         for s, t in zip(src[i].tolist(), dst[j].tolist()):
             found.append((s, t))
-    out = {'src': [], 'dst': [], 'points': [], 'kind': []}
+    out = {'src': [], 'dst': [], 'points': [], 'kind': [], 'blocked': 0}
     if not found:
         return out
     found = np.asarray(found)
@@ -568,6 +686,7 @@ def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_M
     keep = kind > 0
     s, t, dist, kind = s[keep], t[keep], dist[keep], kind[keep]
     cost = dist + np.asarray([0., 1., 3., 2., 3.])[kind]
+    blocking = _link_colliders(colliders, fine, x, z, s, t, dist)
     order = np.argsort(cost, kind='stable')
     kept = {}
     for n in order.tolist():
@@ -588,6 +707,9 @@ def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_M
                     break
         if not clear:
             continue
+        if blocking is not None and blocking(a, b, max(y[s[n]], y[t[n]])):
+            out['blocked'] += 1
+            continue
         kept.setdefault(key, []).append(here)
         # Take off a little inside the edge, land a little inside the other
         start = (a[0] - 0.3 * normal[s[n], 0], a[1] - 0.3 * normal[s[n], 1])
@@ -597,6 +719,48 @@ def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_M
         out['points'].append([start[0], start[1], float(y[s[n]]), end[0], end[1], float(y[t[n]])])
         out['kind'].append(int(kind[n]))
     return out
+
+
+def _link_colliders(colliders, fine, x, z, s, t, dist):
+    """
+    The colliders over the lines of the candidate links between 15 % and 85 % of the way, on a raster of
+    LINK_COLLIDER_M with the corner of `fine`.
+
+    Returns:
+        callable: (a, b, higher) -> True if a collider stands in the way of the line a -> b whose higher end is at
+            `higher`: its top more than LINK_CLEAR_M over it, and it is not overhead (its underside there more than
+            the body over it); None without colliders
+    """
+    if colliders is None or not len(s):
+        return None
+    from dev_tools.colliders import BODY_M
+    res = LINK_COLLIDER_M
+    origin = fine.origin
+    width, height = int(math.ceil(fine.width * fine.cell / res)), int(math.ceil(fine.height * fine.cell / res))
+    mask = np.zeros((height, width), bool)
+
+    def pixels(a, b, length):
+        # Every half pixel, so that each pixel the line crosses is looked at
+        f = np.linspace(0.15, 0.85, max(2, int(math.ceil(0.7 * length / (res / 2))) + 1))
+        i = np.floor((a[0] + (b[0] - a[0]) * f - origin[0]) / res).astype(np.int64)
+        j = np.floor((origin[1] - (a[1] + (b[1] - a[1]) * f)) / res).astype(np.int64)
+        ok = (i >= 0) & (i < width) & (j >= 0) & (j < height)
+        return j[ok], i[ok]
+
+    for n in range(len(s)):
+        j, i = pixels((x[s[n]], z[s[n]]), (x[t[n]], z[t[n]]), dist[n])
+        mask[j, i] = True
+    tops = colliders.tops(origin, res, mask)
+
+    def blocking(a, b, higher):
+        j, i = pixels(a, b, math.hypot(b[0] - a[0], b[1] - a[1]))
+        for p in (j * width + i).tolist():
+            for top, lowest, underside in tops.get(p, ()):
+                if top > higher + LINK_CLEAR_M and not (underside and lowest > higher + BODY_M):
+                    return True
+        return False
+
+    return blocking
 
 
 def _npz(arrays):
@@ -635,7 +799,7 @@ def portal_overlap(a0, a1, b0, b1, tolerance=0.01):
     return tuple((a0 + u * lo).tolist()), tuple((a0 + u * hi).tolist())
 
 
-def nav_asset(mesh, grid, outside):
+def nav_asset(mesh, grid, outside, colliders=None):
     """
     The navigation mesh of the playable part of a plane for the route planner (tasks/map/route/navmesh.py):
     triangles whose centre is in the playable area, their connections and the portal of each connection.
@@ -702,13 +866,14 @@ def nav_asset(mesh, grid, outside):
     fine = Grid(grid.plane, NAV_RASTER_M)
     _, _, top, _ = nav_raster(mesh, fine.origin, fine.width, fine.height)
     found = player_links(navmesh, mesh['vertices'][used, 1].astype(np.float64), arrays['portal_links'],
-                         arrays['link_starts'], fine, top)
+                         arrays['link_starts'], fine, top, colliders=colliders)
     arrays.update(player_src=np.asarray(found['src'], np.int32), player_dst=np.asarray(found['dst'], np.int32),
                   player_points=np.asarray(found['points'], np.float32).reshape(-1, 6),
                   player_kind=np.asarray(found['kind'], np.uint8))
     counts = {'triangles': int(keep.sum()), 'vertices': int(len(used)), 'links': int(len(dst)),
               'portal_links': len(portal_links), 'links_dropped': int(len(drop)),
-              'player_links': {LINK_KINDS[k]: int(sum(1 for v in found['kind'] if v == k)) for k in LINK_KINDS}}
+              'player_links': {LINK_KINDS[k]: int(sum(1 for v in found['kind'] if v == k)) for k in LINK_KINDS},
+              'player_links_blocked': found['blocked']}
     return _npz(arrays), counts
 
 
@@ -736,6 +901,7 @@ def generate(data_folder, planes=GRID_PLANES):
     meshes = {}
     if os.path.exists(os.path.join(data.folder, 'nav_meshes.json')):
         meshes = {r['scene']: r for r in data.load('nav_meshes') if r['status'] == 'exported'}
+    paths = data.load('world_paths') if os.path.exists(os.path.join(data.folder, 'world_paths.json')) else None
     files = {}
     for ident in planes:
         plane = MapPlane.find(ident)
@@ -745,9 +911,15 @@ def generate(data_folder, planes=GRID_PLANES):
         record = meshes.get(plane.scene)
         if record is not None:
             mesh = np.load(os.path.join(data.folder, record['file']))
-            classes, meta, outside = build_nav_grid(source, plane, objects, mesh, record)
+            colliders = Colliders.load(data, plane.scene)
+            walked = path_cells(paths, plane, Grid(plane, NAV_CELL)) if paths is not None else None
+            classes, meta, outside = build_nav_grid(source, plane, objects, mesh, record, colliders=colliders,
+                                                    walked=walked)
             files[f'assets/map/{ident}/navmesh.npz'], meta['nav_mesh']['asset'] = nav_asset(
-                mesh, Grid(plane, NAV_CELL), outside)
+                mesh, Grid(plane, NAV_CELL), outside, colliders=colliders)
+            if colliders is not None:
+                meta['colliders'] = {'scene': plane.scene, 'sha256': next(
+                    r['sha256'] for r in data.load('colliders') if r['scene'] == plane.scene)}
         else:
             classes, meta = build_grid(source, plane, objects)
         files[f'assets/map/{ident}/walk.png'] = _png(classes)

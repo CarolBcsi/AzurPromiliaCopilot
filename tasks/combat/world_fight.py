@@ -1,29 +1,42 @@
+"""
+Elites (头目) of the open world, for the quests that count defeated elites and bosses: the daily
+击败或星结1只头目或特异体奇波 and the weekly 击败或星结3只头目或特异体奇波 of the activity page, and the battle pass
+挑战或星结3只特异体奇波. All three are condition 15014 DefeatEnemyInEliteOrBossType, each elite counts for each.
+
+What counts is found out on the activity page, the quests are often done already: the boss of a 危机讨伐 counts
+as well. The elites stand where the game data puts them (select_targets bosses), come back 60 s after their fight
+(spawnerReborn 6|60), start their fight within 3 m (enterBattleRange) and can be left by running 20 m away.
+
+Not targets: the 未知气息 markers of the big map. A 未知气息·头目 is a tribe camp challenge (挑战目标 清理部落内的奇波
+0/3, 寻找奇波宝物 0/1) with an elite among its groups; a 未知气息·影 showed a red aura and nothing to fight (live
+12-02 / 12-03). The fixed elites are many (10 on 新芽山谷) and always there.
+"""
 import math
-from typing import NamedTuple
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from tasks.combat.field import FieldCombat
-from tasks.map.bigmap.bigmap import nearest_teleport
-from tasks.map.keywords import MapMarkerType, MapPlane
-from tasks.map.world.world import World
+from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat
+from tasks.daily.activity import ActivityUI
+from tasks.map.route.planner import RoutePlan, plan_route
+from tasks.map.route.record import RouteRecord
+from tasks.map.route.target import select_targets
+from tasks.map.world.world import DONE, FAILED, World
 from tasks.world.keywords import WorldBoss
 
-# Elites start a fight within 3 m (world_enemy_group enterBattleRange), stop next to them
-ELITE_THRESHOLD = 3
-# A walk that ends this close fights from there: the last metres blocked, or the fight pushed the character
-ELITE_NEAR = 12
-# Big map markers of elites the server places (MapMarkerType): 未知气息·头目, 未知气息·影
-RANDOM_ELITE_MARKERS = (26, 28)
+# Maps whose elites are fought, 新芽山谷
+WORLD_FIGHT_PLANES = (100000,)
+# Quests of the activity page that count defeated elites and bosses, by tab
+WORLD_FIGHT_QUESTS = {'daily': 'ActivityQuest_11', 'weekly': 'ActivityQuest_1009'}
+# Seconds of a leg: running at about 6 m/s, a teleport, a fight
+TELEPORT_SECONDS = 20.
+FIGHT_SECONDS = 60.
+# An elite guards 20 m around its spawner (domainRange): a fight this close on the way may be the elite's
+ELITE_DOMAIN = 20.
 
 
-class FightTarget(NamedTuple):
-    # Name in the logs
-    name: str
-    plane: int
-    # World (x, z)
-    position: tuple
+class WorldFightOver(Exception):
+    pass
 
 
 def elite_options():
@@ -34,114 +47,212 @@ def elite_options():
     return sorted([b for b in WorldBoss.all() if b.kind == 'elite'], key=lambda b: (b.plane_id, b.id))
 
 
-class WorldFight(FieldCombat, World):
-    """
-    Beat elites (头目) of the open world: what the daily 击败或星结1只头目或特异体奇波 asks for,
-    and their drops.
-    """
+class WorldFight(FieldCombat, World, ActivityUI):
+    # Elites start their fight within 3 m, a walk blocked closer than 12 m fights from there
+    STOP_THRESHOLD = 3.
+    STOP_BLOCKED = 12.
 
-    def world_fight_target(self, target):
+    world_fight_need = 0
+    world_fight_wins = 0
+    world_fight_record: RouteRecord = None
+    # The stop the route walks to, and the elite a fight on the way near it may have beaten
+    world_fight_walking = None
+    world_fight_beaten_on_way = None
+
+    def world_fight_quests_left(self):
         """
-        Go to an elite and fight it.
-
-        Args:
-            target (FightTarget):
+        Elite defeats the quests of the activity page still ask for. Reading them claims what is claimable, as
+        DailyQuest does.
 
         Returns:
-            str: Result of field_fight(), or 'unreachable'
+            int: The most any of the quests asks for, 1 if one was not found on the page
+
+        Pages:
+            in: Any
+            out: page_activity
+        """
+        left = 0
+        for tab, name in WORLD_FIGHT_QUESTS.items():
+            self.activity_tab_set(tab)
+            rows = self.activity_sweep(tab)
+            row = next((r for r in rows if r.quest is not None and r.quest.name == name), None)
+            if row is None:
+                logger.warning(f'Quest {name} not found on the {tab} tab, fight one elite')
+                left = max(left, 1)
+                continue
+            logger.info(f'Quest {tab}: {row}')
+            if row.state in ('claimable', 'claimed'):
+                continue
+            left = max(left, row.total - row.current)
+        logger.attr('WorldFightQuestsLeft', left)
+        return left
+
+    def world_fight_team_ok(self):
+        """
+        Look at the HP of the team before a fight: the member on the field on the big bar, the two others on the
+        bars beside their portraits. A low member on the field gives way to the healthiest one; the fight is
+        skipped when everyone is low, downed members included (no revive item is used).
+
+        Returns:
+            bool: If the team can fight
+
+        Pages:
+            in: page_main
+        """
+        self.device.screenshot()
+        active = self.hp_ratio() if self.is_hp_bar() else None
+        sides = self.team_side_slots()
+        side_hp = self.team_side_hp()
+        logger.attr('TeamHP', f'field={active} sides={list(zip(sides, side_hp))}')
+        known = [hp for hp in [active] + side_hp if hp is not None]
+        if known and max(known) < FIELD_RETREAT_HP + 0.1:
+            logger.warning('The whole team is low, no fight now')
+            return False
+        if active is not None and active < FIELD_SWITCH_HP:
+            best = max(((hp, slot) for slot, hp in zip(sides, side_hp) if slot is not None and hp is not None),
+                       default=None)
+            if best is not None and best[0] > active:
+                logger.info(f'Member on the field is low, slot {best[1]} comes in')
+                self.team_active_set(best[1])
+        return True
+
+    def world_fight_plans(self, record):
+        """
+        Returns:
+            list[RoutePlan]: One per map, the legs with the most elites per minute first
+        """
+        def value(leg):
+            seconds = leg.length / 6 + TELEPORT_SECONDS + len(leg.targets) * FIGHT_SECONDS
+            return len(leg.targets) / seconds
+
+        plans = []
+        for plane in WORLD_FIGHT_PLANES:
+            teleports = self.world_teleports(plane)
+            elites = [b.name for b in elite_options() if b.plane_id == plane]
+            targets = record.filter(select_targets(plane, bosses=elites))
+            if not targets or not teleports:
+                continue
+            plan = plan_route(targets, teleports, plane=plane)
+            plan.legs.sort(key=value, reverse=True)
+            if plan.legs:
+                plans.append(plan)
+        logger.info(f'World fight plans: {[(p.plane, p.legs[:3]) for p in plans]}')
+        return plans
+
+    def route_walk(self, via, stop, threshold=None):
+        self.world_fight_walking = stop
+        try:
+            return super().route_walk(via, stop, threshold=threshold)
+        finally:
+            self.world_fight_walking = None
+
+    def handle_walk_combat(self):
+        """
+        A fight on the way, close to the elite the route goes to: the elite may have come to meet the character
+        """
+        result = self.field_fight()
+        stop = self.world_fight_walking
+        here = self.minimap.position
+        if result == 'win' and stop is not None and stop.target is not None and here is not None:
+            if math.dist(here, stop.target.position) <= ELITE_DOMAIN:
+                self.world_fight_beaten_on_way = stop.target
+        return result in ('win', 'none')
+
+    def world_fight_stop(self, stop):
+        """
+        Route handler at an elite: fight it.
+
+        Returns:
+            str: 'done' if beaten, 'failed' if not (not there, respawning, lost)
+
+        Raises:
+            WorldFightOver: When enough elites are beaten, or the team cannot go on
+
+        Pages:
+            in: page_main, next to the elite
+            out: page_main
+        """
+        elite = stop.target
+        logger.hr(f'World fight at {stop}', level=2)
+        if not self.world_fight_team_ok():
+            raise WorldFightOver('team low')
+        result = self.field_fight()
+        if result == 'none' and self.world_fight_beaten_on_way is elite:
+            logger.info('Nothing here, the fight on the way was the elite')
+            result = 'win'
+        self.world_fight_beaten_on_way = None
+        logger.attr('WorldFightResult', result)
+        if result == 'win':
+            self.world_fight_wins += 1
+            self.config.WorldFightToday.add()
+            if self.world_fight_wins >= self.world_fight_need:
+                # The route stops here, the stop is not counted by route_run
+                self.world_fight_record.done(elite)
+                raise WorldFightOver(f'Beaten {self.world_fight_wins}')
+            return DONE
+        if result == 'retreat':
+            self.world_fight_record.failed(elite, reached=True)
+            raise WorldFightOver('retreat')
+        return FAILED
+
+    def world_fight_hunt(self, need, record=None):
+        """
+        Args:
+            need (int): Elites to beat
+            record (RouteRecord): The route record of the config if None
+
+        Returns:
+            int: Elites beaten
 
         Pages:
             in: Any
             out: page_main
         """
-        logger.hr(f'World fight {target.name} ({target.position[0]:.0f}, {target.position[1]:.0f})', level=1)
-        arrived = self.world_goto(target.plane, target.position, threshold=ELITE_THRESHOLD)
-        if not arrived and self.world_fight_distance(target) > ELITE_NEAR:
-            # Stuck on the way, in a building or a nook the walk grid does not know (飞翔高台 of 倚风林地):
-            # once more from the landing nearest to the target
-            logger.info(f'{target.name} not reached, again from the nearest landing')
-            if self.teleport_nearest(target.plane, target.position) is not None:
-                arrived = self.world_goto(target.plane, target.position, threshold=ELITE_THRESHOLD)
-        if not arrived:
-            distance = self.world_fight_distance(target)
-            if distance > ELITE_NEAR:
-                logger.warning(f'{target.name} not reached')
-                return 'unreachable'
-            logger.info(f'{target.name} is {distance:.1f} m away, fight from here')
-        return self.field_fight()
-
-    def world_fight_distance(self, target):
-        """
-        Returns:
-            float: Metres from the last position of the minimap tracker to the target, inf if unknown
-        """
-        here = self.minimap.position
-        return math.dist(here, target.position) if here is not None else math.inf
-
-    def world_fight_fixed(self):
-        """
-        Returns:
-            list[FightTarget]: The elites of the settings, at their fixed places
-        """
-        targets = []
-        for name in self.config.WorldFight.Elites:
-            boss = WorldBoss.find(name)
-            targets.append(FightTarget(boss.cn, boss.plane_id, boss.position))
-        return targets
-
-    def world_fight_reach(self, target):
-        """
-        Returns:
-            float: Metres from the nearest teleport landing to the target, straight
-        """
-        teleport = nearest_teleport(target.plane, target.position, exclude=self.teleport_locked)
-        if teleport is None:
-            return math.inf
-        return math.dist(teleport.landing, target.position)
-
-    def world_fight_markers(self):
-        """
-        Returns:
-            list[FightTarget]: Elites the server placed (未知气息), found on the big maps of the maps of the
-                settings, the shortest walk from a landing first
-
-        Pages:
-            in: Any
-            out: page_bigmap
-        """
-        kinds = [MapMarkerType.find(k) for k in RANDOM_ELITE_MARKERS]
-        targets = []
-        for plane in sorted({t.plane for t in self.world_fight_fixed()}):
-            for marker in self.bigmap_scan(MapPlane.find(plane), kinds=kinds):
-                # The scan also returns the static markers of its views and overlays it cannot name.
-                # 头目 and 影 alike: a name label at the edge of a view can make one look like the other
-                if marker.kind is None or marker.kind.id not in RANDOM_ELITE_MARKERS or marker.position is None:
-                    continue
-                targets.append(FightTarget(marker.kind.cn, plane, marker.position))
-        logger.attr('WorldFightMarkers', len(targets))
-        targets.sort(key=self.world_fight_reach)
-        return targets
+        if record is None:
+            record = RouteRecord.for_config(self.config.config_name)
+        self.world_fight_need = need
+        self.world_fight_wins = 0
+        self.world_fight_record = record
+        misses = 0
+        try:
+            for plan in self.world_fight_plans(record):
+                for leg in plan.legs:
+                    run = self.route_run(RoutePlan(plane=plan.plane, legs=[leg], unreachable=[]),
+                                         self.world_fight_stop, record=record)
+                    # A teleport in the fog of an unexplored area leaves the big map lost there, the next teleport
+                    # would not find its way either: the big map opens on the player again (live 12-03)
+                    self.ui_goto_main()
+                    # Legs skipped for their teleport (not activated, in the fog) are no misses
+                    if run.done:
+                        misses = 0
+                    elif run.failed:
+                        misses += 1
+                    if misses >= self.FAILURES_IN_ROW:
+                        raise WorldFightOver('too many elites missed in a row')
+        except WorldFightOver as e:
+            logger.info(f'World fight over: {e}')
+        record.save()
+        return self.world_fight_wins
 
     @alasio_task('WorldFight')
     def run(self):
-        wanted = self.config.WorldFight.Count
-        beaten = 0
-        # The elites of the settings first, they stand where the data says. The big map is scanned for the
-        # ones the server placed only when those were not enough: beaten already, out of reach. A 未知气息·影
-        # seen live (12-02) had nothing to fight at its marker
-        for targets in (self.world_fight_fixed, self.world_fight_markers):
-            for target in targets():
-                result = self.world_fight_target(target)
-                logger.attr(f'WorldFight {target.name}', result)
-                if result == 'win':
-                    beaten += 1
-                if beaten >= wanted:
-                    break
-            if beaten >= wanted:
-                break
-        logger.attr('WorldFightBeaten', beaten)
+        self.config.WorldFightToday.update()
+        extra = max(self.config.WorldFight.Count - self.config.WorldFightToday.Value, 0)
+        need = max(self.world_fight_quests_left(), extra)
+        if need <= 0:
+            logger.info('No elite to beat today')
+            self.config.task_delay(server_update=True)
+            return
+
+        self.ui_goto_main()
+        beaten = self.world_fight_hunt(need)
+        logger.attr('WorldFightBeaten', f'{beaten}/{need}')
         self.ui_goto_main()
         if beaten:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
-        self.config.task_delay(server_update=True)
+        if beaten >= need:
+            self.config.task_delay(server_update=True)
+        else:
+            # Elites missed or the team low: again in an hour
+            self.config.task_delay(minute=60, server_update=True)

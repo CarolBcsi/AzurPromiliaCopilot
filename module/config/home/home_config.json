@@ -157,7 +157,16 @@
         "group": "HomeHatch",
         "arg": "Incubate",
         "dt": "checkbox",
-        "value": false
+        "value": true
+      },
+      "CardReserve": {
+        "task": "Home",
+        "group": "HomeHatch",
+        "arg": "CardReserve",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 0,
+        "le": 9999
       }
     }
   },

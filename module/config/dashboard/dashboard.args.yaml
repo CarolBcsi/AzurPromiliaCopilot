@@ -154,3 +154,22 @@ KiboDuelWeek:
     ServerUpdate:
       dt: static-hide
       value: "weekday1-04:00"
+
+# Cards of 星临图志 (the kibo codex) that show their kibo, of all cards; KiboCodex reads them every week
+KiboCodex:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#7ec8e3"
+
+# 精致的贝壳, the currency of 特殊兑换 in 夏露露村, read at the shop
+KiboShell:
+  parent: DashboardAmount
+  dashboard_color: "#f2a7c3"
+
+# Eggs bought at 特殊兑换 this week
+KiboEggWeek:
+  parent: DashboardAmount
+  dashboard_color: "#e6c17a"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
