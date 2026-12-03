@@ -178,12 +178,13 @@ class ActivityUI(UI):
             dragged = ACTIVITY_SCROLL.next_page(main=self, page=ACTIVITY_PAGE)
         else:
             dragged = ACTIVITY_SCROLL.prev_page(main=self, page=ACTIVITY_PAGE)
-        self.wait_until_stable(LIST_AREA)
+        if dragged:
+            self.wait_until_stable(LIST_AREA)
         return bool(dragged)
 
     def activity_list_top(self):
-        ACTIVITY_SCROLL.set_top(main=self)
-        self.wait_until_stable(LIST_AREA)
+        if ACTIVITY_SCROLL.set_top(main=self):
+            self.wait_until_stable(LIST_AREA)
         return True
 
     def activity_claim_row(self, row):
