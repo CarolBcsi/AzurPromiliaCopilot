@@ -79,8 +79,10 @@ class MapControl(NavState):
     OBSTACLE_SIDE = (-4., 0., 4.)
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
-    # Save the learned walk grid after this many metres walked
+    # Save the learned walk grid after this many metres walked, fixes closer than TRACK_STEP to the last one kept
+    # are not part of the track
     LEARN_SAVE_METRES = 200.
+    TRACK_STEP = 1.5
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -323,12 +325,20 @@ class MapControl(NavState):
                 logger.warning(f'Failed to read {file}: {e}')
 
     def nav_track_add(self, position):
+        """
+        A fix of the walk, for WalkGrid.learn(). Only where the character got on: a fix within TRACK_STEP of the last
+        one kept is the character pushing at a wall, the error of the minimap (1-2 m) would put walked cells into
+        the wall (bigmap 12-03: 438 of 5016 learned cells were blocked ones, and the plans went into a canyon)
+        """
         plane = self.minimap.plane
         if not plane or position is None:
             return
         track = self._nav_track.setdefault(plane, [[], 0.])
         if track[0]:
-            track[1] += distance(track[0][-1], position)
+            step = distance(track[0][-1], position)
+            if step < self.TRACK_STEP:
+                return
+            track[1] += step
         track[0].append(tuple(position))
 
     def nav_learn(self, force=False):
