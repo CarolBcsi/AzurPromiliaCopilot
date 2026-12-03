@@ -193,10 +193,7 @@ class StaminaPotion(UI):
             if button is None:
                 logger.info(f'No {icon.item.cn} in the bag')
                 return False
-            timer = self.get_interval_timer(button, interval=2)
-            if timer.reached():
-                self.device.click(button)
-                timer.reset()
+            self.click_interval(button, interval=2)
         return False
 
     def potion_use_read(self):
@@ -244,29 +241,13 @@ class StaminaPotion(UI):
             out: page_bag
         """
         logger.info(f'Potion use: {quantity}')
-        # Quantity, the dialog opens at 1 and + stops at what is owned
-        current = 0
-        last = -1
-        stuck = 0
-        for _ in self.loop():
-            current = OCR_USE_QUANTITY.ocr_single_line(self.device.image)
-            if current >= quantity or stuck >= 3:
-                break
-            if current == last:
-                stuck += 1
-            else:
-                stuck = 0
-            last = current
-            self.device.click(USE_PLUS)
-            # + is clicked once per potion
-            self.device.click_record_remove(USE_PLUS)
-        while current > quantity:
-            self.device.click(USE_MINUS)
-            self.device.click_record_remove(USE_MINUS)
-            self.device.screenshot()
-            current = OCR_USE_QUANTITY.ocr_single_line(self.device.image)
-        if current <= 0:
-            logger.warning('Potion quantity unreadable, use nothing')
+        # The dialog opens at 1, + stops at what is owned
+        self.ui_ensure_index(quantity, letter=OCR_USE_QUANTITY, next_button=USE_PLUS, prev_button=USE_MINUS,
+                             skip_first_screenshot=True)
+        current = OCR_USE_QUANTITY.ocr_single_line(self.device.image)
+        if not 0 < current <= quantity:
+            # Unreadable, or more than asked for and - did not take it
+            logger.warning(f'Potion quantity {current} of {quantity}, use nothing')
             self.potion_use_close()
             return 0
 
