@@ -93,6 +93,9 @@ class TestLevelPanel:
         assert CRYSTAL[5000] not in plan
         assert 55054 <= sum(item.exp * n for item, n in plan.items()) < 55054 + 500
         assert plan[CRYSTAL[2000]] <= 27
+        # The team level-ups leave a week of daily level-ups: 7 more 普通 than the reserve
+        keep = main.plan_fn(GrowLine.hero(), 50, reserve=2, uni_reserve=100000, keep_small=7)(panel)
+        assert keep.get(CRYSTAL[100], 0) <= 84 - 2 - 7
         # 尤尼 above the reserve pays for 1000 exp only
         panel.uni = 100200
         assert sum(item.exp * n for item, n in main.plan_fn(

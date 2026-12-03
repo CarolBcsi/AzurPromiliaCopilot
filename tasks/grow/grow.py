@@ -12,16 +12,20 @@ from tasks.grow.soul import GrowSoul
 
 # The activity quests of a level-up: 提升1次角色等级, 提升1次灵子等级, 提升1次奇波等级
 QUESTS = {'hero': ActivityQuest_3, 'soul': ActivityQuest_4, 'kibo': ActivityQuest_5}
+# With the daily quests on, the team level-ups leave this many of the smallest item over the reserve: a week of
+# daily level-ups, one 普通 / 淡味 levels a low character, 灵子 or kibo (Lv10 -> 11 took 100 exp live)
+DAILY_KEEP = 7
 
 
 class Grow(GrowKibo, GrowSoul, ActivityUI):
-    def plan_fn(self, line, goal, reserve, uni_reserve=None):
+    def plan_fn(self, line, goal, reserve, uni_reserve=None, keep_small=0):
         """
         Args:
             line (GrowLine): Level curve of what is levelled
             goal (int): Level to reach
             reserve (int): Count of each item kept
             uni_reserve (int): 尤尼 kept, None if levelling costs none
+            keep_small (int): More of the smallest item kept, for the daily level-ups
 
         Returns:
             callable: Panel -> dict[ExpItem, int], the items for the exp still missing to `goal`
@@ -31,6 +35,9 @@ class Grow(GrowKibo, GrowSoul, ActivityUI):
             if need <= 0:
                 return {}
             available = spendable(panel.stock, reserve)
+            if keep_small and available:
+                small = min(available, key=lambda item: item.exp)
+                available[small] = max(available[small] - keep_small, 0)
             if uni_reserve is not None:
                 budget = int((panel.uni - uni_reserve) / UNI_PER_EXP)
                 if budget <= 0:
@@ -47,6 +54,10 @@ class Grow(GrowKibo, GrowSoul, ActivityUI):
             return plan
 
         return fn
+
+    @property
+    def daily_keep(self):
+        return DAILY_KEEP if self.config.Grow.DailyQuest else 0
 
     """
     The account
@@ -120,7 +131,7 @@ class Grow(GrowKibo, GrowSoul, ActivityUI):
             logger.info(f'Character {member.index}: Lv{member.level} -> Lv{goal}')
             self.character_select(member.index)
             before, after = self.character_level_up(self.plan_fn(
-                line, goal, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve),
+                line, goal, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve, keep_small=self.daily_keep),
                 what=f'team character row {member.index}')
             member.level = after or member.level
             leveled |= after > before
@@ -156,7 +167,8 @@ class Grow(GrowKibo, GrowSoul, ActivityUI):
             if level >= target:
                 continue
             self.kibo_team_enter(row)
-            before, after = self.kibo_feed(self.plan_fn(line, target, self.config.Grow.FruitReserve),
+            before, after = self.kibo_feed(self.plan_fn(line, target, self.config.Grow.FruitReserve,
+                                                        keep_small=self.daily_keep),
                                            what=f'team kibo of character row {row}')
             self.kibo_leave()
             leveled |= after > before
