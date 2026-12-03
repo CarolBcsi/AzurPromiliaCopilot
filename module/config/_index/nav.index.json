@@ -209,6 +209,28 @@
       }
     }
   },
+  "codex": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "奇波图鉴",
+        "en-US": "Kibo Codex"
+      }
+    },
+    "card-KiboCodex-Scheduler": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "任务设置",
+        "en-US": "Scheduler"
+      }
+    },
+    "card-KiboEggShop-KiboEggShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "特殊兑换",
+        "en-US": "Special Exchange"
+      }
+    }
+  },
   "redeem": {
     "_info": {
       "i18n": {

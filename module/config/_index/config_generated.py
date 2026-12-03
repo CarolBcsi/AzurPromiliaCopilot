@@ -7,6 +7,7 @@ from .mod_entry import MOD_ENTRY
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..chest import chest_model as chest
+    from ..codex import codex_model as codex
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..explore import explore_model as explore
@@ -107,6 +108,16 @@ class ConfigGenerated(AlasioConfigBase):
     KiboCatch: "kibo.KiboCatch"
 
     """
+    ========== nav: codex ==========
+    """
+    # ----- KiboCodex -----
+    # Scheduler: "codex.SchedulerCodex"
+
+    # ----- KiboEggShop -----
+    # Scheduler: "codex.SchedulerEggShop"
+    KiboEggShop: "codex.KiboEggShop"
+
+    """
     ========== nav: redeem ==========
     """
     # ----- Redeem -----
@@ -161,3 +172,6 @@ class ConfigGenerated(AlasioConfigBase):
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
     KiboDuelToday: "dashboard.KiboDuelToday"
     KiboDuelWeek: "dashboard.KiboDuelWeek"
+    KiboCodex: "dashboard.KiboCodex"
+    KiboShell: "dashboard.KiboShell"
+    KiboEggWeek: "dashboard.KiboEggWeek"

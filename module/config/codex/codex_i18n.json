@@ -1,0 +1,42 @@
+{
+  "KiboEggShop": {
+    "_info": {
+      "zh-CN": {
+        "name": "特殊兑换",
+        "help": "每周一去夏露露村找村长，用精致的贝壳兑换奇波蛋（每种每周 2 个，一个 75 贝壳）。先换图鉴里还没有的奇波，再换家园工种评分高的奇波；只花贝壳，不用秘虹晶。孵化桩开启「孵化新蛋」后先孵这些蛋"
+      },
+      "en-US": {
+        "name": "Special Exchange",
+        "help": "Every Monday, visit the village chief of 夏露露村 and trade 精致的贝壳 for kibo eggs (2 of each species a week, 75 shells each). Species the codex lacks first, then species with high homestead labour scores; spends shells only, never premium currency. With Start new eggs on, the hatchery hatches these eggs first"
+      }
+    },
+    "Buy": {
+      "zh-CN": {
+        "name": "兑换哪些蛋",
+        "help": "图鉴缺少：只换图鉴里还没有的奇波的蛋。图鉴缺少和家园劳作：再换工种评分能到 50 以上的奇波，每孵一只重新随机评分，蛋越多越容易出高分",
+        "option_i18n": {
+          "missing": "图鉴缺少",
+          "labour": "图鉴缺少和家园劳作"
+        }
+      },
+      "en-US": {
+        "name": "Eggs to buy",
+        "help": "Codex gaps: only eggs of species the codex lacks. Codex gaps and labour: also species whose labour score can reach 50; every hatch rolls a new score, more eggs give better chances",
+        "option_i18n": {
+          "missing": "Codex gaps",
+          "labour": "Codex gaps and labour"
+        }
+      }
+    },
+    "ShellReserve": {
+      "zh-CN": {
+        "name": "保留贝壳",
+        "help": "兑换后至少留下这么多精致的贝壳"
+      },
+      "en-US": {
+        "name": "Shells to keep",
+        "help": "Leave at least this many 精致的贝壳 after trading"
+      }
+    }
+  }
+}

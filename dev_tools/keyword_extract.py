@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 from collections import defaultdict
 
@@ -57,6 +58,15 @@ def _ref(entry):
 
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
+# 特殊兑换, the shop of 夏露露村's 村长: its eggs become CodexShopEgg
+CODEX_EGG_SHOPS = (130100,)
+# Texts of pet_egg that name the species it hatches, '、' between several: (pattern, the egg always hatches one)
+EGG_HATCH_TEXTS = (
+    (re.compile(r'可以孵化出(.+?)的蛋'), True),  # 小雪狼蛋; 曦光之蛋 lists six
+    (re.compile(r'必定孵化获得(.+?)。'), True),  # 恒光的星云伊欧蛋
+    (re.compile(r'必定在六次孵化(?:之内)?获得(.+?)。'), False),  # 冰鳞之蛋: at the latest in the sixth hatch
+    (re.compile(r'似乎含有(.+?)的气息'), False),  # 闪耀的奇波蛋·火: a hint, the element decides
+)
 
 
 def _work(work):
@@ -801,6 +811,52 @@ class Generator:
             species.add('KiboEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
         self.finish('kibo', [labour, species])
 
+    def gen_codex(self):
+        """
+        星临图志 (the kibo codex): its cards, what each egg hatches, the eggs of the 特殊兑换 shop
+        """
+        rows = sorted(self.data.load('kibo_species'), key=lambda r: _int(r['id']))
+        entry = self.module('codex', 'entry', ['CodexEntry'])
+        cards = sorted((r for r in rows if r.get('iconography_show') and r.get('iconography')),
+                       key=lambda r: (r['iconography'], r.get('iconography_suffix') or '', _int(r['id'])))
+        for order, row in enumerate(cards):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'CodexEntry', ident)
+            suffix = row.get('iconography_suffix') or ''
+            kwargs.update(number=row['iconography'], suffix=suffix, species=ident, order=order,
+                          special=bool(row.get('special')))
+            entry.add('CodexEntry', kwargs['name'], comment=f'NO.{row["iconography"]}{suffix} {kwargs["cn"]}',
+                      **kwargs)
+        # A name of several species (苗鸡, the plain one and its special one) is the plain one
+        by_name = {}
+        for row in sorted(rows, key=lambda r: (bool(r.get('special')), _int(r['id']))):
+            by_name.setdefault(_cn(row), _int(row['id']))
+        hatch = self.module('codex', 'egg', ['EggHatch'])
+        for row in sorted(self.data.load('kibo_eggs'), key=lambda r: _int(r['id'])):
+            text = _cn(row, 'description')
+            species, sure = [], False
+            for pattern, always in EGG_HATCH_TEXTS:
+                for found in pattern.findall(text):
+                    named = [by_name[name] for name in found.split('、') if name in by_name]
+                    if named:
+                        sure = sure or always
+                        species += [s for s in named if s not in species]
+            kwargs = self.kw(row, 'EggHatch', _int(row['id']))
+            kwargs.update(egg=_int(row['id']), species=tuple(species), sure=sure and bool(species))
+            hatch.add('EggHatch', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        shop = self.module('codex', 'shop', ['CodexShopEgg'])
+        for row in sorted(self.data.load('shop_goods'), key=lambda r: (r['shop'] or 0, r['order'] or 0, _int(r['id']))):
+            if row['shop'] not in CODEX_EGG_SHOPS or row['deleted']:
+                continue
+            item, cost = _refs(row['item'], tables=('pet_egg',)), _refs(row['cost'])
+            if not item or not cost:
+                continue
+            kwargs = self.kw(row, 'CodexShopEgg', _int(row['id']))
+            kwargs.update(shop=row['shop'], egg=item[0][1], cost=self.use(cost)[0], limit=row['limit'] or 0,
+                          refresh=(row['refresh_type'] or 0, row['refresh_param'] or ''), order=row['order'] or 0)
+            shop.add('CodexShopEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('codex', [entry, hatch, shop])
+
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""
         icons = {}
@@ -865,6 +921,7 @@ class Generator:
         self.gen_world()
         self.gen_gather()
         self.gen_kibo()
+        self.gen_codex()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
         self.files[f'{MAP_ICON_DIR}/index.json'] = json.dumps(

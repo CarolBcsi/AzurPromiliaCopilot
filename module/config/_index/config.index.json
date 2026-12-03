@@ -22,6 +22,17 @@
       "group": []
     }
   },
+  "codex": {
+    "file": "codex/codex_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "codex/codex_i18n.json"
+    ],
+    "config": {
+      "task": ["KiboCodex", "KiboEggShop"],
+      "group": []
+    }
+  },
   "combat": {
     "file": "combat/combat_config.json",
     "i18n": [
