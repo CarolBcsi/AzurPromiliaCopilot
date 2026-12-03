@@ -1,0 +1,171 @@
+"""
+锻造铺, the forge of the homestead: the weekly battle pass task 在家园中打造5件装备 (5 pieces of equipment a week).
+
+The panel (装备制作) lists the recipes of the equipment sets on the left, unlocked by clearing the 武备获取 dungeon of
+the set (烈炎之佑 I here); the first one is selected when it opens. A piece takes 1 minute, one per row of the
+4-row queue. Materials of 烈炎之佑 I: 黄玉 x3, 月麻布 x5, 青铜锭 x10, 火元素微粒 x50 (HomeForging 5).
+
+The chore forges what the week still needs from what is in stock. What the stock misses goes to the production
+plan (青铜锭 at the 熔炉, 月麻布 at the 纺车 from the 月麻 of the farm), so the next runs make it. Without a kibo
+stationed (the only 锻造 kibo here is on the ranch, which is never taken) the pieces are of the lowest quality,
+which is enough for the task.
+"""
+from alasio.logger import logger
+
+from assets.home.cook.asset import COOK_FINISHED
+from assets.home.produce.asset import FORGE_CHECK, FORGE_IDLE, FORGE_START
+from module.base.button import ClickButton
+from module.ocr.keyword import normalize
+from module.ocr.ocr import Ocr
+from tasks.base.page import page_home_building
+from tasks.home.building import HomeBuildingList
+from tasks.home.keywords import HomeBuilding, HomeForging
+from tasks.home.ocr import NeedCounter
+from tasks.home.produce import item_recipe
+
+FORGE_BUILDING = 2024
+OCR_FORGE_NAME = Ocr((640, 90, 900, 122), name='OCR_FORGE_NAME')
+# The queue on the left, and the materials of the selected recipe at the bottom: icons 80 px apart, counters under
+FORGE_QUEUE = (40, 430, 250, 710)
+FORGE_MATERIAL_X = (680, 760, 840, 920)
+FORGE_MATERIAL_Y = (540, 566)
+FORGE_ROWS = 4
+
+
+class HomeForge(HomeBuildingList):
+    # materials the forging of the week misses, (table, id) -> amount, for the production plan
+    forge_short = None
+
+    def forge_recipe(self):
+        """
+        Returns:
+            HomeForging | None: The recipe of the panel, the lowest tier of its set (selected when it opens)
+        """
+        name = normalize(OCR_FORGE_NAME.ocr_single_line(self.device.image))
+        recipes = [f for f in HomeForging.instances.values() if normalize(f.cn) == name]
+        return min(recipes, key=lambda f: f.difficulty) if recipes else None
+
+    def forge_materials(self, recipe):
+        """
+        Returns:
+            list[tuple[int, int]]: (owned, needed) of each material of the card, in its order
+        """
+        needs = [m[2] for m in recipe.materials] + [c[0][2] for c in recipe.choices]
+        out = []
+        for x in FORGE_MATERIAL_X[:len(needs)]:
+            box = (x - 40, FORGE_MATERIAL_Y[0], x + 40, FORGE_MATERIAL_Y[1])
+            owned, _, need = NeedCounter(box, needs=needs, name='OCR_FORGE_MATERIAL').ocr_single_line(
+                self.device.image)
+            out.append((owned, need))
+        return out
+
+    def forge_idle_rows(self):
+        return len(self.match_multi(FORGE_IDLE, search=FORGE_QUEUE))
+
+    def forge_collect(self):
+        """
+        Take the finished pieces of the queue.
+
+        Pages:
+            in: page_home_forge
+            out: page_home_forge
+        """
+        for _ in self.loop(skip_first=False, timeout=10):
+            if self.handle_reward():
+                continue
+            if not self.appear(FORGE_CHECK):
+                continue
+            rows = self.match_multi(COOK_FINISHED, search=FORGE_QUEUE)
+            if not rows:
+                break
+            if self.get_interval_timer(COOK_FINISHED, interval=2).reached():
+                self.device.click(rows[0])
+                self.get_interval_timer(COOK_FINISHED, interval=2).reset()
+
+    def forge_open(self):
+        """
+        Returns:
+            bool: If the panel of the 锻造铺 is open
+
+        Pages:
+            in: Any
+            out: page_home_forge, or page_home_building without a 锻造铺
+        """
+        self.building_list_enter()
+        tile = self.building_find(HomeBuilding.find(FORGE_BUILDING))
+        if tile is None:
+            # placed by HomeBuild once crafted
+            self.building_list_enter()
+            return False
+        for _ in self.loop(skip_first=False, timeout=20):
+            if self.appear(FORGE_CHECK):
+                break
+            if self.ui_page_appear(page_home_building):
+                if self.get_interval_timer(tile, interval=3).reached():
+                    self.device.click(tile)
+                    self.get_interval_timer(tile, interval=3).reset()
+                continue
+            self.ui_additional()
+        self.wait_until_stable(ClickButton(FORGE_QUEUE, name='FORGE_QUEUE'))
+        return True
+
+    def forge(self):
+        """
+        Forge what the week still needs from the materials in stock, note what is short for the production plan.
+
+        Returns:
+            int: Pieces started
+
+        Pages:
+            in: Any
+            out: page_home_building
+        """
+        conf = self.config.HomeForge
+        record = self.config.HomeForgedWeek
+        record.update()
+        left = conf.WeeklyTarget - record.Value
+        self.forge_short = {}
+        if left <= 0:
+            logger.info(f'Forged {record.Value} this week, target {conf.WeeklyTarget} reached')
+            return 0
+        logger.hr('Home forge', level=1)
+        if not self.forge_open():
+            logger.info('No 锻造铺 in the homestead')
+            return 0
+        self.forge_collect()
+        recipe = self.forge_recipe()
+        if recipe is None:
+            logger.warning('Forging recipe unreadable')
+            self.ui_goto(page_home_building)
+            return 0
+        materials = self.forge_materials(recipe)
+        idle = self.forge_idle_rows()
+        refs = [tuple(m[:2]) for m in recipe.materials] + [tuple(c[0][:2]) for c in recipe.choices]
+        can = min((owned // need for owned, need in materials if need), default=0)
+        logger.attr('Forge', f'{recipe.cn} {materials}, {idle} rows idle, {left} to forge this week')
+        started = 0
+        for _ in range(min(left, can, idle)):
+            before = self.forge_idle_rows()
+            self.device.click(FORGE_START)
+            for _ in self.loop(skip_first=False, timeout=5):
+                if self.forge_idle_rows() < before:
+                    started += 1
+                    break
+            else:
+                logger.warning('The forge did not start')
+                break
+        if started:
+            record.set(record.Value + started)
+        # what the rest of the week needs and the stock lacks
+        rest = left - started
+        for ref, (owned, need) in zip(refs, materials):
+            short = need * rest - max(owned - need * started, 0)
+            if short > 0:
+                self.forge_short[ref] = short
+                # raw materials (黄玉, element particles) are gathered, products made by the production plan
+                if self.home_needs is not None and item_recipe(ref) is None:
+                    self.home_needs[ref] += short
+        logger.attr('ForgeStarted', started)
+        logger.attr('ForgeShort', {f'{t}:{i}': n for (t, i), n in self.forge_short.items()})
+        self.ui_goto(page_home_building)
+        return started

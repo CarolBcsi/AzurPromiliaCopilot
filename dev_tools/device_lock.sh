@@ -7,12 +7,18 @@
 #   dev_tools/device_lock.sh touch <owner>
 #   dev_tools/device_lock.sh release <owner>
 #   dev_tools/device_lock.sh cancel <owner>                   leave the queue (the device is not needed any more)
+#   dev_tools/device_lock.sh request <owner>                  ask for the device and return at once (no waiting process)
+#   dev_tools/device_lock.sh dispatch [max_minutes]           the coordinator: wait until the device is free, take it for
+#                                                             the first request, print "dispatched to <owner>"
 #   dev_tools/device_lock.sh status
 # A lock that was not touched for 30 minutes is considered abandoned. Prefer `run`, or start `keep` right after
 # `acquire`: a session that forgets to touch loses the device to the next one in line while still driving it.
 #
-# Waiting costs nothing: start `acquire <owner> 115` as ONE background command (Bash run_in_background, timeout
-# 7200000) and end your turn; you are woken when it returns. Never poll the lock, never use a Monitor for it.
+# Waiting: start `acquire <owner> 55` as ONE background command (Bash run_in_background, timeout 3600000) and end
+# your turn; you are woken when it returns: with the lock, or on its 55 min limit, then start it again at once (the
+# wake-up stays inside the 1 h prompt cache, cheaper than a cold wake after hours). Never poll, never use a Monitor.
+# (`request` + the coordinator's `dispatch` also exist, but a dispatched agent wakes with a cold cache after a long
+# wait and every dispatch costs a coordinator turn: use acquire.)
 # Waiters queue first come, first served. A waiter that stops (e.g. its background command hit the 2 h limit) keeps
 # its place for 30 minutes: start `acquire` again and it continues from the same place. Only waiters that are
 # actually waiting are served, so a stopped one never blocks the device.
@@ -23,12 +29,16 @@ set -uo pipefail
 LOCK=${APC_DEVICE_LOCK:-/tmp/apc-device.lock.d}
 QUEUE=${APC_DEVICE_QUEUE:-/tmp/apc-device.queue.d}
 STALE=1800
-TICKET_LIVE=${APC_TICKET_LIVE:-30}
+TICKET_LIVE=${APC_TICKET_LIVE:-120}
 TICKET_KEEP=1800
 PRIORITY=${APC_DEVICE_PRIORITY:-/tmp/apc-device.priority}
 SERVED=${APC_DEVICE_SERVED:-/tmp/apc-device.served.d}
 SERVED_PENALTY=${APC_SERVED_PENALTY:-7200}
 AGING=${APC_AGING:-7200}
+REQ=${APC_DEVICE_REQUESTS:-/tmp/apc-device.requests.d}
+REQ_KEEP=${APC_REQ_KEEP:-43200}
+DISPATCHER=${APC_DEVICE_DISPATCHER:-/tmp/apc-device.dispatcher}
+DISPATCHER_LIVE=${APC_DISPATCHER_LIVE:-600}
 POLL=${APC_POLL:-5}
 cmd=${1:-status}; owner=${2:-}
 holder() { cat "$LOCK/owner" 2>/dev/null; }
@@ -60,6 +70,39 @@ ticket_of() {
   local f
   for f in "$QUEUE"/*; do [[ -e $f && ${f##*.} == "$1" ]] && { echo "$f"; return; }; done
 }
+request_of() {
+  # The request of an owner, empty if none
+  local f
+  for f in "$REQ"/*; do [[ -e $f && ${f##*.} == "$1" ]] && { echo "$f"; return; }; done
+}
+dispatcher_alive() {
+  # Requests only count while a dispatcher runs (touched in the last DISPATCHER_LIVE s)
+  [[ -e $DISPATCHER ]] && (( $(date +%s) - $(stat -c %Y "$DISPATCHER" 2>/dev/null || echo 0) < DISPATCHER_LIVE ))
+}
+best_waiter() {
+  # The ticket or request served next: lowest effective tier, then oldest; live acquire tickets and, while a
+  # dispatcher runs, requests (they need no waiting process). Forgets old ones.
+  local now f a best="" best_key="" key
+  now=$(date +%s)
+  for f in "$QUEUE"/*; do
+    [[ -e $f ]] || continue
+    a=$(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
+    if (( a > TICKET_KEEP )); then rm -f "$f"; continue; fi
+    (( a > TICKET_LIVE )) && continue
+    key=$(ticket_key "$f")
+    if [[ -z $best_key || $key < $best_key ]]; then best_key=$key; best=$f; fi
+  done
+  if dispatcher_alive; then
+    for f in "$REQ"/*; do
+      [[ -e $f ]] || continue
+      a=$(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
+      if (( a > REQ_KEEP )); then rm -f "$f"; continue; fi
+      key=$(ticket_key "$f")
+      if [[ -z $best_key || $key < $best_key ]]; then best_key=$key; best=$f; fi
+    done
+  fi
+  echo "$best"
+}
 tier_of() {
   # Effective tier of an owner: its line in $PRIORITY (default 5), + 2 when it was served within $SERVED_PENALTY s
   local o=$1 t=5 name value
@@ -86,18 +129,10 @@ ticket_key() {
   printf '%03d.%s' "$(effective_tier "$f")" "${name%%.*}"
 }
 first_in_line() {
-  # Forget tickets kept for too long, then check whether $ticket comes first among the waiters that wait now:
-  # lowest tier, then oldest
-  local now f a best="" best_key="" key
-  now=$(date +%s)
-  for f in "$QUEUE"/*; do
-    [[ -e $f ]] || continue
-    a=$(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
-    if (( a > TICKET_KEEP )); then rm -f "$f"; continue; fi
-    (( a > TICKET_LIVE )) && continue
-    key=$(ticket_key "$f")
-    if [[ -z $best_key || $key < $best_key ]]; then best_key=$key; best=$f; fi
-  done
+  # Whether $ticket comes first among the waiters (acquire tickets, and requests while a dispatcher runs)
+  local best
+  mkdir -p "$QUEUE" "$REQ"
+  best=$(best_waiter)
   [[ -z $best || $best == "$ticket" ]]
 }
 queue_list() {
@@ -112,7 +147,32 @@ queue_list() {
   done
   local sorted=()
   if (( ${#lines[@]} )); then mapfile -t sorted < <(printf '%s\n' "${lines[@]}" | sort | cut -d' ' -f2); fi
-  echo "${sorted[*]:-} ${away[*]:-}" | sed 's/ *$//'
+  local reqs=()
+  for f in "$REQ"/*; do [[ -e $f ]] && reqs+=("$(ticket_key "$f") ${f##*.}[t$(effective_tier "$f")]"); done
+  local rsorted=()
+  if (( ${#reqs[@]} )); then mapfile -t rsorted < <(printf '%s\n' "${reqs[@]}" | sort | cut -d' ' -f2); fi
+  local line="${sorted[*]:-} ${away[*]:-}"
+  (( ${#rsorted[@]} )) && line="$line; requests: ${rsorted[*]}$(dispatcher_alive || echo ' (no dispatcher)')"
+  echo "$line" | sed 's/^ *//; s/^; //; s/ *$//'
+}
+dispatch() {
+  # Take the free device for the first waiter if it is a request, print its owner. A live acquire waiter that comes
+  # first takes it itself.
+  local deadline=$(( $(date +%s) + ${1:-115} * 60 )) best
+  mkdir -p "$QUEUE" "$REQ"
+  while true; do
+    touch "$DISPATCHER"
+    if [[ -d $LOCK ]] && stale; then echo "stale lock of $(holder), taking over"; rm -rf "$LOCK"; fi
+    if [[ ! -d $LOCK ]]; then
+      best=$(best_waiter)
+      if [[ -n $best && $best == "$REQ"/* ]]; then
+        owner=${best##*.}
+        if take; then rm -f "$best"; echo "dispatched to $owner"; return 0; fi
+      fi
+    fi
+    if (( $(date +%s) >= deadline )); then echo "nothing dispatched"; return 3; fi
+    sleep "$POLL"
+  done
 }
 acquire() {
   local deadline=$(( $(date +%s) + ${1:-60} * 60 ))
@@ -149,12 +209,20 @@ release() {
 }
 case "$cmd" in
   acquire) [[ -n $owner ]] || { echo "owner required" >&2; exit 2; }; acquire "${3:-60}" ;;
+  request)
+    [[ -n $owner ]] || { echo "owner required" >&2; exit 2; }
+    mkdir -p "$REQ"
+    if [[ $(holder) == "$owner" ]]; then touch "$LOCK/owner"; echo "already held by $owner"; exit 0; fi
+    t=$(request_of "$owner"); [[ -n $t ]] || t="$REQ/$(date +%s%N).$owner"; touch "$t"
+    echo "requested; the coordinator dispatches the device to $owner and wakes you (queue: $(queue_list))" ;;
+  dispatch) dispatch "${2:-115}" ;;
   keep) [[ $(holder) == "$owner" ]] || { echo "not held by $owner" >&2; exit 1; }; keep ;;
   touch) [[ $(holder) == "$owner" ]] && touch "$LOCK/owner" && echo ok || { echo "not held by $owner" >&2; exit 1; } ;;
   release) release ;;
   cancel)
     [[ -n $owner ]] || { echo "owner required" >&2; exit 2; }
-    mkdir -p "$QUEUE"; t=$(ticket_of "$owner"); [[ -n $t ]] && rm -f "$t"; echo "left the queue" ;;
+    mkdir -p "$QUEUE" "$REQ"; t=$(ticket_of "$owner"); [[ -n $t ]] && rm -f "$t"
+    t=$(request_of "$owner"); [[ -n $t ]] && rm -f "$t"; echo "left the queue" ;;
   run)
     [[ -n $owner ]] || { echo "owner required" >&2; exit 2; }
     shift 2; wait_minutes=60
@@ -167,7 +235,7 @@ case "$cmd" in
     release
     exit $code ;;
   status)
-    mkdir -p "$QUEUE"; ticket=""; first_in_line >/dev/null
+    mkdir -p "$QUEUE" "$REQ"; ticket=""; first_in_line >/dev/null
     if [[ -d $LOCK ]]; then echo "held by $(holder), idle $(age)s; waiting: $(queue_list)"; else echo "free; waiting: $(queue_list)"; fi ;;
   *) sed -n 2,18p "$0"; exit 2 ;;
 esac

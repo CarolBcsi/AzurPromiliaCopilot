@@ -39,6 +39,8 @@ class HomeBuildingList(HomeUI):
             in: page_home_building
         """
         before = self.image_crop(BUILDING_LIST)
+        # the list is dragged up and down by every search, the drags are no two buttons stuck on each other
+        self.device.click_record_clear()
         if down:
             self.device.drag((560, 560), (560, 300), name='BUILDING_LIST_DOWN')
         else:

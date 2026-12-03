@@ -357,8 +357,18 @@ class Generator:
                     kwargs.update(labor_places=tuple(sorted(places.items())))
             if limits.get(group):
                 kwargs.update(limits=tuple(sorted(limits[group])))
+            if rows[0].get('size'):
+                kwargs.update(size=tuple(rows[0]['size']))
             building.add('HomeBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(building)
+        block = self.module('home', 'block', ['HomeBlock'])
+        for row in sorted(self.data.load('home_blocks'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeBlock', _int(row['id']))
+            kwargs.update(group=row['group'], level=row['level'], sequence=row['sequence'],
+                          block_type=row['block_type'], start=tuple(row['start'] or ()), end=tuple(row['end'] or ()),
+                          size=tuple(row['size'] or ()), unlock=row['unlock'] or '')
+            block.add('HomeBlock', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(block)
         # Production recipes
         product = self.module('home', 'product', ['HomeProduct'])
         for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
@@ -680,7 +690,8 @@ class Generator:
                           position=_xz(row['position']), landing=_xz(landing['position']) if landing else (),
                           arrival_plane_id=arrival or 0, unlock=row['unlock'] or '', icon=row['icon'] or '',
                           icon_file=self.map_icon(row['icon'], f'Teleport_{ident}'), fog_mask=row['fog_mask'] or '',
-                          object=row['object'] or 0)
+                          object=row['object'] or 0, height=_round(row['position'][1], 2),
+                          landing_height=_round(landing['position'][1], 2) if landing else 0.)
             teleport.add('Teleport', kwargs['name'], comment=f'{kwargs["cn"]} / {kind}', **kwargs)
         modules.append(teleport)
 
@@ -865,7 +876,28 @@ class Generator:
             kwargs.update(item=item, power=row['catch_value'], quality=row['quality'] or 0,
                           rarity_order=row['rarity_order'], fixed=row['fixed'])
             card.add('StarlinkCardKind', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('kibo', [labour, species, card])
+        # Where each codex species is obtained
+        source = self.module('kibo', 'source', ['KiboSource'])
+        eggs = {_int(r['id']) for r in self.data.load('kibo_eggs')}
+        regions = {_int(r['id']): r for r in self.data.load('world_regions')}
+        for row in sorted(self.data.load('kibo_sources'), key=lambda r: (r['codex'], _int(r['id']))):
+            kwargs = self.kw(row, 'KiboSource', _int(row['id']))
+            region = regions.get((row['hint_place'] or {}).get('region_id') or 0)
+            kwargs.update(
+                codex=row['codex'], codex_suffix=row['codex_suffix'] or '', rarity=row['rarity'] or 0,
+                catchable=row['catchable'],
+                wild=tuple((w['plane'], _round(w['position'][0]), _round(w['position'][1])) for w in row['wild']),
+                fights=tuple((f['plane'], _round(f['position'][0]), _round(f['position'][1]), f['kind'], f['group'])
+                             for f in row['fights']),
+                bosses=tuple(row['bosses']), eggs=tuple(e['egg'] for e in row['eggs'] if e['egg'] in eggs),
+                egg_shops=tuple((e['egg'], s['good'], s['shop']) for e in row['eggs'] for s in e['shops']),
+                egg_wild=tuple((e['egg'], w['plane'], _round(w['position'][0]), _round(w['position'][1]))
+                               for e in row['eggs'] for w in e['wild']),
+                habitat=tuple(row['habitat']), hint=(row['hint'] or {}).get('zh-CN', ''),
+                hint_plane=region['plane'] if region else 0, hint_region=region and _int(region['id']) or 0,
+                refresh=(row['refresh'] or {}).get('daily') or '')
+            source.add('KiboSource', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('kibo', [labour, species, card, source])
 
     def gen_codex(self):
         """
@@ -912,6 +944,65 @@ class Generator:
                           refresh=(row['refresh_type'] or 0, row['refresh_param'] or ''), order=row['order'] or 0)
             shop.add('CodexShopEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
         self.finish('codex', [entry, hatch, shop])
+
+    def gen_grow(self):
+        """Level curves and breakthrough ranks of characters, kibo and 灵子, experience items, world difficulties"""
+        def condition(text, kind):
+            # '2004|20' -> 20 for kind 2004 (星识等级), '2009|3' -> 3 for kind 2009 (世界难度)
+            parts = str(text or '').split('|')
+            return _int(parts[1]) if len(parts) > 1 and _int(parts[0]) == kind else 0
+
+        def levels(rows):
+            return tuple(_Call('LevelStep', dict(level=r['level'], exp=r['exp'], player_level=condition(
+                r.get('condition'), 2004))) for r in sorted(rows, key=lambda r: r['level']))
+
+        def ranks(rows):
+            return tuple(_Call('RankStep', dict(
+                rank=r['rank'], level_cap=r['level_cap'], cost=self.use(_refs(r['cost'])),
+                world_difficulty=condition(r['condition'], 2009), player_level=condition(r['condition'], 2004)))
+                for r in sorted(rows, key=lambda r: r['rank']))
+
+        def same(records, what):
+            # The game gives every character (every 灵子 of a rarity) the same ranks, one line stands for all
+            signatures = {json.dumps(r['ranks'], sort_keys=True) for r in records}
+            if len(signatures) != 1:
+                raise SystemExit(f'{what}: ranks differ between rows, GrowLine needs one line per row')
+            return records[0]['ranks']
+
+        module = self.module('grow', 'line', ['GrowLine', 'LevelStep', 'RankStep'])
+        heroes = self.data.load('heroes')
+        module.add('GrowLine', 'GrowLine_1', comment='角色', id=1, name='GrowLine_1', cn='角色', en='',
+                   jp='キャラクター', kind='hero', rarity=0, levels=levels(self.data.load('hero_levels')),
+                   ranks=ranks(same(heroes, 'heroes')))
+        module.add('GrowLine', 'GrowLine_2', comment='奇波', id=2, name='GrowLine_2', cn='奇波', en='', jp='キボ',
+                   kind='kibo', rarity=0, levels=levels(self.data.load('kibo_levels')), ranks=())
+        souls = defaultdict(list)
+        for row in self.data.load('soulessences'):
+            souls[row['rarity']].append(row)
+        soul_levels = defaultdict(list)
+        for row in self.data.load('soulessence_levels'):
+            soul_levels[row['rarity']].append(row)
+        for rarity in sorted(soul_levels):
+            ident = 10 + rarity
+            module.add('GrowLine', f'GrowLine_{ident}', comment=f'灵子, rarity {rarity}', id=ident,
+                       name=f'GrowLine_{ident}', cn='灵子', en='', jp='アニマ', kind='soul', rarity=rarity,
+                       levels=levels(soul_levels[rarity]),
+                       ranks=ranks(same(souls[rarity], f'灵子 rarity {rarity}')) if souls[rarity] else ())
+        items = {(i['table'], _int(i['id'])): i for i in self.data.load('items')}
+        exp = self.module('grow', 'exp', ['ExpItem'])
+        for row in sorted(self.data.load('exp_items'), key=lambda r: (r['target'], r['exp'])):
+            table, _, ident = row['item'].partition(':')
+            ident = _int(ident)
+            self.use(((table, ident, None),))
+            kwargs = self.kw(items[(table, ident)], 'ExpItem', ident)
+            kwargs.update(item=ident, exp=row['exp'], target=row['target'], quality=row['quality'] or 0)
+            exp.add('ExpItem', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        difficulty = self.module('grow', 'difficulty', ['WorldDifficulty'])
+        for row in sorted(self.data.load('world_difficulties'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'WorldDifficulty', _int(row['id']))
+            kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
+            difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('grow', [module, exp, difficulty])
 
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""
@@ -978,6 +1069,7 @@ class Generator:
         self.gen_gather()
         self.gen_kibo()
         self.gen_codex()
+        self.gen_grow()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
         self.files[f'{MAP_ICON_DIR}/index.json'] = json.dumps(

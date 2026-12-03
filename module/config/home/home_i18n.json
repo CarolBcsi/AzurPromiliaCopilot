@@ -81,6 +81,52 @@
         "name": "Seeds to keep",
         "help": "Keep at least this many of every seed, they are not planted"
       }
+    },
+    "BuySeeds": {
+      "zh-CN": {
+        "name": "购买种子",
+        "help": "种子不够种满田地时，去家园里栗栗花小铺用闪亮的硬币买种子。只买计划要种的、在每日限购内，确认价格是闪亮的硬币后才购买"
+      },
+      "en-US": {
+        "name": "Buy seeds",
+        "help": "When the seeds in stock cannot fill the plots, buy them at 栗栗花小铺 in the homestead with 闪亮的硬币: only what the plan plants, within the daily limits, after checking the price is in 闪亮的硬币"
+      }
+    },
+    "CoinReserve": {
+      "zh-CN": {
+        "name": "保留硬币",
+        "help": "购买种子后闪亮的硬币不低于这个数"
+      },
+      "en-US": {
+        "name": "Coins to keep",
+        "help": "Seeds are never bought below this many 闪亮的硬币"
+      }
+    },
+    "DailySpend": {
+      "zh-CN": {
+        "name": "每日种子花费上限",
+        "help": "每天（04:00 重置）买种子最多花这么多闪亮的硬币"
+      },
+      "en-US": {
+        "name": "Seed spending a day",
+        "help": "At most this many 闪亮的硬币 on seeds a day (resets at 04:00)"
+      }
+    }
+  },
+  "HomeBuild": {
+    "_info": {
+      "zh-CN": {
+        "name": "开垦田地",
+        "help": "家园中枢显示未开垦时，进入家园，在可建造区域的空地上按家园等级允许的数量开垦旱田和良田（不消耗材料），一块挨一块排列。只开垦空地，不移动、不收纳家园里已有的任何东西。没有空地时等家园等级提升或家园扩建后再试。（默认关闭：目前只在家园出生点东北的几处固定空地找位置，家园布局不同可能放到你不想放的地方；按游戏数据搜索整个可建造区域的通用版本正在开发。）"
+      },
+      "en-US": {
+        "name": "Cultivate fields",
+        "help": "When the hub shows 未开垦, go into the homestead and cultivate the 旱田 and 良田 the home level allows on free ground of a buildable area (it costs nothing), next to each other. Only free ground is used, nothing in the homestead is moved or stored. Without free ground it waits for the next home level or expansion. (Off by default: it only looks for room at a few fixed spots north-east of the homestead spawn, which may not suit your layout; a version that searches every buildable area from the game data is being built.)"
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
     }
   },
   "HomeCook": {
@@ -829,6 +875,42 @@
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
       "en-US": {"name": "Enable", "help": ""}
+    },
+    "Swap": {
+      "zh-CN": {
+        "name": "替换更好的奇波（试验）",
+        "help": "劳作位已满时，每天一次用评分更高的空闲奇波替换同工种排在后面的奇波。还在验证：筛选列表不总按该工种评分排序，多工种奇波会被来回替换，默认关闭"
+      },
+      "en-US": {
+        "name": "Swap in better kibo (trial)",
+        "help": "With the pool full, once a day put a free kibo in for a weaker one of its work type. Still being checked: the filtered list is not always sorted by the score of the type and kibo with several types were swapped back and forth, off by default"
+      }
+    }
+  },
+  "HomeForge": {
+    "_info": {
+      "zh-CN": {
+        "name": "锻造铺",
+        "help": "每周在锻造铺打造装备，完成战令任务「在家园中打造5件装备」。用库存材料打造，缺少的青铜锭、月麻布等交给「生产订单材料」制作（需开启），矿石等原料交给采集。不派驻奇波，只打造最低品质。"
+      },
+      "en-US": {
+        "name": "Forge",
+        "help": "Forge equipment at the 锻造铺 every week for the battle pass task 在家园中打造5件装备. It uses the materials in stock; missing 青铜锭, 月麻布 and the like are made by Make order goods (when it is on), raw materials go to gathering. No kibo is stationed, the pieces are of the lowest quality."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "WeeklyTarget": {
+      "zh-CN": {
+        "name": "每周打造数量",
+        "help": "每周（周一 04:00 重置）打造这么多件"
+      },
+      "en-US": {
+        "name": "Pieces a week",
+        "help": "Forge this many pieces a week (resets Monday 04:00)"
+      }
     }
   },
   "HomeProduce": {

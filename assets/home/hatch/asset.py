@@ -38,13 +38,18 @@ HATCH_CARD_SHORT = Asset(
         ),
     )
 )
-# Hatchery panel, the label 孵化效率 under the building tile
+# Hatchery panel, the label 孵化效率 under the building tile; the title 孵化桩 of a hatchery without a kibo
+# (派驻 +, no 孵化效率)
 HATCH_CHECK = Asset(
     path=_path_, name='HATCH_CHECK',
     template=lambda: (
         Template(
             area=(148, 331, 206, 348), color=(180, 174, 161)
             # source='~hatch_panel_0.webp'
+        ),
+        Template(
+            frame=2, area=(120, 127, 188, 152), color=(192, 189, 175)
+            # source='~hatch18_open.webp'
         ),
     )
 )
@@ -143,6 +148,7 @@ HATCH_TILE = Asset(
 # Showcase of a hatched kibo, the hint 点击空白区域关闭 on the blank bottom; clicked to close, far from 一键放生
 SHOWCASE_CLOSE = Asset(
     path=_path_, name='SHOWCASE_CLOSE',
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(585, 681, 690, 696), color=(180, 169, 159)
