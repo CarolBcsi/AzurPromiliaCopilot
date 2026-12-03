@@ -76,29 +76,3 @@ class EggHatch(Keyword):
     def egg_keyword(self):
         from tasks.kibo.keywords import KiboEgg
         return KiboEgg.instances[self.egg]
-
-
-@dataclass(repr=False, eq=False)
-class CodexShopEgg(Keyword):
-    """An egg of 特殊兑换, the shop of 夏露露村's 村长 (shop 130100), e.g. 小雪狼蛋"""
-    instances: ClassVar = {}
-
-    shop: int
-    # KiboEgg id
-    egg: int
-    # (table, id, amount) one costs, e.g. ('common_item', 502002, 75): 75 精致的贝壳
-    cost: tuple
-    # Purchases until the refresh
-    limit: int
-    # (refreshType, refreshTypeParam) of the table, (5, '1') is weekly
-    refresh: tuple
-    order: int
-
-    @property
-    def egg_keyword(self):
-        from tasks.kibo.keywords import KiboEgg
-        return KiboEgg.instances[self.egg]
-
-    @property
-    def hatch(self) -> EggHatch:
-        return EggHatch.instances[self.egg]
