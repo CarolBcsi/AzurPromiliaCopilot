@@ -9,6 +9,7 @@ from tasks.daily.activity import QuestRow
 from tasks.daily.keywords import ActivityQuest
 from tasks.map.route.record import RouteRecord
 from tasks.map.world.world import DONE, FAILED, World
+from module.config.config_file import ConfigFile
 
 
 class TestWorldFight:
@@ -104,7 +105,7 @@ class TestWorldFightNeed:
 
 class TestWorldFightRoute:
     def test_plans(self, stub, tmp_path):
-        record = RouteRecord(str(tmp_path / 'route.json'))
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         plans = stub.world_fight_plans(record)
         assert [p.plane for p in plans] == [100000]
         targets = [t for leg in plans[0].legs for t in leg.targets]
@@ -113,7 +114,7 @@ class TestWorldFightRoute:
         assert all(t.reborn == '6|60' for t in targets)
 
     def test_stop(self, stub, tmp_path):
-        record = RouteRecord(str(tmp_path / 'route.json'))
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         plans = stub.world_fight_plans(record)
         stops = [s for leg in plans[0].legs for s in leg.stops if s.target is not None]
         stub.world_fight_record = record
@@ -130,7 +131,7 @@ class TestWorldFightRoute:
         assert stub.config.WorldFightToday.Value == 2
 
     def test_stop_retreat(self, stub, tmp_path):
-        record = RouteRecord(str(tmp_path / 'route.json'))
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         stops = [s for leg in stub.world_fight_plans(record)[0].legs for s in leg.stops if s.target is not None]
         stub.world_fight_record = record
         stub.world_fight_need = 1
@@ -139,7 +140,7 @@ class TestWorldFightRoute:
             stub.world_fight_stop(stops[0])
 
     def test_beaten_on_way(self, stub, tmp_path):
-        record = RouteRecord(str(tmp_path / 'route.json'))
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         stops = [s for leg in stub.world_fight_plans(record)[0].legs for s in leg.stops if s.target is not None]
         stub.world_fight_record = record
         stub.world_fight_need = 2

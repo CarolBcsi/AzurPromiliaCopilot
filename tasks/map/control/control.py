@@ -11,18 +11,16 @@ On top of the straight walk:
 - a long walk rides the mount and gets off before the end;
 - the positions walked are given to the walk grid (`WalkGrid.learn()`), saved per config.
 """
-import json
 import math
-import os
 import time
 from dataclasses import replace
 
 import numpy as np
 
-from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from module.config.config_file import ConfigFile
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
@@ -92,8 +90,11 @@ class MapControl(NavState):
     LINK_TAKEOFF = 1.
     LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2}
     LINK_ACROSS = 0.8
-    # Seconds at a walk towards the landing before a jump, to face it
-    LINK_TURN = 0.25
+    # Seconds at most at a walk towards the landing before a jump, until the player's arrow is this close to it;
+    # at most this long for her to stand after
+    LINK_TURN = 0.6
+    LINK_FACING = 20.
+    LINK_SETTLE = 0.8
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -248,6 +249,25 @@ class MapControl(NavState):
             return [tuple(end)]
         return walk.path(start, end)
 
+    def nav_reaches(self, start, end, plane=None):
+        """
+        If the game's navigation mesh has a way from start to end: through its triangles both ways, over the
+        player's links only the way they go (a drop is one way down)
+
+        Returns:
+            bool | None: None if the plane has no mesh or an end is off it
+        """
+        walk = load_walk(plane or self.minimap.plane)
+        mesh = walk.mesh if walk is not None else None
+        if mesh is None or start is None or end is None:
+            return None
+        a, b = mesh.locate(start), mesh.locate(end)
+        if a < 0 or b < 0:
+            return None
+        if mesh.parts[a] != mesh.parts[b]:
+            return False
+        return a == b or mesh.corridor(a, b, tuple(start), tuple(end)) is not None
+
     def nav_road_path(self, start, end, plane=None):
         """
         Points to walk from start to end over the roads, see ROAD_DETOUR.
@@ -306,10 +326,18 @@ class MapControl(NavState):
         logger.info(f'Obstacle at {position} heading {heading:.0f}, {len(cells)} cells blocked on {walk.plane}')
 
     def _learned_file(self, plane):
-        return os.path.join(str(env.PROJECT_ROOT), 'config', f'{self.config.config_name}.walk_{plane}.json')
+        """
+        Returns:
+            ConfigFile: config/<config name>.walk_<plane>.json, the cells walked, see WalkGrid.learned()
+        """
+        return ConfigFile(self.config, f'walk_{plane}')
 
     def _blocked_file(self, plane):
-        return os.path.join(str(env.PROJECT_ROOT), 'config', f'{self.config.config_name}.nav_{plane}.json')
+        """
+        Returns:
+            ConfigFile: config/<config name>.nav_<plane>.json, the obstacles stuck walks found, with their counts
+        """
+        return ConfigFile(self.config, f'nav_{plane}')
 
     def nav_learned_load(self):
         """
@@ -320,24 +348,19 @@ class MapControl(NavState):
             return
         self._nav_learned_planes.add(plane)
         walk = load_walk(plane)
-        if walk is not None:
-            count = walk.load_learned(self._learned_file(plane))
-            if count:
-                logger.info(f'Walk grid {plane}: {count} walked cells learned')
-        file = self._blocked_file(plane)
-        if os.path.exists(file) and walk is not None:
-            try:
-                with open(file, encoding='utf-8') as f:
-                    data = json.load(f)
-                cell, origin = float(data.get('cell', walk.cell)), data.get('origin', walk.origin)
-                saved = {}
-                for i, j, n in data.get('blocked', []):
-                    # Cells of a grid of another size (4 m before the navigation mesh, 2 m after) as cells of this one
-                    for c in walk.cells_from([(int(i), int(j))], cell, origin):
-                        saved[c] = max(saved.get(c, 0), int(n))
-                self._nav_blocked_saved[plane] = saved
-            except (OSError, ValueError, TypeError) as e:
-                logger.warning(f'Failed to read {file}: {e}')
+        if walk is None:
+            return
+        count = walk.load_learned(self._learned_file(plane).load())
+        if count:
+            logger.info(f'Walk grid {plane}: {count} walked cells learned')
+        data = self._blocked_file(plane).load()
+        cell, origin = float(data.get('cell', walk.cell)), data.get('origin', walk.origin)
+        saved = {}
+        for i, j, n in data.get('blocked', []):
+            # Cells of a grid of another size (4 m before the navigation mesh, 2 m after) as cells of this one
+            for c in walk.cells_from([(int(i), int(j))], cell, origin):
+                saved[c] = max(saved.get(c, 0), int(n))
+        self._nav_blocked_saved[plane] = saved
 
     def nav_track_add(self, position):
         """
@@ -368,7 +391,7 @@ class MapControl(NavState):
             if walk is None:
                 continue
             added = walk.learn(points)
-            walk.save_learned(self._learned_file(plane))
+            self._learned_file(plane).save(walk.learned())
             logger.info(f'Walk grid {plane}: learned {metres:.0f} m of walking, {added} new cells')
             track[0] = points[-1:]
             track[1] = 0.
@@ -393,11 +416,8 @@ class MapControl(NavState):
             for cell in list(saved):
                 if walk.walked[cell[1], cell[0]] and cell not in cells:
                     del saved[cell]
-            file = self._blocked_file(plane)
-            os.makedirs(os.path.dirname(file), exist_ok=True)
-            with open(file, 'w', encoding='utf-8') as f:
-                json.dump({'plane': plane, 'cell': walk.cell, 'origin': walk.origin,
-                           'blocked': [[i, j, n] for (i, j), n in sorted(saved.items())]}, f, separators=(',', ':'))
+            self._blocked_file(plane).save({'plane': plane, 'cell': walk.cell, 'origin': list(walk.origin),
+                                            'blocked': [[i, j, n] for (i, j), n in sorted(saved.items())]})
 
     """
     Mount
@@ -748,26 +768,42 @@ class MapControl(NavState):
         self._nav_count(f'link_{kind}')
         joystick = self.joystick
         joystick.camera = self.map_camera or 0.
-        if kind in ('jump', 'gap'):
-            # Face the landing first at a walk: from a standstill the jump went the way she faced, 2 of 3 failed
-            # jumps of the live check (12-03 14:0x) went off 30-50 deg to the side of the landing
-            joystick.steer(heading, run=False)
-            time.sleep(self.LINK_TURN)
-        joystick.steer(heading, run=True)
-        if kind in ('jump', 'gap'):
-            time.sleep(0.15)
-            joystick.jump()
-        time.sleep(self.LINK_HOLD.get(kind, 1.))
-        joystick.release()
-        time.sleep(0.4)
-        self.device.screenshot()
-        here = self.minimap.update(self.device.image, rotation=False).position
-        if here is None:
-            return True
         rad = math.radians(heading)
-        progress = (here[0] - takeoff[0]) * math.sin(rad) + (here[1] - takeoff[1]) * math.cos(rad)
-        ok = progress >= max(self.LINK_ACROSS * across, 0.5)
-        logger.info(f'Link {kind}: {progress:.1f}m of {across:.1f}m across, {"over" if ok else "failed"}')
+        need = max(self.LINK_ACROSS * across, 0.5)
+
+        def progress():
+            here = self.minimap.update(self.device.image, rotation=False).position
+            if here is None:
+                return None
+            return (here[0] - takeoff[0]) * math.sin(rad) + (here[1] - takeoff[1]) * math.cos(rad)
+
+        if kind in ('jump', 'gap'):
+            # Face the landing first at a walk, until the arrow of the minimap points at it: from a standstill the
+            # jump went the way she faced, 2 of 3 failed jumps of the live check (12-03 14:0x) went off 30-50 deg
+            joystick.steer(heading, run=False)
+            for _ in self.loop(timeout=self.LINK_TURN, skip_first=False):
+                facing = self.minimap.update(self.device.image, rotation=True).rotation
+                if facing is not None and abs(angle_diff(facing, heading)) <= self.LINK_FACING:
+                    break
+            joystick.steer(heading, run=True)
+            joystick.jump()
+        else:
+            joystick.steer(heading, run=True)
+        # Held towards the landing until she is across, LINK_HOLD seconds at most; then until she stands
+        done = None
+        for _ in self.loop(timeout=self.LINK_HOLD.get(kind, 1.), skip_first=False):
+            done = progress()
+            if done is not None and done >= need:
+                break
+        joystick.release()
+        for _ in self.loop(timeout=self.LINK_SETTLE, skip_first=False):
+            last, done = done, progress()
+            if last is not None and done is not None and abs(done - last) < 0.2:
+                break
+        if done is None:
+            return True
+        ok = done >= need
+        logger.info(f'Link {kind}: {done:.1f}m of {across:.1f}m across, {"over" if ok else "failed"}')
         if ok:
             self._nav_count(f'link_{kind}_ok')
         return ok
@@ -811,16 +847,20 @@ class MapControl(NavState):
         self.joystick.camera = self.map_camera or 0.
         for index, turn in enumerate(self.BACK_OFF):
             before = self.minimap.position
+            if before is None:
+                return 0.
             self.joystick.steer((heading + turn) % 360)
             if index:
                 self.joystick.jump()
-            time.sleep(seconds)
+            # Held until the minimap shows the step, `seconds` at most
+            moved = 0.
+            for _ in self.loop(timeout=seconds, skip_first=False):
+                here = self.minimap.update(self.device.image, rotation=False).position
+                if here is not None:
+                    moved = distance(before, here)
+                    if moved >= self.BACK_OFF_MOVED:
+                        break
             self.joystick.release()
-            self.device.screenshot()
-            result = self.minimap.update(self.device.image, rotation=False)
-            if before is None or result.position is None:
-                return 0.
-            moved = distance(before, result.position)
             logger.info(f'Back off {turn:.0f} from {heading:.0f}: moved {moved:.1f}m')
             if moved >= self.BACK_OFF_MOVED:
                 return moved
