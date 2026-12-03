@@ -38,7 +38,13 @@
    "vertices": 13593,
    "links": 34522,
    "portal_links": 158,
-   "links_dropped": 0
+   "links_dropped": 0,
+   "player_links": {
+    "step": 6,
+    "jump": 74,
+    "drop": 593,
+    "gap": 97
+   }
   }
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",

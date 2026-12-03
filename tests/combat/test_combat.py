@@ -349,3 +349,38 @@ class TestWeaponHud:
         assert main.is_auto_standby()
         assert not main.appear(COMBAT_AUTO_ON)
         assert main.is_combat_executing()
+
+
+class TestLeftOverPages:
+    """What a commission leaves on screen when a session stops after its fight: known pages, left for free"""
+
+    @image('combat/chest.webp')
+    def test_chest(self, main: Combat):
+        import pytest
+        from alasio.testing.screenshot_device import ScreenshotNotProvided
+        from tasks.base.page import page_combat_chest
+        assert main.ui_get_current_page() == page_combat_chest
+        with pytest.raises(ScreenshotNotProvided):
+            main.ui_ensure(page_main)
+        # 不领取结算, never 领取结算
+        assert main.device.clicks[-1].name == 'CHEST_DECLINE'
+
+    @image('combat/result.webp')
+    def test_result(self, main: Combat):
+        import pytest
+        from alasio.testing.screenshot_device import ScreenshotNotProvided
+        from tasks.base.page import page_combat_result
+        assert main.ui_get_current_page() == page_combat_result
+        with pytest.raises(ScreenshotNotProvided):
+            main.ui_ensure(page_main)
+        assert main.device.clicks[-1].name == 'RESULT_BACK'
+
+    @image('dungeon/main_quest_result.webp')
+    def test_main_quest_result(self, main: Combat):
+        import pytest
+        from alasio.testing.screenshot_device import ScreenshotNotProvided
+        from tasks.base.page import page_main_quest_result
+        assert main.ui_get_current_page() == page_main_quest_result
+        with pytest.raises(ScreenshotNotProvided):
+            main.ui_ensure(page_main)
+        assert main.device.clicks[-1].name == 'MAIN_RESULT_BACK'

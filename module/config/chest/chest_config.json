@@ -1,0 +1,60 @@
+{
+  "card-Chest-Chest": {
+    "_info": {"group": "Chest", "arg": "_info", "card": "card-Chest-Chest"},
+    "Chest": {
+      "WeeklyTarget": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "WeeklyTarget",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 1,
+        "le": 10
+      },
+      "AllOneTime": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "AllOneTime",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Planes": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "Planes",
+        "dt": "filter-order",
+        "value": ["MapPlane_100000", "MapPlane_101000"],
+        "option": ["MapPlane_100000", "MapPlane_101000"],
+        "layout": "vert"
+      },
+      "TimeLimit": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 240
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Chest",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Chest",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}

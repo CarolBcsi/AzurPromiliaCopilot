@@ -6,8 +6,10 @@ from .mod_entry import MOD_ENTRY
 
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
+    from ..chest import chest_model as chest
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
+    from ..explore import explore_model as explore
     from ..gather import gather_model as gather
     from ..home import home_model as home
     from ..kibo import kibo_model as kibo
@@ -43,6 +45,7 @@ class ConfigGenerated(AlasioConfigBase):
     DungeonLossesToday: "combat.DungeonLossesToday"
     DungeonWeekWeapon: "combat.DungeonWeekWeapon"
     DungeonWeekMaterial: "combat.DungeonWeekMaterial"
+    MainQuestWeek: "combat.MainQuestWeek"
     DungeonWeeklyLosses: "combat.DungeonWeeklyLosses"
     StaminaPotion: "combat.StaminaPotion"
     PotionUsedToday: "combat.PotionUsedToday"
@@ -108,6 +111,20 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Redeem -----
     # Scheduler: "alasio.SchedulerU04"
     Redeem: "redeem.Redeem"
+
+    """
+    ========== nav: chest ==========
+    """
+    # ----- Chest -----
+    # Scheduler: "alasio.SchedulerU04"
+    Chest: "chest.Chest"
+
+    """
+    ========== nav: explore ==========
+    """
+    # ----- Explore -----
+    # Scheduler: "alasio.SchedulerU04"
+    Explore: "explore.Explore"
 
     """
     ========== nav: dashboard ==========
