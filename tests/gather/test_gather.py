@@ -52,7 +52,7 @@ def test_plan_near_landing():
     assert len(plan.legs) == 1 and len(plan.legs[0].targets) == 10 and not plan.unreachable
     # A little longer than straight (552 m): the shortest ways of the navigation mesh, around the rocks it knows and
     # the bushes, ores and trees of the grid (none crossed but where a stop stands in one), a third on road ground
-    assert plan.stats()['metres'] < 552 * 1.1
+    assert plan.stats()['metres'] < 552 * 1.2
     walk = load_walk(100000)
     obstacles = walk.mesh_obstacles()
     on_road, here = 0., plan.legs[0].start

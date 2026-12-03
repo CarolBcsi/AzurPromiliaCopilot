@@ -448,6 +448,157 @@ def build_nav_grid(source, plane, objects, mesh, record):
     return classes, meta, outside
 
 
+# Player links between parts of the navigation mesh: the mesh is split by what the game's characters do not climb
+# (0.45 m), the player steps a little higher, jumps and drops [the limits are estimates, unverified live]
+LINK_STEP_M = 0.6
+LINK_STEP_GAP_M = 0.8
+LINK_JUMP_M = 1.5
+LINK_JUMP_GAP_M = 1.5
+LINK_GAP_M = 2.5
+LINK_DROP_M = 6.
+LINK_DROP_GAP_M = 3.
+# Border edges are sampled every LINK_SAMPLE_M; between two parts, one link of a kind per LINK_SPACING_M; parts of
+# fewer triangles than LINK_MIN_PART (a rock top) get none
+LINK_SAMPLE_M = 1.
+LINK_SPACING_M = 3.
+LINK_MIN_PART = 10
+# The ground between the two ends may be at most this much higher than the higher end (no wall in between)
+LINK_CLEAR_M = 0.5
+# Kinds: walked up a step, jumped up, dropped down (one way), jumped across a gap
+LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap'}
+
+
+def border_samples(mesh, heights, portal_links, starts):
+    """
+    Points along the border edges of the mesh (an edge no other triangle joins), every LINK_SAMPLE_M.
+
+    Returns:
+        dict: arrays x, z, y, triangle, normal (n, 2) pointing out of the triangle
+    """
+    tri = mesh.triangles
+    n_vertices = len(mesh.vertices)
+    edges = np.concatenate([tri[:, [0, 1, 2]], tri[:, [1, 2, 0]], tri[:, [2, 0, 1]]])
+    owner = np.tile(np.arange(len(tri)), 3)
+    key = np.minimum(edges[:, 0], edges[:, 1]) * (n_vertices + 1) + np.maximum(edges[:, 0], edges[:, 1])
+    unique, inverse, count = np.unique(key, return_inverse=True, return_counts=True)
+    border = count[inverse] == 1
+    # An edge where tiles meet is joined by a portal of its own (portal_links), not a border
+    if len(portal_links):
+        src = np.searchsorted(starts, np.asarray(portal_links), side='right') - 1
+        for t, (p, q) in zip(src.tolist(), mesh.portals[np.asarray(portal_links)].tolist()):
+            for k in (t, t + len(tri), t + 2 * len(tri)):
+                a, b = mesh.vertices[edges[k, 0]], mesh.vertices[edges[k, 1]]
+                d = b - a
+                length = math.hypot(*d)
+                if length < 1e-6:
+                    continue
+                off = [abs(d[0] * (r[1] - a[1]) - d[1] * (r[0] - a[0])) / length for r in (p, q)]
+                if max(off) < 0.05:
+                    border[k] = False
+    k = np.nonzero(border)[0]
+    a, b, c = mesh.vertices[edges[k, 0]], mesh.vertices[edges[k, 1]], mesh.vertices[edges[k, 2]]
+    ya, yb = heights[edges[k, 0]], heights[edges[k, 1]]
+    d = b - a
+    length = np.hypot(d[:, 0], d[:, 1])
+    normal = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(length, 1e-9)[:, None]
+    flip = ((c - a) * normal).sum(axis=1) > 0
+    normal[flip] *= -1
+    count = np.maximum(1, np.round(length / LINK_SAMPLE_M)).astype(np.int64)
+    edge = np.repeat(np.arange(len(k)), count)
+    first = np.repeat(np.cumsum(count) - count, count)
+    t = (np.arange(len(edge)) - first + 0.5) / count[edge]
+    xz = a[edge] + d[edge] * t[:, None]
+    return {'x': xz[:, 0], 'z': xz[:, 1], 'y': ya[edge] + (yb - ya)[edge] * t, 'triangle': owner[k][edge],
+            'normal': normal[edge]}
+
+
+def player_links(mesh, heights, portal_links, starts, fine, top, min_part=LINK_MIN_PART):
+    """
+    Links between parts of the mesh the player gets across: a step, a jump up, a drop (one way) or a jump across a
+    gap, where border edges of two parts face each other within the LINK_* limits and no higher ground is between.
+
+    Args:
+        mesh (NavMesh): the triangles of the plane
+        heights: (n,) height of each vertex
+        portal_links, starts: the connections where tiles meet, the CSR starts of the connections
+        fine (Grid): the raster of `top`
+        top: float32 height of the top layer of the mesh, nan without ground
+        min_part (int): Parts of fewer triangles get no links
+
+    Returns:
+        dict: arrays src, dst (triangles), points (k, 6) x0, z0, y0, x1, z1, y1 and kind (LINK_KINDS)
+    """
+    samples = border_samples(mesh, heights, portal_links, starts)
+    part = mesh.parts[samples['triangle']]
+    big = mesh.sizes[part] >= min_part
+    x, z, y, normal = samples['x'][big], samples['z'][big], samples['y'][big], samples['normal'][big]
+    triangle, part = samples['triangle'][big], part[big]
+    reach = LINK_DROP_GAP_M
+    kx, kz = np.floor(x / reach).astype(np.int64), np.floor(z / reach).astype(np.int64)
+    buckets = {}
+    for n, key in enumerate(zip(kx.tolist(), kz.tolist())):
+        buckets.setdefault(key, []).append(n)
+    found = []
+    for (bx, bz), members in buckets.items():
+        src = np.asarray(members)
+        dst = np.asarray([m for dx in (-1, 0, 1) for dz in (-1, 0, 1) for m in buckets.get((bx + dx, bz + dz), ())])
+        dxs = x[dst][None, :] - x[src][:, None]
+        dzs = z[dst][None, :] - z[src][:, None]
+        dist = np.hypot(dxs, dzs)
+        ok = (part[dst][None, :] != part[src][:, None]) & (dist <= reach) & (dist > 1e-3)
+        # Off the edge of the one, onto the edge of the other
+        ok &= dxs * normal[src][:, :1] + dzs * normal[src][:, 1:] > 0.1 * dist
+        ok &= -(dxs * normal[dst][None, :, 0] + dzs * normal[dst][None, :, 1]) > 0.1 * dist
+        i, j = np.nonzero(ok)
+        for s, t in zip(src[i].tolist(), dst[j].tolist()):
+            found.append((s, t))
+    out = {'src': [], 'dst': [], 'points': [], 'kind': []}
+    if not found:
+        return out
+    found = np.asarray(found)
+    s, t = found[:, 0], found[:, 1]
+    dist = np.hypot(x[t] - x[s], z[t] - z[s])
+    dy = y[t] - y[s]
+    kind = np.zeros(len(s), np.int64)
+    level = np.abs(dy) <= LINK_STEP_M
+    kind[level & (dist <= LINK_STEP_GAP_M)] = 1
+    kind[level & (dist > LINK_STEP_GAP_M) & (dist <= LINK_GAP_M)] = 4
+    kind[(dy > LINK_STEP_M) & (dy <= LINK_JUMP_M) & (dist <= LINK_JUMP_GAP_M)] = 2
+    kind[(dy < -LINK_STEP_M) & (-dy <= LINK_DROP_M) & (dist <= LINK_DROP_GAP_M)] = 3
+    keep = kind > 0
+    s, t, dist, kind = s[keep], t[keep], dist[keep], kind[keep]
+    cost = dist + np.asarray([0., 1., 3., 2., 3.])[kind]
+    order = np.argsort(cost, kind='stable')
+    kept = {}
+    for n in order.tolist():
+        key = (int(part[s[n]]), int(part[t[n]]), int(kind[n]))
+        here = (x[s[n]], z[s[n]])
+        if any(math.hypot(here[0] - p[0], here[1] - p[1]) < LINK_SPACING_M for p in kept.get(key, ())):
+            continue
+        # No higher ground between the two ends: a wall or a rock in the way
+        a, b = (x[s[n]], z[s[n]]), (x[t[n]], z[t[n]])
+        samples_n = max(2, int(dist[n] / 0.25))
+        clear = True
+        for f in np.linspace(0.15, 0.85, samples_n):
+            i, j = fine.cell_of(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+            if 0 <= i < fine.width and 0 <= j < fine.height:
+                h = top[j, i]
+                if not np.isnan(h) and h > max(y[s[n]], y[t[n]]) + LINK_CLEAR_M:
+                    clear = False
+                    break
+        if not clear:
+            continue
+        kept.setdefault(key, []).append(here)
+        # Take off a little inside the edge, land a little inside the other
+        start = (a[0] - 0.3 * normal[s[n], 0], a[1] - 0.3 * normal[s[n], 1])
+        end = (b[0] - 0.5 * normal[t[n], 0], b[1] - 0.5 * normal[t[n], 1])
+        out['src'].append(int(triangle[s[n]]))
+        out['dst'].append(int(triangle[t[n]]))
+        out['points'].append([start[0], start[1], float(y[s[n]]), end[0], end[1], float(y[t[n]])])
+        out['kind'].append(int(kind[n]))
+    return out
+
+
 def _npz(arrays):
     """A .npz of the arrays, the same bytes for the same arrays (no time stamps)"""
     buffer = io.BytesIO()
@@ -544,8 +695,20 @@ def nav_asset(mesh, grid, outside):
         'links': index[dst].astype(np.int32), 'portal_links': np.asarray(portal_links, np.int32),
         'portal_points': np.asarray(portal_points, np.float32).reshape(-1, 4),
     }
+    # Links of the player between the parts of the mesh
+    from tasks.map.route.navmesh import NavMesh
+    navmesh = NavMesh(arrays['vertices'], arrays['triangles'], arrays['tags'], arrays['link_starts'],
+                      arrays['links'], arrays['portal_links'], arrays['portal_points'])
+    fine = Grid(grid.plane, NAV_RASTER_M)
+    _, _, top, _ = nav_raster(mesh, fine.origin, fine.width, fine.height)
+    found = player_links(navmesh, mesh['vertices'][used, 1].astype(np.float64), arrays['portal_links'],
+                         arrays['link_starts'], fine, top)
+    arrays.update(player_src=np.asarray(found['src'], np.int32), player_dst=np.asarray(found['dst'], np.int32),
+                  player_points=np.asarray(found['points'], np.float32).reshape(-1, 6),
+                  player_kind=np.asarray(found['kind'], np.uint8))
     counts = {'triangles': int(keep.sum()), 'vertices': int(len(used)), 'links': int(len(dst)),
-              'portal_links': len(portal_links), 'links_dropped': int(len(drop))}
+              'portal_links': len(portal_links), 'links_dropped': int(len(drop)),
+              'player_links': {LINK_KINDS[k]: int(sum(1 for v in found['kind'] if v == k)) for k in LINK_KINDS}}
     return _npz(arrays), counts
 
 
