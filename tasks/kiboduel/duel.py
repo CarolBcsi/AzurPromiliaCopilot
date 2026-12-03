@@ -1,5 +1,6 @@
 import re
 
+from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -39,6 +40,15 @@ def box_cell(x, y):
 
 def box_card_centre(column, row):
     return BOX_COLUMNS[column], BOX_ROW_TOP + 42 + BOX_ROW_PITCH * row
+
+
+def box_level_area(column, row):
+    """
+    Returns:
+        tuple[int, int, int, int]: Where the "Lv.N" of a card of the box is
+    """
+    x, y = BOX_COLUMNS[column], BOX_ROW_TOP + BOX_ROW_PITCH * row
+    return x - 28, y - 10, x + 16, y + 10
 
 
 class KiboDuelUI(UI):
@@ -84,13 +94,14 @@ class KiboDuelUI(UI):
             x1, y1, x2, y2 = button.area
             # The minus sits at the upper right of its card, its Lv text 40 px left of it
             taken.add(box_cell((x1 + x2) // 2 - 40, (y1 + y2) // 2 + 10))
+        cells = [(column, row) for row in range(BOX_ROWS) for column in range(len(BOX_COLUMNS))
+                 if (column, row) not in taken]
+        # Each level read on its own line: a detection pass over the whole box misses some of them
+        crops = [crop(self.device.image, box_level_area(column, row), copy=False) for column, row in cells]
         cards = []
-        for result in OCR_DUEL_BOX.detect_and_ocr(self.device.image):
-            res = re.match(r'^L[vVy]\.?(\d+)$', result.ocr_text.replace(' ', ''))
-            if not res:
-                continue
-            column, row = box_cell(*result.center)
-            if (column, row) in taken or row >= BOX_ROWS:
+        for (column, row), (text, _) in zip(cells, OCR_DUEL_BOX.ocr_multi_lines(crops)):
+            res = re.search(r'(\d+)$', text.replace(' ', ''))
+            if not res or not re.match(r'^[LlIi1]?[vVyY]', text.replace(' ', '')):
                 continue
             x, y = box_card_centre(column, row)
             card = ClickButton((x - 20, y - 20, x + 20, y + 20), name=f'DUEL_BOX_{column}_{row}')
@@ -127,22 +138,33 @@ class KiboDuelUI(UI):
         """
         logger.hr('Duel team', level=2)
         tried = set()
+        # The cards of the box come in a moment after the editor opens
+        empty = Timer(3, count=6)
         for _ in self.loop(timeout=90):
             if not self.appear(DUEL_EDITOR_SAVE):
+                empty.clear()
                 continue
             slots = self.match_multi(DUEL_SLOT_EMPTY, search=None)
             if not slots:
                 break
             cards = [card for card in self.duel_box_candidates() if card[1].name not in tried]
             if not cards:
-                logger.warning('No kibo left in the box for the duel team')
-                return False
+                if not empty.started():
+                    empty.start()
+                if empty.reached():
+                    logger.warning('No kibo left in the box for the duel team')
+                    return False
+                continue
+            empty.clear()
             level, card = cards[0]
             tried.add(card.name)
             logger.info(f'Duel team add a Lv.{level} kibo')
             self.duel_drag(card, slots[0])
             # The card settles into the slot
-            self.device.sleep(1)
+            settle = Timer(1.5, count=2).start()
+            for _ in self.loop():
+                if settle.reached():
+                    break
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
                 break

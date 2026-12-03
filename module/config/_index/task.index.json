@@ -127,7 +127,7 @@
   },
   "KiboDuel": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboDuel"},
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboDuel"},
       "KiboDuel": {"file": "kiboduel/kiboduel_model.py", "cls": "KiboDuel", "task": "KiboDuel"}
     },
     "config": {"task": ["KiboDuel"], "group": []}

@@ -114,7 +114,7 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: kiboduel ==========
     """
     # ----- KiboDuel -----
-    # Scheduler: "alasio.SchedulerU04"
+    # Scheduler: "alasio.SchedulerEnableU04"
     KiboDuel: "kiboduel.KiboDuel"
 
     """

@@ -2,7 +2,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
-from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_EDIT, DUEL_FORFEIT_CHECK, DUEL_PAUSE
+from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_FORFEIT_CHECK, DUEL_PAUSE
 from tasks.kiboduel.duel import KiboDuelUI
 from tasks.map.world.world import World
 
@@ -64,7 +64,7 @@ class KiboDuel(KiboDuelUI, World):
             self.duel_exit()
             return True
         if not (self.appear(DUEL_PAUSE) or self.appear(DUEL_FORFEIT_CHECK)):
-            if not self.appear(DUEL_EDIT):
+            if not (self.appear(DUEL_EDIT) or self.appear(DUEL_EDITOR_SAVE)):
                 if not self.world_goto(DUELIST_PLANE, DUELIST, threshold=2.0):
                     logger.warning('Duelist not reached')
                     return False
