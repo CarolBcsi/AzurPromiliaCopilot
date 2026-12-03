@@ -143,8 +143,7 @@ class Redeem(UI):
                     # Back to an empty field after the result, or nothing was typed
                     if message or not confirmed:
                         break
-                    if not waiting.started():
-                        waiting.start()
+                    waiting.start()
                     if waiting.reached():
                         break
                     continue
@@ -159,8 +158,7 @@ class Redeem(UI):
                 if result_match(message) is None:
                     message = OCR_REDEEM_RESULT.ocr_single_line(self.device.image)
                     if result_match(message) is None:
-                        if not unknown.started():
-                            unknown.start()
+                        unknown.start()
                         if not unknown.reached():
                             continue
                         logger.warning(f'Unknown redeem result: {message}')

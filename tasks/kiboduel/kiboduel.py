@@ -2,7 +2,8 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
-from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_FORFEIT_CHECK, DUEL_PAUSE
+from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_FORFEIT_CHECK, DUEL_PAUSE
+from tasks.base.page import page_duel_editor, page_duel_prep
 from tasks.kiboduel.duel import KiboDuelUI
 from tasks.map.world.world import World
 
@@ -47,6 +48,22 @@ class KiboDuel(KiboDuelUI, World):
         logger.attr('KiboDuel', f'today {today}, week {week}, days left {left}, need {need}')
         return need
 
+    def duel_leftover(self):
+        """
+        A duel, its dialog or its result left on screen by an interrupted run: give it up and leave,
+        like combat_leftover(). Other tasks leave it through the popup handling and the page graph.
+
+        Returns:
+            bool: If a duel was left over, it was taken part in
+        """
+        self.device.screenshot()
+        if not (self.appear(DUEL_PAUSE) or self.appear(DUEL_FORFEIT_CHECK) or self.appear(DUEL_DEFEAT)):
+            return False
+        logger.hr('Duel leftover', level=2)
+        self.duel_forfeit()
+        self.ui_goto_main()
+        return True
+
     def duel_once(self):
         """
         Go to the duelist, take part in one duel and give it up.
@@ -55,26 +72,20 @@ class KiboDuel(KiboDuelUI, World):
             bool: If a duel was taken part in
 
         Pages:
-            in: Any, also a duel left running
+            in: Any
             out: page_main
         """
-        self.device.screenshot()
-        # Re-entrant: a run interrupted in a duel or on its result
-        if self.appear(DUEL_DEFEAT):
-            self.duel_exit()
-            return True
-        if not (self.appear(DUEL_PAUSE) or self.appear(DUEL_FORFEIT_CHECK)):
-            if not (self.appear(DUEL_EDIT) or self.appear(DUEL_EDITOR_SAVE)):
-                if not self.world_goto(DUELIST_PLANE, DUELIST, threshold=2.0):
-                    logger.warning('Duelist not reached')
-                    return False
-                if not self.duel_talk():
-                    return False
-            if not self.duel_start():
+        if not (self.ui_page_appear(page_duel_prep) or self.ui_page_appear(page_duel_editor)):
+            if not self.world_goto(DUELIST_PLANE, DUELIST, threshold=2.0):
+                logger.warning('Duelist not reached')
                 return False
+            if not self.duel_talk():
+                return False
+        if not self.duel_start():
+            return False
         if not self.duel_forfeit():
             return False
-        self.duel_exit()
+        self.ui_goto_main()
         return True
 
     @alasio_task('KiboDuel')
@@ -86,8 +97,10 @@ class KiboDuel(KiboDuelUI, World):
             return
 
         done = 0
-        for _ in range(need):
-            if not self.duel_once():
+        while done < need:
+            if self.duel_leftover():
+                pass
+            elif not self.duel_once():
                 break
             done += 1
             with self.config.batch_set():

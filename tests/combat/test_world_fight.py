@@ -160,3 +160,26 @@ class TestWorldFightRoute:
         stub.minimap.position = (x + 60., z)
         assert stub.handle_walk_combat()
         assert stub.world_fight_stop(stops[1]) == FAILED
+
+
+class TestWorldFightConfirm:
+    def test_unconfirmed_win(self, stub):
+        # The fight ended with nothing on screen, but the daily quest still asks for its elite: again in an hour
+        left = iter([1, 1])
+        stub.world_fight_quests_left = lambda: next(left)
+        stub.world_fight_hunt = lambda need, record=None: need
+        delays = []
+        stub.config.task_delay = lambda **kwargs: delays.append(kwargs)
+        stub.config.task_call = lambda *args, **kwargs: None
+        stub.run()
+        assert delays == [{'minute': 60, 'server_update': True}]
+
+    def test_confirmed_win(self, stub):
+        left = iter([1, 0])
+        stub.world_fight_quests_left = lambda: next(left)
+        stub.world_fight_hunt = lambda need, record=None: need
+        delays = []
+        stub.config.task_delay = lambda **kwargs: delays.append(kwargs)
+        stub.config.task_call = lambda *args, **kwargs: None
+        stub.run()
+        assert delays == [{'server_update': True}]

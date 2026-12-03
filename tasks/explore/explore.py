@@ -15,19 +15,18 @@ No story or quest on purpose: a story dialog on the way is closed by the standar
 up for this run; one attempt per node per run, within a time limit. Random chests met on the way are opened.
 """
 import math
-import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from module.base.button import ClickButton
-from module.ocr.ocr import Ocr
-from tasks.chest.chest import CHEST_ROWS, ChestOpen
+from tasks.chest.chest import ChestOpen
 from tasks.combat.field import FieldCombat
-from tasks.map.keywords import MapPlane, Teleport
-from tasks.map.route.planner import route_points
+from tasks.map.bigmap.track import marker_position, tracked_marker
+from tasks.map.control.waypoint import GotoController
+from tasks.map.keywords import MapPlane, Teleport, WorldInteraction_31
+from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.walk import load_walk
 
@@ -37,10 +36,15 @@ EXPLORE_PLANES = (100000, 101000)
 EXPLORE_KINDS = ('star_node', 'simple_node')
 # Metres of walk (on and off the roads) from an activated landing to a node that is tried
 EXPLORE_WALK = 700.
+# The same on a map all fog, where the walk homes on the marker of the node: the first 星脉节点 of 弗利斯城邦 is 817 m
+# from its landing on the navmesh grid (弗利斯城·星脉节点), every other one farther
+EXPLORE_FOG_WALK = 1000.
 # Metres from the node object that count as arrived, the row 激活星脉节点 shows within 6 m
 EXPLORE_THRESHOLD = 3.
 # Checks in a row the big map cannot be read in before a plane is given up
 EXPLORE_UNREAD = 2
+# Metres the HUD distance of the tracked node may change between two reads (one every 8 m reckoned)
+BEACON_JUMP = 40
 # Exploration experience of an activation, explore table: exploreType 1 星脉激活 70, 6 小型星脉激活 15. It raises
 # the exploration level of the map (its rewards: 尤尼, crystals, flight at level 2); there is no 星识经验 in it, the
 # player level comes from daily activity (600 per tier) and stamina (300 per run of 30)
@@ -58,20 +62,6 @@ STORY = 'story'
 FAILED = 'failed'
 # Arrived and the row tapped, but the big map could not be read after it
 UNVERIFIED = 'unverified'
-
-
-def activate_row(results):
-    """
-    Args:
-        results (list[BoxedResult]): OCR of the interaction rows
-
-    Returns:
-        ClickButton | None: The row 激活星脉节点
-    """
-    for result in results:
-        if '激活' in result.ocr_text.replace(' ', ''):
-            return ClickButton(result.box, name='ACTIVATE_ROW')
-    return None
 
 
 def explore_nodes(plane):
@@ -158,8 +148,6 @@ class Explore(FieldCombat, ChestOpen):
     # A row still there this long after a tap is tapped again, EXPLORE_TAPS times at most
     EXPLORE_RETAP = 3
     EXPLORE_TAPS = 3
-    # Seconds the activation may take, its animation and the popups after it
-    EXPLORE_ACTIVATE_TIMEOUT = 40
     # Seconds on the world HUD without the row that count as done
     EXPLORE_SETTLE = 2
     # Set when the standard handling closed a story dialog
@@ -171,61 +159,145 @@ class Explore(FieldCombat, ChestOpen):
             return True
         return False
 
-    def explore_rows(self):
-        return Ocr(CHEST_ROWS, name='OCR_EXPLORE_ROWS').detect_and_ocr(self.device.image)
-
     def explore_activate(self, node):
         """
         At a node: tap 激活星脉节点 while it shows, until the world HUD is back without it.
 
         Returns:
-            bool: If the row was tapped, False if there was none (a simple node, or out of reach)
+            bool: If the row was tapped and went away, False if there was none (a 简易节点 activates as the
+                character comes close, no row) or it stays
 
         Pages:
             in: page_main, at the node
             out: page_main
         """
         logger.info(f'Explore activate {node.cn}')
-        wait = Timer(self.EXPLORE_ROW_WAIT, count=3).start()
-        retap = Timer(self.EXPLORE_RETAP)
-        settle = Timer(self.EXPLORE_SETTLE, count=4)
-        taps = 0
-        for _ in self.loop(timeout=self.EXPLORE_ACTIVATE_TIMEOUT):
-            if not self.is_in_main():
-                # The activation plays, or its popups: rewards and story go to the standard handling
-                settle.clear()
-                self.ui_additional()
-                continue
+        return self.interact_until_gone(WorldInteraction_31, wait=self.EXPLORE_ROW_WAIT, taps=self.EXPLORE_TAPS,
+                                        retap=self.EXPLORE_RETAP, settle=self.EXPLORE_SETTLE)
 
-            row = activate_row(self.explore_rows())
-            if row is not None:
-                settle.clear()
-                if taps and not retap.reached():
-                    continue
-                if taps >= self.EXPLORE_TAPS:
-                    logger.warning(f'Explore {node.cn}: the row stays after {taps} taps')
-                    return True
-                self.device.click(row)
-                taps += 1
-                retap.reset()
-                continue
-            if taps:
-                # The row went away with the tap, done once the HUD stays
-                if not settle.started():
-                    settle.start()
-                if settle.reached():
-                    return True
-                continue
-            if wait.reached():
-                logger.info(f'Explore {node.cn}: no row')
-                return False
-        logger.warning(f'Explore {node.cn}: not back on the world HUD')
-        self.ui_goto_main()
-        return bool(taps)
+    # The node tracked for the walk in the fog, its marker on the world HUD is the position (nav_beacon_fix)
+    explore_beacon = None
+    # HUD distance of its last marker read
+    explore_beacon_distance = None
+    # Heights of the walk to it: the node, the landing it started from, the HUD distance of the first marker
+    explore_beacon_heights = None
 
-    def explore_node(self, node):
+    def nav_beacon_fix(self):
+        """
+        Where the player is from the marker of the node tracked: on a map all fog neither the minimap nor the big map
+        tells, the walk asks this every 8 m it reckons (MapControl, feat-nav)
+        """
+        node = self.explore_beacon
+        if node is None:
+            return None
+        marker = tracked_marker(self, kind=node.kind)
+        camera = self.minimap.result.camera
+        if marker is None or camera is None:
+            logger.info(f'Beacon {node.cn}: {marker}, camera {camera}')
+            return None
+        # The distance changes as fast as she runs: a jump is a misread (live: 690m read as 69046)
+        last = self.explore_beacon_distance
+        if last is not None and abs(marker.distance - last) > BEACON_JUMP:
+            logger.info(f'Beacon {node.cn}: {marker} after {last}m, a misread')
+            return None
+        self.explore_beacon_distance = marker.distance
+        position = marker_position(marker, node.position, camera + GotoController.CONE_OFFSET,
+                                   height=self.explore_beacon_height(marker.distance))
+        logger.info(f'Beacon {node.cn}: {marker}, camera {camera:.0f} -> {position}')
+        return position
+
+    def explore_beacon_height(self, distance):
+        """
+        Metres the tracked node is above the player, for the 3D distance on the HUD: the player goes from the height
+        of the landing to the one of the node as the distance shrinks (no ground height under the fog yet)
+
+        Args:
+            distance (int): HUD distance of the marker now
+
+        Returns:
+            float:
+        """
+        heights = self.explore_beacon_heights
+        if heights is None:
+            return 0.
+        node, start, first = heights
+        if first is None:
+            first = distance
+            self.explore_beacon_heights = (node, start, first)
+        return (node - start) * min(distance / max(first, 1), 1.)
+
+    def explore_beacon_node(self, node):
+        """
+        The node to track for the walk to a node: itself, unless the fog hides it (Teleport.fog_hidden, from
+        world_filter_mark.mapMaskLock: 融冬湖, 弗利斯城, 迷迹森林, 终战之痕 are not drawn while their area is fog);
+        then the nearest node drawn through the fog, its marker gives the position as well
+
+        Returns:
+            Teleport | None:
+        """
+        if not node.fog_hidden:
+            return node
+        drawn = [t for t in explore_nodes(node.plane) if not t.fog_hidden and t is not node]
+        if not drawn:
+            return None
+        return min(drawn, key=lambda t: math.dist(t.position, node.position))
+
+    def explore_beacon_walk(self, node):
+        """
+        To a node of a map all fog (never explored): teleport to the nearest landing, track the node, or the nearest
+        node drawn through the fog when it is hidden, walk by its marker, then stop tracking.
+
+        Returns:
+            bool: If arrived
+        """
+        plane = node.plane
+        teleport = self.teleport_nearest(plane, node.position)
+        if teleport is None:
+            return False
+        # The node itself first: a hidden one shows once a node of its area is activated (live: 融冬湖 after
+        # 丰饶谷地), then the nearest one drawn through the fog
+        beacon = None
+        for candidate in dict.fromkeys([node, self.explore_beacon_node(node)]):
+            if candidate is not None and self.teleport_track(candidate, centre=teleport.landing):
+                beacon = candidate
+                break
+        if beacon is None:
+            logger.warning(f'Explore {node.cn}: nothing to track')
+            return False
+        # After the big map: the walk starts from the landing, its reckoning too
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        self.explore_beacon = beacon
+        # Where the player arrives and where the tracked node stands, world y (Teleport.landing_height / height)
+        self.explore_beacon_heights = (beacon.height, teleport.landing_height, None) \
+            if beacon.height and teleport.landing_height else None
+        try:
+            walk = self.nav_walk(plane)
+            roads = load_roads(plane) if walk is not None else None
+            points = route_points(walk, roads, teleport.landing, node.position).points
+            stop = RouteStop(position=points[-1], kind='goto')
+            arrived = self.route_walk(points[:-1], stop, threshold=EXPLORE_THRESHOLD) == 'arrive'
+        finally:
+            self.explore_beacon = None
+            self.explore_beacon_heights = None
+            self.explore_beacon_distance = None
+        # Stop tracking where the map opens at a known place: at the node, else back at the landing (live: the
+        # reckoned position was off, the node stayed tracked)
+        if arrived:
+            centre = node.position
+        else:
+            self.teleport(teleport)
+            centre = teleport.landing
+        if not self.teleport_track(beacon, track=False, centre=centre):
+            logger.warning(f'Explore {beacon.cn}: still tracked')
+        return arrived
+
+    def explore_node(self, node, fog=False):
         """
         Walk to a node and activate it, one attempt.
+
+        Args:
+            node (Teleport):
+            fog (bool): If its map is all fog, the walk by the marker of the node tracked
 
         Returns:
             str: ACTIVATED, STUCK (the walk did not arrive), STORY (a story dialog on the way), FAILED (arrived,
@@ -233,14 +305,21 @@ class Explore(FieldCombat, ChestOpen):
         """
         logger.hr(f'Explore {node.cn}', level=2)
         self.explore_story = False
-        arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD)
+        if fog:
+            arrived = self.explore_beacon_walk(node)
+            if not arrived and node not in self.teleport_locked:
+                # Its detail showed 传送: activated before, e.g. by a walk passing within 15 m of a 简易节点
+                return ALREADY
+        else:
+            arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD)
         if self.explore_story:
             logger.warning(f'Explore {node.cn}: a story dialog on the way, given up')
             return STORY
         if not arrived:
             return STUCK
         self.explore_activate(node)
-        state = self.teleport_activated(node)
+        # At the node: the map opens centred on it
+        state = self.teleport_activated(node, centre=node.position if fog else None)
         if state:
             return ACTIVATED
         if state is None:
@@ -249,11 +328,16 @@ class Explore(FieldCombat, ChestOpen):
         return STORY if self.explore_story else FAILED
 
     @cached_property
+    def explore_unknown(self):
+        # Nodes of a map that could not be read, neither activated nor locked as far as this run knows
+        return set()
+
+    @cached_property
     def explore_activated(self):
         # Teleports found activated in this run, of every plane: the landings to plan from
         return set()
 
-    def explore_plane(self, plane, deadline):
+    def explore_plane(self, plane, limit):
         """
         Activate what is in reach on a plane, the cheapest way first; a node activated is a landing for the next.
         The landings are the activated teleports that land on the plane, also those of other planes (弗利斯城邦 of
@@ -291,47 +375,67 @@ class Explore(FieldCombat, ChestOpen):
                 # 追踪, or not drawn on the map twice
                 self.teleport_locked.add(node)
                 todo.append(node)
-        if len(unread) >= EXPLORE_UNREAD:
-            # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0). Its nodes
-            # are not activated, and it cannot be walked yet: the minimap draws no ground there and the big map
-            # gives no position, the walk would go blind (nav: 30 m at most)
-            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, a map never explored is not '
-                           f'walked yet; {len(unread)} nodes count as not activated')
+        fog = len(unread) >= EXPLORE_UNREAD
+        if not fog and not results and todo:
+            # Every node known locked since the daily reset, none read now: is the map read at all? (live: 弗利斯城邦,
+            # its nodes in the record, walked as on a map explored)
+            fog = not self.bigmap_readable(plane)
+            if fog:
+                unread, todo = todo, []
+        if fog:
+            # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0), its nodes
+            # are not activated. Walking there needs the marker of a tracked node for a position; a node not drawn
+            # in the fog cannot be tracked (live: 丰饶谷地 near the landing drawn, 弗利斯城·星脉节点 not)
+            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, {len(unread)} nodes unknown, '
+                           f'walked to by their marker')
+            # Unknown, not locked: a map that cannot be read says nothing of a node; tracking it (追踪 or 传送 in
+            # its detail) does. Kept out of the teleports of this run (no teleport to them is tried) and out of
+            # the record
+            self.explore_unknown |= set(unread)
             self.teleport_locked |= set(unread)
-            return results
+            todo = todo + unread
         ways = ExploreWays(plane)
         while todo:
-            if time.time() >= deadline:
+            if limit.reached():
                 logger.info('Explore: time is up')
                 break
             landings = [t for t in self.explore_activated if t.arrival_plane_id == plane.id]
-            node = ways.next_node(todo, landings)
+            node = ways.next_node(todo, landings, limit=EXPLORE_FOG_WALK if fog else EXPLORE_WALK)
             if node is None:
                 logger.info(f'Explore: out of reach: {[t.cn for t in todo]}')
                 break
             todo.remove(node)
-            result = self.explore_node(node)
+            result = self.explore_node(node, fog=fog)
             logger.attr('Explore', f'{node.cn}: {result}')
             results[node] = result
-            if result == ACTIVATED:
+            if result in (ACTIVATED, ALREADY, FAILED):
+                # Known now: activated, or 追踪 in its detail
+                self.explore_unknown.discard(node)
+            if result in (ACTIVATED, ALREADY):
                 self.explore_activated.add(node)
+                if fog and result == ACTIVATED:
+                    # Its region of the map is open now, the next run plans there as on any map
+                    logger.info(f'Explore: {node.cn} opened its region of {plane.cn}')
+                    break
         return results
 
     @alasio_task('Explore')
     def run(self):
         record = self.world_teleports_load()
-        deadline = time.time() + self.config.Explore.TimeLimit * 60
+        limit = Timer(self.config.Explore.TimeLimit * 60).start()
         results = {}
         for name in self.config.Explore.Planes:
             plane = MapPlane.find(name)
             if plane.id not in EXPLORE_PLANES:
                 continue
-            if time.time() >= deadline:
+            if limit.reached():
                 break
             if not self.bigmap_plane_set(plane):
                 logger.warning(f'Explore: {plane.cn} is not reachable yet')
                 continue
-            results.update(self.explore_plane(plane, deadline))
+            results.update(self.explore_plane(plane, limit))
+        # What the fog left unknown is not recorded as locked for the other tasks
+        self.teleport_locked -= self.explore_unknown
         self.world_teleports_save(record)
         logger.attr('ExploreResults', {t.cn: r for t, r in results.items() if r != ALREADY})
         self.ui_goto_main()

@@ -8,16 +8,15 @@ from assets.freebies.asset import (
     SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
+from module.ui.switch import Switch
 from tasks.base.page import page_shop
 from tasks.base.ui import UI
 
-# Bottom tabs that hold the packs, (selected, click to select):
-# I 新星优荐 (monthly card, paid packs) and II 甄选星品 (初见赠礼, 启程补给, 限时珍藏, 日常珍供).
-# The others are cosmetics, the real-money top-up and currency exchanges.
-SHOP_TABS = (
-    (SHOP_TAB_FEATURED_ON, SHOP_GOTO_FEATURED),
-    (SHOP_TAB_GIFT_ON, SHOP_GOTO_GIFT),
-)
+# Bottom tabs that hold the packs: I 新星优荐 (monthly card, paid packs) and II 甄选星品 (初见赠礼, 启程补给,
+# 限时珍藏, 日常珍供). The others are cosmetics, the real-money top-up and currency exchanges.
+SHOP_TAB = Switch('ShopTab', is_selector=True)
+SHOP_TAB.add_state('featured', check_button=SHOP_TAB_FEATURED_ON, click_button=SHOP_GOTO_FEATURED)
+SHOP_TAB.add_state('gift', check_button=SHOP_TAB_GIFT_ON, click_button=SHOP_GOTO_GIFT)
 # Sub tabs along the top bar, e.g. 初见赠礼, 启程补给, 限时珍藏, 日常珍供. Sub tabs come and go
 # (初见赠礼 is gone once its last day is claimed) and the bar shifts a little when the last one
 # is selected, so the labels are read instead of using fixed slots.
@@ -32,20 +31,6 @@ SHOP_DIALOG_CONFIRM = ClickButton((690, 458, 980, 492), name='SHOP_DIALOG_CONFIR
 
 
 class ShopReward(UI):
-    def shop_tab_set(self, check, click):
-        """
-        Pages:
-            in: page_shop
-            out: page_shop, the bottom tab selected
-        """
-        for _ in self.loop(timeout=15):
-            if self.appear(check):
-                return True
-            if self.appear_then_click(click, interval=3):
-                continue
-        logger.warning(f'Shop tab {check} not selected')
-        return False
-
     def shop_sub_tabs(self):
         """
         Returns:
@@ -204,14 +189,13 @@ class ShopReward(UI):
         """
         logger.hr('Shop free packs', level=2)
         self.ui_ensure(page_shop)
-        # Wait for the curtain wipe that opens the shop
+        # Wait for the curtain wipe that opens the shop, the bottom tabs show after it
         for _ in self.loop(timeout=10):
-            if any(self.appear(button) for tab in SHOP_TABS for button in tab):
+            if self.appear(SHOP_GOTO_FEATURED) or self.appear(SHOP_GOTO_GIFT) or SHOP_TAB.appear(main=self):
                 break
         claimed = 0
-        for check, click in SHOP_TABS:
-            if not self.shop_tab_set(check, click):
-                continue
+        for tab in ('featured', 'gift'):
+            SHOP_TAB.set(tab, main=self)
             claimed += self.shop_claim_tab()
         logger.attr('ShopClaimed', claimed)
         return claimed

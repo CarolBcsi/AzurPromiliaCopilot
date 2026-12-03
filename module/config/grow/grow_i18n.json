@@ -40,6 +40,36 @@
         "help": "Levels the kibo of the current team members with 星语果 up to the highest of them, the lowest first, until the 星语果 are down to the amounts kept"
       }
     },
+    "TeamGear": {
+      "zh-CN": {
+        "name": "提升队伍装备",
+        "help": "给当前编队成员一键装备背包里最好的装备和灵子（不花材料），再用强化材料和尤尼逐级强化每件装备，尤尼保留到下面的数量"
+      },
+      "en-US": {
+        "name": "Team Gear",
+        "help": "Equips the best free gear and 灵子 of the bag on the current team members (costs nothing), then raises each piece a level at a time with its materials and 尤尼, keeping the 尤尼 set below"
+      }
+    },
+    "TeamSoul": {
+      "zh-CN": {
+        "name": "提升队伍灵子",
+        "help": "用星脉结晶升级编队成员装备的灵子，先升最便宜的等级；角色等级到上限后星脉结晶只能用在这里"
+      },
+      "en-US": {
+        "name": "Team 灵子",
+        "help": "Levels the 灵子 of the team members with 星脉结晶, the cheapest levels first; once characters are at their cap the crystals have no other use"
+      }
+    },
+    "TeamStar": {
+      "zh-CN": {
+        "name": "队伍星赐",
+        "help": "给编队成员一键赐予可赐予的星赐（技能等级和属性），消耗元素微粒和尤尼"
+      },
+      "en-US": {
+        "name": "Team 星赐",
+        "help": "Gives the team members every 星赐 rune they can take (skill levels and stats), for element particles and 尤尼"
+      }
+    },
     "TargetLevel": {
       "zh-CN": {
         "name": "目标等级",

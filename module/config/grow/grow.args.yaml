@@ -6,6 +6,12 @@ Grow:
     TeamLevel: true
     # Level the kibo of the team members, the lowest first, towards the highest one, with 星语果
     TeamKibo: true
+    # 一键装备 on the team, then each piece of gear raised with its materials and 尤尼
+    TeamGear: false
+    # The 灵子 of the team levelled with 星脉结晶, the cheapest next level first
+    TeamSoul: false
+    # 一键赐予 of 星赐 on the team (runes: skill levels and stats, for element particles and 尤尼)
+    TeamStar: false
     # Level the team is raised to, 0: automatic (highest member, recommended level of the configured stages)
     TargetLevel:
       value: 0

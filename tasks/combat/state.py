@@ -269,8 +269,10 @@ class CombatState(UI):
 
     def combat_progress_update(self, hud=True):
         """
-        Track the damage dealt. A value counts once it is read twice in a row, the particles
-        of a skill sometimes add a digit to a single read (31537 -> 234425 -> 36115).
+        Track the damage dealt. Two reads in a row above the damage counted so far count with the lower one:
+        the particles of a skill sometimes add a digit to a single read (31537 -> 234425 -> 36115), and damage
+        that keeps rising is read differently every time (an outside review found the fight that rose for
+        123 s counted as stalled when only two equal reads counted).
 
         Args:
             hud (bool): If the HUD is on screen. Without it (cutscenes, skill cut-ins, popups)
@@ -291,9 +293,11 @@ class CombatState(UI):
             return now - self._progress_time
         self._progress_next = now + DAMAGE_INTERVAL
         damage = self.combat_damage()
-        if damage == self._progress_read and damage > self._progress_damage:
-            self._progress_damage = damage
-            self._progress_time = now
+        if self._progress_read is not None:
+            lower = min(damage, self._progress_read)
+            if lower > self._progress_damage:
+                self._progress_damage = lower
+                self._progress_time = now
         self._progress_read = damage
         return now - self._progress_time
 

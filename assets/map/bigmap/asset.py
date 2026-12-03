@@ -59,6 +59,17 @@ BIGMAP_TRACK = Asset(
         ),
     )
 )
+# Big map detail of a tracked node: 取消追踪 instead of 追踪
+BIGMAP_UNTRACK = Asset(
+    path=_path_, name='BIGMAP_UNTRACK',
+    button=(905, 636, 1245, 674),
+    template=lambda: (
+        Template(
+            area=(1038, 644, 1110, 664), color=(124, 125, 127)
+            # source='~track_detail_after_1000003.webp'
+        ),
+    )
+)
 # Big map: the star knob of the zoom slider, at the middle when the map opens
 BIGMAP_ZOOM_KNOB = Asset(
     path=_path_, name='BIGMAP_ZOOM_KNOB',

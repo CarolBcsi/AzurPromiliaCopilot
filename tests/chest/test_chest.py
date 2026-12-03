@@ -1,6 +1,6 @@
 from alasio.testing.screenshot import image
 
-from tasks.chest.chest import CHEST_WALK, Chest, chest_row, chest_walk, cut_plan, node_heights, reachable
+from tasks.chest.chest import CHEST_INTERACTIONS, CHEST_WALK, Chest, chest_walk, cut_plan, node_heights, reachable
 from tasks.chest.indicator import chest_indicators
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
@@ -17,7 +17,7 @@ class TestChestRow:
     @image('chest/row.webp')
     def test_row(self, main: Chest):
         # At the iron chest 401157 of 灰石遗迹: the interaction row 宝箱
-        row = chest_row(main.chest_rows())
+        row = main.interact_row(CHEST_INTERACTIONS)
         assert row is not None
         x1, y1, x2, y2 = row.button
         assert 780 <= x1 and x2 <= 840 and 345 <= y1 and y2 <= 385
@@ -25,19 +25,19 @@ class TestChestRow:
     @image('chest/opened.webp')
     def test_opened(self, main: Chest):
         # Right after the tap: the row is gone, the items show on the left (精致的贝壳 x2)
-        assert chest_row(main.chest_rows()) is None
+        assert main.interact_row(CHEST_INTERACTIONS) is None
 
     @image('chest/above.webp')
     def test_out_of_reach(self, main: Chest):
         # The gold chest 401152 is 4 m away up on the boathouse: an indicator, no row
-        assert chest_row(main.chest_rows()) is None
+        assert main.interact_row(CHEST_INTERACTIONS) is None
         indicator = chest_indicators(main)[0]
         assert indicator.distance == 4
         assert indicator.distance <= main.CHEST_NEAR
 
     @image('base/world_day.webp')
     def test_no_row(self, main: Chest):
-        assert chest_row(main.chest_rows()) is None
+        assert main.interact_row(CHEST_INTERACTIONS) is None
 
 
 class TestTargets:
