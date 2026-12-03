@@ -475,6 +475,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         goal = self.story_goal(objectives)
         if goal is not None and goal.kind != 'landing':
             self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+        elif objective is not None and not objective.plane and not objective.landing_plane:
+            # A part of the quest inside a story dungeon (no world map): what is there is done where it stands, the
+            # quest log is closed during special story parts (ui_task_block_tips)
+            logger.info('Story step inside a story scene, acted on where it stands')
         else:
             # The data has no place for the target itself: where the game shows it
             target = self.story_target(state)
