@@ -5,6 +5,7 @@ from datetime import timedelta
 import cv2
 
 from alasio.base.image.imfile import crop
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from module.base.button import ClickButton, get_button
@@ -56,10 +57,47 @@ class BoxedResult:
         return (self.box[0] + self.box[2]) // 2, (self.box[1] + self.box[3]) // 2
 
 
+class OcrResultButton(BoxedResult):
+    """
+    A detected text that is a keyword, what matched_ocr() returns (SRC module/ocr/ocr.py:19-66).
+    `.button` is the ClickButton of the text, as on any BoxedResult.
+    """
+
+    def __init__(self, result, matched_keyword):
+        """
+        Args:
+            result (BoxedResult):
+            matched_keyword (Keyword | str): The keyword, or the plain str the text contains
+        """
+        super().__init__(result.box, result.ocr_text, result.score)
+        self.matched_keyword = matched_keyword
+
+    def __str__(self):
+        return f'OcrResultButton({self.matched_keyword}, box={self.box}, ocr_text={self.ocr_text!r})'
+
+    __repr__ = __str__
+
+    @property
+    def area(self):
+        return self.box
+
+    @property
+    def text(self):
+        return self.ocr_text
+
+
 class Ocr:
     # Merge results with box distance <= thres
     merge_thres_x = 0
     merge_thres_y = 0
+    # Language of the texts, of the keyword text an OCR_MATCH rule gives
+    lang = 'cn'
+    # Misreads, fixed in after_process() with the raw read in a comment above the rule
+    # (SRC module/ocr/ocr.py:72-77, tasks/assignment/ui.py:30-55).
+    # Step 1, re.sub in order: {lang: [(pattern, replacement), ...]}
+    OCR_REPLACE = {}
+    # Step 2, re.fullmatch, the text becomes the one of the keyword: {lang: [(Keyword, pattern), ...]}
+    OCR_MATCH = {}
 
     def __init__(self, button, name=None):
         """
@@ -85,6 +123,32 @@ class Ocr:
         """
         return image
 
+    @cached_property
+    def ocr_replace(self):
+        """
+        Returns:
+            list[tuple[str, str]]: OCR_REPLACE of the language
+        """
+        return self.OCR_REPLACE.get(self.lang) or []
+
+    @cached_property
+    def ocr_match(self):
+        """
+        Returns:
+            tuple[re.Pattern, dict[str, Keyword]] | None: One pattern of all the OCR_MATCH rules of the language,
+                a group per keyword, and the keywords by group name. None without a rule
+        """
+        rules = self.OCR_MATCH.get(self.lang)
+        if not rules:
+            return None
+        patterns = {}
+        keywords = {}
+        for keyword, pattern in rules:
+            patterns.setdefault(keyword.name, []).append(pattern)
+            keywords[keyword.name] = keyword
+        pattern = re.compile('|'.join(f'(?P<{name}>{"|".join(p)})' for name, p in patterns.items()))
+        return pattern, keywords
+
     def after_process(self, result):
         """
         Args:
@@ -93,7 +157,21 @@ class Ocr:
         Returns:
             str:
         """
-        return to_halfwidth(result).strip()
+        result = to_halfwidth(result).strip()
+        # Step 1: string replace
+        raw = result
+        for pattern, replacement in self.ocr_replace:
+            result = re.sub(pattern, replacement, result)
+        # Step 2: regex match to keyword
+        ocr_match = self.ocr_match
+        if ocr_match is not None:
+            pattern, keywords = ocr_match
+            matched = pattern.fullmatch(result)
+            if matched is not None:
+                result = keywords[matched.lastgroup].text(self.lang)
+        if result != raw:
+            logger.attr(f'{self.name} after_process', f'{raw} -> {result}')
+        return result
 
     def format_result(self, result):
         """
@@ -192,22 +270,62 @@ class Ocr:
                 merged.append(result)
         return merged
 
-    def matched_ocr(self, image, keywords, direct_ocr=False):
+    def matched_ocr(self, image, keyword_classes, candidates=None, direct_ocr=False):
         """
-        Detect and keep the results that contain one of the keywords
+        Detect the texts of the area and keep the keywords (SRC module/ocr/ocr.py:375-403).
+        A text is matched by Keyword.find_ocr(): exact, the one keyword it contains, or a close one.
+
+            cards = OCR_DUNGEON_CARDS.matched_ocr(self.device.image, DailyDungeon, candidates=tab)
+            for card in cards:
+                card.matched_keyword   # DailyDungeon
+                card.button            # the ClickButton of its text
 
         Args:
             image: Screenshot
-            keywords (list[str] | str):
-            direct_ocr:
+            keyword_classes: A Keyword class or a list of them. A plain str matches any text containing it,
+                for a word that is no keyword yet
+            candidates (list[Keyword]): Only these keywords, e.g. the stages of the current tab
+            direct_ocr (bool): True to ignore the area and feed the image to the OCR model without cropping
 
         Returns:
-            list[BoxedResult]:
+            list[OcrResultButton]: From top to bottom
         """
-        if isinstance(keywords, str):
-            keywords = [keywords]
-        results = self.detect_and_ocr(image, direct_ocr=direct_ocr)
-        return [result for result in results if any(k in result.ocr_text for k in keywords)]
+        if not isinstance(keyword_classes, (list, tuple)):
+            keyword_classes = [keyword_classes]
+        results = []
+        for result in self.detect_and_ocr(image, direct_ocr=direct_ocr):
+            keyword = self._match_result(result.ocr_text, keyword_classes, candidates=candidates)
+            if keyword is not None:
+                results.append(OcrResultButton(result, keyword))
+        logger.attr(f'{self.name} matched', [str(result.matched_keyword) for result in results])
+        return results
+
+    @staticmethod
+    def _match_result(text, keyword_classes, candidates=None):
+        """
+        Args:
+            text (str): OCR result
+            keyword_classes (list): Keyword classes or str
+            candidates (list[Keyword]):
+
+        Returns:
+            Keyword | str | None:
+        """
+        # A number is no name (SRC ignore_digit)
+        if text.isdigit():
+            return None
+        for keyword_class in keyword_classes:
+            if isinstance(keyword_class, str):
+                if keyword_class in text:
+                    return keyword_class
+                continue
+            pool = None
+            if candidates is not None:
+                pool = [keyword for keyword in candidates if isinstance(keyword, keyword_class)]
+            found = keyword_class.find_ocr(text, candidates=pool)
+            if found is not None:
+                return found
+        return None
 
 
 class Digit(Ocr):
