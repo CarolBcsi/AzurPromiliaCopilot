@@ -1,7 +1,9 @@
 """
-Walk grids of the route planner, assets/map/<plane>/walk.png + walk.json, from the game's map textures (the
-AzurPromiliaData projection, map_textures.json) and the placements of assets/map/<plane>/objects.json; road
-networks, assets/map/<plane>/roads.json, from the paths the game walks its characters along (world_paths).
+Walk grids of the route planner, assets/map/<plane>/walk.png + walk.json, from the game's navigation mesh of the
+plane's scene (the AzurPromiliaData projection, nav_meshes.json) or, without one, from the map textures
+(map_textures.json) and the placements of assets/map/<plane>/objects.json; road networks,
+assets/map/<plane>/roads.json, from the paths the game walks its characters along (world_paths) and the trails of
+the road ground of the navigation mesh (or of the map texture without one).
 
     python -m dev_tools.route_extract grid --data /path/to/AzurPromiliaData/apc
     python -m dev_tools.route_extract grid --data ... --check          # exit 1 if a grid is outdated
@@ -9,7 +11,19 @@ networks, assets/map/<plane>/roads.json, from the paths the game walks its chara
     python -m dev_tools.route_extract stats --data ... --tables /path/to/AzurPromiliaData/CN/tables \\
         --out /private/folder                                          # route statistics and plots
 
-A cell is CELL metres, its value a class (walk.json `classes`), the planner turns classes into costs:
+From the navigation mesh (the game's own graph of where its characters can walk: 0.5 m radius, 50 degrees, steps
+of 0.45 m), a cell is NAV_CELL metres:
+- the mesh is rasterised at NAV_RASTER_M as two layers where it has more (a bridge and the river under it): ground
+  next to ground that neither layer joins within NAV_CLIFF_M of height is a cliff or a ledge, not ground (not at
+  water)
+- blocked: NAV_BLOCKED_SHARE of the cell has no ground; also outside the boundary SDFs or farther than PLAYABLE_M
+  from every known point, as below
+- water: the mesh's water tag; road: its road and path ground materials (tag 4)
+- near: ground closer than NAV_CLEAR_M to a blocked part: walked where nothing better is, cheaper ways keep off
+- land: the rest
+
+From the map textures, a cell is CELL metres, its value a class (walk.json `classes`), the planner turns classes
+into costs:
 - blocked: farther than PLAYABLE_M from every known point, or outside the boundary and air-wall SDFs of the
   plane (and farther than 30 m from a known point)
 - water: a colour model of the map texture trained on the plane itself. Objects stand on land; water-coloured
@@ -45,6 +59,17 @@ STEEP = 1.2
 TEXTURE_PX_PER_M = 1.
 CLASSES = {0: 'blocked', 1: 'land', 2: 'water', 3: 'sparse', 4: 'steep'}
 BLOCKED, LAND, WATER, SPARSE, STEEP_CLASS = 0, 1, 2, 3, 4
+# Walk grids of the navigation mesh
+NAV_VERSION = 3
+NAV_CELL = 2.
+NAV_RASTER_M = 0.5
+NAV_CLIFF_M = 1.
+NAV_BLOCKED_SHARE = 0.5
+NAV_CLEAR_M = 1.25
+# Tags of the mesh: water, the road and path ground materials
+NAV_WATER_TAG, NAV_ROAD_TAG = 1, 4
+NAV_CLASSES = {0: 'blocked', 1: 'land', 2: 'water', 6: 'road', 7: 'near'}
+ROAD_CLASS, NEAR_CLASS = 6, 7
 # Planes with objects.json get a grid
 GRID_PLANES = (100000, 101000, 200000, 701001)
 
@@ -277,6 +302,151 @@ def build_grid(source: Source, plane, objects):
     return classes, meta
 
 
+def nav_raster(mesh, origin, width, height, res=NAV_RASTER_M):
+    """
+    The navigation mesh on a world-aligned raster, as two layers where layers overlap (a bridge and the river under
+    it, a ledge over the ground): the top one and the bottom one.
+
+    Args:
+        mesh: npz of the projection (vertices, triangles, tags)
+        origin: World (x, z) of the north-west corner
+        width, height: Pixels
+        res: Metres a pixel
+
+    Returns:
+        np.ndarray: int32 triangle of the top layer per pixel, -1 without ground
+        np.ndarray: int32 triangle of the bottom layer
+        np.ndarray: float32 heights of the top layer, nan without ground
+        np.ndarray: float32 heights of the bottom layer
+    """
+    vertices = mesh['vertices'].astype(np.float64)
+    tris = vertices[mesh['triangles'].astype(np.int64)]
+    px = np.stack([(tris[:, :, 0] - origin[0]) / res, (origin[1] - tris[:, :, 2]) / res], axis=-1)
+    points = np.round(px * 16).astype(np.int32)
+    inside = np.nonzero((px[:, :, 0].max(axis=1) >= 0) & (px[:, :, 0].min(axis=1) < width)
+                        & (px[:, :, 1].max(axis=1) >= 0) & (px[:, :, 1].min(axis=1) < height))[0]
+    top = np.full((height, width), -1, np.int32)
+    bottom = np.full((height, width), -1, np.int32)
+    # Painted in order, the last one stays: the highest on top, the lowest at the bottom
+    for k in inside[np.argsort(tris[inside, :, 1].max(axis=1), kind='stable')]:
+        cv2.fillConvexPoly(top, points[k], int(k), lineType=cv2.LINE_8, shift=4)
+    for k in inside[np.argsort(-tris[inside, :, 1].min(axis=1), kind='stable')]:
+        cv2.fillConvexPoly(bottom, points[k], int(k), lineType=cv2.LINE_8, shift=4)
+    # Height planes y = a x + b z + c of the triangles, the mean height of an upright one
+    p0, p1, p2 = tris[:, 0], tris[:, 1], tris[:, 2]
+    normal = np.cross(p1 - p0, p2 - p0)
+    flat = np.abs(normal[:, 1]) > 1e-6
+    ny = np.where(flat, normal[:, 1], 1.)
+    a = np.where(flat, -normal[:, 0] / ny, 0.)
+    b = np.where(flat, -normal[:, 2] / ny, 0.)
+    c = np.where(flat, p0[:, 1] - a * p0[:, 0] - b * p0[:, 2], tris[:, :, 1].mean(axis=1))
+    low, high = tris[:, :, 1].min(axis=1), tris[:, :, 1].max(axis=1)
+
+    def heights(ids):
+        out = np.full(ids.shape, np.nan, np.float32)
+        jj, ii = np.nonzero(ids >= 0)
+        k = ids[jj, ii]
+        x = origin[0] + (ii + 0.5) * res
+        z = origin[1] - (jj + 0.5) * res
+        out[jj, ii] = np.clip(a[k] * x + b[k] * z + c[k], low[k], high[k])
+        return out
+
+    return top, bottom, heights(top), heights(bottom)
+
+
+def cliff_edges(top, bottom, water, step=NAV_CLIFF_M):
+    """
+    Ground pixels next to ground that no layer of either joins within `step` metres of height: a cliff or a ledge
+    (the shores of water are not). Two layers more than `step` apart in a strip under 1.5 m wide are where the
+    triangles of the ground above and below a cliff meet on the raster, an edge too; wider, they are a bridge or a
+    ledge over the ground, both walked.
+
+    Args:
+        top, bottom: float32 heights of the two layers, nan without ground
+        water: bool
+    """
+    overlap = ((top - bottom) > step).astype(np.uint8)
+    edge = (overlap > cv2.morphologyEx(overlap, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)))
+    h, w = top.shape
+    for dj, di in ((0, 1), (1, 0)):
+        here = (top[:h - dj, :w - di], bottom[:h - dj, :w - di])
+        there = (top[dj:, di:], bottom[dj:, di:])
+        gap = np.full(here[0].shape, np.inf, np.float32)
+        for u in here:
+            for v in there:
+                gap = np.fmin(gap, np.abs(u - v))
+        both = ~np.isnan(here[0]) & ~np.isnan(there[0])
+        jump = both & (gap > step) & ~(water[:h - dj, :w - di] | water[dj:, di:])
+        edge[:h - dj, :w - di] |= jump
+        edge[dj:, di:] |= jump
+    return edge
+
+
+def build_nav_grid(source, plane, objects, mesh, record):
+    """
+    Returns:
+        np.ndarray: uint8 classes, (height, width)
+        dict: walk.json
+    """
+    grid = Grid(plane, NAV_CELL)
+    k = int(round(NAV_CELL / NAV_RASTER_M))
+    ids, under, top, bottom = nav_raster(mesh, grid.origin, grid.width * k, grid.height * k)
+    tags = np.where(ids >= 0, mesh['tags'][np.maximum(ids, 0)], 255)
+    water = tags == NAV_WATER_TAG
+    road = (tags == NAV_ROAD_TAG) | (np.where(under >= 0, mesh['tags'][np.maximum(under, 0)], 255) == NAV_ROAD_TAG)
+    edge = cliff_edges(top, bottom, water)
+    hole = ((ids < 0) | edge) & ~water
+    clear = cv2.distanceTransform((~hole).astype(np.uint8), cv2.DIST_L2, 5) * NAV_RASTER_M
+
+    def pool(image, how='mean'):
+        cells = image.reshape(grid.height, k, grid.width, k)
+        return cells.mean(axis=(1, 3)) if how == 'mean' else cells.min(axis=(1, 3))
+
+    f_hole, f_water, f_road = pool(hole.astype(np.float32)), pool(water.astype(np.float32)), \
+        pool(road.astype(np.float32))
+    nearest = pool(clear, 'min')
+    # The playable area as for the texture grids: the boundary SDFs and the known points
+    points = known_points(plane, objects)
+    known = np.zeros((grid.height, grid.width), np.uint8)
+    for x, z, _ in points:
+        i, j = grid.cell_of(x, z)
+        if 0 <= i < grid.width and 0 <= j < grid.height:
+            known[j, i] = 1
+    dist = cv2.distanceTransform((known == 0).astype(np.uint8), cv2.DIST_L2, 5) * NAV_CELL
+    outside = dist > PLAYABLE_M
+    shas = [record['sha256']]
+    boundaries = source.boundaries(plane)
+    if boundaries:
+        inside = np.zeros((grid.height, grid.width), bool)
+        for sdf, sha in boundaries:
+            inside |= grid.sample(sdf, sdf.shape[1] / plane.texture_size[0]) < 128
+            shas.append(sha)
+        outside |= ~inside & (dist > 30)
+    ground = f_hole < NAV_BLOCKED_SHARE
+    classes = np.full((grid.height, grid.width), BLOCKED, np.uint8)
+    classes[ground] = LAND
+    classes[ground & (f_road >= 0.5)] = ROAD_CLASS
+    classes[ground & (nearest < NAV_CLEAR_M)] = NEAR_CLASS
+    classes[f_water >= 0.5] = WATER
+    classes[outside] = BLOCKED
+    settings = record.get('settings') or {}
+    meta = {
+        'plane': plane.id, 'scene': plane.scene, 'cell': NAV_CELL, 'size': [grid.width, grid.height],
+        'origin': [round(grid.origin[0], 3), round(grid.origin[1], 3)],
+        'classes': {str(c): v for c, v in NAV_CLASSES.items()},
+        'generator': {'version': NAV_VERSION, 'source': 'nav_mesh', 'raster_m': NAV_RASTER_M, 'cliff_m': NAV_CLIFF_M,
+                      'blocked_share': NAV_BLOCKED_SHARE, 'clear_m': NAV_CLEAR_M, 'playable_m': PLAYABLE_M},
+        'nav_mesh': {'scene': record['scene'], 'art_scene': record['art_scene'], 'triangles': record['triangles'],
+                     'character_radius': settings.get('characterRadius'), 'max_slope': settings.get('maxSlope'),
+                     'climb': settings.get('walkableClimb')},
+        'data': source.data.version.replace('\n# Data: ', '; '),
+        'sources': hashlib.sha256(''.join(sorted(shas)).encode()).hexdigest(),
+        'share': {name: round(float((classes == c).mean()), 4) for c, name in NAV_CLASSES.items()},
+        'check': check_objects(classes, grid, objects, f_water >= 0.5),
+    }
+    return classes, meta
+
+
 def check_objects(classes, grid, objects, water):
     """Share of the objects of each category on water before the known-point override, and on blocked cells"""
     out = {}
@@ -296,14 +466,23 @@ def check_objects(classes, grid, objects, water):
 def generate(data_folder, planes=GRID_PLANES):
     import module  # noqa: F401
     from tasks.map.keywords import MapPlane
-    source = Source(Data(data_folder))
+    data = Data(data_folder)
+    source = Source(data)
+    meshes = {}
+    if os.path.exists(os.path.join(data.folder, 'nav_meshes.json')):
+        meshes = {r['scene']: r for r in data.load('nav_meshes') if r['status'] == 'exported'}
     files = {}
     for ident in planes:
         plane = MapPlane.find(ident)
         path = os.path.join(ROOT, 'assets', 'map', str(ident), 'objects.json')
         with open(path, encoding='utf-8') as f:
             objects = json.load(f)
-        classes, meta = build_grid(source, plane, objects)
+        record = meshes.get(plane.scene)
+        if record is not None:
+            mesh = np.load(os.path.join(data.folder, record['file']))
+            classes, meta = build_nav_grid(source, plane, objects, mesh, record)
+        else:
+            classes, meta = build_grid(source, plane, objects)
         files[f'assets/map/{ident}/walk.png'] = _png(classes)
         files[f'assets/map/{ident}/walk.json'] = json.dumps(meta, ensure_ascii=False, indent=1) + '\n'
     return files
@@ -371,6 +550,15 @@ def trail_mask(rgb, px_m=TRAIL_PX_M):
     lightness, a, b = (lab[..., k].astype(np.int32) for k in range(3))
     mask = (tophat >= TRAIL_CONTRAST) & (lightness >= TRAIL_L[0]) & (lightness <= TRAIL_L[1]) \
         & (a >= TRAIL_A[0]) & (a <= TRAIL_A[1]) & (b >= TRAIL_B)
+    mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    n, components, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    keep = np.zeros(n, bool)
+    keep[1:] = stats[1:, cv2.CC_STAT_AREA] * px_m * px_m >= 20.
+    return keep[components]
+
+
+def road_ground(mask, px_m=TRAIL_PX_M):
+    """The road ground of the navigation mesh as trail pixels: gaps closed, specks of under 20 m2 left out"""
     mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     n, components, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
     keep = np.zeros(n, bool)
@@ -458,22 +646,24 @@ def _polyline_length(points):
     return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(points, points[1:]))
 
 
-def extract_trails(rgb, origin, road_nodes, px_m=TRAIL_PX_M):
+def extract_trails(rgb, origin, road_nodes, px_m=TRAIL_PX_M, mask=None):
     """
-    Trails of a world-aligned image of the map texture.
+    Trails of a world-aligned image of the map texture, or of a mask of trail pixels.
 
     Args:
         rgb: (h, w, 3), row 0 at the north edge
         origin: World (x, z) of the north-west corner
         road_nodes: (n, 2) metres, nodes of the roads of the game's paths
         px_m (float): Metres a pixel
+        mask: bool (h, w) trail pixels instead of the ones of the texture, e.g. the road ground of the navigation
+            mesh
 
     Returns:
         list[list[tuple[float, float]]]: Polylines in world metres, simplified
         dict: Statistics
     """
     from tasks.map.route.roads import simplify
-    skeleton = thinning(trail_mask(rgb, px_m))
+    skeleton = thinning(trail_mask(rgb, px_m) if mask is None else mask)
     chains = []
     for chain in skeleton_chains(skeleton):
         points = [(origin[0] + (x + 0.5) * px_m, origin[1] - (y + 0.5) * px_m) for y, x in chain]
@@ -781,6 +971,9 @@ def generate_roads(data_folder, planes=ROAD_PLANES):
     from tasks.map.keywords import MapPlane
     data = Data(data_folder)
     source = Source(data)
+    meshes = {}
+    if os.path.exists(os.path.join(data.folder, 'nav_meshes.json')):
+        meshes = {r['scene']: r for r in data.load('nav_meshes') if r['status'] == 'exported'}
     records = data.load('world_paths')
     sha = data.manifest['files']['world_paths']['sha256']
     files = {}
@@ -792,18 +985,30 @@ def generate_roads(data_folder, planes=ROAD_PLANES):
         walk = WalkGrid.from_files(folder, ident)
         objects = load_objects(ident)
         walk.add_obstacles([(r[0], r[1]) for category in OBSTACLE_CATEGORIES for r in objects.rows(category)])
-        # Trails of the map texture, world-aligned at TRAIL_PX_M
-        texture, shas, scale = source.texture(plane, 1. / (TRAIL_PX_M * plane.px_per_m))
         grid = Grid(plane, cell=TRAIL_PX_M)
-        rgb = grid.sample(texture, scale)
         paths = walked_paths(records, ident)
         path_nodes = [(x, z) for record in paths for x, _, z in record['points']]
-        trails, trail_stats = extract_trails(rgb, grid.origin, path_nodes)
+        record = meshes.get(plane.scene)
+        if record is not None:
+            # Trails of the road and path ground of the navigation mesh, world-aligned at TRAIL_PX_M
+            mesh = np.load(os.path.join(data.folder, record['file']))
+            ids, under, _, _ = nav_raster(mesh, grid.origin, grid.width, grid.height, res=TRAIL_PX_M)
+            tags = mesh['tags']
+            mask = road_ground((np.where(ids >= 0, tags[np.maximum(ids, 0)], 255) == NAV_ROAD_TAG)
+                               | (np.where(under >= 0, tags[np.maximum(under, 0)], 255) == NAV_ROAD_TAG))
+            trails, trail_stats = extract_trails(None, grid.origin, path_nodes, mask=mask)
+            sources = {'world_paths': sha, 'nav_mesh': record['sha256']}
+        else:
+            # Trails of the map texture, world-aligned at TRAIL_PX_M
+            texture, shas, scale = source.texture(plane, 1. / (TRAIL_PX_M * plane.px_per_m))
+            trails, trail_stats = extract_trails(grid.sample(texture, scale), grid.origin, path_nodes)
+            sources = {'world_paths': sha,
+                       'map_textures': hashlib.sha256(''.join(sorted(shas)).encode()).hexdigest()}
         roads = build_roads(records, ident, walk, base, trails)
+        roads['generator']['trail_source'] = 'nav_mesh' if record is not None else 'map_texture'
         roads['stats']['trail_extract'] = trail_stats
         roads['data'] = data.version.replace('\n# Data: ', '; ')
-        roads['sources'] = {'world_paths': sha,
-                            'map_textures': hashlib.sha256(''.join(sorted(shas)).encode()).hexdigest()}
+        roads['sources'] = sources
         files[f'assets/map/{ident}/roads.json'] = json.dumps(roads, ensure_ascii=False, separators=(',', ':')) + '\n'
     return files
 

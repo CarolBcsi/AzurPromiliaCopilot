@@ -134,7 +134,9 @@ class TestGotoAround:
 
 class TestMount:
     @image('map/minimap/landing_wolf_icons.webp')
-    def test_long_walk_rides(self, main: MapControl):
+    def test_long_walk_rides(self, main: MapControl, monkeypatch):
+        # One straight walk: the via points the walk grid puts around obstacles are not what this test is about
+        monkeypatch.setattr(main, 'NAV_GRID', False)
         walker = Walker(main, (-220., -612.))
         target = (-100., -500.)
         assert main.goto(Waypoint(target)) == ['arrive']

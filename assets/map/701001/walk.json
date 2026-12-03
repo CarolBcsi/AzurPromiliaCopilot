@@ -1,10 +1,10 @@
 {
  "plane": 701001,
  "scene": 701,
- "cell": 4.0,
+ "cell": 2.0,
  "size": [
-  175,
-  175
+  350,
+  350
  ],
  "origin": [
   -350.0,
@@ -14,27 +14,34 @@
   "0": "blocked",
   "1": "land",
   "2": "water",
-  "3": "sparse",
-  "4": "steep"
+  "6": "road",
+  "7": "near"
  },
  "generator": {
-  "version": 2,
-  "playable_m": 120.0,
-  "sparse_m": 40.0,
-  "water_free_m": 25.0,
-  "water_min_area": 1500.0,
-  "water_ratio": 10.0,
-  "steep": 1.2,
-  "texture_px_per_m": 1.0
+  "version": 3,
+  "source": "nav_mesh",
+  "raster_m": 0.5,
+  "cliff_m": 1.0,
+  "blocked_share": 0.5,
+  "clear_m": 1.25,
+  "playable_m": 120.0
+ },
+ "nav_mesh": {
+  "scene": 701,
+  "art_scene": "unity_home_art",
+  "triangles": 16229,
+  "character_radius": 0.4,
+  "max_slope": 45,
+  "climb": 0.7
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
- "sources": "01e50446dc86f98f242f75bd0798a6c3bb82729ea8a33aecf377c81215c7d1b4",
+ "sources": "434926c96699e42e4b21b7d9a45ae6c1435e934d5c0a9719d743b916cd35fe01",
  "share": {
-  "blocked": 0.668,
-  "land": 0.1171,
-  "water": 0.0512,
-  "sparse": 0.1634,
-  "steep": 0.0002
+  "blocked": 0.6919,
+  "land": 0.1871,
+  "water": 0.0842,
+  "road": 0.0,
+  "near": 0.0369
  },
  "check": {
   "bush": {
@@ -54,13 +61,13 @@
   },
   "npc": {
    "objects": 38,
-   "on_water": 0.0,
+   "on_water": 0.0263,
    "blocked": 0.0
   },
   "ore": {
    "objects": 41,
    "on_water": 0.0,
-   "blocked": 0.0
+   "blocked": 0.0976
   },
   "other": {
    "objects": 11,
