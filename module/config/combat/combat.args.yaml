@@ -24,10 +24,6 @@ Dungeon:
       value: next
       # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
       option: [ next, none ]
-    # Losses of the day the last won fight was at: the next day goes on from there after one lost try
-    FallbackStart:
-      value: 0
-      hide: true
     # Weekly tasks of the battle pass, 完成5次日常委托-武备获取 / -基础材料: runs of a tab each week,
     # before the stage above. Runs of the stage above count for its own tab
     WeeklyRuns:

@@ -18,7 +18,7 @@ from alasio.logger import logger
 
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat
 from tasks.daily.activity import ActivityUI
-from tasks.map.route.planner import plan_route
+from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import select_targets
 from tasks.map.world.world import DONE, FAILED, World
@@ -213,12 +213,22 @@ class WorldFight(FieldCombat, World, ActivityUI):
         self.world_fight_need = need
         self.world_fight_wins = 0
         self.world_fight_record = record
+        misses = 0
         try:
             for plan in self.world_fight_plans(record):
-                run = self.route_run(plan, self.world_fight_stop, record=record)
-                if run.aborted == 'failures':
-                    logger.warning('Too many elites missed in a row, stop for now')
-                    break
+                for leg in plan.legs:
+                    run = self.route_run(RoutePlan(plane=plan.plane, legs=[leg], unreachable=[]),
+                                         self.world_fight_stop, record=record)
+                    # A teleport in the fog of an unexplored area leaves the big map lost there, the next teleport
+                    # would not find its way either: the big map opens on the player again (live 12-03)
+                    self.ui_goto_main()
+                    # Legs skipped for their teleport (not activated, in the fog) are no misses
+                    if run.done:
+                        misses = 0
+                    elif run.failed:
+                        misses += 1
+                    if misses >= self.FAILURES_IN_ROW:
+                        raise WorldFightOver('too many elites missed in a row')
         except WorldFightOver as e:
             logger.info(f'World fight over: {e}')
         record.save()

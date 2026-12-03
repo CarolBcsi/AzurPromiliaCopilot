@@ -137,11 +137,11 @@
     "Fallback": {
       "zh-CN": {
         "name": "失败后降低难度",
-        "help": "同一难度失败达到下面的次数后，当天改用低一级的已解锁难度；最低难度也失败这么多次就换下面的关卡，都失败就等到明天。降级后打赢过，第二天只先试一次所选的关卡和难度，失败就直接用上次打赢的"
+        "help": "同一难度失败达到下面的次数后，当天改用低一级的已解锁难度；最低难度也失败这么多次就换下面的关卡，都失败就等到明天"
       },
       "en-US": {
         "name": "Lower the Difficulty After Losses",
-        "help": "After this many lost fights on one difficulty, use the next lower unlocked one for the rest of the day; when the lowest one fails as often, switch to the stage below, and wait for tomorrow when that fails too. After a win on a fallback, the next day tries the settings once and goes on with the fallback that won when that fight is lost"
+        "help": "After this many lost fights on one difficulty, use the next lower unlocked one for the rest of the day; when the lowest one fails as often, switch to the stage below, and wait for tomorrow when that fails too"
       }
     },
     "FallbackLosses": {

@@ -43,7 +43,6 @@ class Dungeon(a.GroupBase):
     Fallback: bool = True
     FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
     FallbackStage: LITERAL_Dungeon_FallbackStage = 'next'
-    FallbackStart: int = 0
     WeeklyRuns: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
     WeeklyWeapon: LITERAL_Dungeon_WeeklyWeapon = 'DailyDungeon_301'
     WeeklyMaterial: LITERAL_Dungeon_WeeklyMaterial = 'DailyDungeon_102'
