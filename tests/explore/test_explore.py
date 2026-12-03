@@ -230,3 +230,13 @@ class TestBeacon:
         assert abs(main.explore_beacon_height(0)) < 0.1
         main.explore_beacon_heights = None
         assert main.explore_beacon_height(300) == 0.
+
+    def test_beacon_node(self):
+        from tasks.explore.explore import Explore as ExploreTask
+        star = Teleport.find(1010003)
+        # 弗利斯城·星脉节点 is not drawn while its area is fog (fog_hidden): the nearest node drawn there is tracked
+        assert star.fog_hidden
+        assert ExploreTask.explore_beacon_node(None, star).id == 1010007
+        # A node drawn in the fog is its own beacon
+        simple = Teleport.find(1010014)
+        assert ExploreTask.explore_beacon_node(None, simple) is simple

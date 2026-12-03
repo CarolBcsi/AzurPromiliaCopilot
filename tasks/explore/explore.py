@@ -216,27 +216,44 @@ class Explore(FieldCombat, ChestOpen):
             self.explore_beacon_heights = (node, start, first)
         return (node - start) * min(distance / max(first, 1), 1.)
 
+    def explore_beacon_node(self, node):
+        """
+        The node to track for the walk to a node: itself, unless the fog hides it (Teleport.fog_hidden, from
+        world_filter_mark.mapMaskLock: 融冬湖, 弗利斯城, 迷迹森林, 终战之痕 are not drawn while their area is fog);
+        then the nearest node drawn through the fog, its marker gives the position as well
+
+        Returns:
+            Teleport | None:
+        """
+        if not node.fog_hidden:
+            return node
+        drawn = [t for t in explore_nodes(node.plane) if not t.fog_hidden and t is not node]
+        if not drawn:
+            return None
+        return min(drawn, key=lambda t: math.dist(t.position, node.position))
+
     def explore_beacon_walk(self, node):
         """
-        To a node of a map all fog (never explored): teleport to the nearest landing, track the node (its icon is
-        drawn grey in the fog, a 星脉节点 only) and walk by its marker, then stop tracking.
+        To a node of a map all fog (never explored): teleport to the nearest landing, track the node, or the nearest
+        node drawn through the fog when it is hidden, walk by its marker, then stop tracking.
 
         Returns:
             bool: If arrived
         """
         plane = node.plane
+        beacon = self.explore_beacon_node(node)
         teleport = self.teleport_nearest(plane, node.position)
-        if teleport is None:
+        if teleport is None or beacon is None:
             return False
-        if not self.teleport_track(node, centre=teleport.landing):
-            logger.warning(f'Explore {node.cn}: cannot track it')
+        if not self.teleport_track(beacon, centre=teleport.landing):
+            logger.warning(f'Explore {node.cn}: cannot track {beacon.cn}')
             return False
         # After the big map: the walk starts from the landing, its reckoning too
         self.map_init(teleport.arrival_plane, teleport.landing)
-        self.explore_beacon = node
-        # Where the player arrives and where the node stands, world y (Teleport.landing_height / height)
-        self.explore_beacon_heights = (node.height, teleport.landing_height, None) \
-            if node.height and teleport.landing_height else None
+        self.explore_beacon = beacon
+        # Where the player arrives and where the tracked node stands, world y (Teleport.landing_height / height)
+        self.explore_beacon_heights = (beacon.height, teleport.landing_height, None) \
+            if beacon.height and teleport.landing_height else None
         try:
             walk = self.nav_walk(plane)
             roads = load_roads(plane) if walk is not None else None
@@ -253,8 +270,8 @@ class Explore(FieldCombat, ChestOpen):
         else:
             self.teleport(teleport)
             centre = teleport.landing
-        if not self.teleport_track(node, track=False, centre=centre):
-            logger.warning(f'Explore {node.cn}: still tracked')
+        if not self.teleport_track(beacon, track=False, centre=centre):
+            logger.warning(f'Explore {beacon.cn}: still tracked')
         return arrived
 
     def explore_node(self, node, fog=False):
