@@ -254,6 +254,39 @@ class TestProgress:
         now[0] = 1070.
         assert main.combat_progress_update() == 56.
 
+    @image('combat/stall_28404.webp')
+    def test_rising_damage(self, main: CombatState, monkeypatch):
+        # The counterexample of the outside review (2026-12-03): 0, 300 ... 12300 read every 3 s for 123 s
+        # is a fight that progresses, never a stall
+        import tasks.combat.state as state
+        now = [0.]
+        reads = iter(range(0, 12301, 300))
+        monkeypatch.setattr(state.time, 'time', lambda: now[0])
+        monkeypatch.setattr(type(main), 'combat_damage', lambda self: next(reads))
+        main.combat_progress_reset()
+        stalled = []
+        for t in range(0, 124, 3):
+            now[0] = float(t)
+            stalled.append(main.combat_progress_update())
+        assert max(stalled) <= 6.
+        assert main._progress_damage == 12000
+
+    @image('combat/stall_28404.webp')
+    def test_damage_spike(self, main: CombatState, monkeypatch):
+        # A single read with a digit of skill particles added does not count, the next real one does
+        import tasks.combat.state as state
+        now = [0.]
+        reads = iter([31537, 31537, 234425, 36115, 36115])
+        monkeypatch.setattr(state.time, 'time', lambda: now[0])
+        monkeypatch.setattr(type(main), 'combat_damage', lambda self: next(reads))
+        main.combat_progress_reset()
+        counted = []
+        for t in range(0, 15, 3):
+            now[0] = float(t)
+            main.combat_progress_update()
+            counted.append(main._progress_damage)
+        assert counted == [0, 31537, 31537, 36115, 36115]
+
     @image('combat/leave_confirm.webp')
     def test_leave_confirm(self, main: Combat):
         # The door of the HUD asks 确定退出副本?, the usual 提示 dialog
