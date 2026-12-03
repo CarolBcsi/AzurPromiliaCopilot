@@ -234,7 +234,9 @@ def _objective(c):
         'time': (c['start'], c['end']) if c.get('start') is not None or c.get('end') is not None else (),
         'next_day': bool(c.get('next_day')),
         'condition': c.get('achievement_condition') or '', 'level': c.get('level') or 0,
-        'quest': c.get('task') or 0, 'dungeon': c.get('dungeon') or 0}
+        'quest': c.get('task') or 0, 'dungeon': c.get('dungeon') or 0,
+        'path': (c.get('path') or {}).get('id') or 0,
+        'path_points': tuple(_xyz(p) for p in (c.get('path') or {}).get('points') or ())}
     return {k: v for k, v in out.items() if k == 'kind' or v not in (0, '', (), False)}
 
 
@@ -798,6 +800,8 @@ class Generator:
                           range=row['range'] or 0., icon=row['icon'] or '')
             interaction.add('WorldInteraction', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(interaction)
+        if os.path.exists(os.path.join(self.data.folder, 'world_gates.json')):
+            modules.append(self.gen_gates())
         self.finish('map', modules)
         self.gen_objects(planes)
 
@@ -1111,6 +1115,28 @@ class Generator:
             kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
             difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
         self.finish('grow', [module, soul, exp, difficulty])
+
+    def gen_gates(self):
+        """World gates: air walls, buff zones and weather with the conditions that place and remove them"""
+        module = self.module('map', 'gate', ['WorldGate'])
+        for row in sorted(self.data.load('world_gates'), key=lambda r: _int(r['id'])):
+            if not row['plane']:
+                continue
+            ident = _int(row['id'])
+            line = next((line['text'] for line in row.get('lines') or () if line.get('text')), {})
+            shape = row.get('shape') or {}
+            boxes = shape.get('boxes') or ()
+            footprint = tuple(tuple(p) for p in boxes[0]['corners']) if boxes and len(boxes) == 1 else ()
+            position = row['position'] or [0, 0, 0]
+            kwargs = dict(id=ident, name=f'WorldGate_{ident}', cn=line.get('zh-CN', ''), en=line.get('en-US', ''),
+                          jp=line.get('ja-JP', ''), kind=row['kind'], plane_id=row['plane'],
+                          position=_xz(position), height=position[1], regions=tuple(row.get('encloses') or ()),
+                          appear=row['appear'] or '', disappear=row['disappear'] or '',
+                          initially_off=row['initially_off'], footprint=footprint if row['kind'] != 'weather' else (),
+                          buff=row['buff'] or 0, trigger=(row['trigger_config'] or '').rsplit('/', 1)[-1],
+                          resource=row['resource'] or '')
+            module.add('WorldGate', kwargs['name'], comment=f'{row["kind"]} {row["resource"]}', **kwargs)
+        return module
 
     def gen_story(self):
         """Quests with their steps and HUD lines, the quest types with their icons, the quest graphs"""
