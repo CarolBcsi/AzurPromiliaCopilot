@@ -16,7 +16,8 @@ from tasks.combat.potion import StaminaPotion
 from tasks.combat.stamina import STAMINA_MINUTES
 from tasks.combat.team import CombatTeam
 from tasks.dungeon.keywords import DailyDungeon
-from tasks.dungeon.main_quest import MAIN_QUEST_COST, MainQuest
+from tasks.dungeon.keywords import MainQuestStage
+from tasks.dungeon.main_quest import MainQuest
 from tasks.weekly.keywords import WeeklyBoss
 
 DUNGEON_TAB = Switch('DungeonTab', is_selector=True)
@@ -344,15 +345,16 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
             out: page_main_quest
         """
         code = self.config.Dungeon.WeeklyMainQuest
+        cost = MainQuestStage.find_code(code).stamina
         logger.hr(f'Main quest {code}', level=1)
         logger.info(f'Main quest {code}: {need} runs of the week left')
-        self.potion_run(need=MAIN_QUEST_COST + reserve)
+        self.potion_run(need=cost + reserve)
         if self.config.Dungeon.ActiveSlot:
             self.ui_ensure(page_main)
             self.team_active_set(self.config.Dungeon.ActiveSlot)
         self.ui_ensure(page_main_quest)
         stamina = self.stamina_get()
-        if stamina is None or stamina < MAIN_QUEST_COST + reserve:
+        if stamina is None or stamina < cost + reserve:
             logger.info(f'Stamina {stamina}, not enough for the main quest')
             return 0, False
         if not self.main_quest_stage_set(code):
@@ -360,7 +362,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
             return 0, True
         self.main_quest_running = True
         try:
-            self.combat(cost=MAIN_QUEST_COST, limit=need, reserve=reserve)
+            self.combat(cost=cost, limit=need, reserve=reserve)
         finally:
             self.main_quest_running = False
         if self.combat_claimed:
