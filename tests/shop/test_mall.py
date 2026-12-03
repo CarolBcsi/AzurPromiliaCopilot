@@ -17,6 +17,9 @@ class TestParse:
         assert parse_price('2.5万') == 25000
         assert parse_price('10万') == 100000
         assert parse_price(';120') == 120
+        # the price and the struck-through one before the discount, a leading 0 of the coin icon
+        assert parse_price('3000 30万') == 3000
+        assert parse_price('03000 30万') == 3000
         assert parse_price('免费') == 0
         assert parse_price('') == -1
 

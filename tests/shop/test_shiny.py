@@ -8,6 +8,7 @@ from assets.home.scene.asset import RARE_BUY
 from module.config.config import Config
 from tasks.shop.keywords import ShopGoods
 from tasks.shop.shiny import SHINY_BALANCE, SHINY_DIALOG, SHINY_GRID, SHINY_SHOPS, ShinyShop
+from tasks.shop.ui import match_goods
 from tests.sim import SimDevice
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -62,7 +63,7 @@ class TestDialog:
         assert main.appear(SHOP_DIALOG_CLOSE) and main.appear(RARE_BUY)
         assert main.shop_dialog_goods(SHINY_DIALOG, CANDIDATES) == ShopGoods.find(2080301)
         assert SHINY_DIALOG.quantity.ocr_single_line(main.device.image) == 1
-        assert SHINY_DIALOG.price.ocr_single_line(main.device.image) == 100000
+        assert main.shop_dialog_price(SHINY_DIALOG) == 100000
 
 
 class PermitShop(SimDevice):
@@ -109,3 +110,16 @@ class TestBuy:
         card.goods = ShopGoods.find(2080302)
         assert main.shop_buy(SHINY_GRID, SHINY_DIALOG, card, 1, CANDIDATES) == 0
         assert not any('RARE_BUY' in str(b) for b in device.clicks)
+
+
+class TestMatch:
+    def test_price_then_period(self):
+        # 奇特的星结卡 for 0 (permanent 1) and for 100 (permanent 50): the price tells them apart and the period
+        # rule after it keeps what the price left (live 12-03: the rules were applied side by side, 100 -> 2050101)
+        assert match_goods(ShopGoods.find(2050101), CANDIDATES, 100, 'permanent', 50, {}).id == 2050102
+        assert match_goods(ShopGoods.find(2050102), CANDIDATES, 0, 'permanent', 1, {}).id == 2050101
+        # equal goods take the order of the data, the 30000 one by its price
+        taken = {}
+        found = [match_goods(ShopGoods.find(2030101), CANDIDATES, price, 'permanent', 2, taken).id
+                 for price in (3000, 3000, 30000)]
+        assert found == [2030101, 2030201, 2030301]

@@ -116,7 +116,7 @@ MALL_GRID = CardGrid(
     'MALL_GRID', area=(430, 140, 1232, 625),
     drag=DragList('MALL_GRID', area=(430, 140, 1232, 625), direction='right', drag_vector=(0.5, 0.65),
                   drag_area=(450, 378, 1210, 388)))
-# The dialog of a card, measured on the dialog of the daily free box of 甄选星品 (the same dialog)
+# The dialog of a card: name, countdown, 本期限购, MIN - n + MAX, [icon] price | 兑换 (ShopClerk.shop_dialog_price)
 MALL_DIALOG = ShopDialog(
     name='MALL_DIALOG',
     check=SHOP_DIALOG_CLOSE,
@@ -124,7 +124,7 @@ MALL_DIALOG = ShopDialog(
     quantity=Digit((716, 418, 956, 442), name='OCR_MALL_DIALOG_QUANTITY'),
     plus=ClickButton((962, 416, 1004, 444), name='MALL_DIALOG_PLUS'),
     minus=ClickButton((666, 416, 708, 444), name='MALL_DIALOG_MINUS'),
-    price=PriceOcr((736, 462, 820, 490), name='OCR_MALL_DIALOG_PRICE'),
+    price=PriceOcr((705, 458, 808, 494), name='OCR_MALL_DIALOG_PRICE'),
     confirm=ClickButton((690, 458, 980, 494), name='MALL_DIALOG_CONFIRM'),
     close=SHOP_DIALOG_CLOSE,
 )

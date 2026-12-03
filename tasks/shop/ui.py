@@ -17,6 +17,7 @@ import numpy as np
 
 from alasio.logger import logger
 
+from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
@@ -38,14 +39,15 @@ SCAN_VIEWS = 24
 def parse_price(text):
     """
     Args:
-        text (str): '3000', '2.5万', '10万', '免费'
+        text (str): '3000', '2.5万', '10万', '免费'; '3000 30万' the price and the struck-through one before the
+            discount (闪亮奇珍), the first is the price
 
     Returns:
         int: The price, 0 if free, -1 without a number
     """
-    text = text.replace(',', '').replace(' ', '')
     if '免费' in text:
         return 0
+    text = next((token for token in text.replace(',', '').split() if re.search(r'\d', token)), '')
     res = re.search(r'(\d+(?:\.\d+)?)(万?)', text)
     if not res:
         return -1
@@ -80,14 +82,32 @@ class PriceOcr(Ocr):
 
 class PriceBarOcr(PriceOcr):
     """
-    A price or a balance on a dark bar, white, red while the currency is short. The grey struck-through price
-    before the discount (闪亮奇珍: 3000 30万) and the currency icon are left out: only white and red pixels are read.
+    A price or a balance on a dark bar, white, red while the currency is short. The currency icon left of the price
+    is cut off (the last column of coloured pixels that are not red: its highlights read as digits, live 80 -> 580),
+    the grey struck-through price before the discount (闪亮奇珍: 3000 30万) is left out: only white and red pixels
+    are read.
     """
 
     def pre_process(self, image):
         image = image.astype(np.int16)
-        text = (image.min(axis=2) > 170) | ((image[..., 0] > 180) & (image[..., 1] < 130) & (image[..., 2] < 130))
+        high, low = image.max(axis=2), image.min(axis=2)
+        red = (image[..., 0] > 100) & (image[..., 0] - image[..., 1] > 40) & (image[..., 0] - image[..., 2] > 40)
+        icon = ((high - low) > 60) & (high > 100) & ~red
+        columns = np.where(icon.sum(axis=0) >= 2)[0]
+        if len(columns) and int(columns.max()) + 10 < image.shape[1]:
+            start = int(columns.max()) + 2
+            red, low = red[:, start:], low[:, start:]
+        text = (low > 170) | red
         return cv2.cvtColor(np.where(text, 0, 255).astype(np.uint8), cv2.COLOR_GRAY2RGB)
+
+
+class LimitOcr(Ocr):
+    """The limit line of a card, see parse_limit()"""
+    OCR_REPLACE = {'cn': [
+        # 本月限购:2/2 -> 本月限胞:2/2, 本目限购:2/2 (星辉重聚, a line read 8 px too high)
+        ('限胞', '限购'),
+        ('本目', '本月'),
+    ]}
 
 
 @dataclass
@@ -242,11 +262,16 @@ def match_goods(keyword, candidates, price, period, left, taken):
         ShopGoods:
     """
     same = [g for g in candidates if g.cn == keyword.cn] or [keyword]
-    for narrow in (
-            [g for g in same if g.price == price] if price >= 0 else [],
-            [g for g in same if g.period == period] if period else [],
-            [g for g in same if g.limit < 0] if left < 0 and not period else [],
-    ):
+    # one after the other, each on what the one before left
+    rules = []
+    if price >= 0:
+        rules.append(lambda g: g.price == price)
+    if period:
+        rules.append(lambda g: g.period == period)
+    if left < 0 and not period:
+        rules.append(lambda g: g.limit < 0)
+    for rule in rules:
+        narrow = [g for g in same if rule(g)]
         if narrow:
             same = narrow
     same = tuple(sorted(same, key=lambda g: (g.order, g.id)))
@@ -256,6 +281,14 @@ def match_goods(keyword, candidates, price, period, left, taken):
 
 
 class ShopUI(UI):
+    def ui_additional(self):
+        if super().ui_additional():
+            return True
+        # the dialog of a card, left open by a run that stopped, hides the page under it
+        if self.appear_then_click(SHOP_DIALOG_CLOSE, interval=2):
+            return True
+        return False
+
     def shop_cards(self, grid, candidates):
         """
         The cards whole in view.
@@ -278,7 +311,7 @@ class ShopUI(UI):
                 continue
             period, left = '', -1
             for area in grid.limits(box, card):
-                text = Ocr(area, name='OCR_SHOP_LIMIT').ocr_single_line(image)
+                text = LimitOcr(area, name='OCR_SHOP_LIMIT').ocr_single_line(image)
                 if LIMIT_TEXT in text:
                     period, left = parse_limit(text)
                     break
@@ -311,19 +344,24 @@ class ShopUI(UI):
             dict[ShopGoods, ShopCard]: In the order seen
 
         Pages:
-            in: the page of the grid, at its start
+            in: the page of the grid
             out: the page of the grid, at its end
         """
         logger.hr(f'Shop scan {grid.name}', level=3)
         if wanted is None:
             wanted = candidates
+        # a grid stays where it was left, a tab opened again does not move it back (live: a scan from the end of
+        # 危机讨伐 saw only its last goods and the plan spent everything on them)
         self.shop_settle(grid)
+        grid.drag.drag_to_start(self)
         seen = {}
         stays = 0
         for _ in range(SCAN_VIEWS):
             if stays == 0:
                 for card in self.shop_cards(grid, candidates):
-                    seen.setdefault(card.goods, card)
+                    # a limit line misread in one view is read in the next (live: 潜能训练补给 left -1, then 5)
+                    if card.goods not in seen or (seen[card.goods].left < 0 <= card.left):
+                        seen[card.goods] = card
             if all(goods in seen for goods in wanted):
                 logger.info('Every goods that may be bought is seen')
                 break

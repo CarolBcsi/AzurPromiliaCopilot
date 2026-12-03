@@ -31,7 +31,7 @@ SHINY_GRID = CardGrid(
     drag=DragList('SHINY_GRID', area=(195, 120, 1215, 690), direction='down', drag_vector=(0.45, 0.55),
                   drag_area=(358, 160, 371, 650)),
     countdown=False)
-# The dialog of a card (the one of 家园扩建许可, tasks/home/scene.py)
+# The dialog of a card: [coin] price, the struck-through price before the discount, | 购买 (ShopClerk.shop_dialog_price)
 SHINY_DIALOG = ShopDialog(
     name='SHINY_DIALOG',
     check=SHOP_DIALOG_CLOSE,
@@ -39,7 +39,7 @@ SHINY_DIALOG = ShopDialog(
     quantity=Digit((646, 412, 700, 436), name='OCR_SHINY_DIALOG_QUANTITY'),
     plus=ClickButton((974, 408, 1020, 440), name='SHINY_DIALOG_PLUS'),
     minus=ClickButton((714, 408, 758, 440), name='SHINY_DIALOG_MINUS'),
-    price=PriceOcr((736, 462, 808, 490), name='OCR_SHINY_DIALOG_PRICE'),
+    price=PriceOcr((705, 458, 808, 494), name='OCR_SHINY_DIALOG_PRICE'),
     confirm=RARE_BUY,
     close=SHOP_DIALOG_CLOSE,
 )

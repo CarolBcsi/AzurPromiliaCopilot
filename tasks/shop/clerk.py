@@ -10,12 +10,13 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from assets.base.popup.asset import GET_REWARD
 from module.ocr.ocr import Digit, Ocr
 from tasks.codex.plan import labour_order
 from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import ShopGoods
 from tasks.shop.planner import FILTER_DEFAULT, GACHA, goods_class, parse_filter, plan_purchase
-from tasks.shop.ui import PriceOcr, ShopUI, same_goods, shop_offers
+from tasks.shop.ui import PriceOcr, ShopUI, parse_price, same_goods, shop_offers
 
 
 @dataclass
@@ -84,6 +85,9 @@ class ShopClerk(ShopUI):
                 shown = self.shop_dialog_goods(dialog, candidates)
                 if shown is not None and shown.cn == goods.cn:
                     return True
+                if shown is None:
+                    # the name fades in with the dialog
+                    continue
                 if dialog.close is None:
                     # a panel shows the card selected before, select this one
                     self.click_interval(card.button, interval=2)
@@ -111,6 +115,16 @@ class ShopClerk(ShopUI):
                 return
             self.click_interval(dialog.close, interval=2)
 
+    def shop_dialog_price(self, dialog):
+        """
+        Returns:
+            int: The price on the buy button, -1 if not read. The texts of the button from the left: the currency
+                icon reads as nothing or a leading 0 / O, a discount adds the struck-through price after the price
+                (闪亮奇珍: [coin] 3000 30万 | 购买), the first number is the price
+        """
+        results = sorted(dialog.price.detect_and_ocr(self.device.image), key=lambda r: r.box[0])
+        return parse_price(' '.join(r.ocr_text for r in results))
+
     def shop_dialog_quantity(self, dialog, goods, count):
         """
         Set the quantity and read it with the price on the button, once both stand.
@@ -126,7 +140,7 @@ class ShopClerk(ShopUI):
         quantity = price = 0
         for _ in self.loop(skip_first=False, timeout=(2, 4)):
             quantity = dialog.quantity.ocr_single_line(self.device.image)
-            price = dialog.price.ocr_single_line(self.device.image)
+            price = self.shop_dialog_price(dialog)
             if 0 < quantity <= count and price == goods.price * quantity:
                 if quantity < count:
                     # the game allows less: the limit or the currency is lower than read
@@ -165,34 +179,39 @@ class ShopClerk(ShopUI):
             return 0
         logger.info(f'Buy {goods.cn} x{quantity} for {goods.price * quantity}')
         self.device.click(dialog.confirm)
-        rewarded = False
-        # a purchase without a 获得 popup is over once the page stays without the dialog
+        # the purchase is made once the game takes the dialog away or shows what was bought: 获得, or the showcase
+        # of a 灵子 (live: 耕种之时, no 获得 popup); a dialog still open after it did not buy
+        done = False
         back = Timer(2, count=4)
         for _ in self.loop(timeout=15):
             if self.handle_reward():
-                rewarded = True
+                done = True
+                back.clear()
+                continue
+            if self.appear(GET_REWARD):
+                # the popup closes a moment after its tap (live: still up on the next screenshot)
                 back.clear()
                 continue
             if self.appear(dialog.check):
                 back.clear()
-                if rewarded:
+                if done:
                     if dialog.close is None:
                         # the panel of 特殊兑换 stays
                         break
                     # a dialog that stays open after its purchase
                     self.click_interval(dialog.close, interval=2)
                 continue
-            if rewarded:
-                break
+            done = True
             if not back.started():
                 back.start()
             if back.reached():
                 break
+            self.ui_additional()
         else:
             logger.warning(f'{goods.cn}: the purchase did not end')
             self.shop_dialog_close(dialog)
         self.shop_settle(grid)
-        return self.shop_bought(grid, card, quantity if rewarded else 0, candidates)
+        return self.shop_bought(grid, card, quantity if done else 0, candidates)
 
     def shop_bought(self, grid, card, quantity, candidates):
         """
@@ -203,10 +222,14 @@ class ShopClerk(ShopUI):
         """
         goods = card.goods
         after = None
-        for other in self.shop_cards(grid, candidates):
-            if other.goods == goods or (same_goods(other.goods, goods) and other.button.area == card.button.area):
-                after = other
-                break
+        # goods with an equal twin (纯粹忆痕 2030101 and 2030201) are not told apart once one sold out and moved to the
+        # end of its section: the purchase counts as made (live: the twin read 2 -> 2 at the place of the one bought)
+        twins = [g for g in candidates if g != goods and same_goods(g, goods)]
+        if not twins:
+            for other in self.shop_cards(grid, candidates):
+                if other.goods == goods:
+                    after = other
+                    break
         if after is None or card.left < 0 or after.left < 0:
             logger.attr('Bought', f'{goods.cn} x{quantity}, left not read again')
             return quantity
@@ -231,7 +254,7 @@ class ShopClerk(ShopUI):
             list[tuple[ShopGoods, int]]: What was bought
 
         Pages:
-            in: the page of the grid, at its start
+            in: the page of the grid
             out: the page of the grid
         """
         classes = parse_filter(plan_kwargs.get('filter_text', FILTER_DEFAULT))

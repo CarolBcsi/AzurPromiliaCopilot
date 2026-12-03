@@ -58,7 +58,7 @@ class TestPanel:
         assert main.appear(SHOP_BUY) and main.appear(SHOP_COST_SHELL)
         assert main.shop_dialog_goods(SPECIAL_PANEL, GOODS) == BEAVER
         assert SPECIAL_PANEL.quantity.ocr_single_line(main.device.image) == 1
-        assert SPECIAL_PANEL.price.ocr_single_line(main.device.image) == 75
+        assert main.shop_dialog_price(SPECIAL_PANEL) == 75
 
     @image('codex/shop_top.webp')
     def test_no_panel(self, main: SpecialExchange):
