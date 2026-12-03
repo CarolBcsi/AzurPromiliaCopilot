@@ -123,3 +123,20 @@ class TestMatch:
         found = [match_goods(ShopGoods.find(2030101), CANDIDATES, price, 'permanent', 2, taken).id
                  for price in (3000, 3000, 30000)]
         assert found == [2030101, 2030201, 2030301]
+
+
+class TestBoughtOut:
+    @image('shop/shiny_top_bought.webp')
+    def test_permanent_gone(self, main: ShinyShop):
+        # after the purchases of 12-03: the 纯粹忆痕, 追忆的丝绪 for 1000, 耕种之时, 洪流之怒 and 历战勇士 bought out left
+        # the grid, 未竟的征途 shows one of its two left
+        from tasks.shop.clerk import unseen_first
+        found = {c.goods.id: c for c in main.shop_cards(SHINY_GRID, CANDIDATES)}
+        assert not {2030101, 2030201, 2030301, 2030104, 2030103, 2030112} & set(found)
+        assert found[2030302].left == 1
+        # what a full view would buy first is no sold-out permanent good: no second scan (12-04: 纯粹忆痕 asked for one)
+        assert unseen_first(found_cards(found), CANDIDATES, 279000, reserve=20000, budget=0) is None
+
+
+def found_cards(found):
+    return {card.goods: card for card in found.values()}
