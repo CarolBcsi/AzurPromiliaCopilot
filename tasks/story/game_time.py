@@ -186,6 +186,9 @@ class GameTime(UI):
             change = hours_ahead(moved[1], now) - hours_ahead(chosen, now)
             if abs(change) >= 0.5:
                 gain = (end - x) / change
+            else:
+                # Nothing moved: the time cannot go before the next hour, the drag went the wrong way
+                gain = -gain
             logger.attr('TimeDrag', f'{end - x:+.0f} px: {change:+.1f} h, {gain:.1f} px/h')
         logger.warning(f'Game time could not be set to {hour}:00')
         self.game_time_close(TIME_CANCEL)
