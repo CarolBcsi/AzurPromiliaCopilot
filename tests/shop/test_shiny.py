@@ -128,8 +128,8 @@ class TestMatch:
 class TestBoughtOut:
     @image('shop/shiny_top_bought.webp')
     def test_permanent_gone(self, main: ShinyShop):
-        # after the purchases of 12-03: the 纯粹忆痕, 追忆的丝绪 for 1000, 耕种之时, 洪流之怒 and 历战勇士 bought out left
-        # the grid, 未竟的征途 shows one of its two left
+        # after the purchases of 12-03: the 纯粹忆痕, 追忆的丝绪 for 1000, 耕种之时, 洪流之怒 and
+        # 历战勇士 bought out left the grid, 未竟的征途 shows one of its two left
         from tasks.shop.clerk import unseen_first
         found = {c.goods.id: c for c in main.shop_cards(SHINY_GRID, CANDIDATES)}
         assert not {2030101, 2030201, 2030301, 2030104, 2030103, 2030112} & set(found)
