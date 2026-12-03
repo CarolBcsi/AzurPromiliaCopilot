@@ -24,6 +24,7 @@ from module.config.config_file import ConfigFile
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
+from tasks.map.keywords import MapRegion
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
@@ -118,6 +119,9 @@ class MapControl(NavState):
     NAV_GRID = True
     # Use the roads and the object obstacles of the walk grid (off: the plain terrain classes, for comparisons)
     NAV_ROADS = True
+    # Regions a walk keeps out of until the account has done the main quests that open them: region id -> quest
+    # ids. The owner, 12-04: 迹影崖谷 is closed by an air wall and poison until 歧路分途 / 圣树的职责
+    NAV_GATES = {100005: (106019, 106020)}
 
     @cached_property
     def minimap(self) -> MinimapTracker:
@@ -210,17 +214,74 @@ class MapControl(NavState):
     def _nav_count(self, key):
         self.nav_stats[key] = self.nav_stats.get(key, 0) + 1
 
+    def nav_quests_done(self):
+        """
+        Returns:
+            set[int]: Ids of the main quests the account has done, for NAV_GATES; none known here, a quest reader
+                overrides it
+        """
+        return set()
+
+    def nav_gates_closed(self, plane=None):
+        """
+        Returns:
+            list[MapRegion]: Regions closed to the walks (NAV_GATES), of the plane or of every plane: plans keep out
+                of them, World does not teleport into them
+        """
+        done = self.nav_quests_done()
+        out = []
+        for region_id, quests in self.NAV_GATES.items():
+            region = MapRegion.instances.get(region_id)
+            if region is None or (plane is not None and region.plane_id != plane):
+                continue
+            if not all(quest in done for quest in quests):
+                out.append(region)
+        return out
+
+    def nav_gate_at(self, plane, position):
+        """
+        Returns:
+            MapRegion | None: The closed region (NAV_GATES) a position is in, None if it is in none
+        """
+        for region in self.nav_gates_closed(plane):
+            if region.contains(float(position[0]), float(position[1])):
+                return region
+        return None
+
+    @cached_property
+    def _nav_gate_masks(self):
+        """
+        Returns:
+            dict: (plane, region id) -> bool array of the walk grid's cells inside the region
+        """
+        return {}
+
+    def _nav_gate_mask(self, walk, region):
+        key = (walk.plane, region.id)
+        mask = self._nav_gate_masks.get(key)
+        if mask is None:
+            import cv2
+            points = np.array([[(x - walk.origin[0]) / walk.cell, (walk.origin[1] - z) / walk.cell]
+                               for x, z in region.polygon], dtype=np.int32)
+            mask = np.zeros(walk.classes.shape, dtype=np.uint8)
+            cv2.fillPoly(mask, [points], 1)
+            mask = mask.astype(bool)
+            self._nav_gate_masks[key] = mask
+        return mask
+
     def nav_walk(self, plane=None):
         """
         Returns:
-            WalkGrid: The walk grid of the plane with the obstacles found by stuck walks, None if the plane has none
+            WalkGrid: The walk grid of the plane with the obstacles found by stuck walks and the closed regions
+                (NAV_GATES) blocked, None if the plane has none
         """
         plane = self.minimap.plane if plane is None else plane
         walk = load_walk(plane) if plane else None
         if walk is None:
             return None
         blocked = self.nav_blocked_cells(walk.plane)
-        if not blocked and self.NAV_ROADS:
+        gates = self.nav_gates_closed(walk.plane)
+        if not blocked and not gates and self.NAV_ROADS:
             return walk
         classes = walk.classes.copy()
         walked = walk.walked.copy()
@@ -229,6 +290,10 @@ class MapControl(NavState):
         for i, j in blocked:
             classes[j, i] = BLOCKED
             walked[j, i] = False
+        for region in gates:
+            mask = self._nav_gate_mask(walk, region)
+            classes[mask] = BLOCKED
+            walked[mask] = False
         grid = WalkGrid(classes, walk.cell, walk.origin, plane=walk.plane)
         grid.walked = walked
         return grid

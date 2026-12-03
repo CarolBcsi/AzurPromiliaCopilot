@@ -412,6 +412,25 @@ class TestGridCells:
             assert x0 <= x < x0 + 4 and z0 - 4 < z <= z0
 
 
+class TestGates:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_closed_region(self, main: MapControl):
+        """迹影崖谷 until 歧路分途 / 圣树的职责 are done: its cells blocked for the plans, its landing in it"""
+        from tasks.map.keywords import Teleport
+        from tasks.map.route.walk import BLOCKED
+        main.__dict__['minimap'] = FakeTracker((0., 0.))
+        landing = Teleport.find(1000005).landing
+        assert main.nav_gate_at(100000, landing).id == 100005
+        assert main.nav_gate_at(100000, (-220., -612.)) is None
+        walk = main.nav_walk(100000)
+        assert walk.classes[walk.cell_of(*landing)[::-1]] == BLOCKED
+        # Done: open
+        main.nav_quests_done = lambda: {106019, 106020}
+        assert main.nav_gate_at(100000, landing) is None
+        walk = main.nav_walk(100000)
+        assert walk.classes[walk.cell_of(*landing)[::-1]] != BLOCKED
+
+
 class TestMarkSolid:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_mark_has_no_gaps(self, main: MapControl):

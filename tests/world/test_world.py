@@ -207,6 +207,20 @@ class TestRouteRun:
         assert Teleport.find(1000001) not in teleports and Teleport.find(1000002) in teleports
         assert all(t.arrival_plane_id == 100000 and not t.is_gate for t in teleports)
         main.teleport_locked = set()
+        # 迹影崖谷 is closed until its quests are done (an air wall, poison): not its landing
+        assert Teleport.find(1000005) not in teleports
+        main.nav_quests_done = lambda: {106019, 106020}
+        assert Teleport.find(1000005) in main.world_teleports(100000)
+        del main.nav_quests_done
+
+    @image('base/world_day.webp')
+    def test_no_start_into_a_closed_region(self, main: World):
+        script = Script(main, real_start=True)
+        inside = Teleport.find(1000005).landing
+        started = time.time()
+        assert main.world_start(100000, inside, Teleport.find(1000001).landing).kind == 'unresolved'
+        # Turned away before any plan
+        assert time.time() - started < 2 and script.calls == []
 
 
 class TestWorldGoto:

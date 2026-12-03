@@ -130,6 +130,9 @@ def main():
                 region = MapRegion.at(args.plane, x, z)
                 if region is None or region.id not in regions:
                     continue
+            if self.nav_gate_at(args.plane, (x, z)) is not None:
+                # A region closed to the walks until its quests are done (迹影崖谷: an air wall, poison)
+                continue
             candidates.append((category, ident, (x, z)))
     logger.info(f'Soak: {len(teleports)} teleports, {len(candidates)} targets')
 
