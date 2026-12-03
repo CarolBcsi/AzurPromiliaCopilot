@@ -209,7 +209,9 @@ class World(MapControl, BigmapScan):
             start = choice.teleport.landing if choice.kind == 'teleport' else standing
         walk = self.nav_walk(plane)
         points = route_points(walk, load_roads(plane) if walk is not None else None, start, position).points
-        stop = RouteStop(position=points[-1], kind='goto')
+        # No points: the planner has no way to the position itself (inside a counter, a rock), the walk plans to
+        # within its arrival range
+        stop = RouteStop(position=position, kind='goto')
         return self.route_walk(points[:-1], stop, threshold=threshold) == 'arrive'
 
     def world_start(self, plane, position, standing=None, radius=None, landing=False):
@@ -519,6 +521,9 @@ class World(MapControl, BigmapScan):
                 return None
             route = route_points(walk, roads, candidate.landing, position)
             metres = route.road + route.offroad
+            if not route.points:
+                logger.info(f'Leg of {teleport.cn} skipped: no way known from {candidate.cn}')
+                return False
             if route.offroad > self.FALLBACK_OFFROAD or metres > self.FALLBACK_METRES:
                 logger.info(f'Leg of {teleport.cn} skipped: from {candidate.cn} {metres:.0f} m, '
                             f'{route.offroad:.0f} off the roads')

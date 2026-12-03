@@ -243,6 +243,23 @@ class TestWorldGoto:
         del main.route_walk, main.world_position
 
     @image('base/world_day.webp')
+    def test_no_route_points(self, main: World, monkeypatch):
+        # The planner has no way to the point itself (inside a counter): the walk goes on to it, planning to within
+        # its arrival range; a locked leg's fallback with no way known skips the leg
+        import tasks.map.world.world as module
+        from tasks.map.route.roads import RoadRoute
+        monkeypatch.setattr(module, 'route_points', lambda *args, **kwargs: RoadRoute([], 0., 0., (0., 0.)))
+        Script(main, real_start=True)
+        walks = []
+        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        wolf = Teleport.find(1000001)
+        main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
+        assert main.world_goto(100000, (-252.3, -627.9))
+        assert walks == [([], (-252.3, -627.9))]
+        assert main.route_fallback(FakeTeleport(1, 'one', (0., 0.)), (-252.3, -627.9)) is False
+        del main.route_walk, main.world_position
+
+    @image('base/world_day.webp')
     def test_detour(self, main: World):
         main.DETOUR_SIDES = (1, -1)
         # Stuck going north: step back and to the right (east), then the walk goes on
