@@ -240,7 +240,9 @@ def route_points(walk, roads, a, b, detours=True):
     for point in points:
         metres += math.hypot(point[0] - here[0], point[1] - here[1])
         here = point
-    return RoadRoute(points=[tuple(p) for p in points], cost=metres, road=0., ends=(metres, 0.))
+    # A LinkPoint (navmesh.py) stays one: the walk jumps or drops there
+    return RoadRoute(points=[p if isinstance(p, tuple) else tuple(p) for p in points], cost=metres, road=0.,
+                     ends=(metres, 0.))
 
 
 def clusters(points, link=None):
