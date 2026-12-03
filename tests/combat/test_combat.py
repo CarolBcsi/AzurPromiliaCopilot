@@ -457,3 +457,33 @@ class TestManualFight:
         main.combat_manual_step()
         assert 'FIGHT_LOCKON' in taps
         assert attacks
+
+    @image('combat/manual_weapon_combo.webp')
+    def test_weapon_flash(self, main: Combat):
+        # 苍雷之卫 I: a big bird close by, its bar cut at the top of the screen, the COMBO counter washed out by
+        # a skill flash: no bar, no COMBO, but damage a moment ago says it is a fight, not a walk
+        import time
+        from tasks.combat.enemy import enemy_bars
+        assert not enemy_bars(main.device.image)
+        assert not main.is_combo()
+        held, attacks = [], []
+        main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
+        main.field_tap = lambda button: None
+        main.field_attack = lambda taps=3: attacks.append(taps)
+        main.combat_progress_reset()
+        main.combat_manual_reset()
+        main._manual_seek = type('Due', (), {'reached': lambda self: True, 'reset': lambda self: None})()
+        main._progress_time = time.time() - 2
+        main.combat_manual_step()
+        assert attacks and not held
+        # Nothing hit for a while and nothing in sight: a turn of the spiral looks for the wave
+        main._progress_time = time.time() - 60
+        main.combat_manual_step()
+        assert held
+
+    @image('combat/manual_weapon_elite.webp')
+    def test_weapon_elite(self, main: Combat):
+        # The ELITE Lv.41 at the top and a bird: bars to lock on to
+        from tasks.combat.enemy import enemy_bars
+        bars = enemy_bars(main.device.image)
+        assert any(bar.y < 60 for bar in bars)

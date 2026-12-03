@@ -1,3 +1,5 @@
+import time
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -292,7 +294,9 @@ class Combat(FieldCombat, CombatStamina):
         if self.field_switch(hp):
             self._manual_locked = False
             return
-        if bars:
+        # In a fight: an enemy bar, the COMBO counter, or damage dealt a moment ago. The bar of a big enemy close by
+        # is often cut at the top of the screen or drawn with its level beside it (苍雷之卫 I, live 12-03)
+        if bars or self.is_combo() or time.time() - self._progress_time < MANUAL_SEEK:
             self._manual_seek.reset()
             self._manual_holds = 0
             if not self._manual_locked:
