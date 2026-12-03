@@ -245,22 +245,28 @@ class GrowGear(GrowSoul):
             if not ok:
                 break
             self.device.click(GEAR_ENHANCE_CONFIRM)
-            # The level turns ~2 s after the tap, after a flash
-            changed = False
+            # The level turns ~2 s after the tap, after a flash. The 尤尼 owned drop by the cost of the button:
+            # that is the level bought, also at the last level where the page shows the highest level alone
+            # (no 强化, the level read fails there: three rarity-2 pieces were read as stuck at +6 at their +7)
+            bought = False
             for _ in self.loop(timeout=8):
                 if self.handle_level_up_popup():
                     continue
-                now = OCR_GEAR_LEVEL.ocr_single_line(self.device.image)
-                if self.appear(GEAR_ENHANCE_CHECK) and now > level:
-                    changed = True
-                    level = now
+                if not self.appear(GEAR_ENHANCE_CHECK):
+                    continue
+                if OCR_UNI.ocr_single_line(self.device.image) == uni - cost:
+                    bought = True
                     break
-            if not changed:
-                logger.warning('The level did not change, stop')
+            if not bought:
+                logger.warning('No 尤尼 spent on the tap, stop')
                 break
             self.device.click_record_remove(GEAR_ENHANCE_CONFIRM)
-            # The next level's materials fade in
+            level += 1
+            # The next level's materials fade in; at the highest level there is no 强化 any more
             self.wait_until_stable(GEAR_ENHANCE_CONFIRM)
+            if not self.appear(GEAR_ENHANCE_CONFIRM):
+                logger.info(f'Highest level +{level}')
+                break
         self.device.screenshot()
         end_uni = OCR_UNI.ocr_single_line(self.device.image)
         if level > start:
