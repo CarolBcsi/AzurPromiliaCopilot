@@ -14,21 +14,23 @@
 # A lock that was not touched for 30 minutes is considered abandoned. Prefer `run`, or start `keep` right after
 # `acquire`: a session that forgets to touch loses the device to the next one in line while still driving it.
 #
-# Preferred (no waiting at all): `request <owner>`, end your turn; the coordinator's `dispatch` takes the lock for the
-# first request when the device is free and wakes that agent, which then holds the lock and starts at once.
-# Waiting costs nothing: start `acquire <owner> 115` as ONE background command (Bash run_in_background, timeout
-# 7200000) and end your turn; you are woken when it returns. Never poll the lock, never use a Monitor for it.
+# Waiting: start `acquire <owner> 55` as ONE background command (Bash run_in_background, timeout 3600000) and end
+# your turn; you are woken when it returns: with the lock, or on its 55 min limit, then start it again at once (the
+# wake-up stays inside the 1 h prompt cache, cheaper than a cold wake after hours). Never poll, never use a Monitor.
+# (`request` + the coordinator's `dispatch` also exist, but a dispatched agent wakes with a cold cache after a long
+# wait and every dispatch costs a coordinator turn: use acquire.)
 # Waiters queue first come, first served. A waiter that stops (e.g. its background command hit the 2 h limit) keeps
 # its place for 30 minutes: start `acquire` again and it continues from the same place. Only waiters that are
 # actually waiting are served, so a stopped one never blocks the device.
 # Priorities: /tmp/apc-device.priority holds "owner tier" lines (lower tier first, default 5); an owner served in
 # the last two hours waits a round (tier + 2), so the priority owners alternate with the others instead of starving them;
-# every two hours of waiting take one tier off (aging), so a low tier is served within a few hours.
+# every two hours of waiting take one tier off (aging), so a low tier is served within a few hours. A tier with a
+# trailing "!" ("stroll 0!") is pinned: never the served penalty (what the owner said goes first, every time).
 set -uo pipefail
 LOCK=${APC_DEVICE_LOCK:-/tmp/apc-device.lock.d}
 QUEUE=${APC_DEVICE_QUEUE:-/tmp/apc-device.queue.d}
 STALE=1800
-TICKET_LIVE=${APC_TICKET_LIVE:-30}
+TICKET_LIVE=${APC_TICKET_LIVE:-120}
 TICKET_KEEP=1800
 PRIORITY=${APC_DEVICE_PRIORITY:-/tmp/apc-device.priority}
 SERVED=${APC_DEVICE_SERVED:-/tmp/apc-device.served.d}
@@ -103,12 +105,15 @@ best_waiter() {
   echo "$best"
 }
 tier_of() {
-  # Effective tier of an owner: its line in $PRIORITY (default 5), + 2 when it was served within $SERVED_PENALTY s
-  local o=$1 t=5 name value
+  # Effective tier of an owner: its line in $PRIORITY (default 5), + 2 when it was served within $SERVED_PENALTY s;
+  # a tier written with a trailing "!" (e.g. "stroll 0!") is pinned: no served penalty, the owner's top priority
+  local o=$1 t=5 name value pin=
   if [[ -f $PRIORITY ]]; then
-    while read -r name value _; do [[ $name == "$o" && $value =~ ^[0-9]+$ ]] && t=$value; done < "$PRIORITY"
+    while read -r name value _; do
+      if [[ $name == "$o" && $value =~ ^([0-9]+)(!?)$ ]]; then t=${BASH_REMATCH[1]}; pin=${BASH_REMATCH[2]}; fi
+    done < "$PRIORITY"
   fi
-  if [[ -e $SERVED/$o ]] && (( $(date +%s) - $(stat -c %Y "$SERVED/$o" 2>/dev/null || echo 0) < SERVED_PENALTY )); then
+  if [[ -z $pin && -e $SERVED/$o ]] && (( $(date +%s) - $(stat -c %Y "$SERVED/$o" 2>/dev/null || echo 0) < SERVED_PENALTY )); then
     t=$(( t + 2 ))
   fi
   echo "$t"

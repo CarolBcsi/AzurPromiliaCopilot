@@ -147,3 +147,90 @@ def stock_exp(stock) -> int:
 def items_of(target) -> Dict[ExpItem, int]:
     """An empty stock of the experience items of a target ('hero_soul' or 'kibo')"""
     return {item: 0 for item in ExpItem.of(target)}
+
+
+# 尤尼 a skill costs from each level to the next (skill_level, the same for every upgradable skill of the game)
+SKILL_COST = (2000, 5000, 8000, 12000, 15000, 20000, 30000, 45000, 60000, 80000, 150000)
+SKILL_MAX = len(SKILL_COST) + 1
+
+
+def skill_plan(levels, budget, max_level=SKILL_MAX):
+    """
+    Skill level-ups for a budget of 尤尼, the cheapest next level first. Every level adds the same 10 % of the
+    Lv1 multiplier, so the cheapest one is the most damage per 尤尼; ties go to the lower skill, then the order given.
+
+    Args:
+        levels (dict[Hashable, int]): Current level of each skill, e.g. {(row, slot): 3}
+        budget (int): 尤尼 that may be spent
+        max_level (int): Highest level to plan to
+
+    Returns:
+        list[tuple[Hashable, int, int]]: (skill, level from, cost) in the order to buy
+    """
+    levels = dict(levels)
+    order = {key: i for i, key in enumerate(levels)}
+    out = []
+    while True:
+        options = [(SKILL_COST[lv - 1], lv, order[key], key) for key, lv in levels.items()
+                   if 1 <= lv < min(max_level, SKILL_MAX)]
+        if not options:
+            break
+        cost, lv, _, key = min(options)
+        if cost > budget:
+            break
+        budget -= cost
+        out.append((key, lv, cost))
+        levels[key] = lv + 1
+    return out
+
+
+def level_targets(members, budget, priority=None):
+    """
+    Spread an exp budget over members.
+
+    Without a priority the cheapest next level first: the stats of a level are about the same at every level while
+    its cost grows, so this gives the most levels (and stats) for the exp. With a priority (member indexes, e.g. the
+    team by HP, lowest first) each member in turn takes levels up to its cap before the next one gets any: the
+    weakest member is raised first, the team wipes when it falls.
+
+    Args:
+        members (list[Member]):
+        budget (int): Experience that may be spent
+        priority (list[int]): Member indexes in the order they are served, None for the cheapest levels first
+
+    Returns:
+        dict[int, int]: Member index -> level to reach
+    """
+    if priority is not None:
+        by = {m.index: m for m in members}
+        targets = {m.index: m.level for m in members}
+        for index in [i for i in priority if i in by] + [m.index for m in members if m.index not in priority]:
+            member = by[index]
+            level, exp = member.level, member.exp
+            while level < member.cap:
+                cost = member.line.exp_to(level, exp, level + 1)
+                if cost > budget:
+                    break
+                budget -= cost
+                level, exp = level + 1, 0
+            targets[index] = level
+        return targets
+    by = {m.index: m for m in members}
+    state = {m.index: (m.level, m.exp) for m in members}
+    targets = {m.index: m.level for m in members}
+    while True:
+        options = []
+        for index, (level, exp) in state.items():
+            member = by[index]
+            if level >= member.cap:
+                continue
+            options.append((member.line.exp_to(level, exp, level + 1), level, index))
+        if not options:
+            break
+        cost, level, index = min(options)
+        if cost > budget:
+            break
+        budget -= cost
+        state[index] = (level + 1, 0)
+        targets[index] = level + 1
+    return targets

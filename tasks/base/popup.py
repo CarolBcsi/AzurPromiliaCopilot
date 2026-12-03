@@ -5,6 +5,7 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import GET_REWARD, POPUP_CANCEL, POPUP_CONFIRM, PREMIUM_FURNITURE_CHECK
 from assets.freebies.asset import SIGNIN_CHECK
+from assets.kiboduel.asset import DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE
 from assets.story.asset import (
     STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION)
 from module.base.base import ModuleBase
@@ -175,4 +176,25 @@ class PopupHandler(ModuleBase):
                 self.device.click(result.button)
                 self.story_skip_timer.reset()
                 return True
+        return False
+
+    """
+    Kibo duel left running (extras): KiboDuel only takes part, a duel found running is given up
+    """
+
+    def handle_duel_leftover(self, interval=3):
+        """
+        A kibo duel still running when a task starts: pause it and give it up, the result page DUEL DEFEAT is
+        then left through the page graph. Only the dialog 是否放弃对决？ is confirmed.
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(DUEL_FORFEIT_CHECK):
+            if self.appear_then_click(DUEL_FORFEIT_CONFIRM, interval=interval):
+                logger.info('Kibo duel left running: give it up')
+                return True
+            return False
+        if self.appear_then_click(DUEL_PAUSE, interval=interval):
+            return True
         return False

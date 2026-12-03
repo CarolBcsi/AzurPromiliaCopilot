@@ -34,6 +34,10 @@ FIELD_RETREAT_HP = 0.2
 FIELD_RETREAT_RUN = 5
 # Switch to another member below this HP
 FIELD_SWITCH_HP = 0.45
+# Bars of elites and bosses sit at the top of the screen (y 47), the floating bars of mobs below it; a floating bar
+# this thin belongs to an enemy far away (2-3 px far, 6 and more close by)
+ENEMY_TOP_BAR_Y = 80
+FAR_BAR_HEIGHT = 3
 
 
 def ring_fill(image, center, radius, threshold=190):
@@ -72,6 +76,8 @@ class FieldCombat(CombatState, CombatTeam):
     _field_switch = None
     _field_skill = None
     _field_ultimate = None
+    # Which side portrait the next turn of the rotation takes
+    _field_rotation = 0
 
     def field_attack(self, taps=3):
         """
@@ -110,10 +116,11 @@ class FieldCombat(CombatState, CombatTeam):
             self._field_ultimate.reset()
         if self.is_kibo_ready():
             self.field_tap(FIGHT_KIBO)
-        # Step toward the nearest enemy when it is far: its bar is small and high on the screen
-        bar = bars[0] if bars else None
-        if bar is not None and bar.w < 60 and bar.y < 300:
-            dx = max(min((bar.center[0] - 640) / 320, 1.), -1.)
+        # Step toward a far enemy: its floating bar is thin and high on the screen. The width of the red fill is
+        # its HP, not the distance, and the bar of an elite or a boss sits at the top whatever the distance
+        far = [bar for bar in bars if bar.y > ENEMY_TOP_BAR_Y and bar.h <= FAR_BAR_HEIGHT and bar.y < 300]
+        if far:
+            dx = max(min((far[0].center[0] - 640) / 320, 1.), -1.)
             self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=-JOYSTICK_RADIUS, duration=0.6)
         self.field_attack()
 
@@ -133,9 +140,17 @@ class FieldCombat(CombatState, CombatTeam):
         low = hp is not None and hp < FIELD_SWITCH_HP
         if not low and since < SWITCH_INTERVAL:
             return False
+        # The side portraits are the other two in team order: taking the top one every time swaps two members
+        # and never brings the third in. The healthiest one when low, otherwise top and bottom by turns
+        side_hp = self.team_side_hp()
+        if low and any(h is not None for h in side_hp):
+            index = max(range(len(side_hp)), key=lambda i: -1. if side_hp[i] is None else side_hp[i])
+        else:
+            index = self._field_rotation % len(SIDE_PORTRAITS)
+            self._field_rotation += 1
         text = 'unknown' if hp is None else f'{hp:.0%}'
-        logger.info(f'Switch the member on the field, HP {text}')
-        self.field_tap(SIDE_PORTRAITS[0])
+        logger.info(f'Switch the member on the field, HP {text}, side {index} of {side_hp}')
+        self.field_tap(SIDE_PORTRAITS[index])
         self._field_switch.reset()
         return True
 

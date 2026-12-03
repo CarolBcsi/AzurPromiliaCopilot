@@ -1,6 +1,6 @@
 """
-Generate tasks/<feature>/keywords/*.py, assets/item/icons/, assets/map/icons/ and assets/map/<plane>/objects.json
-from game data.
+Generate tasks/<feature>/keywords/*.py, assets/item/icons/, assets/map/icons/, assets/map/<plane>/objects.json
+and assets/story/quest/quest_nodes.json from game data.
 
 The input is a projection made by AzurPromiliaData (`promilia-data project-current`), the
 data repo is not a runtime dependency of APC. See docs/DATA.md.
@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from collections import Counter, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -178,7 +179,79 @@ def render(value, indent, prefix='', force=False):
         pad = ' ' * (indent + 4)
         body = ''.join(f'{pad}{render(v, indent + 4)},\n' for v in value)
         return f'(\n{body}{" " * indent})'
+    if isinstance(value, str) and indent + len(prefix) + _width(repr(value)) + 1 > WIDTH:
+        # A long text (quest step descriptions): adjacent literals in parentheses, one line each
+        pad = ' ' * (indent + 4)
+        parts, current = [], ''
+        for char in value:
+            if current and len(pad) + _width(repr(current + char)) > WIDTH:
+                parts.append(current)
+                current = ''
+            current += char
+        parts.append(current)
+        body = ''.join(f'{pad}{part!r}\n' for part in parts)
+        return f'(\n{body}{" " * indent})'
     return repr(value)
+
+
+def _width(text):
+    """Display width of a line as ruff counts it, wide (CJK) characters count 2"""
+    return sum(2 if unicodedata.east_asian_width(c) in 'WF' else 1 for c in text)
+
+
+# QuestType icons (quest_types icons) -> QuestType.<name>_file
+QUEST_TYPE_ICONS = ('icon', 'task_icon', 'map_icon', 'map_icon_bg', 'optional_map_icon', 'optional_map_icon_bg',
+                    'optional_main_city_icon', 'pending_map_icon', 'pending_map_icon_bg', 'interactive_icon')
+
+
+def _xyz(position):
+    return tuple(round(v, 2) for v in position) if position else ()
+
+
+def _objective(c):
+    """A condition of quest_graphs.json -> QuestObjective fields, defaults left out"""
+    track = c.get('track') or {}
+    point = track.get('transfer_point') or {}
+    npc = c.get('npc_data') or {}
+    position = track.get('position') or track.get('object_position')
+    if not position and track.get('object') and track['object'] == (c.get('npc') or npc.get('npc')):
+        # The tracked object is the objective's NPC
+        position = npc.get('position')
+    out = {
+        'kind': c.get('kind') or str(c.get('handler')), 'form': c.get('class') or 0, 'step': c.get('step') or 0,
+        'plane': track.get('plane') or 0,
+        'position': _xyz(position),
+        'landing_plane': point.get('plane') or 0,
+        'landing': _xyz(point.get('position')), 'scene': c.get('scene') or 0, 'scene_plane': c.get('scene_plane') or 0,
+        'npc': c.get('npc') or npc.get('npc') or 0,
+        'unit': npc.get('unit') or 0, 'npc_plane': npc.get('plane') or 0, 'npc_position': _xyz(npc.get('position')),
+        'range': c.get('range') or 0, 'story': c.get('story') or 0,
+        'enemies': tuple((e.get('spawner') or 0, e.get('plane') or 0, _xyz(e.get('position')))
+                         for e in c.get('enemies') or () if e),
+        'items': tuple((i['item'], i['count']) for i in c.get('items') or ()),
+        'time': (c['start'], c['end']) if c.get('start') is not None or c.get('end') is not None else (),
+        'next_day': bool(c.get('next_day')),
+        'condition': c.get('achievement_condition') or '', 'level': c.get('level') or 0,
+        'quest': c.get('task') or 0, 'dungeon': c.get('dungeon') or 0}
+    return {k: v for k, v in out.items() if k == 'kind' or v not in (0, '', (), False)}
+
+
+def _action(a):
+    out = {'kind': a.get('kind') or '', 'story': a.get('story') or 0, 'page': a.get('page') or '',
+           'transfer': a.get('transfer') or 0}
+    return {k: v for k, v in out.items() if k == 'kind' or v not in (0, '')}
+
+
+def quest_graph(record):
+    """A record of quest_graphs.json -> a row of assets/story/quest/quest_nodes.json, nodes in play order"""
+    nodes = {n['id']: n for n in record['nodes']}
+    rows = []
+    for ident in record['order']:
+        n = nodes[ident]
+        rows.append({'id': ident, 'type': n.get('type_name') or str(n['type']), 'prev': n['prev'], 'next': n['next'],
+                     'objectives': [_objective(c) for c in n['conditions']],
+                     'before': [_action(a) for a in n['before']], 'after': [_action(a) for a in n['after']]})
+    return {'quest': _int(record['id']), 'root': record['root'], 'end': record['end'], 'nodes': rows}
 
 
 class Generator:
@@ -357,8 +430,18 @@ class Generator:
                     kwargs.update(labor_places=tuple(sorted(places.items())))
             if limits.get(group):
                 kwargs.update(limits=tuple(sorted(limits[group])))
+            if rows[0].get('size'):
+                kwargs.update(size=tuple(rows[0]['size']))
             building.add('HomeBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(building)
+        block = self.module('home', 'block', ['HomeBlock'])
+        for row in sorted(self.data.load('home_blocks'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeBlock', _int(row['id']))
+            kwargs.update(group=row['group'], level=row['level'], sequence=row['sequence'],
+                          block_type=row['block_type'], start=tuple(row['start'] or ()), end=tuple(row['end'] or ()),
+                          size=tuple(row['size'] or ()), unlock=row['unlock'] or '')
+            block.add('HomeBlock', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(block)
         # Production recipes
         product = self.module('home', 'product', ['HomeProduct'])
         for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
@@ -680,7 +763,9 @@ class Generator:
                           position=_xz(row['position']), landing=_xz(landing['position']) if landing else (),
                           arrival_plane_id=arrival or 0, unlock=row['unlock'] or '', icon=row['icon'] or '',
                           icon_file=self.map_icon(row['icon'], f'Teleport_{ident}'), fog_mask=row['fog_mask'] or '',
-                          object=row['object'] or 0)
+                          object=row['object'] or 0, height=_round(row['position'][1], 2),
+                          landing_height=_round(landing['position'][1], 2) if landing else 0.,
+                          fog_hidden=bool(row.get('fog_mask_unlocked')))
             teleport.add('Teleport', kwargs['name'], comment=f'{kwargs["cn"]} / {kind}', **kwargs)
         modules.append(teleport)
 
@@ -778,7 +863,8 @@ class Generator:
                 unlock=row['unlock'] or '', first_chest=chest['id'] if chest else 0,
                 first_chest_reward=self.use(_refs(chest['reward_display'])) if chest else (),
                 reborn=row['reborn'] or '', icon=row['icon'] or '',
-                icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'))
+                icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'),
+                levels=tuple(tuple(lv) for lv in row.get('levels') or ()), catch_hp=row.get('catch_hp') or 0)
             module.add('WorldBoss', kwargs['name'], comment=f'{kwargs["cn"]} / {row["kind"]}', **kwargs)
         self.finish('world', [module])
 
@@ -865,7 +951,28 @@ class Generator:
             kwargs.update(item=item, power=row['catch_value'], quality=row['quality'] or 0,
                           rarity_order=row['rarity_order'], fixed=row['fixed'])
             card.add('StarlinkCardKind', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('kibo', [labour, species, card])
+        # Where each codex species is obtained
+        source = self.module('kibo', 'source', ['KiboSource'])
+        eggs = {_int(r['id']) for r in self.data.load('kibo_eggs')}
+        regions = {_int(r['id']): r for r in self.data.load('world_regions')}
+        for row in sorted(self.data.load('kibo_sources'), key=lambda r: (r['codex'], _int(r['id']))):
+            kwargs = self.kw(row, 'KiboSource', _int(row['id']))
+            region = regions.get((row['hint_place'] or {}).get('region_id') or 0)
+            kwargs.update(
+                codex=row['codex'], codex_suffix=row['codex_suffix'] or '', rarity=row['rarity'] or 0,
+                catchable=row['catchable'],
+                wild=tuple((w['plane'], _round(w['position'][0]), _round(w['position'][1])) for w in row['wild']),
+                fights=tuple((f['plane'], _round(f['position'][0]), _round(f['position'][1]), f['kind'], f['group'])
+                             for f in row['fights']),
+                bosses=tuple(row['bosses']), eggs=tuple(e['egg'] for e in row['eggs'] if e['egg'] in eggs),
+                egg_shops=tuple((e['egg'], s['good'], s['shop']) for e in row['eggs'] for s in e['shops']),
+                egg_wild=tuple((e['egg'], w['plane'], _round(w['position'][0]), _round(w['position'][1]))
+                               for e in row['eggs'] for w in e['wild']),
+                habitat=tuple(row['habitat']), hint=(row['hint'] or {}).get('zh-CN', ''),
+                hint_plane=region['plane'] if region else 0, hint_region=region and _int(region['id']) or 0,
+                refresh=(row['refresh'] or {}).get('daily') or '')
+            source.add('KiboSource', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('kibo', [labour, species, card, source])
 
     def gen_codex(self):
         """
@@ -956,6 +1063,11 @@ class Generator:
                        name=f'GrowLine_{ident}', cn='灵子', en='', jp='アニマ', kind='soul', rarity=rarity,
                        levels=levels(soul_levels[rarity]),
                        ranks=ranks(same(souls[rarity], f'灵子 rarity {rarity}')) if souls[rarity] else ())
+        soul = self.module('grow', 'soul', ['Soul'])
+        for row in sorted(self.data.load('soulessences'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'Soul', _int(row['id']))
+            kwargs.update(rarity=row['rarity'], profession=row['profession'] or 0, fodder_exp=row['fodder_exp'] or 0)
+            soul.add('Soul', kwargs['name'], comment=kwargs['cn'], **kwargs)
         items = {(i['table'], _int(i['id'])): i for i in self.data.load('items')}
         exp = self.module('grow', 'exp', ['ExpItem'])
         for row in sorted(self.data.load('exp_items'), key=lambda r: (r['target'], r['exp'])):
@@ -970,7 +1082,68 @@ class Generator:
             kwargs = self.kw(row, 'WorldDifficulty', _int(row['id']))
             kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
             difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('grow', [module, exp, difficulty])
+        self.finish('grow', [module, soul, exp, difficulty])
+
+    def gen_story(self):
+        """Quests with their steps and HUD lines, the quest types with their icons, the quest graphs"""
+        if not os.path.exists(os.path.join(self.data.folder, 'quests.json')):
+            return
+        quests = sorted(self.data.load('quests'), key=lambda r: _int(r['id']))
+        quest_ids = {_int(r['id']) for r in quests}
+        steps = sorted((r for r in self.data.load('quest_steps') if r['quest'] in quest_ids),
+                       key=lambda r: _int(r['id']))
+        step_quest = {_int(r['id']): r['quest'] for r in steps}
+        targets = sorted((r for r in self.data.load('quest_targets') if r['step'] in step_quest),
+                         key=lambda r: _int(r['id']))
+        targets_of = defaultdict(list)
+        for row in targets:
+            targets_of[row['step']].append(_int(row['id']))
+
+        types = self.module('story', 'quest_type', ['QuestType'])
+        for row in sorted(self.data.load('quest_types'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'QuestType', ident)
+            kwargs.update(english=row['english'] or '', order=row['order'] or 0, color=row['color'] or '')
+            for icon in QUEST_TYPE_ICONS:
+                kwargs[f'{icon}_file'] = self.map_icon(row['icons'].get(icon), f'QuestType_{ident}')
+            types.add('QuestType', kwargs['name'], comment=kwargs['cn'], **kwargs)
+
+        module = self.module('story', 'quest', ['Quest'])
+        for row in quests:
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'Quest', ident)
+            kwargs.update(type=row['type'], tab=row['tab'], prev=tuple(row['prev']), level=row['level'] or 0,
+                          condition=row['unlock'] or '', trigger=row['trigger'] or '', auto_accept=row['auto_accept'],
+                          exp=row['exp'] or 0, rewards=self.use(_refs(row['rewards'])), steps=tuple(row['steps']))
+            module.add('Quest', kwargs['name'], comment=kwargs['cn'] or None, **kwargs)
+
+        step_module = self.module('story', 'step', ['QuestStep'])
+        for row in steps:
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'QuestStep', ident, field='desc')
+            kwargs.update(quest=row['quest'], node=row['node'], targets=tuple(targets_of.get(ident, ())),
+                          reward_drop=row['reward_drop'] or 0,
+                          reward=tuple((r['table'] or '', r['id'], r['min'], r['max']) for r in row['reward']),
+                          mutex_spawners=tuple(row['mutex_spawners']))
+            step_module.add('QuestStep', kwargs['name'], **kwargs)
+
+        target_module = self.module('story', 'target', ['QuestTarget'])
+        for row in targets:
+            ident = _int(row['id'])
+            kwargs = self.kw(row, 'QuestTarget', ident, field='desc')
+            kwargs.update(step=row['step'], quest=step_quest[row['step']], button=_cn(row, 'btn'),
+                          deliver=_cn(row, 'deliver'), counted=bool(row['counted']))
+            target_module.add('QuestTarget', kwargs['name'], **kwargs)
+        self.finish('story', [types, module, step_module, target_module])
+
+        if os.path.exists(os.path.join(self.data.folder, 'quest_graphs.json')):
+            graphs = [quest_graph(r) for r in self.data.load('quest_graphs') if _int(r['id']) in quest_ids]
+            lines = ['{', f' "source": {json.dumps(self.data.version, ensure_ascii=False)},', ' "quests": [']
+            for i, graph in enumerate(sorted(graphs, key=lambda g: g['quest'])):
+                end = ',' if i < len(graphs) - 1 else ''
+                lines.append('  ' + json.dumps(graph, ensure_ascii=False, separators=(',', ':')) + end)
+            lines += [' ]', '}']
+            self.files['assets/story/quest/quest_nodes.json'] = '\n'.join(lines) + '\n'
 
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""
@@ -1038,6 +1211,7 @@ class Generator:
         self.gen_kibo()
         self.gen_codex()
         self.gen_grow()
+        self.gen_story()
         self.gen_items()
         index = {'source': self.data.version, 'icons': dict(sorted(self.map_icon_index.items()))}
         self.files[f'{MAP_ICON_DIR}/index.json'] = json.dumps(

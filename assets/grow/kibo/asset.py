@@ -43,6 +43,17 @@ FEED_CONFIRM = Asset(
         ),
     )
 )
+# 材料返还 after feeding a kibo past its cap: the fruits over it come back, closed by a tap below
+FEED_REFUND = Asset(
+    path=_path_, name='FEED_REFUND',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(586, 190, 694, 216), color=(185, 192, 189)
+            # source='~r02_after_stuck.webp'
+        ),
+    )
+)
 # 奇波喂食, the fruits: the label 经验果实
 FRUIT_CHECK = Asset(
     path=_path_, name='FRUIT_CHECK',

@@ -7,6 +7,7 @@ from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.target import KiboSpotLog
 from tasks.map.keywords import Teleport
 from tasks.map.route.record import RouteRecord
+from module.config.config_file import ConfigFile
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
@@ -53,7 +54,7 @@ class StubKibo(KiboCatch):
 
 
 def record_at(tmp_path):
-    return RouteRecord(str(tmp_path / 'route.json'))
+    return RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
 
 
 def statuses(file):
@@ -104,7 +105,7 @@ class TestKiboPlans:
 
 class TestKiboHunt:
     def test_catch_until_need(self, tmp_path):
-        file = str(tmp_path / 'route.json')
+        file = ConfigFile('apc', 'route', folder=str(tmp_path))
         main = StubKibo(results=['caught', 'caught'])
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=2, record=RouteRecord(file)) == 2
@@ -118,7 +119,7 @@ class TestKiboHunt:
         assert main.STOP_THRESHOLD == 5
 
     def test_look_around(self, tmp_path):
-        file = str(tmp_path / 'route.json')
+        file = ConfigFile('apc', 'route', folder=str(tmp_path))
         # Spot 1: nothing ahead, a kibo behind; spot 2: nothing at all; spot 3: a kibo ahead
         main = StubKibo(results=['none', 'caught', 'none', 'none', 'none', 'caught'])
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
@@ -127,7 +128,7 @@ class TestKiboHunt:
         assert statuses(file) == ['done', 'done', 'failed']
 
     def test_rerun_skips_visited(self, tmp_path):
-        file = str(tmp_path / 'route.json')
+        file = ConfigFile('apc', 'route', folder=str(tmp_path))
         main = StubKibo(results=['caught'])
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
@@ -143,7 +144,7 @@ class TestKiboHunt:
         assert main.results == ['caught']
 
     def test_empty_spots(self, tmp_path):
-        file = str(tmp_path / 'route.json')
+        file = ConfigFile('apc', 'route', folder=str(tmp_path))
         # No kibo anywhere: every spot is looked at twice and tried again later
         main = StubKibo()
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
@@ -159,7 +160,7 @@ class TestKiboHunt:
         assert main.turns == []
 
     def test_unreachable(self, tmp_path):
-        file = str(tmp_path / 'route.json')
+        file = ConfigFile('apc', 'route', folder=str(tmp_path))
         main = StubKibo(results=['caught'], walks=['stuck'])
         main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1

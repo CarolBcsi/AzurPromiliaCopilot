@@ -1,5 +1,82 @@
 {
  "icons": {
+  "UI/Icon/Interact/tex_common_icon_task_huodong.png": {
+   "file": "7db4d51bea34b45f.webp",
+   "size": [
+    52,
+    44
+   ],
+   "source_sha256": "7db4d51bea34b45fdcc0c9678c0d3ebce03cbafe2a81bad4dac4cdf2824cdbd4",
+   "source_size": [
+    52,
+    44
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_6",
+    "QuestType_7"
+   ]
+  },
+  "UI/Icon/Interact/tex_common_icon_task_lvtu.png": {
+   "file": "88c306a16ae1b444.webp",
+   "size": [
+    52,
+    44
+   ],
+   "source_sha256": "88c306a16ae1b444f1ba21ed0afe115ab9a15eb433cc85ede67c73ea6ab76ce6",
+   "source_size": [
+    52,
+    44
+   ],
+   "used_by": [
+    "QuestType_3"
+   ]
+  },
+  "UI/Icon/Interact/tex_common_icon_task_xieban.png": {
+   "file": "00cea9243996aea1.webp",
+   "size": [
+    52,
+    44
+   ],
+   "source_sha256": "00cea9243996aea16d22ad48367993dddf872dfc30dc3767cd8b4e5014e9bf40",
+   "source_size": [
+    52,
+    44
+   ],
+   "used_by": [
+    "QuestType_10"
+   ]
+  },
+  "UI/Icon/Interact/tex_common_icon_task_zhixian.png": {
+   "file": "33e25bfe9bf48c31.webp",
+   "size": [
+    52,
+    44
+   ],
+   "source_sha256": "33e25bfe9bf48c318935e365a392d9754cd233719bd7a0095036b2f93bb97f47",
+   "source_size": [
+    52,
+    44
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/Interact/tex_common_icon_task_zhuxian.png": {
+   "file": "38c3b8d978a16cca.webp",
+   "size": [
+    52,
+    44
+   ],
+   "source_sha256": "38c3b8d978a16cca31881b496b165df34dd3b4d903d1522d6f65c16085fa47e3",
+   "source_size": [
+    52,
+    44
+   ],
+   "used_by": [
+    "QuestType_1"
+   ]
+  },
   "UI/Icon/MapFilter/tex_worldfiltermarkscreening_icon_1001.png": {
    "file": "1b03f44b3afebbd8.webp",
    "size": [
@@ -781,6 +858,70 @@
     "MapMarkerType_96"
    ]
   },
+  "UI/Icon/MapNode/tex_icon_mapnode_huodong.png": {
+   "file": "9f9f39d6dd824d8a.webp",
+   "size": [
+    96,
+    96
+   ],
+   "source_sha256": "9f9f39d6dd824d8a339051c3d4124ded6891ba0e21895d20598c809004257368",
+   "source_size": [
+    96,
+    96
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_7"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_huodong_op.png": {
+   "file": "6c636fa020c454d1.webp",
+   "size": [
+    38,
+    56
+   ],
+   "source_sha256": "6c636fa020c454d1b9689d7ec0ed2ade7411196ec1e1a90eff21ece5f58bc350",
+   "source_size": [
+    38,
+    56
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_7"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_huodong_pd.png": {
+   "file": "6eca770d4f7f0b53.webp",
+   "size": [
+    96,
+    96
+   ],
+   "source_sha256": "6eca770d4f7f0b53040d9dc74044994b40269333d960071288b0e6b4b2f7ce0d",
+   "source_size": [
+    96,
+    96
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_7"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_huodongbg.png": {
+   "file": "c44356b969ab7015.webp",
+   "size": [
+    58,
+    58
+   ],
+   "source_sha256": "c44356b969ab701581bf2b26c06bf09ab47c57e16e6d283f4b4d0b6ec8049071",
+   "source_size": [
+    58,
+    58
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_7"
+   ]
+  },
   "UI/Icon/MapNode/tex_icon_mapnode_jihuisuo.png": {
    "file": "bde474118e319095.webp",
    "size": [
@@ -793,7 +934,83 @@
     93
    ],
    "used_by": [
-    "MapMarkerType_19"
+    "MapMarkerType_19",
+    "QuestType_6"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_jihuisuobg.png": {
+   "file": "4a4274b29efa7f8b.webp",
+   "size": [
+    58,
+    58
+   ],
+   "source_sha256": "4a4274b29efa7f8bfd2d768fdaeffe64611d8664b9a6c87d0adfa2e380db61f5",
+   "source_size": [
+    58,
+    58
+   ],
+   "used_by": [
+    "QuestType_6"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_journey.png": {
+   "file": "01973ddc8c3da3b2.webp",
+   "size": [
+    92,
+    93
+   ],
+   "source_sha256": "01973ddc8c3da3b233b61bb89557ccff25d488a224aab5fca98af9bbe5e7b4ad",
+   "source_size": [
+    92,
+    93
+   ],
+   "used_by": [
+    "QuestType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_journey_op.png": {
+   "file": "f334de938d4f6918.webp",
+   "size": [
+    47,
+    46
+   ],
+   "source_sha256": "f334de938d4f69184696fb633134314bbb4dd1f4f690197b374ddaf70757316d",
+   "source_size": [
+    47,
+    46
+   ],
+   "used_by": [
+    "QuestType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_journeybg.png": {
+   "file": "bcbfacf75cb7ae5a.webp",
+   "size": [
+    58,
+    58
+   ],
+   "source_sha256": "bcbfacf75cb7ae5a8074335667dcd45ea6c7a0217cc064db6c0260f25e04176c",
+   "source_size": [
+    58,
+    58
+   ],
+   "used_by": [
+    "QuestType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_juesebg.png": {
+   "file": "4cd93bc4d2e69482.webp",
+   "size": [
+    58,
+    58
+   ],
+   "source_sha256": "4cd93bc4d2e694822f3958ca1909983fbb0709bd166a7b8b626b7925a419c40b",
+   "source_size": [
+    58,
+    58
+   ],
+   "used_by": [
+    "QuestType_10"
    ]
   },
   "UI/Icon/MapNode/tex_icon_mapnode_kiboduelpvpcenter.png": {
@@ -1110,6 +1327,82 @@
     "MapMarkerType_28"
    ]
   },
+  "UI/Icon/MapNode/tex_icon_mapnode_smallhuodongbg.png": {
+   "file": "98824e39a8582e3b.webp",
+   "size": [
+    38,
+    38
+   ],
+   "source_sha256": "98824e39a8582e3b8e5956bfcf13680aa21666ab72ad97448de6f2ae58560bfe",
+   "source_size": [
+    38,
+    38
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_7"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_smalljourneybg.png": {
+   "file": "9f8c4176c95cce9a.webp",
+   "size": [
+    38,
+    38
+   ],
+   "source_sha256": "9f8c4176c95cce9a03c55d1237f962a117f6767d6a90d2951b1b31cd62f9218d",
+   "source_size": [
+    38,
+    38
+   ],
+   "used_by": [
+    "QuestType_3"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_smallxiebanbg.png": {
+   "file": "254b3830c24f94c6.webp",
+   "size": [
+    38,
+    38
+   ],
+   "source_sha256": "254b3830c24f94c676aad17d4d5ab27846084f47811bd2e49d15d8d9cd8c3ab8",
+   "source_size": [
+    38,
+    38
+   ],
+   "used_by": [
+    "QuestType_10"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_smallzhixianbg.png": {
+   "file": "0c7c682de337d559.webp",
+   "size": [
+    38,
+    38
+   ],
+   "source_sha256": "0c7c682de337d5598fd1044b7609585ff5b60dcb2dba715b6a09cf826b8d79a6",
+   "source_size": [
+    38,
+    38
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_smallzhuxianbg.png": {
+   "file": "4193c5f3c67a61c9.webp",
+   "size": [
+    38,
+    38
+   ],
+   "source_sha256": "4193c5f3c67a61c925d265706f5bda625ead2466245d4038895f1b4d6db72326",
+   "source_size": [
+    38,
+    38
+   ],
+   "used_by": [
+    "QuestType_1"
+   ]
+  },
   "UI/Icon/MapNode/tex_icon_mapnode_specialqibo.png": {
    "file": "d3f6505dda21b1ab.webp",
    "size": [
@@ -1222,6 +1515,323 @@
    ],
    "used_by": [
     "MapMarkerType_25"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_xieban.png": {
+   "file": "07385895135a88c3.webp",
+   "size": [
+    92,
+    92
+   ],
+   "source_sha256": "07385895135a88c3e7078194fd85f1adb9c172b8a15d36b688a968b7a54d70fc",
+   "source_size": [
+    92,
+    92
+   ],
+   "used_by": [
+    "QuestType_10"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_xieban_op.png": {
+   "file": "36f047599d682eb4.webp",
+   "size": [
+    49,
+    44
+   ],
+   "source_sha256": "36f047599d682eb42a6d43a7c11b01924868be57300f4edcb567598dd45a1127",
+   "source_size": [
+    49,
+    44
+   ],
+   "used_by": [
+    "QuestType_10"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_xieban_pd.png": {
+   "file": "153bd12d097b16cb.webp",
+   "size": [
+    92,
+    92
+   ],
+   "source_sha256": "153bd12d097b16cb82d3ee5ddc259bc3e22dc03f965e3fad22876617cb2ceabf",
+   "source_size": [
+    92,
+    92
+   ],
+   "used_by": [
+    "QuestType_10"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhixian.png": {
+   "file": "96ee5753fd569f8e.webp",
+   "size": [
+    92,
+    93
+   ],
+   "source_sha256": "96ee5753fd569f8e7975d7a1083518141bb6237a2bd0226e543fed0449b8bc73",
+   "source_size": [
+    92,
+    93
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhixian_op.png": {
+   "file": "f90c216974881fbf.webp",
+   "size": [
+    52,
+    49
+   ],
+   "source_sha256": "f90c216974881fbf9de57fc5a48c15b64c6f952e7abd6a81c8de9d34c63500f3",
+   "source_size": [
+    52,
+    49
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhixian_pd.png": {
+   "file": "80c8ca0bc22d0318.webp",
+   "size": [
+    92,
+    93
+   ],
+   "source_sha256": "80c8ca0bc22d0318500d93891bf99868fbcb2416ba89be26f63440355571c357",
+   "source_size": [
+    92,
+    93
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhixianbg.png": {
+   "file": "e7f8bba1d88d21b5.webp",
+   "size": [
+    58,
+    58
+   ],
+   "source_sha256": "e7f8bba1d88d21b5e95f2e66727cd40996d94cc3eb53f9749156cc5327b9cdd6",
+   "source_size": [
+    58,
+    58
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhuxian.png": {
+   "file": "e71c323c34e771fa.webp",
+   "size": [
+    92,
+    92
+   ],
+   "source_sha256": "e71c323c34e771fa1818f3ad35c6f01761fb033919500b15aa86eff7b2e56d2e",
+   "source_size": [
+    92,
+    92
+   ],
+   "used_by": [
+    "QuestType_1"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhuxian_op.png": {
+   "file": "a4e4655c8e2266ad.webp",
+   "size": [
+    52,
+    52
+   ],
+   "source_sha256": "a4e4655c8e2266ad06349b721bb9e5419b6e6769e5123db72e3788f17e3f893d",
+   "source_size": [
+    52,
+    52
+   ],
+   "used_by": [
+    "QuestType_1"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhuxian_pd.png": {
+   "file": "cef675eceec7057d.webp",
+   "size": [
+    92,
+    92
+   ],
+   "source_sha256": "cef675eceec7057d817da77be8e7a6e86bed84c465948055257e26751b5041f7",
+   "source_size": [
+    92,
+    92
+   ],
+   "used_by": [
+    "QuestType_1"
+   ]
+  },
+  "UI/Icon/MapNode/tex_icon_mapnode_zhuxianbg.png": {
+   "file": "4cd93bc4d2e69482.webp",
+   "size": [
+    58,
+    58
+   ],
+   "source_sha256": "4cd93bc4d2e694822f3958ca1909983fbb0709bd166a7b8b626b7925a419c40b",
+   "source_size": [
+    58,
+    58
+   ],
+   "used_by": [
+    "QuestType_1"
+   ]
+  },
+  "UI/Icon/TaskType/tex_icon_mapnode_huodong.png": {
+   "file": "5b707e45f33e72b0.webp",
+   "size": [
+    96,
+    96
+   ],
+   "source_sha256": "5b707e45f33e72b04bb24890c11952a6f43d57d9953cbf54a735d19f4e201837",
+   "source_size": [
+    96,
+    96
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_7"
+   ]
+  },
+  "UI/Icon/TaskType/tex_icon_mapnode_journey.png": {
+   "file": "01973ddc8c3da3b2.webp",
+   "size": [
+    92,
+    93
+   ],
+   "source_sha256": "01973ddc8c3da3b233b61bb89557ccff25d488a224aab5fca98af9bbe5e7b4ad",
+   "source_size": [
+    92,
+    93
+   ],
+   "used_by": [
+    "QuestType_3"
+   ]
+  },
+  "UI/Icon/TaskType/tex_icon_mapnode_xieban.png": {
+   "file": "07385895135a88c3.webp",
+   "size": [
+    92,
+    92
+   ],
+   "source_sha256": "07385895135a88c3e7078194fd85f1adb9c172b8a15d36b688a968b7a54d70fc",
+   "source_size": [
+    92,
+    92
+   ],
+   "used_by": [
+    "QuestType_10"
+   ]
+  },
+  "UI/Icon/TaskType/tex_icon_mapnode_zhixian.png": {
+   "file": "6f8b8a50763671cf.webp",
+   "size": [
+    92,
+    93
+   ],
+   "source_sha256": "6f8b8a50763671cf8e6c1c0f520adbda58f830d3452aa6f5fc759d427668bfc2",
+   "source_size": [
+    92,
+    93
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/TaskType/tex_icon_mapnode_zhuxian.png": {
+   "file": "e71c323c34e771fa.webp",
+   "size": [
+    92,
+    92
+   ],
+   "source_sha256": "e71c323c34e771fa1818f3ad35c6f01761fb033919500b15aa86eff7b2e56d2e",
+   "source_size": [
+    92,
+    92
+   ],
+   "used_by": [
+    "QuestType_1"
+   ]
+  },
+  "UI/Icon/TaskType/tex_task_icon_huodong.png": {
+   "file": "aafe2e3e9ee9f8d6.webp",
+   "size": [
+    44,
+    51
+   ],
+   "source_sha256": "aafe2e3e9ee9f8d615ecf7b4929de436cdf496986c42b1d6568eee340f9ecf02",
+   "source_size": [
+    44,
+    51
+   ],
+   "used_by": [
+    "QuestType_4",
+    "QuestType_7"
+   ]
+  },
+  "UI/Icon/TaskType/tex_task_icon_jihuisuo.png": {
+   "file": "0b64202f760020f0.webp",
+   "size": [
+    45,
+    39
+   ],
+   "source_sha256": "0b64202f760020f032fa07e15137e3e8b2761c655369bc7b9d159e6a80900d26",
+   "source_size": [
+    45,
+    39
+   ],
+   "used_by": [
+    "QuestType_6"
+   ]
+  },
+  "UI/Icon/TaskType/tex_task_icon_xieban.png": {
+   "file": "de24d98e63b29bc3.webp",
+   "size": [
+    40,
+    50
+   ],
+   "source_sha256": "de24d98e63b29bc399a86a7e64acbfb1ed1fda41091659cd83ede7aad2fc1456",
+   "source_size": [
+    40,
+    50
+   ],
+   "used_by": [
+    "QuestType_10"
+   ]
+  },
+  "UI/Icon/TaskType/tex_task_icon_zhixian.png": {
+   "file": "2699045ea6834f20.webp",
+   "size": [
+    45,
+    46
+   ],
+   "source_sha256": "2699045ea6834f2042b234f661f4487957266dca55e98ffc90679ab5a67e3b45",
+   "source_size": [
+    45,
+    46
+   ],
+   "used_by": [
+    "QuestType_2"
+   ]
+  },
+  "UI/Icon/TaskType/tex_task_icon_zhuxian.png": {
+   "file": "1a011d6a225e22c1.webp",
+   "size": [
+    52,
+    52
+   ],
+   "source_sha256": "1a011d6a225e22c10ebf9b5fa2bc4145c69f165b36c11c27089ce3682a903d25",
+   "source_size": [
+    52,
+    52
+   ],
+   "used_by": [
+    "QuestType_1"
    ]
   }
  },

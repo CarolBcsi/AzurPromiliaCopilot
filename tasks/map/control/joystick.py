@@ -17,6 +17,7 @@ import time
 
 import numpy as np
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.device.control import TouchBuilder
@@ -144,7 +145,10 @@ class Joystick:
         """
         logger.info(f'Joystick hold {bearing:.0f} for {seconds:.1f}s, run={run}')
         self.steer(bearing, run=run)
-        time.sleep(max(seconds, 0))
+        # Frames go on while the finger is down, the device sees the game move
+        timer = Timer(max(seconds, 0)).start()
+        while not timer.reached():
+            self.device.screenshot()
         self.release()
 
     def tap(self, point, contact=CONTACT_CAMERA):

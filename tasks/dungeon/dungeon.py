@@ -1,5 +1,4 @@
 from alasio.base.scheduler.task_entry import alasio_task
-from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.combat.prepare.asset import DIFFICULTY_LOCK
@@ -9,14 +8,17 @@ from assets.dungeon.page.asset import (
     DUNGEON_TAB_WEAPON,
 )
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily, page_main, page_main_quest
+from tasks.battle_pass.keywords import BattlePassTask
+from tasks.battle_pass.progress import BattlePassProgress
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.potion import StaminaPotion
 from tasks.combat.stamina import STAMINA_MINUTES
 from tasks.combat.team import CombatTeam
-from tasks.dungeon.keywords import DailyDungeon
-from tasks.dungeon.main_quest import MAIN_QUEST_COST, MainQuest
+from tasks.dungeon.keywords import DailyDungeon, MainQuestStage
+from tasks.dungeon.main_quest import MainQuest
 from tasks.weekly.keywords import WeeklyBoss
 
 DUNGEON_TAB = Switch('DungeonTab', is_selector=True)
@@ -31,6 +33,7 @@ DIFFICULTY_PITCH = 55.6
 DIFFICULTY_Y = 235
 # Stage names on the capsule cards, the card list scrolls horizontally
 OCR_DUNGEON_CARDS = (40, 385, 710, 525)
+DUNGEON_CARD_LIST = DragList('DUNGEON_CARD_LIST', area=(40, 160, 710, 560), direction='right')
 # Detail panel on the right of the catalog
 OCR_DUNGEON_TITLE = (930, 150, 1140, 198)
 
@@ -53,7 +56,15 @@ def difficulty_lower(losses, fallback, losses_per_step):
     return losses // max(losses_per_step, 1)
 
 
-class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
+# Weekly tasks of 游记 the weekly runs are for, and the counters of APC that stand in for an unreadable card
+WEEKLY_TASK_COUNTERS = {
+    'BattlePassTask_1001203': 'DungeonWeekWeapon',
+    'BattlePassTask_1001204': 'DungeonWeekMaterial',
+    'BattlePassTask_1001205': 'MainQuestWeek',
+}
+
+
+class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePassProgress):
     def dungeon_title(self):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
@@ -80,24 +91,28 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
         logger.hr('Dungeon stage set', level=2)
         DUNGEON_TAB.set(dungeon.tab_keyword.name, main=self)
         order = sorted([d for d in DailyDungeon.all() if d.tab == dungeon.tab], key=lambda d: d.sort)
-        click_timer = Timer(2, count=3)
+        dragged = False
+        # Stages on screen before the last drag: the same after it is the end of the list
+        before = None
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             if self.dungeon_title() == dungeon.cn:
                 logger.info(f'Stage selected: {dungeon.cn}')
+                if dragged:
+                    # Drags that repeat on purpose, out of the record of clicks
+                    self.device.click_record_clear()
                 return True
-            if not click_timer.reached():
-                continue
             cards = self.dungeon_cards(dungeon)
             if dungeon in cards:
-                self.device.click(cards[dungeon].button)
-            elif cards:
-                # Scroll the card list toward the target
+                self.click_interval(cards[dungeon].button, interval=2)
+                continue
+            if cards:
+                if before is not None and set(cards) == before:
+                    break
+                before = set(cards)
+                # Toward the target, the cards are in the order of the data
                 visible = [order.index(d) for d in cards]
-                if order.index(dungeon) > max(visible):
-                    self.device.drag((600, 300), (150, 300), name='DUNGEON_CARD_NEXT')
-                else:
-                    self.device.drag((150, 300), (600, 300), name='DUNGEON_CARD_PREV')
-            click_timer.reset()
+                dragged = True
+                DUNGEON_CARD_LIST.drag(self, forward=order.index(dungeon) > max(visible))
         logger.warning(f'Stage {dungeon.cn} not selected')
         return False
 
@@ -349,15 +364,16 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
             out: page_main_quest
         """
         code = self.config.Dungeon.WeeklyMainQuest
+        cost = MainQuestStage.find_code(code).stamina
         logger.hr(f'Main quest {code}', level=1)
         logger.info(f'Main quest {code}: {need} runs of the week left')
-        self.potion_run(need=MAIN_QUEST_COST + reserve)
+        self.potion_run(need=cost + reserve)
         if self.config.Dungeon.ActiveSlot:
             self.ui_ensure(page_main)
             self.team_active_set(self.config.Dungeon.ActiveSlot)
         self.ui_ensure(page_main_quest)
         stamina = self.stamina_get()
-        if stamina is None or stamina < MAIN_QUEST_COST + reserve:
+        if stamina is None or stamina < cost + reserve:
             logger.info(f'Stamina {stamina}, not enough for the main quest')
             return 0, False
         if not self.main_quest_stage_set(code):
@@ -365,7 +381,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
             return 0, True
         self.main_quest_running = True
         try:
-            self.combat(cost=MAIN_QUEST_COST, limit=need, reserve=reserve)
+            self.combat(cost=cost, limit=need, reserve=reserve)
         finally:
             self.main_quest_running = False
         if self.combat_claimed:
@@ -387,6 +403,31 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
         if not self.config.Dungeon.MaxRuns:
             return None
         return self.config.Dungeon.MaxRuns - self.config.DungeonRunsToday.Value
+
+    def dungeon_weekly_sync(self, dungeon):
+        """
+        Take the progress of the weekly tasks from 游记 when the counters say runs are left: the game counts the
+        runs done by hand too (a coverage audit found 主线委托 4/5 there and 3 in APC). A card that cannot be read
+        leaves its counter as it is.
+
+        Pages:
+            in: Any
+            out: page_battle_pass if read
+        """
+        if not self.dungeon_main_quest_need() and not self.dungeon_weekly_plan(dungeon):
+            return
+        cards = self.battle_pass_progress('weekly')
+        for name, counter_name in WEEKLY_TASK_COUNTERS.items():
+            card = cards.get(BattlePassTask.find(name))
+            if card is None:
+                logger.warning(f'Battle pass card {name} not read, keep the counter {counter_name}')
+                continue
+            counter = getattr(self.config, counter_name)
+            counter.update()
+            value = card.total if card.done else card.current
+            if counter.Value != value:
+                logger.info(f'{counter_name}: {counter.Value} -> {value}, from 游记 ({card})')
+                counter.set(value)
 
     def dungeon_weekly(self, dungeon, reserve):
         """
@@ -536,6 +577,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
         reserve = self.config.Dungeon.StaminaReserve + self.dungeon_weekly_reserve()
         runs = self.config.DungeonRunsToday.Value
         result = 'stamina'
+        self.dungeon_weekly_sync(dungeon)
         if self.dungeon_weekly(dungeon, reserve):
             result = self.dungeon_run(dungeon, reserve)
         if self.config.DungeonRunsToday.Value > runs:

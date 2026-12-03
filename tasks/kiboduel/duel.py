@@ -5,16 +5,13 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.kiboduel.asset import (
-    DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
-    DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
+    DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
 from module.base.button import ClickButton
 from module.device.control import insert_swipe
 from module.ocr.ocr import Ocr
-from tasks.base.ui import UI
+from tasks.map.interact import WorldInteract
+from tasks.map.keywords import WorldInteraction_34
 
-# The interaction rows right of the character near an NPC, the duelist's one reads 奇波对决·<name>
-OCR_INTERACT = Ocr((700, 280, 1100, 470), name='OCR_INTERACT')
-DUEL_INTERACT = '奇波对决'
 # The button of the prep page reads 编成8只奇波开启对决 until the team has 8 kibo
 OCR_DUEL_START = Ocr((500, 662, 790, 698), name='OCR_DUEL_START')
 # Kibo box of the team editor: 4 columns of cards, the level "Lv.N" at the top of each card
@@ -51,32 +48,29 @@ def box_level_area(column, row):
     return x - 28, y - 10, x + 16, y + 10
 
 
-class KiboDuelUI(UI):
+class KiboDuelUI(WorldInteract):
     def duel_talk(self):
         """
-        Start the conversation with the duelist standing next to the character.
+        Start the conversation with the duelist standing next to the character: the row 奇波对决·<name>
+        (world_interact 34) is tapped until the prep page shows (SRC combat_enter_from_map).
 
         Returns:
             bool: If the prep page opened
 
         Pages:
             in: page_main, next to the duelist
-            out: the duel prep page
+            out: page_duel_prep
         """
         logger.hr('Duel talk', level=2)
-        timer = Timer(3, count=3)
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
                 return True
             if not self.is_in_main():
                 # VS splash between the world and the prep page
                 continue
-            if timer.reached():
-                rows = [r for r in OCR_INTERACT.detect_and_ocr(self.device.image) if DUEL_INTERACT in r.ocr_text]
-                if rows:
-                    logger.info(f'Duel interaction: {rows[0].ocr_text}')
-                    self.device.click(rows[0].button)
-                    timer.reset()
+            row = self.interact_row(WorldInteraction_34)
+            if row is not None and self.click_interval(row, interval=3):
+                logger.info(f'Duel interaction: {row}')
         logger.warning('No duelist to talk to here')
         return False
 
@@ -149,8 +143,7 @@ class KiboDuelUI(UI):
                 break
             cards = [card for card in self.duel_box_candidates() if card[1].name not in tried]
             if not cards:
-                if not empty.started():
-                    empty.start()
+                empty.start()
                 if empty.reached():
                     logger.warning('No kibo left in the box for the duel team')
                     return False
@@ -160,10 +153,9 @@ class KiboDuelUI(UI):
             tried.add(card.name)
             logger.info(f'Duel team add a Lv.{level} kibo')
             self.duel_drag(card, slots[0])
-            # The card settles into the slot
-            settle = Timer(1.5, count=2).start()
-            for _ in self.loop():
-                if settle.reached():
+            # The card settles into the slot: one empty slot less
+            for _ in self.loop(timeout=3):
+                if len(self.match_multi(DUEL_SLOT_EMPTY, search=None)) < len(slots):
                     break
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
@@ -208,27 +200,12 @@ class KiboDuelUI(UI):
 
         Pages:
             in: the duel
-            out: the result page DUEL DEFEAT
+            out: page_duel_result (DUEL DEFEAT)
         """
         logger.hr('Duel forfeit', level=2)
         for _ in self.loop(timeout=90):
             if self.appear(DUEL_DEFEAT):
                 return True
-            # Only the dialog 是否放弃对决？ is confirmed
-            if self.appear(DUEL_FORFEIT_CHECK) and self.appear_then_click(DUEL_FORFEIT_CONFIRM, interval=3):
-                continue
-            if self.appear_then_click(DUEL_PAUSE, interval=3):
+            if self.handle_duel_leftover():
                 continue
         return False
-
-    def duel_exit(self):
-        """
-        Pages:
-            in: the result page of the duel
-            out: page_main
-        """
-        for _ in self.loop(timeout=120):
-            if self.is_in_main():
-                break
-            if self.appear_then_click(DUEL_EXIT, interval=3):
-                continue

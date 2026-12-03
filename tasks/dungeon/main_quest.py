@@ -1,32 +1,21 @@
 import re
 
-from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
 from assets.combat.prepare.asset import SETUP_CHECK
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.base.page import page_main_quest
 from tasks.combat.combat import Combat
+from tasks.dungeon.keywords import MainQuestChapter, MainQuestStage
 
-# Chapters of 主线委托 (dungeon_entrust_group), as their tabs at the bottom name them
-MAIN_QUEST_CHAPTERS = {1: '萨满手札', 2: '祖赞卡神话', 3: '狼神传说', 4: '狂风将至'}
-# Stages (dungeon_entrust): code on the card, title, recommended level. Every one costs 30 at the claim
-MAIN_QUEST_STAGES = {
-    '1-1': ('离故土', 10), '1-2': ('寻生机', 15), '1-3': ('涉万里', 20), '1-4': ('居陌谷', 22),
-    '1-5': ('衍子民', 24), '1-6': ('御灾陨', 26), '1-7': ('惘百约', 28), '1-8': ('逢星临', 30),
-    '2-1': ('天地混沌', 30), '2-2': ('七灵初生', 32), '2-3': ('世界以成', 34), '2-4': ('万灵懵懂', 36),
-    '2-5': ('灾厄环伺', 38), '2-6': ('鏖战求生', 40), '2-7': ('铭继图腾', 42),
-    '3-1': ('银河星途', 44), '3-2': ('眸光所向', 45), '3-3': ('无岸之桥', 46), '3-4': ('前路茫茫', 47),
-    '3-5': ('悠长回声', 48), '3-6': ('诚祈庇护', 49), '3-7': ('狼神守望', 50),
-    '4-1': ('守新土', 50), '4-2': ('祭己身', 51), '4-3': ('镇狂灵', 52), '4-4': ('轮回世', 53),
-    '4-5': ('重相逢', 54), '4-6': ('杀机起', 55), '4-7': ('生意灭', 56), '4-8': ('联异族', 57),
-    '4-9': ('合众心', 58), '4-10': ('除狂厄', 60),
-}
-MAIN_QUEST_COST = 30
 # The chapter tabs at the bottom of page_main_quest, and the codes on the stage cards ("2-5")
 OCR_MAIN_QUEST_CHAPTERS = (80, 645, 1240, 690)
 OCR_MAIN_QUEST_STAGES = (430, 190, 1240, 250)
+# The stage cards, three at a time in the right half (x 670-1085): a drag that starts left of them, on the art of
+# the chapter, moves nothing (live 12-03 23:38)
+MAIN_QUEST_CARD_LIST = DragList('MAIN_QUEST_CARD_LIST', area=(650, 150, 1240, 540), direction='right')
 STAGE_CODE = re.compile(r'(\d)-(\d{1,2})')
 
 
@@ -68,18 +57,14 @@ class MainQuest(Combat):
         Pages:
             in: page_main_quest
         """
-        name = MAIN_QUEST_CHAPTERS[chapter]
-        click_timer = Timer(2, count=3)
+        name = MainQuestChapter.find(chapter).cn
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
             if any(code.startswith(f'{chapter}-') for code in self.main_quest_stages()):
                 logger.info(f'Main quest chapter {chapter} {name}')
                 return True
-            if not click_timer.reached():
-                continue
             for result in Ocr(OCR_MAIN_QUEST_CHAPTERS, name='MainQuestChapters').detect_and_ocr(self.device.image):
                 if name in result.ocr_text:
-                    self.device.click(result.button)
-                    click_timer.reset()
+                    self.click_interval(result.button, interval=2)
                     break
         logger.warning(f'Main quest chapter {chapter} {name} not shown')
         return False
@@ -101,24 +86,29 @@ class MainQuest(Combat):
         chapter, index = (int(v) for v in code.split('-'))
         if not self.main_quest_chapter_set(chapter, skip_first_screenshot=skip_first_screenshot):
             return False
-        click_timer = Timer(2, count=3)
+        dragged = False
+        # Codes on screen before the last drag: the same after it is the end of the list (the cards look alike,
+        # the image of a moved list can compare as unmoved)
+        before = None
         for _ in self.loop(timeout=40):
             if self.appear(SETUP_CHECK):
-                logger.info(f'Main quest stage {code} {MAIN_QUEST_STAGES[code][0]}')
+                logger.info(f'Main quest stage {code} {MainQuestStage.find_code(code).cn}')
+                if dragged:
+                    # Drags that repeat on purpose, out of the record of clicks
+                    self.device.click_record_clear()
                 return True
-            if not click_timer.reached():
-                continue
             stages = self.main_quest_stages()
             if code in stages:
-                self.device.click(stages[code].button)
-            elif stages:
+                self.click_interval(stages[code].button, interval=2)
+                continue
+            if stages:
+                if before is not None and set(stages) == before:
+                    break
+                before = set(stages)
                 # Three cards at a time, the list scrolls sideways
                 shown = [int(c.split('-')[1]) for c in stages if c.startswith(f'{chapter}-')]
-                if shown and index < min(shown):
-                    self.device.drag((640, 400), (1180, 400), name='MAIN_QUEST_PREV')
-                else:
-                    self.device.drag((1180, 400), (640, 400), name='MAIN_QUEST_NEXT')
-            click_timer.reset()
+                dragged = True
+                MAIN_QUEST_CARD_LIST.drag(self, forward=not (shown and index < min(shown)))
         logger.warning(f'Main quest stage {code} not found')
         return False
 

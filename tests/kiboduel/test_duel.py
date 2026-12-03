@@ -4,8 +4,10 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kiboduel.asset import (
     DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
     DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
-from tasks.kiboduel.duel import DUEL_INTERACT, OCR_DUEL_START, OCR_INTERACT
+from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
+from tasks.kiboduel.duel import OCR_DUEL_START
 from tasks.kiboduel.kiboduel import KiboDuel
+from tasks.map.keywords import WorldInteraction_34
 
 
 def clicks(main):
@@ -15,10 +17,17 @@ def clicks(main):
 class TestDuelWorld:
     @image('kiboduel/world_duelist.webp')
     def test_interaction(self, main: KiboDuel):
-        # Next to 燎焰 after world_goto: the row 奇波对决·燎焰 right of the character
+        # Next to 燎焰 after world_goto: the row 奇波对决·燎焰 right of the character, world_interact 34 奇波对决·{0}
         assert main.is_in_main()
-        rows = [r.ocr_text for r in OCR_INTERACT.detect_and_ocr(main.device.image) if DUEL_INTERACT in r.ocr_text]
-        assert rows == ['奇波对决·燎焰']
+        rows = main.interact_rows(WorldInteraction_34)
+        assert [r.matched_keyword for r in rows] == [WorldInteraction_34]
+        assert main.interact_row(WorldInteraction_34) is not None
+
+    @image('kiboduel/prep_ready.webp')
+    def test_talk_done(self, main: KiboDuel):
+        # The prep page ends the talk, nothing is tapped
+        assert main.duel_talk()
+        assert not main.device.clicks
 
 
 class TestDuelPrep:
@@ -63,15 +72,18 @@ class TestDuelBattle:
         assert main.appear(DUEL_PAUSE)
         assert main.appear(DUEL_AUTO_LOCKED)
         assert not main.is_in_main()
+        # A duel left running: any task's popup handling pauses it to give it up
+        assert main.ui_additional()
+        assert clicks(main) == ['DUEL_PAUSE']
 
     @image('kiboduel/forfeit_dialog.webp')
     def test_forfeit_dialog(self, main: KiboDuel):
-        # 是否放弃对决？ with 取消 / 放弃对决: the only dialog the duel confirms, the popup handlers leave it
+        # 是否放弃对决？ with 取消 / 放弃对决: not the 提示 dialog, the duel leftover handler confirms it
         assert main.appear(DUEL_FORFEIT_CHECK)
         assert main.appear(DUEL_FORFEIT_CONFIRM)
         assert not main.appear(POPUP_CONFIRM)
-        assert not main.ui_additional()
-        assert not main.device.clicks
+        assert main.ui_additional()
+        assert clicks(main) == ['DUEL_FORFEIT_CONFIRM']
 
     @image('kiboduel/defeat.webp')
     def test_defeat(self, main: KiboDuel):
@@ -91,3 +103,20 @@ def test_duels_needed():
     assert duels_needed(daily=0, weekly=2, days_left=3) == 0
     # Weekly done, the daily still wants its one
     assert duels_needed(daily=1, weekly=0, days_left=5) == 1
+
+
+class TestDuelPages:
+    @image('kiboduel/prep_ready.webp')
+    def test_prep(self, main: KiboDuel):
+        assert main.ui_get_current_page() == page_duel_prep
+        assert page_main in page_duel_prep.links
+
+    @image('kiboduel/editor_two_empty.webp')
+    def test_editor(self, main: KiboDuel):
+        assert main.ui_get_current_page() == page_duel_editor
+        assert page_duel_prep in page_duel_editor.links
+
+    @image('kiboduel/defeat.webp')
+    def test_result(self, main: KiboDuel):
+        assert main.ui_get_current_page() == page_duel_result
+        assert page_duel_result.links[page_main] == DUEL_EXIT

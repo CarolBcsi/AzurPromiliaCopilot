@@ -31,7 +31,7 @@ OUTPUT = os.path.join(ROOT, 'assets', 'map', 'bigmap', 'texture')
 # Image px per declared map px (world_area.mapSize)
 IMAGE_SCALE = 0.25
 WEBP_QUALITY = 90
-PLANES = (100000, 101000, 200000)
+PLANES = (100000, 101000, 200000, 701001)
 
 
 def sha256(file):
