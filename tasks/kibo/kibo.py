@@ -8,11 +8,14 @@ player stands in its middle, enters star-link mode and sweeps the camera for kib
 turns around and sweeps again. Spots where kibo were caught are written down and come first next time; the
 route record keeps a visited spot out until the 04:00 refresh, a spot without kibo is tried again later.
 """
+import math
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.codex.record import CodexRecord
-from tasks.kibo.catch import KiboCatchUI
+from tasks.kibo.catch import CROSSHAIR, KiboCatchUI
+from tasks.kibo.plate import kibo_plates
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.target import KIBO_PLANES, KiboSpotLog, kibo_spots, target_species
@@ -27,6 +30,14 @@ TELEPORT_SECONDS = 20.
 SPOT_SECONDS = 60.
 # Kibo caught at one spot before going on, a spot rarely has more in reach
 SPOT_CATCHES = 3
+# Kibo tried at one spot, caught or not
+SPOT_TRIES = 4
+# Looks round for a name plate at a spot, the camera turns 360 / KIBO_LOOKS degrees between them
+KIBO_LOOKS = 6
+# Seconds run towards a kibo before star-link, ~5 m
+KIBO_APPROACH_SECONDS = 1.2
+# Focal length of the camera in px (FOV 60 degrees over 720 px, PetCatchCameraConfig): screen x -> bearing
+FOCAL_PX = 623.5
 # Hours before the next try when the kibo near the teleports ran out
 RETRY_HOURS = 6
 # A spot of a species the codex lacks weighs this many kibo in the order of the legs
@@ -129,22 +140,54 @@ class KiboCatch(KiboCatchUI, World):
             self.kibo_log.add(spot, caught=False)
             self.kibo_log.save()
 
-    def kibo_turn_around(self):
+    def kibo_look(self):
         """
-        Turn the camera to the other half of the circle, closed loop on the view cone of the minimap
+        Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
+
+        Returns:
+            float | None: World bearing of the kibo nearest to the middle of the screen, None if none in sight
 
         Pages:
             in: page_main
         """
         result = self.minimap.update(self.device.screenshot())
-        if result.camera is not None and self.camera_set((result.camera + 180) % 360, threshold=25):
-            return
-        logger.info('Turn around without the view cone')
-        self.joystick.camera_turn(180)
+        start = result.camera
+        for k in range(KIBO_LOOKS):
+            if k and start is not None:
+                self.camera_set((start + 360 / KIBO_LOOKS * k) % 360, threshold=15)
+            elif k:
+                self.joystick.camera_turn(360 / KIBO_LOOKS)
+            self.device.screenshot()
+            plates = kibo_plates(self.device.image)
+            if not plates:
+                continue
+            camera = self.minimap.update(self.device.image).camera
+            if camera is None:
+                continue
+            plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+            bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
+            logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}')
+            return bearing
+        logger.info('No kibo in sight')
+        return None
+
+    def kibo_approach(self, bearing):
+        """
+        Run a few metres towards a kibo: the throw hits within a 0.5 m cylinder, wide only up close (~62 px at 5 m,
+        ~16 px at 20 m). The character then faces the kibo, and star-link mode opens facing it.
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        result = self.minimap.update(self.device.screenshot())
+        self.joystick.camera = result.camera if result.camera is not None else bearing
+        with self.joystick:
+            self.joystick.hold(bearing, KIBO_APPROACH_SECONDS, run=True)
 
     def kibo_stop(self, stop):
         """
-        Route handler at a spot: look around for kibo and catch them, then turn around and look again.
+        Route handler at a spot: find a kibo by its name plate, run a few metres towards it, catch it; the next one.
 
         Returns:
             str: 'done' if a kibo was caught here, 'failed' if not
@@ -160,26 +203,27 @@ class KiboCatch(KiboCatchUI, World):
         kibo = target_species(spot) if spot is not None else None
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
         caught = 0
-        for look in range(2):
-            if look:
-                self.kibo_turn_around()
-            result = None
-            while caught < SPOT_CATCHES:
-                result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
-                if result == 'caught':
-                    caught += 1
-                    self.kibo_caught_add(spot)
-                    if self.kibo_caught >= self.kibo_need:
-                        # The route stops here, the stop is not counted by route_run
-                        self.kibo_record.done(spot)
-                        raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
-                    continue
-                if result == 'no_card':
-                    self.kibo_no_card = True
-                    raise KiboHuntOver('No 星结卡 left above the reserve')
-                if self.kibo_seen:
-                    self.kibo_seen_add(spot)
+        for _ in range(SPOT_TRIES):
+            bearing = self.kibo_look()
+            if bearing is None:
                 break
+            self.kibo_approach(bearing)
+            result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
+            if result == 'caught':
+                caught += 1
+                self.kibo_caught_add(spot)
+                if self.kibo_caught >= self.kibo_need:
+                    # The route stops here, the stop is not counted by route_run
+                    self.kibo_record.done(spot)
+                    raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
+                if caught >= SPOT_CATCHES:
+                    break
+                continue
+            if result == 'no_card':
+                self.kibo_no_card = True
+                raise KiboHuntOver('No 星结卡 left above the reserve')
+            if self.kibo_seen:
+                self.kibo_seen_add(spot)
             if result == 'refused':
                 # Star-link does not open here, e.g. in a fight
                 break
