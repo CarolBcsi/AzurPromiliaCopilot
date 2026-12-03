@@ -690,7 +690,8 @@ class Generator:
                           position=_xz(row['position']), landing=_xz(landing['position']) if landing else (),
                           arrival_plane_id=arrival or 0, unlock=row['unlock'] or '', icon=row['icon'] or '',
                           icon_file=self.map_icon(row['icon'], f'Teleport_{ident}'), fog_mask=row['fog_mask'] or '',
-                          object=row['object'] or 0)
+                          object=row['object'] or 0, height=_round(row['position'][1], 2),
+                          landing_height=_round(landing['position'][1], 2) if landing else 0.)
             teleport.add('Teleport', kwargs['name'], comment=f'{kwargs["cn"]} / {kind}', **kwargs)
         modules.append(teleport)
 

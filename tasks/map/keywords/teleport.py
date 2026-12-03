@@ -23,6 +23,8 @@ Teleport_100101 = Teleport(
     icon_file='',
     fog_mask='',
     object=1500125,
+    height=111.26,
+    landing_height=110.48,
 )
 # 狼嚎平原·星脉节点 / star_node
 Teleport_1000001 = Teleport(
@@ -42,6 +44,8 @@ Teleport_1000001 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_001_a1__ig.png',
     object=200128,
+    height=137.31,
+    landing_height=137.31,
 )
 # 倚风林地·星脉节点 / star_node
 Teleport_1000002 = Teleport(
@@ -61,6 +65,8 @@ Teleport_1000002 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_001_a2__ig.png',
     object=200129,
+    height=144.77,
+    landing_height=144.73,
 )
 # 雾叶密林·星脉节点 / star_node
 Teleport_1000003 = Teleport(
@@ -80,6 +86,8 @@ Teleport_1000003 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_001_a3__ig.png',
     object=200130,
+    height=166.21,
+    landing_height=164.72,
 )
 # 缘岩山地·星脉节点 / star_node
 Teleport_1000004 = Teleport(
@@ -99,6 +107,8 @@ Teleport_1000004 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_001_a4__ig.png',
     object=200131,
+    height=105.17,
+    landing_height=104.74,
 )
 # 迹影崖谷·星脉节点 / star_node
 Teleport_1000005 = Teleport(
@@ -118,6 +128,8 @@ Teleport_1000005 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_001_a5__ig.png',
     object=200738,
+    height=128.74,
+    landing_height=129.33,
 )
 # 灰石遗迹·简易节点 / simple_node
 Teleport_1000011 = Teleport(
@@ -137,6 +149,8 @@ Teleport_1000011 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=201037,
+    height=105.64,
+    landing_height=106.67,
 )
 # 残迹深涧·简易节点 / simple_node
 Teleport_1000012 = Teleport(
@@ -156,6 +170,8 @@ Teleport_1000012 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=201074,
+    height=121.36,
+    landing_height=119.66,
 )
 # 沐风小径·简易节点 / simple_node
 Teleport_1000013 = Teleport(
@@ -175,6 +191,8 @@ Teleport_1000013 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=201075,
+    height=151.1,
+    landing_height=147.91,
 )
 # 风障山坞·简易节点 / simple_node
 Teleport_1000014 = Teleport(
@@ -194,6 +212,8 @@ Teleport_1000014 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=201076,
+    height=178.66,
+    landing_height=178.4,
 )
 # 唤雷遗迹·简易节点 / simple_node
 Teleport_1000015 = Teleport(
@@ -213,6 +233,8 @@ Teleport_1000015 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=201077,
+    height=102.78,
+    landing_height=102.83,
 )
 # 帝那图姆·简易节点 / simple_node
 Teleport_1000016 = Teleport(
@@ -232,6 +254,8 @@ Teleport_1000016 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=201078,
+    height=104.77,
+    landing_height=104.94,
 )
 # 幽湾白陵·简易节点 / simple_node
 Teleport_1000017 = Teleport(
@@ -251,6 +275,8 @@ Teleport_1000017 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=3600775,
+    height=109.44,
+    landing_height=110,
 )
 # 夏露露村 / star_node
 Teleport_1000100 = Teleport(
@@ -270,6 +296,8 @@ Teleport_1000100 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='',
     object=201067,
+    height=200,
+    landing_height=22.16,
 )
 # 弗利斯城邦 / star_node
 Teleport_1000101 = Teleport(
@@ -289,6 +317,8 @@ Teleport_1000101 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='',
     object=201035,
+    height=204.38,
+    landing_height=340.4,
 )
 # 夏露露村 / gate
 Teleport_1004003 = Teleport(
@@ -308,6 +338,8 @@ Teleport_1004003 = Teleport(
     icon_file='',
     fog_mask='',
     object=200029,
+    height=200,
+    landing_height=0.0,
 )
 # 弗利斯城邦 / gate
 Teleport_1004004 = Teleport(
@@ -327,6 +359,8 @@ Teleport_1004004 = Teleport(
     icon_file='',
     fog_mask='',
     object=5900840,
+    height=209.1,
+    landing_height=0.0,
 )
 # 贡多洛镇·简易节点 / simple_node
 Teleport_1010001 = Teleport(
@@ -346,6 +380,8 @@ Teleport_1010001 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400282,
+    height=204.56,
+    landing_height=204.47,
 )
 # 融冬湖·星脉节点 / star_node
 Teleport_1010002 = Teleport(
@@ -365,6 +401,8 @@ Teleport_1010002 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_002_a2__ig.png',
     object=200280,
+    height=241.16,
+    landing_height=242.44,
 )
 # 弗利斯城·星脉节点 / star_node
 Teleport_1010003 = Teleport(
@@ -384,6 +422,8 @@ Teleport_1010003 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_002_a1__ig.png',
     object=200283,
+    height=246.7,
+    landing_height=246.55,
 )
 # 迷迹森林·星脉节点 / star_node
 Teleport_1010004 = Teleport(
@@ -403,6 +443,8 @@ Teleport_1010004 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_002_a3__ig.png',
     object=200370,
+    height=254.27,
+    landing_height=253.41,
 )
 # 终战之痕·星脉节点 / star_node
 Teleport_1010005 = Teleport(
@@ -422,6 +464,8 @@ Teleport_1010005 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='UI/MapMask/Sdf/tex_map_sdf_002_a4__ig.png',
     object=200371,
+    height=243.91,
+    landing_height=243.92,
 )
 # 护林员之家·简易节点 / simple_node
 Teleport_1010006 = Teleport(
@@ -441,6 +485,8 @@ Teleport_1010006 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400283,
+    height=241.69,
+    landing_height=241.96,
 )
 # 缤纷巡游团·简易节点 / simple_node
 Teleport_1010007 = Teleport(
@@ -460,6 +506,8 @@ Teleport_1010007 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400284,
+    height=235.67,
+    landing_height=235.54,
 )
 # 花林幽境·简易节点 / simple_node
 Teleport_1010008 = Teleport(
@@ -479,6 +527,8 @@ Teleport_1010008 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400285,
+    height=249.39,
+    landing_height=248.48,
 )
 # 壬阳关·简易节点 / simple_node
 Teleport_1010009 = Teleport(
@@ -498,6 +548,8 @@ Teleport_1010009 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400286,
+    height=245.18,
+    landing_height=245.2,
 )
 # 执言者祭坛·简易节点 / simple_node
 Teleport_1010010 = Teleport(
@@ -517,6 +569,8 @@ Teleport_1010010 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400287,
+    height=289.6,
+    landing_height=288.9,
 )
 # 融冬飞瀑·简易节点 / simple_node
 Teleport_1010011 = Teleport(
@@ -536,6 +590,8 @@ Teleport_1010011 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400288,
+    height=242,
+    landing_height=241.97,
 )
 # 瀑布湖·简易节点 / simple_node
 Teleport_1010012 = Teleport(
@@ -555,6 +611,8 @@ Teleport_1010012 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=400289,
+    height=235.13,
+    landing_height=234.53,
 )
 # 丰饶谷地·简易节点 / simple_node
 Teleport_1010014 = Teleport(
@@ -574,6 +632,8 @@ Teleport_1010014 = Teleport(
     icon_file='assets/map/icons/6a6ef3fa3aa6896b.webp',
     fog_mask='',
     object=2500143,
+    height=326.58,
+    landing_height=326.5,
 )
 # 新芽山谷 / gate
 Teleport_1014001 = Teleport(
@@ -593,6 +653,8 @@ Teleport_1014001 = Teleport(
     icon_file='',
     fog_mask='',
     object=5901574,
+    height=344.99,
+    landing_height=0.0,
 )
 # 夏露露村·星脉节点 / star_node
 Teleport_2000001 = Teleport(
@@ -612,6 +674,8 @@ Teleport_2000001 = Teleport(
     icon_file='assets/map/icons/74779c4b4ecf0d20.webp',
     fog_mask='',
     object=200006,
+    height=22.51,
+    landing_height=22.16,
 )
 # 新芽山谷 / gate
 Teleport_2001002 = Teleport(
@@ -631,4 +695,6 @@ Teleport_2001002 = Teleport(
     icon_file='',
     fog_mask='',
     object=200010,
+    height=1.45,
+    landing_height=0.0,
 )
