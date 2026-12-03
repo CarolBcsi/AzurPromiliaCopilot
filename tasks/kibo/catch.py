@@ -37,11 +37,15 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.base.ui import UI
 from tasks.kibo.card import FAMILIES
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.plate import kibo_plates
 
 # Where the throw button is held, the centre of its glyph; riding a mount it is at (1023, 526)
 THROW_POINT = (1057, 527)
-# px of scene the camera turns per px the finger moves while the throw button is held
+# px of scene the camera turns per px the finger moves while the throw button is held, across and up / down
 AIM_GAIN = 4.1
+AIM_GAIN_Y = 3.3
+# The crosshair, the centre of the screen
+CROSSHAIR = (640, 360)
 # The success rate of the target under the crosshair, white text above it
 RATE_AREA = (580, 300, 660, 345)
 # White pixels of the rate, ~330 with a target locked, < 150 without or while it fades out
@@ -73,13 +77,15 @@ OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 
 
-# Releasing the finger on the red X circle left of the card column cancels the throw
-AIM_CANCEL = (150, 272)
 # ms of still camera before the selection is read: the rate shows a few hundred ms after the crosshair came near
 AIM_SETTLE = 500
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
+# The crosshair is on the body of a kibo when the body point under its plate is this close, px
+AIM_ON = 10
+# A plate farther than this from where the last one was is another kibo, px
+AIM_SAME = 120
 
 
 class AimHold:
@@ -141,7 +147,10 @@ class AimHold:
         self._send()
 
     def cancel(self):
-        self._move_to(AIM_CANCEL, wait=400)
+        # Back to where the finger went down and up there: the camera turns back to where it was and the card flies
+        # at nothing, it comes back to the column (「奇特的星结卡 x1」), a throw at nothing costs no card.
+        # Releasing on the red X instead leaves the camera turned far up and left, the drag there turns it
+        self._move_to(self.origin, wait=300)
         self.release()
 
 
@@ -521,6 +530,45 @@ class KiboCatchUI(UI):
         logger.info(f'Star-link selection edges {middle}, middle {x:+d},{y:+d}')
         return self.aim_probe(hold, (x, y), settle=settle)
 
+    def aim_plate(self, hold, steps=8, start=None):
+        """
+        Put the crosshair on the body of a kibo by its name plate: find the plate nearest to the crosshair (or to
+        `start`), turn the camera by the distance from the crosshair to the body under the plate, look again,
+        until it is on the body. The plate follows a walking kibo, so each look aims anew.
+
+        Args:
+            hold (AimHold):
+            steps (int): Looks at most
+            start (tuple): Screen point to take the nearest plate to, the crosshair if None
+
+        Returns:
+            bool: If the crosshair is on the body
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        last = start if start is not None else CROSSHAIR
+        for _ in range(steps):
+            self.device.screenshot()
+            plates = kibo_plates(self.device.image)
+            if not plates:
+                logger.info('No kibo plate')
+                return False
+            plate = min(plates, key=lambda p: p.distance(last))
+            if last is not CROSSHAIR and last != start and plate.distance(last) > AIM_SAME:
+                logger.info(f'Kibo plate lost, nearest {plate}')
+                return False
+            last = plate.body
+            ex, ey = last[0] - CROSSHAIR[0], last[1] - CROSSHAIR[1]
+            if abs(ex) <= AIM_ON and abs(ey) <= AIM_ON:
+                logger.info(f'Crosshair on the kibo of {plate}')
+                return True
+            # A little less than the error, the camera settles within 0.4 s and a walking kibo moves meanwhile
+            x, y = hold.offset
+            hold.move((int(round(x + ex / AIM_GAIN * 0.9)), int(round(y + ey / AIM_GAIN_Y * 0.9))), wait=150)
+        logger.info('Crosshair not on the kibo within the looks')
+        return False
+
     def starlink_aim(self, sweep=None, centre=True):
         """
         Hold the throw button, sweep the camera until a kibo is selected, put the crosshair in the middle of the
@@ -540,8 +588,13 @@ class KiboCatchUI(UI):
         hold = self.aim_hold()
         thrown = False
         try:
-            if self.aim_find(hold, sweep):
-                thrown = self.aim_centre(hold) if centre else True
+            # A kibo with its plate on the screen: aim at it at once
+            if self.aim_plate(hold):
+                thrown = True
+            elif self.aim_find(hold, sweep):
+                # The sweep stopped at a kibo, its plate is near the crosshair now; without a plate in sight the
+                # middle of the selection. A miss costs nothing, the card comes back
+                thrown = self.aim_plate(hold) or (self.aim_centre(hold) if centre else True)
             if thrown:
                 rate = OCR_RATE.ocr_single_line(self.device.image)
                 logger.info(f'Star-link throw at {hold.offset[0]:+d},{hold.offset[1]:+d}, rate {rate}%')
@@ -598,7 +651,7 @@ class KiboCatchUI(UI):
             logger.attr('KiboCaught', self.caught_kibo)
         return True
 
-    def catch(self, card='cheapest', reserve=0, throws=3, skip_first_screenshot=True):
+    def catch(self, card='cheapest', reserve=0, throws=5, skip_first_screenshot=True):
         """
         Catch the kibo in front of the player.
 
