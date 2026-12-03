@@ -223,18 +223,33 @@ class QuestState:
             and normalize(self.text) == normalize(other.text)
 
 
+def is_story(quest):
+    """
+    Returns:
+        bool: A quest of 星之旅谣: the main quests (type 1) and their parts the quest log does not list (type 11 of
+            tab 1, e.g. 跟踪米蒂, the quest of a story dungeon, its steps on the HUD while inside)
+    """
+    return quest.type == 1 or (quest.type == 11 and quest.tab == 1)
+
+
 def match_quest(name, main=None):
     """
     Args:
         name (str): A quest name as read
-        main (bool): True for 星之旅谣 only, False for the others, None for any
+        main (bool): True for 星之旅谣 only (and its parts), False for the others, None for any
 
     Returns:
         Quest | None:
     """
-    candidates = [q for q in Quest.instances.values() if q.cn and (main is None or q.is_main == main)]
-    # Main quests that share a name (圆月破碎之时 106017 / 106027): the step tells them apart later
-    return Quest.find_ocr(name, candidates=candidates)
+    candidates = [q for q in Quest.instances.values() if q.cn and (main is None or is_story(q) == main)]
+    # Quests that share a name (圆月破碎之时 106017 / 106027, the parts of 鬼魂沉没于此): the line tells them apart
+    found = Quest.find_ocr(name, candidates=candidates)
+    if found is not None and found.type == 11:
+        # The main quest of the name first, the line decides between them
+        for quest in candidates:
+            if quest.cn == found.cn and quest.is_main:
+                return quest
+    return found
 
 
 def match_target(quest, text):
@@ -250,7 +265,7 @@ def match_target(quest, text):
         return None
     candidates = []
     for other in Quest.instances.values():
-        if other.cn == quest.cn and other.is_main == quest.is_main:
+        if other.cn == quest.cn and is_story(other) == is_story(quest):
             candidates += [t for t in other.target_keywords if t.cn]
     # A count the game appends, (1/10): the target text has its own count when it is part of the text
     target = QuestTarget.find_ocr(text, candidates=candidates)

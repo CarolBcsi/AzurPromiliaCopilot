@@ -140,6 +140,16 @@ class TestParse:
         assert window_hour(TimeWindow(10, 14), 11.2) is None
         assert window_hour(TimeWindow(20, 4), 12) == 20
 
+    def test_story_parts(self):
+        from tasks.story.tracker import match_target
+        # Inside the story dungeon of 稚嫩的羽翼 the HUD tracks its part 跟踪米蒂 (type 11)
+        assert match_quest('跟踪米蒂', main=True) == Quest.find(500024)
+        # A part that shares its name with the main quest: the main quest, the line finds the part
+        quest = match_quest('鬼魂沉没于此', main=True)
+        assert quest == Quest.find(102019)
+        target = match_target(quest, '调查可疑的石壁')
+        assert target is not None and target.quest == 102016
+
     def test_quest(self):
         assert match_quest('美食更胜言语新芽山谷', main=True) == Quest.find(106016)
         assert match_quest('收取家园产出', main=True) is None

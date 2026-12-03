@@ -592,7 +592,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             if new is not None and new.same(state):
                 continue
             run.steps += 1
-            if new is None or new.quest != state.quest:
+            # A main quest done: the next one, or none; entering a story dungeon shows its part, not a new quest
+            if state.quest.is_main and (new is None or (new.quest.is_main and new.quest != state.quest)):
                 run.quests.append(state.quest.cn)
             logger.info(f'Story advanced: {state} -> {new}')
             state = new
