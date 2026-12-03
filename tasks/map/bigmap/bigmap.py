@@ -20,12 +20,14 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CANCEL
 from assets.map.bigmap.asset import (
     BIGMAP_DETAIL_CHECK,
     BIGMAP_GOTO_WORLD,
     BIGMAP_MARK_CHECK,
     BIGMAP_TELEPORT,
     BIGMAP_TRACK,
+    BIGMAP_UNTRACK,
     BIGMAP_ZOOM_KNOB,
     WORLDMAP_CHECK,
 )
@@ -822,6 +824,46 @@ class BigMap(UI):
         logger.attr('TeleportActivated', f'{teleport.cn}: {state}')
         self.ui_goto_main()
         return state
+
+    def teleport_track(self, teleport, track=True):
+        """
+        追踪 a node that is not activated, or 取消追踪 again: its marker on the world HUD gives the distance and the
+        bearing to it where nothing else gives a position (tasks/map/bigmap/track.py). Tracking a node takes the
+        place of the quest's marker, 取消追踪 brings that back.
+
+        Args:
+            teleport (Teleport | int | str):
+            track (bool): True to track, False to stop tracking
+
+        Returns:
+            bool: If it is tracked (track) or not (not track) afterwards; False also for a node of another map than
+                the one the character is on, the game would teleport there first
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        teleport = Teleport.find(teleport)
+        logger.hr(f'Teleport {"track" if track else "untrack"} {teleport.cn}', level=2)
+        done = False
+        if self.bigmap_plane_set(teleport.plane) and self._teleport_select(teleport):
+            for _ in self.loop(timeout=8):
+                # 当前并未身处「...」，是否传送至附近? Not the map the character is on
+                if self.appear_then_click(POPUP_CANCEL, interval=2):
+                    logger.warning(f'Teleport track: {teleport.cn} is on another map')
+                    break
+                # 追踪 is inside 取消追踪: the tracked state first
+                tracked = self.appear(BIGMAP_UNTRACK)
+                if tracked == track:
+                    done = True
+                    break
+                if tracked:
+                    self.appear_then_click(BIGMAP_UNTRACK, interval=2)
+                else:
+                    self.appear_then_click(BIGMAP_TRACK, interval=2)
+        logger.attr('TeleportTracked', f'{teleport.cn}: {track if done else not track}')
+        self.ui_goto_main()
+        return done
 
     def teleport_nearest(self, plane, position):
         """
