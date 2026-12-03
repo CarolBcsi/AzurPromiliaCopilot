@@ -263,12 +263,13 @@ class Explore(FieldCombat, ChestOpen):
                 self.teleport_locked.add(node)
                 todo.append(node)
         if len(unread) >= EXPLORE_UNREAD:
-            # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0), its
-            # nodes are not activated
-            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, '
-                           f'{len(unread)} nodes count as not activated')
+            # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0). Its nodes
+            # are not activated, and it cannot be walked yet: the minimap draws no ground there and the big map
+            # gives no position, the walk would go blind (nav: 30 m at most)
+            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, a map never explored is not '
+                           f'walked yet; {len(unread)} nodes count as not activated')
             self.teleport_locked |= set(unread)
-            todo += unread
+            return results
         ways = ExploreWays(plane)
         while todo:
             if time.time() >= deadline:
