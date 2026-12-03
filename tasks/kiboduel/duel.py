@@ -148,8 +148,7 @@ class KiboDuelUI(UI):
                 break
             cards = [card for card in self.duel_box_candidates() if card[1].name not in tried]
             if not cards:
-                if not empty.started():
-                    empty.start()
+                empty.start()
                 if empty.reached():
                     logger.warning('No kibo left in the box for the duel team')
                     return False

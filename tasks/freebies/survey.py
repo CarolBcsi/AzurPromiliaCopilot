@@ -93,14 +93,11 @@ class SurveyReward(UI):
             slot = self.survey_claimable_slot()
             if slot is not None:
                 settle.clear()
-                if self.get_interval_timer(slot, interval=3).reached():
+                if self.click_interval(slot, interval=3):
                     logger.info(f'Kibo survey claim {slot}')
-                    self.device.click(slot)
-                    self.interval_reset(slot, interval=3)
                     claimed += 1
                 continue
-            if not settle.started():
-                settle.start()
+            settle.start()
             if settle.reached():
                 break
         return claimed
