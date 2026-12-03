@@ -45,7 +45,7 @@ HomeFeed:
 HomeHatch:
   args:
     Enable: true
-    Incubate: false
+    Incubate: true
     CardReserve:
       value: 20
       range: 0~9999

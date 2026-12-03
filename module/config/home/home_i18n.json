@@ -797,11 +797,11 @@
     "Incubate": {
       "zh-CN": {
         "name": "孵化新蛋",
-        "help": "空闲的孵化位先放图鉴里还没有的奇波的蛋，其次是家园工种评分高的奇波，随机蛋最后。每个蛋用一张白、绿、蓝色中最便宜的星结卡（星结卡不影响孵出的奇波），不会改游戏里的默认星结卡"
+        "help": "孵化桩一次孵一个蛋（约 3 小时 20 分），其余在 4 个孵化位里排队；每次家园运行都把孵化位补满。先孵图鉴里还没有的奇波的蛋，其次是家园工种评分高的奇波，随机蛋最后。每个蛋用一张白、绿、蓝色中最便宜的星结卡（星结卡不影响孵出的奇波），不改游戏里的默认星结卡"
       },
       "en-US": {
         "name": "Start new eggs",
-        "help": "Free slots get the eggs of species the codex lacks first, then species with high homestead labour scores, random eggs last. Each egg takes the cheapest white, green or blue star bond card (the card does not change the kibo); the default card of the game is left as it is"
+        "help": "A hatchery hatches one egg at a time (about 3 h 20 min), the others wait in its 4 rows; every homestead run fills the rows again. Eggs of species the codex lacks first, then species with high homestead labour scores, random eggs last. Each egg takes the cheapest white, green or blue star bond card (the card does not change the kibo); the default card of the game is left as it is"
       }
     },
     "CardReserve": {

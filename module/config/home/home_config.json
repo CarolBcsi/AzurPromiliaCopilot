@@ -157,7 +157,7 @@
         "group": "HomeHatch",
         "arg": "Incubate",
         "dt": "checkbox",
-        "value": false
+        "value": true
       },
       "CardReserve": {
         "task": "Home",

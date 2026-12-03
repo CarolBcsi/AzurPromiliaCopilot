@@ -108,7 +108,7 @@ class HomeFeed(a.GroupBase):
 
 class HomeHatch(a.GroupBase):
     Enable: bool = True
-    Incubate: bool = False
+    Incubate: bool = True
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 20
 
 
