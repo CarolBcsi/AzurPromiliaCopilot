@@ -5,35 +5,36 @@ KiboCodex writes it after reading every page; the hatchery adds a species when i
 「该奇波图鉴已解锁」, so the record stays right between two reads. The egg shop, the hatchery and the kibo hunt
 ask it which species the account still lacks.
 
-    record = CodexRecord.for_config(self.config.config_name)
+    record = CodexRecord.for_config(self.config)
     if record.known and record.is_missing(500261):
         ...
 """
-import json
-import os
 import time
 
-from alasio.ext import env
-
+from module.config.config_file import ConfigFile
 from tasks.codex.keywords import CodexEntry
 
 
 class CodexRecord:
     def __init__(self, file):
+        """
+        Args:
+            file (ConfigFile):
+        """
         self.file = file
+        data = file.load()
         # KiboSpecies ids of the cards that show their kibo
-        self.collected = set()
+        self.collected = {int(k) for k in data.get('collected', [])}
         # Unix time of the last full read, 0 if never read
-        self.time = 0
-        if os.path.exists(file):
-            with open(file, encoding='utf-8') as f:
-                data = json.load(f)
-            self.collected = {int(k) for k in data.get('collected', [])}
-            self.time = data.get('time', 0)
+        self.time = data.get('time', 0)
 
     @classmethod
-    def for_config(cls, config_name):
-        return cls(os.path.join(str(env.PROJECT_ROOT), 'config', f'{config_name}.codex.json'))
+    def for_config(cls, config):
+        """
+        Args:
+            config (Config | str): The config or its name
+        """
+        return cls(ConfigFile(config, 'codex'))
 
     @property
     def known(self):
@@ -98,12 +99,7 @@ class CodexRecord:
         return True
 
     def save(self):
-        os.makedirs(os.path.dirname(self.file) or '.', exist_ok=True)
-        temp = self.file + '.tmp'
-        with open(temp, 'w', encoding='utf-8') as f:
-            json.dump({'version': 1, 'time': self.time, 'collected': sorted(self.collected)}, f,
-                      separators=(',', ':'))
-        os.replace(temp, self.file)
+        self.file.save({'time': self.time, 'collected': sorted(self.collected)})
 
 
 def _id(species):

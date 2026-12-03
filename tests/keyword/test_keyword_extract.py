@@ -240,11 +240,29 @@ def world_projection(folder):
                                 'priority': 0, 'range': 2.0, 'icon': 'UI/Icon/Interact/tex_dungeon_btn_dianji.png'},
                                {'id': '11', 'name': {}, 'action': 1, 'ability': '', 'priority': 0, 'range': 2.0,
                                 'icon': None}],
+        'world_gates': [
+            {'id': '200943', 'scene': 100, 'plane': 100000, 'kind': 'air_wall',
+             'resource': 'pre_airwall_forestfield_01_storm.prefab', 'position': [0.01, 0.0, 0.0],
+             'rotation': [0, 0, 0], 'scale': 0.0, 'regions': [100000], 'appear': None,
+             'disappear': '12045#106019#4', 'initially_off': False, 'story': 111001,
+             'lines': [{'speaker': zh('露米'), 'text': zh('呜哇…那边看起来很不妙，我们还是…不要过去吧…')}],
+             'trigger': None, 'trigger_config': None, 'buff': None, 'encloses': [100005],
+             'shape': {'lines': [[[0, 0], [10, 0]]], 'boxes': [], 'spheres': []}},
+            {'id': '1800010', 'scene': 100, 'plane': 100000, 'kind': 'buff_zone',
+             'resource': 'pre_box_buff_trigger.prefab', 'position': [-372.0, -12.0, 394.0], 'rotation': [0, 40, 0],
+             'scale': 27.0, 'regions': [100005], 'appear': None, 'disappear': '12045#106020#11',
+             'initially_off': False, 'story': None, 'lines': [], 'trigger': 4001, 'trigger_config': None,
+             'buff': 4001, 'shape': {'lines': [], 'spheres': [], 'boxes': [
+                 {'corners': [[-500, 300], [-300, 200], [-250, 450], [-450, 550]], 'trigger': True}]}}],
         'quest_types': [{'id': '1', 'name': zh('星之旅谣'), 'english': 'MAIN', 'order': 1, 'color': '#EFC600',
                          'icons': {'map_icon': 'UI/Icon/MapNode/tex_icon_mapnode_csd.png', 'icon': None}}],
         'quests': [{'id': '106010', 'name': zh('初见新芽山谷'), 'type': 1, 'tab': 1, 'prev': [106009], 'level': 15,
                     'unlock': '2007#106009|2004#15', 'trigger': None, 'auto_accept': True, 'exp': 1800,
-                    'rewards': [ref('currency', 3, 60)], 'steps': [1108, 1109]}],
+                    'rewards': [ref('currency', 3, 60)], 'steps': [1108, 1109], 'dungeon_part': None},
+                   {'id': '500017', 'name': zh('于百约前祈愿'), 'type': 11, 'tab': 0, 'prev': [], 'level': None,
+                    'unlock': None, 'trigger': None, 'auto_accept': True, 'exp': None, 'rewards': [], 'steps': [],
+                    'dungeon_part': {'dungeon': 10067, 'order': 0, 'parent': 106018, 'parent_node': 5,
+                                     'parent_step': 1821}}],
         'quest_steps': [{'id': '1108', 'quest': 106010, 'node': 74, 'desc': zh('离开村子'), 'reward_drop': 16001,
                          'reward': [{'table': 'common_item', 'id': 1000001, 'min': 1, 'max': 1}],
                          'mutex_spawners': [70100]},
@@ -266,6 +284,9 @@ def world_projection(folder):
                 {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 16400, 'step': 10201001, 'scene': 101,
                  'scene_plane': 101000, 'track': {'transfer': 10001, 'scene': 100, 'plane': 100000, 'object': 201035,
                                                   'position': None, 'object_position': [289.65, 204.378, -683.8]}},
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 16100, 'step': 1621,
+                 'track': {'object': 106016030, 'object_position': [601.85, 205.5, -245.67], 'plane': 100000},
+                 'path': {'id': 100100, 'ai': 100575, 'points': [[601.85, 205.49, -245.67], [599.2, 207.67, -255.45]]}},
                 {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 15950, 'step': 1601, 'npc': 106016002,
                  'start': 10, 'end': 14,
                  'track': {'scene': 100, 'plane': 100000, 'object': 106016002, 'position': None},
@@ -376,6 +397,7 @@ def test_generation_idempotent(tmp_path):
     quest = files['tasks/story/keywords/quest.py']
     assert 'prev=(106009,)' in quest and 'level=15' in quest and "condition='2007#106009|2004#15'" in quest
     assert 'steps=(1108, 1109)' in quest and 'exp=1800' in quest
+    assert 'dungeon=10067' in quest and 'parent=106018' in quest and 'parent_step=1821' in quest
     step = files['tasks/story/keywords/step.py']
     assert 'QuestStep_1108' in step and 'QuestStep_99' not in step
     assert 'targets=(1108,)' in step and "reward=(('common_item', 1000001, 1, 1),)" in step
@@ -387,7 +409,9 @@ def test_generation_idempotent(tmp_path):
     goto = graph['nodes'][3]['objectives'][0]
     assert goto['scene'] == 101 and goto['scene_plane'] == 101000 and goto['position'] == [289.65, 204.38, -683.8]
     # a talk window, the tracked NPC's position as the target
-    timed = graph['nodes'][3]['objectives'][1]
+    follow = graph['nodes'][3]['objectives'][1]
+    assert follow['path'] == 100100 and follow['path_points'] == [[601.85, 205.49, -245.67], [599.2, 207.67, -255.45]]
+    timed = graph['nodes'][3]['objectives'][2]
     assert timed['time'] == [10, 14] and timed['position'] == [-405.09, 148.1, 141.81]
     talk = graph['nodes'][1]['objectives'][0]
     assert talk['kind'] == 'TaskAliveNpcInteractive' and talk['unit'] == 600025 and talk['range'] == 3
@@ -402,6 +426,12 @@ def test_generation_idempotent(tmp_path):
     built = _graph(graph)
     assert built.node_of_step(1108).objectives[0].npc_position == (-106.62, 202.15, -847.87)
     assert built.node(142).objectives[0].enemies == ((40005, 100000, (46.43, 124.49, -354.87)),)
+    assert built.node(35).objectives[1].path_points[0] == (601.85, 205.49, -245.67)
+    # World gates: the storm wall with the regions it closes and the step that removes it, the poison box
+    gate = files['tasks/map/keywords/gate.py']
+    assert 'WorldGate_200943' in gate and 'regions=(100005,)' in gate and "disappear='12045#106019#4'" in gate
+    assert "cn='呜哇…那边看起来很不妙，我们还是…不要过去吧…'" in gate
+    assert 'footprint=((-500, 300), (-300, 200), (-250, 450), (-450, 550))' in gate and 'buff=4001' in gate
 
 
 def test_stale_icon_removed(tmp_path):

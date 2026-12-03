@@ -59,8 +59,10 @@ def _ref(entry):
 
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
-# 特殊兑换, the shop of 夏露露村's 村长: its eggs become CodexShopEgg
-CODEX_EGG_SHOPS = (130100,)
+# Shops that sell for a soft currency and refresh their limits, their goods become ShopGoods: 特殊兑换, 危机讨伐 and
+# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event)
+SHOP_PLAN_SHOPS = (130100, 502, 504, 200021, 200022, 200023, 200024, 200025, 200026, 401, 402, 403,
+                   100101, 100102, 100103)
 # Texts of pet_egg that name the species it hatches, '、' between several: (pattern, the egg always hatches one)
 EGG_HATCH_TEXTS = (
     (re.compile(r'可以孵化出(.+?)的蛋'), True),  # 小雪狼蛋; 曦光之蛋 lists six
@@ -232,7 +234,9 @@ def _objective(c):
         'time': (c['start'], c['end']) if c.get('start') is not None or c.get('end') is not None else (),
         'next_day': bool(c.get('next_day')),
         'condition': c.get('achievement_condition') or '', 'level': c.get('level') or 0,
-        'quest': c.get('task') or 0, 'dungeon': c.get('dungeon') or 0}
+        'quest': c.get('task') or 0, 'dungeon': c.get('dungeon') or 0,
+        'path': (c.get('path') or {}).get('id') or 0,
+        'path_points': tuple(_xyz(p) for p in (c.get('path') or {}).get('points') or ())}
     return {k: v for k, v in out.items() if k == 'kind' or v not in (0, '', (), False)}
 
 
@@ -796,6 +800,8 @@ class Generator:
                           range=row['range'] or 0., icon=row['icon'] or '')
             interaction.add('WorldInteraction', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(interaction)
+        if os.path.exists(os.path.join(self.data.folder, 'world_gates.json')):
+            modules.append(self.gen_gates())
         self.finish('map', modules)
         self.gen_objects(planes)
 
@@ -1007,18 +1013,44 @@ class Generator:
             kwargs = self.kw(row, 'EggHatch', _int(row['id']))
             kwargs.update(egg=_int(row['id']), species=tuple(species), sure=sure and bool(species))
             hatch.add('EggHatch', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        shop = self.module('codex', 'shop', ['CodexShopEgg'])
-        for row in sorted(self.data.load('shop_goods'), key=lambda r: (r['shop'] or 0, r['order'] or 0, _int(r['id']))):
-            if row['shop'] not in CODEX_EGG_SHOPS or row['deleted']:
-                continue
-            item, cost = _refs(row['item'], tables=('pet_egg',)), _refs(row['cost'])
+        self.finish('codex', [entry, hatch])
+
+    def gen_shop(self):
+        """
+        The shops of the purchase plan (tasks/shop): every good with its item, price, limit and refresh
+        """
+        shops = {_int(r['id']): r for r in self.data.load('shops') if _int(r['id']) in SHOP_PLAN_SHOPS}
+        shop_module = self.module('shop', 'shop', ['Shop'])
+        goods_module = self.module('shop', 'goods', ['ShopGoods'])
+        currencies = defaultdict(list)
+        rows = sorted((r for r in self.data.load('shop_goods') if r['shop'] in shops and not r['deleted']),
+                      key=lambda r: (SHOP_PLAN_SHOPS.index(r['shop']), r['order'] or 0, _int(r['id'])))
+        for row in rows:
+            item = tuple(_ref(e) for e in row['item'])
+            cost = tuple(_ref(e) for e in row['cost'])
             if not item or not cost:
                 continue
-            kwargs = self.kw(row, 'CodexShopEgg', _int(row['id']))
-            kwargs.update(shop=row['shop'], egg=item[0][1], cost=self.use(cost)[0], limit=row['limit'] or 0,
-                          refresh=(row['refresh_type'] or 0, row['refresh_param'] or ''), order=row['order'] or 0)
-            shop.add('CodexShopEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('codex', [entry, hatch, shop])
+            self.use(item + cost)
+            currencies[row['shop']].append(cost[0][:2])
+            condition = row.get('condition') or ''
+            level = _int(condition.split('#')[1]) if condition.startswith('2004#') else 0
+            kwargs = self.kw(row, 'ShopGoods', _int(row['id']))
+            kwargs.update(shop=row['shop'], item=item[0], cost=cost[0],
+                          limit=row['limit'] if row['limit'] not in (None, 0) else -1,
+                          refresh=(row['refresh_type'] or 0, str(row['refresh_param'] or '')),
+                          player_level=level, order=row['order'] or 0, rarity=row.get('rarity') or 0)
+            goods_module.add('ShopGoods', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for ident in SHOP_PLAN_SHOPS:
+            row = shops.get(ident)
+            if row is None:
+                continue
+            costs = currencies.get(ident) or [('', 0)]
+            currency = max(set(costs), key=costs.count)
+            kwargs = self.kw(row, 'Shop', ident)
+            kwargs.update(currency=currency, group=_int(row.get('group')),
+                          mall=(row.get('source') or {}).get('table') == 'mall_shop')
+            shop_module.add('Shop', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('shop', [shop_module, goods_module])
 
     def gen_grow(self):
         """Level curves and breakthrough ranks of characters, kibo and 灵子, experience items, world difficulties"""
@@ -1084,6 +1116,30 @@ class Generator:
             difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
         self.finish('grow', [module, soul, exp, difficulty])
 
+    def gen_gates(self):
+        """World gates: air walls, buff zones and weather with the conditions that place and remove them"""
+        module = self.module('map', 'gate', ['WorldGate'])
+        for row in sorted(self.data.load('world_gates'), key=lambda r: _int(r['id'])):
+            if not row['plane']:
+                continue
+            ident = _int(row['id'])
+            line = next((line['text'] for line in row.get('lines') or () if line.get('text')), {})
+            shape = row.get('shape') or {}
+            boxes = shape.get('boxes') or ()
+            # A box around the map's arrival point is the map's own space (border box, height limit): no footprint
+            footprint = (tuple(tuple(p) for p in boxes[0]['corners'])
+                         if boxes and len(boxes) == 1 and not row.get('holds_arrival') else ())
+            position = row['position'] or [0, 0, 0]
+            kwargs = dict(id=ident, name=f'WorldGate_{ident}', cn=line.get('zh-CN', ''), en=line.get('en-US', ''),
+                          jp=line.get('ja-JP', ''), kind=row['kind'], plane_id=row['plane'],
+                          position=_xz(position), height=position[1], regions=tuple(row.get('encloses') or ()),
+                          appear=row['appear'] or '', disappear=row['disappear'] or '',
+                          initially_off=row['initially_off'], footprint=footprint if row['kind'] != 'weather' else (),
+                          buff=row['buff'] or 0, trigger=(row['trigger_config'] or '').rsplit('/', 1)[-1],
+                          resource=row['resource'] or '')
+            module.add('WorldGate', kwargs['name'], comment=f'{row["kind"]} {row["resource"]}', **kwargs)
+        return module
+
     def gen_story(self):
         """Quests with their steps and HUD lines, the quest types with their icons, the quest graphs"""
         if not os.path.exists(os.path.join(self.data.folder, 'quests.json')):
@@ -1112,9 +1168,12 @@ class Generator:
         for row in quests:
             ident = _int(row['id'])
             kwargs = self.kw(row, 'Quest', ident)
+            part = row.get('dungeon_part') or {}
             kwargs.update(type=row['type'], tab=row['tab'], prev=tuple(row['prev']), level=row['level'] or 0,
                           condition=row['unlock'] or '', trigger=row['trigger'] or '', auto_accept=row['auto_accept'],
-                          exp=row['exp'] or 0, rewards=self.use(_refs(row['rewards'])), steps=tuple(row['steps']))
+                          exp=row['exp'] or 0, rewards=self.use(_refs(row['rewards'])), steps=tuple(row['steps']),
+                          dungeon=part.get('dungeon') or 0, parent=part.get('parent') or 0,
+                          parent_step=part.get('parent_step') or 0)
             module.add('Quest', kwargs['name'], comment=kwargs['cn'] or None, **kwargs)
 
         step_module = self.module('story', 'step', ['QuestStep'])
@@ -1210,6 +1269,7 @@ class Generator:
         self.gen_gather()
         self.gen_kibo()
         self.gen_codex()
+        self.gen_shop()
         self.gen_grow()
         self.gen_story()
         self.gen_items()

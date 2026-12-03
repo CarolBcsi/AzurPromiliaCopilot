@@ -1,0 +1,22 @@
+Shop:
+  groups:
+    Scheduler: SchedulerEnableU04
+    ShopCrisis:
+    ShopDusk:
+    ShopStarTrack:
+    ShopShiny:
+    ShopTickets:
+    ShopShinySpent:
+  displays:
+    - [ { info: Shop }, Scheduler, ShopTickets ]
+    - ShopCrisis
+    - ShopDusk
+    - ShopStarTrack
+    - [ ShopShiny, ShopShinySpent ]
+
+SpecialExchange:
+  groups:
+    Scheduler: SchedulerSpecialExchange
+    SpecialExchange:
+  displays:
+    - [ SpecialExchange, Scheduler ]

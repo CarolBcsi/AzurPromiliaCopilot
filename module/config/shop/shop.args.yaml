@@ -1,0 +1,78 @@
+# Info card of the Shop task
+Shop:
+
+# Filter: the classes of goods a shop buys, in order (tasks/shop/planner.py); gacha tickets come first whatever the
+# order, goods of a class not in the list are not bought. Its value and options are set by module/config/gen.py
+ShopCrisis:
+  args:
+    Enable: true
+    Filter:
+      dt: filter-order
+      value: gacha
+      option: [ gacha ]
+
+ShopDusk:
+  args:
+    Enable: true
+    Filter:
+      dt: filter-order
+      value: gacha
+      option: [ gacha ]
+
+ShopStarTrack:
+  args:
+    Enable: true
+    Filter:
+      dt: filter-order
+      value: gacha
+      option: [ gacha ]
+
+ShopShiny:
+  args:
+    Enable: true
+    Filter:
+      dt: filter-order
+      value: gacha
+      option: [ gacha ]
+    WeeklySpend:
+      value: 50000
+      range: 0~9999999
+    CoinReserve:
+      value: 20000
+      range: 0~9999999
+
+# Gacha tickets bought this week in the shops
+ShopTickets:
+  parent: DashboardAmount
+  dashboard_color: "#9fb4ff"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+# 闪亮的硬币 spent at 闪亮奇珍 this week on goods other than gacha tickets, at most ShopShiny.WeeklySpend
+ShopShinySpent:
+  parent: DashboardAmount
+  dashboard_color: "#e0c068"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+# Weekly, Monday 04:00 server time: the reset of the weekly limits of 特殊兑换
+SchedulerSpecialExchange:
+  parent: Scheduler
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+SpecialExchange:
+  args:
+    Filter:
+      dt: filter-order
+      value: gacha
+      option: [ gacha ]
+    ShellReserve:
+      value: 0
+      range: 0~99999

@@ -1,0 +1,95 @@
+"""
+闪亮奇珍, the shop of the home hub that sells for 闪亮的硬币 (ALAS module/shop/shop_general.py): one list of five
+sections, 角色养成, 星结卡, 奇波养成, 珍品道具 and 礼物 (shops 200022-200026), the tabs on the left jump to them.
+Six cards a row; the price bar shows the price and the struck-through price before the discount, the balance at the
+top right is shortened (38.9万). A sold-out card says 已售罄 and moves to the end of its section.
+
+The coins come in every day from the home orders and the homestead spends them too (seeds, the 家园扩建许可), so
+the shop spends at most ShopShiny.WeeklySpend a week (50000) on goods other than gacha tickets and keeps
+ShopShiny.CoinReserve; the 纯粹忆痕 of 角色养成 (3000, 3000 and 30000) are bought as soon as they are unlocked.
+"""
+from alasio.logger import logger
+
+from assets.freebies.asset import SHOP_DIALOG_CLOSE
+from assets.home.scene.asset import RARE_BUY
+from module.base.button import ClickButton
+from module.ocr.ocr import Digit, Ocr
+from module.ui.draggable_list import DragList
+from tasks.base.page import page_home_rare_shop
+from tasks.shop.clerk import ShopClerk, ShopDialog, spent
+from tasks.shop.keywords import Shop_200022, Shop_200023, Shop_200024, Shop_200025, Shop_200026
+from tasks.shop.planner import GACHA, goods_class
+from tasks.shop.ui import CardGrid, PriceBarOcr, PriceOcr
+
+# The sections of the list from the top
+SHINY_SHOPS = (Shop_200022, Shop_200023, Shop_200024, Shop_200026, Shop_200025)
+# The first tab on the left, 角色养成: the list from its top
+SHINY_TAB_TOP = ClickButton((80, 150, 146, 220), name='SHINY_TAB_TOP')
+# Six columns of cards; a drag starts in the gap between the first two columns
+SHINY_GRID = CardGrid(
+    'SHINY_GRID', area=(195, 120, 1215, 690),
+    drag=DragList('SHINY_GRID', area=(195, 120, 1215, 690), direction='down', drag_vector=(0.45, 0.55),
+                  drag_area=(358, 160, 371, 650)),
+    countdown=False)
+# The dialog of a card: [coin] price, the struck-through price before the discount, | 购买 (ShopClerk.shop_dialog_price)
+SHINY_DIALOG = ShopDialog(
+    name='SHINY_DIALOG',
+    check=SHOP_DIALOG_CLOSE,
+    title=Ocr((265, 195, 700, 240), name='OCR_SHINY_DIALOG_TITLE'),
+    quantity=Digit((646, 412, 700, 436), name='OCR_SHINY_DIALOG_QUANTITY'),
+    plus=ClickButton((974, 408, 1020, 440), name='SHINY_DIALOG_PLUS'),
+    minus=ClickButton((714, 408, 758, 440), name='SHINY_DIALOG_MINUS'),
+    price=PriceOcr((705, 458, 808, 494), name='OCR_SHINY_DIALOG_PRICE'),
+    confirm=RARE_BUY,
+    close=SHOP_DIALOG_CLOSE,
+)
+SHINY_BALANCE = PriceBarOcr((1085, 26, 1182, 50), name='OCR_SHINY_COINS')
+
+
+class ShinyShop(ShopClerk):
+    def shiny_goto(self):
+        """
+        Pages:
+            in: Any
+            out: page_home_rare_shop, the list at its top
+        """
+        self.ui_ensure(page_home_rare_shop)
+        self.device.click(SHINY_TAB_TOP)
+        self.shop_settle(SHINY_GRID)
+
+    def shiny_trade(self, conf):
+        """
+        Buy what the plan asks for in 闪亮奇珍.
+
+        Args:
+            conf: ShopShiny, Filter and WeeklySpend
+
+        Returns:
+            list[tuple[ShopGoods, int]]: Bought
+
+        Pages:
+            in: Any
+            out: page_home_rare_shop
+        """
+        logger.hr('Shop 闪亮奇珍', level=2)
+        self.shiny_goto()
+        balance = SHINY_BALANCE.ocr_single_line(self.device.image)
+        if balance < 0:
+            logger.warning('闪亮奇珍: balance not read, buy nothing')
+            return []
+        week = self.config.ShopShinySpent
+        week.update()
+        budget = max(conf.WeeklySpend - week.Value, 0)
+        reserve = conf.CoinReserve
+        logger.attr('ShinyBudget', f'{budget} of {conf.WeeklySpend} this week, keep {reserve}')
+        candidates = [g for shop in SHINY_SHOPS for g in shop.goods]
+        bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance, filter_text=conf.Filter,
+                                 reserve=reserve, budget=budget, record=self.shop_codex, labour=self.shop_labour)
+        capped = spent([(g, n) for g, n in bought if goods_class(g) != GACHA])
+        if capped:
+            week.add(capped)
+        if bought:
+            self.device.screenshot()
+            after = SHINY_BALANCE.ocr_single_line(self.device.image)
+            logger.attr('Balance', f'{balance} -> {after}, spent {spent(bought)}, {capped} of the week')
+        return bought
