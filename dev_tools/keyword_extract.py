@@ -817,7 +817,7 @@ class Generator:
         """
         rows = sorted(self.data.load('kibo_species'), key=lambda r: _int(r['id']))
         entry = self.module('codex', 'entry', ['CodexEntry'])
-        cards = sorted((r for r in rows if r['iconography_show'] and r['iconography']),
+        cards = sorted((r for r in rows if r.get('iconography_show') and r.get('iconography')),
                        key=lambda r: (r['iconography'], r.get('iconography_suffix') or '', _int(r['id'])))
         for order, row in enumerate(cards):
             ident = _int(row['id'])
