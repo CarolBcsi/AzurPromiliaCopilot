@@ -231,43 +231,6 @@ def test_generation_idempotent(tmp_path):
     assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1']
 
 
-def make_tables(root):
-    """Decoded world_interact of the data repo, CN and JP beside it"""
-    columns = [{'name': 'id', 'text': False}, {'name': 'desc', 'text': True}, {'name': 'icon', 'text': False},
-               {'name': 'interactAction', 'text': False}]
-    rows = [(1, 'a', 'UI/Icon/Interact/tex_dungeon_btn_duihua.png', 1), (23, 'b', 'chest.png', 63),
-            (24, 'b', 'chest.png', 64), (26, 'c', '', 10003), (34, 'd', 'duel.png', 70), (38, 'd', 'duel.png', 70),
-            (1011, 'e', 'shop.png', 7)]
-    texts = {'zh-CN': {'a': '对话', 'b': '开启宝箱', 'c': '', 'd': '奇波对决·{0}', 'e': '特殊兑换'},
-             'ja-JP': {'a': '話しかける', 'b': '宝箱を開ける', 'd': 'キボファイト・{0}', 'e': '特殊交換'}}
-    for region, lang in (('CN', 'zh-CN'), ('JP', 'ja-JP')):
-        folder = root / region / 'tables'
-        folder.mkdir(parents=True)
-        table = {'columns': columns, 'rows': [dict(id=i, desc=d, icon=c, interactAction=a) for i, d, c, a in rows],
-                 'texts': {lang: texts[lang]}}
-        (folder / 'world_interact.json').write_text(json.dumps(table, ensure_ascii=False), encoding='utf-8')
-    (root / 'CN' / 'version.json').write_text(json.dumps({'client_version': '1.0.1', 'resource_versions': {
-        k: '3' for k in ('static_package', 'default_package', 'raw_base_package', 'raw_nostreaming_package',
-                         'raw_streaming_package')}}), encoding='utf-8')
-    return str(root / 'CN' / 'tables')
-
-
-def test_interactions(tmp_path):
-    source = tmp_path / 'data'
-    make_projection(str(source))
-    tables = make_tables(tmp_path)
-    files = keyword_extract.Generator(keyword_extract.Data(str(source)), keyword_extract.Tables(tables)).generate()
-    interact = files['tasks/map/keywords/interact.py']
-    assert 'tables of client 1.0.1, resources 3.3.3.3.3' in interact
-    # One keyword per text, the ids that show it; rows without a text are left out
-    assert "Interaction_23 = Interaction(\n    id=23,\n    name='Interaction_23',\n    cn='开启宝箱'" in interact
-    assert 'ids=(23, 24)' in interact and 'Interaction_24' not in interact and 'Interaction_26' not in interact
-    assert "jp='キボファイト・{0}'" in interact and 'ids=(34, 38)' in interact
-    assert 'from .interact import *' in files['tasks/map/keywords/__init__.py']
-    # The CLI finds the tables beside the projection
-    assert keyword_extract.main(['--data', str(source), '--check']) in (0, 1)
-
-
 def test_stale_icon_removed(tmp_path):
     root = tmp_path / 'repo'
     stale = root / 'assets/item/icons/0000000000000000.webp'

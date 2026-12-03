@@ -3,51 +3,98 @@ The interaction rows of the world HUD (SRC tasks/combat/interact.py:10 CombatInt
 
 In range of something to interact with, the world HUD lists one light row each right of the character,
 49 px apart around y 364: an icon and a text, 特殊兑换 / 激活星脉节点 / 奇波对决·燎焰 / 宝箱. A tap on a row does it.
-The texts are the interactions of the game data (tasks/map/keywords Interaction, table world_interact); a talk
-row shows the name of the NPC instead of 对话, a gather row the name of the plant (tasks/gather/interact.py).
+The texts are the interactions of the game data, table world_interact (tasks/map/keywords WorldInteraction);
+a talk row shows the name of the NPC instead of 对话, a gather row the name of the plant (tasks/gather/interact.py).
 
-    from tasks.map.keywords import Interaction_31          # 激活星脉节点
+    from tasks.map.keywords import WorldInteraction_31           # 激活星脉节点
     class Explore(WorldInteract, ...):
-        if self.interact_row(Interaction_31) is not None:  # the ClickButton of the row, None if not in range
+        if self.interact_row(WorldInteraction_31) is not None:   # the ClickButton of the row, None if not in range
             ...
-        if self.interact_until_gone(Interaction_31):       # tapped until the row went away
+        if self.interact_until_gone(WorldInteraction_31):        # tapped until the row went away
             ...
 """
+import re
+import unicodedata
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.ocr.ocr import Ocr
 from tasks.base.ui import UI
-from tasks.map.keywords import Interaction, Interaction_23
-
-
-class OcrInteract(Ocr):
-    OCR_MATCH = {'cn': [
-        # The random chests of the field show 宝箱, not the 开启宝箱 of their interaction (chest/row.webp)
-        (Interaction_23, '宝箱'),
-    ]}
-
 
 # Column of the row texts, the list grows up and down from y 364
-OCR_INTERACT = OcrInteract((735, 110, 1010, 620), name='OCR_INTERACT')
+INTERACT_AREA = (735, 110, 1010, 620)
+# Texts the HUD shows instead of the one of the interaction
+HUD_TEXTS = {
+    # The random chests of the field (chest/row.webp)
+    '开启宝箱': ('宝箱',),
+}
+
+
+def loose(text):
+    """
+    Returns:
+        str: Regex of a text whose punctuation the OCR may misread or drop, 奇波对决· -> 奇波对决.?
+    """
+    return ''.join('.?' if unicodedata.category(char).startswith('P') else re.escape(char) for char in text)
+
+
+def hud_patterns(keyword):
+    """
+    What the HUD shows for an interaction besides its text: a name the game fills in for {0}
+    (奇波对决·燎焰 for 奇波对决·{0}; another interaction's text is not a name: 奇波对决中心), and HUD_TEXTS.
+
+    Args:
+        keyword (Keyword): An interaction of world_interact
+
+    Returns:
+        list[str]: re.fullmatch patterns of OCR_MATCH
+    """
+    patterns = [re.escape(text) for text in HUD_TEXTS.get(keyword.cn, ())]
+    if '{0}' in keyword.cn:
+        # The name has a letter at least, punctuation alone is none
+        pattern = r'.*\w.*'.join(loose(part) for part in keyword.cn.split('{0}'))
+        others = sorted({k.cn for k in type(keyword).instances.values()
+                         if k.cn != keyword.cn and re.fullmatch(pattern, k.cn)})
+        if others:
+            pattern = f'(?!(?:{"|".join(re.escape(text) for text in others)})$){pattern}'
+        patterns.append(pattern)
+    return patterns
+
+
+def interact_ocr(keywords):
+    """
+    Args:
+        keywords (list[Keyword]): Interactions of world_interact
+
+    Returns:
+        Ocr: The OCR of the row column, its OCR_MATCH turns what the HUD shows into the texts of the keywords
+    """
+    ocr = Ocr(INTERACT_AREA, name='OCR_INTERACT')
+    ocr.OCR_MATCH = {'cn': [(keyword, pattern) for keyword in keywords for pattern in hud_patterns(keyword)]}
+    return ocr
 
 
 class WorldInteract(UI):
-    def interact_rows(self):
+    def interact_rows(self, keyword):
         """
+        Args:
+            keyword (Keyword | list[Keyword]): Interactions of world_interact
+
         Returns:
-            list[OcrResultButton]: The rows that are interactions, from top to bottom, `.matched_keyword` an
-                Interaction
+            list[OcrResultButton]: Their rows on screen from top to bottom, `.matched_keyword` the interaction
 
         Pages:
             in: page_main
         """
-        return OCR_INTERACT.matched_ocr(self.device.image, Interaction)
+        keywords = list(keyword) if isinstance(keyword, (list, tuple)) else [keyword]
+        classes = list(dict.fromkeys(type(k) for k in keywords))
+        return interact_ocr(keywords).matched_ocr(self.device.image, classes, candidates=keywords)
 
     def interact_row(self, keyword):
         """
         Args:
-            keyword (Interaction | list[Interaction]):
+            keyword (Keyword | list[Keyword]): Interactions of world_interact, e.g. WorldInteraction_1011
 
         Returns:
             ClickButton | None: The row of the interaction, None if it is not in range
@@ -55,10 +102,8 @@ class WorldInteract(UI):
         Pages:
             in: page_main
         """
-        keywords = keyword if isinstance(keyword, (list, tuple)) else [keyword]
-        for row in self.interact_rows():
-            if row.matched_keyword in keywords:
-                return row.button
+        for row in self.interact_rows(keyword):
+            return row.button
         return None
 
     def interact_until_gone(self, keyword, wait=3, taps=3, retap=2.5, settle=0):
@@ -69,7 +114,7 @@ class WorldInteract(UI):
         page shows instead (SRC tasks/combat/interact.py:21 combat_enter_from_map).
 
         Args:
-            keyword (Interaction | list[Interaction]):
+            keyword (Keyword | list[Keyword]): Interactions of world_interact
             wait (int, float): Seconds the row may take to show, the list fills a moment after the character stops
             taps (int): Taps at most, a row still there after them can not be done from here
             retap (int, float): Seconds a row may stay after a tap before it is tapped again

@@ -92,7 +92,7 @@ class Mail(UI):
 | 加减计数器 | `self.ui_ensure_index(目标, letter=Digit(...), next_button=加, prev_button=减)`，一次点够差值再读；到不了（数量上限）返回 False | `tasks/base/ui.py` `ui_ensure_index` |
 | 要用键盘的大数量 | `self.ui_input_number(数量, button=输入框, letter=Digit(...))`，经 `self.device.input_text()`；功能里不写 `adb_shell('input ...')` | ALAS `module/device/input.py` |
 | OCR 文字对应关键字 | `Ocr(...).matched_ocr(image, 关键字类, candidates=...)`，结果有 `.matched_keyword`、`.button`；误读写进子类的 `OCR_REPLACE` / `OCR_MATCH`，注释写原始误读 | `module/ocr/ocr.py` |
-| 世界 HUD 的交互行 | 继承 `WorldInteract`：`interact_row(Interaction_1011)` 返回行或 None，`interact_until_gone(Interaction_31)` 点到行消失；文字来自游戏的 world_interact | `tasks/combat/interact.py` |
+| 世界 HUD 的交互行 | 继承 `WorldInteract`：`interact_row(WorldInteraction_1011)` 返回行或 None，`interact_until_gone(WorldInteraction_31)` 点到行消失；关键字是游戏 world_interact 表的 `WorldInteraction`，`{0}`（填入的名字）和 HUD 上另写的文字（宝箱）在 `tasks/map/interact.py` 里对上 | `tasks/combat/interact.py` |
 | 配置旁的 JSON 文件 | `ConfigFile(self.config, 'teleports')`：`load()`（没有文件时警告并返回 `{}`）、`save(dict)`（带版本、原子写） | ALAS stored args |
 
 多帧的循环（点了再读、拖了再看）用 `tests/sim.py` 的 `SimDevice` 测：屏幕由 `render()` 按点击和拖动后的状态画出；

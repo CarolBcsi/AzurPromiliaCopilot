@@ -1,10 +1,9 @@
 import math
-import re
 from dataclasses import dataclass
 from functools import cached_property
 from typing import ClassVar, Optional, Tuple
 
-from module.ocr.keyword import Keyword, normalize
+from module.ocr.keyword import Keyword
 
 # Positions are world metres (x, z): x to the east, z to the north, as in the game tables.
 
@@ -324,45 +323,3 @@ class MapMarkerType(Keyword):
     dynamic: bool
     # (min, max) zoom range where the markers show (resizingShow)
     zoom: tuple
-
-
-@dataclass(repr=False, eq=False)
-class Interaction(Keyword):
-    """
-    A text of the interaction rows right of the character on the world HUD (world_interact), one keyword per text:
-    特殊兑换 (1011), 激活星脉节点 (31), 开启宝箱 (23, 24, 25, 29) ... `{0}` is a name the game fills in:
-    奇波对决·{0} reads 奇波对决·燎焰. A talk row shows the name of the NPC instead of 对话.
-    """
-    instances: ClassVar = {}
-
-    # Ids of the interactions that show this text, the first is the keyword id
-    ids: Tuple[int, ...]
-    # interactAction of the first of them
-    action: int
-    # Icon of the row, e.g. 'UI/Icon/Interact/tex_dungeon_btn_dianji.png', '' if none
-    icon: str
-
-    @cached_property
-    def pattern(self) -> Optional['re.Pattern']:
-        """The normalised text with any name in place of {0}, None for a text without a name"""
-        if '{0}' not in self.cn:
-            return None
-        return re.compile('.+'.join(re.escape(normalize(part)) for part in self.cn.split('{0}')))
-
-    @classmethod
-    def find_ocr(cls, text, lang=None, threshold=0.75, candidates=None):
-        """
-        Keyword.find_ocr(), and a text with a name filled in matches its {0}: an exact text first
-        (奇波对决中心 is not 奇波对决·{0}), then the names, then the tolerant steps.
-        """
-        pool = list(candidates) if candidates is not None else list(cls.instances.values())
-        target = normalize(text)
-        if not target:
-            return None
-        for instance in pool:
-            if target in instance.keywords(lang):
-                return instance
-        for instance in pool:
-            if instance.pattern is not None and instance.pattern.fullmatch(target):
-                return instance
-        return super().find_ocr(text, lang=lang, threshold=threshold, candidates=pool)
