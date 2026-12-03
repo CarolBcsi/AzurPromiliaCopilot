@@ -5,8 +5,9 @@ from assets.kiboduel.asset import (
     DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
     DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
 from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
-from tasks.kiboduel.duel import DUEL_INTERACT, OCR_DUEL_START, OCR_INTERACT
+from tasks.kiboduel.duel import OCR_DUEL_START
 from tasks.kiboduel.kiboduel import KiboDuel
+from tasks.map.keywords import WorldInteraction_34
 
 
 def clicks(main):
@@ -16,10 +17,17 @@ def clicks(main):
 class TestDuelWorld:
     @image('kiboduel/world_duelist.webp')
     def test_interaction(self, main: KiboDuel):
-        # Next to 燎焰 after world_goto: the row 奇波对决·燎焰 right of the character
+        # Next to 燎焰 after world_goto: the row 奇波对决·燎焰 right of the character, world_interact 34 奇波对决·{0}
         assert main.is_in_main()
-        rows = [r.ocr_text for r in OCR_INTERACT.detect_and_ocr(main.device.image) if DUEL_INTERACT in r.ocr_text]
-        assert rows == ['奇波对决·燎焰']
+        rows = main.interact_rows(WorldInteraction_34)
+        assert [r.matched_keyword for r in rows] == [WorldInteraction_34]
+        assert main.interact_row(WorldInteraction_34) is not None
+
+    @image('kiboduel/prep_ready.webp')
+    def test_talk_done(self, main: KiboDuel):
+        # The prep page ends the talk, nothing is tapped
+        assert main.duel_talk()
+        assert not main.device.clicks
 
 
 class TestDuelPrep:

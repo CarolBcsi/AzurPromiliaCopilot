@@ -9,11 +9,9 @@ from assets.kiboduel.asset import (
 from module.base.button import ClickButton
 from module.device.control import insert_swipe
 from module.ocr.ocr import Ocr
-from tasks.base.ui import UI
+from tasks.map.interact import WorldInteract
+from tasks.map.keywords import WorldInteraction_34
 
-# The interaction rows right of the character near an NPC, the duelist's one reads 奇波对决·<name>
-OCR_INTERACT = Ocr((700, 280, 1100, 470), name='OCR_INTERACT')
-DUEL_INTERACT = '奇波对决'
 # The button of the prep page reads 编成8只奇波开启对决 until the team has 8 kibo
 OCR_DUEL_START = Ocr((500, 662, 790, 698), name='OCR_DUEL_START')
 # Kibo box of the team editor: 4 columns of cards, the level "Lv.N" at the top of each card
@@ -50,32 +48,29 @@ def box_level_area(column, row):
     return x - 28, y - 10, x + 16, y + 10
 
 
-class KiboDuelUI(UI):
+class KiboDuelUI(WorldInteract):
     def duel_talk(self):
         """
-        Start the conversation with the duelist standing next to the character.
+        Start the conversation with the duelist standing next to the character: the row 奇波对决·<name>
+        (world_interact 34) is tapped until the prep page shows (SRC combat_enter_from_map).
 
         Returns:
             bool: If the prep page opened
 
         Pages:
             in: page_main, next to the duelist
-            out: the duel prep page
+            out: page_duel_prep
         """
         logger.hr('Duel talk', level=2)
-        timer = Timer(3, count=3)
         for _ in self.loop(timeout=30):
             if self.appear(DUEL_EDIT):
                 return True
             if not self.is_in_main():
                 # VS splash between the world and the prep page
                 continue
-            if timer.reached():
-                rows = [r for r in OCR_INTERACT.detect_and_ocr(self.device.image) if DUEL_INTERACT in r.ocr_text]
-                if rows:
-                    logger.info(f'Duel interaction: {rows[0].ocr_text}')
-                    self.device.click(rows[0].button)
-                    timer.reset()
+            row = self.interact_row(WorldInteraction_34)
+            if row is not None and self.click_interval(row, interval=3):
+                logger.info(f'Duel interaction: {row}')
         logger.warning('No duelist to talk to here')
         return False
 
