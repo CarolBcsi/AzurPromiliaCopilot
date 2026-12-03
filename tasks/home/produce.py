@@ -60,7 +60,7 @@ OCR_PRODUCT_STOCK = Digit((865, 171, 977, 193), name='OCR_PRODUCT_STOCK')
 # owned/needed under each material, along a curved path: "2850/3", "2.1万/1"
 OCR_PRODUCT_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PRODUCT_MATERIALS')
 REGEX_MATERIAL = re.compile(r'(\d+(?:\.\d+)?)(万?)/(\d+)')
-OCR_PRODUCT_QUANTITY = Digit((961, 538, 1047, 563), name='OCR_PRODUCT_QUANTITY')
+OCR_PRODUCT_QUANTITY = Digit((960, 548, 1045, 574), name='OCR_PRODUCT_QUANTITY')
 # The quantity between - and +; a tap opens a number input of Android
 PRODUCT_QUANTITY = ClickButton((955, 545, 1050, 578), name='PRODUCT_QUANTITY')
 PRODUCT_MIN = ClickButton((862, 548, 900, 574), name='PRODUCT_MIN')

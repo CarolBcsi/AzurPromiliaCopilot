@@ -108,8 +108,18 @@ class TestDialog:
         assert not labour_dialog_safe('')
 
     @image('home/labour_crowns.webp')
-    def test_crowns_are_busy(self, main: Home):
-        # 浮云 (gold crown) and the pink-crowned kibo are in combat squads: never taken
-        tiles = {(r, c): busy for r, c, pooled, busy in main.labour_tiles()}
-        assert tiles[(0, 0)] and tiles[(0, 1)]
-        assert not tiles[(0, 2)]
+    def test_crowns_are_variants(self, main: Home):
+        # a crown marks a 星彩 / 闪光 kibo (星彩浮云), not a squad: such kibo work like the others; a kibo of a squad
+        # is refused by its confirm dialog, which is always cancelled
+        tiles = {(r, c): (pooled, busy) for r, c, pooled, busy in main.labour_tiles()}
+        assert tiles[(0, 0)] == (True, False)
+
+    @image('home/labour_dialog_riding.webp')
+    def test_squad_dialog(self, main: Home):
+        # a kibo of the riding squad tapped for the labour: 当前奇波在坐骑编队中，是否确认切换 is never confirmed
+        from assets.base.popup.asset import POPUP_CONFIRM
+        from tasks.home.labour import OCR_LABOUR_DIALOG, SQUAD_DIALOG_WORDS, labour_dialog_safe
+        assert main.appear(POPUP_CONFIRM)
+        text = OCR_LABOUR_DIALOG.ocr_single_line(main.device.image)
+        assert '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
+        assert not labour_dialog_safe(text)

@@ -9,13 +9,14 @@ The shop is an NPC in the homestead scene (plane 701001), not a page of the hub:
 part of this chore.
 """
 import math
+import time
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN
-from module.base.button import ClickButton
+from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN, TALK_SHOP_ROW
+from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
 from tasks.home.keywords import HomeSeed, HomeShopGoods
@@ -32,6 +33,8 @@ OCR_PACK_NAME = Ocr((800, 436, 960, 462), name='OCR_PACK_NAME')
 OCR_PACK_QUANTITY = Digit((990, 572, 1055, 597), name='OCR_PACK_QUANTITY')
 OCR_PACK_COST = Digit((712, 648, 790, 670), name='OCR_PACK_COST')
 PACK_PLUS = ClickButton((1115, 568, 1158, 600), name='PACK_PLUS')
+# the interval of the taps on a card while the panel does not show its pack
+SHOP_GRID_TIMER = ClickButton(SHOP_GRID, name='SHOP_GRID')
 
 SEED_SHOP = 200001
 SHOP_CURRENCY = ('currency', 103)
@@ -133,7 +136,8 @@ def stock_with_shop(stock, reserve, level=999):
 class HomeSeedShop(HomeScene):
     def seed_shop_open(self):
         """
-        Walk to 栗栗花 and open her shop.
+        Walk to 栗栗花 and open her shop. She walks about, and her talk menu goes away when she does: a tap on it that
+        opens nothing (seen live) is followed by another walk to her.
 
         Returns:
             bool: If the shop is open
@@ -143,20 +147,30 @@ class HomeSeedShop(HomeScene):
             out: SEED_SHOP_CHECK
         """
         logger.hr('Seed shop open', level=2)
-        if not self.world_goto(SEED_SHOP_PLANE, SEED_SHOP_POSITION, threshold=1.5):
-            logger.warning('Did not reach 栗栗花')
-            return False
-        for _ in self.loop(skip_first=False, timeout=10):
-            if self.appear(SEED_SHOP_CHECK):
-                return True
-            for result in OCR_TALK.detect_and_ocr(self.device.image):
-                if TALK_SHOP in result.ocr_text:
-                    button = ClickButton(result.box, name='TALK_SHOP')
-                    if self.get_interval_timer(button, interval=3).reached():
-                        self.device.click(button)
-                        self.get_interval_timer(button, interval=3).reset()
+        for attempt in range(3):
+            if not self.world_goto(SEED_SHOP_PLANE, SEED_SHOP_POSITION, threshold=1.5):
+                logger.warning('Did not reach 栗栗花')
+                continue
+            tapped = None
+            for _ in self.loop(skip_first=False, timeout=12):
+                if self.appear(SEED_SHOP_CHECK):
+                    return True
+                # the shop opens about 2 s after the tap
+                if tapped is not None and time.time() - tapped < 4:
+                    continue
+                # the row of the talk menu by its icon: her nameplate above her head reads 栗栗花小铺 too
+                if self.appear(TALK_SHOP_ROW):
+                    # the whole row, from where its icon matched this time
+                    x1, y1, x2, y2 = get_button(TALK_SHOP_ROW).button
+                    self.device.click(ClickButton((x1, y1, x1 + 280, y2), name='TALK_SHOP'))
+                    tapped = time.time()
+                    continue
+                if tapped is not None:
+                    # neither the menu nor the shop: she walked off, walk to her again
                     break
-        logger.warning('The shop did not open')
+            logger.info(f'The shop did not open, try {attempt + 1}')
+        logger.error('Bug: the seed shop did not open')
+        self.bug_capture('seed_shop_open')
         return False
 
     def seed_shop_close(self):
@@ -188,6 +202,10 @@ class HomeSeedShop(HomeScene):
             text = normalize(result.ocr_text.rstrip('.…'))
             if len(text) >= 3 and target.startswith(text):
                 x1, y1, x2, y2 = result.box
+                # the picture under the title; a card cut by the bottom of the grid does not count, a tap there
+                # misses it (seen live)
+                if y1 + 110 > SHOP_GRID[3]:
+                    continue
                 return ClickButton((x1, y1 + 30, x2, y1 + 110), name=f'PACK_{goods.id}')
         return None
 
@@ -245,10 +263,12 @@ class HomeSeedShop(HomeScene):
             if still.started() and still.reached():
                 break
             if read[0] != expected[0]:
-                card = self.seed_shop_card(goods)
-                if card is not None and self.get_interval_timer(card, interval=2).reached():
-                    self.device.click(card)
-                    self.get_interval_timer(card, interval=2).reset()
+                # not selected yet: tap its card again, bringing it into view if it is not
+                if self.get_interval_timer(SHOP_GRID_TIMER, interval=2).reached():
+                    card = self.seed_shop_card(goods) or self.seed_shop_find(goods)
+                    if card is not None:
+                        self.device.click(card)
+                    self.get_interval_timer(SHOP_GRID_TIMER, interval=2).reset()
             elif read[1] < packs and self.get_interval_timer(PACK_PLUS, interval=0.6).reached():
                 self.device.click(PACK_PLUS)
                 self.device.click_record_remove(PACK_PLUS)

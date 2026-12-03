@@ -78,6 +78,10 @@ HomeLabour:
   args:
     Enable: true
     Swap: false
+    Equipped:
+      dt: input
+      hide: true
+      value: ""
     UpgradeDay:
       dt: input
       hide: true

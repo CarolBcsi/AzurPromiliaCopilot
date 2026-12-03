@@ -191,3 +191,14 @@ SHOP_COIN = Asset(
         ),
     )
 )
+# The talk menu of 栗栗花: the shop icon of the row 栗栗花小铺 (her nameplate above her head reads the same, it is no row)
+TALK_SHOP_ROW = Asset(
+    path=_path_, name='TALK_SHOP_ROW',
+    search=(730, 280, 800, 460),
+    template=lambda: (
+        Template(
+            area=(744, 327, 772, 355), color=(192, 200, 214)
+            # source='~after_story.webp'
+        ),
+    )
+)

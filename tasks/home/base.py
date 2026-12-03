@@ -164,7 +164,7 @@ class HomeUI(UI):
         folder = os.path.join(str(env.PROJECT_ROOT), 'log', 'bug')
         os.makedirs(folder, exist_ok=True)
         file = os.path.join(folder, f'{name}_{time.strftime("%Y%m%d_%H%M%S")}.webp')
-        image_save(image, file)
+        image_save(file, image)
         logger.warning(f'Bug capture: {file}')
 
     def record_satiety(self, current, total):

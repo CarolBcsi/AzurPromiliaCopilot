@@ -141,3 +141,9 @@ class TestMaterialKeys:
         assert material_keys(item_recipe(BRONZE), [(0, 2), (0, 1), (6422, 1)]) == [
             ('common_item', 303001), CHARCOAL, WIND_ORE]
         assert material_keys(item_recipe(BRONZE), [(0, 2)]) == [None]
+
+    @image('home/produce_quantity_29.webp')
+    def test_quantity_typed(self, main: Home):
+        # 29 typed into the card of 闪锡矿 (live 2026-12-03): the box of the field reads 29, the old one read 20
+        from tasks.home.produce import OCR_PRODUCT_QUANTITY
+        assert OCR_PRODUCT_QUANTITY.ocr_single_line(main.device.image) == 29

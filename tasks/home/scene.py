@@ -83,9 +83,12 @@ class HomeScene(World, HomeUI):
         return super().world_relocate()
 
     def world_position(self):
-        if self.minimap.plane == SCENE_PLANE:
-            self.ui_goto_main()
-            return self.world_locate()
+        self.ui_goto_main()
+        if self.minimap.plane == SCENE_PLANE or self.is_in_scene():
+            # the homestead has no big map: the minimap only, searched on the whole plane if it was not set
+            if self.minimap.plane != SCENE_PLANE:
+                self.map_init(SCENE_PLANE)
+            return self.world_locate(timeout=8)
         return super().world_position()
 
     def teleport_nearest(self, plane, position):

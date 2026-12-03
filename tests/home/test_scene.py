@@ -261,3 +261,73 @@ class TestPackSettle:
         home.bug_capture = lambda name: None
         assert home.seed_shop_settle(goods, 1) == (melon, 1, 160, 398270)
         assert taps and taps[0] == 'CARD'
+
+
+class TestPackFrames:
+    """Frames right after a tap on a card of 栗栗花小铺 (live 2026-12-03 16:54)"""
+
+    def reads(self, *names):
+        from alasio.base.image.imfile import image_load
+        from module.config.config import Config
+        from tasks.home.home import Home as H
+        import os
+        home = H.__new__(H)
+        home.config = Config('template', task='Home')
+        out = []
+        for name in names:
+            home.device = type('D', (), {})()
+            home.device.image = image_load(os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home',
+                                                        f'{name}.webp'))
+            out.append(home.seed_shop_panel())
+        return out
+
+    def settle(self, reads, goods):
+        from tasks.home.home import Home as H
+        home = H.__new__(H)
+        home.interval_timer = {}
+        it = iter(reads + [reads[-1]] * 10)
+        home.seed_shop_panel = lambda: next(it)
+        home.loop = lambda skip_first=False, timeout=0: iter(range(20))
+        taps = []
+        home.seed_shop_card = lambda g: 'CARD'
+        home.seed_shop_find = lambda g: 'CARD'
+        home.device = type('Device', (), {'click': lambda self, button: taps.append(button),
+                                          'click_record_remove': lambda self, button: None})()
+        home.bug_capture = lambda name: None
+        return home.seed_shop_settle(goods, 1)
+
+    def test_sliding_in(self):
+        # 月麻种子*10 tapped: the first frame has no panel yet, the next ones show it; bought at 20
+        from tasks.home.keywords import HomeShopGoods
+        sliding, hemp = self.reads('seed_pack_sliding', 'seed_pack_hemp')
+        assert sliding[2] != 20
+        assert hemp[1:3] == (1, 20)
+        assert self.settle([sliding, hemp, hemp], HomeShopGoods.find(2010104))[1:3] == (1, 20)
+
+    def test_previous_pack(self):
+        # 水灵瓜种子*10 tapped after 月麻: the first frame still shows 月麻, then 水灵瓜 for 160
+        from module.ocr.keyword import normalize
+        from tasks.home.keywords import HomeShopGoods
+        previous, melon = self.reads('seed_pack_previous', 'seed_pack_melon')
+        assert previous[0] == normalize('月麻种子*10')
+        assert melon[0] == normalize('水灵瓜种子*10') and melon[1:3] == (1, 160)
+        assert self.settle([previous, melon, melon], HomeShopGoods.find(2010110))[0] == melon[0]
+
+
+class TestShopOpening:
+    @image('home/seed_shop_opening.webp')
+    def test_opening(self, main: Home):
+        # 0.8 s after the tap on 栗栗花小铺: the talk menu is gone, the shop not there yet; she walks about
+        from assets.home.scene.asset import SEED_SHOP_CHECK
+        from tasks.home.seed_shop import OCR_TALK, TALK_SHOP
+        from assets.home.scene.asset import TALK_SHOP_ROW
+        assert main.is_in_scene()
+        assert not main.appear(SEED_SHOP_CHECK)
+        # her nameplate reads 栗栗花小铺 like the row of the menu, only the row's icon tells the menu
+        assert any(TALK_SHOP in r.ocr_text for r in OCR_TALK.detect_and_ocr(main.device.image))
+        assert not main.appear(TALK_SHOP_ROW)
+
+    @image('home/scene_talk.webp')
+    def test_menu_row(self, main: Home):
+        from assets.home.scene.asset import TALK_SHOP_ROW
+        assert main.appear(TALK_SHOP_ROW)
