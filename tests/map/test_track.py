@@ -18,6 +18,16 @@ class TestTrackedMarker:
         assert abs(marker.point[0] - 226.5) < 4 and abs(marker.point[1] - 341.5) < 4
         assert marker.distance == 296
 
+    @image('map/track/tracked_simple.webp')
+    def test_tracked_simple(self, main: UI):
+        # 风障山坞·简易节点 tracked from 缘岩山地 (12-03 15:20): a smaller icon, "179m" below
+        marker = tracked_marker(main, kind='simple_node')
+        assert marker is not None
+        assert abs(marker.point[0] - 938) < 4 and abs(marker.point[1] - 196) < 4
+        assert marker.distance == 179
+        # Not the icon of a star node
+        assert tracked_marker(main, kind='star_node') is None
+
     @image('map/track/untracked.webp')
     def test_untracked(self, main: UI):
         # The same place after 取消追踪: no marker

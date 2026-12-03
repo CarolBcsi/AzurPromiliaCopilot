@@ -10,7 +10,7 @@ Only a node of the map the character is on can be tracked: from another map the 
 import math
 from dataclasses import dataclass
 
-from assets.map.track.asset import TRACK_STAR_NODE
+from assets.map.track.asset import TRACK_SIMPLE_NODE, TRACK_STAR_NODE
 from module.ocr.ocr import Digit
 
 # Distance text below the icon, from the icon centre
@@ -19,7 +19,7 @@ DISTANCE_OFFSET = (-26, 26, 28, 44)
 CAMERA_FOV = 70.
 SCREEN_CENTRE_X = 640
 # Icon of the marker by node kind
-TRACK_ICONS = {'star_node': TRACK_STAR_NODE}
+TRACK_ICONS = {'star_node': TRACK_STAR_NODE, 'simple_node': TRACK_SIMPLE_NODE}
 
 
 @dataclass

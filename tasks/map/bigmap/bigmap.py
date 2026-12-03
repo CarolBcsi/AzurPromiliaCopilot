@@ -20,7 +20,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.popup.asset import POPUP_CANCEL
+from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.map.bigmap.asset import (
     BIGMAP_DETAIL_CHECK,
     BIGMAP_GOTO_WORLD,
@@ -848,10 +848,12 @@ class BigMap(UI):
         done = False
         if self.bigmap_plane_set(teleport.plane) and self._teleport_select(teleport):
             for _ in self.loop(timeout=8):
-                # 当前并未身处「...」，是否传送至附近? Not the map the character is on
-                if self.appear_then_click(POPUP_CANCEL, interval=2):
-                    logger.warning(f'Teleport track: {teleport.cn} is on another map')
-                    break
+                # The game offers a teleport: 是否传送至目标附近? (tracked all the same), or
+                # 当前并未身处「...」，是否传送至附近? (a node of another map, not tracked). 取消 both, the dialog has
+                # both buttons
+                if self.appear(POPUP_CONFIRM) and self.appear_then_click(POPUP_CANCEL, interval=2):
+                    logger.info('Teleport track: no teleport to it')
+                    continue
                 # 追踪 is inside 取消追踪: the tracked state first
                 tracked = self.appear(BIGMAP_UNTRACK)
                 if tracked == track:
