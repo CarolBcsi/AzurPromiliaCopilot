@@ -92,6 +92,8 @@ class MapControl(NavState):
     LINK_TAKEOFF = 1.
     LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2}
     LINK_ACROSS = 0.8
+    # Seconds at a walk towards the landing before a jump, to face it
+    LINK_TURN = 0.25
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -732,9 +734,13 @@ class MapControl(NavState):
         self._nav_count(f'link_{kind}')
         joystick = self.joystick
         joystick.camera = self.map_camera or 0.
+        if kind in ('jump', 'gap'):
+            # Face the landing first at a walk: from a standstill the jump went the way she faced, 2 of 3 failed
+            # jumps of the live check (12-03 14:0x) went off 30-50 deg to the side of the landing
+            joystick.steer(heading, run=False)
+            time.sleep(self.LINK_TURN)
         joystick.steer(heading, run=True)
         if kind in ('jump', 'gap'):
-            # Running already, the jump goes off about a metre before the edge
             time.sleep(0.15)
             joystick.jump()
         time.sleep(self.LINK_HOLD.get(kind, 1.))

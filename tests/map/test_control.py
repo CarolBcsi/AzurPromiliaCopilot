@@ -528,11 +528,13 @@ class TestLinks:
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
         main.LINK_HOLD = {'jump': 0., 'gap': 0., 'drop': 0.}
+        main.LINK_TURN = 0.
         takeoff = LinkPoint(0., 0., 'jump', 1.0)
         # Over: 2.5 m along a 2.2 m link
         landed['at'] = (2.5, 0.)
         assert main.nav_link('jump', takeoff, (2.2, 0.))
-        assert actions == [('steer', 90, True), 'jump', 'release']
+        # Face the landing at a walk, then run and jump
+        assert actions == [('steer', 90, False), ('steer', 90, True), 'jump', 'release']
         # Against the wall at the take-off
         landed['at'] = (0.3, 0.)
         assert not main.nav_link('jump', takeoff, (2.2, 0.))
