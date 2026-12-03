@@ -22,10 +22,11 @@ SHELL = np.array([[-.5, 0, -.5], [.5, 0, -.5], [.5, 0, .5], [-.5, 0, .5]], np.fl
 SHELL_TRIANGLES = np.array([[0, 3, 2], [0, 2, 1]], np.int32)
 
 
-def scene(items):
+def scene(items, layer=None):
     """
     Args:
         items: (kind, matrix 3 x 4, mesh or -1, radius, height, direction)
+        layer: the physics layer of each, 0 by default
 
     Returns:
         Colliders
@@ -39,6 +40,7 @@ def scene(items):
         'radius': np.array([i[3] for i in items], np.float32),
         'height': np.array([i[4] for i in items], np.float32),
         'direction': np.array([i[5] for i in items], np.uint8),
+        'layer': np.array(layer or [0] * n, np.uint8),
         'mesh_vertex_starts': np.array([0, 8, 12], np.int32),
         'mesh_vertices': np.concatenate([CUBE, SHELL]),
         'mesh_triangle_starts': np.array([0, 12, 14], np.int32),
@@ -77,6 +79,16 @@ def test_marks_and_ground():
     # Off every collider: nothing
     assert at(5.2, 5.2) == (False, -1)
     assert int(marks.sum()) == 4 * 4 + 6 * 6 + 4
+
+
+def test_ik_layer_left_out():
+    # The crate again, on layer 24 (the IK colliders of steps): not in the way
+    items = [(2, place(2, 0.55, 2, 2, 1.1, 2), 0, 0, 0, 0)]
+    colliders = scene(items)
+    top = np.zeros((24, 32), np.float32)
+    assert colliders.marks((0., 12.), 0.5, top, np.full(top.shape, np.nan, np.float32))[0].sum() == 16
+    colliders = scene(items, layer=[24])
+    assert not colliders.marks((0., 12.), 0.5, top, np.full(top.shape, np.nan, np.float32))[0].any()
 
 
 def test_tops():

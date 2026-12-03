@@ -35,6 +35,9 @@ GROUND_M = 1.5
 # Surfaces from this much under the mesh's ground up count for the ground's column
 UNDER_M = 0.5
 KIND_BOX, KIND_SPHERE, KIND_MESH, KIND_CAPSULE = 0, 1, 2, 3
+# Physics layers left out: 24 has the IK colliders of steps, stairs and platforms (`*_ik_collision`, not baked into
+# the mesh), where the feet are put, never in the way (弗利斯城邦's stairs: the game's characters walk over them)
+IGNORED_LAYERS = (24,)
 # Pixels a side of the square tiles the raster is worked in, and (triangle, pixel) pairs per step
 TILE = 256
 CHUNK = 1_000_000
@@ -55,6 +58,8 @@ class Colliders:
         self.length = np.asarray(arrays['height'], np.float64)
         self.direction = np.asarray(arrays['direction']).astype(np.int64)
         self.count = len(self.kind)
+        layer = np.asarray(arrays['layer']) if 'layer' in arrays else np.zeros(self.count, np.int64)
+        self.ignored = np.isin(layer, IGNORED_LAYERS)
         self.vertex_starts = np.asarray(arrays['mesh_vertex_starts']).astype(np.int64)
         self.triangle_starts = np.asarray(arrays['mesh_triangle_starts']).astype(np.int64)
         self.vertices = np.asarray(arrays['mesh_vertices'], np.float64)
@@ -127,7 +132,7 @@ class Colliders:
                 x0, x1 = ox + i0 * res, ox + (i0 + w) * res
                 z1, z0 = oz - j0 * res, oz - (j0 + h) * res
                 near = np.nonzero((self.box[:, 0] <= x1) & (self.box[:, 2] >= x0)
-                                  & (self.box[:, 1] <= z1) & (self.box[:, 3] >= z0))[0]
+                                  & (self.box[:, 1] <= z1) & (self.box[:, 3] >= z0) & ~self.ignored)[0]
                 if not len(near):
                     continue
                 origin_tile = (x0, z1)
