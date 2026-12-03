@@ -166,6 +166,16 @@ class TestHandIn:
         assert main.story_blocker == 'items'
         assert [str(c) for c in main.device.clicks] == ['HANDIN_CLOSE']
 
+    @image('story/handin_ready.webp')
+    def test_ready(self, main: StoryQuest):
+        # The same panel with the 家园扩建许可 in the bag, 1/1: handed in once the count reads the same twice
+        assert main.handin_counts() == [(1, 1)]
+        assert main.handle_hand_in()
+        assert not main.device.clicks
+        assert main.handle_hand_in()
+        assert [str(c) for c in main.device.clicks] == ['HANDIN_SUBMIT']
+        assert not main.story_blocker
+
     @image('base/popup_confirm.webp')
     def test_other_popup(self, main: StoryQuest):
         # 是否确认关闭拍照界面？ is no quest dialog
