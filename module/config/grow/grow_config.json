@@ -28,21 +28,21 @@
         "group": "Grow",
         "arg": "TeamGear",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "TeamSoul": {
         "task": "Grow",
         "group": "Grow",
         "arg": "TeamSoul",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "TeamStar": {
         "task": "Grow",
         "group": "Grow",
         "arg": "TeamStar",
         "dt": "checkbox",
-        "value": true
+        "value": false
       },
       "TargetLevel": {
         "task": "Grow",
