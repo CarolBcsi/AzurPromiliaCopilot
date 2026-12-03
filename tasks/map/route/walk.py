@@ -94,6 +94,7 @@ class WalkGrid:
         self.walked = np.zeros(self.classes.shape, dtype=bool)
         self._cost = None
         self._labels = None
+        self._lowest = None
         # The navigation mesh of the plane (navmesh.py), False if it has none
         self._mesh = None
 
@@ -123,6 +124,7 @@ class WalkGrid:
             cost[walked] = np.where(np.isinf(cost[walked]), 1., cost[walked]) * LEARNED
             self._cost = cost
             self._labels = None
+            self._lowest = None
         return self._cost
 
     @property
@@ -495,51 +497,59 @@ class WalkGrid:
     def _astar(self, start, goal, box):
         cost = self.cost
         cell = self.cell
-        lowest = float(np.min(cost[np.isfinite(cost)])) if np.isfinite(cost).any() else 1.
+        if self._lowest is None:
+            finite = np.isfinite(cost)
+            self._lowest = float(np.min(cost[finite])) if finite.any() else 1.
         x0, y0, x1, y1 = box
-        gx, gy = goal
-
-        def heuristic(i, j):
-            dx, dy = abs(i - gx), abs(j - gy)
-            return (max(dx, dy) + (math.sqrt(2) - 1) * min(dx, dy)) * cell * lowest
-
-        def step_cost(i, j):
-            # The two ends may be on blocked cells, the character stands there
-            value = cost[j, i]
-            if math.isinf(value):
-                return 1. if (i, j) in (start, goal) else math.inf
-            return float(value)
-
-        best = {start: 0.}
+        w, h = x1 - x0 + 1, y1 - y0 + 1
+        # The cells of the box as one flat list, the two ends walkable: the character stands there
+        flat = cost[y0:y1 + 1, x0:x1 + 1].ravel().tolist()
+        inf = math.inf
+        s = (start[1] - y0) * w + start[0] - x0
+        t = (goal[1] - y0) * w + goal[0] - x0
+        if flat[s] == inf:
+            flat[s] = 1.
+        if flat[t] == inf:
+            flat[t] = 1.
+        gx, gy = goal[0] - x0, goal[1] - y0
+        diag = math.sqrt(2)
+        unit = cell * self._lowest
+        moves = [(di, dj, dj * w + di, cell * (diag if di and dj else 1.)) for di, dj in NEIGHBOURS]
+        best = [inf] * (w * h)
+        best[s] = 0.
         came = {}
-        queue = [(heuristic(*start), 0., start)]
+        dx, dy = abs(start[0] - x0 - gx), abs(start[1] - y0 - gy)
+        queue = [(((dx if dx > dy else dy) + (diag - 1) * (dy if dx > dy else dx)) * unit, 0., s)]
         while queue:
             _, g, node = heapq.heappop(queue)
-            if node == goal:
-                path = [(node, g)]
+            if node == t:
+                path = [node]
                 while node in came:
                     node = came[node]
-                    path.append((node, best[node]))
-                return path[::-1]
-            if g > best.get(node, math.inf):
+                    path.append(node)
+                return [((n % w + x0, n // w + y0), best[n]) for n in reversed(path)]
+            if g > best[node]:
                 continue
-            i, j = node
-            here = step_cost(i, j)
-            for di, dj in NEIGHBOURS:
-                ni, nj = i + di, j + dj
-                if not (x0 <= ni <= x1 and y0 <= nj <= y1):
+            ci, cj = node % w, node // w
+            here = flat[node]
+            for di, dj, d, length in moves:
+                ni, nj = ci + di, cj + dj
+                if ni < 0 or nj < 0 or ni >= w or nj >= h:
                     continue
-                there = step_cost(ni, nj)
-                if math.isinf(there):
+                n = node + d
+                there = flat[n]
+                if there == inf:
                     continue
                 # Diagonal moves must not cut a blocked corner
-                if di and dj and (math.isinf(step_cost(i + di, j)) or math.isinf(step_cost(i, j + dj))):
+                if di and dj and (flat[node + di] == inf or flat[node + dj * w] == inf):
                     continue
-                ng = g + (here + there) / 2 * cell * (math.sqrt(2) if di and dj else 1.)
-                if ng < best.get((ni, nj), math.inf):
-                    best[(ni, nj)] = ng
-                    came[(ni, nj)] = node
-                    heapq.heappush(queue, (ng + heuristic(ni, nj), ng, (ni, nj)))
+                ng = g + (here + there) * 0.5 * length
+                if ng < best[n]:
+                    best[n] = ng
+                    came[n] = node
+                    dx, dy = abs(ni - gx), abs(nj - gy)
+                    heapq.heappush(queue, (ng + ((dx if dx > dy else dy) + (diag - 1) * (dy if dx > dy else dx))
+                                           * unit, ng, n))
         return None
 
     """

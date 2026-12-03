@@ -32,8 +32,10 @@ CLEARANCE = 0.6
 # A point is on the triangle under it, or on the nearest one within this many metres (a node on a rock, a fruit
 # tree: the walk ends next to it)
 LOCATE_M = 6.
-# A* gives up after this many triangles, the walk grid answers instead
+# A* gives up after this many triangles, or outside the box of the two ends widened by SEARCH_MARGIN metres: the
+# walk grid answers instead
 SEARCH_LIMIT = 60000
+SEARCH_MARGIN = 120.
 # Metres a pixel of the raster that finds the triangle under a point
 LOCATE_RES = 1.
 
@@ -256,6 +258,8 @@ class NavMesh:
         starts, links, mx, mz, factor = self._starts, self._links, self._mx, self._mz, self._factor
         bx, bz = b
         lowest = self.lowest
+        x0, x1 = min(a[0], bx) - SEARCH_MARGIN, max(a[0], bx) + SEARCH_MARGIN
+        z0, z1 = min(a[1], bz) - SEARCH_MARGIN, max(a[1], bz) + SEARCH_MARGIN
         best = {start: 0.}
         entry = {start: (a[0], a[1])}
         came = {}
@@ -281,6 +285,8 @@ class NavMesh:
                 if u in blocked:
                     continue
                 x, z = mx[k], mz[k]
+                if x < x0 or x > x1 or z < z0 or z > z1:
+                    continue
                 ng = g + math.hypot(x - ex, z - ez) * ft
                 if u == goal:
                     ng += math.hypot(bx - x, bz - z) * factor[u]
