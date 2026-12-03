@@ -6,8 +6,8 @@ from module.base.base import match_image
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_event
-from tasks.base.ui import UI
 from tasks.freebies.notice import red_dots
+from tasks.freebies.survey import SurveyReward
 
 # Left tab list of the events page. Unselected tabs have their red dot at x 217-231,
 # the label centre is 9 px below the dot. The selected tab is a large banner, its dot sits at x ~290.
@@ -19,7 +19,7 @@ OCR_EVENT_CLAIM = Ocr((320, 130, 1260, 700), name='OCR_EVENT_CLAIM')
 EVENT_CONTENT = ClickButton((330, 200, 1250, 640), name='EVENT_CONTENT')
 
 
-class EventReward(UI):
+class EventReward(SurveyReward):
     def event_claim_buttons(self):
         """
         Returns:
@@ -175,6 +175,9 @@ class EventReward(UI):
                 visited.add(title)
                 self.event_tab_open(title, button)
                 claimed += self.event_claim_tab()
+                # Events whose rewards are not 领取 buttons
+                if '侦查' in title:
+                    claimed += self.survey_claim()
                 continue
             if not self.event_tab_list_scroll():
                 break

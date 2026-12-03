@@ -85,6 +85,18 @@ EVENT_GOTO_SIGNIN = Asset(
         ),
     )
 )
+# 获得！ over a single item shown alone, e.g. an egg of the kibo survey, closed by a tap anywhere
+GET_SHOWCASE = Asset(
+    path=_path_, name='GET_SHOWCASE',
+    button=(440, 600, 840, 690),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(604, 130, 681, 160), color=(210, 232, 232)
+            # source='~s04_reward6.webp'
+        ),
+    )
+)
 # Journey record 星之旅录: the title at the top left
 JOURNEY_CHECK = Asset(
     path=_path_, name='JOURNEY_CHECK',
@@ -290,6 +302,17 @@ SIGNIN_CHECK = Asset(
         Template(
             area=(248, 132, 353, 170), color=(167, 209, 231)
             # source='~events_xinghai_gift.webp'
+        ),
+    )
+)
+# Logo 奇波侦查队 of the kibo survey event tab
+SURVEY_CHECK = Asset(
+    path=_path_, name='SURVEY_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(850, 150, 1150, 228), color=(189, 179, 161)
+            # source='~s03_survey.webp'
         ),
     )
 )

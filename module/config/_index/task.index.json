@@ -32,6 +32,13 @@
     },
     "config": {"task": ["DataUpdate"], "group": []}
   },
+  "Chest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Chest"},
+      "Chest": {"file": "chest/chest_model.py", "cls": "Chest", "task": "Chest"}
+    },
+    "config": {"task": ["Chest"], "group": []}
+  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -40,6 +47,7 @@
       "DungeonLossesToday": {"file": "combat/combat_model.py", "cls": "DungeonLossesToday", "task": "Dungeon"},
       "DungeonWeekWeapon": {"file": "combat/combat_model.py", "cls": "DungeonWeekWeapon", "task": "Dungeon"},
       "DungeonWeekMaterial": {"file": "combat/combat_model.py", "cls": "DungeonWeekMaterial", "task": "Dungeon"},
+      "MainQuestWeek": {"file": "combat/combat_model.py", "cls": "MainQuestWeek", "task": "Dungeon"},
       "DungeonWeeklyLosses": {"file": "combat/combat_model.py", "cls": "DungeonWeeklyLosses", "task": "Dungeon"},
       "StaminaPotion": {"file": "combat/combat_model.py", "cls": "StaminaPotion", "task": "Dungeon"},
       "PotionUsedToday": {"file": "combat/combat_model.py", "cls": "PotionUsedToday", "task": "Dungeon"}
@@ -93,6 +101,13 @@
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
+  },
+  "Explore": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Explore"},
+      "Explore": {"file": "explore/explore_model.py", "cls": "Explore", "task": "Explore"}
+    },
+    "config": {"task": ["Explore"], "group": []}
   },
   "Gather": {
     "group": {
