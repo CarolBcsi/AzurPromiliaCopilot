@@ -80,6 +80,38 @@ GEAR_QUICK_ON = Asset(
         ),
     )
 )
+# The confirm of 一键赐予: 取消
+STAR_CANCEL = Asset(
+    path=_path_, name='STAR_CANCEL',
+    button=(742, 603, 898, 635),
+    template=lambda: (
+        Template(
+            area=(804, 610, 836, 629), color=(107, 108, 109)
+            # source='~r01_after_error.webp'
+        ),
+    )
+)
+# The confirm of 一键赐予: its button 一键赐予
+STAR_CONFIRM = Asset(
+    path=_path_, name='STAR_CONFIRM',
+    button=(962, 603, 1160, 635),
+    template=lambda: (
+        Template(
+            area=(1030, 609, 1092, 629), color=(95, 97, 96)
+            # source='~r01_after_error.webp'
+        ),
+    )
+)
+# The confirm of 一键赐予: 完成星赐将消耗以下道具，是否进行一键星赐 (the runes, their effect and the cost)
+STAR_CONFIRM_CHECK = Asset(
+    path=_path_, name='STAR_CONFIRM_CHECK',
+    template=lambda: (
+        Template(
+            area=(505, 184, 700, 202), color=(203, 204, 205)
+            # source='~r01_after_error.webp'
+        ),
+    )
+)
 # Characters, tab 星赐: the text 一键赐予 on the yellow button (gives every rune that can be given)
 STAR_ONE_KEY = Asset(
     path=_path_, name='STAR_ONE_KEY',
@@ -88,6 +120,16 @@ STAR_ONE_KEY = Asset(
         Template(
             area=(1082, 593, 1160, 614), color=(211, 182, 94)
             # source='~v50_star_current.webp'
+        ),
+    )
+)
+# The result of 一键赐予: LEVEL UP of the rune, 技能提升 / 属性提升, closed by a tap below
+STAR_RESULT = Asset(
+    path=_path_, name='STAR_RESULT',
+    template=lambda: (
+        Template(
+            area=(606, 300, 674, 320), color=(188, 189, 192)
+            # source='~r04_stuck3.webp'
         ),
     )
 )

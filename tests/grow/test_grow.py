@@ -301,3 +301,43 @@ class TestGear:
     def test_soul_name(self, main: Grow):
         assert main.soul_replace_name().cn == '远古秘钥'
         assert main.soul_replace_read() == (6, 50, 0, 35)
+
+
+class TestLivePopups:
+    """Screens the live run of round 2 met (2026-12-04 00:04-00:25)"""
+
+    @image('grow/star_confirm.webp')
+    def test_star_confirm(self, main: Grow):
+        from assets.grow.gear.asset import STAR_CANCEL, STAR_CONFIRM
+        from tasks.base.page import page_star_confirm
+        assert main.ui_get_current_page() == page_star_confirm
+        assert main.appear(STAR_CONFIRM) and main.appear(STAR_CANCEL)
+        # The first frame only stores the read, the second confirms when they agree
+        assert main.handle_star_confirm(uni_reserve=100000) is None
+        assert main.handle_star_confirm(uni_reserve=100000) == 879618
+        assert str(main.device.clicks[-1]) == 'STAR_CONFIRM'
+
+    @image('grow/star_confirm.webp')
+    def test_star_confirm_reserve(self, main: Grow):
+        main.handle_star_confirm(uni_reserve=875000)
+        assert main.handle_star_confirm(uni_reserve=875000) == 0
+        assert str(main.device.clicks[-1]) == 'STAR_CANCEL'
+
+    @image('grow/star_result.webp')
+    def test_star_result(self, main: Grow):
+        from tasks.base.page import page_star_result
+        assert main.ui_get_current_page() == page_star_result
+
+    @image('grow/feed_refund.webp')
+    def test_feed_refund(self, main: Grow):
+        from tasks.base.page import page_feed_refund
+        assert main.ui_get_current_page() == page_feed_refund
+        assert main.handle_feed_refund()
+
+    @image('grow/feed_capped.webp')
+    def test_feed_capped(self, main: Grow):
+        from tasks.base.page import page_feed
+        assert main.ui_get_current_page() == page_feed
+        panel, cap = main.kibo_read()
+        # 音霸蛙 at the cap of 星识 25 after the feed
+        assert (panel.level, cap) == (50, 50) and panel.capped

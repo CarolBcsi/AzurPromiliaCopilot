@@ -359,7 +359,7 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
         logger.hr('Team 星赐', level=2)
         self.character_enter()
         for row in self.roster_team_rows():
-            self.star_one_key(row)
+            self.star_one_key(row, self.config.Grow.UniReserve)
 
     @alasio_task('Grow')
     def run(self):

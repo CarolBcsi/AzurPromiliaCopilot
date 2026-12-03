@@ -7,11 +7,11 @@ from alasio.logger import logger
 from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
 from assets.grow.gear.asset import (
     GEAR_DETAIL, GEAR_DETAIL_CHECK, GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
-    STAR_ONE_KEY, STAR_TAB_ON)
+    STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_ONE_KEY, STAR_RESULT, STAR_TAB_ON)
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, Ocr
-from tasks.grow.character import OCR_UNI
+from tasks.grow.character import OCR_UNI, POPUP_BLANK
 from tasks.grow.soul import EQUIP_TAB, GrowSoul
 
 # Tab 装备 of 角色: the five pieces above 详情 / 一键装备, left to right: earring, pants, weapon, top, ring
@@ -33,6 +33,12 @@ OCR_STATS = {
 OCR_GEAR_LEVEL = Digit((988, 128, 1036, 166), name='OCR_GEAR_LEVEL')
 GEAR_MATERIALS = tuple((x1 + 4, 557, x2 - 4, 579) for x1, x2 in ((860, 947), (955, 1042), (1050, 1137), (1145, 1232)))
 OCR_GEAR_COST = Digit((895, 610, 975, 636), name='OCR_GEAR_COST')
+# The confirm of 一键赐予: the cost bar (element particles of one or more elements, then 尤尼; its items move with
+# their number), the 尤尼 owned (top right, further right than on the other pages)
+OCR_STAR_COST = Ocr((270, 508, 1000, 533), name='OCR_STAR_COST')
+OCR_STAR_OWNED = Digit((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
+# 尤尼 one 一键赐予 can cost at most: 5 runes of a rank, 2000 each (talent_rune equipRuneThroughCoin + the dialog)
+STAR_UNI_BOUND = 10000
 
 
 def parse_stat(text):
@@ -106,7 +112,13 @@ class GrowGear(GrowSoul):
             if self.appear_then_click(GEAR_DETAIL, interval=3):
                 continue
         self.wait_until_stable(GEAR_DETAIL_CHECK)
-        stats = Stats(*(parse_stat(ocr.ocr_single_line(self.device.image)) for ocr in OCR_STATS.values()))
+        # The rows fade in: a frame mid-fade read 末音's DEF "118+46" as "40118+46"; two equal reads
+        stats, last = None, None
+        for _ in self.loop(timeout=6):
+            stats = Stats(*(parse_stat(ocr.ocr_single_line(self.device.image)) for ocr in OCR_STATS.values()))
+            if stats == last and stats.hp:
+                break
+            last = stats
         logger.attr(f'Stats {row}', stats)
         for _ in self.loop(timeout=20):
             if not self.appear(GEAR_DETAIL_CHECK) and self.appear(EQUIP_TAB_ON):
@@ -270,13 +282,41 @@ class GrowGear(GrowSoul):
             if self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
                 continue
 
-    def star_one_key(self, row):
+    def handle_star_confirm(self, uni_reserve):
         """
-        一键赐予 of the tab 星赐: every rune of the current rank the character can be given (each a skill level or
-        stats, for element particles and 尤尼).
+        The confirm of 一键赐予: 完成星赐将消耗以下道具，是否进行一键星赐, with the runes and the cost.
 
         Returns:
-            int: 尤尼 spent, 0 if nothing was given
+            int | None: 尤尼 owned once confirmed, None if the dialog is not there (or not read twice the same yet),
+                0 when cancelled because the 尤尼 are too close to the reserve.
+        """
+        if not self.appear(STAR_CONFIRM_CHECK):
+            self.star_read = None
+            return None
+        # The dialog slides in, read until two frames agree
+        uni = OCR_STAR_OWNED.ocr_single_line(self.device.image)
+        if uni != getattr(self, 'star_read', None) or not uni:
+            self.star_read = uni
+            return None
+        # The cost items one by one: particles of each element, then 尤尼
+        cost = [r.ocr_text for r in OCR_STAR_COST.detect_and_ocr(self.device.image)]
+        logger.attr('StarCost', f'{" + ".join(cost)} (尤尼 last, owned {uni})')
+        if uni - STAR_UNI_BOUND < uni_reserve:
+            logger.info(f'尤尼 {uni} too close to the reserve {uni_reserve}, cancel')
+            self.appear_then_click(STAR_CANCEL, interval=3)
+            return 0
+        if self.appear_then_click(STAR_CONFIRM, interval=3):
+            self.star_owned = uni
+            return uni
+        return None
+
+    def star_one_key(self, row, uni_reserve):
+        """
+        一键赐予 of the tab 星赐: every rune of the current rank the character can be given (each a skill level or
+        stats, for element particles and 尤尼), after its confirm with the cost.
+
+        Returns:
+            bool: If runes were given
 
         Pages:
             in: Any
@@ -297,9 +337,22 @@ class GrowGear(GrowSoul):
             logger.info('Nothing to give')
             return 0
         self.device.click(STAR_ONE_KEY)
+        confirmed = False
         settle = Timer(3, count=6).start()
         for _ in self.loop(timeout=40):
+            owned = self.handle_star_confirm(uni_reserve)
+            if owned is not None:
+                confirmed |= owned > 0
+                settle.reset()
+                continue
             if self.handle_popup_confirm():
+                settle.reset()
+                continue
+            # LEVEL UP of a rune, 技能提升 / 属性提升, a tap below closes it
+            if self.appear(STAR_RESULT):
+                if self.get_interval_timer(POPUP_BLANK, interval=1.5).reached():
+                    self.device.click(POPUP_BLANK)
+                    self.interval_reset(POPUP_BLANK, interval=1.5)
                 settle.reset()
                 continue
             if self.handle_level_up_popup():
@@ -313,5 +366,7 @@ class GrowGear(GrowSoul):
                 continue
             if settle.reached():
                 break
-        self.spending.add(f'星赐 one-key character row {row}', 0, 0, {})
-        return 0
+        if confirmed:
+            # The cost is the StarCost line above, the tab shows no 尤尼 to count the difference
+            self.spending.add(f'星赐 one-key character row {row}', 0, 0, {})
+        return confirmed
