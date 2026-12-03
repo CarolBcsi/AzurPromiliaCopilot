@@ -28,13 +28,12 @@ class HomeFarm(a.GroupBase):
     DailySpend: e.Annotated[int, m.Meta(ge=0, le=100000)] = 2000
 
 
-LITERAL_HomeBuild_NoLandLevel = t.Literal[0]
-
-
 class HomeBuild(a.GroupBase):
     Enable: bool = True
-    NoLandLevel: LITERAL_HomeBuild_NoLandLevel = 0
-    Waiting: LITERAL_HomeBuild_NoLandLevel = 0
+    NoLandLevel: int = 0
+    Waiting: int = 0
+    Expanded: int = 0
+    ExpandTried: str = ''
 
 
 LITERAL_HomeCook_Recipe = t.Literal[
@@ -123,12 +122,10 @@ class HomeHatch(a.GroupBase):
     Incubate: bool = False
 
 
-LITERAL_HomeLabour_UpgradeDay = t.Literal['']
-
-
 class HomeLabour(a.GroupBase):
     Enable: bool = True
-    UpgradeDay: LITERAL_HomeLabour_UpgradeDay = ''
+    Swap: bool = False
+    UpgradeDay: str = ''
 
 
 class HomeForge(a.GroupBase):

@@ -98,3 +98,18 @@ class TestLabourDay:
         # the game day starts at 04:00
         assert labour_day(datetime(2026, 12, 3, 3, 59)) == '2026-12-02'
         assert labour_day(datetime(2026, 12, 3, 4, 0)) == '2026-12-03'
+
+
+class TestDialog:
+    def test_unknown_is_cancelled(self):
+        from tasks.home.labour import labour_dialog_safe
+        # nothing is confirmed until a dialog is captured and understood
+        assert not labour_dialog_safe('该奇波正在骑乘小队中，是否移出？')
+        assert not labour_dialog_safe('')
+
+    @image('home/labour_crowns.webp')
+    def test_crowns_are_busy(self, main: Home):
+        # 浮云 (gold crown) and the pink-crowned kibo are in combat squads: never taken
+        tiles = {(r, c): busy for r, c, pooled, busy in main.labour_tiles()}
+        assert tiles[(0, 0)] and tiles[(0, 1)]
+        assert not tiles[(0, 2)]

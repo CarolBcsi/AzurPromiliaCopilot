@@ -865,6 +865,16 @@
     "Enable": {
       "zh-CN": {"name": "启用", "help": ""},
       "en-US": {"name": "Enable", "help": ""}
+    },
+    "Swap": {
+      "zh-CN": {
+        "name": "替换更好的奇波（试验）",
+        "help": "劳作位已满时，每天一次用评分更高的空闲奇波替换同工种排在后面的奇波。还在验证：筛选列表不总按该工种评分排序，多工种奇波会被来回替换，默认关闭"
+      },
+      "en-US": {
+        "name": "Swap in better kibo (trial)",
+        "help": "With the pool full, once a day put a free kibo in for a weaker one of its work type. Still being checked: the filtered list is not always sorted by the score of the type and kibo with several types were swapped back and forth, off by default"
+      }
     }
   },
   "HomeForge": {

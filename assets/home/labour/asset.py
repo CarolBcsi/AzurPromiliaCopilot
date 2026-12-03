@@ -38,6 +38,28 @@ LABOUR_CHECK = Asset(
         ),
     )
 )
+# 劳作管理 grid, the gold crown over a kibo of a combat squad (战斗编队); such kibo are never taken
+LABOUR_CROWN_GOLD = Asset(
+    path=_path_, name='LABOUR_CROWN_GOLD',
+    search=(20, 90, 420, 640),
+    template=lambda: (
+        Template(
+            area=(63, 101, 83, 116), color=(222, 207, 128)
+            # source='~water_after_swap.webp'
+        ),
+    )
+)
+# 劳作管理 grid, the pink crown over a kibo of another combat squad; never taken
+LABOUR_CROWN_PINK = Asset(
+    path=_path_, name='LABOUR_CROWN_PINK',
+    search=(20, 90, 420, 640),
+    template=lambda: (
+        Template(
+            area=(160, 101, 180, 116), color=(185, 169, 151)
+            # source='~water_after_swap.webp'
+        ),
+    )
+)
 # 劳作管理, the filter button under the grid
 LABOUR_FILTER = Asset(
     path=_path_, name='LABOUR_FILTER',

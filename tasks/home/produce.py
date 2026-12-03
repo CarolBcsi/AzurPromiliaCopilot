@@ -313,7 +313,8 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             in: page_home_produce
             out: page_home_produce
         """
-        for _ in range(2):
+        last = None
+        for _ in range(3):
             self.device.click(PRODUCT_QUANTITY)
             for _ in self.loop(skip_first=False, timeout=1.5):
                 if not self.ui_page_appear(page_home_produce):
@@ -322,11 +323,20 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             # a key per digit replaces the selected number, then Enter
             keys = ' '.join(str(7 + int(d)) for d in str(quantity))
             self.device.adb_shell(f'input keyevent {keys} 66')
+            # the field shows the number when the input closes: two equal reads in a row
+            last = None
             for _ in self.loop(skip_first=False, timeout=3):
-                if self.ui_page_appear(page_home_produce) and \
-                        OCR_PRODUCT_QUANTITY.ocr_single_line(self.device.image) == quantity:
+                if not self.ui_page_appear(page_home_produce):
+                    continue
+                read = OCR_PRODUCT_QUANTITY.ocr_single_line(self.device.image)
+                if read == quantity:
                     return True
-        logger.warning(f'Quantity {quantity} not set')
+                if read == last:
+                    # still and different: the game holds a smaller most, type again
+                    break
+                last = read
+        logger.error(f'Bug: quantity {quantity} not set, the field reads {last}')
+        self.bug_capture('produce_quantity')
         return False
 
     def produce_start(self, idle):

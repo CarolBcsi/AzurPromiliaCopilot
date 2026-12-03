@@ -16,22 +16,27 @@ Buildable areas (可建造区域) light up when the character walks in. Inside o
   character, ✓ places it where it fits (the status line reads 建筑重合 / 离开建设区域 / 超出放置区域 when it does not).
 Outside the areas lies land of the next expansion: 「家园扩建等级2级后解锁」, opened by the 家园扩建 quests of 栗栗花.
 """
+import re
 import time
 
 from alasio.logger import logger
 
+from assets.base.page.asset import MENU_CLOSE
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.scene.asset import (
-    BUILD_CHECK, BUILD_CONFIRM, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF, FARM_SNAP_ON,
-    SCENE_CHECK)
+    BUILD_CHECK, BUILD_CONFIRM, EXPAND_SUBMIT, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF,
+    FARM_SNAP_ON, RARE_BUY, RARE_COIN, SCENE_CHECK, SEED_SHOP_CHECK)
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
-from tasks.base.page import page_main
+from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
 
 SCENE_PLANE = 701001
+# 栗栗花 by the spawn (world_markers 701301), her talk menu: 家园扩建, 栗栗花小铺, 栗栗花
+SEED_SHOP_SPOT = (-69.33, -2.98)
+OCR_TALK_MENU = Ocr((735, 295, 1030, 440), name='OCR_TALK_MENU')
 # Where the scene starts after entering it, at the junction of the paths by 栗栗花
 SCENE_SPAWN = (-66.6, -1.2)
 # The house icon at the top left of the HUD: enters the homestead from the world, leaves it in the homestead
@@ -150,6 +155,11 @@ class HomeScene(World, HomeUI):
             if self.ui_additional():
                 continue
             if self.appear_then_click(FARM_MODE_EXIT, interval=3):
+                continue
+            # a shop of the scene left open, 栗栗花小铺
+            if self.appear(SEED_SHOP_CHECK) and self.appear_then_click(MENU_CLOSE, interval=3):
+                continue
+            if self.appear(BUILD_CHECK) and self.appear_then_click(BUILD_CANCEL, interval=3):
                 continue
         self.minimap.plane = None
 
@@ -305,6 +315,9 @@ OCR_BUILD_STATUS = Ocr((360, 82, 930, 108), name='OCR_BUILD_STATUS')
 BUILD_SPOT = (-41.2, 9.7)
 BUILD_SEARCH = ('down', 'down', 'left', 'left', 'up', 'up', 'up', 'right', 'right', 'right', 'right', 'down',
                 'down', 'down', 'down')
+# Where field rows are tried, in order: the block of 2026-12-03 north-east of the spawn, then the far side of that
+# area where the expansion of 家园扩建·一 opened ground
+FIELD_SPOTS = (FIELD_SPOT, BUILD_SPOT)
 
 
 class HomeBuild(HomeScene):
@@ -332,14 +345,20 @@ class HomeBuild(HomeScene):
         logger.hr('Build homestead', level=1)
         made = 0
         self.scene_enter()
-        if fields and self.world_goto(SCENE_PLANE, FIELD_SPOT, threshold=2) and self.farm_mode_enter():
-            (dry, dry_cap), (good, good_cap) = self.field_counts()
-            logger.attr('Fields', f'旱田 {dry}/{dry_cap}, 良田 {good}/{good_cap}')
-            if dry < dry_cap:
-                made += self.field_fill(good=False, count=dry_cap - dry)
-            if good < good_cap and self.appear(FARM_MODE_EXIT):
-                made += self.field_fill(good=True, count=good_cap - good)
-            self.farm_mode_exit()
+        if fields:
+            # the free ground of the areas, one after the other while fields are left to place
+            for spot in FIELD_SPOTS:
+                if not self.world_goto(SCENE_PLANE, spot, threshold=2) or not self.farm_mode_enter():
+                    continue
+                (dry, dry_cap), (good, good_cap) = self.field_counts()
+                logger.attr('Fields', f'旱田 {dry}/{dry_cap}, 良田 {good}/{good_cap}')
+                if dry < dry_cap:
+                    made += self.field_fill(good=False, count=dry_cap - dry)
+                if good < good_cap and self.appear(FARM_MODE_EXIT):
+                    made += self.field_fill(good=True, count=good_cap - good)
+                self.farm_mode_exit()
+                if made >= unplaced:
+                    break
             conf.NoLandLevel = 0 if made else level
         logger.attr('FieldsPlaced', made)
         if conf.Waiting:
@@ -427,3 +446,173 @@ class HomeBuild(HomeScene):
             placed += 1
         logger.attr('BuildingsPlaced', placed)
         return placed
+
+
+# 家园扩建·一: the permit 家园扩建许可 of 闪亮奇珍 (珍品道具, 100000 闪亮的硬币, 星识等级 25), handed in to 栗栗花
+PERMIT = '家园扩建许可'
+PERMIT_PRICE = 100000
+# Coins that stay after buying the permit (coordinator, 2026-12-03)
+PERMIT_RESERVE = 50000
+RARE_TAB_ITEMS = ClickButton((80, 430, 146, 500), name='RARE_TAB_ITEMS')
+OCR_RARE_GRID = Ocr((195, 120, 1215, 610), name='OCR_RARE_GRID')
+OCR_RARE_COINS = Digit((1090, 25, 1185, 52), name='OCR_RARE_COINS')
+OCR_RARE_CARD_TITLE = Ocr((265, 200, 560, 236), name='OCR_RARE_CARD_TITLE')
+OCR_RARE_PRICE = Ocr((735, 463, 800, 488), name='OCR_RARE_PRICE')
+TALK_EXPAND = '家园扩建'
+
+
+def parse_wan(text):
+    """
+    Returns:
+        int: "10万" -> 100000, "5000" -> 5000, 0 when unreadable
+    """
+    text = text.replace(' ', '')
+    res = re.search(r'(\d+(?:\.\d+)?)(万?)', text)
+    if not res:
+        return 0
+    value = float(res.group(1))
+    return int(value * 10000) if res.group(2) else int(value)
+
+
+class HomeExpand(HomeBuild):
+    def expand_buy_permit(self):
+        """
+        Buy the 家园扩建许可 at 闪亮奇珍 if it is unlocked and the coins stay above the reserve.
+
+        Returns:
+            str: 'bought', 'owned' (sold out: bought before), 'locked' (星识等级 too low), 'coins', 'failed'
+
+        Pages:
+            in: Any
+            out: page_home
+        """
+        logger.hr('Expand: permit', level=2)
+        self.ui_ensure(page_home_rare_shop)
+        self.device.click(RARE_TAB_ITEMS)
+        for _ in self.loop(skip_first=False, timeout=2):
+            pass
+        card = None
+        state = 'failed'
+        for result in OCR_RARE_GRID.detect_and_ocr(self.device.image):
+            if PERMIT in result.ocr_text:
+                x1, y1, x2, y2 = result.box
+                card = ClickButton((x1 - 40, y1 - 110, x2 + 20, y1 - 10), name='PERMIT_CARD')
+                # the state of the card: 已售罄 or the lock of the level over its picture, else its price
+                below = [r.ocr_text for r in Ocr((x1 - 60, y1 - 100, x2 + 40, y2 + 45), name='OCR_PERMIT_CARD')
+                         .detect_and_ocr(self.device.image)]
+                below += [r.ocr_text for r in Ocr((x1 - 20, y1 - 75, x2 + 20, y1 - 45), name='OCR_PERMIT_STATE')
+                          .detect_and_ocr(self.device.image)]
+                if any('售罄' in t for t in below):
+                    state = 'owned'
+                elif any('解锁' in t for t in below):
+                    state = 'locked'
+                else:
+                    state = 'open'
+                break
+        if card is None:
+            logger.warning(f'No {PERMIT} in 闪亮奇珍')
+            state = 'failed'
+        elif state == 'open':
+            state = self.expand_buy_card(card)
+        logger.attr('Permit', state)
+        self.ui_ensure(page_home)
+        return state
+
+    def expand_buy_card(self, card):
+        for _ in self.loop(skip_first=False, timeout=6):
+            if PERMIT in OCR_RARE_CARD_TITLE.ocr_single_line(self.device.image):
+                break
+            if self.get_interval_timer(card, interval=2).reached():
+                self.device.click(card)
+                self.get_interval_timer(card, interval=2).reset()
+        else:
+            return 'failed'
+        for _ in self.loop(skip_first=False, timeout=1):
+            pass
+        image = self.device.image
+        price = parse_wan(OCR_RARE_PRICE.ocr_single_line(image))
+        coins = OCR_RARE_COINS.ocr_single_line(image)
+        if coins <= 0:
+            # 49.6万 on the bar: read the dashboard record instead
+            coins = self.config.HomeCoin.Value
+        if not self.appear(RARE_COIN) or price != PERMIT_PRICE:
+            logger.warning(f'{PERMIT}: price {price} not 闪亮的硬币 {PERMIT_PRICE}, buy nothing')
+            return 'failed'
+        if coins - price < max(PERMIT_RESERVE, self.config.HomeFarm.CoinReserve):
+            logger.info(f'Coins {coins} - {price} would go below the reserve')
+            return 'coins'
+        logger.info(f'Buy {PERMIT} for {price} 闪亮的硬币')
+        for _ in self.loop(skip_first=False, timeout=10):
+            if self.handle_reward():
+                return 'bought'
+            if self.appear_then_click(RARE_BUY, interval=3):
+                continue
+        return 'failed'
+
+    def expand_hand_in(self):
+        """
+        Hand the permit to 栗栗花: 家园扩建 of her talk menu, 提交, the story scene skipped.
+
+        Returns:
+            bool: If handed in
+
+        Pages:
+            in: Any
+            out: page_main in the open world
+        """
+        logger.hr('Expand: hand in', level=2)
+        self.scene_enter()
+        done = False
+        if self.world_goto(SCENE_PLANE, SEED_SHOP_SPOT, threshold=1.5):
+            for _ in self.loop(skip_first=False, timeout=60):
+                if done and self.is_in_scene():
+                    break
+                if self.appear_then_click(EXPAND_SUBMIT, interval=3):
+                    done = True
+                    continue
+                if done:
+                    # the story scene of the expansion
+                    self.device.stuck_record_clear()
+                    self.ui_additional()
+                    continue
+                texts = OCR_TALK_MENU.detect_and_ocr(self.device.image)
+                if any('小铺' in r.ocr_text for r in texts) and not any(TALK_EXPAND in r.ocr_text for r in texts):
+                    # her menu without 家园扩建: handed in before
+                    logger.info('No 家园扩建 at 栗栗花, the homestead is expanded already')
+                    done = True
+                    break
+                for result in texts:
+                    if TALK_EXPAND in result.ocr_text:
+                        button = ClickButton(result.box, name='TALK_EXPAND')
+                        if self.get_interval_timer(button, interval=3).reached():
+                            self.device.click(button)
+                            self.get_interval_timer(button, interval=3).reset()
+                        break
+        self.scene_leave()
+        logger.attr('Expanded', done)
+        return done
+
+    def expand(self):
+        """
+        家园扩建·一 once: buy the permit when 星识等级 allows and the coins stay above the reserve, hand it in.
+        A locked permit is tried again the next game day.
+
+        Returns:
+            bool: If the homestead was expanded
+        """
+        conf = self.config.HomeBuild
+        if conf.Expanded or self.config.HomeLevel.Value < 30:
+            return False
+        today = time.strftime('%Y-%m-%d', time.localtime(time.time() - 4 * 3600))
+        if conf.ExpandTried == today:
+            return False
+        conf.ExpandTried = today
+        state = self.expand_buy_permit()
+        if state not in ('bought', 'owned'):
+            return False
+        if self.expand_hand_in():
+            conf.Expanded = 1
+            # new ground: the fields wait no more
+            conf.NoLandLevel = 0
+            return True
+        return False

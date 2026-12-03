@@ -150,3 +150,114 @@ class TestBuildMode:
     def test_placed(self, main: Home):
         # placed: the cell is empty, the forge offers 锻造铺 and 移动
         assert main.build_shortcut_count() == 0
+
+
+class TestExpand:
+    @image('home/rare_shop_items.webp')
+    def test_items(self, main: Home):
+        from assets.home.scene.asset import RARE_SHOP_CHECK
+        from tasks.home.scene import OCR_RARE_GRID, PERMIT
+        assert main.appear(RARE_SHOP_CHECK)
+        assert any(PERMIT in r.ocr_text for r in OCR_RARE_GRID.detect_and_ocr(main.device.image))
+
+    @image('home/rare_shop_permit.webp')
+    def test_permit_card(self, main: Home):
+        from assets.home.scene.asset import RARE_BUY, RARE_COIN
+        from tasks.home.scene import OCR_RARE_CARD_TITLE, OCR_RARE_PRICE, PERMIT, PERMIT_PRICE, parse_wan
+        # 家园扩建许可 for 10万 闪亮的硬币
+        assert PERMIT in ocr(main, OCR_RARE_CARD_TITLE)
+        assert parse_wan(ocr(main, OCR_RARE_PRICE)) == PERMIT_PRICE
+        assert main.appear(RARE_COIN)
+        assert main.appear(RARE_BUY)
+
+    @image('home/rare_shop_sold.webp')
+    def test_sold(self, main: Home):
+        from tasks.home.scene import OCR_RARE_GRID, PERMIT
+        from module.ocr.ocr import Ocr
+        result = next(r for r in OCR_RARE_GRID.detect_and_ocr(main.device.image) if PERMIT in r.ocr_text)
+        x1, y1, x2, y2 = result.box
+        texts = [r.ocr_text for r in Ocr((x1 - 20, y1 - 75, x2 + 20, y1 - 45), name='T').detect_and_ocr(
+            main.device.image)]
+        assert any('售罄' in t for t in texts)
+
+    @image('home/scene_talk_expand.webp')
+    def test_talk(self, main: Home):
+        from tasks.home.scene import OCR_TALK_MENU, TALK_EXPAND
+        assert any(TALK_EXPAND in r.ocr_text for r in OCR_TALK_MENU.detect_and_ocr(main.device.image))
+
+    @image('home/scene_expand_submit.webp')
+    def test_submit(self, main: Home):
+        from assets.home.scene.asset import EXPAND_SUBMIT
+        assert main.appear(EXPAND_SUBMIT)
+
+    def test_parse_wan(self):
+        from tasks.home.scene import parse_wan
+        assert parse_wan('10万') == 100000
+        assert parse_wan('2.5万') == 25000
+        assert parse_wan('5000') == 5000
+        assert parse_wan('') == 0
+
+    @image('home/scene_talk_expanded.webp')
+    def test_talk_expanded(self, main: Home):
+        # after the hand-in her menu has no 家园扩建
+        from tasks.home.scene import OCR_TALK_MENU, TALK_EXPAND
+        texts = [r.ocr_text for r in OCR_TALK_MENU.detect_and_ocr(main.device.image)]
+        assert any('小铺' in t for t in texts) and not any(TALK_EXPAND in t for t in texts)
+
+    @image('home/rare_shop_items.webp')
+    def test_rare_shop_page(self, main: Home):
+        from tasks.base.page import page_home_rare_shop
+        assert main.ui_get_current_page() == page_home_rare_shop
+
+
+class TestPackSettle:
+    def test_waits_for_still_and_right(self):
+        # the panel of 月麻种子*10 as it slides in: "201" mid-animation, then 20 twice: bought at 20
+        from tasks.home.home import Home as H
+        from tasks.home.keywords import HomeShopGoods
+        goods = HomeShopGoods.find(2010104)
+        from module.ocr.keyword import normalize
+        name = normalize('月麻种子*10')
+        reads = iter([(name, 1, 201, 398270), (name, 1, 20, 398270), (name, 1, 20, 398270)]
+                     + [(name, 1, 20, 398270)] * 10)
+        home = H.__new__(H)
+        home.interval_timer = {}
+        home.seed_shop_panel = lambda: next(reads)
+        home.loop = lambda skip_first=False, timeout=0: iter(range(20))
+        home.seed_shop_card = lambda g: None
+        home.bug_capture = lambda name: None
+        assert home.seed_shop_settle(goods, 1) == (name, 1, 20, 398270)
+
+    def test_wrong_card_is_tapped_again(self):
+        # 水灵瓜 asked, the panel still shows the pack selected before: the card is tapped again, then it reads right
+        from module.ocr.keyword import normalize
+        from tasks.home.home import Home as H
+        from tasks.home.keywords import HomeShopGoods
+        goods = HomeShopGoods.find(2010110)  # 水灵瓜种子*10, 160
+        other, melon = normalize('月麻种子*10'), normalize('水灵瓜种子*10')
+        reads = iter([(other, 1, 20, 398270)] * 3 + [(melon, 1, 160, 398270)] * 10)
+        taps = []
+        home = H.__new__(H)
+        home.interval_timer = {}
+        home.seed_shop_panel = lambda: next(reads)
+        home.loop = lambda skip_first=False, timeout=0: iter(range(20))
+        home.seed_shop_card = lambda g: 'CARD'
+        class Device:
+            def click(self, button):
+                taps.append(button)
+
+            def click_record_remove(self, button):
+                pass
+
+        class Timer:
+            def reached(self):
+                return True
+
+            def reset(self):
+                pass
+
+        home.device = Device()
+        home.get_interval_timer = lambda button, interval=0: Timer()
+        home.bug_capture = lambda name: None
+        assert home.seed_shop_settle(goods, 1) == (melon, 1, 160, 398270)
+        assert taps and taps[0] == 'CARD'

@@ -29,11 +29,21 @@ HomeBuild:
   args:
     Enable: true
     NoLandLevel:
-      dt: static-hide
+      dt: input
+      hide: true
       value: 0
     Waiting:
-      dt: static-hide
+      dt: input
+      hide: true
       value: 0
+    Expanded:
+      dt: input
+      hide: true
+      value: 0
+    ExpandTried:
+      dt: input
+      hide: true
+      value: ""
 
 HomeCook:
   args:
@@ -67,8 +77,10 @@ HomeHatch:
 HomeLabour:
   args:
     Enable: true
+    Swap: false
     UpgradeDay:
-      dt: static-hide
+      dt: input
+      hide: true
       value: ""
 
 HomeForge:

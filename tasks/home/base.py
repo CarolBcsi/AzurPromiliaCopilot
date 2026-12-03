@@ -148,6 +148,25 @@ class HomeUI(UI):
         if short:
             self.config.task_call('Gather', force_call=False)
 
+    def bug_capture(self, name):
+        """
+        Keep the screen of something that went wrong, UID masked: log/bug/<name>_<time>.webp
+
+        Args:
+            name (str):
+        """
+        import os
+        import time
+        from alasio.base.image.imfile import image_save
+        from alasio.ext import env
+        image = self.device.image.copy()
+        image[694:720, 100:240] = 0
+        folder = os.path.join(str(env.PROJECT_ROOT), 'log', 'bug')
+        os.makedirs(folder, exist_ok=True)
+        file = os.path.join(folder, f'{name}_{time.strftime("%Y%m%d_%H%M%S")}.webp')
+        image_save(image, file)
+        logger.warning(f'Bug capture: {file}')
+
     def record_satiety(self, current, total):
         if total > 0 and current <= total:
             self.config.HomeSatiety.set(current, total)

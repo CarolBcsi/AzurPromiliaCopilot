@@ -21,8 +21,10 @@ from alasio.ext import env
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.labour.asset import (
-    LABOUR_ASSIGNED, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM, LABOUR_FILTERED)
+    LABOUR_ASSIGNED, LABOUR_CROWN_GOLD, LABOUR_CROWN_PINK, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM,
+    LABOUR_FILTERED)
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_labour
@@ -36,6 +38,8 @@ NUM_Y0, NUM_PITCH = 200, 39.2
 # Rows of the filter popup, in the order of WORK_TYPES
 FILTER_ROWS = ((450, 231), (850, 231), (450, 285), (850, 285), (450, 340), (850, 340), (450, 394), (850, 394),
                (450, 449))
+# The text of a confirm dialog, 提示 with 取消 and 确认
+OCR_LABOUR_DIALOG = Ocr((300, 320, 980, 410), name='OCR_LABOUR_DIALOG')
 # "工种 0/9" of the filter popup, the types ticked
 OCR_FILTER_COUNT = DigitCounter((278, 172, 320, 192), name='OCR_FILTER_COUNT')
 # "22/29" under 劳作管理手册
@@ -117,6 +121,27 @@ def labour_next(demand, counts):
     return min(short)[2]
 
 
+# Texts of the confirm dialogs of 劳作管理 seen live and known to only move a kibo between work places at home.
+# Empty until one is captured: every dialog is cancelled. Never added: the one of a kibo of a combat squad
+# (战斗编队, the owner 2026-12-03: confirming it took 浮云 out of the squad).
+SAFE_DIALOGS = ()
+NEVER_DIALOGS = ('编队', '队伍', '小队', '轮盘', '牧场')
+
+
+def labour_dialog_safe(text):
+    """
+    Args:
+        text (str): Text of a confirm dialog of 劳作管理
+
+    Returns:
+        bool: If it is one of SAFE_DIALOGS
+    """
+    text = text.replace(' ', '')
+    if any(word in text for word in NEVER_DIALOGS):
+        return False
+    return any(safe in text for safe in SAFE_DIALOGS)
+
+
 def labour_day(now=None):
     """
     Returns:
@@ -144,12 +169,25 @@ def save_labour(config, demand, counts):
 
 
 class HomeLabour(HomeBuildingList):
+    def labour_dialog_capture(self):
+        """
+        Keep a screenshot of an unknown dialog, UID masked, to learn it: log/labour_dialog_<time>.webp
+        """
+        from alasio.base.image.imfile import image_save
+        image = self.device.image.copy()
+        image[694:720, 100:240] = 0
+        file = os.path.join(str(env.PROJECT_ROOT), 'log', f'labour_dialog_{int(time.time())}.webp')
+        image_save(image, file)
+        logger.info(f'Saved {file}')
+
     def labour_upgrade_due(self):
         """
         Returns:
-            bool: If the full pool has not been checked for better kibo today
+            bool: If swapping is on and the full pool has not been checked for better kibo today.
+                Off by default: the grid lists a type by its own order, not always by the score of the type, and
+                kibo with several types were swapped out for one type and back for another (live 2026-12-03)
         """
-        return self.config.HomeLabour.UpgradeDay != labour_day()
+        return self.config.HomeLabour.Swap and self.config.HomeLabour.UpgradeDay != labour_day()
 
     def labour_pool(self):
         """
@@ -192,6 +230,9 @@ class HomeLabour(HomeBuildingList):
         image = self.device.image
         gray = image.astype(np.int16).mean(axis=2)
         assigned = [b.area[:2] for b in self.match_multi(LABOUR_ASSIGNED, search=LABOUR_GRID)]
+        # a crown over a kibo: it is in a combat squad (战斗编队), taking it asks to confirm and moves it out
+        crowns = [b.area[:2] for b in self.match_multi(LABOUR_CROWN_GOLD, search=LABOUR_GRID)]
+        crowns += [b.area[:2] for b in self.match_multi(LABOUR_CROWN_PINK, search=LABOUR_GRID)]
         tiles = []
         for row in range(TILE_ROWS):
             for column in range(TILE_COLUMNS):
@@ -201,7 +242,8 @@ class HomeLabour(HomeBuildingList):
                 if (band < 100).mean() < 0.18:
                     continue
                 pooled = any(abs(ax - (x - 44)) < 14 and abs(ay - (top + 3)) < 14 for ax, ay in assigned)
-                tiles.append((row, column, pooled, self.labour_tile_busy(x, top)))
+                crowned = any(abs(cx - (x - 8)) < 16 and abs(cy - (top + 6)) < 14 for cx, cy in crowns)
+                tiles.append((row, column, pooled, crowned or self.labour_tile_busy(x, top)))
         return tiles
 
     def labour_filter(self, labor):
@@ -262,19 +304,10 @@ class HomeLabour(HomeBuildingList):
         added = False
         if not free:
             logger.info(f'No free kibo of {name}')
-        # some kibo do not join though nothing shows why (seen: a crowned 浇水 30 照料 30), try the next ones
+        # a kibo that is somewhere else asks to confirm (seen: a crowned 浇水 30 照料 30), the dialog is cancelled
+        # unless known to be safe, then the next free one is tried
         for row, column in free[:3]:
-            x, top = tile_center(row, column)
-            tile = ClickButton((x - 30, top + 20, x + 30, top + 60), name=f'LABOUR_TILE_{row}_{column}')
-            timer = Timer(3, count=6).start()
-            self.device.click(tile)
-            for _ in self.loop(skip_first=False):
-                if self.labour_pool()[0] > used:
-                    added = True
-                    break
-                if timer.reached():
-                    logger.warning(f'Kibo of {name} at {(row, column)} did not join')
-                    break
+            added = self.labour_tile_tap((row, column), 1, name)
             if added:
                 card = Ocr((595, 150, 770, 175), name='OCR_LABOUR_CARD').ocr_single_line(self.device.image)
                 logger.info(f'Labour pool {used + 1}/{total}: {card} for {name}')
@@ -296,7 +329,8 @@ class HomeLabour(HomeBuildingList):
         row, column = tile
         x, top = tile_center(row, column)
         if change < 0:
-            button = ClickButton((x - 52, top - 5, x - 36, top + 11), name=f'LABOUR_OUT_{row}_{column}')
+            # the minus at the top left of a pooled kibo, where LABOUR_ASSIGNED is found
+            button = ClickButton((x - 44, top + 3, x - 30, top + 15), name=f'LABOUR_OUT_{row}_{column}')
         else:
             button = ClickButton((x - 30, top + 20, x + 30, top + 60), name=f'LABOUR_TILE_{row}_{column}')
         used = self.labour_pool()[0]
@@ -305,6 +339,20 @@ class HomeLabour(HomeBuildingList):
         for _ in self.loop(skip_first=False):
             if self.labour_pool()[0] == used + change:
                 return True
+            # a dialog on the way: only the texts seen and known to be safe are confirmed, anything else is
+            # cancelled (it may take a kibo out of a squad, a team, the ranch or the duel team)
+            if self.appear(POPUP_CONFIRM):
+                text = OCR_LABOUR_DIALOG.ocr_single_line(self.device.image)
+                if labour_dialog_safe(text):
+                    logger.info(f'Labour dialog, confirm: {text}')
+                    if self.handle_popup_confirm():
+                        timer.reset()
+                        continue
+                else:
+                    logger.warning(f'Labour dialog not known to be safe, cancel: {text}')
+                    self.labour_dialog_capture()
+                    self.handle_popup_cancel()
+                    return False
             if timer.reached():
                 logger.warning(f'{name}: the tap on {tile} did not change the pool')
                 return False

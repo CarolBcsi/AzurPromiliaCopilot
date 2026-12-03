@@ -14,7 +14,6 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import GET_REWARD
 from assets.home.scene.asset import SEED_SHOP_CHECK, SHOP_BUY, SHOP_COIN
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
@@ -161,8 +160,13 @@ class HomeSeedShop(HomeScene):
         return False
 
     def seed_shop_close(self):
-        for _ in self.loop(skip_first=False, timeout=10):
-            if not self.appear(SEED_SHOP_CHECK) and not self.appear(GET_REWARD):
+        """
+        Pages:
+            in: SEED_SHOP_CHECK, maybe under a 获得 popup
+            out: the homestead scene
+        """
+        for _ in self.loop(skip_first=False, timeout=15):
+            if self.is_in_scene():
                 break
             if self.handle_reward():
                 continue
@@ -206,9 +210,57 @@ class HomeSeedShop(HomeScene):
                 return card
         return None
 
+    def seed_shop_panel(self):
+        """
+        Returns:
+            tuple[str, int, int, int]: Name, packs, cost and coins as the panel of the selected pack shows them
+        """
+        image = self.device.image
+        return (normalize(OCR_PACK_NAME.ocr_single_line(image)), OCR_PACK_QUANTITY.ocr_single_line(image),
+                OCR_PACK_COST.ocr_single_line(image), OCR_SHOP_COINS.ocr_single_line(image))
+
+    def seed_shop_settle(self, goods, packs, timeout=6):
+        """
+        Read the panel until it is still and shows what the game data says it should: the name of the pack, `packs`
+        of them for packs x its price. The panel slides in and counts up, a frame in between reads wrong
+        ("20" as "201"), so only two equal reads in a row count; a card that is not selected yet is tapped again.
+
+        Returns:
+            tuple[str, int, int, int] | None: The settled read, None if it still disagrees after `timeout`
+        """
+        expected = (normalize(goods.cn), packs, packs * goods.cost[2])
+        last = None
+        still = Timer(3, count=6)
+        for _ in self.loop(skip_first=False, timeout=timeout):
+            read = self.seed_shop_panel()
+            if read == last:
+                if read[:3] == expected:
+                    return read
+                # still, but not what was asked: the wrong card or an amount to set
+                if not still.started():
+                    still.start()
+            else:
+                still.clear()
+            last = read
+            if still.started() and still.reached():
+                break
+            if read[0] != expected[0]:
+                card = self.seed_shop_card(goods)
+                if card is not None and self.get_interval_timer(card, interval=2).reached():
+                    self.device.click(card)
+                    self.get_interval_timer(card, interval=2).reset()
+            elif read[1] < packs and self.get_interval_timer(PACK_PLUS, interval=0.6).reached():
+                self.device.click(PACK_PLUS)
+                self.device.click_record_remove(PACK_PLUS)
+                self.get_interval_timer(PACK_PLUS, interval=0.6).reset()
+        logger.error(f'Bug: the panel of {goods.cn} reads {last}, expected {expected} (name, packs, cost)')
+        self.bug_capture('seed_pack')
+        return None
+
     def seed_shop_buy(self, goods, packs, reserve):
         """
-        Buy packs of seeds, if the panel shows that pack paid with 闪亮的硬币 and the coins stay above the reserve.
+        Buy packs of seeds: the panel shows that pack, that many, for their price in 闪亮的硬币, and the coins stay
+        above the reserve.
 
         Returns:
             int: Coins spent
@@ -219,56 +271,43 @@ class HomeSeedShop(HomeScene):
         """
         card = self.seed_shop_find(goods)
         if card is None:
-            logger.info(f'No {goods.cn} in the shop')
+            logger.warning(f'No {goods.cn} in the shop')
             return 0
-        for _ in self.loop(skip_first=False, timeout=6):
-            if normalize(OCR_PACK_NAME.ocr_single_line(self.device.image)) == normalize(goods.cn):
-                break
-            if self.get_interval_timer(card, interval=2).reached():
-                self.device.click(card)
-                self.get_interval_timer(card, interval=2).reset()
-        else:
-            logger.warning(f'The panel does not show {goods.cn}, buy nothing')
+        self.device.click(card)
+        self.get_interval_timer(card, interval=2).reset()
+        read = self.seed_shop_settle(goods, packs)
+        if read is None:
             return 0
-        for _ in range(packs + 3):
-            quantity = OCR_PACK_QUANTITY.ocr_single_line(self.device.image)
-            if quantity >= packs:
-                break
-            self.device.click(PACK_PLUS)
-            self.device.click_record_remove(PACK_PLUS)
-            for _ in self.loop(skip_first=False, timeout=0.6):
-                pass
-        quantity = OCR_PACK_QUANTITY.ocr_single_line(self.device.image)
-        cost = OCR_PACK_COST.ocr_single_line(self.device.image)
-        coins = OCR_SHOP_COINS.ocr_single_line(self.device.image)
-        price = goods.cost[2]
-        # the guards: the home coin, the intended amount, the reserve
+        _, _, cost, coins = read
+        # the last line of defence: the home coin, the reserve
         if not self.appear(SHOP_COIN):
-            logger.warning(f'{goods.cn} is not paid with 闪亮的硬币 here, buy nothing')
-            return 0
-        if quantity != packs or cost != packs * price:
-            logger.warning(f'{goods.cn}: {quantity} packs for {cost}, expected {packs} for {packs * price}, '
-                           f'buy nothing')
+            logger.error(f'Bug: {goods.cn} does not show the 闪亮的硬币 icon, buy nothing')
+            self.bug_capture('seed_pack_coin')
             return 0
         if coins - cost < reserve:
             logger.info(f'Coins {coins} - {cost} would go below the reserve {reserve}')
             return 0
         logger.info(f'Buy {packs} x {goods.cn} for {cost} 闪亮的硬币')
-        bought = False
         timeout = Timer(10, count=20).start()
+        clicked = False
         for _ in self.loop(skip_first=False):
             if timeout.reached():
-                logger.warning('The purchase did not finish')
+                logger.error(f'Bug: the purchase of {goods.cn} did not finish')
+                self.bug_capture('seed_pack_buy')
                 break
             if self.handle_reward():
-                bought = True
                 continue
             if self.appear(SEED_SHOP_CHECK):
                 after = OCR_SHOP_COINS.ocr_single_line(self.device.image)
                 if 0 < after < coins:
                     logger.info(f'Coins {coins} -> {after}')
+                    # the 获得 popup comes a moment after the coins go down
+                    for _ in self.loop(skip_first=False, timeout=3):
+                        if self.handle_reward():
+                            break
                     return coins - after
-                if not bought and self.appear_then_click(SHOP_BUY, interval=3):
+                if not clicked and self.appear_then_click(SHOP_BUY, interval=3):
+                    clicked = True
                     continue
         return 0
 
@@ -287,11 +326,20 @@ class HomeSeedShop(HomeScene):
         """
         logger.hr('Seed shop', level=1)
         spent = 0
+        results = []
         self.scene_enter()
         if self.seed_shop_open():
             for goods, packs in purchases:
-                spent += self.seed_shop_buy(goods, packs, reserve)
+                cost = self.seed_shop_buy(goods, packs, reserve)
+                spent += cost
+                results.append((goods.cn, packs, packs if cost else 0))
             self.seed_shop_close()
+        else:
+            results = [(goods.cn, packs, 0) for goods, packs in purchases]
         self.scene_leave()
+        # planned against bought, every planned pack should be bought
+        logger.attr('SeedPacks', ', '.join(f'{name} {bought}/{planned}' for name, planned, bought in results))
+        if any(bought < planned for _, planned, bought in results):
+            logger.error('Bug: not every planned pack was bought')
         logger.attr('SeedCoinsSpent', spent)
         return spent

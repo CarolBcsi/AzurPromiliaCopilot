@@ -12,12 +12,12 @@ from tasks.home.feed import HomeFeed
 from tasks.home.forge import HomeForge
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
-from tasks.home.scene import HomeBuild
+from tasks.home.scene import HomeExpand
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
 
 
-class Home(HomeCollect, HomeBuild, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeForge, HomeProduce,
+class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeForge, HomeProduce,
            HomeOrder):
     @alasio_task('Home')
     def run(self):
@@ -37,6 +37,8 @@ class Home(HomeCollect, HomeBuild, HomeFarm, HomeCook, HomeFeed, HomeHatch, Home
         if self.config.HomeLabour.Enable and (self.hub_chips.get('workers', 0) > 0 or self.labour_upgrade_due()):
             self.labour()
         if self.config.HomeBuild.Enable:
+            # 家园扩建 opens new ground, then the fields go on it
+            self.expand()
             self.build_fields()
         if self.config.HomeFarm.Enable:
             self.farm()

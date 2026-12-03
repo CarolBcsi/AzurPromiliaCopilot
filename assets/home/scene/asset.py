@@ -28,6 +28,17 @@ BUILD_CONFIRM = Asset(
         ),
     )
 )
+# 家园扩建·一 at 栗栗花, 提交 of the permit
+EXPAND_SUBMIT = Asset(
+    path=_path_, name='EXPAND_SUBMIT',
+    button=(835, 648, 1185, 690),
+    template=lambda: (
+        Template(
+            area=(985, 657, 1035, 681), color=(106, 108, 109)
+            # source='~talk1_0.webp'
+        ),
+    )
+)
 # The guide pages shown the first time 耕作模式 opens, 关闭
 FARM_GUIDE_CLOSE = Asset(
     path=_path_, name='FARM_GUIDE_CLOSE',
@@ -81,6 +92,59 @@ FARM_SNAP_ON = Asset(
         Template(
             area=(1160, 38, 1235, 61), color=(233, 234, 234)
             # source='~farm_mode_snap.webp'
+        ),
+    )
+)
+# Hub, 闪亮奇珍 (the label under its button)
+HOME_GOTO_RARE_SHOP = Asset(
+    path=_path_, name='HOME_GOTO_RARE_SHOP',
+    button=(282, 590, 360, 660),
+    template=lambda: (
+        Template(
+            area=(290, 620, 352, 646), color=(207, 201, 195)
+            # source='~hub.webp'
+        ),
+    )
+)
+# The card of an item of 闪亮奇珍, 购买
+RARE_BUY = Asset(
+    path=_path_, name='RARE_BUY',
+    button=(820, 456, 990, 494),
+    template=lambda: (
+        Template(
+            area=(870, 464, 922, 486), color=(220, 189, 97)
+            # source='~permit_card_0.webp'
+        ),
+    )
+)
+# The card of an item of 闪亮奇珍, the 闪亮的硬币 icon of its price
+RARE_COIN = Asset(
+    path=_path_, name='RARE_COIN',
+    template=lambda: (
+        Template(
+            area=(711, 465, 733, 487), color=(215, 182, 115)
+            # source='~permit_card_0.webp'
+        ),
+    )
+)
+# 闪亮奇珍, its return arrow
+RARE_SHOP_BACK = Asset(
+    path=_path_, name='RARE_SHOP_BACK',
+    button=(1215, 18, 1260, 58),
+    template=lambda: (
+        Template(
+            area=(1220, 24, 1254, 52), color=(196, 191, 186)
+            # source='~tab4_0.webp'
+        ),
+    )
+)
+# 闪亮奇珍, the shop of the hub that sells for 闪亮的硬币
+RARE_SHOP_CHECK = Asset(
+    path=_path_, name='RARE_SHOP_CHECK',
+    template=lambda: (
+        Template(
+            area=(78, 28, 162, 52), color=(182, 183, 186)
+            # source='~tab4_0.webp'
         ),
     )
 )

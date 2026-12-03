@@ -207,6 +207,13 @@
         "arg": "Enable",
         "dt": "checkbox",
         "value": true
+      },
+      "Swap": {
+        "task": "Home",
+        "group": "HomeLabour",
+        "arg": "Swap",
+        "dt": "checkbox",
+        "value": false
       }
     }
   },

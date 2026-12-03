@@ -368,7 +368,8 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             if typed:
                 break
         if not typed:
-            logger.warning(f'Quantity {quantity} of {seed.cn} not set')
+            logger.error(f'Bug: quantity {quantity} of {seed.cn} not set')
+            self.bug_capture('seed_quantity')
             return 0
         logger.info(f'Deposit {quantity} {seed.cn}')
         for _ in self.loop(skip_first=False):
