@@ -41,3 +41,19 @@ def test_follow_path_on_quest_objective():
     follow = next(o for o in node.objectives if o.form == 16100)
     assert follow.path == 100100 and len(follow.path_points) >= 2
     assert follow.path_points[0][::2] == (601.85, -245.67)
+
+
+def test_unknown_conditions_keep_gates_up():
+    # without a quest reader every condition is unknown: nothing is provably open, every gate that closes ground stands
+    unknown = closed_gates(101000, lambda condition: None)
+    airship = WorldGate.instances[1400034]
+    assert airship.appear and airship in unknown
+    # known not placed yet (appear not met): the airship wall is down
+    assert airship not in closed_gates(101000, lambda condition: False)
+
+
+def test_border_boxes_close_nothing():
+    # the 弗利斯城邦 height limit is a box around the whole map (it holds the map's arrival point): no footprint
+    limit = WorldGate.instances[1400023]
+    assert limit.kind == 'air_wall' and not limit.footprint and not limit.regions and not limit.closes_ground
+

@@ -65,10 +65,20 @@ class Quest(Keyword):
     rewards: Tuple[tuple, ...]
     # Its steps (QuestStep ids) in play order: the order of the quest graph's nodes (parallel ones together)
     steps: Tuple[int, ...]
+    # A part played inside a story dungeon (type 11, e.g. 于百约前祈愿): the dungeon (dungeon_task), the quest whose
+    # graph clears that dungeon (DungeonClear) and the QuestStep of that objective; 0 for other quests
+    dungeon: int = 0
+    parent: int = 0
+    parent_step: int = 0
 
     @property
     def is_main(self) -> bool:
         return self.type == 1
+
+    @property
+    def parent_keyword(self) -> Optional['Quest']:
+        """The quest a story-dungeon part belongs to, None for other quests"""
+        return Quest.instances.get(self.parent)
 
     @property
     def quest_type(self) -> Optional[QuestType]:
