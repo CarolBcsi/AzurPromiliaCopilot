@@ -77,7 +77,7 @@ class HomeScene(World, HomeUI):
         return super().is_field_combat()
 
     def world_relocate(self):
-        if self.minimap.plane == SCENE_PLANE:
+        if self.minimap.plane == SCENE_PLANE or self.is_in_scene():
             logger.warning('Position lost in the homestead, it has no big map to look it up')
             return False
         return super().world_relocate()
@@ -307,9 +307,16 @@ class HomeScene(World, HomeUI):
 
 # Where the field rows of this homestead start: the edge of the buildable area north-east of the spawn
 FIELD_SPOT = (-57.6, 8.7)
-# The first cell of the 快捷栏 in a buildable area, the count of the building in it under its picture
+# The cells of the 快捷栏 in a buildable area, the count of the building in each under its picture. A cell emptied by
+# a placement stays empty, the others do not move up
+SHORTCUT_X = (442, 521, 600, 679, 758, 837)
 SHORTCUT_SLOT = ClickButton((410, 602, 476, 676), name='SHORTCUT_SLOT')
 OCR_SHORTCUT_COUNT = Digit((410, 656, 476, 680), name='OCR_SHORTCUT_COUNT')
+
+
+def shortcut_cell(index):
+    x = SHORTCUT_X[index]
+    return ClickButton((x - 32, 602, x + 32, 676), name=f'SHORTCUT_{index}')
 # 建造模式: its X, the status line (建筑重合 / 离开建设区域 / 超出放置区域 while it does not fit)
 BUILD_CANCEL = ClickButton((980, 380, 1026, 426), name='BUILD_CANCEL')
 OCR_BUILD_STATUS = Ocr((360, 82, 930, 108), name='OCR_BUILD_STATUS')
@@ -323,7 +330,8 @@ BUILD_SEARCH = ('down', 'down', 'left', 'left', 'up', 'up', 'up', 'right', 'righ
 FIELD_SPOTS = (FIELD_SPOT, BUILD_SPOT)
 # Where buildings are tried, in order: the four quarters of the homestead framed by its paths (north-east, the one of
 # the fields first), the middle of each; a quarter not opened yet shows no 耕作模式 and is passed
-BUILD_SPOTS = ((-36.8, 25.5), (-18.2, 25.5), (-36.8, -23.2), (42.2, 25.5), (42.2, -23.2), BUILD_SPOT)
+BUILD_SPOTS = ((-36.8, 25.5), (-18.2, 25.5), (-8.0, 20.0), (-8.0, 35.0), (-36.8, -23.2), (42.2, 25.5),
+               (42.2, -23.2), BUILD_SPOT)
 
 
 class HomeBuild(HomeScene):
@@ -378,16 +386,28 @@ class HomeBuild(HomeScene):
     def build_shortcut_count(self):
         """
         Returns:
-            int: Buildings in the first cell of the 快捷栏, 0 when it is empty
+            int: Buildings in the 快捷栏, 0 when it is empty
 
         Pages:
             in: the homestead scene, in a buildable area
         """
-        return OCR_SHORTCUT_COUNT.ocr_single_line(self.device.image)
+        return sum(self.build_shortcut_cells().values())
 
-    def build_place_one(self):
+    def build_shortcut_cells(self):
         """
-        Put the building of the first cell of the 快捷栏 where it fits, searching around the character.
+        Returns:
+            dict[int, int]: Cell index -> buildings in it, of the cells that hold some
+        """
+        out = {}
+        for index, x in enumerate(SHORTCUT_X):
+            count = Digit((x - 32, 656, x + 32, 680), name='OCR_SHORTCUT_COUNT').ocr_single_line(self.device.image)
+            if count > 0:
+                out[index] = count
+        return out
+
+    def build_place_one(self, cell=0):
+        """
+        Put the building of a cell of the 快捷栏 where it fits, searching around the character.
 
         Returns:
             bool: If placed
@@ -396,12 +416,13 @@ class HomeBuild(HomeScene):
             in: the homestead scene, in a buildable area, a building in the shortcut bar
             out: the homestead scene
         """
+        slot = shortcut_cell(cell)
         for _ in self.loop(skip_first=False, timeout=6):
             if self.appear(BUILD_CHECK):
                 break
-            if self.get_interval_timer(SHORTCUT_SLOT, interval=2).reached():
-                self.device.click(SHORTCUT_SLOT)
-                self.get_interval_timer(SHORTCUT_SLOT, interval=2).reset()
+            if self.get_interval_timer(slot, interval=2).reached():
+                self.device.click(slot)
+                self.get_interval_timer(slot, interval=2).reset()
         else:
             logger.warning('建造模式 did not open')
             return False
@@ -451,11 +472,15 @@ class HomeBuild(HomeScene):
                 continue
             for _ in range(6):
                 self.device.screenshot()
-                if not self.build_shortcut_count():
+                cells = self.build_shortcut_cells()
+                if not cells:
                     break
-                if not self.build_place_one():
+                if not self.build_place_one(min(cells)):
                     break
                 placed += 1
+                # the next one goes beside it: a few steps away from the new building
+                for direction in ('down', 'down', 'down', 'left', 'left'):
+                    self.field_step(direction)
             self.device.screenshot()
             if not self.build_shortcut_count():
                 break

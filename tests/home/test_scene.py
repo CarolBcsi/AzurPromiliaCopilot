@@ -331,3 +331,16 @@ class TestShopOpening:
     def test_menu_row(self, main: Home):
         from assets.home.scene.asset import TALK_SHOP_ROW
         assert main.appear(TALK_SHOP_ROW)
+
+
+class TestShortcut:
+    @image('home/scene_shortcut_four.webp')
+    def test_four(self, main: Home):
+        # 闪锡矿场, 磨坊, 孵化桩, 熔炉 crafted, one each
+        assert main.build_shortcut_cells() == {0: 1, 1: 1, 2: 1, 3: 1}
+
+    @image('home/scene_shortcut_first_empty.webp')
+    def test_first_placed(self, main: Home):
+        # the mine placed: its cell stays empty, the others do not move up
+        assert main.build_shortcut_cells() == {1: 1, 2: 1, 3: 1}
+        assert main.build_shortcut_count() == 3

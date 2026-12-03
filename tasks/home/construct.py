@@ -156,6 +156,8 @@ class HomeConstruct(HomeProduce):
         cards = self.construct_cards(caps)
         logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
         for building_id in CONSTRUCT_ORDER:
+            # the tab puts the cards still to build first: a craft moves the cards, read them again
+            cards = self.construct_cards(caps)
             if building_id not in cards:
                 continue
             owned, card = cards[building_id]
