@@ -460,6 +460,21 @@ index 822b0b9..8e6225a 100644
  
          with self._lock:
              # check if data_version changed
+diff --git a/alasio/config/table/config.py b/alasio/config/table/config.py
+index c490ece..7f8d7f8 100644
+--- a/alasio/config/table/config.py
++++ b/alasio/config/table/config.py
+@@ -40,6 +40,10 @@ def read_task_rows(self, tasks, groups):
+         Returns:
+             list[ConfigRow]:
+         """
++        if not tasks and not groups:
++            # nothing to read, e.g. a nav of cards without args (a tool): an
++            # empty WHERE clause is a syntax error
++            return []
+         conditions = []
+         params = []
+         if tasks:
 diff --git a/alasio/config_dev/gen/gen_config_index.py b/alasio/config_dev/gen/gen_config_index.py
 index b26477c..3adcfff 100644
 --- a/alasio/config_dev/gen/gen_config_index.py
@@ -1632,6 +1647,26 @@ index 93856e0..4b45ae7 100644
 +        with mock.patch("alasio.config.base.config_task.BackendBridge") as bridge:
 +            bridge.return_value.scheduler_stopping.is_set.return_value = True
 +            assert config.task_switched() is True
+diff --git a/tests/config/entry/test_mod_config.py b/tests/config/entry/test_mod_config.py
+index 478e84c..98ee191 100644
+--- a/tests/config/entry/test_mod_config.py
++++ b/tests/config/entry/test_mod_config.py
+@@ -63,6 +63,15 @@ def test_config_read_default_values(self, example_mod, task_index_data):
+         assert scheduler['ServerUpdate'] == '00:00'
+ 
+ 
++    def test_config_read_nothing(self, example_mod):
++        """A nav of cards without args (a tool) reads no task and no group: no row, no SQL error"""
++        from alasio.config.entry.model import ModelConfigRef
++
++        assert AlasioConfigTable(self.TEST_CONFIG_NAME).read_task_rows(tasks=[], groups=[]) == []
++        config = example_mod.config_read(self.TEST_CONFIG_NAME, ModelConfigRef(task=[], group=[]))
++        assert isinstance(config, dict)
++
++
+ class TestConfigSet(ModConfigTestBase):
+     """Tests for config_set"""
+ 
 diff --git a/tests/config_dev/gen/gen_config_index/test_config_index_json.py b/tests/config_dev/gen/gen_config_index/test_config_index_json.py
 index 78769ae..30d3814 100644
 --- a/tests/config_dev/gen/gen_config_index/test_config_index_json.py
