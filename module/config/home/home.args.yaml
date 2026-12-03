@@ -64,6 +64,9 @@ HomeHatch:
 HomeLabour:
   args:
     Enable: true
+    UpgradeDay:
+      dt: static-hide
+      value: ""
 
 HomeProduce:
   args:

@@ -10,9 +10,14 @@ The plan fills the free places of the pool: the work type whose buildings have t
 A full pool takes a better kibo in for the last one of its type when a free one ranks above it (scores are fixed at
 catch or hatch, better kibo only come new), unless the one taken out is needed for another of its work types.
 """
+import json
+import os
+import time
 from collections import Counter
+from datetime import datetime, timedelta
 
 import numpy as np
+from alasio.ext import env
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -112,7 +117,40 @@ def labour_next(demand, counts):
     return min(short)[2]
 
 
+def labour_day(now=None):
+    """
+    Returns:
+        str: The game day, 'YYYY-MM-DD', it starts at 04:00
+    """
+    now = now or datetime.now()
+    return (now - timedelta(hours=4)).date().isoformat()
+
+
+def save_labour(config, demand, counts):
+    """
+    The places of each work type at the buildings and the kibo of the pool with it, for the egg plan of the codex
+    track: config/<config>.labour.json {"version": 1, "time": <unix seconds>, "types": {"6": {"name": "浇水",
+    "places": 1, "pool": 2}, ...}}
+    """
+    if config.is_template_config:
+        return
+    types = {}
+    for labor in WORK_TYPES:
+        types[str(labor)] = {'name': HomeLaborType.find(labor).cn, 'places': int(demand.get(labor, 0)),
+                             'pool': int(counts.get(labor, 0))}
+    file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config.config_name}.labour.json')
+    with open(file, 'w', encoding='utf-8') as f:
+        json.dump({'version': 1, 'time': int(time.time()), 'types': types}, f, ensure_ascii=False, indent=1)
+
+
 class HomeLabour(HomeBuildingList):
+    def labour_upgrade_due(self):
+        """
+        Returns:
+            bool: If the full pool has not been checked for better kibo today
+        """
+        return self.config.HomeLabour.UpgradeDay != labour_day()
+
     def labour_pool(self):
         """
         Returns:
@@ -336,10 +374,12 @@ class HomeLabour(HomeBuildingList):
             used, total = self.labour_pool()
             if total <= 0 or used >= total:
                 logger.info(f'Labour pool {used}/{total}')
-                # a full pool takes better kibo in for weaker ones, the most wanted work types first
-                for labor in UPGRADE_ORDER:
-                    if demand.get(labor):
-                        added += self.labour_upgrade(labor, demand)
+                # a full pool takes better kibo in for weaker ones, the most wanted work types first, once a day
+                if self.labour_upgrade_due():
+                    for labor in UPGRADE_ORDER:
+                        if demand.get(labor):
+                            added += self.labour_upgrade(labor, demand)
+                    self.config.HomeLabour.UpgradeDay = labour_day()
                 break
             counts = self.labour_counts()
             logger.attr('LabourCounts', {HomeLaborType.find(t).cn: n for t, n in counts.items()})
@@ -350,4 +390,5 @@ class HomeLabour(HomeBuildingList):
                 added += 1
             else:
                 tried.add(labor)
+        save_labour(self.config, demand, self.labour_counts())
         return added

@@ -122,8 +122,12 @@ class HomeHatch(a.GroupBase):
     Incubate: bool = False
 
 
+LITERAL_HomeLabour_UpgradeDay = t.Literal['']
+
+
 class HomeLabour(a.GroupBase):
     Enable: bool = True
+    UpgradeDay: LITERAL_HomeLabour_UpgradeDay = ''
 
 
 LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']

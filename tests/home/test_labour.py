@@ -89,3 +89,12 @@ class TestSwap:
         from tasks.home.labour import labour_swap
         # 元素: tiles 1 (29) and 3 ... the free 29 at (0, 1) ranks above the pooled (0, 2) and (0, 3)
         assert labour_swap(main.labour_tiles()) == ((0, 3), (0, 1))
+
+
+class TestLabourDay:
+    def test_day(self):
+        from datetime import datetime
+        from tasks.home.labour import labour_day
+        # the game day starts at 04:00
+        assert labour_day(datetime(2026, 12, 3, 3, 59)) == '2026-12-02'
+        assert labour_day(datetime(2026, 12, 3, 4, 0)) == '2026-12-03'

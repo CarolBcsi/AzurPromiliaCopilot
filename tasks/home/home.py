@@ -31,7 +31,8 @@ class Home(HomeCollect, HomeBuild, HomeFarm, HomeCook, HomeFeed, HomeHatch, Home
             self.collect_all()
         self.ui_ensure(page_home)
         self.home_state()
-        if self.config.HomeLabour.Enable and self.hub_chips.get('workers', 0) > 0:
+        # free places at once, a full pool once a day for better kibo
+        if self.config.HomeLabour.Enable and (self.hub_chips.get('workers', 0) > 0 or self.labour_upgrade_due()):
             self.labour()
         if self.config.HomeBuild.Enable:
             self.build_fields()
