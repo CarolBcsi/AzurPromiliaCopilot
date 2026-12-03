@@ -80,8 +80,10 @@ class MapControl(NavState):
     OBSTACLE_SIDE = (-4., 0., 4.)
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
-    # Save the learned walk grid after this many metres walked
+    # Save the learned walk grid after this many metres walked, fixes closer than TRACK_STEP to the last one kept
+    # are not part of the track
     LEARN_SAVE_METRES = 200.
+    TRACK_STEP = 1.5
     # Links between parts of the navigation mesh: a via point with a kind (a LinkPoint of the route planner) is
     # where the walk leaves its part for the next point. 'jump' / 'gap': reach the take-off within LINK_TAKEOFF m,
     # run at the landing and jump; 'drop': run on over the edge; 'step': walk on, the stall jump does the rest.
@@ -332,12 +334,20 @@ class MapControl(NavState):
                 logger.warning(f'Failed to read {file}: {e}')
 
     def nav_track_add(self, position):
+        """
+        A fix of the walk, for WalkGrid.learn(). Only where the character got on: a fix within TRACK_STEP of the last
+        one kept is the character pushing at a wall, the error of the minimap (1-2 m) would put walked cells into
+        the wall (bigmap 12-03: 438 of 5016 learned cells were blocked ones, and the plans went into a canyon)
+        """
         plane = self.minimap.plane
         if not plane or position is None:
             return
         track = self._nav_track.setdefault(plane, [[], 0.])
         if track[0]:
-            track[1] += distance(track[0][-1], position)
+            step = distance(track[0][-1], position)
+            if step < self.TRACK_STEP:
+                return
+            track[1] += step
         track[0].append(tuple(position))
 
     def nav_learn(self, force=False):
