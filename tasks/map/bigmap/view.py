@@ -57,6 +57,14 @@ TEXTURE_MARGIN = 0.15
 LABEL_TOLERANCE = 12
 
 
+# Screen px per metre the big map opens with where the formula of default_scale() is off: 弗利斯城邦 opens like
+# 新芽山谷 at about 2.1 px/m, not at the 1.78 of its enter_scale (12-03: 丰饶谷地·简易节点 drawn 240, -85 px from the
+# player at the landing of 弗利斯城邦, 116.4, 40.2 m away: 2.06 / 2.11 px/m)
+# The homestead (701001) opens at 3.95 px/m, not 6.36 (homeicons' capture 12-03 23:14: the texture matches best there,
+# 0.837, and the static markers 701301 / 701302 land within 5 px of their icons)
+OPEN_PX_PER_M = {101000: 2.09, 701001: 3.95}
+
+
 def default_scale(plane):
     """
     Args:
@@ -65,6 +73,8 @@ def default_scale(plane):
     Returns:
         float: Screen px per decoded texture px when the big map opens
     """
+    if plane.id in OPEN_PX_PER_M:
+        return OPEN_PX_PER_M[plane.id] / plane.px_per_m
     return (plane.enter_scale or 0.5) * SCALE_UNIT * plane.map_size[0] / plane.texture_size[0]
 
 

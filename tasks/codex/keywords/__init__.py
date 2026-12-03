@@ -3,4 +3,3 @@
 from .classes import *
 from .entry import *
 from .egg import *
-from .shop import *

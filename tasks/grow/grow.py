@@ -6,8 +6,9 @@ from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest
 from tasks.grow.character import ROSTER_VISIBLE, UNI_PER_EXP
 from tasks.grow.content import content_level
 from tasks.grow.keywords import GrowLine
+from tasks.grow.gear import GEAR_SLOTS, GrowGear
 from tasks.grow.kibo import FEED_LIST_Y, GrowKibo
-from tasks.grow.plan import Member, exp_plan, plan_exp, spendable, team_target
+from tasks.grow.plan import Member, exp_plan, level_targets, plan_exp, spendable, stock_exp, team_target
 from tasks.grow.soul import GrowSoul
 
 # The activity quests of a level-up: 提升1次角色等级, 提升1次灵子等级, 提升1次奇波等级
@@ -17,7 +18,7 @@ QUESTS = {'hero': ActivityQuest_3, 'soul': ActivityQuest_4, 'kibo': ActivityQues
 DAILY_KEEP = 7
 
 
-class Grow(GrowKibo, GrowSoul, ActivityUI):
+class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
     def plan_fn(self, line, goal, reserve, uni_reserve=None, keep_small=0):
         """
         Args:
@@ -285,19 +286,111 @@ class Grow(GrowKibo, GrowSoul, ActivityUI):
 
         return fn
 
+    """
+    Gear, 灵子, 星赐: what makes the team win (round 2, owner: "养成拉满")
+    """
+
+    def team_stats(self):
+        """
+        Returns:
+            dict[int, Stats]: HP / ATK / DEF of each team member (row -> stats)
+        """
+        self.character_enter()
+        return {row: self.gear_stats(row) for row in self.roster_team_rows()}
+
+    def grow_team_gear(self):
+        """
+        一键装备 on every team member (free), then every piece raised as far as its materials and 尤尼 go,
+        the lowest member first, a round of one level per piece at a time so no member takes everything.
+        """
+        logger.hr('Team gear', level=2)
+        self.character_enter()
+        rows = self.roster_team_rows()
+        for row in rows:
+            self.gear_one_key(row)
+        reserve = self.config.Grow.UniReserve
+        for row in rows:
+            for slot in range(len(GEAR_SLOTS)):
+                self.gear_enhance(row, slot, reserve)
+
+    def grow_team_soul(self, hp=None):
+        """
+        The 灵子 of the team levelled with the 星脉结晶 above the reserves (characters are capped by 星识等级, the
+        crystals have nothing better to do): the 灵子 of the member with the lowest HP first, each to its cap, then
+        the next. Without the HP the cheapest next levels first.
+
+        Args:
+            hp (dict[int, int]): Roster row -> HP of the team members
+        """
+        logger.hr('Team 灵子', level=2)
+        self.character_enter()
+        members = []
+        souls = {}
+        for row in self.roster_team_rows():
+            level, cap, exp, total = self.soul_peek(row)
+            soul = self.soul_peeked
+            if not level or soul is None:
+                continue
+            souls[row] = soul
+            members.append(Member(line=soul.line, level=level, exp=exp, cap=cap or soul.line.max_level, index=row,
+                                  team=True))
+        if not members:
+            return False
+        stock = self.soul_stock(members[0].index)
+        self.config.GrowCrystalExp.set(stock_exp(stock))
+        available = spendable(stock, self.config.Grow.CrystalReserve)
+        small = min(available, key=lambda item: item.exp) if available else None
+        if small is not None:
+            available[small] = max(available[small] - self.daily_keep, 0)
+        budget = stock_exp(available)
+        priority = sorted(hp, key=lambda row: (hp[row], row)) if hp else None
+        targets = level_targets(members, budget, priority=priority)
+        logger.attr('SoulTargets', {souls[m.index].cn: f'{m.level} -> {targets[m.index]}' for m in members})
+        leveled = False
+        for member in members:
+            goal = targets[member.index]
+            if goal <= member.level:
+                continue
+            before, after = self.soul_level_up(member.index, self.plan_fn(
+                member.line, goal, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve,
+                keep_small=self.daily_keep))
+            leveled |= after > before
+        return leveled
+
+    def grow_team_star(self):
+        """
+        一键赐予 of 星赐 on every team member: the runes that can be given, each a skill level or stats.
+        """
+        logger.hr('Team 星赐', level=2)
+        self.character_enter()
+        for row in self.roster_team_rows():
+            self.star_one_key(row, self.config.Grow.UniReserve)
+
     @alasio_task('Grow')
     def run(self):
         done = self.grow_quests_done() if self.config.Grow.DailyQuest else {}
         player_level = self.player_level_get()
+        strength = self.config.Grow.TeamGear or self.config.Grow.TeamSoul or self.config.Grow.TeamStar
+        before = self.team_stats() if strength else {}
         leveled = set()
         if self.config.Grow.TeamLevel and self.grow_team(player_level):
             leveled.add('hero')
+        if self.config.Grow.TeamGear:
+            self.grow_team_gear()
+        if self.config.Grow.TeamSoul and self.grow_team_soul({row: stats.hp for row, stats in before.items()}):
+            leveled.add('soul')
+        if self.config.Grow.TeamStar:
+            self.grow_team_star()
         if self.config.Grow.TeamKibo and self.grow_team_kibo(player_level):
             leveled.add('kibo')
+        if strength:
+            after = self.team_stats()
+            for row, stats in after.items():
+                logger.attr(f'Team row {row}', f'{before.get(row)} -> {stats}')
         if self.config.Grow.DailyQuest:
             if not done.get('hero') and 'hero' not in leveled:
                 self.grow_daily_hero(player_level)
-            if not done.get('soul'):
+            if not done.get('soul') and 'soul' not in leveled:
                 self.grow_daily_soul()
             if not done.get('kibo') and 'kibo' not in leveled:
                 self.grow_daily_kibo(player_level)

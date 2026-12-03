@@ -338,15 +338,20 @@ class GotoController:
         travel = bearing(self.last_position, position)
         observed = (travel - screen) % 360
         if moved >= self.TRAVEL_DISTANCE:
-            # A free run: its camera judges cone readings far from the camera of now, and one going the opposite way
-            # of the camera of now says that camera was taken from a flipped reading
+            # A free run: its camera judges cone readings far from the camera of now
             self.travel_camera = observed
             self.travel_age = 0
-            if self.camera is not None and abs(angle_diff(observed, self.camera)) > self.TRAVEL_FLIP:
-                logger.info(f'Camera {self.camera:.0f} against the travel {observed:.0f}, take the travel')
-                self.camera = observed
-                return
         if self.cone_age <= self.CONE_FRAMES:
+            # The cone reads: it is the camera, camera_hint() takes a far reading the run backs. The run alone does
+            # not turn the camera then: carried by a river the character goes where the joystick does not push
+            # (bench 12-03 19:19 at 残迹深涧: the camera taken from the run swung 100-180 deg every frame while the
+            # cone read 0-5 deg the whole time)
+            return
+        if self.camera is not None and moved >= self.TRAVEL_DISTANCE \
+                and abs(angle_diff(observed, self.camera)) > self.TRAVEL_FLIP:
+            # No cone, and a free run the opposite way of the camera: the camera was taken from a flipped reading
+            logger.info(f'Camera {self.camera:.0f} against the travel {observed:.0f}, take the travel')
+            self.camera = observed
             return
         if self.camera is None:
             self.camera = observed

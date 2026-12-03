@@ -143,7 +143,8 @@ def grow_projection():
                         {'level': 2, 'exp': 15, 'condition': '2004|20'}],
         'kibo_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
                         {'level': 2, 'exp': 0, 'condition': '2004|1'}],
-        'soulessences': [{'id': '10055', 'name': zh('远古秘钥'), 'rarity': 2, 'ranks': [
+        'soulessences': [{'id': '10055', 'name': zh('远古秘钥'), 'rarity': 2, 'profession': 0, 'fodder_exp': 200,
+                          'ranks': [
             {'rank': 1, 'level_cap': 30, 'condition': '2004|20', 'cost': [ref('currency', 2, 10000)]}]}],
         'soulessence_levels': [{'rarity': 2, 'level': 1, 'exp': 10, 'exp_all': 0},
                                {'rarity': 2, 'level': 2, 'exp': 15, 'exp_all': 10}],
@@ -239,6 +240,66 @@ def world_projection(folder):
                                 'priority': 0, 'range': 2.0, 'icon': 'UI/Icon/Interact/tex_dungeon_btn_dianji.png'},
                                {'id': '11', 'name': {}, 'action': 1, 'ability': '', 'priority': 0, 'range': 2.0,
                                 'icon': None}],
+        'world_gates': [
+            {'id': '200943', 'scene': 100, 'plane': 100000, 'kind': 'air_wall',
+             'resource': 'pre_airwall_forestfield_01_storm.prefab', 'position': [0.01, 0.0, 0.0],
+             'rotation': [0, 0, 0], 'scale': 0.0, 'regions': [100000], 'appear': None,
+             'disappear': '12045#106019#4', 'initially_off': False, 'story': 111001,
+             'lines': [{'speaker': zh('露米'), 'text': zh('呜哇…那边看起来很不妙，我们还是…不要过去吧…')}],
+             'trigger': None, 'trigger_config': None, 'buff': None, 'encloses': [100005],
+             'shape': {'lines': [[[0, 0], [10, 0]]], 'boxes': [], 'spheres': []}},
+            {'id': '1800010', 'scene': 100, 'plane': 100000, 'kind': 'buff_zone',
+             'resource': 'pre_box_buff_trigger.prefab', 'position': [-372.0, -12.0, 394.0], 'rotation': [0, 40, 0],
+             'scale': 27.0, 'regions': [100005], 'appear': None, 'disappear': '12045#106020#11',
+             'initially_off': False, 'story': None, 'lines': [], 'trigger': 4001, 'trigger_config': None,
+             'buff': 4001, 'shape': {'lines': [], 'spheres': [], 'boxes': [
+                 {'corners': [[-500, 300], [-300, 200], [-250, 450], [-450, 550]], 'trigger': True}]}}],
+        'quest_types': [{'id': '1', 'name': zh('星之旅谣'), 'english': 'MAIN', 'order': 1, 'color': '#EFC600',
+                         'icons': {'map_icon': 'UI/Icon/MapNode/tex_icon_mapnode_csd.png', 'icon': None}}],
+        'quests': [{'id': '106010', 'name': zh('初见新芽山谷'), 'type': 1, 'tab': 1, 'prev': [106009], 'level': 15,
+                    'unlock': '2007#106009|2004#15', 'trigger': None, 'auto_accept': True, 'exp': 1800,
+                    'rewards': [ref('currency', 3, 60)], 'steps': [1108, 1109], 'dungeon_part': None},
+                   {'id': '500017', 'name': zh('于百约前祈愿'), 'type': 11, 'tab': 0, 'prev': [], 'level': None,
+                    'unlock': None, 'trigger': None, 'auto_accept': True, 'exp': None, 'rewards': [], 'steps': [],
+                    'dungeon_part': {'dungeon': 10067, 'order': 0, 'parent': 106018, 'parent_node': 5,
+                                     'parent_step': 1821}}],
+        'quest_steps': [{'id': '1108', 'quest': 106010, 'node': 74, 'desc': zh('离开村子'), 'reward_drop': 16001,
+                         'reward': [{'table': 'common_item', 'id': 1000001, 'min': 1, 'max': 1}],
+                         'mutex_spawners': [70100]},
+                        {'id': '99', 'quest': 100000, 'node': 1, 'desc': zh('别的任务'), 'reward_drop': None,
+                         'reward': [], 'mutex_spawners': []}],
+        'quest_targets': [{'id': '1108', 'step': 1108, 'desc': zh('调查周围环境'), 'btn': zh('交谈'), 'deliver': {},
+                           'counted': 0}],
+        'quest_graphs': [{'id': '106010', 'root': 3, 'end': 142, 'order': [3, 74, 142, 35], 'nodes': [
+            {'id': 74, 'type': 30, 'type_name': 'step', 'prev': [3], 'next': [142], 'conditions': [
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 15950, 'step': 1108,
+                 'track': {'transfer': 10050, 'scene': 100, 'plane': 100000, 'object': 10601006,
+                           'position': [-98.105, 199.191, -854.409],
+                           'transfer_point': {'city': 100, 'plane': 100000, 'position': [-220.018, 137.31, -611.864]}},
+                 'npc': 10601006, 'npc_data': {'unit': 600025, 'npc': 10601006, 'scene': 100, 'plane': 100000,
+                                               'position': [-106.62, 202.15, -847.87]}, 'range': 3, 'story': 0}],
+             'before': [{'handler': 2710, 'kind': 'TaskActionOpenPage', 'page': 'pageTaskBase'}],
+             'after': [{'handler': 0, 'kind': None, 'story': 101015}]},
+            {'id': 35, 'type': 30, 'type_name': 'step', 'prev': [], 'next': [], 'conditions': [
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 16400, 'step': 10201001, 'scene': 101,
+                 'scene_plane': 101000, 'track': {'transfer': 10001, 'scene': 100, 'plane': 100000, 'object': 201035,
+                                                  'position': None, 'object_position': [289.65, 204.378, -683.8]}},
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 16100, 'step': 1621,
+                 'track': {'object': 106016030, 'object_position': [601.85, 205.5, -245.67], 'plane': 100000},
+                 'path': {'id': 100100, 'ai': 100575, 'points': [[601.85, 205.49, -245.67], [599.2, 207.67, -255.45]]}},
+                {'handler': 2519, 'kind': 'TaskAliveNpcInteractive', 'class': 15950, 'step': 1601, 'npc': 106016002,
+                 'start': 10, 'end': 14,
+                 'track': {'scene': 100, 'plane': 100000, 'object': 106016002, 'position': None},
+                 'npc_data': {'unit': 600622, 'npc': 106016002, 'scene': 100, 'plane': 100000,
+                              'position': [-405.09, 148.1, 141.81]}}],
+             'before': [], 'after': []},
+            {'id': 3, 'type': 10, 'type_name': 'start', 'prev': [], 'next': [74], 'conditions': [
+                {'handler': 1100, 'kind': 'ClientTriggerTime', 'class': 15600, 'step': 1514, 'start': 6, 'end': 18,
+                 'next_day': 1}], 'before': [], 'after': []},
+            {'id': 142, 'type': 50, 'type_name': 'end', 'prev': [74], 'next': [], 'conditions': [
+                {'handler': 2520, 'kind': 'TaskEnemiesGroupCreateBattle', 'class': 16000, 'step': None,
+                 'enemies': [{'spawner': 40005, 'plane': 100000, 'position': [46.43, 124.49, -354.87]}]}],
+             'before': [], 'after': []}]}],
     }
 
 
@@ -278,6 +339,8 @@ def test_generation_idempotent(tmp_path):
     assert 'GrowLine_12' in line
     assert 'exp=100' in files['tasks/grow/keywords/exp.py'] and 'Item_400101' in item
     assert "note='lv.11-lv.60'" in files['tasks/grow/keywords/difficulty.py']
+    soul = files['tasks/grow/keywords/soul.py']
+    assert "cn='远古秘钥'" in soul and 'rarity=2' in soul
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
@@ -306,7 +369,7 @@ def test_generation_idempotent(tmp_path):
     species = files['tasks/kibo/keywords/species.py']
     assert 'Habitat(point=10063, plane=100000' in species and 'KiboWork(labour=3, score=(20, 35))' in species
     users = json.loads(files['assets/map/icons/index.json'])['icons']['UI/Icon/MapNode/tex_icon_mapnode_csd.png']
-    assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1']
+    assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1', 'QuestType_1']
     # 主线委托, in the order of the chapter and the stage
     quest = files['tasks/dungeon/keywords/main_quest.py']
     assert "label='Chp.Ⅰ'" in quest and 'stages=(2, 1)' in quest
@@ -330,6 +393,45 @@ def test_generation_idempotent(tmp_path):
     assert 'start=(-64.0, -30.0)' in block and 'size=(40, 25)' in block and "unlock='2004|5'" in block
     interaction = files['tasks/map/keywords/interaction.py']
     assert 'WorldInteraction_31' in interaction and 'WorldInteraction_11' not in interaction
+    # Quests: the steps and HUD lines of the projected quests only, the graph in play order
+    quest = files['tasks/story/keywords/quest.py']
+    assert 'prev=(106009,)' in quest and 'level=15' in quest and "condition='2007#106009|2004#15'" in quest
+    assert 'steps=(1108, 1109)' in quest and 'exp=1800' in quest
+    assert 'dungeon=10067' in quest and 'parent=106018' in quest and 'parent_step=1821' in quest
+    step = files['tasks/story/keywords/step.py']
+    assert 'QuestStep_1108' in step and 'QuestStep_99' not in step
+    assert 'targets=(1108,)' in step and "reward=(('common_item', 1000001, 1, 1),)" in step
+    target = files['tasks/story/keywords/target.py']
+    assert "button='交谈'" in target and 'quest=106010' in target and 'counted=False' in target
+    assert "map_icon_file='assets/map/icons/" in files['tasks/story/keywords/quest_type.py']
+    graph = json.loads(files['assets/story/quest/quest_nodes.json'])['quests'][0]
+    assert [n['id'] for n in graph['nodes']] == [3, 74, 142, 35]
+    goto = graph['nodes'][3]['objectives'][0]
+    assert goto['scene'] == 101 and goto['scene_plane'] == 101000 and goto['position'] == [289.65, 204.38, -683.8]
+    # a talk window, the tracked NPC's position as the target
+    follow = graph['nodes'][3]['objectives'][1]
+    assert follow['path'] == 100100 and follow['path_points'] == [[601.85, 205.49, -245.67], [599.2, 207.67, -255.45]]
+    timed = graph['nodes'][3]['objectives'][2]
+    assert timed['time'] == [10, 14] and timed['position'] == [-405.09, 148.1, 141.81]
+    talk = graph['nodes'][1]['objectives'][0]
+    assert talk['kind'] == 'TaskAliveNpcInteractive' and talk['unit'] == 600025 and talk['range'] == 3
+    assert talk['form'] == 15950 and 'next_day' not in talk
+    assert graph['nodes'][0]['objectives'][0] == {'kind': 'ClientTriggerTime', 'form': 15600, 'step': 1514,
+                                                  'time': [6, 18], 'next_day': True}
+    assert talk['landing'] == [-220.02, 137.31, -611.86] and talk['npc_position'] == [-106.62, 202.15, -847.87]
+    assert graph['nodes'][1]['after'] == [{'kind': '', 'story': 101015}]
+    assert graph['nodes'][2]['objectives'][0]['enemies'] == [[40005, 100000, [46.43, 124.49, -354.87]]]
+    # The rows build the runtime classes
+    from tasks.story.keywords.classes import _graph
+    built = _graph(graph)
+    assert built.node_of_step(1108).objectives[0].npc_position == (-106.62, 202.15, -847.87)
+    assert built.node(142).objectives[0].enemies == ((40005, 100000, (46.43, 124.49, -354.87)),)
+    assert built.node(35).objectives[1].path_points[0] == (601.85, 205.49, -245.67)
+    # World gates: the storm wall with the regions it closes and the step that removes it, the poison box
+    gate = files['tasks/map/keywords/gate.py']
+    assert 'WorldGate_200943' in gate and 'regions=(100005,)' in gate and "disappear='12045#106019#4'" in gate
+    assert "cn='呜哇…那边看起来很不妙，我们还是…不要过去吧…'" in gate
+    assert 'footprint=((-500, 300), (-300, 200), (-250, 450), (-450, 550))' in gate and 'buff=4001' in gate
 
 
 def test_stale_icon_removed(tmp_path):

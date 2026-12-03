@@ -25,11 +25,10 @@
   "codex": {
     "file": "codex/codex_config.json",
     "i18n": [
-      "alasio/alasio_i18n.json",
-      "codex/codex_i18n.json"
+      "alasio/alasio_i18n.json"
     ],
     "config": {
-      "task": ["KiboCodex", "KiboEggShop"],
+      "task": ["KiboCodex"],
       "group": []
     }
   },
@@ -141,6 +140,18 @@
     ],
     "config": {
       "task": ["DailyQuest", "BattlePass", "Freebies"],
+      "group": []
+    }
+  },
+  "shop": {
+    "file": "shop/shop_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alasio/store_i18n.json",
+      "shop/shop_i18n.json"
+    ],
+    "config": {
+      "task": ["Shop", "SpecialExchange"],
       "group": []
     }
   }

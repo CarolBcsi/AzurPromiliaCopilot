@@ -10,6 +10,7 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import SOUL_PICKER_CLOSE
 from tasks.grow.cells import SOUL_CELLS
 from tasks.grow.character import OCR_UNI, GrowCharacter, Panel, leading_number
+from tasks.grow.keywords import Soul
 
 # Tab 装备 of 角色 and the 灵子 of the character, the big circle above its equipment
 EQUIP_TAB = ClickButton((365, 660, 445, 686), name='EQUIP_TAB')
@@ -17,7 +18,8 @@ SOUL_SLOT = ClickButton((955, 225, 1065, 335), name='SOUL_SLOT')
 # Level-up page of a 灵子: "6 / 50" and "0/35"
 OCR_SOUL_LEVEL = Ocr((1035, 110, 1150, 158), name='OCR_SOUL_LEVEL')
 OCR_SOUL_EXP = DigitCounter((1050, 182, 1112, 201), name='OCR_SOUL_EXP')
-# 装备替换: the 灵子 of the character on the right, "Lv.6/50" and "0/35"
+# 装备替换: the 灵子 of the character on the right, its name, "Lv.6/50" and "0/35"
+OCR_REPLACE_NAME = Ocr((960, 122, 1220, 162), name='OCR_REPLACE_NAME')
 OCR_REPLACE_LEVEL = Ocr((930, 236, 1040, 266), name='OCR_REPLACE_LEVEL')
 OCR_REPLACE_EXP = DigitCounter((1195, 247, 1250, 268), name='OCR_REPLACE_EXP')
 
@@ -77,6 +79,19 @@ class GrowSoul(GrowCharacter):
         logger.attr('SoulOfCharacter', f'Lv{level}/{cap} {exp}/{total}')
         return level, cap, exp, total
 
+    def soul_replace_name(self):
+        """
+        Returns:
+            Soul | None: The 灵子 of the character in the game data, by its name
+
+        Pages:
+            in: 装备替换
+        """
+        name = OCR_REPLACE_NAME.ocr_single_line(self.device.image)
+        soul = Soul.find_ocr(name) if name else None
+        logger.attr('SoulName', f'{name} -> {soul}')
+        return soul
+
     def soul_peek(self, row):
         """
         Args:
@@ -100,6 +115,7 @@ class GrowSoul(GrowCharacter):
                 continue
             if now[0] and stable.reached():
                 break
+        self.soul_peeked = self.soul_replace_name()
         self.soul_leave()
         return now
 
@@ -217,6 +233,26 @@ class GrowSoul(GrowCharacter):
             if self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
                 continue
 
+    def soul_stock(self, row):
+        """
+        Returns:
+            dict[ExpItem, int]: The 星脉结晶 of the bag, read in the material picker of a 灵子 (the 升级 panel of a
+                character at its cap shows none)
+
+        Pages:
+            in: Any
+            out: page_character
+        """
+        self.soul_replace_enter(row)
+        self.soul_enhance_enter()
+        self.soul_picker_open()
+        self.device.screenshot()
+        stock = {cell.item: cell.count for cell in self.soul_cells()}
+        logger.attr('CrystalStock', {item.cn: n for item, n in stock.items()})
+        self.soul_picker_close()
+        self.soul_leave()
+        return stock
+
     def soul_level_up(self, row, plan_fn):
         """
         Level up the 灵子 of a character with experience items, never with other 灵子.
@@ -237,7 +273,9 @@ class GrowSoul(GrowCharacter):
         self.device.screenshot()
         panel, cap = self.soul_read()
         before = after = panel.level
-        if not panel.capped and panel.level:
+        for _ in range(4):
+            if panel.capped or not panel.level:
+                break
             self.soul_picker_open()
             self.device.screenshot()
             panel.cells = self.soul_cells()
@@ -245,13 +283,16 @@ class GrowSoul(GrowCharacter):
             plan = plan_fn(panel)
             given = self.items_give(plan, self.soul_cells, SOUL_MINUS) if plan else {}
             self.soul_picker_close()
-            if given:
-                self.soul_confirm()
-                self.device.screenshot()
-                last = panel
-                panel, cap = self.soul_read()
-                after = panel.level
-                self.spending.add(f'灵子 of character row {row}', before, after, given, last.uni - panel.uni)
+            if not given:
+                break
+            self.soul_confirm()
+            self.device.screenshot()
+            last = panel
+            panel, cap = self.soul_read()
+            self.spending.add(f'灵子 of character row {row}', last.level, panel.level, given, last.uni - panel.uni)
+            if panel.level <= last.level:
+                break
+            after = panel.level
         self.soul_leave()
         logger.attr('SoulLevel', f'{before} -> {after}')
         return before, after

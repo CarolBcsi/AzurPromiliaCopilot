@@ -1,11 +1,13 @@
 import json
 
-from tasks.codex.keywords import CodexShopEgg, EggHatch
-from tasks.codex.plan import (
-    LABOUR_PRIORITY, egg_rank, hatch_card, labour_best, labour_order, plan_egg_purchase, shop_eggs)
+from module.config.config_file import ConfigFile
+from tasks.codex.keywords import EggHatch
+from tasks.codex.plan import LABOUR_PRIORITY, egg_rank, hatch_card, labour_best, labour_order
 from tasks.codex.record import CodexRecord
 from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboEgg
+from tasks.shop.keywords import Shop_130100
+from tasks.shop.planner import Offer, plan_purchase
 
 WOLF, BEAVER, CALF, FOX = (KiboEgg.find(e) for e in ('小雪狼蛋', '河狸仔蛋', '焰哞哞蛋', '小芽狐蛋'))
 DAWN = KiboEgg.find('曦光之蛋')
@@ -16,7 +18,7 @@ SPARROW = KiboEgg.find('火花雀蛋')
 
 
 def record(collected):
-    r = CodexRecord('/nonexistent/apc.codex.json')
+    r = CodexRecord(ConfigFile('apc', 'codex', folder='/nonexistent'))
     r.update(collected, now=1)
     return r
 
@@ -31,10 +33,10 @@ class TestData:
         assert EggHatch.find('苗鸡蛋').species == (500023,)
 
     def test_shop(self):
-        eggs = shop_eggs()
+        eggs = [g for g in Shop_130100.goods if g.item[0] == 'pet_egg']
         assert [g.cn for g in eggs] == ['小雪狼蛋', '河狸仔蛋', '焰哞哞蛋', '小芽狐蛋']
         assert all(g.cost == ('common_item', 502002, 75) and g.limit == 2 and g.refresh == (5, '1') for g in eggs)
-        assert [g.hatch.species for g in eggs] == [(500020,), (500261,), (500244,), (500258,)]
+        assert [EggHatch.find(g.item[1]).species for g in eggs] == [(500020,), (500261,), (500244,), (500258,)]
 
     def test_labour(self):
         # 40-60 in 伐木 / 浇水 / 燃火 / 耕作
@@ -58,7 +60,7 @@ class TestEggRank:
 
     def test_unknown_codex(self):
         # never read: nothing counts as missing, labour first
-        r = CodexRecord('/nonexistent/apc.codex.json')
+        r = CodexRecord(ConfigFile('apc', 'codex', folder='/nonexistent'))
         assert sorted([RANDOM, SPARROW, WOLF], key=lambda e: egg_rank(e, r)) == [WOLF, SPARROW, RANDOM]
 
 
@@ -75,51 +77,9 @@ class TestHatchCard:
         assert hatch_card({}, reserve=0) is None
 
 
-class TestPurchase:
-    def offers(self, left=2):
-        return [(g, left) for g in shop_eggs()]
-
-    def test_missing_first(self):
-        r = record([500258, 500020])
-        plan = plan_egg_purchase(self.offers(), r, shells=400, reserve=50)
-        # 350 to spend: one 河狸仔 and one 焰哞哞 (missing) first, then their second eggs: 4 x 75 = 300
-        assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 2)]
-
-    def test_one_each_first(self):
-        # the account of 2026-12-03: 148 shells after one 河狸仔蛋 (not hatched yet), 河狸仔 / 小雪狼 / 焰哞哞 missing.
-        # The egg bought this week covers 河狸仔; 焰哞哞 (燃火) is wanted more than 小雪狼 (伐木)
-        r = record([500258])
-        offers = [(g, 1 if g.cn == '河狸仔蛋' else 2) for g in shop_eggs()]
-        plan = plan_egg_purchase(offers, r, shells=148, reserve=50)
-        assert [(g.cn, n) for g, n in plan] == [('焰哞哞蛋', 1)]
-        plan = plan_egg_purchase(offers, r, shells=300, reserve=50)
-        assert [(g.cn, n) for g, n in plan] == [('焰哞哞蛋', 1), ('小雪狼蛋', 1), ('河狸仔蛋', 1)]
-        # missing only: one egg of each species not covered this week
-        plan = plan_egg_purchase(offers, r, shells=1000, reserve=50, policy='missing')
-        assert [(g.cn, n) for g, n in plan] == [('焰哞哞蛋', 1), ('小雪狼蛋', 1)]
-
-    def test_labour(self):
-        r = record([500258, 500020, 500261, 500244])
-        plan = plan_egg_purchase(self.offers(), r, shells=1000, reserve=50)
-        # by the work type the homestead needs most: 浇水, 燃火, 耕作, 伐木
-        assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 2), ('小芽狐蛋', 2), ('小雪狼蛋', 2)]
-        assert plan_egg_purchase(self.offers(), r, shells=1000, reserve=50, policy='missing') == []
-        # the codex has them all and 300 shells: 3 eggs, the most wanted work types first
-        plan = plan_egg_purchase(self.offers(), r, shells=300, reserve=50)
-        assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 1)]
-
-    def test_limits_and_reserve(self):
-        r = record([])
-        assert plan_egg_purchase(self.offers(left=0), r, shells=1000, reserve=50) == []
-        assert plan_egg_purchase(self.offers(), r, shells=124, reserve=50) == []
-        plan = plan_egg_purchase(self.offers(left=1), r, shells=200, reserve=50)
-        assert sum(n for _, n in plan) == 2
-        assert all(isinstance(g, CodexShopEgg) for g, _ in plan)
-
-
 class TestLabourOrder:
     def test_no_file(self, tmp_path):
-        assert labour_order(file=str(tmp_path / 'none.json')) == LABOUR_PRIORITY
+        assert labour_order(file=ConfigFile('none', 'labour', folder=str(tmp_path))) == LABOUR_PRIORITY
 
     def test_short_first(self, tmp_path):
         # HomeLabour's file: 伐木 has 2 places and 0 kibo, 耕作 3 places 2 kibo; 浇水 is covered
@@ -127,9 +87,10 @@ class TestLabourOrder:
         file.write_text(json.dumps({'version': 1, 'time': 1, 'types': {
             '6': {'name': '浇水', 'places': 1, 'pool': 2}, '3': {'name': '伐木', 'places': 2, 'pool': 0},
             '5': {'name': '耕作', 'places': 3, 'pool': 2}}}), encoding='utf-8')
-        order = labour_order(file=str(file))
+        order = labour_order(file=ConfigFile('apc', 'labour', folder=str(tmp_path)))
         assert order[:2] == (3, 5) and order[2:] == tuple(t for t in LABOUR_PRIORITY if t not in (3, 5))
         # then 小雪狼 (伐木) comes first of the shop eggs
         r = record([500258, 500020, 500261, 500244])
-        plan = plan_egg_purchase([(g, 2) for g in shop_eggs()], r, shells=200, reserve=50, order=order)
+        offers = [Offer(g, 2) for g in Shop_130100.goods if g.item[0] == 'pet_egg']
+        plan = plan_purchase(offers, balance=150, steady=False, filter_text='eggs', record=r, labour=order)
         assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2)]
