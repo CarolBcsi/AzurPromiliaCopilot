@@ -15,6 +15,7 @@ import json
 import math
 import os
 import time
+from dataclasses import replace
 
 import numpy as np
 
@@ -81,6 +82,14 @@ class MapControl(NavState):
     OBSTACLE_PERSIST = 2
     # Save the learned walk grid after this many metres walked
     LEARN_SAVE_METRES = 200.
+    # Links between parts of the navigation mesh: a via point with a kind (a LinkPoint of the route planner) is
+    # where the walk leaves its part for the next point. 'jump' / 'gap': reach the take-off within LINK_TAKEOFF m,
+    # run at the landing and jump; 'drop': run on over the edge; 'step': walk on, the stall jump does the rest.
+    # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
+    # way across; one that did not is a stuck walk there, marked so the plan stops using it
+    LINK_TAKEOFF = 1.
+    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2}
+    LINK_ACROSS = 0.8
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -622,11 +631,25 @@ class MapControl(NavState):
                 logger.info(f'Goto {waypoint} through {len(via)} via points: {points}')
             # The point it walks to when it stops
             target = waypoint.position
-            for point in via:
-                target = tuple(point)
-                result = self._goto(Waypoint(target, expected_end=waypoint.expected_end), end=False, motion=motion)
+            for k, point in enumerate(via):
+                # A LinkPoint is a tuple with a kind, keep it
+                target = point if isinstance(point, tuple) else tuple(point)
+                kind = getattr(point, 'kind', None)
+                link = kind in self.LINK_HOLD
+                if link and self.nav_riding:
+                    # A jump on a mount clears nothing
+                    self.mount_set(False)
+                    motion = MotionModel
+                result = self._goto(Waypoint(target, threshold=self.LINK_TAKEOFF if link else None,
+                                             expected_end=waypoint.expected_end), end=False, motion=motion)
                 if result != ['arrive']:
                     break
+                if link:
+                    landing = via[k + 1] if k + 1 < len(via) else waypoint.position
+                    if not self.nav_link(kind, target, landing):
+                        # The stuck walk below marks the way to the landing
+                        target, result = landing, ['stuck']
+                        break
             else:
                 target = waypoint.position
                 result = self._goto(waypoint, end=end, motion=motion)
@@ -661,6 +684,48 @@ class MapControl(NavState):
                     self._nav_count('follower_away')
             self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
+
+    def nav_link(self, kind, takeoff, landing):
+        """
+        Cross a link of the navigation mesh from its take-off point, see LINK_HOLD.
+
+        Args:
+            kind (str): 'jump', 'gap' or 'drop'
+            takeoff: (x, z) where the character stands, a LinkPoint
+            landing: (x, z) on the other part
+
+        Returns:
+            bool: If it got across, True too when the minimap can not tell (the next walk does)
+        """
+        if self.nav_riding:
+            self.mount_set(False)
+        heading = bearing(takeoff, landing)
+        across = distance(takeoff, landing)
+        height = getattr(takeoff, 'height', 0.)
+        logger.info(f'Link {kind} ({takeoff[0]:.1f}, {takeoff[1]:.1f}) -> ({landing[0]:.1f}, {landing[1]:.1f}), '
+                    f'{across:.1f}m across, {height:+.1f}m')
+        self._nav_count(f'link_{kind}')
+        joystick = self.joystick
+        joystick.camera = self.map_camera or 0.
+        joystick.steer(heading, run=True)
+        if kind in ('jump', 'gap'):
+            # Running already, the jump goes off about a metre before the edge
+            time.sleep(0.15)
+            joystick.jump()
+        time.sleep(self.LINK_HOLD.get(kind, 1.))
+        joystick.release()
+        time.sleep(0.4)
+        self.device.screenshot()
+        here = self.minimap.update(self.device.image, rotation=False).position
+        if here is None:
+            return True
+        rad = math.radians(heading)
+        progress = (here[0] - takeoff[0]) * math.sin(rad) + (here[1] - takeoff[1]) * math.cos(rad)
+        ok = progress >= max(self.LINK_ACROSS * across, 0.5)
+        logger.info(f'Link {kind}: {progress:.1f}m of {across:.1f}m across, {"over" if ok else "failed"}')
+        if ok:
+            self._nav_count(f'link_{kind}_ok')
+        return ok
 
     def nav_relocate(self):
         """
@@ -726,11 +791,26 @@ class MapControl(NavState):
                     self.mount_set(True)
                 for index, waypoint in enumerate(waypoints):
                     end = index == len(waypoints) - 1
+                    kind = getattr(waypoint.position, 'kind', None)
+                    link = kind in self.LINK_HOLD and not end
+                    if link:
+                        # A take-off point of the caller (World keeps the LinkPoints of its plan)
+                        if self.nav_riding:
+                            self.mount_set(False)
+                        if waypoint.threshold is None or waypoint.threshold > self.LINK_TAKEOFF:
+                            waypoint = replace(waypoint, threshold=self.LINK_TAKEOFF)
                     if self.nav_riding and end:
                         self._ride_to_dismount(waypoint)
                     result = self._goto_around(waypoint, end=end)
+                    if result == ['arrive'] and link:
+                        landing = waypoints[index + 1].position
+                        if not self.nav_link(kind, waypoint.position, landing):
+                            here = self.minimap.position
+                            if here is not None:
+                                self.nav_block(here, bearing(here, landing))
+                            result = ['arrive', 'stuck']
                     results += result
-                    if result != ['arrive']:
+                    if result[-1] != 'arrive':
                         logger.warning(f'Goto stopped at {waypoint}: {result}')
                         break
                 if self.nav_riding:
