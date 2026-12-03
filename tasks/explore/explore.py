@@ -21,7 +21,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from tasks.chest.chest import ChestOpen, node_heights
+from tasks.chest.chest import ChestOpen
 from tasks.combat.field import FieldCombat
 from tasks.map.bigmap.track import marker_position, tracked_marker
 from tasks.map.control.waypoint import GotoController
@@ -233,11 +233,10 @@ class Explore(FieldCombat, ChestOpen):
             return False
         # After the big map: the walk starts from the landing, its reckoning too
         self.map_init(teleport.arrival_plane, teleport.landing)
-        heights = node_heights(plane)
-        start = heights.get(teleport.id)
         self.explore_beacon = node
-        self.explore_beacon_heights = (heights[node.id], start, None) \
-            if node.id in heights and start is not None else None
+        # Where the player arrives and where the node stands, world y (Teleport.landing_height / height)
+        self.explore_beacon_heights = (node.height, teleport.landing_height, None) \
+            if node.height and teleport.landing_height else None
         try:
             walk = self.nav_walk(plane)
             roads = load_roads(plane) if walk is not None else None
