@@ -110,7 +110,7 @@ class StrollProgress:
         if not state['planned']:
             state['planned'] = {'swept': round(plan.share, 4), 'swept_of_coverable': round(plan.coverable_share, 4),
                                 'metres': round(plan.length), 'seconds': round(plan.seconds),
-                                'legs': len(plan.legs), 'scans': plan.scans}
+                                'legs': len(plan.legs), 'teleports': plan.teleports}
 
     def plan(self, plane):
         """

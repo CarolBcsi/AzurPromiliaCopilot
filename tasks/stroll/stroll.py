@@ -39,7 +39,7 @@ from tasks.map.resource.resource import distance
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
 from tasks.stroll.draw import draw_plan, save_image
-from tasks.stroll.ground import REASONS, fogged_regions, map_ground, plane_landings
+from tasks.stroll.ground import REASONS, fogged_regions, map_ground, plane_landings, star_nodes
 from tasks.stroll.planner import SCAN_STEP, StrollPlan, plan_key, plan_stroll
 from tasks.stroll.progress import LEG_DONE, REPLAN, StrollProgress
 from tasks.stroll.scan import SCAN_BUTTON, is_scan_fired
@@ -67,6 +67,8 @@ class Stroll(FieldCombat, World):
     STROLL_REJOIN = 30.
     # Points of a leg not reached before the leg is given up
     STROLL_LEG_FAILURES = 3
+    # Big map checks of a map that could not be read in a row before its other teleports are left unread
+    STROLL_UNREAD = 2
 
     @cached_property
     def stroll_progress(self):
@@ -110,19 +112,33 @@ class Stroll(FieldCombat, World):
     def stroll_teleports(self, plane):
         """
         Teleports of the account landing on a map, read on the big map where not known yet: activated ones stay so,
-        locked ones count until the daily reset. A teleport that can not be read (the big map in the fog) is left out
-        for this run.
+        locked ones count until the daily reset. The 星脉节点 first (they tell the fog), then the others, but not those
+        landing under fog (nothing to walk from there); a map whose big map can not be read twice in a row (all fog)
+        is not read further, its unknown teleports are left out for this run.
 
         Returns:
             list[Teleport]: Activated teleports landing on the map
         """
         progress = self.stroll_progress
+        ground = map_ground(plane)
+        teleports = plane_landings(plane, Teleport.instances.values())
+        nodes = set(star_nodes(plane).values())
+        teleports.sort(key=lambda t: (t not in nodes, t.id))
         out = []
-        for teleport in plane_landings(plane, Teleport.instances.values()):
+        unread = 0
+        for teleport in teleports:
+            if teleport not in nodes:
+                fogged = fogged_regions(plane, out)
+                i, j = ground.cell_of(*teleport.landing)
+                if ground.contains(i, j) and ground.region[j, i] in fogged:
+                    continue
             known = progress.teleport_known(teleport)
-            if known is None and teleport not in self.teleport_locked:
+            if known is None and teleport not in self.teleport_locked and unread < self.STROLL_UNREAD:
                 known = self.teleport_activated(teleport)
-                if known is not None:
+                if known is None:
+                    unread += 1
+                else:
+                    unread = 0
                     progress.set_teleport(teleport, known)
             if known:
                 out.append(teleport)
@@ -387,6 +403,13 @@ class Stroll(FieldCombat, World):
                                    f'of what is in reach, {len(progress.scans(plane.id))} scans, '
                                    f'{state["seconds"] / 60:.1f} min walking, legs done {done}')
         logger.attr('StrollGaps', areas)
+        nodes = star_nodes(plane)
+        for region in sorted(fogged):
+            area = ground.area((ground.region == region) & ground.ground & ~swept)
+            node = nodes.get(region)
+            if area and node is not None:
+                logger.info(f'Stroll: {node.region.cn if node.region else region} is under fog ({area / 1e6:.2f} km2): '
+                            f'activate {node.cn} first (the task Explore does it), a sweep after it covers it')
         for gap in gaps[:10]:
             logger.info(f'Stroll gap: {gap}')
         self.stroll_dashboard(plane)
