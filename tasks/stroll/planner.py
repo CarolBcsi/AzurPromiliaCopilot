@@ -37,11 +37,10 @@ from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.navmesh import LinkPoint
 from tasks.map.route.planner import cost_matrix
 from tasks.map.route.walk import BLOCKED, WalkGrid
-from tasks.stroll.ground import Gap, MISSED, STOP_CLASSES, STOP_CLASSES_FALLBACK, fogged_regions, map_ground, \
-    plane_landings
+from tasks.stroll.ground import Gap, MISSED, STOP_CLASSES, STOP_CLASSES_FALLBACK, account_reach, map_ground
 
 # Format of the plans (and of their cache): bump when the planning changes
-PLANNER_VERSION = 2
+PLANNER_VERSION = 3
 # Lanes are planned this much closer than the radius allows: the walk passes 3 m off its points and is pushed aside
 # by rocks and fights, a scan reaches 100 m in 3D (a slope takes some of it)
 SPACING = 0.9
@@ -400,29 +399,44 @@ class StopIndex:
         return None
 
 
-def planning_walk(ground, fog):
+def planning_walk(ground, fog, blocked=None):
     """
+    Args:
+        fog (np.ndarray): bool on the coverage grid, ground under fog: the walk has no position there
+        blocked (np.ndarray): bool on the walk grid, more ground not to walk on (the footprints of gates)
+
     Returns:
-        WalkGrid: The walk grid with the ground under fog blocked: the walk has no position there
+        WalkGrid: The walk grid with that ground blocked
     """
     walk = ground.walk
-    if not fog.any():
+    if not fog.any() and (blocked is None or not blocked.any()):
         return walk
+    extra = ground.expand(fog)
+    if blocked is not None:
+        extra = extra | blocked
     classes = walk.classes.copy()
-    classes[ground.expand(fog)] = BLOCKED
+    classes[extra] = BLOCKED
     out = WalkGrid(classes, walk.cell, walk.origin, plane=walk.plane)
     out.walked = walk.walked.copy()
-    out.fogged = True
+    # Ways of the mesh are checked against it: the mesh knows nothing of the fog and the gates
+    out.extra = extra
     return out
 
 
 def _crosses_blocked(walk, a, points):
-    """If a way of the mesh crosses cells the planning grid blocks on top of the generated grid (fog)"""
-    if not getattr(walk, 'fogged', False):
+    """If a way of the mesh touches the ground the planning grid blocks on top of the generated grid (fog, gates)"""
+    extra = getattr(walk, 'extra', None)
+    if extra is None:
         return False
     here = a
     for point in points:
-        if walk.line(here, point).blocked > walk.cell * 2:
+        length = math.hypot(point[0] - here[0], point[1] - here[1])
+        n = max(2, int(math.ceil(length / (walk.cell / 2))))
+        t = np.linspace(0., 1., n)
+        i = np.floor((here[0] + (point[0] - here[0]) * t - walk.origin[0]) / walk.cell).astype(np.int64)
+        j = np.floor((walk.origin[1] - (here[1] + (point[1] - here[1]) * t)) / walk.cell).astype(np.int64)
+        inside = (i >= 0) & (i < walk.width) & (j >= 0) & (j < walk.height)
+        if extra[j[inside], i[inside]].any():
             return True
         here = point
     return False
@@ -432,7 +446,7 @@ def way(walk, a, b, grid_m=GRID_FALLBACK_M):
     """
     The way from a to b: the straight line where it is good, else the navigation mesh (any detour: lanes are cut at
     long ones, and the walk goes around the bushes and stones on it by itself), the walk grid's A* where the mesh has
-    no way or crosses the fog of the planning grid, for points up to `grid_m` apart.
+    no way or crosses the fog or the gates of the planning grid, for points up to `grid_m` apart.
 
     Returns:
         list | None: Points from a to b ending at b (LinkPoints kept), None if no way is known
@@ -904,15 +918,12 @@ def plan_stroll(plane, teleports, radius=100., scan=True, swept=None, avoid=(), 
     """
     started = time.time()
     plane = MapPlane.find(plane)
-    teleports = list(teleports)
     ground = map_ground(plane)
-    landings = plane_landings(plane, teleports)
-    fogged = fogged_regions(plane, teleports)
+    reach = account_reach(plane, teleports)
+    landings, fogged, fine, walkable = reach.landings, reach.fogged, reach.fine, reach.walkable
     plan = StrollPlan(plane=plane.id, radius=float(radius), scan=bool(scan),
                       key=plan_key(plane, radius, scan, landings, fogged))
     sweep = effective_radius(radius, scan)
-    fine = ground.fine_walkable([t.landing for t in landings], fogged)
-    walkable = ground.reduce(fine)
     coverable = ground.ground & ground.within(walkable, sweep)
     swept = np.zeros(ground.shape, bool) if swept is None else swept
     plan.ground = ground.area(ground.ground)
@@ -921,7 +932,7 @@ def plan_stroll(plane, teleports, radius=100., scan=True, swept=None, avoid=(), 
 
     legs = []
     if walkable.any():
-        walk = planning_walk(ground, ground.fog(fogged))
+        walk = planning_walk(ground, ground.fog(fogged), reach.blocked)
         index = StopIndex(ground, fine, landings=landings, avoid=avoid)
         order = Order(walk, landings, geodesic=Geodesic(walk, fine))
         todo = coverable & ~swept
@@ -938,7 +949,7 @@ def plan_stroll(plane, teleports, radius=100., scan=True, swept=None, avoid=(), 
     plan.legs = legs
     covered = route_cover(ground, legs, sweep) | swept
     plan.swept = ground.area(covered & ground.ground)
-    plan.gaps = ground.gaps(covered, walkable, fogged, sweep)
+    plan.gaps = ground.gaps(covered, walkable, fogged, sweep, gated=reach.gated)
     plan.seconds_planning = time.time() - started
     return plan
 

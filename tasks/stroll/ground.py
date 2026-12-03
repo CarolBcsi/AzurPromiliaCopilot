@@ -10,9 +10,12 @@ What one account can sweep depends on its state:
 - reachable: the ground of the parts of the mesh its activated landings are on (a rock top, a closed garden, an
   island no landing reaches is not walked to);
 - fog: a region whose 星脉节点 is not activated is black on the minimap, the walk has no position there; its ground is
-  only swept from outside, the rest waits until Explore activates the node.
+  only swept from outside, the rest waits until Explore activates the node;
+- gates: walls and buff zones of the scene (WorldGate) that stand for some accounts, the poison boxes of 迹影崖谷 until
+  圣树的职责 node 11: their footprint is not walked (no quest progress is read, so they count as standing), their
+  ground is swept from outside.
 A cell of ground farther than the radius from every walkable cell can not be swept: it is listed with why (FOG,
-NO_LANDING), never dropped silently.
+GATED, NO_LANDING), never dropped silently.
 
     ground = map_ground(100000)
     walkable = ground.walkable(landings=[t.landing for t in teleports], fogged={100002, 100005})
@@ -26,7 +29,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
-from tasks.map.keywords import MapPlane, MapRegion, Teleport
+from tasks.map.keywords import MapPlane, MapRegion, Teleport, WorldGate
 from tasks.map.route.objects import plane_id
 from tasks.map.route.walk import BLOCKED, LAND, NEAR, OBSTACLE, ROAD, WATER, load_walk
 
@@ -35,9 +38,10 @@ from tasks.map.route.walk import BLOCKED, LAND, NEAR, OBSTACLE, ROAD, WATER, loa
 COVER_CELL = 4.
 # Why ground is not swept
 FOG = 'fog'
+GATED = 'gated'
 NO_LANDING = 'no_landing'
 MISSED = 'missed'
-REASONS = (FOG, NO_LANDING, MISSED)
+REASONS = (FOG, GATED, NO_LANDING, MISSED)
 # Classes a stop may be on: dry ground, the roads; NEAR (next to a wall) and WATER only when nothing else is close
 STOP_CLASSES = (LAND, ROAD)
 STOP_CLASSES_FALLBACK = (NEAR, WATER)
@@ -275,16 +279,24 @@ class MapGround:
             out.add(int(window[ys[k], xs[k]]))
         return out
 
-    def fine_walkable(self, landings, fogged=()):
+    def fine_walkable(self, landings, fogged=(), blocked=None):
         """
+        Args:
+            landings: [(x, z)]
+            fogged: MapRegion ids under fog
+            blocked (np.ndarray): bool on the walk grid, ground not to walk on (the footprints of gates), None if none
+
         Returns:
-            np.ndarray: bool on the walk grid: standable cells outside the fog that a landing has a way to without
-                crossing the fog (ground behind fogged ground waits for the fog too)
+            np.ndarray: bool on the walk grid: standable cells outside the fog and the blocked ground that a landing has
+                a way to without crossing them (ground behind fogged ground waits for the fog too)
         """
         stand = self.fine_stand
         fog = self.fog(fogged)
-        if fog.any():
-            stand = stand & ~self.expand(fog)
+        if fog.any() or (blocked is not None and blocked.any()):
+            if fog.any():
+                stand = stand & ~self.expand(fog)
+            if blocked is not None:
+                stand = stand & ~blocked
             _, parts = cv2.connectedComponents(stand.astype(np.uint8), connectivity=4)
         else:
             parts = self.fine_parts
@@ -292,6 +304,27 @@ class MapGround:
         if not found:
             return np.zeros(stand.shape, bool)
         return np.isin(parts, list(found))
+
+    def fine_polygons(self, polygons, margin=0.):
+        """
+        Args:
+            polygons: [((x, z), ...)]
+            margin (float): Metres the polygons are widened by
+
+        Returns:
+            np.ndarray: bool on the walk grid, the cells whose centre is inside one of the polygons
+        """
+        walk = self.walk
+        out = np.zeros((walk.height, walk.width), np.uint8)
+        for polygon in polygons:
+            p = np.asarray(polygon, np.float64).reshape(-1, 2)
+            grid = np.stack([(p[:, 0] - walk.origin[0]) / walk.cell, (walk.origin[1] - p[:, 1]) / walk.cell], axis=1)
+            # OpenCV draws pixel k centred at k, the centre of cell k is k + 0.5
+            cv2.fillPoly(out, [np.round((grid - 0.5) * 16).astype(np.int32)], 1, lineType=cv2.LINE_8, shift=4)
+        r = int(math.ceil(margin / walk.cell))
+        if r > 0 and out.any():
+            out = cv2.dilate(out, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+        return out > 0
 
     def walkable(self, landings, fogged=()):
         """
@@ -406,7 +439,7 @@ class MapGround:
     What is not swept, and why
     """
 
-    def gaps(self, swept, walkable, fogged=(), radius=100., min_area=0.):
+    def gaps(self, swept, walkable, fogged=(), radius=100., min_area=0., gated=None):
         """
         Args:
             swept (np.ndarray): bool, cells swept
@@ -414,23 +447,26 @@ class MapGround:
             fogged: MapRegion ids under fog
             radius (float):
             min_area (float): Square metres below which a patch is not listed
+            gated (np.ndarray): bool on the coverage grid, the footprints of gates, None if none
 
         Returns:
             list[Gap]: Patches of ground not swept, largest first. FOG: in a region under fog and out of reach from
-                outside; NO_LANDING: farther than the radius from every walkable cell; MISSED: could be swept, the
-                route did not
+                outside; GATED: inside the footprint of a gate and out of reach from outside; NO_LANDING: farther than
+                the radius from every walkable cell; MISSED: could be swept, the route did not
         """
         todo = self.ground & ~swept
         if not todo.any():
             return []
         reach = self.within(walkable, radius)
         fog = self.fog(fogged)
+        gated = np.zeros(self.shape, bool) if gated is None else gated
         reason = np.zeros(self.shape, np.uint8)
         reason[todo & reach] = 3
+        reason[todo & ~reach & ~fog & ~gated] = 2
+        reason[todo & ~reach & gated] = 4
         reason[todo & ~reach & fog] = 1
-        reason[todo & ~reach & ~fog] = 2
         out = []
-        for code, name in ((1, FOG), (2, NO_LANDING), (3, MISSED)):
+        for code, name in ((1, FOG), (4, GATED), (2, NO_LANDING), (3, MISSED)):
             mask = (reason == code).astype(np.uint8)
             if not mask.any():
                 continue
@@ -497,3 +533,106 @@ def plane_landings(plane, teleports):
     """
     plane = MapPlane.find(plane).id
     return [t for t in teleports if t.landing and not t.is_gate and t.arrival_plane_id == plane]
+
+
+# A box of a gate as large as this share of its map's scene is its border: it encloses the playable ground
+BORDER_SHARE = 0.25
+# Metres around the footprint of a gate that are not walked either: the walk passes a few metres off its points
+GATE_MARGIN = 4.
+
+
+def polygon_area(polygon):
+    p, n = polygon, len(polygon)
+    return abs(sum(p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1] for i in range(n))) / 2
+
+
+def nogo_gates(plane):
+    """
+    Returns:
+        list[WorldGate]: Gates of a plane whose footprint is not walked: walls and buff zones that can stand without a
+            quest turning them on (no quest progress is read: one that a step removes may still stand for the account),
+            but not a box as large as the map (BORDER_SHARE of its scene), which is the border of the playable ground
+            and closes what is outside
+    """
+    plane = MapPlane.find(plane)
+    scene = plane.scene_size[0] * plane.scene_size[1]
+    out = []
+    for gate in WorldGate.instances.values():
+        if gate.plane_id != plane.id or gate.kind not in ('air_wall', 'buff_zone') or gate.initially_off:
+            continue
+        if not gate.footprint or polygon_area(gate.footprint) >= BORDER_SHARE * scene:
+            continue
+        out.append(gate)
+    return out
+
+
+def gate_name(gate):
+    """
+    Returns:
+        str: What removes a gate, e.g. '歧路分途 node 4 (离开璐璐卡家)', 'nothing' if it stands for good
+    """
+    opens = gate.opens_at
+    if not opens:
+        return 'nothing'
+    from tasks.story.keywords import Quest, QuestStep
+    quest = Quest.instances.get(opens[0])
+    if quest is None:
+        return f'quest {opens[0]} node {opens[1]} (not in this client)'
+    text = f'{quest.cn} node {opens[1]}' if opens[1] else quest.cn
+    graph = quest.graph
+    node = graph.node(opens[1]) if graph is not None and opens[1] else None
+    if node is not None and node.objectives:
+        step = QuestStep.instances.get(node.objectives[0].step)
+        targets = step.target_keywords if step is not None else []
+        if targets and targets[0].cn:
+            text += f' ({targets[0].cn})'
+    return text
+
+
+def region_gate(region):
+    """
+    Returns:
+        WorldGate | None: The wall that closes a region until a quest step, None if none
+    """
+    for gate in WorldGate.instances.values():
+        if gate.kind == 'air_wall' and region in gate.regions and gate.opens_at:
+            return gate
+    return None
+
+
+@dataclass
+class Reach:
+    """What one account can walk on a map"""
+    # Teleports landing on the map
+    landings: list
+    # MapRegion ids under fog
+    fogged: set
+    # Gates whose footprint is not walked
+    gates: list
+    # bool on the walk grid: the footprints of the gates
+    blocked: np.ndarray
+    # bool on the walk grid and on the coverage grid: the walkable ground
+    fine: np.ndarray
+    walkable: np.ndarray
+    # bool on the coverage grid: the footprints of the gates
+    gated: np.ndarray
+
+
+def account_reach(plane, teleports):
+    """
+    Args:
+        plane: MapPlane keyword or id
+        teleports (iterable[Teleport]): Teleports the account has activated
+
+    Returns:
+        Reach:
+    """
+    ground = map_ground(plane)
+    teleports = list(teleports)
+    landings = plane_landings(plane, teleports)
+    fogged = fogged_regions(plane, teleports)
+    gates = nogo_gates(plane)
+    blocked = ground.fine_polygons([g.footprint for g in gates], margin=GATE_MARGIN)
+    fine = ground.fine_walkable([t.landing for t in landings], fogged, blocked=blocked)
+    return Reach(landings=landings, fogged=fogged, gates=gates, blocked=blocked, fine=fine,
+                 walkable=ground.reduce(fine), gated=ground.reduce(blocked))

@@ -10,7 +10,10 @@ from shapely.geometry import LineString, MultiLineString, Point
 
 from tasks.map.keywords import Teleport
 from tasks.map.route.navmesh import LinkPoint
-from tasks.stroll.ground import FOG, MISSED, NO_LANDING, map_ground, fogged_regions, plane_landings, star_nodes
+from tasks.map.keywords import WorldGate
+from tasks.stroll.ground import (
+    FOG, GATED, MISSED, NO_LANDING, account_reach, fogged_regions, gate_name, map_ground, nogo_gates, plane_landings,
+    region_gate, star_nodes)
 from tasks.stroll.planner import (
     GAP_MIN_AREA, SCAN_STEP, StrollLeg, StrollPlan, StrollStop, effective_radius, plan_key, plan_stroll,
     principal_axis, route_cover)
@@ -108,7 +111,8 @@ def test_no_landing():
 
 def test_sweep_mode(plans):
     plan = plans(100000, scan=False)
-    assert plan.coverable_share >= 0.9995, plan.summary()
+    # Slivers along the edges of the poison boxes are left below the size of a spot
+    assert plan.coverable_share >= 0.999, plan.summary()
     assert effective_radius(100., False) == 100.
     # 集中 every SCAN_STEP metres leaves a band a little narrower than the radius
     assert effective_radius(100., True) == pytest.approx(math.sqrt(100 ** 2 - (SCAN_STEP / 2) ** 2))
@@ -186,3 +190,37 @@ def test_principal_axis():
     _, axis, across = principal_axis(points @ rotation.T)
     assert abs(abs(axis @ np.array([math.cos(angle), math.sin(angle)])) - 1) < 1e-3
     assert abs(axis @ across) < 1e-9
+
+
+def test_gates(plans):
+    """
+    The poison boxes of 迹影崖谷 (buff 4001, until 圣树的职责 node 11) and the box walls are not walked: no point or way
+    of the route inside them; their inside farther than the radius from outside is listed as gated
+    """
+    gates = {g.id for g in nogo_gates(100000)}
+    assert {1800010, 1800017} <= gates
+    plan = plans(100000)
+    for leg in plan.legs:
+        for x, z in leg.polyline(approach=True):
+            for gate in (WorldGate.instances[k] for k in gates):
+                assert not gate.covers(x, z), (gate, leg, (x, z))
+    assert [g for g in plan.gaps if g.reason == GATED]
+    # The walkable ground of the account leaves the boxes out
+    reach = account_reach(100000, ALL)
+    ground = map_ground(100000)
+    for gate in (WorldGate.instances[k] for k in gates):
+        inside = ground.fine_polygons([gate.footprint])
+        assert inside.any() and not (inside & reach.fine).any()
+
+
+def test_border_box_is_no_gate(plans):
+    # 1400023 encloses the playable ground of 弗利斯城邦, it closes what is outside: not a no-go footprint
+    assert 1400023 not in {g.id for g in nogo_gates(101000)}
+    assert plans(101000).coverable_share >= 0.9995
+
+
+def test_gate_names():
+    assert gate_name(region_gate(100005)) == '歧路分途 node 4 (离开璐璐卡家)'
+    assert gate_name(WorldGate.instances[1800010]) == '圣树的职责 node 11 (放置第三枚圣楔)'
+    assert gate_name(WorldGate.instances[1001409]) == 'nothing'
+    assert region_gate(100001) is None

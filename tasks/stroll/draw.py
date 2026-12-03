@@ -11,11 +11,11 @@ import numpy as np
 
 from tasks.map.keywords import Teleport
 from tasks.map.resource.resource import load_map
-from tasks.stroll.ground import FOG, MISSED, NO_LANDING, map_ground, plane_landings
+from tasks.stroll.ground import FOG, GATED, MISSED, NO_LANDING, account_reach, map_ground
 
 # RGB
 COLOR_SWEPT = (60, 200, 90)
-COLOR_REASON = {MISSED: (235, 50, 50), FOG: (90, 90, 120), NO_LANDING: (170, 70, 200)}
+COLOR_REASON = {MISSED: (235, 50, 50), FOG: (90, 90, 120), GATED: (230, 150, 30), NO_LANDING: (170, 70, 200)}
 COLOR_LANE = (255, 255, 255)
 COLOR_APPROACH = (255, 210, 60)
 COLOR_SCAN = (40, 140, 255)
@@ -80,7 +80,7 @@ def draw_coverage(ground, swept, gaps_mask=None, scale=None):
     return image, scale
 
 
-def gap_masks(ground, swept, walkable, fogged, radius):
+def gap_masks(ground, swept, walkable, fogged, radius, gated=None):
     """
     Returns:
         dict[str, np.ndarray]: reason -> cells of ground not swept
@@ -88,7 +88,9 @@ def gap_masks(ground, swept, walkable, fogged, radius):
     todo = ground.ground & ~swept
     reach = ground.within(walkable, radius)
     fog = ground.fog(fogged)
-    return {MISSED: todo & reach, FOG: todo & ~reach & fog, NO_LANDING: todo & ~reach & ~fog}
+    gated = np.zeros(ground.shape, bool) if gated is None else gated
+    return {MISSED: todo & reach, FOG: todo & ~reach & fog, GATED: todo & ~reach & gated & ~fog,
+            NO_LANDING: todo & ~reach & ~fog & ~gated}
 
 
 def draw_plan(plan, teleports, swept=None, track=None, scans=None):
@@ -103,16 +105,15 @@ def draw_plan(plan, teleports, swept=None, track=None, scans=None):
     Returns:
         np.ndarray: RGB image
     """
-    from tasks.stroll.ground import fogged_regions
     from tasks.stroll.planner import effective_radius, route_cover
     ground = map_ground(plan.plane)
-    landings = plane_landings(plan.plane, teleports)
-    fogged = fogged_regions(plan.plane, teleports)
-    walkable = ground.walkable([t.landing for t in landings], fogged)
+    reach = account_reach(plan.plane, teleports)
+    landings = reach.landings
     radius = effective_radius(plan.radius, plan.scan)
     if swept is None:
         swept = route_cover(ground, plan.legs, radius)
-    image, scale = draw_coverage(ground, swept, gap_masks(ground, swept, walkable, fogged, radius))
+    image, scale = draw_coverage(ground, swept, gap_masks(ground, swept, reach.walkable, reach.fogged, radius,
+                                                          gated=reach.gated))
 
     def line(points, color, thickness=1):
         if len(points) < 2:

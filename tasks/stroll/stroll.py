@@ -42,7 +42,8 @@ from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
 from tasks.stroll.census import Census
 from tasks.stroll.draw import draw_plan, save_image
-from tasks.stroll.ground import REASONS, fogged_regions, map_ground, plane_landings, star_nodes
+from tasks.stroll.ground import (
+    REASONS, account_reach, fogged_regions, gate_name, map_ground, plane_landings, region_gate, star_nodes)
 from tasks.stroll.planner import SCAN_STEP, StrollPlan, plan_key, plan_stroll
 from tasks.stroll.progress import LEG_DONE, REPLAN, StrollProgress
 from tasks.stroll.scan import SCAN_BUTTON, is_scan_fired
@@ -420,36 +421,43 @@ class Stroll(FieldCombat, World):
             group.Time = getnow()
 
     def stroll_report(self, plane, teleports):
-        """Log what was planned and what was swept, write the image of the run"""
+        """Log what was planned and what was swept, why the rest was not, write the image of the run"""
         progress = self.stroll_progress
         state = progress.plane(plane.id)
         ground = map_ground(plane)
         radius, scan = self.stroll_radius, self.stroll_scan
         swept = progress.swept(plane.id, radius, scan)
-        fogged = fogged_regions(plane, teleports)
-        landings = plane_landings(plane, teleports)
-        walkable = ground.walkable([t.landing for t in landings], fogged)
-        gaps = ground.gaps(swept, walkable, fogged, radius)
+        reach = account_reach(plane, teleports)
+        gaps = ground.gaps(swept, reach.walkable, reach.fogged, radius, gated=reach.gated)
         areas = {reason: round(sum(g.area for g in gaps if g.reason == reason)) for reason in REASONS}
         logger.hr(f'Stroll report {plane.cn}', level=2)
         logger.attr('StrollPlanned', state.get('planned', {}))
-        logger.attr('StrollSwept', f'{ground.share(swept):.2%} of the ground, '
-                                   f'{ground.share(swept, ground.ground & ground.within(walkable, radius)):.2%} '
+        in_reach = ground.ground & ground.within(reach.walkable, radius)
+        logger.attr('StrollSwept', f'{ground.share(swept):.2%} of the ground, {ground.share(swept, in_reach):.2%} '
                                    f'of what is in reach, {len(progress.scans(plane.id))} scans, '
                                    f'{state["seconds"] / 60:.1f} min walking, legs done {state.get("done", 0)}, '
                                    f'given up {state.get("given_up", 0)}, points not reached {len(state["failed"])}')
         logger.attr('StrollGaps', areas)
         logger.attr('StrollCensus', f'chests seen: {len(self.stroll_census.rows(plane.id, "chest"))}')
         nodes = star_nodes(plane)
-        for region in sorted(fogged):
+        for region in sorted(reach.fogged):
             area = ground.area((ground.region == region) & ground.ground & ~swept)
             node = nodes.get(region)
-            if area and node is not None:
-                # Some regions open with the main story only (迹影崖谷: an air wall and poison until quests
-                # 106019 / 106020), the activation may have to wait for it
-                logger.info(f'Stroll: {node.region.cn if node.region else region} is under fog ({area / 1e6:.2f} km2): '
-                            f'activate {node.cn} first (Explore does it; may be story-gated), a sweep after it covers '
-                            f'it')
+            if not area or node is None:
+                continue
+            name = node.region.cn if node.region else region
+            gate = region_gate(region)
+            if gate is not None:
+                logger.info(f'Stroll: {name} is under fog ({area / 1e6:.2f} km2) and closed by a wall until '
+                            f'{gate_name(gate)} (main story); then activate {node.cn}, a sweep after it covers it')
+            else:
+                logger.info(f'Stroll: {name} is under fog ({area / 1e6:.2f} km2): activate {node.cn} first (Explore '
+                            f'does it), a sweep after it covers it')
+        for gate in reach.gates:
+            inside = ground.reduce(ground.fine_polygons([gate.footprint])) & ground.ground & ~swept
+            if inside.any():
+                logger.info(f'Stroll: {gate.kind} {gate.id} is not walked ({ground.area(inside):.0f} m2 not swept), '
+                            f'it stands until {gate_name(gate)}')
         for gap in gaps[:10]:
             logger.info(f'Stroll gap: {gap}')
         self.stroll_dashboard(plane)
