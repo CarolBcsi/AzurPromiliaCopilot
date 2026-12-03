@@ -82,3 +82,44 @@ class TestSwitch:
         assert main.field_switch(0.3)
         assert str(main.device.clicks[-1]) == 'TEAM_SIDE_TOP'
         assert main._field_switch.resets == 1
+
+
+class TestRotation:
+    @image('combat/team_s1_start.webp')
+    def test_rotation(self, main: FieldCombat):
+        # Side portraits are the other two in team order: top and bottom by turns, so the third member comes in
+        from tasks.combat.field import SWITCH_INTERVAL
+        main.device.click_record_remove = lambda button: None
+        taps = []
+        for _ in range(3):
+            main._field_switch = SwitchClock(SWITCH_INTERVAL + 1)
+            assert main.field_switch(0.9)
+            taps.append(str(main.device.clicks[-1]))
+        assert taps == ['TEAM_SIDE_TOP', 'TEAM_SIDE_BOTTOM', 'TEAM_SIDE_TOP']
+
+    @image('combat/team_t00.webp')
+    def test_low_takes_healthiest(self, main: FieldCombat):
+        # The top member was swapped out a moment ago (no reading), the bottom one is at full HP
+        main.device.click_record_remove = lambda button: None
+        main._field_switch = SwitchClock(10)
+        assert main.field_switch(0.2)
+        assert str(main.device.clicks[-1]) == 'TEAM_SIDE_BOTTOM'
+
+
+class TestFarBar:
+    @image('combat/field_elite.webp')
+    def test_top_bar_is_no_distance(self, main: FieldCombat):
+        # An elite nearly beaten: its bar at the top is short, the elite is not far
+        from tasks.combat.enemy import EnemyBar
+        from alasio.base.timer import Timer
+        held = []
+        main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
+        main.field_attack = lambda taps=3: None
+        main.field_tap = lambda button: None
+        main._field_skill = Timer(100).start()
+        main._field_ultimate = Timer(100).start()
+        main.field_manual([EnemyBar(566, 47, 40, 8)])
+        assert held == []
+        # A thin floating bar high on the screen: a mob far away, walk toward it
+        main.field_manual([EnemyBar(900, 200, 30, 2)])
+        assert len(held) == 1 and held[0][0] > 0

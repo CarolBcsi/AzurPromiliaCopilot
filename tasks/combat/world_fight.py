@@ -238,7 +238,8 @@ class WorldFight(FieldCombat, World, ActivityUI):
     def run(self):
         self.config.WorldFightToday.update()
         extra = max(self.config.WorldFight.Count - self.config.WorldFightToday.Value, 0)
-        need = max(self.world_fight_quests_left(), extra)
+        quests = self.world_fight_quests_left()
+        need = max(quests, extra)
         if need <= 0:
             logger.info('No elite to beat today')
             self.config.task_delay(server_update=True)
@@ -247,12 +248,19 @@ class WorldFight(FieldCombat, World, ActivityUI):
         self.ui_goto_main()
         beaten = self.world_fight_hunt(need)
         logger.attr('WorldFightBeaten', f'{beaten}/{need}')
+        done = beaten >= need
+        if beaten and quests:
+            # A field fight ends when nothing is left on screen, the quests tell if an elite was beaten
+            left = self.world_fight_quests_left()
+            if left:
+                logger.warning(f'The quests still ask for {left} elites after {beaten} fights')
+                done = False
         self.ui_goto_main()
         if beaten:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
-        if beaten >= need:
+        if done:
             self.config.task_delay(server_update=True)
         else:
-            # Elites missed or the team low: again in an hour
+            # Elites missed, not confirmed, or the team low: again in an hour
             self.config.task_delay(minute=60, server_update=True)
