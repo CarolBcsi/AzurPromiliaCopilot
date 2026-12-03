@@ -39,6 +39,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | KiboCatch | 星结奇波：按栖息地选点、传送步行、扫描锁定、选卡投掷 | 实机星结过 3 只，无人值守还没成功：准星要对准奇波本身（默认关闭） |
 | Gather | 采集：按道具 / 分类 / 订单缺口，道路规划，花草、木、矿、奇波蛋 | 实机部分成功，石缝崖边的点会学会跳过（默认关闭） |
 | Chest | 野外宝箱：一次性宝箱，路上的 HUD 宝箱标记 | 可达的一次性宝箱已开完，随机宝箱检测验证中（默认关闭） |
+| Explore | 激活传送点：按每分钟步行能拿到的探索经验选节点，迷雾里航位推算，没有任何读数的地图跳过；路上的宝箱顺手开 | 实机激活 残迹深涧·简易节点；风障山坞（崖壁）、雾叶密林（峡谷）还走不到；弗利斯城邦 全图迷雾待解（默认关闭） |
 
 任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > DailyQuest > BattlePass > Gather > DataUpdate`。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。
