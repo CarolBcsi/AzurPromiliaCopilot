@@ -7,7 +7,6 @@ from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.target import KiboSpotLog
 from tasks.map.keywords import Teleport
 from tasks.map.route.record import RouteRecord
-from module.config.config_file import ConfigFile
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
