@@ -8,15 +8,23 @@ A fight in the field: native auto battle shows 自动战斗中 above the HP bar 
 track, COMBAT_FIGHTING), but while the joystick is held the banner reads 玩家接管中 whatever happens. So a walk
 also watches the HP bar: HP going down while walking means something hits the character.
 """
+import time
+
 from alasio.logger import logger
 
 from assets.combat.state.asset import COMBAT_FIGHTING
+from module.base.button import ClickButton
 from tasks.base.ui import UI
 from tasks.combat.state import CombatState
 
 # Mount button of the world HUD, tap to get on or off the riding kibo, and the area of its icon and ring
 MOUNT_BUTTON = (68, 566)
 MOUNT_AREA = (38, 536, 98, 596)
+# Follower kibo button at the bottom right: a kibo head and an arrow, down while the follower walks with the
+# character, up while it is put away. A tap toggles (probe 12-03: one tap away, the next back beside the
+# character). The area of the arrow
+FOLLOWER_BUTTON = (1204, 643)
+FOLLOWER_ARROW = (1208, 613, 1230, 673)
 
 
 def _count(image, area, condition):
@@ -49,6 +57,51 @@ class NavState(UI):
             return True
         white = _count(self.device.image, MOUNT_AREA, lambda r, g, b: (r > 200) & (g > 200) & (b > 200))
         return white >= 400
+
+    def follower_state(self):
+        """
+        Returns:
+            str: 'out' while the follower kibo walks with the character, 'away' while put away,
+                '' if the button can not be read (its summon animation, a bright scene behind)
+        """
+        x1, y1, x2, y2 = FOLLOWER_ARROW
+        white = self.device.image[y1:y2, x1:x2].min(axis=2) > 200
+        # The arrow alone is 176 px, the half it points to has 110 of them
+        if not 120 <= int(white.sum()) <= 240:
+            return ''
+        half = (y2 - y1) // 2
+        top, bottom = int(white[:half].sum()), int(white[half:].sum())
+        if bottom > top + 20:
+            return 'out'
+        if top > bottom + 20:
+            return 'away'
+        return ''
+
+    def follower_set(self, out):
+        """
+        Bring the follower kibo back or put it away, a field action of the HUD like the mount
+
+        Args:
+            out (bool): True to have it walk with the character
+
+        Returns:
+            bool: If the button shows the state
+        """
+        want = 'out' if out else 'away'
+        logger.info(f'Follower set: {want}')
+        tapped = 0
+        for _ in self.loop(timeout=5):
+            state = self.follower_state()
+            if state == want:
+                return True
+            if state and tapped < 2:
+                self.device.click(ClickButton(
+                    (FOLLOWER_BUTTON[0] - 8, FOLLOWER_BUTTON[1] - 8, FOLLOWER_BUTTON[0] + 8, FOLLOWER_BUTTON[1] + 8),
+                    name='FOLLOWER_BUTTON'))
+                tapped += 1
+                time.sleep(1.)
+        logger.warning(f'Follower set {want}: no change on the HUD')
+        return False
 
     # HP of the member on the field, 0 to 1: the HP bar is the same on the world HUD as in a dungeon
     hp_ratio = CombatState.hp_ratio
