@@ -287,6 +287,10 @@ class Teleport(Keyword):
     fog_mask: str
     # Object id in worldmap_<scene>
     object: int
+    # World y in metres of the teleport object and of the landing (0 for gates): the height a 3D distance on the
+    # screen adds to the map's (x, z) one
+    height: float = 0.
+    landing_height: float = 0.
 
     @property
     def plane(self) -> MapPlane:

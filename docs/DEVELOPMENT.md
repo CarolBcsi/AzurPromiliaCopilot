@@ -95,6 +95,12 @@ class Mail(UI):
 | 世界 HUD 的交互行 | 继承 `WorldInteract`：`interact_row(WorldInteraction_1011)` 返回行或 None，`interact_until_gone(WorldInteraction_31)` 点到行消失；关键字是游戏 world_interact 表的 `WorldInteraction`，`{0}`（填入的名字）和 HUD 上另写的文字（宝箱）在 `tasks/map/interact.py` 里对上 | `tasks/combat/interact.py` |
 | 配置旁的 JSON 文件 | `ConfigFile(self.config, 'teleports')`：`load()`（没有文件时警告并返回 `{}`）、`save(dict)`（带版本、原子写） | ALAS stored args |
 
+松手后会吸附到整行的列表（活动列表就是）：比半行短的拖动会弹回原处，`Scroll` 默认的 `drag_threshold = 0.05`
+到不了两行之间的位置，反复小拖动直到 `GameTooManyClickError`（2026-12-03 实机）。给它一个子类，把 `drag_threshold`
+设到一行在进度里占的比例以上（行高 ÷ (列表总长 − 可视高度)，各页签取最大），中间位置停在最近的一行，到顶 / 到底仍要真到头，
+例子是 `tasks/daily/activity.py` 的 `ActivityScroll`（一行占 0.14 / 0.19，取 0.2）。`tests/sim.py` 的
+`SimList(snap=True, click_limit=12)` 按实机的方式吸附，用它测这种列表。
+
 多帧的循环（点了再读、拖了再看）用 `tests/sim.py` 的 `SimDevice` 测：屏幕由 `render()` 按点击和拖动后的状态画出；
 `clock` 夹具让时间变假，Timer 不用真等。
 

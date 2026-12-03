@@ -115,12 +115,19 @@ class SimList(SimDevice):
     """
 
     def __init__(self, clock=None, view=(600, 120, 1000, 560), rows=20, pitch=80, marker=None, bar=None,
-                 vertical=True, seed=1):
+                 vertical=True, seed=1, snap=False, slop=30, click_limit=0):
         self.view = view
         self.vertical = vertical
         self.length = rows * pitch
+        self.pitch = pitch
         self.offset = 0
         self.bar = bar
+        # Like the activity list: a drag first loses `slop` px to the touch slop, then the list snaps to a row
+        self.snap = snap
+        self.slop = slop
+        # Drags since the last click_record_remove() that raise, like GameTooManyClickError; 0 for no limit
+        self.click_limit = click_limit
+        self.pending = 0
         rng = np.random.default_rng(seed)
         width = view[2] - view[0] if vertical else view[3] - view[1]
         content = np.repeat(rng.integers(0, 200, size=(rows, 1, width // 8, 3), dtype=np.uint8), 8, axis=2)
@@ -160,9 +167,22 @@ class SimList(SimDevice):
         return image
 
     def on_drag(self, p1, p2):
+        self.pending += 1
+        if self.click_limit and self.pending >= self.click_limit:
+            raise RuntimeError(f'Too many drags: {self.pending}')
         delta = (p2[1] - p1[1]) if self.vertical else (p2[0] - p1[0])
+        if self.snap:
+            delta = max(abs(delta) - self.slop, 0) * (1 if delta > 0 else -1)
         # The finger up shows the rows below
-        self.offset = int(min(max(self.offset - delta, 0), self.max_offset))
+        offset = min(max(self.offset - delta, 0), self.max_offset)
+        if self.snap:
+            row = round(offset / self.pitch) * self.pitch
+            offset = self.max_offset if self.max_offset - offset < abs(offset - row) else min(row, self.max_offset)
+        self.offset = int(offset)
+
+    def click_record_remove(self, button):
+        self.pending = 0
+        return super().click_record_remove(button)
 
     def row_in_view(self, row, pitch=80, margin=0):
         """If a row is whole in the view, `margin` px of its top and bottom may be cut"""
