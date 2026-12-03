@@ -5,6 +5,7 @@ from assets.freebies.asset import (
     SHOP_DIALOG_CLOSE, SHOP_FREE_CLAIM, SHOP_GOTO_FEATURED, SHOP_GOTO_GIFT, SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
 from tasks.base.page import page_codex, page_event, page_journey, page_menu, page_shop
 from module.ocr.ocr import Ocr
+from tasks.freebies.event import EVENT_CONTENT, EVENT_TAB_LIST
 from tasks.freebies.freebies import Freebies
 from tasks.freebies.shop import FREE_CLAIM_TEXT, SHOP_DIALOG_CONFIRM
 
@@ -20,6 +21,26 @@ class TestEvent:
         # The hub has 前往 buttons only, one with a red dot, nothing to claim
         assert main.event_claim_buttons() == []
         assert [title for title, _ in main.event_tabs()] == ['小小侠客养成记', '花会缘结之约', '新芽初萌之旅']
+
+    @image('freebies/event.webp')
+    def test_tab_unvisited(self, main: Freebies):
+        assert main.event_tab_unvisited(set())[0] == '小小侠客养成记'
+        assert main.event_tab_unvisited({'小小侠客养成记'})[0] == '花会缘结之约'
+        assert main.event_tab_unvisited({'小小侠客养成记', '花会缘结之约', '新芽初萌之旅'}) is None
+        # A tab on screen is found without a drag
+        tab = EVENT_TAB_LIST.insight(main, find=lambda: main.event_tab_unvisited({'小小侠客养成记'}))
+        assert tab[0] == '花会缘结之约'
+        assert main.device.drags == []
+
+    def test_drags(self):
+        # The gestures of the lists before DragList: tabs (150, 520) -> (150, 220), content (800, 560) -> (800, 300)
+        for _ in range(20):
+            (x1, y1), (x2, y2) = EVENT_TAB_LIST.drag_points()
+            assert 140 <= x1 == x2 <= 160 and 200 <= y2 < y1 <= 540
+            assert 270 <= y1 - y2 <= 330
+            (x1, y1), (x2, y2) = EVENT_CONTENT.drag_points()
+            assert 790 <= x1 == x2 <= 810 and 280 <= y2 < y1 <= 580
+            assert 235 <= y1 - y2 <= 290
 
     @image('freebies/event_task_claimable.webp')
     def test_task_claimable(self, main: Freebies):

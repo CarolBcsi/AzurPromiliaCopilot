@@ -58,6 +58,36 @@ class ModuleBase(AlasioModuleBase):
             return
         self.get_interval_timer(button, interval=interval).clear()
 
+    def interval_is_reached(self, button, interval=5):
+        """
+        Returns:
+            bool: If `interval` seconds passed since the button was last clicked (SRC module/base/base.py:438)
+        """
+        return self.get_interval_timer(button, interval=interval, renew=True).reached()
+
+    def click_interval(self, button, interval=5):
+        """
+        Click a button at most once every `interval` seconds. For a button found by code rather than by
+        appear(): a row of a list, an OCR result, a computed area; appear_then_click() does this for an asset.
+        SRC writes it out: `if self.interval_is_reached(b): self.device.click(b); self.interval_reset(b)`.
+
+            if row is not None:
+                self.click_interval(row, interval=2)
+                continue
+
+        Args:
+            button (Asset | Button | ClickButton):
+            interval (int, float):
+
+        Returns:
+            bool: If clicked
+        """
+        if not self.interval_is_reached(button, interval=interval):
+            return False
+        self.device.click(button)
+        self.interval_reset(button, interval=interval)
+        return True
+
     """
     Appear
     """

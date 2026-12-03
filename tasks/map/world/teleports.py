@@ -12,28 +12,30 @@ next daily reset, the player may activate nodes while playing; one that worked s
     record.update(self.teleport_locked)
     record.save()
 """
-import json
-import os
 import time
 
-from alasio.ext import env
-
+from module.config.config_file import ConfigFile
 from tasks.map.keywords import Teleport
 from tasks.map.route.record import next_daily_reset
 
 
 class TeleportRecord:
     def __init__(self, file):
+        """
+        Args:
+            file (ConfigFile):
+        """
         self.file = file
         # Teleport id -> unix time until which it counts as locked
-        self.locked = {}
-        if os.path.exists(file):
-            with open(file, encoding='utf-8') as f:
-                self.locked = {int(k): v for k, v in json.load(f).get('locked', {}).items()}
+        self.locked = {int(k): v for k, v in file.load().get('locked', {}).items()}
 
     @classmethod
-    def for_config(cls, config_name):
-        return cls(os.path.join(str(env.PROJECT_ROOT), 'config', f'{config_name}.teleports.json'))
+    def for_config(cls, config):
+        """
+        Args:
+            config (Config | str): The config or its name
+        """
+        return cls(ConfigFile(config, 'teleports'))
 
     def teleports(self, now=None):
         """
@@ -56,9 +58,4 @@ class TeleportRecord:
             self.locked.setdefault(ident, int(next_daily_reset(now)))
 
     def save(self):
-        os.makedirs(os.path.dirname(self.file) or '.', exist_ok=True)
-        temp = self.file + '.tmp'
-        with open(temp, 'w', encoding='utf-8') as f:
-            json.dump({'version': 1, 'locked': {str(k): v for k, v in sorted(self.locked.items())}}, f,
-                      separators=(',', ':'))
-        os.replace(temp, self.file)
+        self.file.save({'locked': {str(k): v for k, v in sorted(self.locked.items())}})
