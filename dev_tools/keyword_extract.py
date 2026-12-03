@@ -1137,6 +1137,11 @@ class Generator:
                           initially_off=row['initially_off'], footprint=footprint if row['kind'] != 'weather' else (),
                           buff=row['buff'] or 0, trigger=(row['trigger_config'] or '').rsplit('/', 1)[-1],
                           resource=row['resource'] or '')
+            lines, holds = shape.get('lines') or (), row.get('lines_hold_arrival') or ()
+            if row.get('border_reach') is not None and len(lines) == 1 and holds:
+                kwargs.update(loop=tuple(tuple(p) for p in lines[0]), keeps_inside=bool(holds[0]),
+                              region_reach=tuple((_int(k), v) for k, v in sorted(row['border_reach'].items(),
+                                                                                   key=lambda kv: _int(kv[0]))))
             module.add('WorldGate', kwargs['name'], comment=f'{row["kind"]} {row["resource"]}', **kwargs)
         return module
 
