@@ -332,12 +332,8 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
                                   team=True))
         if not members:
             return False
-        # The crystals the bag can give: read on the 升级 panel of the first member, the picker shows the same
-        self.character_select(members[0].index)
-        self.level_panel_enter()
-        self.device.screenshot()
-        stock = self.level_panel_read().stock
-        self.level_panel_close()
+        stock = self.soul_stock(members[0].index)
+        self.config.GrowCrystalExp.set(stock_exp(stock))
         available = spendable(stock, self.config.Grow.CrystalReserve)
         small = min(available, key=lambda item: item.exp) if available else None
         if small is not None:

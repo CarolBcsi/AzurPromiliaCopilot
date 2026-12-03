@@ -233,6 +233,26 @@ class GrowSoul(GrowCharacter):
             if self.appear_then_click(SOUL_REPLACE_BACK, interval=2):
                 continue
 
+    def soul_stock(self, row):
+        """
+        Returns:
+            dict[ExpItem, int]: The 星脉结晶 of the bag, read in the material picker of a 灵子 (the 升级 panel of a
+                character at its cap shows none)
+
+        Pages:
+            in: Any
+            out: page_character
+        """
+        self.soul_replace_enter(row)
+        self.soul_enhance_enter()
+        self.soul_picker_open()
+        self.device.screenshot()
+        stock = {cell.item: cell.count for cell in self.soul_cells()}
+        logger.attr('CrystalStock', {item.cn: n for item, n in stock.items()})
+        self.soul_picker_close()
+        self.soul_leave()
+        return stock
+
     def soul_level_up(self, row, plan_fn):
         """
         Level up the 灵子 of a character with experience items, never with other 灵子.
