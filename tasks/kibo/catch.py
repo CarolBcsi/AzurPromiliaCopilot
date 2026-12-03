@@ -662,7 +662,7 @@ class KiboCatchUI(UI):
             logger.attr('KiboCaught', self.caught_kibo)
         return True
 
-    def catch(self, card='cheapest', reserve=0, throws=5, skip_first_screenshot=True):
+    def catch(self, card='cheapest', reserve=0, throws=8, skip_first_screenshot=True):
         """
         Catch the kibo in front of the player.
 
