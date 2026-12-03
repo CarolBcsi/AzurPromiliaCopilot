@@ -6,3 +6,4 @@ from .region import *
 from .label import *
 from .teleport import *
 from .marker import *
+from .interaction import *

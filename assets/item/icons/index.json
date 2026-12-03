@@ -1,20 +1,5 @@
 {
  "icons": {
-  "UI/Icon/Currency/tex_icon_currency_abbys_coin.png": {
-   "file": "8dfc9371576b1bb8.webp",
-   "items": [
-    "currency:417"
-   ],
-   "size": [
-    109,
-    128
-   ],
-   "source_sha256": "8dfc9371576b1bb87bc6c350652f044d889fa51e311fed96a7e667d8f027620b",
-   "source_size": [
-    212,
-    250
-   ]
-  },
   "UI/Icon/Currency/tex_icon_currency_diamond.png": {
    "file": "c4d1b107752ce0ab.webp",
    "items": [
@@ -256,21 +241,6 @@
     210
    ]
   },
-  "UI/Icon/Currency/tex_icon_currency_pt_shop_icon_10011.png": {
-   "file": "2bebf6cd01e812d8.webp",
-   "items": [
-    "currency:10011"
-   ],
-   "size": [
-    120,
-    128
-   ],
-   "source_sha256": "2bebf6cd01e812d87e982aabd69157e0ef0aae0c87116ea7375441778b6ce2a8",
-   "source_size": [
-    213,
-    227
-   ]
-  },
   "UI/Icon/Currency/tex_icon_currency_stamina.png": {
    "file": "916b8fb46c0dffca.webp",
    "items": [
@@ -284,36 +254,6 @@
    "source_size": [
     116,
     205
-   ]
-  },
-  "UI/Icon/Currency/tex_icon_currency_starcolor.png": {
-   "file": "daee9bd359460220.webp",
-   "items": [
-    "currency:150"
-   ],
-   "size": [
-    110,
-    128
-   ],
-   "source_sha256": "daee9bd3594602205207b78d82028a0bb4cee344faec4aa8a8225b373df518bc",
-   "source_size": [
-    199,
-    231
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_accessory_material_01.png": {
-   "file": "1882ab9dbd32a025.webp",
-   "items": [
-    "common_item:605111"
-   ],
-   "size": [
-    128,
-    105
-   ],
-   "source_sha256": "1882ab9dbd32a02548c9249d655f0ade80341914b1f63e140130474e5aadcc19",
-   "source_size": [
-    216,
-    177
    ]
   },
   "UI/Icon/Item/tex_icon_item_antidotebottle.png": {
@@ -345,51 +285,6 @@
    "source_size": [
     251,
     220
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_attack_01.png": {
-   "file": "bd2090245dfa79c4.webp",
-   "items": [
-    "common_item:1700001"
-   ],
-   "size": [
-    120,
-    128
-   ],
-   "source_sha256": "bd2090245dfa79c4b1bc56561dad9a997adcea21601130cb7a8711fc280470f0",
-   "source_size": [
-    190,
-    202
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_boarevolution.png": {
-   "file": "7ca1a8c307842949.webp",
-   "items": [
-    "common_item:499001"
-   ],
-   "size": [
-    128,
-    125
-   ],
-   "source_sha256": "7ca1a8c307842949feff7d55cbe7f7eb13f5d9a3847cad7b49ada3a65d5807e0",
-   "source_size": [
-    217,
-    212
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_break_01.png": {
-   "file": "89365b305efc3c29.webp",
-   "items": [
-    "common_item:1700004"
-   ],
-   "size": [
-    124,
-    128
-   ],
-   "source_sha256": "89365b305efc3c29360f98ae2b30ad43ec026c9d3297aa88863ca48e9f38b59b",
-   "source_size": [
-    190,
-    196
    ]
   },
   "UI/Icon/Item/tex_icon_item_break_4_001.png": {
@@ -525,21 +420,6 @@
    "source_size": [
     217,
     201
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_crit_01.png": {
-   "file": "2766d82dc1d0c4d5.webp",
-   "items": [
-    "common_item:1700005"
-   ],
-   "size": [
-    110,
-    128
-   ],
-   "source_sha256": "2766d82dc1d0c4d5ae738af1f31d920960708027e2728ff10b5f134600ff1a51",
-   "source_size": [
-    164,
-    191
    ]
   },
   "UI/Icon/Item/tex_icon_item_crop01.png": {
@@ -760,21 +640,6 @@
    "source_size": [
     196,
     199
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_defense_01.png": {
-   "file": "f63442e6d01ad03e.webp",
-   "items": [
-    "common_item:1700003"
-   ],
-   "size": [
-    120,
-    128
-   ],
-   "source_sha256": "f63442e6d01ad03eb221c947c5bba689b96d4c189dd09ee4d318d564330f6446",
-   "source_size": [
-    193,
-    206
    ]
   },
   "UI/Icon/Item/tex_icon_item_dishes01.png": {
@@ -1688,21 +1553,6 @@
     168
    ]
   },
-  "UI/Icon/Item/tex_icon_item_dna_fruit02_01.png": {
-   "file": "eeeee77c546da3b0.webp",
-   "items": [
-    "common_item:1750080"
-   ],
-   "size": [
-    128,
-    126
-   ],
-   "source_sha256": "eeeee77c546da3b09a0d92c145447307d022314bbf56dd5f13594f6c954593bf",
-   "source_size": [
-    203,
-    200
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_drug01.png": {
    "file": "d89bb743baabc25e.webp",
    "items": [
@@ -1862,51 +1712,6 @@
     210
    ]
   },
-  "UI/Icon/Item/tex_icon_item_equipmentupgrade_0_1.png": {
-   "file": "0ac78418b36d3a1d.webp",
-   "items": [
-    "common_item:1600031"
-   ],
-   "size": [
-    100,
-    128
-   ],
-   "source_sha256": "0ac78418b36d3a1d204e4424716f2ada9dc634d519d6a9e1b351aef6d1819fb0",
-   "source_size": [
-    171,
-    219
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_equipmentupgrade_0_2.png": {
-   "file": "0f0b7477e2fdc19e.webp",
-   "items": [
-    "common_item:1600032"
-   ],
-   "size": [
-    107,
-    128
-   ],
-   "source_sha256": "0f0b7477e2fdc19e4eaf5d792f42ed1655a0e91856631ee7345c381c8643b807",
-   "source_size": [
-    184,
-    220
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_equipmentupgrade_0_3.png": {
-   "file": "4bbfeff7d007e535.webp",
-   "items": [
-    "common_item:1600033"
-   ],
-   "size": [
-    112,
-    128
-   ],
-   "source_sha256": "4bbfeff7d007e5351fe565ed8984542adae1aca92fc8d2f473b7f26a04712f0c",
-   "source_size": [
-    193,
-    220
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_equipmentupgrade_0_4.png": {
    "file": "d8851212202c8d0d.webp",
    "items": [
@@ -1935,96 +1740,6 @@
    "source_size": [
     193,
     217
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_eventticket.png": {
-   "file": "98a2e7cd210ffa76.webp",
-   "items": [
-    "common_item:501001"
-   ],
-   "size": [
-    128,
-    124
-   ],
-   "source_sha256": "98a2e7cd210ffa765e6057628405ce99795a2cc8a01b6ad8ba5ef9b0c549e8db",
-   "source_size": [
-    233,
-    226
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_evol01.png": {
-   "file": "3ca19bc6da153232.webp",
-   "items": [
-    "common_item:499004"
-   ],
-   "size": [
-    98,
-    128
-   ],
-   "source_sha256": "3ca19bc6da153232daded461dba51f51ee74630332fb32418b23e5c9c9106653",
-   "source_size": [
-    170,
-    223
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_evol02.png": {
-   "file": "83e3e8775a00eedf.webp",
-   "items": [
-    "common_item:499005"
-   ],
-   "size": [
-    114,
-    128
-   ],
-   "source_sha256": "83e3e8775a00eedfc92f2102f264252d6d3e0ef35a4c24c942ed0830696d0a8e",
-   "source_size": [
-    219,
-    246
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_evol03.png": {
-   "file": "f875921cb7978c8f.webp",
-   "items": [
-    "common_item:499006"
-   ],
-   "size": [
-    110,
-    128
-   ],
-   "source_sha256": "f875921cb7978c8f7bdda5501b188e5f67ede5e9bbf7149a238f51991b456013",
-   "source_size": [
-    182,
-    211
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_evol04.png": {
-   "file": "ccd2e9d66420660f.webp",
-   "items": [
-    "common_item:499007"
-   ],
-   "size": [
-    121,
-    128
-   ],
-   "source_sha256": "ccd2e9d66420660f14d3a4dc0fb3f80d98a7547ad6c6c74b48d630f45df0ffee",
-   "source_size": [
-    186,
-    197
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_evol05.png": {
-   "file": "8ec6a5ecc3b23e86.webp",
-   "items": [
-    "common_item:499011"
-   ],
-   "size": [
-    119,
-    128
-   ],
-   "source_sha256": "8ec6a5ecc3b23e86698ff585c853d4ca27b6e618099cd3a40e8a7311752ef409",
-   "source_size": [
-    204,
-    219
    ]
   },
   "UI/Icon/Item/tex_icon_item_expitemhero01.png": {
@@ -2115,36 +1830,6 @@
    "source_size": [
     179,
     196
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_expitempet03.png": {
-   "file": "553daf8a08ea93d1.webp",
-   "items": [
-    "common_item:402002"
-   ],
-   "size": [
-    119,
-    128
-   ],
-   "source_sha256": "553daf8a08ea93d13a701ddee41c8620372eefcd803de2e6dc71e8bc9c8a8ac3",
-   "source_size": [
-    179,
-    193
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_expitempet04.png": {
-   "file": "096ede14dd2c3a3c.webp",
-   "items": [
-    "common_item:402003"
-   ],
-   "size": [
-    115,
-    128
-   ],
-   "source_sha256": "096ede14dd2c3a3cc362f4457cca73356db799e3e42fefef028c7f8ea62bea1a",
-   "source_size": [
-    188,
-    210
    ]
   },
   "UI/Icon/Item/tex_icon_item_explore_01.png": {
@@ -2267,21 +1952,6 @@
     243
    ]
   },
-  "UI/Icon/Item/tex_icon_item_flyevolution.png": {
-   "file": "cf4b5a6c08cd407c.webp",
-   "items": [
-    "common_item:499002"
-   ],
-   "size": [
-    128,
-    108
-   ],
-   "source_sha256": "cf4b5a6c08cd407cd9d8a23508bd97626033e417721bed3f988a20554a90ada5",
-   "source_size": [
-    234,
-    197
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_fruit01.png": {
    "file": "f65fe3244e2cce31.webp",
    "items": [
@@ -2402,51 +2072,6 @@
     213
    ]
   },
-  "UI/Icon/Item/tex_icon_item_gift_02.png": {
-   "file": "f9ff7240a9f46cbf.webp",
-   "items": [
-    "common_item:110002"
-   ],
-   "size": [
-    113,
-    128
-   ],
-   "source_sha256": "f9ff7240a9f46cbf8bb120c2968f1ef0c5ed5b7ad2fb928fe938faca97e0db89",
-   "source_size": [
-    193,
-    218
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_gift_03.png": {
-   "file": "af24aa2c41d40196.webp",
-   "items": [
-    "common_item:110003"
-   ],
-   "size": [
-    110,
-    128
-   ],
-   "source_sha256": "af24aa2c41d4019613dca0797ce4e61b4d01ef6c09a12aae24ae29d5e2ba70ad",
-   "source_size": [
-    214,
-    248
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_gift_04.png": {
-   "file": "6178a321f3ad6f98.webp",
-   "items": [
-    "common_item:110004"
-   ],
-   "size": [
-    128,
-    125
-   ],
-   "source_sha256": "6178a321f3ad6f9863330347caf0d29426af60baa33188338012940423405b55",
-   "source_size": [
-    226,
-    220
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_gift_05.png": {
    "file": "821d575947bec267.webp",
    "items": [
@@ -2462,51 +2087,6 @@
     201
    ]
   },
-  "UI/Icon/Item/tex_icon_item_gift_06.png": {
-   "file": "0896c5ca98d2df4d.webp",
-   "items": [
-    "common_item:110006"
-   ],
-   "size": [
-    128,
-    110
-   ],
-   "source_sha256": "0896c5ca98d2df4d10df997f6697f632dc5a7acf6c6a683af11a23422bff930d",
-   "source_size": [
-    244,
-    209
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_gift_07.png": {
-   "file": "60127a21890a7665.webp",
-   "items": [
-    "common_item:110007"
-   ],
-   "size": [
-    128,
-    106
-   ],
-   "source_sha256": "60127a21890a76653a01bc1e934107aeabc5404ad953d341e534c167ef446bb2",
-   "source_size": [
-    248,
-    205
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_gift_08.png": {
-   "file": "236f4374a23b46ae.webp",
-   "items": [
-    "common_item:110008"
-   ],
-   "size": [
-    120,
-    128
-   ],
-   "source_sha256": "236f4374a23b46ae867ad973f7c28a826ba0f587258c753df7d7bf79cb87a3ae",
-   "source_size": [
-    216,
-    230
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_gift_09.png": {
    "file": "d3ed82c3480efd71.webp",
    "items": [
@@ -2520,21 +2100,6 @@
    "source_size": [
     236,
     216
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_gift_10.png": {
-   "file": "b58e93fc0f283e04.webp",
-   "items": [
-    "common_item:110010"
-   ],
-   "size": [
-    128,
-    81
-   ],
-   "source_sha256": "b58e93fc0f283e04435dda444a81c66076031b756745fc49e12961e9ee8a11ce",
-   "source_size": [
-    249,
-    158
    ]
   },
   "UI/Icon/Item/tex_icon_item_gift_1_050.png": {
@@ -2822,21 +2387,6 @@
     228
    ]
   },
-  "UI/Icon/Item/tex_icon_item_gift_4_100.png": {
-   "file": "91f43ef96a424387.webp",
-   "items": [
-    "common_item:1534000"
-   ],
-   "size": [
-    128,
-    125
-   ],
-   "source_sha256": "91f43ef96a42438717882bb8857472bdd458b93cbec06da194a2783a1d382293",
-   "source_size": [
-    227,
-    221
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_glasslenses.png": {
    "file": "ea3af67921551d56.webp",
    "items": [
@@ -3002,36 +2552,6 @@
     159
    ]
   },
-  "UI/Icon/Item/tex_icon_item_herochange01.png": {
-   "file": "68b7068ad1d3a1e9.webp",
-   "items": [
-    "common_item:502000"
-   ],
-   "size": [
-    128,
-    128
-   ],
-   "source_sha256": "68b7068ad1d3a1e91ac16390322b0a4b5b9487bc858c4d49d9f5ccf5f2acfe33",
-   "source_size": [
-    211,
-    211
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_herochange02.png": {
-   "file": "9e2f5102a2a2ffa5.webp",
-   "items": [
-    "common_item:502001"
-   ],
-   "size": [
-    128,
-    128
-   ],
-   "source_sha256": "9e2f5102a2a2ffa5fe25d1edf86a581fef15a3945058e2cf19ca07a3e7579d5e",
-   "source_size": [
-    250,
-    250
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_holywedge.png": {
    "file": "e4bc2fdb3ece3b2f.webp",
    "items": [
@@ -3120,21 +2640,6 @@
    "source_size": [
     139,
     205
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_hp_01.png": {
-   "file": "72db76af094bbda0.webp",
-   "items": [
-    "common_item:1700002"
-   ],
-   "size": [
-    128,
-    112
-   ],
-   "source_sha256": "72db76af094bbda029c0c295e3c799ad789f76ad3f6813313a5fb268944969aa",
-   "source_size": [
-    213,
-    187
    ]
   },
   "UI/Icon/Item/tex_icon_item_kibocard01.png": {
@@ -3285,96 +2790,6 @@
    "source_size": [
     180,
     222
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_kiboecho_500020.png": {
-   "file": "93ad16c7f7fb5950.webp",
-   "items": [
-    "common_item:2200003"
-   ],
-   "size": [
-    128,
-    122
-   ],
-   "source_sha256": "93ad16c7f7fb59507be806ad99793e5136d2c25b6676f5ea8f2a70d290256cc9",
-   "source_size": [
-    210,
-    200
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_kiboecho_500244.png": {
-   "file": "a13eb2bd11134c02.webp",
-   "items": [
-    "common_item:2200050"
-   ],
-   "size": [
-    128,
-    124
-   ],
-   "source_sha256": "a13eb2bd11134c02c393dafb42028852ace696edce736a09a752498cd9c688e1",
-   "source_size": [
-    210,
-    203
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_kiboecho_500258.png": {
-   "file": "8725c1952cd6a9f8.webp",
-   "items": [
-    "common_item:2200053"
-   ],
-   "size": [
-    128,
-    124
-   ],
-   "source_sha256": "8725c1952cd6a9f8c3b8c06ecf88de53f7bb9c9f38c988a151f846bbae6a8519",
-   "source_size": [
-    210,
-    203
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_kiboecho_500261.png": {
-   "file": "27e327a621dbaa28.webp",
-   "items": [
-    "common_item:2200054"
-   ],
-   "size": [
-    128,
-    124
-   ],
-   "source_sha256": "27e327a621dbaa289334be749744dc969f2e3b04db4721ccd868a095696c89fe",
-   "source_size": [
-    210,
-    203
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_kiboecho_500609.png": {
-   "file": "7a39a843bb5adb25.webp",
-   "items": [
-    "common_item:2200079"
-   ],
-   "size": [
-    128,
-    124
-   ],
-   "source_sha256": "7a39a843bb5adb25de0b9d9470d5725bce98cb5674f86dbe236329e9a144b664",
-   "source_size": [
-    210,
-    203
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_kiboecho_box1.png": {
-   "file": "ee5250fd5be21847.webp",
-   "items": [
-    "common_item:2300000"
-   ],
-   "size": [
-    128,
-    127
-   ],
-   "source_sha256": "ee5250fd5be21847e3555e0fdd31091a3cf82876b9048e3bee31f0942c07bc9f",
-   "source_size": [
-    196,
-    194
    ]
   },
   "UI/Icon/Item/tex_icon_item_kiboproduct01.png": {
@@ -3675,51 +3090,6 @@
    "source_size": [
     209,
     177
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_limitedvoucher.png": {
-   "file": "6072442858647c8f.webp",
-   "items": [
-    "common_item:501002"
-   ],
-   "size": [
-    113,
-    128
-   ],
-   "source_sha256": "6072442858647c8f0b42af97881c1e7f3745d64fe02396f15bf95c71cdcc033d",
-   "source_size": [
-    200,
-    226
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_lizardevolution.png": {
-   "file": "0d7b2a95f4f1566a.webp",
-   "items": [
-    "common_item:499003"
-   ],
-   "size": [
-    128,
-    127
-   ],
-   "source_sha256": "0d7b2a95f4f1566a0d17c4849c46575591fdefc72f6b1989c19bbda9c947da49",
-   "source_size": [
-    250,
-    248
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_mark_01.png": {
-   "file": "2ba40d2515558613.webp",
-   "items": [
-    "common_item:1700006"
-   ],
-   "size": [
-    128,
-    116
-   ],
-   "source_sha256": "2ba40d25155586134a8c9f958d8dd20ea2c6f5a790e3b8ac9ac95031336f319d",
-   "source_size": [
-    208,
-    189
    ]
   },
   "UI/Icon/Item/tex_icon_item_meat01.png": {
@@ -4123,36 +3493,6 @@
     200
    ]
   },
-  "UI/Icon/Item/tex_icon_item_origingold_fruit.png": {
-   "file": "7428cede59d23b66.webp",
-   "items": [
-    "common_item:1799901"
-   ],
-   "size": [
-    120,
-    128
-   ],
-   "source_sha256": "7428cede59d23b66d983806fd4c64bba4174c7c890a769ec77c4032c8e75539d",
-   "source_size": [
-    182,
-    194
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_pet_train.png": {
-   "file": "fa443548bfb8841a.webp",
-   "items": [
-    "common_item:1760000"
-   ],
-   "size": [
-    110,
-    128
-   ],
-   "source_sha256": "fa443548bfb8841ae3e559442fe46f34ab467c03ae7d214ffe3f730694504da0",
-   "source_size": [
-    169,
-    197
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_purecrystal.png": {
    "file": "5876284930327977.webp",
    "items": [
@@ -4523,51 +3863,6 @@
     198
    ]
   },
-  "UI/Icon/Item/tex_icon_item_soul_fruit02.png": {
-   "file": "8b71278dac094372.webp",
-   "items": [
-    "common_item:1720002"
-   ],
-   "size": [
-    96,
-    128
-   ],
-   "source_sha256": "8b71278dac0943721087138e1a5ffb5935d5f309b6ebea762101a96cda1d41ee",
-   "source_size": [
-    153,
-    203
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_soul_fruit03.png": {
-   "file": "1174d668c0b823bd.webp",
-   "items": [
-    "common_item:1720003"
-   ],
-   "size": [
-    108,
-    128
-   ],
-   "source_sha256": "1174d668c0b823bda98e5601e9e1e3561f0d6f20a8421068a043f800bb52e482",
-   "source_size": [
-    174,
-    206
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_soul_fruit04.png": {
-   "file": "aad4ffb73249933c.webp",
-   "items": [
-    "common_item:1720004"
-   ],
-   "size": [
-    122,
-    128
-   ],
-   "source_sha256": "aad4ffb73249933c5e834cd0f3beeabde3ded89ef713ecee6f398c5bc9af6e31",
-   "source_size": [
-    212,
-    222
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_soulessencecard01.png": {
    "file": "8a634e15e53f3ae2.webp",
    "items": [
@@ -4806,21 +4101,6 @@
    "source_size": [
     212,
     168
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_souvenir23.png": {
-   "file": "adb00059395acb98.webp",
-   "items": [
-    "common_item:9000000"
-   ],
-   "size": [
-    128,
-    116
-   ],
-   "source_sha256": "adb00059395acb980df2b63c08e4287c0921faa9d969394d78999b36d3403610",
-   "source_size": [
-    212,
-    192
    ]
   },
   "UI/Icon/Item/tex_icon_item_souvenir_beakseal.png": {
@@ -5078,21 +4358,6 @@
     145
    ]
   },
-  "UI/Icon/Item/tex_icon_item_striyakevolution.png": {
-   "file": "45750361c1bdf7eb.webp",
-   "items": [
-    "common_item:499009"
-   ],
-   "size": [
-    128,
-    120
-   ],
-   "source_sha256": "45750361c1bdf7ebf50314f012bb4df6de77fa85a4bddec2359dff0f8c009d40",
-   "source_size": [
-    232,
-    218
-   ]
-  },
   "UI/Icon/Item/tex_icon_item_textile01.png": {
    "file": "1968dd0d39288635.webp",
    "items": [
@@ -5121,42 +4386,6 @@
    "source_size": [
     214,
     188
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_universalbox03.png": {
-   "file": "dc14836a86c1649a.webp",
-   "items": [
-    "common_item:1520001",
-    "common_item:1520002",
-    "common_item:1520003",
-    "common_item:1520004",
-    "common_item:1520005",
-    "common_item:1520032",
-    "common_item:1520033"
-   ],
-   "size": [
-    128,
-    90
-   ],
-   "source_sha256": "dc14836a86c1649aedaeffde84ec88e5f790b9cf9401a753d92f616bb4c487af",
-   "source_size": [
-    237,
-    167
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_vampevolution.png": {
-   "file": "c570247febf110d2.webp",
-   "items": [
-    "common_item:499010"
-   ],
-   "size": [
-    125,
-    128
-   ],
-   "source_sha256": "c570247febf110d2d37a86f56af07c1fd145249d229641e28ed800e7fdcb7768",
-   "source_size": [
-    202,
-    207
    ]
   },
   "UI/Icon/Item/tex_icon_item_wood01.png": {
@@ -5247,21 +4476,6 @@
    "source_size": [
     225,
     176
-   ]
-  },
-  "UI/Icon/Item/tex_icon_item_xingkonglibao.png": {
-   "file": "6a0792a159165c14.webp",
-   "items": [
-    "common_item:1600050"
-   ],
-   "size": [
-    108,
-    128
-   ],
-   "source_sha256": "6a0792a159165c1495cfc02daa61ae05c650487a2df52af5d7d09b2cfb5655fd",
-   "source_size": [
-    165,
-    196
    ]
   }
  },
