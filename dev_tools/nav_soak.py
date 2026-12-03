@@ -13,6 +13,7 @@ At the end: walks, success rate, metres per minute, failure classes, as text and
 Run it while holding the device lock, with the production scheduler stopped.
 """
 import argparse
+import faulthandler
 import json
 import math
 import os
@@ -23,6 +24,8 @@ import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORIES = ('stone', 'ore', 'fruit', 'herb', 'crop', 'tree', 'flower', 'fibre', 'chest')
+# Seconds without a walk or a teleport recorded before the run counts as hung
+WATCHDOG = 600
 
 
 def main():
@@ -132,6 +135,11 @@ def main():
             here = chain[-1][2]
         plan.append((teleport, chain))
 
+    # A walk that hangs (12-03 07:17 bench: no line for 17 min, every thread in a futex wait after a big map
+    # read) dumps the stacks of all threads into the log and ends the run, walks.jsonl keeps what was walked
+    faulthandler.enable()
+    faulthandler.dump_traceback_later(WATCHDOG, exit=True)
+
     walks = []
     failures = []
     start = time.time()
@@ -151,6 +159,7 @@ def main():
         return file
 
     def record(**kwargs):
+        faulthandler.dump_traceback_later(WATCHDOG, exit=True)
         walks.append(kwargs)
         with open(os.path.join(out, 'walks.jsonl'), 'a', encoding='utf-8') as f:
             f.write(json.dumps(kwargs, ensure_ascii=False) + '\n')
@@ -262,6 +271,7 @@ def main():
         failures=classes,
         nav_stats=dict(self.nav_stats),
     )
+    faulthandler.cancel_dump_traceback_later()
     with open(os.path.join(out, 'summary.json'), 'w', encoding='utf-8') as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
     print('SOAK', json.dumps(summary, ensure_ascii=False))
