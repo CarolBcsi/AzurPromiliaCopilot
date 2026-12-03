@@ -32,6 +32,19 @@
     },
     "config": {"task": ["DataUpdate"], "group": []}
   },
+  "KiboCodex": {
+    "group": {
+      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerCodex", "task": "KiboCodex"}
+    },
+    "config": {"task": ["KiboCodex"], "group": []}
+  },
+  "KiboEggShop": {
+    "group": {
+      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerEggShop", "task": "KiboEggShop"},
+      "KiboEggShop": {"file": "codex/codex_model.py", "cls": "KiboEggShop", "task": "KiboEggShop"}
+    },
+    "config": {"task": ["KiboEggShop"], "group": []}
+  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -90,7 +103,10 @@
       "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
-      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
+      "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
+      "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -176,7 +192,10 @@
       "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
-      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
+      "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"},
+      "KiboCodex": {"file": "dashboard/dashboard_model.py", "cls": "KiboCodex", "task": "Dashboard"},
+      "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
+      "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

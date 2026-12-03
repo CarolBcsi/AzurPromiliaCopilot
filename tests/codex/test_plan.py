@@ -1,0 +1,97 @@
+from tasks.codex.keywords import CodexShopEgg, EggHatch
+from tasks.codex.plan import egg_rank, hatch_card, labour_best, plan_egg_purchase, shop_eggs
+from tasks.codex.record import CodexRecord
+from tasks.kibo.card import CARDS
+from tasks.kibo.keywords import KiboEgg
+
+WOLF, BEAVER, CALF, FOX = (KiboEgg.find(e) for e in ('小雪狼蛋', '河狸仔蛋', '焰哞哞蛋', '小芽狐蛋'))
+DAWN = KiboEgg.find('曦光之蛋')
+RANDOM = KiboEgg.find(20101001)  # 普通的恩赞奇波蛋
+FIRE = KiboEgg.find(30102001)  # 普通奇波蛋·火
+HINT = KiboEgg.find(40003001)  # 闪耀的奇波蛋·火, 似乎含有青华幼狐的气息
+SPARROW = KiboEgg.find('火花雀蛋')
+
+
+def record(collected):
+    r = CodexRecord('/nonexistent/apc.codex.json')
+    r.update(collected, now=1)
+    return r
+
+
+class TestData:
+    def test_hatch(self):
+        assert EggHatch.find(WOLF.id).species == (500020,) and EggHatch.find(WOLF.id).sure
+        assert len(EggHatch.find(DAWN.id).species) == 6 and EggHatch.find(DAWN.id).sure
+        assert EggHatch.find(HINT.id).species == (500609,) and not EggHatch.find(HINT.id).sure
+        assert EggHatch.find(RANDOM.id).species == ()
+        # 苗鸡 has a special variant of the same name, the egg hatches the plain one
+        assert EggHatch.find('苗鸡蛋').species == (500023,)
+
+    def test_shop(self):
+        eggs = shop_eggs()
+        assert [g.cn for g in eggs] == ['小雪狼蛋', '河狸仔蛋', '焰哞哞蛋', '小芽狐蛋']
+        assert all(g.cost == ('common_item', 502002, 75) and g.limit == 2 and g.refresh == (5, '1') for g in eggs)
+        assert [g.hatch.species for g in eggs] == [(500020,), (500261,), (500244,), (500258,)]
+
+    def test_labour(self):
+        # 40-60 in 伐木 / 浇水 / 燃火 / 耕作
+        assert [labour_best(s) for s in (500020, 500261, 500244, 500258)] == [60, 60, 60, 60]
+        assert labour_best(198003) == 0
+
+
+class TestEggRank:
+    def test_order(self):
+        # the codex has 小芽狐 and 火花雀 but not 河狸仔 nor 小雪狼
+        r = record([500258, 500156])
+        eggs = [RANDOM, FIRE, HINT, SPARROW, FOX, BEAVER, WOLF, DAWN]
+        ranked = sorted(eggs, key=lambda e: egg_rank(e, r))
+        # missing species first: 曦光之蛋 (six species the codex lacks, labour up to 75), then 小雪狼 and 河狸仔
+        # (40-60, the egg id breaks the tie); then the strong labour one the codex has
+        assert ranked[:3] == [DAWN, WOLF, BEAVER]
+        assert ranked[3] == FOX
+        assert ranked[4] == SPARROW
+        assert ranked[5] == HINT
+        assert ranked[6:] == [FIRE, RANDOM]
+
+    def test_unknown_codex(self):
+        # never read: nothing counts as missing, labour first
+        r = CodexRecord('/nonexistent/apc.codex.json')
+        assert sorted([RANDOM, SPARROW, WOLF], key=lambda e: egg_rank(e, r)) == [WOLF, SPARROW, RANDOM]
+
+
+class TestHatchCard:
+    def test_cheapest_above_reserve(self):
+        white, green, green2, blue = CARDS[0], CARDS[1], CARDS[2], CARDS[3]
+        assert hatch_card({white: 0, green: 69, blue: 52}, reserve=20) == green
+        assert hatch_card({white: 25, green: 69}, reserve=20) == white
+        assert hatch_card({green: 20, green2: 30}, reserve=20) == green2
+
+    def test_never_strong_cards(self):
+        purple, gold = CARDS[5], CARDS[8]
+        assert hatch_card({purple: 40, gold: 40}, reserve=0) is None
+        assert hatch_card({}, reserve=0) is None
+
+
+class TestPurchase:
+    def offers(self, left=2):
+        return [(g, left) for g in shop_eggs()]
+
+    def test_missing_first(self):
+        r = record([500258, 500020])
+        plan = plan_egg_purchase(self.offers(), r, shells=400, reserve=50)
+        # 350 to spend: 河狸仔 and 焰哞哞 (missing) 2 each = 300, then one more of 小雪狼 would be 375
+        assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 2)]
+
+    def test_labour(self):
+        r = record([500258, 500020, 500261, 500244])
+        plan = plan_egg_purchase(self.offers(), r, shells=1000, reserve=50)
+        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2), ('河狸仔蛋', 2), ('焰哞哞蛋', 2), ('小芽狐蛋', 2)]
+        assert plan_egg_purchase(self.offers(), r, shells=1000, reserve=50, policy='missing') == []
+
+    def test_limits_and_reserve(self):
+        r = record([])
+        assert plan_egg_purchase(self.offers(left=0), r, shells=1000, reserve=50) == []
+        assert plan_egg_purchase(self.offers(), r, shells=124, reserve=50) == []
+        plan = plan_egg_purchase(self.offers(left=1), r, shells=200, reserve=50)
+        assert sum(n for _, n in plan) == 2
+        assert all(isinstance(g, CodexShopEgg) for g, _ in plan)

@@ -172,5 +172,41 @@
         "help": "Kibo caught this week, resets on Monday 04:00"
       }
     }
+  },
+  "KiboCodex": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波图鉴",
+        "help": "星临图志里已收集的奇波 / 全部，每周读一次，孵出新奇波时更新"
+      },
+      "en-US": {
+        "name": "Kibo Codex",
+        "help": "Kibo in the codex (星临图志) of all its cards, read every week and updated when a new kibo hatches"
+      }
+    }
+  },
+  "KiboShell": {
+    "_info": {
+      "zh-CN": {
+        "name": "精致的贝壳",
+        "help": "夏露露村的贝壳，在特殊兑换换奇波蛋"
+      },
+      "en-US": {
+        "name": "Fine Shells",
+        "help": "Shells of 夏露露村, traded for kibo eggs at 特殊兑换"
+      }
+    }
+  },
+  "KiboEggWeek": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周兑换的蛋",
+        "help": "本周在特殊兑换换到的奇波蛋，周一 04:00 重置"
+      },
+      "en-US": {
+        "name": "Eggs This Week",
+        "help": "Kibo eggs bought at 特殊兑换 this week, resets on Monday 04:00"
+      }
+    }
   }
 }

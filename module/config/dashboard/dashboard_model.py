@@ -99,3 +99,15 @@ class KiboCaughtToday(a.DashboardAmount):
 
 class KiboCaughtWeek(a.DashboardAmount):
     ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
+
+
+class KiboCodex(a.DashboardDynamicTotal):
+    pass
+
+
+class KiboShell(a.DashboardAmount):
+    pass
+
+
+class KiboEggWeek(a.DashboardAmount):
+    ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
