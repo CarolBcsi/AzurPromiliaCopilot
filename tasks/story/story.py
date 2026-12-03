@@ -45,7 +45,7 @@ from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.objective import form_name, objective_goal, step_objectives
-from tasks.story.tracker import OCR_TRACKER, quest_state, tracker_entries
+from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
 STORY_STEP_TRIES = 2
@@ -392,13 +392,17 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             out: page_main
         """
         logger.hr(f'Story step {state}', level=2)
-        if state.window is not None and self.story_time(state.window):
-            return
         objectives = step_objectives(state.quest, state.step)
         objective = objectives[0] if objectives else None
         form = form_name(objective.form) if objective is not None else 'unknown'
         if objective is not None:
             logger.attr('StoryObjective', f'{form} {objective.kind} {objective.condition}')
+        # The hours of the step: the HUD's suffix, the graph's window when the suffix is cut off
+        window = state.window
+        if window is None and objective is not None and objective.time:
+            window = TimeWindow(int(objective.time[0]), int(objective.time[1]), 1 if objective.next_day else 0)
+        if window is not None and self.story_time(window):
+            return
         if form in BLOCKER_FORMS:
             logger.warning(f'Story step {state.target.cn}: {form} is not handled yet')
             self.story_blocker = form
