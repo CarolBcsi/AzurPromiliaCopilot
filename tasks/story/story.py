@@ -203,11 +203,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 continue
             entries = tracker_entries(self.device.image, OCR_TRACKER.detect_and_ocr(self.device.image))
             state = None
-            for entry in entries:
-                if entry.is_main_colour:
-                    state = quest_state(entry, main=True)
-                    if state is not None:
-                        break
+            # The gold entry of 星之旅谣 first; a story part inside a dungeon may be drawn in another colour
+            for entry in sorted(entries, key=lambda e: not e.is_main_colour):
+                state = quest_state(entry, main=True)
+                if state is not None:
+                    break
             if state is None:
                 misses += 1
                 if misses >= 2:
