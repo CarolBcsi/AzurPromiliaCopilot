@@ -116,6 +116,44 @@ class MotionModel:
     JUMP = True
 
 
+class DeadReckoning:
+    """
+    Where the character is while the minimap can not tell (fog of war: unexplored ground is drawn black):
+    from the last fix along the bearing the joystick pushes to, at the speed measured before the fix was lost
+    (swimming and riding have their own), or the speed of the motion model. Nothing moves while released.
+    """
+    # Measured speeds below this are a stall, not a speed to go on with
+    SPEED_MIN = 0.5
+
+    def __init__(self, position, now):
+        self.position = (float(position[0]), float(position[1]))
+        self.time = now
+        # Metres reckoned since the last fix
+        self.metres = 0.
+
+    def update(self, controller, now):
+        """
+        Args:
+            controller (GotoController): The walk, its joystick state and the speed it measured
+            now: Time of the frame
+
+        Returns:
+            tuple[float, float]: The position reckoned
+        """
+        dt = max(now - self.time, 0.)
+        self.time = now
+        if controller.down and controller.steer_bearing is not None:
+            speed = controller.speed
+            if speed < self.SPEED_MIN:
+                motion = controller.motion
+                speed = motion.RUN_SPEED if controller.run else motion.WALK_SPEED
+            step = speed * dt
+            rad = np.radians(controller.steer_bearing)
+            self.position = (self.position[0] + step * float(np.sin(rad)), self.position[1] + step * float(np.cos(rad)))
+            self.metres += step
+        return self.position
+
+
 class GotoController:
     # Closer than this, walk
     WALK_DISTANCE = 5.
@@ -153,6 +191,8 @@ class GotoController:
     STILL_DISTANCE = 0.25
     # The first touch after the character stood idle for a while is sometimes ignored by the game:
     # no move at all this long after the finger went down, lift it and put it down again
+    # Going on this much further from the target after a release is a release the game did not take
+    SETTLE_DRIFT = 3.
     RETOUCH_TIME = 1.5
     RETOUCH_DISTANCE = 0.5
     RETOUCH_MAX = 1
@@ -189,8 +229,9 @@ class GotoController:
         self.best_time = 0.
         self.jumps = 0
         self.jump_best = None
-        # After a predictive release, wait for the character to stop before deciding
+        # After a predictive release, wait for the character to stop before deciding, the distance left then
         self.settling = False
+        self.settle_remain = 0.
         # Position when the finger went down, and the number of times it was put down again
         self.down_position = None
         self.retouches = 0
@@ -388,14 +429,20 @@ class GotoController:
                 return Command('arrive')
             if self.down:
                 self.settling = True
+                self.settle_remain = remain
                 return self._release()
             if not moved:
                 return Command('arrive')
             return Command('wait')
         if self.settling:
-            # Released before the target, wait until the character stands, then go on
-            if moved:
+            # Released before the target, wait until the character stands, then go on. One that goes on away
+            # from the target did not take the release: steer it again (bench 12-03 07:28: a mount ran on 78 m
+            # at 7.8 m/s after the release, the walk waited for it to stop)
+            if moved and remain <= self.settle_remain + self.SETTLE_DRIFT:
                 return Command('wait')
+            if moved:
+                logger.info(f'Goto {self.waypoint}: goes on {remain - self.settle_remain:.1f}m after the release, '
+                            f'steer again')
             self.settling = False
 
         # Timeout
@@ -439,6 +486,7 @@ class GotoController:
             stop_next = stop_now - self.speed * self.interval
             if stop_next < -self.threshold or (abs(stop_now) <= self.threshold and abs(stop_next) >= abs(stop_now)):
                 self.settling = True
+                self.settle_remain = remain
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold
         run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())

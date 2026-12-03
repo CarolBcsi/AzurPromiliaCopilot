@@ -1,0 +1,594 @@
+{
+ "plane": 100000,
+ "seed": 11,
+ "tours": [
+  {
+   "teleport": 1000002,
+   "landing": [
+    293.54,
+    -338.08
+   ],
+   "walks": [
+    {
+     "category": "fibre",
+     "object": 1301024,
+     "target": [
+      206.1,
+      -355.1
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 1300906,
+     "target": [
+      268.1,
+      -431.6
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 1300936,
+     "target": [
+      243.5,
+      -342.5
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 6100891,
+     "target": [
+      177.7,
+      -356.5
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 6100794,
+     "target": [
+      260.7,
+      -405.4
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000012,
+   "landing": [
+    -32.184,
+    -584.164
+   ],
+   "walks": [
+    {
+     "category": "fruit",
+     "object": 400033,
+     "target": [
+      -27.3,
+      -531.4
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 400599,
+     "target": [
+      -74.8,
+      -484.6
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 200878,
+     "target": [
+      -104.8,
+      -455.5
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 400572,
+     "target": [
+      -82.9,
+      -519.0
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 200877,
+     "target": [
+      -102.8,
+      -455.4
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000002,
+   "landing": [
+    293.54,
+    -338.08
+   ],
+   "walks": [
+    {
+     "category": "herb",
+     "object": 1301012,
+     "target": [
+      313.4,
+      -390.5
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 6100912,
+     "target": [
+      252.0,
+      -337.0
+     ]
+    },
+    {
+     "category": "flower",
+     "object": 6101007,
+     "target": [
+      236.4,
+      -308.0
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 6101020,
+     "target": [
+      155.9,
+      -341.4
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 1300934,
+     "target": [
+      242.2,
+      -309.7
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000001,
+   "landing": [
+    -220.018,
+    -611.864
+   ],
+   "walks": [
+    {
+     "category": "tree",
+     "object": 400533,
+     "target": [
+      -304.9,
+      -623.9
+     ]
+    },
+    {
+     "category": "flower",
+     "object": 400673,
+     "target": [
+      -252.3,
+      -627.9
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 400529,
+     "target": [
+      -208.1,
+      -695.0
+     ]
+    },
+    {
+     "category": "fibre",
+     "object": 401075,
+     "target": [
+      -220.0,
+      -596.6
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 7002079,
+     "target": [
+      -184.3,
+      -644.7
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000013,
+   "landing": [
+    91.075,
+    -330.161
+   ],
+   "walks": [
+    {
+     "category": "stone",
+     "object": 1300941,
+     "target": [
+      78.6,
+      -382.5
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 6101018,
+     "target": [
+      157.6,
+      -341.4
+     ]
+    },
+    {
+     "category": "ore",
+     "object": 1300911,
+     "target": [
+      95.5,
+      -322.8
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 6100811,
+     "target": [
+      160.2,
+      -344.2
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 800100,
+     "target": [
+      193.4,
+      -358.3
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000011,
+   "landing": [
+    -347.056,
+    -343.329
+   ],
+   "walks": [
+    {
+     "category": "stone",
+     "object": 401140,
+     "target": [
+      -385.2,
+      -379.5
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 400859,
+     "target": [
+      -444.6,
+      -364.4
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 400525,
+     "target": [
+      -364.7,
+      -376.0
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 400527,
+     "target": [
+      -338.8,
+      -323.4
+     ]
+    },
+    {
+     "category": "fibre",
+     "object": 401066,
+     "target": [
+      -273.5,
+      -392.0
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000013,
+   "landing": [
+    91.075,
+    -330.161
+   ],
+   "walks": [
+    {
+     "category": "fruit",
+     "object": 1300859,
+     "target": [
+      58.0,
+      -328.8
+     ]
+    },
+    {
+     "category": "ore",
+     "object": 1300922,
+     "target": [
+      43.7,
+      -288.1
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 5900217,
+     "target": [
+      131.9,
+      -314.3
+     ]
+    },
+    {
+     "category": "fibre",
+     "object": 6100933,
+     "target": [
+      59.8,
+      -291.9
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 1300940,
+     "target": [
+      78.3,
+      -377.0
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000011,
+   "landing": [
+    -347.056,
+    -343.329
+   ],
+   "walks": [
+    {
+     "category": "crop",
+     "object": 400497,
+     "target": [
+      -374.4,
+      -347.7
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 400855,
+     "target": [
+      -445.8,
+      -364.0
+     ]
+    },
+    {
+     "category": "chest",
+     "object": 401157,
+     "target": [
+      -360.4,
+      -364.4
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 400412,
+     "target": [
+      -309.1,
+      -337.5
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 400609,
+     "target": [
+      -339.3,
+      -368.0
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000004,
+   "landing": [
+    437.53,
+    -115.88
+   ],
+   "walks": [
+    {
+     "category": "fibre",
+     "object": 5900790,
+     "target": [
+      525.7,
+      -147.3
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 400018,
+     "target": [
+      447.2,
+      -88.8
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 5900135,
+     "target": [
+      490.8,
+      -19.9
+     ]
+    },
+    {
+     "category": "ore",
+     "object": 5900692,
+     "target": [
+      416.0,
+      -32.9
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 400857,
+     "target": [
+      453.4,
+      -86.2
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000004,
+   "landing": [
+    437.53,
+    -115.88
+   ],
+   "walks": [
+    {
+     "category": "fruit",
+     "object": 400016,
+     "target": [
+      437.3,
+      -174.2
+     ]
+    },
+    {
+     "category": "flower",
+     "object": 5900815,
+     "target": [
+      464.5,
+      -224.9
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 400900,
+     "target": [
+      383.3,
+      -223.7
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 5900705,
+     "target": [
+      392.5,
+      -136.2
+     ]
+    },
+    {
+     "category": "flower",
+     "object": 5900208,
+     "target": [
+      369.1,
+      -63.3
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000012,
+   "landing": [
+    -32.184,
+    -584.164
+   ],
+   "walks": [
+    {
+     "category": "fruit",
+     "object": 400449,
+     "target": [
+      5.9,
+      -621.2
+     ]
+    },
+    {
+     "category": "flower",
+     "object": 400724,
+     "target": [
+      -37.1,
+      -586.5
+     ]
+    },
+    {
+     "category": "fibre",
+     "object": 401086,
+     "target": [
+      -23.9,
+      -622.2
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 400984,
+     "target": [
+      -18.3,
+      -593.6
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 400989,
+     "target": [
+      -80.2,
+      -528.6
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1000001,
+   "landing": [
+    -220.018,
+    -611.864
+   ],
+   "walks": [
+    {
+     "category": "tree",
+     "object": 400542,
+     "target": [
+      -299.3,
+      -671.3
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 1300760,
+     "target": [
+      -262.3,
+      -612.9
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 400541,
+     "target": [
+      -269.1,
+      -689.9
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 400918,
+     "target": [
+      -313.9,
+      -660.7
+     ]
+    },
+    {
+     "category": "fibre",
+     "object": 401074,
+     "target": [
+      -257.7,
+      -580.8
+     ]
+    }
+   ]
+  }
+ ]
+}
