@@ -414,21 +414,31 @@ class TestGridCells:
 
 class TestGates:
     @image('map/minimap/landing_wolf_icons.webp')
-    def test_closed_region(self, main: MapControl):
-        """迹影崖谷 until 歧路分途 / 圣树的职责 are done: its cells blocked for the plans, its landing in it"""
+    def test_closed_gates(self, main: MapControl):
+        """
+        The world gates that close ground stand unless provably open (no quest reader: all of them): the storm wall
+        before 迹影崖谷 until 歧路分途 node 4, the Suya poison boxes until 圣树的职责 node 11; the box around all of
+        弗利斯城邦 is its border, not ground it closes
+        """
         from tasks.map.keywords import Teleport
         from tasks.map.route.walk import BLOCKED
         main.__dict__['minimap'] = FakeTracker((0., 0.))
+        assert {g.id for g in main.nav_gates_closed(100000)} == {200943, 1001409, 1800010, 1800017}
+        assert {g.id for g in main.nav_gates_closed(101000)} == {1400034}
         landing = Teleport.find(1000005).landing
-        assert main.nav_gate_at(100000, landing).id == 100005
+        assert main.nav_gate_at(100000, landing).id == 200943
         assert main.nav_gate_at(100000, (-220., -612.)) is None
+        assert main.nav_gate_at(101000, Teleport.find('弗利斯城·星脉节点').landing) is None
         walk = main.nav_walk(100000)
         assert walk.classes[walk.cell_of(*landing)[::-1]] == BLOCKED
-        # Done: open
-        main.nav_quests_done = lambda: {106019, 106020}
+        # The storm wall taken down: its landing open (no poison box there)
+        main.nav_condition = lambda condition: True if condition == '12045#106019#4' else None
         assert main.nav_gate_at(100000, landing) is None
         walk = main.nav_walk(100000)
         assert walk.classes[walk.cell_of(*landing)[::-1]] != BLOCKED
+        # Put up by a quest step the account provably has not done: not there
+        main.nav_condition = lambda condition: False if condition == '12045#102035#24' else None
+        assert main.nav_gates_closed(101000) == []
 
 
 class TestMarkSolid:

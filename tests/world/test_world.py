@@ -207,11 +207,11 @@ class TestRouteRun:
         assert Teleport.find(1000001) not in teleports and Teleport.find(1000002) in teleports
         assert all(t.arrival_plane_id == 100000 and not t.is_gate for t in teleports)
         main.teleport_locked = set()
-        # 迹影崖谷 is closed until its quests are done (an air wall, poison): not its landing
+        # 迹影崖谷 behind the storm wall until 歧路分途 node 4: not its landing
         assert Teleport.find(1000005) not in teleports
-        main.nav_quests_done = lambda: {106019, 106020}
+        main.nav_condition = lambda condition: True if condition == '12045#106019#4' else None
         assert Teleport.find(1000005) in main.world_teleports(100000)
-        del main.nav_quests_done
+        del main.nav_condition
 
     @image('base/world_day.webp')
     def test_no_start_into_a_closed_region(self, main: World):

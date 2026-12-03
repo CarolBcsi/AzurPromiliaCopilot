@@ -158,21 +158,20 @@ class World(MapControl, BigmapScan):
 
     def world_teleports(self, plane=None):
         """
-        Teleports to plan with: the ones of the plane, without those found locked during this run and those in a
-        region closed to the walks (NAV_GATES).
+        Teleports to plan with: the ones of the plane, without those found locked during this run and those on ground
+        a world gate closes (nav_gates_closed).
 
         Returns:
             list[Teleport]:
         """
         out = []
-        closed = {region.id for region in self.nav_gates_closed()}
         for teleport in Teleport.instances.values():
             if teleport.is_gate or not teleport.landing or teleport in self.teleport_locked:
                 continue
             if plane is not None and teleport.arrival_plane_id != MapPlane.find(plane).id:
                 continue
-            if teleport.region_id in closed:
-                # In a region closed to the walks (NAV_GATES): an air wall, poison
+            if self.nav_gate_at(teleport.arrival_plane_id, teleport.landing) is not None:
+                # On ground a world gate closes: behind an air wall, in poison
                 continue
             out.append(teleport)
         return out
@@ -250,8 +249,8 @@ class World(MapControl, BigmapScan):
         gate = self.nav_gate_at(MapPlane.find(plane).id, position)
         if gate is not None:
             # No plan in there: blocked on the grid, a search over the whole map to find nothing
-            logger.warning(f'Start to ({position[0]:.1f}, {position[1]:.1f}): in {gate.cn}, closed until its quests '
-                           f'{self.NAV_GATES[gate.id]} are done, unresolved')
+            logger.warning(f'Start to ({position[0]:.1f}, {position[1]:.1f}): behind world gate {gate.id} '
+                           f'({gate.kind}, opens at {gate.opens_at or "nothing in the data"}), unresolved')
             return StartChoice('unresolved')
         radius = self.NAV_REACH_METRES if radius is None else radius
         tried = set()

@@ -24,7 +24,8 @@ from module.config.config_file import ConfigFile
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
-from tasks.map.keywords import MapRegion
+from tasks.map.keywords import MapRegion, Teleport, WorldGate
+from tasks.map.keywords.classes import point_in_polygon
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
@@ -119,9 +120,6 @@ class MapControl(NavState):
     NAV_GRID = True
     # Use the roads and the object obstacles of the walk grid (off: the plain terrain classes, for comparisons)
     NAV_ROADS = True
-    # Regions a walk keeps out of until the account has done the main quests that open them: region id -> quest
-    # ids. The owner, 12-04: 迹影崖谷 is closed by an air wall and poison until 歧路分途 / 圣树的职责
-    NAV_GATES = {100005: (106019, 106020)}
 
     @cached_property
     def minimap(self) -> MinimapTracker:
@@ -214,57 +212,80 @@ class MapControl(NavState):
     def _nav_count(self, key):
         self.nav_stats[key] = self.nav_stats.get(key, 0) + 1
 
-    def nav_quests_done(self):
+    def nav_condition(self, condition):
         """
+        Whether the account meets a condition of the game, e.g. '12045#106019#4' (quest 106019 歧路分途, its graph
+        node 4 done), for the world gates (WorldGate.appear / disappear).
+
         Returns:
-            set[int]: Ids of the main quests the account has done, for NAV_GATES; none known here, a quest reader
-                overrides it
+            bool | None: None if not known: no quest reader yet, a reader overrides this
         """
-        return set()
+        return None
 
     def nav_gates_closed(self, plane=None):
         """
+        The world gates that close ground (WorldGate.closes_ground: air walls, poison boxes) and stand for this
+        account as far as is known: one is open only when the account provably took it down (its disappear
+        condition met) or never had it put up (its appear condition provably not met); the owner, 12-04: the storm
+        wall and the poison close 迹影崖谷 until 歧路分途 / 圣树的职责. A box around the ground of its map (more than
+        half of the map's landings inside, 弗利斯城邦 1400023) is the map's border: the ground inside is the map.
+
         Returns:
-            list[MapRegion]: Regions closed to the walks (NAV_GATES), of the plane or of every plane: plans keep out
-                of them, World does not teleport into them
+            list[WorldGate]: Of the plane, or of every plane. Plans keep out of them, World does not start there
         """
-        done = self.nav_quests_done()
         out = []
-        for region_id, quests in self.NAV_GATES.items():
-            region = MapRegion.instances.get(region_id)
-            if region is None or (plane is not None and region.plane_id != plane):
+        for gate in WorldGate.instances.values():
+            if not gate.closes_ground or (plane is not None and gate.plane_id != plane):
                 continue
-            if not all(quest in done for quest in quests):
-                out.append(region)
+            if gate.appear and self.nav_condition(gate.appear) is False:
+                continue
+            if gate.disappear and self.nav_condition(gate.disappear) is True:
+                continue
+            if self._nav_gate_encloses_map(gate):
+                continue
+            out.append(gate)
         return out
+
+    @staticmethod
+    def _nav_gate_encloses_map(gate):
+        if not gate.footprint:
+            return False
+        landings = [t.landing for t in Teleport.instances.values()
+                    if t.arrival_plane_id == gate.plane_id and t.landing and not t.is_gate]
+        inside = sum(1 for x, z in landings if point_in_polygon(x, z, gate.footprint))
+        return inside * 2 > len(landings) > 0
 
     def nav_gate_at(self, plane, position):
         """
         Returns:
-            MapRegion | None: The closed region (NAV_GATES) a position is in, None if it is in none
+            WorldGate | None: A gate of nav_gates_closed() closing the ground at a position, None if none does
         """
-        for region in self.nav_gates_closed(plane):
-            if region.contains(float(position[0]), float(position[1])):
-                return region
+        for gate in self.nav_gates_closed(plane):
+            if gate.covers(float(position[0]), float(position[1])):
+                return gate
         return None
 
     @cached_property
     def _nav_gate_masks(self):
         """
         Returns:
-            dict: (plane, region id) -> bool array of the walk grid's cells inside the region
+            dict: (plane, gate id) -> bool array of the walk grid's cells of the ground a gate closes
         """
         return {}
 
-    def _nav_gate_mask(self, walk, region):
-        key = (walk.plane, region.id)
+    def _nav_gate_mask(self, walk, gate):
+        key = (walk.plane, gate.id)
         mask = self._nav_gate_masks.get(key)
         if mask is None:
             import cv2
-            points = np.array([[(x - walk.origin[0]) / walk.cell, (walk.origin[1] - z) / walk.cell]
-                               for x, z in region.polygon], dtype=np.int32)
+            polygons = [MapRegion.instances[r].polygon for r in gate.regions if r in MapRegion.instances]
+            if gate.footprint:
+                polygons.append(gate.footprint)
             mask = np.zeros(walk.classes.shape, dtype=np.uint8)
-            cv2.fillPoly(mask, [points], 1)
+            for polygon in polygons:
+                points = np.array([[(x - walk.origin[0]) / walk.cell, (walk.origin[1] - z) / walk.cell]
+                                   for x, z in polygon], dtype=np.int32)
+                cv2.fillPoly(mask, [points], 1)
             mask = mask.astype(bool)
             self._nav_gate_masks[key] = mask
         return mask
@@ -272,8 +293,8 @@ class MapControl(NavState):
     def nav_walk(self, plane=None):
         """
         Returns:
-            WalkGrid: The walk grid of the plane with the obstacles found by stuck walks and the closed regions
-                (NAV_GATES) blocked, None if the plane has none
+            WalkGrid: The walk grid of the plane with the obstacles found by stuck walks and the ground of the closed
+                world gates blocked, None if the plane has none
         """
         plane = self.minimap.plane if plane is None else plane
         walk = load_walk(plane) if plane else None
@@ -290,8 +311,8 @@ class MapControl(NavState):
         for i, j in blocked:
             classes[j, i] = BLOCKED
             walked[j, i] = False
-        for region in gates:
-            mask = self._nav_gate_mask(walk, region)
+        for gate in gates:
+            mask = self._nav_gate_mask(walk, gate)
             classes[mask] = BLOCKED
             walked[mask] = False
         grid = WalkGrid(classes, walk.cell, walk.origin, plane=walk.plane)
