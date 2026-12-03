@@ -89,3 +89,29 @@ class KiboEgg(Keyword):
     @property
     def pet_keyword(self) -> Optional[KiboSpecies]:
         return KiboSpecies.instances.get(self.pet)
+
+
+@dataclass(repr=False, eq=False)
+class StarlinkCardKind(Keyword):
+    """
+    A kind of 星结卡, the card kibo are caught with (pet_catchitem), named after its item, e.g. 普通的星结卡.
+    The id is the card type (the item's subId).
+    """
+    instances: ClassVar = {}
+
+    # common_item id of the card, 0 for the fixed one without an item
+    item: int
+    # Catch value of the card (catchModulus): a kibo's catch_hp against it
+    power: int
+    # Item quality 0 white, 1 green, 2 blue, 3 purple, 4 gold
+    quality: int
+    # Order of the cards from the weakest (pet_catchitem rarityOrder)
+    rarity_order: int
+    # A card that always catches (fixedValue)
+    fixed: bool = False
+
+    QUALITY_COLOURS: ClassVar = ('white', 'green', 'blue', 'purple', 'gold')
+
+    @property
+    def colour(self):
+        return self.QUALITY_COLOURS[self.quality] if 0 <= self.quality < len(self.QUALITY_COLOURS) else ''
