@@ -290,25 +290,10 @@ class WalkGrid:
             b: (x, z) end in metres
 
         Returns:
-            list[tuple]: Points to walk through, ending at b; [b] when the straight line is good, the straight
-                line too when no cheaper path exists
+            list[tuple]: The points of plan(a, b), ending at b (or at the point of the mesh nearest to it); [] when no
+                way is known, never the line to b
         """
-        b = (float(b[0]), float(b[1]))
-        check = self.line(a, b)
-        if check.is_straight:
-            return [b]
-        via = self.mesh_path(a, b)
-        if via is not None:
-            straight = math.hypot(b[0] - a[0], b[1] - a[1])
-            if self.length(a, via) <= max(MESH_DETOUR * straight, straight + MESH_DETOUR_M):
-                return via
-        found = self.astar(a, b)
-        if found is None:
-            return [b]
-        via = self.simplify(a, b, found)
-        if self.path_cost(a, via) < check.cost:
-            return via
-        return [b]
+        return self.plan(a, b).points
 
     def plan(self, a, b, radius=0., heights=None):
         """
@@ -350,7 +335,8 @@ class WalkGrid:
         for _ in range(rounds):
             found = mesh.route(a, b, frozenset(blocked), radius=radius, heights=heights)
             if found.status != 'mesh':
-                return found
+                # Without the triangles of the obstacles a failed search says what they cut off, not a search limit
+                return NavRoute([], 'no_route', 'obstacles') if blocked and found.status == 'search_limit' else found
             via = found.points
             ends = {a, via[-1]}
             hits, here = [], a

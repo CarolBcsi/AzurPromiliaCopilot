@@ -544,7 +544,8 @@ class NavMesh:
             return NavRoute([end], 'mesh', 'same triangle')
         blocked = blocked - {start, goal}
         corridor, reason = self.corridor(start, goal, a, end, blocked)
-        if corridor is None and reason in ('limit', 'margin'):
+        # The graph's components prove a way only without blocked triangles: with them a wider search is no surer
+        if corridor is None and reason in ('limit', 'margin') and not blocked:
             corridor, reason = self.corridor(start, goal, a, end, blocked, margin=SEARCH_MARGIN * RETRY_FACTOR,
                                              limit=SEARCH_LIMIT * RETRY_FACTOR)
         if corridor is None:

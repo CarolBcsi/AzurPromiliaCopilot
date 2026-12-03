@@ -75,7 +75,12 @@ def choose_start(walk, position, target, landings=(), radius=0., heights=None):
     for _, teleport, start in sorted(ranked, key=lambda r: r[0])[:LANDINGS]:
         options.append(('teleport', teleport, start, TELEPORT_S))
     best = StartChoice('unresolved')
+    # The straight line is the least a walk takes: plan in that order, none whose least cannot beat the best so far
+    options.sort(key=lambda o: math.hypot(target[0] - o[2][0], target[1] - o[2][1]) / WALK_M_PER_S + o[3])
     for kind, teleport, start, extra in options:
+        bound = math.hypot(target[0] - start[0], target[1] - start[1]) / WALK_M_PER_S + extra
+        if bound >= best.seconds:
+            break
         found = walk.plan(start, target, radius=radius, heights=heights if kind == 'walk' else None)
         if not found.ok:
             continue

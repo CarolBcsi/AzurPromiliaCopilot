@@ -58,7 +58,9 @@ def check_walk(walk, segments, objects):
         ratios = []
         for k in pick:
             a, b = segments[k]
-            via = walk.path(a, b)
+            via = walk.plan(a, b).points
+            if not via:
+                continue
             length, here = 0., a
             for point in via:
                 length += math.hypot(point[0] - here[0], point[1] - here[1])

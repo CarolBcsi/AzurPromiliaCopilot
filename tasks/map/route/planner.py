@@ -276,7 +276,12 @@ def route_points(walk, roads, a, b, detours=True):
         road = roads.route(walk, a, b)
         if road is not None and road.cost < OFFROAD * float(walk_costs(walk, [a], [b])[0]):
             return road
-    points = walk.path(a, b) if walk is not None and detours else [b]
+    if walk is not None and detours:
+        found = walk.plan(a, b)
+        # No way known: no points, the leg leaves the target unresolved instead of walking the line blind
+        points = found.points if found.ok else []
+    else:
+        points = [b]
     metres, here = 0., a
     for point in points:
         metres += math.hypot(point[0] - here[0], point[1] - here[1])
@@ -503,6 +508,9 @@ def _leg(teleport, targets, walk, roads, detours, plan):
             plan.segments_blocked += line.is_blocked
         route = route_points(walk, roads, here, target.position, detours=detours)
         points = route.points
+        if not points:
+            plan.unreachable.append(target)
+            continue
         if route.road > 0:
             plan.segments_road += 1
             plan.road_ends.extend(route.ends)

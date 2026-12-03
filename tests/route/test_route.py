@@ -85,11 +85,12 @@ def test_detours():
     via = grid.path(a, b)
     assert grid.path_cost(a, via) < grid.line(a, b).cost
     assert all(grid.line(p, q).water < 5 for p, q in zip([a] + via, via))
-    # A closed target: the straight line is kept, the controller will find it blocked
+    # A closed target: no plan, and no blind line to walk either
     closed = synthetic_grid()
     closed.classes[0:10, 50:52] = BLOCKED
     closed._cost = None
-    assert closed.path((80., 100.), (120., 100.)) == [(120., 100.)]
+    assert closed.path((80., 100.), (120., 100.)) == []
+    assert closed.plan((80., 100.), (120., 100.))[1:] == ('no_route', 'grid')
 
 
 def test_vectorised_costs_match_lines():
