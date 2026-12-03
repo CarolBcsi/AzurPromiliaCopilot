@@ -38,9 +38,10 @@ from tasks.combat.field import FieldCombat
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.resource.resource import distance
+from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
-from tasks.stroll.census import Census
+from tasks.stroll.census import CENSUS_SNAP, Census
 from tasks.stroll.draw import draw_plan, save_image
 from tasks.stroll.ground import (
     REASONS, account_reach, fogged_regions, gate_name, map_ground, plane_landings, region_gate, star_nodes)
@@ -57,6 +58,24 @@ STROLL_DASHBOARD = {100000: 'StrollValley', 101000: 'StrollCity', 200000: 'Strol
 UID_AREA = (100, 694, 240, 720)
 # Results of a leg besides LEG_DONE
 LEG_LOCKED = 'locked'
+# Metres a chest indicator reaches (world_entity_tips: 30 on the ground, 40 in the air)
+CENSUS_RANGE = 40
+
+
+def data_chest(plane, position):
+    """
+    Returns:
+        tuple[int, tuple]: Object id and position of the chest of the map data within CENSUS_SNAP metres of a position,
+            0 and the position if none
+    """
+    best, best_distance = None, CENSUS_SNAP
+    for row in load_objects(plane).rows('chest'):
+        d = math.hypot(row[0] - position[0], row[1] - position[1])
+        if d <= best_distance:
+            best, best_distance = row, d
+    if best is None:
+        return 0, position
+    return int(best[3]), (float(best[0]), float(best[1]))
 
 
 class Stroll(FieldCombat, World):
@@ -231,15 +250,23 @@ class Stroll(FieldCombat, World):
     def stroll_census_look(self, position):
         """
         Chest indicators of the world HUD: where the chests are (distance under the indicator, bearing on screen with
-        the camera of the view cone), into the census for the Chest task. Nothing is opened here.
+        the camera of the view cone), into the census for the Chest task; a chest of the map data near the estimate
+        is that chest. Nothing is opened here.
         """
         camera = self.minimap.result.camera
         if camera is None:
             return
         for indicator in chest_indicators(self):
+            if indicator.distance > CENSUS_RANGE:
+                # The indicator shows within 30 m on the ground, 40 m in the air: a longer one is misread
+                continue
             chest = indicator_position(indicator, position, camera + GotoController.CONE_OFFSET)
-            if chest is not None and self.stroll_census.add(self.stroll_plane_id, 'chest', chest):
-                logger.info(f'Stroll census: chest at ({chest[0]:.1f}, {chest[1]:.1f}), {indicator}')
+            if chest is None:
+                continue
+            ref, chest = data_chest(self.stroll_plane_id, chest)
+            if self.stroll_census.add(self.stroll_plane_id, 'chest', chest, ref=ref):
+                logger.info(f'Stroll census: chest at ({chest[0]:.1f}, {chest[1]:.1f}), {indicator}'
+                            f'{f", object {ref}" if ref else ", not in the data"}')
 
     def stroll_scan_step(self, position):
         """

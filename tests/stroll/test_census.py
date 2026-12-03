@@ -31,13 +31,27 @@ def test_census(tmp_path):
     # Seen again a few metres off: the same chest, its position the mean of the sightings
     assert not c.add(100000, 'chest', (10. + CENSUS_MERGE / 2, 10.), now=200)
     assert c.add(100000, 'chest', (10. + CENSUS_MERGE * 3, 10.), now=300)
+    # A chest of the data merges by its object id and keeps its position
+    assert c.add(100000, 'chest', (500., 500.), now=400, ref=123)
+    assert not c.add(100000, 'chest', (540., 500.), now=500, ref=123)
     rows = c.rows(100000, 'chest')
-    assert len(rows) == 2
-    assert rows[0][1] == 12. and rows[0][3:] == [100, 200, 2]
-    assert c.rows(100000, 'chest', since=250) == [rows[1]]
+    assert len(rows) == 3
+    assert rows[0][1] == 10. + CENSUS_MERGE / 4 and rows[0][3:] == [100, 200, 2, 0]
+    assert rows[2][1:] == [500., 500., 400, 500, 2, 123]
+    assert c.rows(100000, 'chest', since=250) == rows[1:]
     assert c.rows(101000) == []
     c.save()
     assert census(tmp_path).rows(100000, 'chest') == rows
+
+
+def test_data_chest():
+    from tasks.map.route.objects import load_objects
+    from tasks.stroll.stroll import data_chest
+    row = load_objects(100000).rows('chest')[0]
+    ref, position = data_chest(100000, (row[0] + 3., row[1] - 4.))
+    assert ref == row[3] and position == (row[0], row[1])
+    assert data_chest(100000, (row[0] + 30., row[1]))[0] in (0, *[r[3] for r in load_objects(100000).rows('chest')])
+    assert data_chest(100000, (5000., 5000.)) == (0, (5000., 5000.))
 
 
 class TestCensusLook:
@@ -50,7 +64,8 @@ class TestCensusLook:
         main.stroll_census_look((0., 0.))
         rows = main.stroll_census.rows(100000, 'chest')
         assert len(rows) == 1
-        _, x, z, *_ = rows[0]
+        _, x, z, *_, ref = rows[0]
+        assert ref == 0
         assert math.hypot(x, z) == pytest.approx(16., abs=0.2)
         focal = SCREEN_CENTRE_X / math.tan(math.radians(CAMERA_FOV / 2))
         bearing = math.degrees(math.atan2(x, z))

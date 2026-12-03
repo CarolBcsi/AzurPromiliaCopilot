@@ -1,11 +1,13 @@
 """
 What a sweep saw on the way, for the other tasks: config/<config name>.census.json (ConfigFile 'census').
 
-Per map, rows [kind, x, z, first seen, last seen, times seen]; a sighting within CENSUS_MERGE metres of a row of its
-kind is that row again. Kinds:
+Per map, rows [kind, x, z, first seen, last seen, times seen, object id]. Kinds:
 - 'chest': a closed field chest by the chest indicator of the world HUD (tasks/chest/indicator.py), where it was
-  estimated from the distance under the indicator and its bearing on screen. Random chests are placed by the server,
-  they are in no table: this is where the Chest task can look for them (the weekly 开启10个野外随机宝箱).
+  estimated from the distance under the indicator and its bearing on screen (the estimates scatter by 10-15 m, their
+  mean converges: live 12-04, rows seen 14-17 times lay 1-3 m from a chest of the data). A sighting within
+  CENSUS_SNAP metres of a one-time chest of the map data is that chest (its object id, still closed); the others
+  are merged within CENSUS_MERGE metres, object id 0: random chests, placed by the server and in no table, where
+  the Chest task can look for them (the weekly 开启10个野外随机宝箱).
 
     census = Census(ConfigFile(self.config, 'census'))
     census.add(100000, 'chest', (x, z))
@@ -15,8 +17,9 @@ kind is that row again. Kinds:
 import math
 import time
 
-# Metres within which a sighting is the row already there
-CENSUS_MERGE = 8.
+# Metres within which a sighting is a chest of the data, or else the row already there
+CENSUS_SNAP = 10.
+CENSUS_MERGE = 20.
 
 
 class Census:
@@ -30,9 +33,13 @@ class Census:
         # Plane id -> rows [kind, x, z, first, last, count]
         self.planes = {int(k): v for k, v in data.get('planes', {}).items()}
 
-    def add(self, plane, kind, position, now=None):
+    def add(self, plane, kind, position, now=None, ref=0):
         """
         A sighting of a kind at a position.
+
+        Args:
+            ref (int): Object id of the thing of the map data it is, 0 if none: rows of an object merge by its id and
+                keep its position, the others by distance with the mean of the sightings
 
         Returns:
             bool: If it is a new row
@@ -40,15 +47,18 @@ class Census:
         now = int(time.time() if now is None else now)
         rows = self.planes.setdefault(int(plane), [])
         for row in rows:
-            if row[0] == kind and math.hypot(row[1] - position[0], row[2] - position[1]) <= CENSUS_MERGE:
-                # The mean of the sightings, the estimate is off by a few metres each time
+            if row[0] != kind or row[6] != ref:
+                continue
+            if ref or math.hypot(row[1] - position[0], row[2] - position[1]) <= CENSUS_MERGE:
                 count = row[5]
-                row[1] = round((row[1] * count + position[0]) / (count + 1), 1)
-                row[2] = round((row[2] * count + position[1]) / (count + 1), 1)
+                if not ref:
+                    # The mean of the sightings, the estimate is off by a few metres each time
+                    row[1] = round((row[1] * count + position[0]) / (count + 1), 1)
+                    row[2] = round((row[2] * count + position[1]) / (count + 1), 1)
                 row[4] = now
                 row[5] = count + 1
                 return False
-        rows.append([kind, round(position[0], 1), round(position[1], 1), now, now, 1])
+        rows.append([kind, round(position[0], 1), round(position[1], 1), now, now, 1, int(ref)])
         return True
 
     def rows(self, plane, kind=None, since=0):
