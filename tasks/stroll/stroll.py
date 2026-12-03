@@ -94,6 +94,11 @@ class Stroll(FieldCombat, World):
     stroll_scan_tap = None
     # The leg before failed: the next one starts from a landing, walking on from a stuck spot gets stuck again
     stroll_trapped = False
+
+    @cached_property
+    def stroll_teleport_failed(self):
+        # Teleports that did not teleport in this run: not read again in it, whatever the big map shows
+        return set()
     # Plane whose fixes go to the track, 0 while none is swept
     stroll_plane_id = 0
 
@@ -127,12 +132,17 @@ class Stroll(FieldCombat, World):
     The account's teleports
     """
 
-    def stroll_teleports(self, plane):
+    def stroll_teleports(self, plane, recheck=False):
         """
         Teleports of the account landing on a map, read on the big map where not known yet: activated ones stay so,
-        locked ones count until the daily reset. The 星脉节点 first (they tell the fog), then the others, but not those
-        landing under fog (nothing to walk from there); a map whose big map can not be read twice in a row (all fog)
-        is not read further, its unknown teleports are left out for this run.
+        locked ones count until the daily reset. A teleport read as locked is read again, the second read counts (a
+        name misread on the world map, an icon covered: live 12-04, five activated nodes read locked once). The
+        星脉节点 first (they tell the fog), then the others, but not those landing under fog (nothing to walk from
+        there); a map whose big map can not be read twice in a row is not read further, its unknown teleports are left
+        out for this run.
+
+        Args:
+            recheck (bool): Read the locked ones again too: the end of a round, before what is left is planned
 
         Returns:
             list[Teleport]: Activated teleports landing on the map
@@ -151,8 +161,13 @@ class Stroll(FieldCombat, World):
                 if ground.contains(i, j) and ground.region[j, i] in fogged:
                     continue
             known = progress.teleport_known(teleport)
+            if recheck and known is False and teleport not in self.stroll_teleport_failed:
+                known = None
+                self.teleport_locked.discard(teleport)
             if known is None and teleport not in self.teleport_locked and unread < self.STROLL_UNREAD:
                 known = self.teleport_activated(teleport)
+                if known is False:
+                    known = self.teleport_activated(teleport)
                 if known is None:
                     unread += 1
                 else:
@@ -160,6 +175,7 @@ class Stroll(FieldCombat, World):
                     progress.set_teleport(teleport, known)
             if known:
                 out.append(teleport)
+                self.teleport_locked.discard(teleport)
             else:
                 # Not for the fallbacks of the walk either (teleport_nearest, world_goto)
                 self.teleport_locked.add(teleport)
@@ -294,6 +310,7 @@ class Stroll(FieldCombat, World):
             teleport = Teleport.instances[leg.teleport]
             if not self.teleport(teleport):
                 self.stroll_progress.set_teleport(teleport, False)
+                self.stroll_teleport_failed.add(teleport)
                 return LEG_LOCKED
             self.map_init(teleport.arrival_plane, teleport.landing)
             self.stroll_progress.break_track(plane.id)
@@ -401,6 +418,13 @@ class Stroll(FieldCombat, World):
                         self.config.task_stop()
                     index += 1
                 else:
+                    # The plan is through. Teleports read locked are read again: a misread, or a node activated during
+                    # the sweep, opens ground; then the plan for what is left takes it in, in the same round
+                    before = {t.id for t in teleports}
+                    teleports = self.stroll_teleports(plane, recheck=True)
+                    if {t.id for t in teleports} - before:
+                        logger.info(f'Stroll {plane.cn}: more teleports activated, plan what is left with them')
+                        continue
                     progress.next_round(plane.id)
                     progress.save()
                     if progress.plane(plane.id)['round'] == REPLAN:
@@ -417,7 +441,7 @@ class Stroll(FieldCombat, World):
         share = self.stroll_progress.share(plane.id, self.stroll_radius, self.stroll_scan)
         group = getattr(self.config, record)
         with self.config.batch_set():
-            group.Value = round(share * 100, 2)
+            group.Value = round(float(share) * 100, 2)
             group.Time = getnow()
 
     def stroll_report(self, plane, teleports):

@@ -63,6 +63,9 @@ class FakeStroll(Stroll):
         # Positions whose walk comes back stuck once
         self.stuck = list(stuck)
         self.interrupt_leg = interrupt_leg
+        self.misread = set()
+        # (legs walked, teleport id): the teleport is activated after that many legs (by the player, meanwhile)
+        self.activate_after = None
         self.legs_walked = 0
         self.glow = 0
         self.checks = []
@@ -74,6 +77,10 @@ class FakeStroll(Stroll):
     # The world
     def teleport_activated(self, teleport):
         self.checks.append(teleport.id)
+        if teleport.id in self.misread:
+            # Read wrong once (a name misread on the world map)
+            self.misread.discard(teleport.id)
+            return False
         return teleport.id in self.activated
 
     def teleport(self, teleport):
@@ -123,6 +130,8 @@ class FakeStroll(Stroll):
         self.legs_walked += 1
         if self.interrupt_leg is not None and self.legs_walked == self.interrupt_leg:
             raise Interrupted
+        if self.activate_after is not None and self.legs_walked == self.activate_after[0]:
+            self.activated.add(self.activate_after[1])
         return super().stroll_leg(plane, leg)
 
     def route_walk(self, via, stop, threshold=None):
@@ -256,3 +265,27 @@ def test_no_landing(fake):
     assert main.teleports == []
     assert progress.plane(VILLAGE.id)['round'] == DONE
     assert FIRST < DONE
+
+
+def test_misread_read_again(fake):
+    # A teleport read locked once is read again, the second read counts
+    main = fake()
+    main.misread = {2000001}
+    main.stroll_progress.planes = {}
+    main.run()
+    assert main.checks.count(2000001) == 2
+    assert main.stroll_progress.teleport_known(Teleport.instances[2000001]) is True
+
+
+def test_activated_meanwhile(fake):
+    # Only 夏露露村 of 新芽山谷 activated at the start; 夏露露村·星脉节点 is activated during the sweep: the end of the
+    # round reads the locked one again and the sweep goes on with it
+    main = fake(activated={1000100})
+    main.activate_after = (2, 2000001)
+    main.run()
+    progress = main.stroll_progress
+    assert progress.is_done(VILLAGE.id)
+    assert progress.teleport_known(Teleport.instances[2000001]) is True
+    # Read twice at the start (locked, read again), then again after the round
+    assert main.checks.count(2000001) >= 3
+    assert progress.share(VILLAGE.id, 100., True) > 0.99
