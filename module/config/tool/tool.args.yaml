@@ -1,0 +1,10 @@
+# 全图逛街: a tool, run once when switched on, it turns itself off when the sweep is complete
+Stroll:
+  args:
+    Maps:
+      value: all
+      option: [ all, MapPlane_100000, MapPlane_101000, MapPlane_200000 ]
+    Radius:
+      value: 100
+      range: 50~150
+    Scan: true

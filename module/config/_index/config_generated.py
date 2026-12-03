@@ -18,6 +18,7 @@ if t.TYPE_CHECKING:
     from ..kiboduel import kiboduel_model as kiboduel
     from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
+    from ..tool import tool_model as tool
 
 
 # This file was auto-generated, do not modify it manually. To generate:
@@ -157,6 +158,13 @@ class ConfigGenerated(AlasioConfigBase):
     KiboDuel: "kiboduel.KiboDuel"
 
     """
+    ========== nav: tool ==========
+    """
+    # ----- Stroll -----
+    # Scheduler: "alasio.Scheduler"
+    Stroll: "tool.Stroll"
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
@@ -190,3 +198,6 @@ class ConfigGenerated(AlasioConfigBase):
     KiboEggWeek: "dashboard.KiboEggWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"
     GrowCrystalExp: "dashboard.GrowCrystalExp"
+    StrollValley: "dashboard.StrollValley"
+    StrollCity: "dashboard.StrollCity"
+    StrollVillage: "dashboard.StrollVillage"

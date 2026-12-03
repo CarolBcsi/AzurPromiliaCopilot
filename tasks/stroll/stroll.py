@@ -1,0 +1,425 @@
+"""
+全图逛街 (Stroll): a tool that sweeps every map the account can reach once, a disc of R metres (集中's range, 100 m)
+carried over all of its ground, then turns itself off. Interrupted, the next run goes on where it stopped.
+
+Per map (planner.py, ground.py):
+1. The account's teleports of the map are read on the big map (activated ones stay so, locked ones until the daily
+   reset): its landings, and its fog (a region opens with its 星脉节点).
+2. The plan covers the ground the landings' parts reach outside the fog; what it cannot reach is listed with why.
+   The character rides along the lanes; with 集中 on it is used every SCAN_STEP metres on the way (a tap with the
+   second finger while the joystick is held, the glow of the button confirms it), with 集中 off the disc is carried
+   along as it is. Fights on the way are FieldCombat's (only what attacks: nothing is sought), dialogs and popups go
+   to the standard handling, nothing is gathered or opened.
+3. After every leg the progress is saved (ConfigFile 'stroll'): legs done, where 集中 was used, the fixes walked,
+   the points not reached. A point the walk does not get to (stuck, no way, a lost fight) is logged with a masked
+   capture, the leg goes on from its next point; when the plan is through, what the first round missed is planned
+   once more, away from the points that failed.
+4. What was swept is counted from the fixes and scans the run really got, reported against the plan, and shown on
+   the dashboard as the swept share of the map's ground.
+
+SRC's PlannerScan and ALAS's tools (one-shot tasks of the 工具 menu) are the model: run() does the job once; the
+scheduler path is the switch: on, it runs at the next chance and turns itself off when the sweep is complete.
+"""
+import math
+import os
+import time
+
+from alasio.base.image.imfile import image_save
+from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import getnow
+from alasio.ext import env
+from alasio.ext.cache import cached_property
+from alasio.logger import logger
+
+from assets.stroll.asset import STROLL_SCAN
+from module.config.config_file import ConfigFile
+from tasks.combat.field import FieldCombat
+from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.resource.resource import distance
+from tasks.map.route.planner import RouteStop, route_points
+from tasks.map.world.world import World
+from tasks.stroll.draw import draw_plan, save_image
+from tasks.stroll.ground import REASONS, fogged_regions, map_ground, plane_landings
+from tasks.stroll.planner import SCAN_STEP, StrollPlan, plan_key, plan_stroll
+from tasks.stroll.progress import LEG_DONE, REPLAN, StrollProgress
+from tasks.stroll.scan import SCAN_BUTTON, is_scan_fired
+
+# Maps with walk grids, in the order they are swept
+STROLL_PLANES = (100000, 101000, 200000)
+# Dashboard record of each map: the swept share of its ground in percent
+STROLL_DASHBOARD = {100000: 'StrollValley', 101000: 'StrollCity', 200000: 'StrollVillage'}
+# "UID:xxxxxxxxxxx" at the bottom left of every page, blacked out in the captures of failed legs (as
+# dev_tools/collect.py does for the golden tests)
+UID_AREA = (100, 694, 240, 720)
+# Results of a leg besides LEG_DONE
+LEG_LOCKED = 'locked'
+
+
+class Stroll(FieldCombat, World):
+    # Metres from the end of a leg that count as arrived
+    STROLL_ARRIVE = 6.
+    # Seconds a tap of 集中 waits for the glow of the button, taps of one scan at most
+    SCAN_CONFIRM = 1.2
+    SCAN_TRIES = 3
+    # Progress is saved every this many scans during a leg too
+    SCAN_SAVE = 10
+    # A walk on from the leg before starts with the planned way when the character is this close to where it starts
+    STROLL_REJOIN = 30.
+    # Points of a leg not reached before the leg is given up
+    STROLL_LEG_FAILURES = 3
+
+    @cached_property
+    def stroll_progress(self):
+        return StrollProgress(ConfigFile(self.config, 'stroll'))
+
+    # Where 集中 was last used (confirmed), None if not yet in this run
+    stroll_scan_at = None
+    # A tap of 集中 waiting for its glow: (time, position, tries), None if none
+    stroll_scan_tap = None
+    # The leg before failed: the next one starts from a landing, walking on from a stuck spot gets stuck again
+    stroll_trapped = False
+    # Plane whose fixes go to the track, 0 while none is swept
+    stroll_plane_id = 0
+
+    """
+    Options
+    """
+
+    @property
+    def stroll_radius(self):
+        return float(self.config.Stroll.Radius)
+
+    @property
+    def stroll_scan(self):
+        return bool(self.config.Stroll.Scan)
+
+    def stroll_planes(self):
+        """
+        Returns:
+            list[MapPlane]: Maps of the sweep: every map with a walk grid, or the one chosen
+        """
+        chosen = self.config.Stroll.Maps
+        if chosen == 'all':
+            return [MapPlane.find(p) for p in STROLL_PLANES]
+        return [MapPlane.find(chosen)]
+
+    """
+    The account's teleports
+    """
+
+    def stroll_teleports(self, plane):
+        """
+        Teleports of the account landing on a map, read on the big map where not known yet: activated ones stay so,
+        locked ones count until the daily reset. A teleport that can not be read (the big map in the fog) is left out
+        for this run.
+
+        Returns:
+            list[Teleport]: Activated teleports landing on the map
+        """
+        progress = self.stroll_progress
+        out = []
+        for teleport in plane_landings(plane, Teleport.instances.values()):
+            known = progress.teleport_known(teleport)
+            if known is None and teleport not in self.teleport_locked:
+                known = self.teleport_activated(teleport)
+                if known is not None:
+                    progress.set_teleport(teleport, known)
+            if known:
+                out.append(teleport)
+            else:
+                # Not for the fallbacks of the walk either (teleport_nearest, world_goto)
+                self.teleport_locked.add(teleport)
+        progress.save()
+        logger.attr('StrollTeleports', f'{plane.cn}: {[t.cn for t in out]}')
+        return out
+
+    """
+    Plan
+    """
+
+    def stroll_plan(self, plane, teleports):
+        """
+        The plan of a map for this round: the stored one if its key still holds, else a new one for what is left.
+
+        Returns:
+            StrollPlan:
+        """
+        progress = self.stroll_progress
+        state = progress.plane(plane.id)
+        radius, scan = self.stroll_radius, self.stroll_scan
+        stored = progress.plan(plane.id)
+        landings = plane_landings(plane, teleports)
+        key = plan_key(plane, radius, scan, landings, fogged_regions(plane, teleports))
+        if stored is not None and state['key'] == key:
+            return stored
+        swept = progress.swept(plane.id, radius, scan)
+        here = self.minimap.position if self.minimap.plane == plane.id else None
+        logger.info(f'Stroll: plan {plane.cn}, round {state["round"]}')
+        plan = plan_stroll(plane, teleports, radius=radius, scan=scan, swept=swept, avoid=progress.failed(plane.id),
+                           start=here)
+        logger.attr('StrollPlan', plan.summary())
+        progress.set_plan(plane.id, plan)
+        progress.save()
+        self.stroll_image(plane, plan, teleports, 'plan')
+        return plan
+
+    """
+    Walk
+    """
+
+    def nav_track_add(self, position):
+        # Every fix of a walk: the walk grid learns it (MapControl), the sweep counts it and uses 集中 on the way
+        super().nav_track_add(position)
+        if self.stroll_plane_id and position is not None and self.minimap.plane == self.stroll_plane_id:
+            self.stroll_progress.add_fix(self.stroll_plane_id, position)
+            if self.stroll_scan:
+                self.stroll_scan_step(position)
+
+    def stroll_scan_step(self, position):
+        """
+        集中 every SCAN_STEP metres walked: tapped with the second finger while the joystick is held, confirmed by the
+        glow of the button in the next frames, tapped again if it does not glow. A frame of the walk, it never waits.
+
+        Args:
+            position (tuple[float, float]): The fix of this frame
+        """
+        tap = self.stroll_scan_tap
+        tries = 0
+        if tap is not None:
+            tapped, at, tries = tap
+            if is_scan_fired(self.device.image):
+                self.stroll_scan_tap = None
+                self.stroll_scan_at = at
+                progress = self.stroll_progress
+                progress.add_scan(self.stroll_plane_id, at)
+                if len(progress.plane(self.stroll_plane_id)['scans']) % self.SCAN_SAVE == 0:
+                    progress.save()
+                return
+            if time.time() - tapped < self.SCAN_CONFIRM:
+                return
+            if tries >= self.SCAN_TRIES:
+                logger.warning(f'Stroll: 集中 did not glow after {tries} taps at ({at[0]:.1f}, {at[1]:.1f})')
+                self.stroll_scan_tap = None
+                self.stroll_scan_at = at
+                return
+        elif self.stroll_scan_at is not None and distance(position, self.stroll_scan_at) < SCAN_STEP:
+            return
+        if not self.appear(STROLL_SCAN):
+            # Covered, or no button here
+            return
+        self.joystick.tap(SCAN_BUTTON)
+        self.stroll_scan_tap = (time.time(), tuple(position), tries + 1)
+
+    def stroll_here(self, plane):
+        """
+        Returns:
+            tuple[float, float] | None: Where the character is on the map, None if elsewhere or unknown
+        """
+        found = self.world_position()
+        if found is None or found[0].id != plane.id:
+            return None
+        return found[1]
+
+    def stroll_walk(self, plane, via, position):
+        """
+        Walk through via points to a position.
+
+        Returns:
+            str: 'arrive', or why not: 'stuck', 'timeout', 'lost', 'unreachable'
+        """
+        stop = RouteStop(position=tuple(position[:2]), kind='stroll')
+        return self.route_walk(list(via), stop, threshold=self.STROLL_ARRIVE)
+
+    def stroll_join(self, plane, leg):
+        """
+        Get to where a leg's way starts: its teleport, or the end of the leg before (where the character should be).
+
+        Returns:
+            list | str: The via points to the first stop from here, LEG_LOCKED if the teleport is not activated,
+                'lost' if the character is not found on the map
+        """
+        if leg.teleport:
+            teleport = Teleport.instances[leg.teleport]
+            if not self.teleport(teleport):
+                self.stroll_progress.set_teleport(teleport, False)
+                return LEG_LOCKED
+            self.map_init(teleport.arrival_plane, teleport.landing)
+            self.stroll_progress.break_track(plane.id)
+            return list(leg.stops[0].via)
+        if self.stroll_trapped:
+            teleport = self.teleport_nearest(plane, leg.start)
+            if teleport is None:
+                return 'lost'
+            self.map_init(teleport.arrival_plane, teleport.landing)
+            self.stroll_progress.break_track(plane.id)
+            walk = self.nav_walk(plane)
+            return route_points(walk, None, teleport.landing, leg.start).points[:-1] if walk is not None else []
+        here = self.stroll_here(plane)
+        if here is not None and leg.origin is not None and math.dist(here, leg.origin) <= self.STROLL_REJOIN:
+            return list(leg.stops[0].via)
+        # Not where the leg's way starts (a run resumed, a map changed): the World way, walk if close or teleport to
+        # the landing nearest to the start
+        if not self.world_goto(plane, leg.start, threshold=self.STROLL_ARRIVE):
+            return 'lost'
+        return []
+
+    def stroll_leg(self, plane, leg):
+        """
+        Walk a leg: its teleport or the way on, then along its points in one walk (the mount stays on, 集中 on the way).
+        A point the walk does not get to is left, the walk goes on to the next point from where it stands.
+
+        Returns:
+            str: LEG_DONE, LEG_LOCKED (its teleport is not activated: plan again), or why the leg was given up
+        """
+        via = self.stroll_join(plane, leg)
+        if isinstance(via, str):
+            return via
+        stops = leg.stops
+        k, failures = 0, 0
+        while k < len(stops):
+            points = via + [stops[k].position]
+            for stop in stops[k + 1:]:
+                points += list(stop.via) + [stop.position]
+            result = self.stroll_walk(plane, points[:-1], points[-1])
+            if result == 'arrive':
+                return LEG_DONE
+            here = self.minimap.position
+            self.stroll_failed(plane, here or stops[k].position, result)
+            failures += 1
+            if result == 'lost' or here is None or failures >= self.STROLL_LEG_FAILURES:
+                return result
+            # On from the point after the one nearest to where the walk stopped, the walk plans its way there
+            nearest = min(range(k, len(stops)), key=lambda n: distance(here, stops[n].position))
+            k, via = nearest + 1, []
+        return LEG_DONE
+
+    def stroll_failed(self, plane, position, result):
+        """A stop not reached: remembered (no new stop near it this sweep), logged with a capture, UID masked"""
+        logger.warning(f'Stroll: {plane.cn} ({position[0]:.0f}, {position[1]:.0f}) not reached: {result}')
+        self.stroll_progress.add_failed(plane.id, position)
+        image = self.device.image
+        if image is None:
+            return
+        image = image.copy()
+        x1, y1, x2, y2 = UID_AREA
+        image[y1:y2, x1:x2] = 0
+        name = time.strftime('%Y%m%d_%H%M%S')
+        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'stroll',
+                            f'{name}_{plane.id}_{position[0]:.0f}_{position[1]:.0f}_{result}.png')
+        os.makedirs(os.path.dirname(file), exist_ok=True)
+        image_save(file, image)
+
+    """
+    A map
+    """
+
+    def stroll_map(self, plane):
+        """
+        Sweep a map: its rounds, leg by leg from where the last run stopped.
+
+        Returns:
+            bool: If the map is done
+        """
+        progress = self.stroll_progress
+        logger.hr(f'Stroll {plane.cn}', level=1)
+        teleports = self.stroll_teleports(plane)
+        self.stroll_plane_id = plane.id
+        try:
+            while not progress.is_done(plane.id):
+                plan = self.stroll_plan(plane, teleports)
+                index = progress.next_leg(plane.id)
+                while index < len(plan.legs):
+                    leg = plan.legs[index]
+                    logger.hr(f'Stroll {plane.cn} leg {index + 1}/{len(plan.legs)}', level=2)
+                    started = time.time()
+                    result = self.stroll_leg(plane, leg)
+                    self.stroll_trapped = result not in (LEG_DONE, LEG_LOCKED)
+                    progress.add_seconds(plane.id, time.time() - started)
+                    progress.set_leg(plane.id, index, result)
+                    progress.save()
+                    logger.attr('StrollLeg', f'{index + 1}/{len(plan.legs)} {result}, swept '
+                                             f'{progress.share(plane.id, self.stroll_radius, self.stroll_scan):.1%}')
+                    if result == LEG_LOCKED:
+                        # A landing of the plan is not activated: plan what is left without it
+                        teleports = [t for t in teleports if t.id != leg.teleport]
+                        break
+                    self.stroll_dashboard(plane)
+                    if self.config.task_switched():
+                        self.config.task_stop()
+                    index += 1
+                else:
+                    progress.next_round(plane.id)
+                    progress.save()
+                    if progress.plane(plane.id)['round'] == REPLAN:
+                        logger.info(f'Stroll {plane.cn}: plan what the first round missed')
+        finally:
+            self.stroll_plane_id = 0
+        self.stroll_report(plane, teleports)
+        return True
+
+    def stroll_dashboard(self, plane):
+        record = STROLL_DASHBOARD.get(plane.id)
+        if record is None:
+            return
+        share = self.stroll_progress.share(plane.id, self.stroll_radius, self.stroll_scan)
+        group = getattr(self.config, record)
+        with self.config.batch_set():
+            group.Value = round(share * 100, 2)
+            group.Time = getnow()
+
+    def stroll_report(self, plane, teleports):
+        """Log what was planned and what was swept, write the image of the run"""
+        progress = self.stroll_progress
+        state = progress.plane(plane.id)
+        ground = map_ground(plane)
+        radius, scan = self.stroll_radius, self.stroll_scan
+        swept = progress.swept(plane.id, radius, scan)
+        fogged = fogged_regions(plane, teleports)
+        landings = plane_landings(plane, teleports)
+        walkable = ground.walkable([t.landing for t in landings], fogged)
+        gaps = ground.gaps(swept, walkable, fogged, radius)
+        areas = {reason: round(sum(g.area for g in gaps if g.reason == reason)) for reason in REASONS}
+        done = sum(1 for r in state['legs'].values() if r == LEG_DONE)
+        logger.hr(f'Stroll report {plane.cn}', level=2)
+        logger.attr('StrollPlanned', state.get('planned', {}))
+        logger.attr('StrollSwept', f'{ground.share(swept):.2%} of the ground, '
+                                   f'{ground.share(swept, ground.ground & ground.within(walkable, radius)):.2%} '
+                                   f'of what is in reach, {len(progress.scans(plane.id))} scans, '
+                                   f'{state["seconds"] / 60:.1f} min walking, legs done {done}')
+        logger.attr('StrollGaps', areas)
+        for gap in gaps[:10]:
+            logger.info(f'Stroll gap: {gap}')
+        self.stroll_dashboard(plane)
+        plan = progress.plan(plane.id) or StrollPlan(plane=plane.id, radius=radius, scan=scan)
+        self.stroll_image(plane, plan, teleports, 'run', swept=swept, track=progress.track(plane.id),
+                          scans=progress.scans(plane.id))
+
+    def stroll_image(self, plane, plan, teleports, kind, **kwargs):
+        """Debug image of a plan or a run, log/stroll/<time>_<plane>_<kind>.png"""
+        try:
+            image = draw_plan(plan, teleports, **kwargs)
+        except Exception as e:
+            logger.warning(f'Stroll image: {e}')
+            return
+        name = time.strftime('%Y%m%d_%H%M%S')
+        save_image(image, os.path.join(str(env.PROJECT_ROOT), 'log', 'stroll', f'{name}_{plane.id}_{kind}.png'))
+
+    @alasio_task('Stroll')
+    def run(self):
+        progress = self.stroll_progress
+        if not progress.running:
+            logger.info('Stroll: a new sweep')
+            progress.start(self.stroll_radius, self.stroll_scan)
+        progress.radius, progress.scan = self.stroll_radius, self.stroll_scan
+        progress.save()
+        record = self.world_teleports_load()
+        for plane in self.stroll_planes():
+            if progress.is_done(plane.id):
+                continue
+            self.stroll_map(plane)
+            self.world_teleports_save(record)
+        progress.finish()
+        progress.save()
+        logger.info('Stroll: the sweep is complete, the tool turns itself off')
+        self.config.Scheduler.Enable = False
+        self.ui_goto_main()

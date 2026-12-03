@@ -143,5 +143,16 @@
       "task": ["DailyQuest", "BattlePass", "Freebies"],
       "group": []
     }
+  },
+  "tool": {
+    "file": "tool/tool_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "tool/tool_i18n.json"
+    ],
+    "config": {
+      "task": ["Stroll"],
+      "group": []
+    }
   }
 }

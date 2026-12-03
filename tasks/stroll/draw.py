@@ -104,14 +104,15 @@ def draw_plan(plan, teleports, swept=None, track=None, scans=None):
         np.ndarray: RGB image
     """
     from tasks.stroll.ground import fogged_regions
-    from tasks.stroll.planner import route_cover
+    from tasks.stroll.planner import effective_radius, route_cover
     ground = map_ground(plan.plane)
     landings = plane_landings(plan.plane, teleports)
     fogged = fogged_regions(plan.plane, teleports)
     walkable = ground.walkable([t.landing for t in landings], fogged)
+    radius = effective_radius(plan.radius, plan.scan)
     if swept is None:
-        swept = route_cover(ground, plan.legs, plan.radius, plan.scan)
-    image, scale = draw_coverage(ground, swept, gap_masks(ground, swept, walkable, fogged, plan.radius))
+        swept = route_cover(ground, plan.legs, radius)
+    image, scale = draw_coverage(ground, swept, gap_masks(ground, swept, walkable, fogged, radius))
 
     def line(points, color, thickness=1):
         if len(points) < 2:
@@ -124,15 +125,14 @@ def draw_plan(plan, teleports, swept=None, track=None, scans=None):
             approach = [leg.origin] + [(p[0], p[1]) for p in leg.stops[0].via] + [leg.start]
             line(approach, COLOR_APPROACH, 1)
         line(leg.polyline(approach=False), COLOR_LANE, 2 if leg.kind == 'lane' else 1)
-        for stop in leg.stops:
-            if stop.scan:
-                x, y = _px(ground, scale, [stop.position])[0]
-                cv2.circle(image, (int(x), int(y)), 3, COLOR_SCAN, -1, lineType=cv2.LINE_AA)
+        if leg.kind == 'spot':
+            x, y = _px(ground, scale, [leg.start])[0]
+            cv2.circle(image, (int(x), int(y)), 3, COLOR_LANE, -1, lineType=cv2.LINE_AA)
     for polyline in track or ():
         line(polyline, COLOR_TRACK, 1)
     for x, z in scans or ():
         px, py = _px(ground, scale, [(x, z)])[0]
-        cv2.circle(image, (int(px), int(py)), 4, COLOR_TRACK, 1, lineType=cv2.LINE_AA)
+        cv2.circle(image, (int(px), int(py)), 2, COLOR_SCAN, -1, lineType=cv2.LINE_AA)
     used = {t.id for t in landings}
     for teleport in Teleport.instances.values():
         if teleport.is_gate or not teleport.landing or teleport.arrival_plane_id != plan.plane:

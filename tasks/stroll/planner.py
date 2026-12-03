@@ -2,23 +2,25 @@
 The route of 全图逛街 (Stroll) over one map: a disc of radius R carried over all the ground the account can reach, in
 as little time as the walk allows.
 
-1. Lanes, region by region: parallel lines along the long axis of the region's ground (its principal axis), each
-   point snapped to walkable ground (the parts of the account's landings, outside the fog):
-   - 集中 off: the disc is carried along the path, lanes 2R * SPACING apart, a point every SWEEP_STEP metres;
-   - 集中 on: the discs are where 集中 is used, a hexagonal lattice of scan stops, lanes 1.5R * SPACING apart, stops
-     sqrt(3)R * SPACING apart along them, every second lane shifted by half a step: the thinnest covering of the
-     plane by discs.
+集中 scans R = 100 m around the character (game.SCAN_RANGE) and can be used again at once, walking or riding (live
+12-04: two scans 2 s apart while riding both swept the scene): the walk uses it every SCAN_STEP metres, so a lane
+sweeps a band of half-width sqrt(R^2 - (SCAN_STEP / 2)^2) on both sides (98.9 m). Without 集中 the disc is carried as
+it is (R).
+
+1. Lanes, region by region: parallel lines along the long axis of the region's ground (its principal axis), 2R *
+   SPACING apart, a point every SWEEP_STEP metres, each snapped to walkable ground (the parts of the account's
+   landings, outside the fog).
 2. The way between two points of a lane is the navigation mesh's: lanes bend to the mesh. Where it is a long detour
    (a lake, a cliff between them) or there is none, the lane is cut into two legs.
-3. Whatever other legs (or earlier runs) already sweep is dropped, the most redundant first: legs of a lane, scan
-   stops.
-4. Order: legs from the nearest end (集中 off), scan stops in one tour (nearest neighbour, then 2-opt); before a leg
-   the character walks on from the end of the leg before or teleports to the landing from which the leg's start is
-   quickest, whichever is sooner (TELEPORT_SECONDS against walking at PLAN_SPEED).
-5. What the route still misses gets spots: the walkable cell whose disc covers most of the rest, again and again.
+3. A leg whose cells the other legs (or earlier runs) already sweep is dropped, the most redundant first.
+4. What the legs still miss gets spots: the walkable cell whose disc covers most of the rest, again and again.
+5. Order: from the nearest end of a leg (a leg can be walked either way, unless it takes a one-way link); before a
+   leg the character rides on from the end of the leg before or teleports to the landing from which the leg's start
+   is quickest, whichever is sooner (TELEPORT_SECONDS against riding at PLAN_SPEED).
 
-Coverage is counted on the polylines walked (集中 off: lanes, the ways in between, the ways from the landings) or on
-the scan stops (集中 on). Ground farther than R from every walkable cell is listed with why (ground.py Gap).
+Coverage is counted on the legs' own polylines, not on the ways between them (the walk plans those anew when it gets
+there; a run counts its own track and scans). Ground farther than R from every walkable cell is listed with why
+(ground.py Gap).
 
     plan = plan_stroll(100000, teleports=activated, radius=100., scan=True)
     print(plan.summary())
@@ -33,19 +35,21 @@ import numpy as np
 
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.navmesh import LinkPoint
-from tasks.map.route.planner import cost_matrix, order_tour
+from tasks.map.route.planner import cost_matrix
 from tasks.map.route.walk import BLOCKED, WalkGrid
 from tasks.stroll.ground import Gap, MISSED, STOP_CLASSES, STOP_CLASSES_FALLBACK, fogged_regions, map_ground, \
     plane_landings
 
 # Format of the plans (and of their cache): bump when the planning changes
-PLANNER_VERSION = 1
-# Lanes and scans are planned this much closer than the radius allows: the walk passes 3 m off its points and ends a
-# few metres short of a stuck one, and a scan reaches 100 m in 3D (a slope takes some of it)
+PLANNER_VERSION = 2
+# Lanes are planned this much closer than the radius allows: the walk passes 3 m off its points and is pushed aside
+# by rocks and fights, a scan reaches 100 m in 3D (a slope takes some of it)
 SPACING = 0.9
-# 集中 off: a point of a lane every SWEEP_STEP metres; a lane starts and ends LANE_INSET metres inside its band
+# A point of a lane every SWEEP_STEP metres; a lane starts and ends LANE_INSET metres inside its band
 SWEEP_STEP = 40.
 LANE_INSET = 30.
+# 集中 is used every SCAN_STEP metres walked
+SCAN_STEP = 30.
 # A lane is cut where the way between two of its points is longer than DETOUR_FACTOR times the straight line plus
 # DETOUR_EXTRA metres, or where no way is known
 DETOUR_FACTOR = 2.
@@ -56,16 +60,22 @@ GRID_FALLBACK_M = 80.
 # Points of a lane closer than this to the point before are left out
 MERGE_M = 8.
 # Estimates: metres per second on the way (riding 7.8-8.1 m/s, less with its stalls and the turns), seconds of a
-# teleport (15-28 s measured), seconds at a scan stop (stop, 集中, look, ride on)
+# teleport (15-28 s measured)
 PLAN_SPEED = 5.
 TELEPORT_SECONDS = 25.
-SCAN_SECONDS = 8.
-# 集中 has a cooldown of SCAN_CD seconds (game.SCAN_CD 30000 ms): two scans are at least that far apart in time
-SCAN_CD = 30.
 # Spots are added while one sweeps at least GAP_MIN_AREA square metres the route misses
 GAP_MIN_AREA = 64.
-# Walkable cells this close to where a stop failed are not used for new stops
-AVOID_M = 15.
+
+
+def effective_radius(radius, scan):
+    """
+    Returns:
+        float: Metres a lane sweeps on each side: R carried along (集中 off), or the band the scans every SCAN_STEP
+            metres leave (on)
+    """
+    if scan:
+        return math.sqrt(max(radius * radius - (SCAN_STEP / 2) ** 2, 1.))
+    return float(radius)
 
 
 def _point(p):
@@ -99,41 +109,34 @@ def polyline_length(points, start=None):
 
 @dataclass
 class StrollStop:
-    # (x, z) metres where the walk goes
+    # (x, z) metres the walk goes through
     position: tuple
     # Points walked through from the stop before (from the leg's origin for the first stop), LinkPoints kept; empty
-    # for the first stop if the way to it is left to the walk
+    # for the first stop when the way to it is left to the walk
     via: list = field(default_factory=list)
-    # Use 集中 here
-    scan: bool = False
 
     def to_json(self):
         out = {'p': point_to_json(self.position)}
         if self.via:
             out['via'] = [point_to_json(p) for p in self.via]
-        if self.scan:
-            out['scan'] = 1
         return out
 
     @classmethod
     def from_json(cls, data):
-        return cls(position=tuple(point_from_json(data['p'])), via=[point_from_json(p) for p in data.get('via', [])],
-                   scan=bool(data.get('scan')))
+        return cls(position=tuple(point_from_json(data['p'])), via=[point_from_json(p) for p in data.get('via', [])])
 
 
 @dataclass
 class StrollLeg:
     stops: List[StrollStop]
-    # MapRegion id the leg was planned for, 0 for a spot or a tour
+    # MapRegion id the leg was planned for, 0 for a spot
     region: int = 0
     # Teleport id taken before the leg, 0 to walk on from where the leg before ended
     teleport: int = 0
-    # 'lane', 'tour' (scan stops) or 'spot'
+    # 'lane' or 'spot'
     kind: str = 'lane'
     # Where the way to the first stop starts: the landing of the teleport or the end of the leg before, None if unknown
     origin: tuple = None
-    # Stops were left out, the ways between them are planned again (planning only)
-    changed: bool = False
 
     @property
     def start(self):
@@ -142,10 +145,6 @@ class StrollLeg:
     @property
     def end(self):
         return self.stops[-1].position
-
-    @property
-    def scans(self):
-        return [s.position for s in self.stops if s.scan]
 
     def polyline(self, approach=True):
         """
@@ -165,9 +164,7 @@ class StrollLeg:
         return out
 
     def length(self, approach=True):
-        """
-        Metres walked, an approach without a planned way counted as the straight line
-        """
+        """Metres walked, an approach without a planned way counted as the straight line"""
         return polyline_length(self.polyline(approach=approach))
 
     def to_json(self):
@@ -197,7 +194,9 @@ class StrollLeg:
 @dataclass
 class StrollPlan:
     plane: int
+    # Radius of the disc, as set
     radius: float
+    # 集中 is used on the way
     scan: bool
     legs: List[StrollLeg] = field(default_factory=list)
     # Identity of the inputs: planner, data, radius, mode, landings, fog
@@ -231,13 +230,9 @@ class StrollPlan:
         return sum(1 for leg in self.legs if leg.teleport)
 
     @property
-    def scans(self):
-        return sum(len(leg.scans) for leg in self.legs)
-
-    @property
     def seconds(self):
         """Estimate of the time the route takes"""
-        return self.length / PLAN_SPEED + self.teleports * TELEPORT_SECONDS + self.scans * SCAN_SECONDS
+        return self.length / PLAN_SPEED + self.teleports * TELEPORT_SECONDS
 
     def summary(self):
         reasons = {}
@@ -245,8 +240,8 @@ class StrollPlan:
             reasons[gap.reason] = reasons.get(gap.reason, 0.) + gap.area
         return {
             'plane': self.plane, 'radius': self.radius, 'scan': self.scan, 'legs': len(self.legs),
-            'spots': sum(1 for leg in self.legs if leg.kind == 'spot'), 'scans': self.scans,
-            'teleports': self.teleports, 'metres': round(self.length), 'minutes': round(self.seconds / 60, 1),
+            'spots': sum(1 for leg in self.legs if leg.kind == 'spot'), 'teleports': self.teleports,
+            'metres': round(self.length), 'minutes': round(self.seconds / 60, 1),
             'ground_km2': round(self.ground / 1e6, 3), 'walkable_km2': round(self.walkable / 1e6, 3),
             'swept': round(self.share, 4), 'swept_of_coverable': round(self.coverable_share, 4),
             'gaps_m2': {k: round(v) for k, v in reasons.items()}, 'planning_seconds': round(self.seconds_planning, 1),
@@ -325,7 +320,15 @@ class StopIndex:
     parts of the navigation mesh the landings are on first (the mesh has ways between them), then any walkable cell
     """
 
-    def __init__(self, ground, fine_walkable, landings=(), avoid=()):
+    def __init__(self, ground, fine_walkable, landings=(), avoid=(), avoid_m=15.):
+        """
+        Args:
+            ground (MapGround):
+            fine_walkable (np.ndarray): bool on the walk grid
+            landings (list[Teleport]):
+            avoid: [(x, z)] where stops failed: no stop within `avoid_m` of them
+            avoid_m (float):
+        """
         walk = ground.walk
         self.walk = walk
         classes = walk.classes
@@ -334,9 +337,9 @@ class StopIndex:
         mesh = mesh_parts(walk, landings)
         if mesh is not None:
             good &= mesh
+        r = int(math.ceil(avoid_m / walk.cell))
         for x, z in avoid:
             i, j = walk.cell_of(x, z)
-            r = int(math.ceil(AVOID_M / walk.cell))
             j0, i0 = max(0, j - r), max(0, i - r)
             yy, xx = np.ogrid[j0:j + r + 1, i0:i + r + 1]
             disc = (xx - i) ** 2 + (yy - j) ** 2 <= r * r
@@ -367,7 +370,7 @@ class StopIndex:
         for index in (self.good, self.fallback):
             if index is None:
                 continue
-            dist, labels, cells = index
+            dist = index[0]
             block = dist[j * f:(j + 1) * f, i * f:(i + 1) * f]
             ys, xs = np.nonzero(block == 0)
             if not len(xs):
@@ -477,16 +480,15 @@ def principal_axis(points):
     return centre, axis, np.array([-axis[1], axis[0]])
 
 
-def lane_points(ground, target, index, radius, scan):
+def lane_points(ground, target, index, radius):
     """
-    Lanes over the target cells of one region, along the region's long axis.
+    Lanes over the target cells of one region, along the region's long axis, 2 * radius * SPACING apart.
 
     Args:
         ground (MapGround):
         target (np.ndarray): bool, cells the lanes are for
         index (StopIndex):
-        radius (float):
-        scan (bool): 集中 on: a hexagonal lattice of scan stops; off: lanes 2R apart
+        radius (float): Metres a lane sweeps on each side
 
     Returns:
         list[list[tuple]]: Points of each lane, in order along the axis, snapped to walkable cells
@@ -498,38 +500,22 @@ def lane_points(ground, target, index, radius, scan):
     centre, axis, across = principal_axis(points)
     u = (points - centre) @ axis
     v = (points - centre) @ across
-    if scan:
-        spacing = 1.5 * radius * SPACING
-        step = math.sqrt(3) * radius * SPACING
-        snap = step / 2
-    else:
-        spacing = 2 * radius * SPACING
-        step = SWEEP_STEP
-        snap = spacing / 2
+    spacing = 2 * radius * SPACING
     count = max(1, int(math.ceil((v.max() - v.min()) / spacing - 1e-6)))
     centres = (v.max() + v.min()) / 2 + (np.arange(count) - (count - 1) / 2) * spacing
-    base = u.min()
     lanes = []
-    for k, vk in enumerate(centres):
+    for vk in centres:
         band = np.abs(v - vk) <= spacing / 2 + ground.cell
         if not band.any():
             continue
         u0, u1 = float(u[band].min()), float(u[band].max())
-        if scan:
-            offset = step / 2 if k % 2 else 0.
-            first = math.floor((u0 - base - offset) / step)
-            last = math.ceil((u1 - base - offset) / step)
-            us = [base + offset + n * step for n in range(first, last + 1)]
-            us = [x for x in us if u0 - step / 2 <= x <= u1 + step / 2]
-        else:
-            inset = min(LANE_INSET, (u1 - u0) / 2)
-            a, b = u0 + inset, u1 - inset
-            n = max(1, int(math.ceil((b - a) / step)))
-            us = [a + (b - a) * t / n for t in range(n + 1)] if b > a else [a]
+        inset = min(LANE_INSET, (u1 - u0) / 2)
+        a, b = u0 + inset, u1 - inset
+        n = max(1, int(math.ceil((b - a) / SWEEP_STEP)))
         lane = []
-        for x in us:
+        for x in ([a + (b - a) * t / n for t in range(n + 1)] if b > a else [a]):
             world = centre + x * axis + vk * across
-            snapped = index.snap((float(world[0]), float(world[1])), snap)
+            snapped = index.snap((float(world[0]), float(world[1])), spacing / 2)
             if snapped is None:
                 continue
             if lane and math.dist(lane[-1], snapped) < MERGE_M:
@@ -540,7 +526,7 @@ def lane_points(ground, target, index, radius, scan):
     return lanes
 
 
-def build_legs(lanes, walk, region, scan, kind='lane'):
+def build_legs(lanes, walk, region, kind='lane'):
     """
     Join the points of each lane by the ways of the mesh, cut where a way is a long detour or unknown.
 
@@ -549,14 +535,14 @@ def build_legs(lanes, walk, region, scan, kind='lane'):
     """
     legs = []
     for lane in lanes:
-        stops = [StrollStop(position=lane[0], scan=scan)]
+        stops = [StrollStop(position=lane[0])]
         for a, b in zip(lane, lane[1:]):
             points = way(walk, a, b)
             if is_detour(points, a, b):
                 legs.append(StrollLeg(stops=stops, region=region, kind=kind))
-                stops = [StrollStop(position=b, scan=scan)]
+                stops = [StrollStop(position=b)]
                 continue
-            stops.append(StrollStop(position=b, via=points[:-1], scan=scan))
+            stops.append(StrollStop(position=b, via=points[:-1]))
         legs.append(StrollLeg(stops=stops, region=region, kind=kind))
     return legs
 
@@ -572,33 +558,28 @@ def reversed_leg(leg):
     not reversed (Order.order_legs)
     """
     stops = leg.stops
-    out = [StrollStop(position=stops[-1].position, scan=stops[-1].scan)]
+    out = [StrollStop(position=stops[-1].position)]
     for k in range(len(stops) - 2, -1, -1):
         came, stop = stops[k + 1], stops[k]
         # came.via goes from stop to came, without both ends
-        out.append(StrollStop(position=stop.position, via=list(came.via[::-1]), scan=stop.scan))
+        out.append(StrollStop(position=stop.position, via=list(came.via[::-1])))
     return StrollLeg(stops=out, region=leg.region, kind=leg.kind)
 
 
-def leg_cover(ground, leg, radius, approach=False):
+def leg_cover(ground, leg, radius):
     """
     Returns:
-        Cover: Cells a leg sweeps: its scans (集中 on) or its polyline (off)
+        Cover: Cells a leg's own polyline sweeps
     """
-    if leg.stops and leg.stops[0].scan:
-        return ground.window(points=leg.scans, radius=radius)
-    return ground.window(polylines=[leg.polyline(approach=approach)], radius=radius)
+    return ground.window(polylines=[leg.polyline(approach=False)], radius=radius)
 
 
-def route_cover(ground, legs, radius, scan, approach=False):
+def route_cover(ground, legs, radius, approach=False):
     """
     Returns:
-        np.ndarray: bool, cells the legs sweep: the scans (集中 on), or the polylines of the legs (off). The ways
-            between legs are left out unless asked for: the walk plans them anew when it gets there, a run's own track
-            counts what it really swept
+        np.ndarray: bool, cells the legs' polylines sweep. The ways between legs are left out unless asked for: the
+            walk plans them anew when it gets there, a run's own track and scans count what it really swept
     """
-    if scan:
-        return ground.discs([p for leg in legs for p in leg.scans], radius)
     return ground.sweep([leg.polyline(approach=approach) for leg in legs], radius)
 
 
@@ -634,15 +615,9 @@ def drop_redundant(ground, items, swept):
 
 
 def drop_legs(ground, legs, radius, swept):
-    """Leave out legs (集中 off) whose cells other legs or earlier runs sweep"""
+    """Leave out legs whose cells other legs or earlier runs sweep"""
     alive = drop_redundant(ground, [leg_cover(ground, leg, radius) for leg in legs], swept)
     return [leg for leg, keep in zip(legs, alive) if keep]
-
-
-def drop_scans(ground, points, radius, swept):
-    """Leave out scan stops whose disc other stops or earlier runs cover"""
-    alive = drop_redundant(ground, [ground.window(points=[p], radius=radius) for p in points], swept)
-    return [p for p, keep in zip(points, alive) if keep]
 
 
 def gap_points(ground, covered, coverable, walkable, index, radius):
@@ -681,22 +656,108 @@ Order and teleports
 """
 
 
+class Geodesic:
+    """
+    Walking distances over the account's walkable ground on a grid of GEODESIC_CELL metres: a wave grown from a point
+    one cell per step (a cross and a square in turn, within about 8 % of the straight line on open ground) until it
+    reaches everything it can. A cell is passable when a quarter of its walk grid cells are walkable.
+    """
+    CELL = 8.
+    SHARE = 0.25
+
+    def __init__(self, walk, fine_walkable):
+        f = max(1, int(round(self.CELL / walk.cell)))
+        self.cell = walk.cell * f
+        self.origin = walk.origin
+        height, width = -(-walk.height // f), -(-walk.width // f)
+        padded = np.zeros((height * f, width * f), np.float32)
+        padded[:walk.height, :walk.width] = fine_walkable
+        self.passable = (padded.reshape(height, f, width, f).mean(axis=(1, 3)) >= self.SHARE).astype(np.uint8)
+        self.shape = (height, width)
+        self._fields = {}
+        self._cross = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
+        self._square = np.ones((3, 3), np.uint8)
+
+    def cell_of(self, point):
+        i = int((point[0] - self.origin[0]) // self.cell)
+        j = int((self.origin[1] - point[1]) // self.cell)
+        return min(max(i, 0), self.shape[1] - 1), min(max(j, 0), self.shape[0] - 1)
+
+    def _seed(self, point):
+        """The passable cell of a point, or the nearest one within 3 cells; None if none"""
+        i, j = self.cell_of(point)
+        if self.passable[j, i]:
+            return i, j
+        r = 3
+        window = self.passable[max(0, j - r):j + r + 1, max(0, i - r):i + r + 1]
+        ys, xs = np.nonzero(window)
+        if not len(xs):
+            return None
+        k = int(np.argmin((xs + max(0, i - r) - i) ** 2 + (ys + max(0, j - r) - j) ** 2))
+        return int(xs[k] + max(0, i - r)), int(ys[k] + max(0, j - r))
+
+    def field(self, point):
+        """
+        Returns:
+            np.ndarray: float32 metres from the point to every cell, inf where the wave does not get
+        """
+        key = (round(point[0]), round(point[1]))
+        if key in self._fields:
+            return self._fields[key]
+        out = np.full(self.shape, np.inf, np.float32)
+        seed = self._seed(point)
+        if seed is not None:
+            reached = np.zeros(self.shape, np.uint8)
+            reached[seed[1], seed[0]] = 1
+            out[seed[1], seed[0]] = 0.
+            step = 0
+            while 1:
+                step += 1
+                grown = cv2.dilate(reached, self._cross if step % 2 else self._square) & self.passable
+                new = (grown > reached)
+                if not new.any():
+                    break
+                out[new] = step * self.cell
+                reached = grown
+        self._fields[key] = out
+        return out
+
+    def distances(self, starts, ends):
+        """
+        Returns:
+            np.ndarray: (len(starts), len(ends)) metres, inf where no way is known
+        """
+        cells = [self.cell_of(e) for e in ends]
+        jj = np.array([c[1] for c in cells], np.int64)
+        ii = np.array([c[0] for c in cells], np.int64)
+        return np.stack([self.field(s)[jj, ii] for s in starts]) if len(starts) else np.zeros((0, len(ends)))
+
+
 class Order:
     """
-    Transitions between legs: walk on, or teleport to the quickest landing, by estimated seconds
+    Transitions between legs: walk on, or teleport to the quickest landing, by estimated seconds: walking distances of
+    the Geodesic where it has them, the walk grid's line costs otherwise
     """
 
-    def __init__(self, walk, landings):
+    def __init__(self, walk, landings, geodesic=None):
         self.walk = walk
         self.landings = landings
+        self.geodesic = geodesic
         self._landing_points = np.array([t.landing for t in landings], np.float64).reshape(-1, 2)
 
     def walk_seconds(self, starts, ends):
         """
         Returns:
-            np.ndarray: (len(starts), len(ends)) seconds walking, on the walk grid's line costs where close
+            np.ndarray: (len(starts), len(ends)) seconds on the way
         """
-        return cost_matrix(starts, ends, self.walk) / PLAN_SPEED
+        starts = np.asarray(starts, np.float64).reshape(-1, 2)
+        ends = np.asarray(ends, np.float64).reshape(-1, 2)
+        lines = cost_matrix(starts, ends, self.walk)
+        if self.geodesic is None or not len(starts) or not len(ends):
+            return lines / PLAN_SPEED
+        geodesic = self.geodesic.distances(starts, ends)
+        # The wave is coarse: never less than the line on the walk grid
+        return np.where(np.isfinite(geodesic), np.maximum(geodesic, lines), lines * DETOUR_FACTOR) / PLAN_SPEED
 
     def teleport_seconds(self, ends):
         """
@@ -725,7 +786,7 @@ class Order:
     def order_legs(self, legs, start=None):
         """
         Greedy: from where it stands (or a landing), the leg whose nearer end is quickest to get to, walking or by
-        teleport; a leg can be walked either way.
+        teleport; a leg can be walked either way, unless it takes links.
 
         Returns:
             list[tuple[int, bool]]: (leg index, reversed) in order
@@ -757,63 +818,8 @@ class Order:
             here = e - 1 if rev else e + 1
         return out
 
-    def tour(self, points, start=None):
-        """
-        Points in one open tour: nearest neighbour and 2-opt on the walking estimates, from a landing or from where
-        the character stands.
 
-        Returns:
-            list[int]: Indices of the points in order
-        """
-        n = len(points)
-        if not n:
-            return []
-        p = np.array(points, np.float64)
-        d = self.walk_seconds(p, p)
-        d = np.minimum(d, d.T)
-        first, _ = self.teleport_seconds(p)
-        if start is not None:
-            first = np.minimum(first, self.walk_seconds(np.array([start], np.float64), p)[0])
-        # Node 0 stands for the start
-        full = np.zeros((n + 1, n + 1))
-        full[1:, 1:] = d
-        full[0, 1:] = first
-        full[1:, 0] = first
-        return [k - 1 for k in order_tour(full, start=0)[1:]]
-
-
-def tour_legs(points, order, walk, start=None):
-    """
-    Scan stops in one tour, cut into legs where a teleport is quicker than walking on, or the way on is a long detour
-    or unknown.
-
-    Returns:
-        list[StrollLeg]: Legs of scan stops, the ways between their stops planned
-    """
-    tour = order.tour(points, start=start)
-    if not tour:
-        return []
-    p = np.array(points, np.float64)
-    tele, _ = order.teleport_seconds(p)
-    legs = []
-    previous = None
-    for k in tour:
-        position = tuple(points[k])
-        if previous is not None:
-            a = tuple(points[previous])
-            walking = float(order.walk_seconds(p[previous:previous + 1], p[k:k + 1])[0, 0])
-            if walking <= tele[k]:
-                via = way(walk, a, position)
-                if not is_detour(via, a, position):
-                    legs[-1].stops.append(StrollStop(position=position, via=via[:-1], scan=True))
-                    previous = k
-                    continue
-        legs.append(StrollLeg(stops=[StrollStop(position=position, scan=True)], kind='tour'))
-        previous = k
-    return legs
-
-
-def sequence(legs, order, walk, start=None):
+def sequence(legs, order, start=None):
     """
     Returns:
         list[StrollLeg]: Legs in the order of Order.order_legs(), reversed where walked the other way
@@ -831,43 +837,54 @@ def choose_teleports(legs, order, landings, start=None):
     return legs
 
 
-def connect(legs, order, walk, landings, ways=True, start=None):
+def connect(legs, order, walk, landings, start=None):
     """
     The ways to the legs in order: walking on from the end of the leg before (or from `start`), or from the landing of
-    the leg's teleport. A leg with no way from there gets the teleport whose landing has one; a leg no landing has a
-    way to is left out.
-
-    Args:
-        ways (bool): Plan the ways (集中 off: they sweep too); False leaves them to the walk, only the origin is set
+    the leg's teleport. Walking on is kept only while its way is quicker than the quickest teleport (the order chose
+    on estimates, a real way may go round a cliff); a leg no landing has a way to is left out.
 
     Returns:
         list[StrollLeg]: The legs kept, with the origin, the teleport and the via of the first stop set
     """
     out = []
     here = start
+    landing_points = np.array([t.landing for t in landings], np.float64).reshape(-1, 2)
     for leg in legs:
+        teleports = []
+        if landings:
+            seconds = order.walk_seconds(landing_points, np.array([leg.start], np.float64))[:, 0]
+            teleports = [landings[k] for k in np.argsort(seconds)]
+            best = TELEPORT_SECONDS + float(seconds.min())
+        else:
+            best = math.inf
         candidates = []
+        if here is not None and not leg.teleport:
+            points = [leg.start] if math.dist(here, leg.start) <= 1. else way(walk, here, leg.start, grid_m=math.inf)
+            if points is not None and polyline_length(points, here) / PLAN_SPEED <= best:
+                candidates.append((None, points))
         if leg.teleport:
-            candidates.append(Teleport.instances[leg.teleport])
-        elif here is not None:
-            candidates.append(None)
-        seconds = order.walk_seconds(np.array([t.landing for t in landings], np.float64).reshape(-1, 2),
-                                     np.array([leg.start], np.float64))[:, 0] if landings else []
-        candidates += [landings[k] for k in np.argsort(seconds) if landings[k] not in candidates]
-        for teleport in candidates:
-            a = here if teleport is None else teleport.landing
-            if not ways or math.dist(a, leg.start) <= 1.:
-                points = [leg.start]
-            else:
-                points = way(walk, a, leg.start, grid_m=math.inf)
-            if points is None:
-                continue
-            leg.teleport = 0 if teleport is None else teleport.id
-            leg.origin = (float(a[0]), float(a[1]))
-            leg.stops[0].via = points[:-1]
-            out.append(leg)
-            here = leg.end
-            break
+            teleports = [Teleport.instances[leg.teleport]] + [t for t in teleports if t.id != leg.teleport]
+        for teleport in teleports:
+            if candidates:
+                break
+            a = teleport.landing
+            points = [leg.start] if math.dist(a, leg.start) <= 1. else way(walk, a, leg.start, grid_m=math.inf)
+            if points is not None:
+                candidates.append((teleport, points))
+        if not candidates and here is not None:
+            # No landing has a way there: walking on, however long
+            points = way(walk, here, leg.start, grid_m=math.inf)
+            if points is not None:
+                candidates.append((None, points))
+        if not candidates:
+            continue
+        teleport, points = candidates[0]
+        leg.teleport = 0 if teleport is None else teleport.id
+        a = here if teleport is None else teleport.landing
+        leg.origin = (float(a[0]), float(a[1]))
+        leg.stops[0].via = points[:-1]
+        out.append(leg)
+        here = leg.end
     return out
 
 
@@ -877,9 +894,9 @@ def plan_stroll(plane, teleports, radius=100., scan=True, swept=None, avoid=(), 
         plane: MapPlane keyword or id
         teleports (iterable[Teleport]): Teleports the account has activated (any plane, the ones landing here used)
         radius (float): Metres of the disc
-        scan (bool): 集中 on: scans at stops sweep; off: the disc is carried along the path
+        scan (bool): 集中 on: used every SCAN_STEP metres; off: the disc is carried along the path
         swept (np.ndarray): bool on the coverage grid, swept by earlier runs
-        avoid: [(x, z)] where stops failed, no new stop near them
+        avoid: [(x, z)] where stops failed, no new point near them
         start (tuple): (x, z) where the character is on this plane, None to begin with a teleport
 
     Returns:
@@ -893,9 +910,10 @@ def plan_stroll(plane, teleports, radius=100., scan=True, swept=None, avoid=(), 
     fogged = fogged_regions(plane, teleports)
     plan = StrollPlan(plane=plane.id, radius=float(radius), scan=bool(scan),
                       key=plan_key(plane, radius, scan, landings, fogged))
+    sweep = effective_radius(radius, scan)
     fine = ground.fine_walkable([t.landing for t in landings], fogged)
     walkable = ground.reduce(fine)
-    coverable = ground.ground & ground.within(walkable, radius)
+    coverable = ground.ground & ground.within(walkable, sweep)
     swept = np.zeros(ground.shape, bool) if swept is None else swept
     plan.ground = ground.area(ground.ground)
     plan.walkable = ground.area(walkable & ground.ground)
@@ -905,34 +923,22 @@ def plan_stroll(plane, teleports, radius=100., scan=True, swept=None, avoid=(), 
     if walkable.any():
         walk = planning_walk(ground, ground.fog(fogged))
         index = StopIndex(ground, fine, landings=landings, avoid=avoid)
-        order = Order(walk, landings)
+        order = Order(walk, landings, geodesic=Geodesic(walk, fine))
         todo = coverable & ~swept
-        lanes = []
         for region in np.unique(ground.region[walkable]):
-            lanes += [(int(region), lane) for lane in
-                      lane_points(ground, todo & (ground.region == region), index, radius, scan)]
-        if scan:
-            points = [p for _, lane in lanes for p in lane]
-            points = drop_scans(ground, points, radius, swept)
-            covered = ground.discs(points, radius) | swept
-            points += gap_points(ground, covered, coverable, walkable, index, radius)
-            legs = tour_legs(points, order, walk, start=start)
-            legs = choose_teleports(legs, order, landings, start=start)
-            legs = connect(legs, order, walk, landings, ways=False, start=start)
-        else:
-            for region, lane in lanes:
-                legs += build_legs([lane], walk, region, scan)
-            legs = drop_legs(ground, legs, radius, swept)
-            covered = route_cover(ground, legs, radius, scan) | swept
-            legs += [StrollLeg(stops=[StrollStop(position=p)], kind='spot')
-                     for p in gap_points(ground, covered, coverable, walkable, index, radius)]
-            legs = sequence(legs, order, walk, start=start)
-            legs = choose_teleports(legs, order, landings, start=start)
-            legs = connect(legs, order, walk, landings, start=start)
+            lanes = lane_points(ground, todo & (ground.region == region), index, sweep)
+            legs += build_legs(lanes, walk, int(region))
+        legs = drop_legs(ground, legs, sweep, swept)
+        covered = route_cover(ground, legs, sweep) | swept
+        legs += [StrollLeg(stops=[StrollStop(position=p)], kind='spot')
+                 for p in gap_points(ground, covered, coverable, walkable, index, sweep)]
+        legs = sequence(legs, order, start=start)
+        legs = choose_teleports(legs, order, landings, start=start)
+        legs = connect(legs, order, walk, landings, start=start)
     plan.legs = legs
-    covered = route_cover(ground, legs, radius, scan) | swept
+    covered = route_cover(ground, legs, sweep) | swept
     plan.swept = ground.area(covered & ground.ground)
-    plan.gaps = ground.gaps(covered, walkable, fogged, radius)
+    plan.gaps = ground.gaps(covered, walkable, fogged, sweep)
     plan.seconds_planning = time.time() - started
     return plan
 

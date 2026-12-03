@@ -317,5 +317,20 @@
         "en-US": "Kibo Duel"
       }
     }
+  },
+  "tool": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "工具",
+        "en-US": "Tools"
+      }
+    },
+    "card-Stroll-Stroll": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "全图逛街",
+        "en-US": "Full-map Stroll"
+      }
+    }
   }
 }
