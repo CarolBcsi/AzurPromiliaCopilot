@@ -12,6 +12,7 @@ Nothing of an account is in the data or in this module.
     plan = hunt_plan(CodexRecord.for_config(name).collected, TeleportRecord.for_config(name).teleports())
     for target in plan:      # HuntTarget, the walkable ones nearest first
         ...
+    species = missing_species(CodexRecord.for_config(name))    # KiboSpecies to catch, [] if never read
 
 Kinds of source, in the order the plan lists them after the walkable ones:
 - wild: a spot of the species' kibo spawners; fight: a spot of the fights it is in (caught after the fight, if
@@ -321,6 +322,24 @@ def shop_eggs():
         if len(item) >= 2 and item[0] == 'pet_egg':
             out.setdefault(int(item[1]), (good.id, getattr(good, 'shop', 0)))
     return out
+
+
+def missing_species(record):
+    """
+    The species a user's codex lacks that can be caught in the wild: catchable, with a wild placement on some map
+    (KiboSource.wild), not in the codex. For KiboCatch, kibo_spots(plane, teleports, species=missing_species(record)).
+
+    Args:
+        record (CodexRecord): the user's codex (CodexRecord.for_config(name))
+
+    Returns:
+        list[KiboSpecies]: by id, [] when the codex was never read
+    """
+    from tasks.kibo.keywords import KiboSource, KiboSpecies
+    if not record.known:
+        return []
+    return [KiboSpecies.instances[s.id] for s in sorted(KiboSource.instances.values(), key=lambda s: s.id)
+            if s.catchable and s.wild and s.id not in record.collected and s.id in KiboSpecies.instances]
 
 
 def hunt_spots(collected, locked=(), plane=HUNT_PLANES[0]):
