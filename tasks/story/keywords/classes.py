@@ -199,6 +199,10 @@ class QuestObjective:
     level: int = 0
     quest: int = 0
     dungeon: int = 0
+    # The path the objective's NPC walks (follow / chase): the world_path_node id its behaviour tree names (world_ai
+    # pathId#) and its points ((x, y, z), ...) in walking order; 0 / () if none
+    path: int = 0
+    path_points: tuple = ()
 
 
 @dataclass(frozen=True)
