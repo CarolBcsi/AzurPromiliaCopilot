@@ -259,6 +259,27 @@ class TestGoto:
             controller.camera_hint(reading - offset)
         assert abs(angle_diff(controller.camera, 120.)) < 6
 
+    def test_cone_flips_to_the_opposite_side(self):
+        # 灰石遗迹 12-03 14:29: the cone read 300 and 120 by turns, 2-5 frames each; the free run tells the right one
+        def cone(t, character, rng):
+            flipped = int(t / 1.4) % 2 == 1
+            return (character.camera - GotoController.CONE_OFFSET + (180. if flipped else 0.) + rng.normal(0, 3)) % 360
+
+        controller = GotoController(Waypoint((-40., -30.)))
+        character = Character((0., 0.), camera=300.)
+        action, log = simulate(controller, character, cone=cone, seconds=30.)
+        assert action == 'arrive'
+        assert distance(character.p, (-40., -30.)) <= 1.8
+        assert log[-1][0] < 20
+
+    def test_travel_corrects_a_flipped_camera(self):
+        # The camera taken from a flipped reading: the first free run the other way puts it right
+        controller = GotoController(Waypoint((50., 0.)), camera=270.)
+        character = Character((0., 0.), camera=90.)
+        action, log = simulate(controller, character, seconds=30.)
+        assert action == 'arrive'
+        assert abs(angle_diff(controller.camera, 90.)) < 15
+
     def test_slide_not_learnt_while_the_cone_reads(self):
         # Pushed east, the character slides north along a wall: with the cone readable the camera stays
         controller = GotoController(Waypoint((50., 0.)))
