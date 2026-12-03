@@ -110,6 +110,9 @@ class MapControl(NavState):
     nav_riding = False
     # Where the HUD last refused to ride, None if it did not
     nav_mount_refused = None
+    # Put the follower kibo away when stuck twice at one spot (nav_follower_away: it is away now, by the walk)
+    NAV_FOLLOWER_AWAY = True
+    nav_follower_away = False
 
     def map_init(self, plane, position=None, radius=None):
         """
@@ -650,6 +653,12 @@ class MapControl(NavState):
                 return ['stuck']
             again = last_stuck is not None and distance(last_stuck, position) < 6.
             last_stuck = position
+            if again and self.NAV_FOLLOWER_AWAY and not self.nav_follower_away and self.follower_state() == 'out':
+                # Stuck twice at one spot, in a pocket of rocks the follower kibo may stand in the way back:
+                # put it away for the rest of the walk, the walk brings it back at its end
+                if self.follower_set(False):
+                    self.nav_follower_away = True
+                    self._nav_count('follower_away')
             self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
 
@@ -726,6 +735,11 @@ class MapControl(NavState):
                         break
                 if self.nav_riding:
                     self.mount_set(False)
+                if self.nav_follower_away:
+                    if results and results[-1] == 'arrive':
+                        self._nav_count('follower_away_arrive')
+                    self.follower_set(True)
+                    self.nav_follower_away = False
         finally:
             self.device.screenshot_interval_set()
             self.nav_learn()

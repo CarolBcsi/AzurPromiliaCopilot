@@ -385,3 +385,34 @@ class TestMarkSolid:
         i0, j0 = walk.cell_of(-220., -612.)
         ahead = [walk.cell_of(-220. + side, -612. + 3.) for side in (-3., -1., 0., 1., 3.)]
         assert all(c in cells for c in ahead if c != (i0, j0))
+
+
+class TestFollower:
+    @image('map/control/follower_out.webp')
+    def test_out(self, main: MapControl):
+        assert main.follower_state() == 'out'
+
+    @image('map/control/follower_away.webp')
+    def test_away(self, main: MapControl):
+        assert main.follower_state() == 'away'
+
+    @image('map/control/hud_on_foot.webp')
+    def test_stuck_twice_puts_it_away(self, main: MapControl):
+        """Stuck twice at one spot: the follower goes away for the rest of the walk, and comes back at its end"""
+        wall = ((-226., -560.), (-214., -560.))
+        walker = Walker(main, (-220., -580.), walls=[wall])
+        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_block = lambda position, heading, wide=False: None
+        walker.backed = 0.6
+        states = []
+        main.follower_state = lambda: 'out'
+
+        def follower_set(out):
+            states.append(out)
+            return True
+
+        main.follower_set = follower_set
+        assert main.goto(Waypoint((-220., -540.))) == ['stuck']
+        assert states == [False, True]
+        assert main.nav_stats.get('follower_away') == 1
+        assert not main.nav_follower_away
