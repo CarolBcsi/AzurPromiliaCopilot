@@ -420,14 +420,18 @@ class WorldGate(Keyword):
     def is_up(self, done) -> bool:
         """
         Args:
-            done (callable): condition str -> bool, whether the account meets a condition ('12045#106019#4')
+            done (callable): condition str -> True (the account meets it), False (it does not), None (unknown),
+                e.g. done('12045#106019#4')
 
         Returns:
-            bool: The gate stands for that account
+            bool: The gate stands for that account: it is down only when its disappear condition is known met or its
+                appear condition known not met, an unknown condition keeps it up (not provably open stays closed)
         """
-        if self.initially_off or (self.appear and not done(self.appear)):
+        if self.initially_off:
             return False
-        return not (self.disappear and done(self.disappear))
+        if self.disappear and done(self.disappear) is True:
+            return False
+        return not (self.appear and done(self.appear) is False)
 
     def covers(self, x, z) -> bool:
         """If (x, z) is ground this gate closes: inside its regions, or inside its footprint"""
@@ -440,7 +444,7 @@ def closed_gates(plane, done):
     """
     Args:
         plane (MapPlane | int):
-        done (callable): condition str -> bool for the account
+        done (callable): condition str -> True / False / None (unknown) for the account, see WorldGate.is_up
 
     Returns:
         list[WorldGate]: The gates of the plane that close ground for the account

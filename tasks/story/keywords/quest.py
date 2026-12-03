@@ -53,6 +53,9 @@ Quest_102010 = Quest(
         10201001,
         10201014,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 欢迎来到弗利斯
 Quest_102015 = Quest(
@@ -98,6 +101,9 @@ Quest_102015 = Quest(
         10201516,
         10201511,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 鬼魂沉没于此
 Quest_102016 = Quest(
@@ -116,6 +122,9 @@ Quest_102016 = Quest(
     exp=0,
     rewards=(),
     steps=(10201601, 10201602, 10201603),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102017 = Quest(
@@ -134,6 +143,9 @@ Quest_102017 = Quest(
     exp=0,
     rewards=(),
     steps=(10201701, 10201702, 10201703, 10201706, 10201708, 10201704, 10201705, 10201707),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102018 = Quest(
@@ -175,6 +187,9 @@ Quest_102018 = Quest(
         10201815,
         102018071,
     ),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102019 = Quest(
@@ -193,6 +208,9 @@ Quest_102019 = Quest(
     exp=1200,
     rewards=(('currency', 10, 1200), ('currency', 1, 60), ('currency', 2, 3000), ('common_item', 400001, 8)),
     steps=(10201901, 10201902, 10201903, 10201904, 10201905, 10201906, 10201907, 10201908),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 鬼魂沉没于此
 Quest_102020 = Quest(
@@ -211,6 +229,9 @@ Quest_102020 = Quest(
     exp=0,
     rewards=(),
     steps=(10202001, 10202002, 10202004, 10202006, 10202003, 10202005, 10202008, 10202009, 10202007),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102021 = Quest(
@@ -229,6 +250,9 @@ Quest_102021 = Quest(
     exp=0,
     rewards=(),
     steps=(10202101, 10202103, 10202104, 10202105, 10202102),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102022 = Quest(
@@ -262,6 +286,9 @@ Quest_102022 = Quest(
         10202210,
         10202214,
     ),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102023 = Quest(
@@ -280,6 +307,9 @@ Quest_102023 = Quest(
     exp=0,
     rewards=(),
     steps=(10202301, 10202302, 10202305, 10202303, 10202304),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102024 = Quest(
@@ -298,6 +328,9 @@ Quest_102024 = Quest(
     exp=0,
     rewards=(),
     steps=(10202401, 10202402, 10202403, 10202404),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 护宝少女与小毛贼
 Quest_102025 = Quest(
@@ -332,6 +365,9 @@ Quest_102025 = Quest(
         10202514,
         10202513,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 护宝少女与小毛贼
 Quest_102026 = Quest(
@@ -350,6 +386,9 @@ Quest_102026 = Quest(
     exp=0,
     rewards=(),
     steps=(10202601,),
+    dungeon=10073,
+    parent=102025,
+    parent_step=10202510,
 )
 # 鬼魂沉没于此
 Quest_102027 = Quest(
@@ -368,6 +407,9 @@ Quest_102027 = Quest(
     exp=0,
     rewards=(),
     steps=(10202701, 10202703, 10202705, 10202706, 10202707, 10202702, 10202704),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102028 = Quest(
@@ -386,6 +428,9 @@ Quest_102028 = Quest(
     exp=0,
     rewards=(),
     steps=(10202802, 10202803, 10202805, 10202801, 10202804),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 鬼魂沉没于此
 Quest_102029 = Quest(
@@ -404,6 +449,9 @@ Quest_102029 = Quest(
     exp=0,
     rewards=(),
     steps=(10202901, 10202902, 10202903, 10202905, 10202904),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 风起前夕
 Quest_102030 = Quest(
@@ -453,6 +501,9 @@ Quest_102030 = Quest(
         10203020,
         10203024,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 风起前夕
 Quest_102031 = Quest(
@@ -471,6 +522,9 @@ Quest_102031 = Quest(
     exp=0,
     rewards=(),
     steps=(10203101,),
+    dungeon=10093,
+    parent=102030,
+    parent_step=10203028,
 )
 # 鬼魂沉没于此
 Quest_102033 = Quest(
@@ -489,6 +543,9 @@ Quest_102033 = Quest(
     exp=0,
     rewards=(),
     steps=(10203301, 10203302, 10203303, 10203304, 10203305, 10203306),
+    dungeon=10059,
+    parent=102019,
+    parent_step=10201907,
 )
 # 风暴阴霾之下
 Quest_102035 = Quest(
@@ -530,6 +587,9 @@ Quest_102035 = Quest(
         10203521,
         10203522,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 风暴阴霾之下
 Quest_102036 = Quest(
@@ -548,6 +608,9 @@ Quest_102036 = Quest(
     exp=0,
     rewards=(),
     steps=(10203602, 10203601),
+    dungeon=10072,
+    parent=102035,
+    parent_step=10203516,
 )
 # 龙殁逐日之塔
 Quest_104001 = Quest(
@@ -566,6 +629,9 @@ Quest_104001 = Quest(
     exp=0,
     rewards=(),
     steps=(10400101, 10400102, 10400103, 10400104, 10400105, 10400107, 10400106),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104002 = Quest(
@@ -584,6 +650,9 @@ Quest_104002 = Quest(
     exp=0,
     rewards=(),
     steps=(10400201, 10400202, 10400203, 10400204, 10400205),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104003 = Quest(
@@ -602,6 +671,9 @@ Quest_104003 = Quest(
     exp=0,
     rewards=(),
     steps=(10400301, 10400302, 10400303, 10400304),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104004 = Quest(
@@ -620,6 +692,9 @@ Quest_104004 = Quest(
     exp=0,
     rewards=(),
     steps=(10400401, 10400402, 10400403, 10400404, 10400405, 10400406),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104005 = Quest(
@@ -638,6 +713,9 @@ Quest_104005 = Quest(
     exp=0,
     rewards=(),
     steps=(10400504, 10400501, 10400502, 10400503),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104006 = Quest(
@@ -656,6 +734,9 @@ Quest_104006 = Quest(
     exp=0,
     rewards=(),
     steps=(10400601, 10400602, 10400608, 10400603, 10400604, 10400605, 10400606),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104007 = Quest(
@@ -674,6 +755,9 @@ Quest_104007 = Quest(
     exp=0,
     rewards=(),
     steps=(10400607, 10400701, 10400702),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104008 = Quest(
@@ -692,6 +776,9 @@ Quest_104008 = Quest(
     exp=0,
     rewards=(),
     steps=(10400802, 10400803),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104009 = Quest(
@@ -710,6 +797,9 @@ Quest_104009 = Quest(
     exp=0,
     rewards=(),
     steps=(10400804, 10400805, 10400901, 10400902),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104010 = Quest(
@@ -728,6 +818,9 @@ Quest_104010 = Quest(
     exp=0,
     rewards=(),
     steps=(10401008, 10401009),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104011 = Quest(
@@ -746,6 +839,9 @@ Quest_104011 = Quest(
     exp=0,
     rewards=(),
     steps=(10400704, 10400706, 10400707, 10400710, 10400711, 10400708, 10400709, 10401010),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104012 = Quest(
@@ -782,6 +878,9 @@ Quest_104012 = Quest(
         10400720,
         10400725,
     ),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104013 = Quest(
@@ -800,6 +899,9 @@ Quest_104013 = Quest(
     exp=0,
     rewards=(),
     steps=(10400206, 10400211, 10400207, 10400208, 10400209, 10400210),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104014 = Quest(
@@ -818,6 +920,9 @@ Quest_104014 = Quest(
     exp=0,
     rewards=(),
     steps=(10400903,),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 龙殁逐日之塔
 Quest_104015 = Quest(
@@ -836,6 +941,9 @@ Quest_104015 = Quest(
     exp=0,
     rewards=(),
     steps=(10401001, 10401002, 10401005, 10401006, 10401007, 10401003, 10401004),
+    dungeon=10031,
+    parent=107016,
+    parent_step=160372,
 )
 # 星轨起始之迹
 Quest_106001 = Quest(
@@ -854,6 +962,9 @@ Quest_106001 = Quest(
     exp=0,
     rewards=(),
     steps=(1002, 10021, 1001, 10010, 10030, 100301, 10031, 10032, 1003, 10041, 1004, 10042, 10043, 1005),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 星轨起始之迹
 Quest_106002 = Quest(
@@ -872,6 +983,9 @@ Quest_106002 = Quest(
     exp=0,
     rewards=(),
     steps=(1006, 10061, 1008, 10080, 10081, 10070, 1007, 1009, 1010),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 序章 星轨起始之迹
 Quest_106003 = Quest(
@@ -905,6 +1019,9 @@ Quest_106003 = Quest(
         10600314,
         10600301,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 序章 星轨起始之迹
 Quest_106004 = Quest(
@@ -923,6 +1040,9 @@ Quest_106004 = Quest(
     exp=0,
     rewards=(),
     steps=(10600401, 10600402, 10600403, 10600404, 10600405, 10600406, 10600407, 10600408, 10600409),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 夏露露村见闻
 Quest_106009 = Quest(
@@ -952,6 +1072,9 @@ Quest_106009 = Quest(
         ('common_item', 306000, 5),
     ),
     steps=(1100, 1101, 1106, 1107, 11071),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 初见新芽山谷
 Quest_106010 = Quest(
@@ -1025,6 +1148,9 @@ Quest_106010 = Quest(
         1211,
         1112,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 狼的指引
 Quest_106012 = Quest(
@@ -1043,6 +1169,9 @@ Quest_106012 = Quest(
     exp=0,
     rewards=(),
     steps=(1201, 1202, 1203, 1204, 1206, 1207, 1205, 1210, 1208, 1209),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 狼的指引
 Quest_106013 = Quest(
@@ -1091,6 +1220,9 @@ Quest_106013 = Quest(
         1317,
         1318,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 翅膀与尾巴
 Quest_106014 = Quest(
@@ -1115,6 +1247,9 @@ Quest_106014 = Quest(
         ('common_item', 502002, 10),
     ),
     steps=(1401, 1402, 1417, 1403, 1406, 1408, 1410, 1409, 1415, 1407),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 迫近的阴影
 Quest_106015 = Quest(
@@ -1180,6 +1315,9 @@ Quest_106015 = Quest(
         1531,
         1533,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 美食更胜言语
 Quest_106016 = Quest(
@@ -1230,6 +1368,9 @@ Quest_106016 = Quest(
         1608,
         1612,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 圆月破碎之时
 Quest_106017 = Quest(
@@ -1248,6 +1389,9 @@ Quest_106017 = Quest(
     exp=0,
     rewards=(),
     steps=(1701, 1702, 1703, 1705, 1704),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 曾忘却的真相
 Quest_106018 = Quest(
@@ -1272,6 +1416,9 @@ Quest_106018 = Quest(
         ('common_item', 502002, 10),
     ),
     steps=(1801, 1802, 1810, 1813, 1814, 1815, 1816, 1817, 1819, 1820, 1821, 1822),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 歧路分途
 Quest_106019 = Quest(
@@ -1297,6 +1444,9 @@ Quest_106019 = Quest(
         ('common_item', 1100026, 1),
     ),
     steps=(1901, 1902, 1903, 1906, 1907, 1916, 1917, 1918),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 圣树的职责
 Quest_106020 = Quest(
@@ -1357,6 +1507,9 @@ Quest_106020 = Quest(
         20125,
         20126,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 如雪花纷起
 Quest_106021 = Quest(
@@ -1403,6 +1556,9 @@ Quest_106021 = Quest(
         2120,
         2121,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 约定的夙愿之星
 Quest_106022 = Quest(
@@ -1427,6 +1583,9 @@ Quest_106022 = Quest(
         ('common_item', 502002, 10),
     ),
     steps=(2201, 2202, 2203, 2204, 22041, 2205, 22051, 2206, 22061, 2207, 2208, 2209, 2210),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 予你星光
 Quest_106023 = Quest(
@@ -1451,6 +1610,9 @@ Quest_106023 = Quest(
         ('common_item', 502002, 10),
     ),
     steps=(2301, 2314, 2306, 2305, 2307, 2308, 2309, 2313),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 圆月破碎之时
 Quest_106027 = Quest(
@@ -1500,6 +1662,9 @@ Quest_106027 = Quest(
         1735,
         1743,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 稚嫩的羽翼
 Quest_107016 = Quest(
@@ -1566,6 +1731,9 @@ Quest_107016 = Quest(
         16032,
         16034,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 森与雾之庭
 Quest_108016 = Quest(
@@ -1590,6 +1758,9 @@ Quest_108016 = Quest(
         ('common_item', 502002, 10),
     ),
     steps=(16038, 16039, 16040, 16041, 16042, 16043),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 神奇导游带我去
 Quest_202001 = Quest(
@@ -1623,6 +1794,9 @@ Quest_202001 = Quest(
         20200111,
         20200100,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 美丽的秘密
 Quest_202005 = Quest(
@@ -1655,6 +1829,9 @@ Quest_202005 = Quest(
         20200510,
         20200511,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 让我们一起唱首歌
 Quest_202007 = Quest(
@@ -1673,6 +1850,9 @@ Quest_202007 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20200702, 20200703, 20200704, 20200705, 20200706, 20200708, 20200701, 20200700),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 咿欧咿欧
 Quest_202015 = Quest(
@@ -1703,6 +1883,9 @@ Quest_202015 = Quest(
         20201510,
         20201500,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 木灵朵与巨树之家
 Quest_202025 = Quest(
@@ -1721,6 +1904,9 @@ Quest_202025 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20202501, 20202502, 20202503),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 咩咩嗷嗷
 Quest_203003 = Quest(
@@ -1739,6 +1925,9 @@ Quest_203003 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20300301, 20300302, 20300303, 20300304, 20300305, 20300309, 20300306, 20300307, 20300308),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 导电回声
 Quest_203004 = Quest(
@@ -1763,6 +1952,9 @@ Quest_203004 = Quest(
         ('currency', 705, 88),
     ),
     steps=(20300401, 20300402, 20300404, 20300405, 20300406, 20300407, 20300408, 20300403),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 火与浪的协奏曲
 Quest_203008 = Quest(
@@ -1793,6 +1985,9 @@ Quest_203008 = Quest(
         20300810,
         20300800,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 森林也需要护理
 Quest_203009 = Quest(
@@ -1811,6 +2006,9 @@ Quest_203009 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20300901, 20300902, 20300903, 20300904, 20300905, 20300906, 20300907, 20300908, 20300900),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 绒毛危机
 Quest_204003 = Quest(
@@ -1829,6 +2027,9 @@ Quest_204003 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20400300, 20400301, 20400302, 20400303, 20400304, 20400305, 20400306, 20400307, 20400308, 20400309),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 林间白影的守护
 Quest_204004 = Quest(
@@ -1847,6 +2048,9 @@ Quest_204004 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20400401, 20400402, 20400403, 20400404, 20400405, 20400406, 20400407, 20400408),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 指鹿为友
 Quest_204010 = Quest(
@@ -1865,6 +2069,9 @@ Quest_204010 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20401001, 20401002, 20401003, 20401004, 20401005, 20401006, 20401007, 20401008, 20401009),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 糟糕！变菜鸡了！
 Quest_206001 = Quest(
@@ -1883,6 +2090,9 @@ Quest_206001 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(20600101, 20600102, 20600103, 20600113, 20600100),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 迎浪飞翔
 Quest_206011 = Quest(
@@ -1913,6 +2123,9 @@ Quest_206011 = Quest(
         20601100,
         20601104,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 秘密基地
 Quest_206021 = Quest(
@@ -1947,6 +2160,9 @@ Quest_206021 = Quest(
         206021053,
         206021054,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 驮驮龙大调查
 Quest_206022 = Quest(
@@ -1982,6 +2198,9 @@ Quest_206022 = Quest(
         20602210,
         20602213,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 神秘的呼噜
 Quest_206035 = Quest(
@@ -2012,6 +2231,9 @@ Quest_206035 = Quest(
         20603501,
         20603500,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 贝壳怪谈
 Quest_206036 = Quest(
@@ -2045,6 +2267,9 @@ Quest_206036 = Quest(
         20603613,
         20603600,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 来一场奇波对决吧！
 Quest_206047 = Quest(
@@ -2063,6 +2288,9 @@ Quest_206047 = Quest(
     exp=0,
     rewards=(('currency', 2, 1000), ('common_item', 402001, 4)),
     steps=(20604701, 20604702, 20604703),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 宝石之争
 Quest_208007 = Quest(
@@ -2094,6 +2322,9 @@ Quest_208007 = Quest(
         20800712,
         20800713,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 谜一般的村长
 Quest_208013 = Quest(
@@ -2125,6 +2356,9 @@ Quest_208013 = Quest(
         20801311,
         20801312,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 森林奇缘
 Quest_212005 = Quest(
@@ -2161,6 +2395,9 @@ Quest_212005 = Quest(
         21200517,
         21200512,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 慌慌张张的送货之旅
 Quest_213002 = Quest(
@@ -2179,6 +2416,9 @@ Quest_213002 = Quest(
     exp=800,
     rewards=(('currency', 10, 800), ('common_item', 501000, 1), ('currency', 2, 2000), ('common_item', 400001, 5)),
     steps=(21300201, 21300202, 21300203, 21300204),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 米蒂的成人礼
 Quest_213003 = Quest(
@@ -2197,6 +2437,9 @@ Quest_213003 = Quest(
     exp=800,
     rewards=(('currency', 10, 800), ('common_item', 501000, 1), ('currency', 2, 2000), ('common_item', 400001, 5)),
     steps=(21300301, 21300302, 21300303, 21300304, 21300401, 21300402, 21300403),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 米蒂的成人礼
 Quest_213009 = Quest(
@@ -2215,6 +2458,9 @@ Quest_213009 = Quest(
     exp=0,
     rewards=(),
     steps=(21300901,),
+    dungeon=10065,
+    parent=213003,
+    parent_step=21300402,
 )
 # 慌慌张张的送货之旅
 Quest_213010 = Quest(
@@ -2233,6 +2479,9 @@ Quest_213010 = Quest(
     exp=0,
     rewards=(),
     steps=(21301001, 21301002, 21301003, 21301005, 21301006, 21301004, 21301007),
+    dungeon=10084,
+    parent=213002,
+    parent_step=21300203,
 )
 # 慌慌张张的送货之旅
 Quest_213011 = Quest(
@@ -2251,6 +2500,9 @@ Quest_213011 = Quest(
     exp=0,
     rewards=(),
     steps=(21301101, 21301102, 21301103, 21301104),
+    dungeon=10084,
+    parent=213002,
+    parent_step=21300203,
 )
 # 终极奥秘「恩赞石」
 Quest_214001 = Quest(
@@ -2289,6 +2541,9 @@ Quest_214001 = Quest(
         21400406,
         21400502,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 背负一族的荣光
 Quest_216004 = Quest(
@@ -2329,6 +2584,9 @@ Quest_216004 = Quest(
         21600420,
         21600400,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 谁动了它的窝
 Quest_216005 = Quest(
@@ -2370,6 +2628,9 @@ Quest_216005 = Quest(
         21600519,
         21600500,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 软弱的鼻子
 Quest_216006 = Quest(
@@ -2414,6 +2675,9 @@ Quest_216006 = Quest(
         216006091,
         216006092,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 沿着飞翔的轨迹
 Quest_216007 = Quest(
@@ -2460,6 +2724,9 @@ Quest_216007 = Quest(
         21600712,
         21600713,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 拜托了，请微笑
 Quest_216008 = Quest(
@@ -2509,6 +2776,9 @@ Quest_216008 = Quest(
         21600824,
         21600800,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 尾巴的诱惑
 Quest_216009 = Quest(
@@ -2544,6 +2814,9 @@ Quest_216009 = Quest(
         21600921,
         21600901,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 失传的炼金仪式
 Quest_216011 = Quest(
@@ -2579,6 +2852,9 @@ Quest_216011 = Quest(
         21601106,
         21601100,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 修补「雅尔哈穹顶」
 Quest_216019 = Quest(
@@ -2610,6 +2886,9 @@ Quest_216019 = Quest(
         21601911,
         21601912,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 捕梦者
 Quest_218001 = Quest(
@@ -2662,6 +2941,9 @@ Quest_218001 = Quest(
         21800132,
         21800140,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 吵闹的邻居
 Quest_231001 = Quest(
@@ -2680,6 +2962,9 @@ Quest_231001 = Quest(
     exp=500,
     rewards=(('currency', 10, 500), ('common_item', 501002, 1), ('currency', 2, 1500), ('common_item', 400001, 4)),
     steps=(23100102, 23100103, 23100104, 23100105, 23100106, 23100107, 23100108),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 甘泉的恩惠
 Quest_231002 = Quest(
@@ -2731,6 +3016,9 @@ Quest_231002 = Quest(
         23100218,
         23100229,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 洋馆诡影
 Quest_322006 = Quest(
@@ -2779,6 +3067,9 @@ Quest_322006 = Quest(
         32200616,
         32200626,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 缘结一会·一
 Quest_322007 = Quest(
@@ -2810,6 +3101,9 @@ Quest_322007 = Quest(
         32200711,
         32200712,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 缘结一会·二
 Quest_322008 = Quest(
@@ -2840,6 +3134,9 @@ Quest_322008 = Quest(
         32200810,
         32200811,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 缘结一会·三
 Quest_322009 = Quest(
@@ -2872,6 +3169,9 @@ Quest_322009 = Quest(
         32200905,
         32200909,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 美梦与宝物
 Quest_323001 = Quest(
@@ -2912,6 +3212,9 @@ Quest_323001 = Quest(
         32300114,
         32300115,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 美梦与宝物
 Quest_323002 = Quest(
@@ -2945,6 +3248,9 @@ Quest_323002 = Quest(
         32300210,
         32300212,
     ),
+    dungeon=10061,
+    parent=323001,
+    parent_step=32300113,
 )
 # 花之舞
 Quest_330002 = Quest(
@@ -2978,6 +3284,9 @@ Quest_330002 = Quest(
         33000213,
         33000214,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 骑士之宴·一
 Quest_340004 = Quest(
@@ -2996,6 +3305,9 @@ Quest_340004 = Quest(
     exp=300,
     rewards=(('currency', 10, 300), ('currency', 1, 25), ('currency', 2, 1000), ('common_item', 400002, 1)),
     steps=(34000401, 34000402, 34000404, 34000405, 34000406, 34000407, 34000403),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 骑士之宴·二
 Quest_340005 = Quest(
@@ -3014,6 +3326,9 @@ Quest_340005 = Quest(
     exp=300,
     rewards=(('currency', 10, 300), ('currency', 1, 25), ('currency', 2, 1000), ('common_item', 400002, 1)),
     steps=(34000501, 34000502, 34000503, 34000504, 34000506, 34000507, 34000508, 34000509, 34000510, 34000505),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 骑士之宴·三
 Quest_340006 = Quest(
@@ -3045,6 +3360,9 @@ Quest_340006 = Quest(
         34000609,
         34000610,
     ),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 家园扩建·一
 Quest_400001 = Quest(
@@ -3063,6 +3381,9 @@ Quest_400001 = Quest(
     exp=0,
     rewards=(),
     steps=(40000101, 40000102, 40000103),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 奇波对决地区等级
 Quest_400101 = Quest(
@@ -3081,6 +3402,9 @@ Quest_400101 = Quest(
     exp=0,
     rewards=(),
     steps=(40010101, 40010102, 40010103),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 新芽山谷强者对决·一
 Quest_400102 = Quest(
@@ -3099,6 +3423,9 @@ Quest_400102 = Quest(
     exp=0,
     rewards=(),
     steps=(40010200, 40010201, 40010202),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 新芽山谷强者对决·二
 Quest_400103 = Quest(
@@ -3117,6 +3444,9 @@ Quest_400103 = Quest(
     exp=0,
     rewards=(),
     steps=(40010300, 40010301, 40010302),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 新芽山谷强者对决·三
 Quest_400104 = Quest(
@@ -3135,6 +3465,9 @@ Quest_400104 = Quest(
     exp=0,
     rewards=(),
     steps=(40010400, 40010401, 40010402),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 新芽山谷强者对决·四
 Quest_400105 = Quest(
@@ -3153,6 +3486,9 @@ Quest_400105 = Quest(
     exp=0,
     rewards=(),
     steps=(40010500, 40010501, 40010502),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 新芽山谷强者对决·五
 Quest_400106 = Quest(
@@ -3171,6 +3507,9 @@ Quest_400106 = Quest(
     exp=0,
     rewards=(),
     steps=(40010600, 40010601, 40010602),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 弗利斯强者对决·一
 Quest_400107 = Quest(
@@ -3189,6 +3528,9 @@ Quest_400107 = Quest(
     exp=0,
     rewards=(),
     steps=(40010700, 40010701, 40010702),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 弗利斯强者对决·二
 Quest_400108 = Quest(
@@ -3207,6 +3549,9 @@ Quest_400108 = Quest(
     exp=0,
     rewards=(),
     steps=(40010800, 40010801, 40010802),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 弗利斯强者对决·三
 Quest_400109 = Quest(
@@ -3225,6 +3570,9 @@ Quest_400109 = Quest(
     exp=0,
     rewards=(),
     steps=(40010900, 40010901, 40010902),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 弗利斯强者对决·四
 Quest_400110 = Quest(
@@ -3243,6 +3591,9 @@ Quest_400110 = Quest(
     exp=0,
     rewards=(),
     steps=(40011000, 40011001, 40011002),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 奇波对决中心的挑战
 Quest_400112 = Quest(
@@ -3261,6 +3612,9 @@ Quest_400112 = Quest(
     exp=0,
     rewards=(),
     steps=(40011202, 40011204, 40011205, 40011207, 40011208, 40011210, 40011211, 40011212, 40011213),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 群星的试炼·一
 Quest_400201 = Quest(
@@ -3279,6 +3633,9 @@ Quest_400201 = Quest(
     exp=0,
     rewards=(),
     steps=(40020101,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 群星的试炼·二
 Quest_400202 = Quest(
@@ -3297,6 +3654,9 @@ Quest_400202 = Quest(
     exp=0,
     rewards=(),
     steps=(40020201,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 群星的试炼·三
 Quest_400203 = Quest(
@@ -3315,6 +3675,9 @@ Quest_400203 = Quest(
     exp=0,
     rewards=(),
     steps=(40020301,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 群星的试炼·四
 Quest_400204 = Quest(
@@ -3333,6 +3696,9 @@ Quest_400204 = Quest(
     exp=0,
     rewards=(),
     steps=(40020401,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 群星的试炼·五
 Quest_400205 = Quest(
@@ -3351,6 +3717,9 @@ Quest_400205 = Quest(
     exp=0,
     rewards=(),
     steps=(40020501,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 群星的试炼·六
 Quest_400206 = Quest(
@@ -3369,6 +3738,9 @@ Quest_400206 = Quest(
     exp=0,
     rewards=(),
     steps=(),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 成为富翁的第一步！
 Quest_402001 = Quest(
@@ -3387,6 +3759,9 @@ Quest_402001 = Quest(
     exp=0,
     rewards=(),
     steps=(40200101, 40200102, 40200103),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 「星冕杯」 大赛
 Quest_403002 = Quest(
@@ -3405,6 +3780,9 @@ Quest_403002 = Quest(
     exp=0,
     rewards=(),
     steps=(40300201,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 桃笺奇缘
 Quest_404001 = Quest(
@@ -3423,6 +3801,9 @@ Quest_404001 = Quest(
     exp=0,
     rewards=(),
     steps=(40400101,),
+    dungeon=905,
+    parent=404002,
+    parent_step=0,
 )
 # 桃笺奇缘
 Quest_404002 = Quest(
@@ -3441,6 +3822,9 @@ Quest_404002 = Quest(
     exp=0,
     rewards=(),
     steps=(40400201,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 予你星光
 Quest_500001 = Quest(
@@ -3459,6 +3843,9 @@ Quest_500001 = Quest(
     exp=0,
     rewards=(),
     steps=(50000113, 50000101, 50000102, 50000103, 50000106, 50000104, 50000105, 50000107, 50000112),
+    dungeon=10069,
+    parent=106023,
+    parent_step=2314,
 )
 # 糟糕！变菜鸡了！
 Quest_500002 = Quest(
@@ -3477,6 +3864,9 @@ Quest_500002 = Quest(
     exp=0,
     rewards=(),
     steps=(20600104, 20600105, 20600106, 20600107, 20600108, 20600109, 20600110, 20600111, 50000201, 20600112),
+    dungeon=10063,
+    parent=206001,
+    parent_step=20600103,
 )
 # 旧墟沉眠于晶骸之下
 Quest_500011 = Quest(
@@ -3495,6 +3885,9 @@ Quest_500011 = Quest(
     exp=0,
     rewards=(),
     steps=(50001102, 50001101),
+    dungeon=10068,
+    parent=107016,
+    parent_step=16024,
 )
 # 旧墟沉眠于晶骸之下
 Quest_500012 = Quest(
@@ -3513,6 +3906,9 @@ Quest_500012 = Quest(
     exp=0,
     rewards=(),
     steps=(50001201, 50001202),
+    dungeon=10068,
+    parent=107016,
+    parent_step=16024,
 )
 # 旧墟沉眠于晶骸之下
 Quest_500013 = Quest(
@@ -3531,6 +3927,9 @@ Quest_500013 = Quest(
     exp=0,
     rewards=(),
     steps=(50001302, 50001301),
+    dungeon=10068,
+    parent=107016,
+    parent_step=16024,
 )
 # 旧墟沉眠于晶骸之下
 Quest_500014 = Quest(
@@ -3549,6 +3948,9 @@ Quest_500014 = Quest(
     exp=0,
     rewards=(),
     steps=(50001401, 50001402, 50001403, 50001405, 50001404),
+    dungeon=10068,
+    parent=107016,
+    parent_step=16024,
 )
 # 旧墟沉眠于晶骸之下
 Quest_500015 = Quest(
@@ -3567,6 +3969,9 @@ Quest_500015 = Quest(
     exp=0,
     rewards=(),
     steps=(50001501, 50001503, 50001502),
+    dungeon=10068,
+    parent=107016,
+    parent_step=16024,
 )
 # 旧墟沉眠于晶骸之下
 Quest_500016 = Quest(
@@ -3585,6 +3990,9 @@ Quest_500016 = Quest(
     exp=0,
     rewards=(),
     steps=(50001601, 50001602),
+    dungeon=10068,
+    parent=107016,
+    parent_step=16024,
 )
 # 于百约前祈愿
 Quest_500017 = Quest(
@@ -3615,6 +4023,9 @@ Quest_500017 = Quest(
         10004205,
         10004207,
     ),
+    dungeon=10067,
+    parent=106018,
+    parent_step=1821,
 )
 # 击败巨刺凶鸟
 Quest_500018 = Quest(
@@ -3633,6 +4044,9 @@ Quest_500018 = Quest(
     exp=0,
     rewards=(),
     steps=(50001801,),
+    dungeon=10071,
+    parent=107016,
+    parent_step=16033,
 )
 # 千丝系桃缘
 Quest_500019 = Quest(
@@ -3651,6 +4065,9 @@ Quest_500019 = Quest(
     exp=0,
     rewards=(),
     steps=(50001901, 50001902, 50001903, 50001904, 50001905),
+    dungeon=10500,
+    parent=600003,
+    parent_step=60000307,
 )
 # 千丝系桃缘
 Quest_500020 = Quest(
@@ -3683,6 +4100,9 @@ Quest_500020 = Quest(
         50002008,
         50002009,
     ),
+    dungeon=10500,
+    parent=600003,
+    parent_step=60000307,
 )
 # 千丝系桃缘
 Quest_500021 = Quest(
@@ -3701,6 +4121,9 @@ Quest_500021 = Quest(
     exp=0,
     rewards=(),
     steps=(50002101, 50002103, 50002104, 50002106, 50002107, 50002108, 50002102, 50002105, 50002109),
+    dungeon=10500,
+    parent=600003,
+    parent_step=60000307,
 )
 # 千丝系桃缘
 Quest_500022 = Quest(
@@ -3719,6 +4142,9 @@ Quest_500022 = Quest(
     exp=0,
     rewards=(),
     steps=(50002201, 50002202, 50002203, 50002204, 50002205, 50002206),
+    dungeon=10500,
+    parent=600003,
+    parent_step=60000307,
 )
 # 跟踪米蒂
 Quest_500024 = Quest(
@@ -3737,6 +4163,9 @@ Quest_500024 = Quest(
     exp=0,
     rewards=(),
     steps=(50002401,),
+    dungeon=10200,
+    parent=107016,
+    parent_step=16003,
 )
 # 如雪花纷起
 Quest_500025 = Quest(
@@ -3755,6 +4184,9 @@ Quest_500025 = Quest(
     exp=0,
     rewards=(),
     steps=(50002501, 50002502, 50002503, 50002504),
+    dungeon=10020,
+    parent=106021,
+    parent_step=2102,
 )
 # 如雪花纷起
 Quest_500026 = Quest(
@@ -3773,6 +4205,9 @@ Quest_500026 = Quest(
     exp=0,
     rewards=(),
     steps=(50002601, 50002602),
+    dungeon=10020,
+    parent=106021,
+    parent_step=2102,
 )
 # 如雪花纷起
 Quest_500027 = Quest(
@@ -3791,6 +4226,9 @@ Quest_500027 = Quest(
     exp=0,
     rewards=(),
     steps=(50002701, 500027011, 50002702),
+    dungeon=10020,
+    parent=106021,
+    parent_step=2102,
 )
 # 秘密基地
 Quest_500028 = Quest(
@@ -3809,6 +4247,9 @@ Quest_500028 = Quest(
     exp=0,
     rewards=(),
     steps=(50002801,),
+    dungeon=10600,
+    parent=206021,
+    parent_step=20602106,
 )
 # 秘密基地
 Quest_500029 = Quest(
@@ -3827,6 +4268,9 @@ Quest_500029 = Quest(
     exp=0,
     rewards=(),
     steps=(50002901, 50002902),
+    dungeon=10601,
+    parent=206021,
+    parent_step=20602111,
 )
 # 击败灾陨者
 Quest_500030 = Quest(
@@ -3845,6 +4289,9 @@ Quest_500030 = Quest(
     exp=0,
     rewards=(),
     steps=(50003001,),
+    dungeon=10022,
+    parent=106022,
+    parent_step=2208,
 )
 # 圆月破碎之时
 Quest_500031 = Quest(
@@ -3863,6 +4310,9 @@ Quest_500031 = Quest(
     exp=0,
     rewards=(),
     steps=(50003101,),
+    dungeon=62139,
+    parent=106027,
+    parent_step=17372,
 )
 # 千丝系桃缘
 Quest_600003 = Quest(
@@ -3887,6 +4337,9 @@ Quest_600003 = Quest(
         ('common_item', 1520004, 1),
     ),
     steps=(60000301, 60000302, 60000303, 60000304, 60000305, 60000306, 60000307, 60000308, 60000309, 60000310),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 传承意志
 Quest_806005 = Quest(
@@ -3905,6 +4358,9 @@ Quest_806005 = Quest(
     exp=300,
     rewards=(('currency', 10, 300), ('currency', 2, 800), ('common_item', 400001, 2)),
     steps=(1706, 1707, 1708, 1709, 1710, 1711),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 火祀美食
 Quest_806006 = Quest(
@@ -3923,6 +4379,9 @@ Quest_806006 = Quest(
     exp=300,
     rewards=(('currency', 10, 300), ('currency', 2, 800), ('common_item', 400001, 2)),
     steps=(1712, 1714, 1713),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 燃起篝火的准备
 Quest_806007 = Quest(
@@ -3941,6 +4400,9 @@ Quest_806007 = Quest(
     exp=300,
     rewards=(('currency', 10, 300), ('currency', 2, 800), ('common_item', 400001, 2)),
     steps=(1715, 1716, 1717, 1718, 1719, 1720, 1721),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 # 村民的心愿
 Quest_996001 = Quest(
@@ -3965,6 +4427,9 @@ Quest_996001 = Quest(
         ('common_item', 502002, 5),
     ),
     steps=(99600100, 99600101, 99600102),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )
 Quest_9994200 = Quest(
     id=9994200,
@@ -3982,4 +4447,7 @@ Quest_9994200 = Quest(
     exp=0,
     rewards=(),
     steps=(999420001,),
+    dungeon=0,
+    parent=0,
+    parent_step=0,
 )

@@ -1126,7 +1126,9 @@ class Generator:
             line = next((line['text'] for line in row.get('lines') or () if line.get('text')), {})
             shape = row.get('shape') or {}
             boxes = shape.get('boxes') or ()
-            footprint = tuple(tuple(p) for p in boxes[0]['corners']) if boxes and len(boxes) == 1 else ()
+            # A box around the map's arrival point is the map's own space (border box, height limit): no footprint
+            footprint = (tuple(tuple(p) for p in boxes[0]['corners'])
+                         if boxes and len(boxes) == 1 and not row.get('holds_arrival') else ())
             position = row['position'] or [0, 0, 0]
             kwargs = dict(id=ident, name=f'WorldGate_{ident}', cn=line.get('zh-CN', ''), en=line.get('en-US', ''),
                           jp=line.get('ja-JP', ''), kind=row['kind'], plane_id=row['plane'],
@@ -1166,9 +1168,12 @@ class Generator:
         for row in quests:
             ident = _int(row['id'])
             kwargs = self.kw(row, 'Quest', ident)
+            part = row.get('dungeon_part') or {}
             kwargs.update(type=row['type'], tab=row['tab'], prev=tuple(row['prev']), level=row['level'] or 0,
                           condition=row['unlock'] or '', trigger=row['trigger'] or '', auto_accept=row['auto_accept'],
-                          exp=row['exp'] or 0, rewards=self.use(_refs(row['rewards'])), steps=tuple(row['steps']))
+                          exp=row['exp'] or 0, rewards=self.use(_refs(row['rewards'])), steps=tuple(row['steps']),
+                          dungeon=part.get('dungeon') or 0, parent=part.get('parent') or 0,
+                          parent_step=part.get('parent_step') or 0)
             module.add('Quest', kwargs['name'], comment=kwargs['cn'] or None, **kwargs)
 
         step_module = self.module('story', 'step', ['QuestStep'])
