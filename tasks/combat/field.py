@@ -79,6 +79,14 @@ class FieldCombat(CombatState, CombatTeam):
     # Which side portrait the next turn of the rotation takes
     _field_rotation = 0
 
+    def field_timers_reset(self):
+        """
+        Timers of a fight by hand: the next member, the skill, the ultimate
+        """
+        self._field_switch = Timer(SWITCH_INTERVAL).start()
+        self._field_skill = Timer(SKILL_INTERVAL)
+        self._field_ultimate = Timer(ULTIMATE_INTERVAL)
+
     def field_attack(self, taps=3):
         """
         A burst of normal attacks, one touch per tap
@@ -178,9 +186,7 @@ class FieldCombat(CombatState, CombatTeam):
         """
         logger.hr('Field fight', level=2)
         self.device.screenshot_interval_set('combat')
-        self._field_switch = Timer(SWITCH_INTERVAL).start()
-        self._field_skill = Timer(SKILL_INTERVAL)
-        self._field_ultimate = Timer(ULTIMATE_INTERVAL)
+        self.field_timers_reset()
         fought = False
         locked = False
         start = time.time()

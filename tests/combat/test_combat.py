@@ -417,3 +417,43 @@ class TestLeftOverPages:
         with pytest.raises(ScreenshotNotProvided):
             main.ui_ensure(page_main)
         assert main.device.clicks[-1].name == 'MAIN_RESULT_BACK'
+
+
+class TestManualFight:
+    """A stage never cleared has no auto battle (live 12-04 01:15-01:20, 银光闪闪 II against III)"""
+
+    @image('combat/auto_cleared.webp')
+    def test_cleared_has_auto(self, main: Combat):
+        # 银光闪闪 II, won before: the toggle top right, on, 自动战斗中
+        from assets.combat.state.asset import COMBAT_AUTO_ON
+        assert main.is_combat_executing()
+        assert main.appear(COMBAT_AUTO_ON)
+        assert main.is_auto_fighting()
+
+    @image('combat/manual_approach.webp')
+    def test_uncleared_approach(self, main: Combat):
+        # 银光闪闪 III, never won: no toggle, no banner; 前往调查 is walked to by hand
+        from assets.combat.state.asset import COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON
+        assert main.is_combat_executing()
+        assert not main.appear(COMBAT_AUTO_ON) and not main.appear(COMBAT_AUTO_OFF)
+        assert not main.is_auto_standby() and not main.is_auto_fighting()
+        assert main.appear(COMBAT_APPROACH)
+        held = []
+        main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
+        main.combat_manual_reset()
+        main.combat_manual_step()
+        assert held and held[0][0] == 0 and held[0][1] < 0
+
+    @image('combat/manual_wave.webp')
+    def test_uncleared_wave(self, main: Combat):
+        # The wave of Lv.45 wolves came, nobody attacks without auto battle: lock on, then the rotation
+        from tasks.combat.enemy import enemy_bars
+        assert enemy_bars(main.device.image)
+        taps, attacks = [], []
+        main.field_tap = lambda button: taps.append(str(button))
+        main.field_attack = lambda taps=3: attacks.append(taps)
+        main.joystick_hold = lambda dx, dy, duration=2.0: None
+        main.combat_manual_reset()
+        main.combat_manual_step()
+        assert 'FIGHT_LOCKON' in taps
+        assert attacks
