@@ -48,6 +48,8 @@ PLANE_READS = 3
 PLANE_DRAG = (0, 150)
 # Reads in a row of the map just chosen on the world map that may stay unreadable
 PLANE_UNKNOWN = 3
+# Times another map may open after choosing one on the world map before giving up
+PLANE_SWITCHES = 3
 # Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
 OCR_TITLE = Ocr((945, 28, 1255, 64), name='OCR_BIGMAP_TITLE')
 # Area labels written on the map
@@ -234,7 +236,8 @@ class BigMap(UI):
             plane (MapPlane | int | str): 新芽山谷, 弗利斯城邦, 夏露露村, ...
 
         Returns:
-            bool: If the big map shows the plane, False if the world map does not have it (locked)
+            bool | None: If the big map shows the plane, False if the world map does not have it (locked),
+                None if another map keeps opening instead
 
         Pages:
             in: Any
@@ -265,6 +268,7 @@ class BigMap(UI):
             return False
 
         unknown = 0
+        switches = 0
         for _ in self.loop():
             if self.appear(BIGMAP_GOTO_WORLD):
                 current = self.bigmap_plane()
@@ -282,6 +286,10 @@ class BigMap(UI):
                 unknown = 0
                 # Opened another map
                 if self.appear_then_click(BIGMAP_GOTO_WORLD, interval=3):
+                    switches += 1
+                    if switches > PLANE_SWITCHES:
+                        logger.warning(f'Bigmap shows {current.cn} after choosing {plane.cn} {switches} times')
+                        return None
                     continue
             if self.appear(WORLDMAP_CHECK, interval=3):
                 self.device.click(entry)
@@ -728,7 +736,10 @@ class BigMap(UI):
             in: Any
             out: page_bigmap_detail if True, else page_bigmap
         """
-        if not self.bigmap_plane_set(teleport.plane):
+        plane_set = self.bigmap_plane_set(teleport.plane)
+        if plane_set is None:
+            return None
+        if not plane_set:
             self.teleport_locked.add(teleport)
             return False
         if self.bigmap_zoom_changed():
