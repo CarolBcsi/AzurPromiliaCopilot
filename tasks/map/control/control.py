@@ -79,8 +79,10 @@ class MapControl(NavState):
     OBSTACLE_SIDE = (-4., 0., 4.)
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
-    # Save the learned walk grid after this many metres walked
+    # Save the learned walk grid after this many metres walked, fixes closer than TRACK_STEP to the last one kept
+    # are not part of the track
     LEARN_SAVE_METRES = 200.
+    TRACK_STEP = 1.5
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -323,12 +325,20 @@ class MapControl(NavState):
                 logger.warning(f'Failed to read {file}: {e}')
 
     def nav_track_add(self, position):
+        """
+        A fix of the walk, for WalkGrid.learn(). Only where the character got on: a fix within TRACK_STEP of the last
+        one kept is the character pushing at a wall, the error of the minimap (1-2 m) would put walked cells into
+        the wall (bigmap 12-03: 438 of 5016 learned cells were blocked ones, and the plans went into a canyon)
+        """
         plane = self.minimap.plane
         if not plane or position is None:
             return
         track = self._nav_track.setdefault(plane, [[], 0.])
         if track[0]:
-            track[1] += distance(track[0][-1], position)
+            step = distance(track[0][-1], position)
+            if step < self.TRACK_STEP:
+                return
+            track[1] += step
         track[0].append(tuple(position))
 
     def nav_learn(self, force=False):
@@ -466,6 +476,7 @@ class MapControl(NavState):
         combat = dict(hp=0., hurt=0, quiet=0.)
         dismounted = 0
         reckon = None
+        reckon_relocate = self.RECKON_RELOCATE
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -506,29 +517,43 @@ class MapControl(NavState):
                 self.device.stuck_record_clear()
                 self.nav_track_add(position)
                 reckon = None
-            elif controller.last_position is not None:
-                # Fog of war, or the minimap unreadable: go on by dead reckoning
+                reckon_relocate = self.RECKON_RELOCATE
+            elif controller.last_position is not None or self.minimap.position is not None:
+                # Fog of war, or the minimap unreadable: go on by dead reckoning, from the last fix, or from where the
+                # walk was told the character is (a landing: on a map never visited the minimap is all black)
                 if reckon is None:
-                    logger.info('No fix of the minimap, dead reckoning')
-                    reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    if controller.last_position is not None:
+                        reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    else:
+                        reckon = DeadReckoning(self.minimap.position, now)
+                    logger.info(f'No fix of the minimap, dead reckoning from '
+                                f'({reckon.position[0]:.1f}, {reckon.position[1]:.1f})')
                     self._nav_count('reckon')
                 position, local = reckon.update(controller, now), True
                 self.minimap.reckon(position, self.RECKON_RADIUS + self.RECKON_DRIFT * reckon.metres, now)
                 self.device.stuck_record_clear()
-                if reckon.metres >= self.RECKON_RELOCATE:
+                if reckon.metres >= self.RECKON_MAX:
+                    logger.warning(f'Goto {waypoint}: no fix for {reckon.metres:.0f}m of dead reckoning')
+                    return ['lost']
+                if reckon.metres >= reckon_relocate:
                     joystick.release()
                     fixed = self.nav_relocate()
+                    # The big map took its time standing still, not walking; ask it again only after as many
+                    # metres more (bigmap 12-03 12:05: asked every frame on a map all fog, the time of each ask
+                    # reckoned as running, 178 m in 50 s)
+                    reckon.time = time.time()
+                    reckon_relocate = reckon.metres + self.RECKON_RELOCATE
                     if fixed is not None:
                         logger.info(f'Reckoned ({position[0]:.1f}, {position[1]:.1f}), relocated '
                                     f'({fixed[0]:.1f}, {fixed[1]:.1f}): {distance(position, fixed):.1f}m off')
                         self._nav_count('relocate')
                         self.minimap.reckon(fixed, self.RECKON_RADIUS)
                         reckon = DeadReckoning(fixed, time.time())
+                        reckon_relocate = self.RECKON_RELOCATE
                         controller.last_position, controller.last_time = fixed, time.time()
-                        continue
-                    if reckon.metres >= self.RECKON_MAX:
-                        logger.warning(f'Goto {waypoint}: no fix for {reckon.metres:.0f}m of dead reckoning')
-                        return ['lost']
+                    controller = GotoController(waypoint, end=end, camera=controller.camera, motion=motion)
+                    controller.last_position, controller.last_time = reckon.position, time.time()
+                    continue
             controller.camera_hint(result.camera)
             command = controller.step(position, now, age=time.time() - now, local=local)
             reckoned = f' reckoned ({position[0]:.1f}, {position[1]:.1f})' if reckon is not None else ''

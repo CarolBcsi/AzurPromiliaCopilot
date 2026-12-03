@@ -1,0 +1,62 @@
+{
+  "Chest": {
+    "_info": {
+      "zh-CN": {
+        "name": "野外宝箱",
+        "help": "传送到宝箱附近开启野外宝箱，完成周常活跃「开启10个野外随机宝箱」。野外任何宝箱都算数，一次性宝箱开过就不会再去。"
+      },
+      "en-US": {
+        "name": "Field Chests",
+        "help": "Teleport near the chests of the open world and open them, for the weekly activity quest \"Open 10 random field chests\". Any field chest counts; one-time chests already opened are not visited again."
+      }
+    },
+    "WeeklyTarget": {
+      "zh-CN": {
+        "name": "每周开启数量",
+        "help": "每周开启这么多宝箱后就停到下周一 04:00，周常活跃需要 10 个。"
+      },
+      "en-US": {
+        "name": "Chests per Week",
+        "help": "Stop until Monday 04:00 once this many chests are opened in the week, the weekly quest needs 10."
+      }
+    },
+    "AllOneTime": {
+      "zh-CN": {
+        "name": "开启全部一次性宝箱",
+        "help": "不限每周数量，把能走到的一次性宝箱都开掉，直到时间用完。"
+      },
+      "en-US": {
+        "name": "Open All One-time Chests",
+        "help": "Do not stop at the weekly number, open every one-time chest within reach until the time is up."
+      }
+    },
+    "Planes": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "在哪些地图找宝箱，按顺序。弗利斯城邦需要星识等级 25。",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Maps to look for chests on, in this order. 弗利斯城邦 opens at 星识 level 25.",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "每次最多花多少分钟。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes one run may take at most."
+      }
+    }
+  }
+}

@@ -22,3 +22,18 @@ class TestIndicator:
     @image('map/bigmap/arrival.webp')
     def test_not_on_map(self, main: ModuleBase):
         assert chest_indicators(main) == []
+
+
+class TestIndicatorPosition:
+    def test_bearing(self):
+        from tasks.chest.indicator import ChestIndicator, indicator_position
+        # Straight ahead, the camera to the north: 10 m north of the player
+        ahead = indicator_position(ChestIndicator((640, 300), 10), (5., 5.), 0.)
+        assert abs(ahead[0] - 5.) < 1e-6 and abs(ahead[1] - 15.) < 1e-6
+        # At the right edge of the screen, half the field of view to the right; the camera to the east
+        right = indicator_position(ChestIndicator((1280, 300), 10), (0., 0.), 90., fov=90.)
+        assert abs(right[0] - 7.07) < 0.01 and abs(right[1] + 7.07) < 0.01
+        # Up or down arrows still give the bearing, side arrows and unreadable distances do not
+        assert indicator_position(ChestIndicator((640, 30), 10, 'up'), (0., 0.), 0.) is not None
+        assert indicator_position(ChestIndicator((20, 300), 10, 'left'), (0., 0.), 0.) is None
+        assert indicator_position(ChestIndicator((640, 300), 0), (0., 0.), 0.) is None

@@ -1,0 +1,9 @@
+Explore:
+  args:
+    Planes:
+      dt: filter-order
+      value: MapPlane_100000 > MapPlane_101000
+      option: [ MapPlane_100000, MapPlane_101000 ]
+    TimeLimit:
+      value: 30
+      range: 5~240

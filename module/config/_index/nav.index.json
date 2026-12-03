@@ -223,5 +223,35 @@
         "en-US": "Gift Codes"
       }
     }
+  },
+  "chest": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "野外宝箱",
+        "en-US": "Field Chests"
+      }
+    },
+    "card-Chest-Chest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "野外宝箱",
+        "en-US": "Field Chests"
+      }
+    }
+  },
+  "explore": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "激活传送点",
+        "en-US": "Activate Teleports"
+      }
+    },
+    "card-Explore-Explore": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "激活传送点",
+        "en-US": "Activate Teleports"
+      }
+    }
   }
 }

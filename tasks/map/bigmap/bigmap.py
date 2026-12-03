@@ -48,6 +48,8 @@ PLANE_READS = 3
 PLANE_DRAG = (0, 150)
 # Reads in a row of the map just chosen on the world map that may stay unreadable
 PLANE_UNKNOWN = 3
+# Times another map may open after choosing one on the world map before giving up
+PLANE_SWITCHES = 3
 # Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
 OCR_TITLE = Ocr((945, 28, 1255, 64), name='OCR_BIGMAP_TITLE')
 # Area labels written on the map
@@ -234,7 +236,8 @@ class BigMap(UI):
             plane (MapPlane | int | str): 新芽山谷, 弗利斯城邦, 夏露露村, ...
 
         Returns:
-            bool: If the big map shows the plane, False if the world map does not have it (locked)
+            bool | None: If the big map shows the plane, False if the world map does not have it (locked),
+                None if another map keeps opening instead
 
         Pages:
             in: Any
@@ -265,6 +268,7 @@ class BigMap(UI):
             return False
 
         unknown = 0
+        switches = 0
         for _ in self.loop():
             if self.appear(BIGMAP_GOTO_WORLD):
                 current = self.bigmap_plane()
@@ -282,6 +286,10 @@ class BigMap(UI):
                 unknown = 0
                 # Opened another map
                 if self.appear_then_click(BIGMAP_GOTO_WORLD, interval=3):
+                    switches += 1
+                    if switches > PLANE_SWITCHES:
+                        logger.warning(f'Bigmap shows {current.cn} after choosing {plane.cn} {switches} times')
+                        return None
                     continue
             if self.appear(WORLDMAP_CHECK, interval=3):
                 self.device.click(entry)
@@ -322,6 +330,19 @@ class BigMap(UI):
                 return (knob.area[0] + knob.area[2]) / 2
         return None
 
+    def _bigmap_zoom_knob_settled(self):
+        """
+        Returns:
+            float | None: Knob x once two new screenshots agree, the map zooms for a moment after a drag
+        """
+        last = None
+        for _ in self.loop(skip_first=False, timeout=4):
+            x = self.bigmap_zoom_knob()
+            if x is not None and last is not None and abs(x - last) <= 1:
+                return x
+            last = x
+        return last
+
     def bigmap_zoom_set(self, percent):
         """
         Zoom out (or in) with the slider, to see more of the map at once. The markers of most types show from 33 %,
@@ -339,15 +360,19 @@ class BigMap(UI):
             out: page_bigmap
         """
         target = ZOOM_KNOB_MIN + (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN) * percent / 100
+        x = None
         for _ in range(3):
-            x = self.bigmap_zoom_knob()
+            x = self._bigmap_zoom_knob_settled()
             if x is None:
                 return False
             if abs(x - target) <= 2:
                 break
             self.device.drag((x, ZOOM_KNOB_Y), (target, ZOOM_KNOB_Y), point_random=(0, 0, 0, 0), name='BIGMAP_ZOOM')
-        x = self.bigmap_zoom_knob()
-        if x is None:
+            self.device.click_record_remove('BIGMAP_ZOOM')
+        else:
+            x = self._bigmap_zoom_knob_settled()
+        if x is None or abs(x - target) > 3:
+            logger.warning(f'Bigmap zoom knob at {x}, not at {target:.0f}')
             return False
         # Linear in the knob, measured on 新芽山谷: 0.168 screen px per texture px at the left end, 0.922 at the right
         ratio = (x - ZOOM_KNOB_MIN) / (ZOOM_KNOB_MAX - ZOOM_KNOB_MIN)
@@ -438,7 +463,7 @@ class BigMap(UI):
         self.device.click_record_remove('BIGMAP_DRAG')
         return moved
 
-    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8):
+    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8, prior=None):
         """
         Drag the big map until a world position is inside an area of the screen.
 
@@ -446,6 +471,8 @@ class BigMap(UI):
             position (tuple[float, float]): World (x, z) on the current plane
             area (tuple): Screen area
             drags (int): At most
+            prior (BigmapView): Where the map is known to look, e.g. the end of the last goto: under the fog of
+                war it is the only way to know
 
         Returns:
             tuple[float, float] | None: Screen position, None if the map could not be localised
@@ -456,7 +483,6 @@ class BigMap(UI):
             out: page_bigmap
         """
         logger.info(f'Bigmap goto {position}')
-        prior = None
         last = None
         count = 0
         # Target on screen before the last drag, and where the drag should have put it
@@ -503,6 +529,7 @@ class BigMap(UI):
             logger.attr('BigmapTarget', f'({point[0]:.0f}, {point[1]:.0f})')
             x1, y1, x2, y2 = area
             if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
+                self.view = view
                 return point
             if moved is not None and np.hypot(point[0] - moved[0], point[1] - moved[1]) < 10:
                 if np.hypot(expected[0] - moved[0], expected[1] - moved[1]) >= 30 and retry < len(DRAG_RETRY_SHIFT):
@@ -518,6 +545,7 @@ class BigMap(UI):
                 x1, y1, x2, y2 = MAP_TAP_AREA_WIDE
                 if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
                     logger.info('Bigmap at its edge, target near the edge of the screen')
+                    self.view = view
                     return point
                 logger.warning(f'Bigmap cannot bring {position} on screen')
                 return None
@@ -625,7 +653,9 @@ class BigMap(UI):
                 if teleport.icon_file:
                     point = self._teleport_icon(teleport, point)
                     if point is None:
-                        return False
+                        # A view predicted under the fog can be off: no icon there proves nothing (live: 沐风小径,
+                        # activated, "not drawn" after a long drag from a view at the edge of the fog)
+                        return None if self.view is not None and self.view.method == 'predict' else False
                 x, y = (int(round(v)) for v in point)
                 self.device.click(ClickButton((x - 2, y - 2, x + 3, y + 3), name='BIGMAP_TELEPORT_NODE'))
                 self.interval_reset(BIGMAP_GOTO_WORLD, interval=3)
@@ -652,7 +682,9 @@ class BigMap(UI):
             if similarity >= NodeIcon.SIMILARITY:
                 logger.info(f'Teleport icon at ({centre[0]:.0f}, {centre[1]:.0f}), similarity {similarity:.3f}')
                 return centre
-        if is_icon_covered(self.device.image, self.view, point):
+        # Covered is told by the map texture under the point, only right where the view is localised
+        predicted = self.view is not None and self.view.method == 'predict'
+        if not predicted and is_icon_covered(self.device.image, self.view, point):
             logger.info(f'Teleport icon covered at ({point[0]:.0f}, {point[1]:.0f}), tap it all the same')
             return point
         logger.warning(f'{teleport.cn} is not drawn at ({point[0]:.0f}, {point[1]:.0f}), similarity {similarity:.3f}')
@@ -692,24 +724,22 @@ class BigMap(UI):
             if self.ui_additional():
                 continue
 
-    def teleport(self, teleport):
+    def _teleport_state(self, teleport):
         """
-        Args:
-            teleport (Teleport | int | str):
+        Select a teleport on the big map and read its detail.
 
         Returns:
-            bool: True if arrived on the world HUD at the landing point,
-                False if the teleport is locked: not activated, or not on the map yet
+            bool | None: True if activated (传送, the detail stays open), False if locked (追踪, or not drawn:
+                not on the world map, or the icon missing twice), None if the big map is not localised
 
         Pages:
             in: Any
-            out: page_main if True, page_bigmap if False
+            out: page_bigmap_detail if True, else page_bigmap
         """
-        teleport = Teleport.find(teleport)
-        logger.hr(f'Teleport {teleport.cn}', level=2)
-        if teleport.kind == 'gate' or not teleport.landing:
-            raise ScriptError(f'{teleport} is a scene gate, not a teleport')
-        if not self.bigmap_plane_set(teleport.plane):
+        plane_set = self.bigmap_plane_set(teleport.plane)
+        if plane_set is None:
+            return None
+        if not plane_set:
             self.teleport_locked.add(teleport)
             return False
         if self.bigmap_zoom_changed():
@@ -721,7 +751,7 @@ class BigMap(UI):
         selected = self._teleport_select(teleport)
         if selected is None:
             logger.warning(f'Teleport {teleport.cn}: the big map is not localised')
-            return False
+            return None
         if not selected:
             # Not drawn on the map: not unlocked yet, e.g. by 星识等级. One miss can be a covered icon or a
             # map still drawing, it takes two in a row
@@ -740,13 +770,58 @@ class BigMap(UI):
             self.teleport_locked.add(teleport)
             self.bigmap_detail_close()
             return False
-
-        self._teleport_confirm()
         self.teleport_locked.discard(teleport)
         self.teleport_missing.pop(teleport, None)
+        return True
+
+    def teleport(self, teleport):
+        """
+        Args:
+            teleport (Teleport | int | str):
+
+        Returns:
+            bool: True if arrived on the world HUD at the landing point,
+                False if the teleport is locked: not activated, or not on the map yet
+
+        Pages:
+            in: Any
+            out: page_main if True, page_bigmap if False
+        """
+        teleport = Teleport.find(teleport)
+        logger.hr(f'Teleport {teleport.cn}', level=2)
+        if teleport.kind == 'gate' or not teleport.landing:
+            raise ScriptError(f'{teleport} is a scene gate, not a teleport')
+        if not self._teleport_state(teleport):
+            return False
+        self._teleport_confirm()
         self.view = None
         logger.info(f'Teleport arrived: {teleport.cn}, landing {teleport.landing} on {teleport.arrival_plane.cn}')
         return True
+
+    def teleport_activated(self, teleport):
+        """
+        If a teleport is activated, read on the big map without teleporting: its detail shows 传送, not 追踪.
+        teleport_locked follows what it reads.
+
+        Args:
+            teleport (Teleport | int | str):
+
+        Returns:
+            bool | None: True if activated, False if not (追踪, or not drawn), None if the big map is not localised
+
+        Pages:
+            in: Any
+            out: page_main. The next check opens the map again centred on the player: a map left over a node in
+                the fog cannot be localised (live: 4 of 12 checks in a row came back None)
+        """
+        teleport = Teleport.find(teleport)
+        logger.hr(f'Teleport check {teleport.cn}', level=2)
+        if teleport.kind == 'gate' or not teleport.landing:
+            raise ScriptError(f'{teleport} is a scene gate, not a teleport')
+        state = self._teleport_state(teleport)
+        logger.attr('TeleportActivated', f'{teleport.cn}: {state}')
+        self.ui_goto_main()
+        return state
 
     def teleport_nearest(self, plane, position):
         """
