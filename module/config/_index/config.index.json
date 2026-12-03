@@ -165,5 +165,15 @@
       "task": ["StoryQuest"],
       "group": []
     }
+  },
+  "tool": {
+    "file": "tool/tool_config.json",
+    "i18n": [
+      "tool/tool_i18n.json"
+    ],
+    "config": {
+      "task": [],
+      "group": []
+    }
   }
 }

@@ -53,6 +53,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.data_update.data_update import DataUpdate
         DataUpdate(config=self.config, device=self.device).run()
 
+    def DeviceCheck(self):
+        from tasks.tool.device_check import DeviceCheck
+        DeviceCheck(config=self.config, device=self.device).run()
+
     def Dungeon(self):
         from tasks.dungeon.dungeon import Dungeon
         Dungeon(config=self.config, device=self.device).run()

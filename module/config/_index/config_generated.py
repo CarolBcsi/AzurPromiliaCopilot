@@ -170,6 +170,10 @@ class ConfigGenerated(AlasioConfigBase):
     SpecialExchange: "shop.SpecialExchange"
 
     """
+    ========== nav: tool ==========
+    """
+
+    """
     ========== nav: story ==========
     """
     # ----- StoryQuest -----
