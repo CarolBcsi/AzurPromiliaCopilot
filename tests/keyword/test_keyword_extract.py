@@ -68,6 +68,10 @@ def make_projection(folder):
                             'type': 4, 'level': 1, 'production_tabs': []}],
         'home_gathering_buildings': [{'id': '130011', 'building': 130011, 'building_group': 13001, 'labor_type': 3,
                                       'job': 2001}],
+        'home_blocks': [{'id': '101', 'name': zh('1号建筑区'), 'group': 1, 'level': 1, 'sequence': 1, 'block_type': 0,
+                         'start': [-64.0, -30.0], 'end': [-24.0, -5.0], 'size': [40, 25], 'unlock': None},
+                        {'id': '201', 'name': zh('1级牧场'), 'group': 4, 'level': 1, 'sequence': 1, 'block_type': 2,
+                         'start': None, 'end': None, 'size': None, 'unlock': '2004|5'}],
         'home_field_types': [{'id': '1', 'name': zh('旱田'), 'building': 20161}],
         'home_recipes': [{'id': '306001', 'name': zh('尘石砖'), 'output': [ref('common_item', 400101, 1)],
                           'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2}],
@@ -220,6 +224,16 @@ def world_projection(folder):
                             'rarity_order': 1, 'catch_value': 20, 'fixed': False},
                            {'id': '10', 'item': None, 'name': {}, 'quality': None, 'rarity_order': 10,
                             'catch_value': 9999, 'fixed': True}],
+        'kibo_sources': [{'id': '500001', 'name': zh('迅狼'), 'codex': 1, 'codex_suffix': '', 'rarity': 3,
+                          'catchable': True, 'hint': zh('暂未发现该奇波，可前往新芽山谷-狼嚎平原寻找'),
+                          'hint_place': {'map': '新芽山谷', 'region': '狼嚎平原', 'map_id': 100000,
+                                         'region_id': 100004},
+                          'wild': [{'plane': 100000, 'position': [-74.88, -510.39, 119.2]}],
+                          'fights': [{'plane': 100000, 'position': [-260.04, -560.0, 100.0], 'kind': 'enemy_fixed',
+                                      'group': 3282}],
+                          'bosses': [], 'eggs': [{'egg': 20004001, 'shops': [{'good': 30001, 'shop': 130100}],
+                                                  'wild': []}],
+                          'shops': [], 'habitat': [10063], 'refresh': {'daily': '0#996762|1#1000'}}],
         'world_interactions': [{'id': '31', 'name': zh('激活星脉节点'), 'action': 13, 'ability': 'conversation',
                                 'priority': 0, 'range': 2.0, 'icon': 'UI/Icon/Interact/tex_dungeon_btn_dianji.png'},
                                {'id': '11', 'name': {}, 'action': 1, 'ability': '', 'priority': 0, 'range': 2.0,
@@ -273,6 +287,7 @@ def test_generation_idempotent(tmp_path):
     assert 'texture_size=(8192, 8192)' in plane and 'tiles=(8, 8, 1024)' in plane
     teleport = files['tasks/map/keywords/teleport.py']
     assert "kind='star_node'" in teleport and 'landing=(-220.018, -611.864)' in teleport
+    assert 'height=137.31' in teleport and 'landing_height=137.31' in teleport
     assert "kind='gate'" in teleport and 'arrival_plane_id=100000' in teleport
     assert "icon_file='assets/map/icons/cdcdcdcdcdcdcdcd.webp'" in teleport
     assert 'MapZone_100013' in files['tasks/map/keywords/region.py']
@@ -301,6 +316,14 @@ def test_generation_idempotent(tmp_path):
     # 星结卡 with an item, the HUD rows with a text
     card = files['tasks/kibo/keywords/card.py']
     assert 'StarlinkCardKind_1' in card and 'power=20' in card and 'StarlinkCardKind_10' not in card
+    # Where species come from, the homestead's areas
+    source = files['tasks/kibo/keywords/source.py']
+    assert 'wild=((100000, -74.9, -510.4),)' in source
+    assert "fights=((100000, -260, -560, 'enemy_fixed', 3282),)" in source
+    assert 'eggs=(20004001,)' in source and 'egg_shops=((20004001, 30001, 130100),)' in source
+    assert 'hint_plane=100000' in source and 'hint_region=100004' in source
+    block = files['tasks/home/keywords/block.py']
+    assert 'start=(-64.0, -30.0)' in block and 'size=(40, 25)' in block and "unlock='2004|5'" in block
     interaction = files['tasks/map/keywords/interaction.py']
     assert 'WorldInteraction_31' in interaction and 'WorldInteraction_11' not in interaction
 

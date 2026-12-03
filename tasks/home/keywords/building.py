@@ -23,6 +23,7 @@ HomeBuilding_1000 = HomeBuilding(
     list_type=1,
     labor_places=((2, 1),),
     limits=((1, 1), (15, 1)),
+    size=(3, 4),
 )
 # 奇波餐桌
 HomeBuilding_1001 = HomeBuilding(
@@ -35,6 +36,7 @@ HomeBuilding_1001 = HomeBuilding(
     levels=(10011,),
     tabs=(),
     limits=((1, 1),),
+    size=(8, 6),
 )
 # 熔炉
 HomeBuilding_2004 = HomeBuilding(
@@ -54,6 +56,7 @@ HomeBuilding_2004 = HomeBuilding(
     list_type=2,
     labor_places=((1, 1),),
     limits=((1, 1), (10, 1)),
+    size=(2, 4),
 )
 # 武器台
 HomeBuilding_2005 = HomeBuilding(
@@ -72,6 +75,7 @@ HomeBuilding_2005 = HomeBuilding(
     pet_sizes=(1, 2),
     list_type=0,
     labor_places=((11, 1),),
+    size=(3, 5),
 )
 # 制革台
 HomeBuilding_2007 = HomeBuilding(
@@ -91,6 +95,7 @@ HomeBuilding_2007 = HomeBuilding(
     list_type=2,
     labor_places=((2, 1),),
     limits=((1, 1), (25, 1)),
+    size=(3, 4),
 )
 # 纺车
 HomeBuilding_2008 = HomeBuilding(
@@ -110,6 +115,7 @@ HomeBuilding_2008 = HomeBuilding(
     list_type=2,
     labor_places=((2, 1),),
     limits=((1, 1), (25, 1)),
+    size=(2, 4),
 )
 # 元素石炉
 HomeBuilding_2009 = HomeBuilding(
@@ -129,6 +135,7 @@ HomeBuilding_2009 = HomeBuilding(
     list_type=1,
     labor_places=((4, 1),),
     limits=((1, 1),),
+    size=(2, 4),
 )
 # 防具台
 HomeBuilding_2010 = HomeBuilding(
@@ -147,6 +154,7 @@ HomeBuilding_2010 = HomeBuilding(
     pet_sizes=(1, 2),
     list_type=0,
     labor_places=((10, 1),),
+    size=(3, 5),
 )
 # 磨坊
 HomeBuilding_2014 = HomeBuilding(
@@ -166,6 +174,7 @@ HomeBuilding_2014 = HomeBuilding(
     list_type=2,
     labor_places=((2, 1),),
     limits=((1, 1),),
+    size=(2, 4),
 )
 # 旱田
 HomeBuilding_2016 = HomeBuilding(
@@ -192,6 +201,7 @@ HomeBuilding_2016 = HomeBuilding(
         (40, 4),
         (45, 2),
     ),
+    size=(2, 2),
 )
 # 耕作小屋
 HomeBuilding_2017 = HomeBuilding(
@@ -205,6 +215,7 @@ HomeBuilding_2017 = HomeBuilding(
     tabs=(),
     labor_places=((5, 2), (6, 1)),
     limits=((1, 1),),
+    size=(3, 2),
 )
 # 熔炼铺
 HomeBuilding_2020 = HomeBuilding(
@@ -224,6 +235,7 @@ HomeBuilding_2020 = HomeBuilding(
     list_type=2,
     labor_places=((1, 1),),
     limits=((1, 1),),
+    size=(6, 8),
 )
 # 制革铺
 HomeBuilding_2021 = HomeBuilding(
@@ -243,6 +255,7 @@ HomeBuilding_2021 = HomeBuilding(
     list_type=2,
     labor_places=((2, 1),),
     limits=((1, 1),),
+    size=(6, 8),
 )
 # 纺织铺
 HomeBuilding_2022 = HomeBuilding(
@@ -262,6 +275,7 @@ HomeBuilding_2022 = HomeBuilding(
     list_type=2,
     labor_places=((2, 1),),
     limits=((1, 1),),
+    size=(6, 8),
 )
 # 工作室
 HomeBuilding_2023 = HomeBuilding(
@@ -281,6 +295,7 @@ HomeBuilding_2023 = HomeBuilding(
     list_type=1,
     labor_places=((2, 1),),
     limits=((1, 1),),
+    size=(6, 8),
 )
 # 锻造铺
 HomeBuilding_2024 = HomeBuilding(
@@ -300,6 +315,7 @@ HomeBuilding_2024 = HomeBuilding(
     list_type=1,
     labor_places=((11, 1),),
     limits=((1, 1),),
+    size=(6, 8),
 )
 # 防具铺
 HomeBuilding_2025 = HomeBuilding(
@@ -318,6 +334,7 @@ HomeBuilding_2025 = HomeBuilding(
     pet_sizes=(1, 2, 3, 4),
     list_type=1,
     labor_places=((10, 1),),
+    size=(6, 8),
 )
 # 料理铺
 HomeBuilding_2027 = HomeBuilding(
@@ -337,6 +354,7 @@ HomeBuilding_2027 = HomeBuilding(
     list_type=1,
     labor_places=((1, 1),),
     limits=((1, 1),),
+    size=(6, 8),
 )
 # 良田
 HomeBuilding_2033 = HomeBuilding(
@@ -366,6 +384,7 @@ HomeBuilding_2033 = HomeBuilding(
         (79, 2),
         (85, 2),
     ),
+    size=(2, 2),
 )
 # 汁石木船
 HomeBuilding_3005 = HomeBuilding(
@@ -378,6 +397,7 @@ HomeBuilding_3005 = HomeBuilding(
     levels=(30051,),
     tabs=(),
     limits=((1, 6),),
+    size=(6, 2),
 )
 # 篝火柱
 HomeBuilding_3006 = HomeBuilding(
@@ -390,6 +410,7 @@ HomeBuilding_3006 = HomeBuilding(
     levels=(30061,),
     tabs=(),
     limits=((1, 6),),
+    size=(6, 6),
 )
 # 火盆
 HomeBuilding_3007 = HomeBuilding(
@@ -402,6 +423,7 @@ HomeBuilding_3007 = HomeBuilding(
     levels=(30071,),
     tabs=(),
     limits=((1, 6),),
+    size=(1, 1),
 )
 # 木板车
 HomeBuilding_3008 = HomeBuilding(
@@ -414,6 +436,7 @@ HomeBuilding_3008 = HomeBuilding(
     levels=(30081,),
     tabs=(),
     limits=((1, 6),),
+    size=(4, 2),
 )
 # 祭灵之鼓
 HomeBuilding_3009 = HomeBuilding(
@@ -426,6 +449,7 @@ HomeBuilding_3009 = HomeBuilding(
     levels=(30091,),
     tabs=(),
     limits=((1, 6),),
+    size=(4, 3),
 )
 # 夏露露特色鱼肉摊
 HomeBuilding_3010 = HomeBuilding(
@@ -437,6 +461,7 @@ HomeBuilding_3010 = HomeBuilding(
     type=3,
     levels=(30101,),
     tabs=(),
+    size=(4, 2),
 )
 # 「紫丁花」盆栽
 HomeBuilding_3011 = HomeBuilding(
@@ -449,6 +474,7 @@ HomeBuilding_3011 = HomeBuilding(
     levels=(30111,),
     tabs=(),
     limits=((1, 6),),
+    size=(1, 1),
 )
 # 「储备粮」
 HomeBuilding_3012 = HomeBuilding(
@@ -461,6 +487,7 @@ HomeBuilding_3012 = HomeBuilding(
     levels=(30121,),
     tabs=(),
     limits=((1, 6),),
+    size=(2, 1),
 )
 # 小木马
 HomeBuilding_3013 = HomeBuilding(
@@ -473,6 +500,7 @@ HomeBuilding_3013 = HomeBuilding(
     levels=(30131,),
     tabs=(),
     limits=((1, 6),),
+    size=(2, 2),
 )
 # 「笔直」的灯柱
 HomeBuilding_3014 = HomeBuilding(
@@ -485,6 +513,7 @@ HomeBuilding_3014 = HomeBuilding(
     levels=(30141,),
     tabs=(),
     limits=((1, 6),),
+    size=(2, 2),
 )
 # 「木桩开会」
 HomeBuilding_3015 = HomeBuilding(
@@ -497,6 +526,7 @@ HomeBuilding_3015 = HomeBuilding(
     levels=(30151,),
     tabs=(),
     limits=((1, 6),),
+    size=(4, 3),
 )
 # 鸮面图腾
 HomeBuilding_3016 = HomeBuilding(
@@ -509,6 +539,7 @@ HomeBuilding_3016 = HomeBuilding(
     levels=(30161,),
     tabs=(),
     limits=((1, 6),),
+    size=(1, 1),
 )
 # 狼神礼赞
 HomeBuilding_3017 = HomeBuilding(
@@ -521,6 +552,7 @@ HomeBuilding_3017 = HomeBuilding(
     levels=(30171,),
     tabs=(),
     limits=((1, 6),),
+    size=(3, 2),
 )
 # 「蜜粉花」盆栽
 HomeBuilding_3018 = HomeBuilding(
@@ -533,6 +565,7 @@ HomeBuilding_3018 = HomeBuilding(
     levels=(30181,),
     tabs=(),
     limits=((1, 6),),
+    size=(1, 1),
 )
 # 「野山团」盆栽
 HomeBuilding_3019 = HomeBuilding(
@@ -545,6 +578,7 @@ HomeBuilding_3019 = HomeBuilding(
     levels=(30191,),
     tabs=(),
     limits=((1, 6),),
+    size=(1, 1),
 )
 # 「倾斜」的灯柱
 HomeBuilding_3020 = HomeBuilding(
@@ -557,6 +591,7 @@ HomeBuilding_3020 = HomeBuilding(
     levels=(30201,),
     tabs=(),
     limits=((1, 6),),
+    size=(2, 2),
 )
 # 「弯曲」的灯柱
 HomeBuilding_3021 = HomeBuilding(
@@ -569,6 +604,7 @@ HomeBuilding_3021 = HomeBuilding(
     levels=(30211,),
     tabs=(),
     limits=((1, 6),),
+    size=(2, 2),
 )
 # 蘑菇树桩
 HomeBuilding_3022 = HomeBuilding(
@@ -581,6 +617,7 @@ HomeBuilding_3022 = HomeBuilding(
     levels=(30221,),
     tabs=(),
     limits=((1, 6),),
+    size=(2, 2),
 )
 # 孵化桩
 HomeBuilding_3023 = HomeBuilding(
@@ -600,6 +637,7 @@ HomeBuilding_3023 = HomeBuilding(
     list_type=1,
     labor_places=((9, 1),),
     limits=((1, 1), (25, 1), (35, 1)),
+    size=(2, 4),
 )
 # 奇波神龛
 HomeBuilding_3024 = HomeBuilding(
@@ -612,6 +650,7 @@ HomeBuilding_3024 = HomeBuilding(
     levels=(30241,),
     tabs=(),
     limits=((1, 6),),
+    size=(1, 1),
 )
 # 野外派驻上限
 HomeBuilding_3026 = HomeBuilding(
@@ -623,6 +662,7 @@ HomeBuilding_3026 = HomeBuilding(
     type=3,
     levels=(30261,),
     tabs=(),
+    size=(2, 2),
 )
 # 夏露露风宿舍
 HomeBuilding_5001 = HomeBuilding(
@@ -635,6 +675,7 @@ HomeBuilding_5001 = HomeBuilding(
     levels=(50011,),
     tabs=(),
     limits=((1, 3),),
+    size=(7, 7),
 )
 # 弗利斯风宿舍
 HomeBuilding_5002 = HomeBuilding(
@@ -647,6 +688,7 @@ HomeBuilding_5002 = HomeBuilding(
     levels=(50021,),
     tabs=(),
     limits=((1, 2),),
+    size=(16, 8),
 )
 # 交易站
 HomeBuilding_6001 = HomeBuilding(
@@ -659,6 +701,7 @@ HomeBuilding_6001 = HomeBuilding(
     levels=(60011,),
     tabs=(),
     limits=((1, 1),),
+    size=(9, 9),
 )
 # 元素星楔
 HomeBuilding_8001 = HomeBuilding(
@@ -671,6 +714,7 @@ HomeBuilding_8001 = HomeBuilding(
     levels=(80011,),
     tabs=(),
     limits=((1, 2), (40, 1), (50, 1), (60, 1)),
+    size=(3, 3),
 )
 # 炼金台
 HomeBuilding_9001 = HomeBuilding(
@@ -690,6 +734,7 @@ HomeBuilding_9001 = HomeBuilding(
     list_type=1,
     labor_places=((4, 1),),
     limits=((1, 1),),
+    size=(3, 4),
 )
 # 烹饪锅
 HomeBuilding_10001 = HomeBuilding(
@@ -709,6 +754,7 @@ HomeBuilding_10001 = HomeBuilding(
     list_type=1,
     labor_places=((1, 1),),
     limits=((1, 1), (15, 1)),
+    size=(2, 4),
 )
 # 共鸣石台
 HomeBuilding_11001 = HomeBuilding(
@@ -728,6 +774,7 @@ HomeBuilding_11001 = HomeBuilding(
     list_type=2,
     labor_places=((4, 1),),
     limits=((1, 1),),
+    size=(3, 4),
 )
 # 林果园
 HomeBuilding_13001 = HomeBuilding(
@@ -741,6 +788,7 @@ HomeBuilding_13001 = HomeBuilding(
     tabs=(),
     labor_places=((3, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 风铜矿场
 HomeBuilding_13002 = HomeBuilding(
@@ -754,6 +802,7 @@ HomeBuilding_13002 = HomeBuilding(
     tabs=(),
     labor_places=((7, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 星辉矿场
 HomeBuilding_13003 = HomeBuilding(
@@ -767,6 +816,7 @@ HomeBuilding_13003 = HomeBuilding(
     tabs=(),
     labor_places=((7, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 元素祭坛
 HomeBuilding_13004 = HomeBuilding(
@@ -780,6 +830,7 @@ HomeBuilding_13004 = HomeBuilding(
     tabs=(),
     labor_places=((4, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 投食点
 HomeBuilding_13005 = HomeBuilding(
@@ -793,6 +844,7 @@ HomeBuilding_13005 = HomeBuilding(
     tabs=(),
     labor_places=((9, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 奇波展示台
 HomeBuilding_13010 = HomeBuilding(
@@ -805,6 +857,7 @@ HomeBuilding_13010 = HomeBuilding(
     levels=(130101,),
     tabs=(),
     limits=((1, 6),),
+    size=(2, 2),
 )
 # 闪锡矿场
 HomeBuilding_13011 = HomeBuilding(
@@ -818,6 +871,7 @@ HomeBuilding_13011 = HomeBuilding(
     tabs=(),
     labor_places=((7, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 镜铁矿场
 HomeBuilding_13012 = HomeBuilding(
@@ -831,6 +885,7 @@ HomeBuilding_13012 = HomeBuilding(
     tabs=(),
     labor_places=((7, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 空铁矿场
 HomeBuilding_13013 = HomeBuilding(
@@ -844,6 +899,7 @@ HomeBuilding_13013 = HomeBuilding(
     tabs=(),
     labor_places=((7, 1),),
     limits=((1, 1),),
+    size=(6, 5),
 )
 # 图腾柱
 HomeBuilding_14000 = HomeBuilding(
@@ -856,4 +912,5 @@ HomeBuilding_14000 = HomeBuilding(
     levels=(140001, 140002, 140003, 140004, 140005, 140006, 140007, 140008, 140009, 140010),
     tabs=(),
     limits=((1, 9999),),
+    size=(1, 1),
 )
