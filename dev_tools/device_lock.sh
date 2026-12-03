@@ -17,7 +17,8 @@
 # its place for 30 minutes: start `acquire` again and it continues from the same place. Only waiters that are
 # actually waiting are served, so a stopped one never blocks the device.
 # Priorities: /tmp/apc-device.priority holds "owner tier" lines (lower tier first, default 5); an owner served in
-# the last two hours waits a round (tier + 2), so the priority owners alternate with the others instead of starving them.
+# the last two hours waits a round (tier + 2), so the priority owners alternate with the others instead of starving them;
+# every two hours of waiting take one tier off (aging), so a low tier is served within a few hours.
 set -uo pipefail
 LOCK=${APC_DEVICE_LOCK:-/tmp/apc-device.lock.d}
 QUEUE=${APC_DEVICE_QUEUE:-/tmp/apc-device.queue.d}
@@ -27,6 +28,7 @@ TICKET_KEEP=1800
 PRIORITY=${APC_DEVICE_PRIORITY:-/tmp/apc-device.priority}
 SERVED=${APC_DEVICE_SERVED:-/tmp/apc-device.served.d}
 SERVED_PENALTY=${APC_SERVED_PENALTY:-7200}
+AGING=${APC_AGING:-7200}
 POLL=${APC_POLL:-5}
 cmd=${1:-status}; owner=${2:-}
 holder() { cat "$LOCK/owner" 2>/dev/null; }
@@ -69,10 +71,19 @@ tier_of() {
   fi
   echo "$t"
 }
+effective_tier() {
+  # tier_of, minus one for every $AGING s the ticket has waited, so nobody waits forever behind the priority owners
+  local f=$1 name=${1##*/} t created
+  t=$(tier_of "${f##*.}")
+  created=$(( ${name%%.*} / 1000000000 ))
+  t=$(( t - ($(date +%s) - created) / AGING ))
+  (( t < 0 )) && t=0
+  echo "$t"
+}
 ticket_key() {
-  # Sort key of a ticket file: zero-padded tier, then the time it was taken
+  # Sort key of a ticket file: zero-padded effective tier, then the time it was taken
   local f=$1 name=${1##*/}
-  printf '%03d.%s' "$(tier_of "${f##*.}")" "${name%%.*}"
+  printf '%03d.%s' "$(effective_tier "$f")" "${name%%.*}"
 }
 first_in_line() {
   # Forget tickets kept for too long, then check whether $ticket comes first among the waiters that wait now:
@@ -97,7 +108,7 @@ queue_list() {
     [[ -e $f ]] || continue
     a=$(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
     if (( a > TICKET_LIVE )); then away+=("${f##*.}(away $((a / 60))m)"); continue; fi
-    lines+=("$(ticket_key "$f") ${f##*.}[t$(tier_of "${f##*.}")]")
+    lines+=("$(ticket_key "$f") ${f##*.}[t$(effective_tier "$f")]")
   done
   local sorted=()
   if (( ${#lines[@]} )); then mapfile -t sorted < <(printf '%s\n' "${lines[@]}" | sort | cut -d' ' -f2); fi
