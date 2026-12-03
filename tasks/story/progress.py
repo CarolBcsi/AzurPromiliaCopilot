@@ -95,3 +95,55 @@ def story_done(state):
         return None
 
     return done
+
+
+# config/<config name>.story.json: the main story's open step as StoryQuest read it last, for what asks how far the
+# story is while the HUD is not on screen (the world gates of a walk's plan)
+STORY_FILE = 'story'
+
+
+def story_save(config, state):
+    """
+    Keep where the main story stands.
+
+    Args:
+        config (Config | str):
+        state (QuestState):
+    """
+    from module.config.config_file import ConfigFile
+    ConfigFile(config, STORY_FILE).save({
+        'quest': state.quest.id,
+        'target': state.target.id if state.target is not None else 0,
+    })
+
+
+def story_load(config):
+    """
+    Returns:
+        QuestState | None: Where the main story stood when StoryQuest read it last, None if it never did
+    """
+    from module.config.config_file import ConfigFile
+    from tasks.story.keywords import QuestTarget
+    from tasks.story.tracker import QuestState
+    file = ConfigFile(config, STORY_FILE)
+    if not file.exists():
+        return None
+    data = file.load()
+    quest = Quest.instances.get(data.get('quest'))
+    if quest is None:
+        return None
+    return QuestState(quest=quest, target=QuestTarget.instances.get(data.get('target')))
+
+
+def story_condition(config):
+    """
+    The conditions of the game as the saved story answers them, built once: one call per plan, the callable for all
+    the conditions of it (MapControl.nav_condition, WorldGate.is_up).
+
+    Returns:
+        callable: condition str -> True / False / None; always None if StoryQuest never read the story
+    """
+    state = story_load(config)
+    if state is None:
+        return lambda condition: None
+    return story_done(state)

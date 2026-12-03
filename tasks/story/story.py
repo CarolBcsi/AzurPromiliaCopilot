@@ -48,7 +48,7 @@ from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import quest_marker
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
-from tasks.story.progress import story_done
+from tasks.story.progress import story_done, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
@@ -255,14 +255,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         """
         self.ui_ensure(page_main)
         state = self.story_tracker()
+        if state is None or state.target is None:
+            journal = self.journal_main()
+            self.ui_goto_main()
+            if journal is not None and (state is None or journal.target is not None):
+                state = journal
         if state is not None and state.target is not None:
-            return state
-        journal = self.journal_main()
-        self.ui_goto_main()
-        if journal is None:
-            return state
-        if state is None or journal.target is not None:
-            return journal
+            story_save(self.config, state)
         return state
 
     """

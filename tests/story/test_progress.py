@@ -58,3 +58,24 @@ class TestFollowPath:
         assert objective.path == 100100
         assert len(objective.path_points) >= 2
         assert objective.path_points[0][0] == 601.85
+
+
+class TestRecord:
+    def test_save_load(self, tmp_path, monkeypatch):
+        from module.config import config_file
+        from tasks.story.progress import story_condition, story_load, story_save
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+        assert story_load('test') is None
+        assert story_condition('test')('12045#106019#4') is None, 'never read: unknown'
+        story_save('test', state(106016, 1620))
+        loaded = story_load('test')
+        assert loaded.quest == Quest.find(106016)
+        assert loaded.target == QuestTarget.find(1620)
+        done = story_condition('test')
+        assert done('12045#106019#4') is False
+        assert done('2007#106015') is True
