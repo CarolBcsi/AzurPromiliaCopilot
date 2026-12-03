@@ -1,6 +1,7 @@
 """
 Decisions of the codex track, from the game data and the account state (the codex record):
-which egg the hatchery starts first, which 星结卡 a hatch takes, which eggs of 特殊兑换 to buy.
+which egg the hatchery starts first and which 星结卡 a hatch takes; the shops buy their eggs in this order too
+(tasks/shop/planner.py).
 
 Why the card does not matter for a hatch: pet_catchitem holds catch parameters only (catchModulus, pity
 counters), plus the 星彩 / 异色 roll of 幻彩的星结卡; the talents and factors of a hatched kibo come from its egg
@@ -8,12 +9,8 @@ counters), plus the 星彩 / 异色 roll of 幻彩的星结卡; the talents and 
 when the kibo is obtained). The card stays with the kibo as the frame of its card. So a hatch takes the weakest
 card the account can spare, the strong ones stay for catching.
 """
-import json
-import os
-
-from alasio.ext import env
-
-from tasks.codex.keywords import CodexShopEgg, EggHatch
+from module.config.config_file import ConfigFile
+from tasks.codex.keywords import EggHatch
 from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboSpecies
 
@@ -38,25 +35,23 @@ def labour_best(species):
     return max((max(work.score) for work in keyword.labour if work.score), default=0)
 
 
-def labour_order(config_name=None, file=None):
+def labour_order(config=None, file=None):
     """
     Work types by need: the short ones first, the most short first (more places at the buildings than kibo of
     that type in the labour pool, config/<name>.labour.json that HomeLabour writes), then LABOUR_PRIORITY.
 
     Args:
-        config_name (str): Config whose labour file to read
-        file (str): The file itself, for tests
+        config (Config | str): Config whose labour file to read, or its name
+        file (ConfigFile): The file itself, for tests
 
     Returns:
         tuple[int, ...]: KiboLabour ids
     """
-    if file is None and config_name is not None:
-        file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config_name}.labour.json')
+    if file is None and config is not None:
+        file = ConfigFile(config, 'labour')
     short = {}
-    if file is not None and os.path.exists(file):
-        with open(file, encoding='utf-8') as f:
-            types = json.load(f).get('types', {})
-        for labour, row in types.items():
+    if file is not None:
+        for labour, row in file.load().get('types', {}).items():
             gap = int(row.get('places', 0)) - int(row.get('pool', 0))
             if gap > 0:
                 short[int(labour)] = gap
@@ -131,61 +126,3 @@ def hatch_card(cards, reserve):
         if card.colour in HATCH_FAMILIES and cards.get(card, 0) > reserve:
             return card
     return None
-
-
-def plan_egg_purchase(offers, record, shells, reserve, policy='labour', order=LABOUR_PRIORITY):
-    """
-    Eggs of 特殊兑换 to buy now: one egg of each species the codex lacks, then the second egg of those, then the
-    eggs of species with a strong labour score (each egg rolls its own score). Never below the reserve, never
-    more than the weekly limit left. A species of which an egg was bought this week (fewer left than the limit)
-    waits for that egg to hatch, it counts as covered. Equal eggs go by the work type the homestead needs most.
-
-    Args:
-        offers (list[tuple[CodexShopEgg, int]]): Eggs on sale and the purchases left this week
-        record (CodexRecord):
-        shells (int): 精致的贝壳 owned
-        reserve (int): 精致的贝壳 never spent
-        policy (str): 'missing' for eggs of species the codex lacks only,
-            'labour' for those first, then eggs of species with a strong labour score
-        order (tuple[int, ...]): Work types by need, labour_order()
-
-    Returns:
-        list[tuple[CodexShopEgg, int]]: (egg, how many) in the order to buy, one entry per egg
-    """
-    rounds = []
-    for goods, left in offers:
-        if left <= 0:
-            continue
-        species = goods.hatch.species if goods.egg in EggHatch.instances else ()
-        missing = any(record.is_missing(s) for s in species)
-        labour = max((labour_best(s) for s in species), default=0)
-        need = min((labour_need(s, order) for s in species), default=len(order))
-        if missing and left >= goods.limit:
-            # the first egg completes the codex, the next ones are labour rolls
-            rounds.append(((0, -labour, need, goods.order), goods, 1))
-            if left > 1:
-                rounds.append(((1, -labour, need, goods.order), goods, left - 1))
-        elif missing:
-            rounds.append(((1, -labour, need, goods.order), goods, left))
-        elif policy == 'labour' and labour >= LABOUR_WANTED:
-            rounds.append(((2, -labour, need, goods.order), goods, left))
-    if policy == 'missing':
-        rounds = [r for r in rounds if r[0][0] == 0]
-    rounds.sort(key=lambda r: r[0])
-    budget = shells - reserve
-    counts = {}
-    for _, goods, left in rounds:
-        price = goods.cost[2]
-        count = min(left, budget // price) if price > 0 else left
-        if count > 0:
-            counts[goods] = counts.get(goods, 0) + count
-            budget -= count * price
-    return [(goods, count) for goods, count in counts.items()]
-
-
-def shop_eggs():
-    """
-    Returns:
-        list[CodexShopEgg]: The eggs of 特殊兑换, in the order of the shop
-    """
-    return sorted(CodexShopEgg.instances.values(), key=lambda g: g.order)

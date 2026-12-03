@@ -357,3 +357,98 @@ class WorldInteraction(Keyword):
             list[WorldInteraction]: The rows with this Chinese text, by id
         """
         return sorted((k for k in cls.instances.values() if k.cn == text), key=lambda k: k.id)
+
+
+@dataclass(repr=False, eq=False)
+class WorldGate(Keyword):
+    """
+    A placed object of an open-world scene that closes or changes ground until a quest step removes it, or for good:
+    an air wall (the storm wall before 迹影崖谷, where the companion says 呜哇…那边看起来很不妙…), a buff zone (a box
+    putting a buff on whoever is inside, the Suya poison of 迹影崖谷), a weather sphere. cn is the companion's line at
+    the wall, '' if none. Positions are world metres.
+    """
+    instances: ClassVar = {}
+
+    # 'air_wall', 'buff_zone' or 'weather'
+    kind: str
+    plane_id: int
+    # (x, z) of the object and its height; whole-map walls stand at the map's origin
+    position: tuple
+    height: float
+    # MapRegion ids of the ground a wall closes: the regions that lose more than half of the ground reached from the
+    # map's arrival point when the wall stands (world_gates encloses); () for buff zones, weather and border walls
+    regions: Tuple[int, ...]
+    # Conditions that place and remove it as the scene table has them, '' if none, e.g. '12045#106019#4'
+    # (CompleteTaskStep: quest 106019 歧路分途, its graph node 4)
+    appear: str
+    disappear: str
+    # A quest turns it on (initStatus 1): it is not there outside that quest
+    initially_off: bool
+    # ((x, z), ...) corners of the ground a box closes: a buff zone's trigger box, a box wall; () if none
+    footprint: Tuple[tuple, ...] = ()
+    # Buff zones: the buff (world_buff id) or the area-trigger config file they apply
+    buff: int = 0
+    trigger: str = ''
+    # Prefab of the object, e.g. 'pre_airwall_forestfield_01_storm.prefab'
+    resource: str = ''
+
+    @property
+    def plane(self):
+        return MapPlane.instances.get(self.plane_id)
+
+    @property
+    def closes_ground(self) -> bool:
+        """A wall or buff zone with ground to close (regions or a footprint), that stands without a quest turning it
+        on"""
+        return (self.kind in ('air_wall', 'buff_zone') and not self.initially_off
+                and bool(self.regions or self.footprint))
+
+    @property
+    def opens_at(self) -> tuple:
+        """
+        Returns:
+            tuple: (quest id, graph node) of the CompleteTaskStep that removes it, (quest id, 0) for a CompleteTask,
+                () when nothing in the data removes it
+        """
+        parts = self.disappear.split('#')
+        if parts[0] == '12045' and len(parts) >= 3:
+            return int(parts[1]), int(parts[2])
+        if parts[0] == '2007' and len(parts) >= 2:
+            return int(parts[1]), 0
+        return ()
+
+    def is_up(self, done) -> bool:
+        """
+        Args:
+            done (callable): condition str -> True (the account meets it), False (it does not), None (unknown),
+                e.g. done('12045#106019#4')
+
+        Returns:
+            bool: The gate stands for that account: it is down only when its disappear condition is known met or its
+                appear condition known not met, an unknown condition keeps it up (not provably open stays closed)
+        """
+        if self.initially_off:
+            return False
+        if self.disappear and done(self.disappear) is True:
+            return False
+        return not (self.appear and done(self.appear) is False)
+
+    def covers(self, x, z) -> bool:
+        """If (x, z) is ground this gate closes: inside its regions, or inside its footprint"""
+        if self.footprint and point_in_polygon(x, z, self.footprint):
+            return True
+        return any(MapRegion.instances[r].contains(x, z) for r in self.regions if r in MapRegion.instances)
+
+
+def closed_gates(plane, done):
+    """
+    Args:
+        plane (MapPlane | int):
+        done (callable): condition str -> True / False / None (unknown) for the account, see WorldGate.is_up
+
+    Returns:
+        list[WorldGate]: The gates of the plane that close ground for the account
+    """
+    plane = plane.id if isinstance(plane, MapPlane) else int(plane)
+    return [g for g in WorldGate.instances.values()
+            if g.plane_id == plane and g.closes_ground and g.is_up(done)]
