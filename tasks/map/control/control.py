@@ -506,11 +506,16 @@ class MapControl(NavState):
                 self.device.stuck_record_clear()
                 self.nav_track_add(position)
                 reckon = None
-            elif controller.last_position is not None:
-                # Fog of war, or the minimap unreadable: go on by dead reckoning
+            elif controller.last_position is not None or self.minimap.position is not None:
+                # Fog of war, or the minimap unreadable: go on by dead reckoning, from the last fix, or from where the
+                # walk was told the character is (a landing: on a map never visited the minimap is all black)
                 if reckon is None:
-                    logger.info('No fix of the minimap, dead reckoning')
-                    reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    if controller.last_position is not None:
+                        reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    else:
+                        reckon = DeadReckoning(self.minimap.position, now)
+                    logger.info(f'No fix of the minimap, dead reckoning from '
+                                f'({reckon.position[0]:.1f}, {reckon.position[1]:.1f})')
                     self._nav_count('reckon')
                 position, local = reckon.update(controller, now), True
                 self.minimap.reckon(position, self.RECKON_RADIUS + self.RECKON_DRIFT * reckon.metres, now)
