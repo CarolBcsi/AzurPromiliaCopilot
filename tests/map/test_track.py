@@ -15,8 +15,17 @@ class TestTrackedMarker:
         # 雾叶密林·星脉节点 tracked from near 灰石遗迹 (12-03 15:10): its icon left of the character, "296m" below
         marker = tracked_marker(main)
         assert marker is not None
-        assert abs(marker.point[0] - 226.5) < 4 and abs(marker.point[1] - 341.5) < 4
+        assert abs(marker.point[0] - 225.5) < 4 and abs(marker.point[1] - 338) < 4
         assert marker.distance == 296
+
+    @image('map/track/tracked_far.webp')
+    def test_tracked_far(self, main: UI):
+        # 融冬湖·星脉节点 tracked, seen from the landing of 弗利斯城邦 under the fog (12-03 20:39): "712m" (705 m on
+        # the map); the template of the icon cut from the capture above did not match it, the crystal by colour does
+        marker = tracked_marker(main)
+        assert marker is not None
+        assert abs(marker.point[0] - 247.5) < 4 and abs(marker.point[1] - 433) < 4
+        assert marker.distance == 712
 
     @image('map/track/tracked_simple.webp')
     def test_tracked_simple(self, main: UI):
@@ -25,8 +34,6 @@ class TestTrackedMarker:
         assert marker is not None
         assert abs(marker.point[0] - 938) < 4 and abs(marker.point[1] - 196) < 4
         assert marker.distance == 179
-        # Not the icon of a star node
-        assert tracked_marker(main, kind='star_node') is None
 
     @image('map/track/untracked.webp')
     def test_untracked(self, main: UI):
@@ -37,7 +44,6 @@ class TestTrackedMarker:
     def test_fog(self, main: UI):
         # The landing of 弗利斯城邦 under the fog of war, nothing tracked
         assert tracked_marker(main) is None
-        assert tracked_marker(main, kind='gate') is None
 
 
 class TestMarkerPosition:

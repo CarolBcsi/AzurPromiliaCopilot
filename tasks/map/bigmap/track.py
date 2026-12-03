@@ -10,21 +10,30 @@ Only a node of the map the character is on can be tracked: from another map the 
 import math
 from dataclasses import dataclass
 
-from assets.map.track.asset import TRACK_SIMPLE_NODE, TRACK_STAR_NODE
+import cv2
+import numpy as np
+
 from module.ocr.ocr import Digit
 
-# Distance text below the icon, from the icon centre
-DISTANCE_OFFSET = (-26, 26, 28, 44)
+# The marker's icon is the node's blue crystal with a white outline and no background of its own: found by colour,
+# not a template (the scene behind it changes, a template with it did not match the same icon 712 m away)
+CRYSTAL_SIZE = ((6, 16), (14, 30))
+CRYSTAL_AREA = 40
+# The distance below the crystal, from the crystal's bottom centre: white digits, a few dozen pixels of them
+DISTANCE_OFFSET = (-22, 14, 30, 36)
+DISTANCE_WHITE = (25, 150)
+# Where the HUD has blue icons of its own: minimap, the icons of the quest list (the marker may pass over its
+# text), top bar, right column, skills, bottom bar
+HUD_AREAS = ((0, 0, 260, 220), (40, 220, 135, 400), (0, 0, 1280, 70), (1180, 0, 1280, 720),
+             (840, 340, 1280, 720), (0, 620, 1280, 720))
 # Horizontal field of view of the world camera, degrees [estimate], as the chest indicator
 CAMERA_FOV = 70.
 SCREEN_CENTRE_X = 640
-# Icon of the marker by node kind
-TRACK_ICONS = {'star_node': TRACK_STAR_NODE, 'simple_node': TRACK_SIMPLE_NODE}
 
 
 @dataclass
 class TrackedMarker:
-    # Screen centre of the icon
+    # Screen centre of the crystal
     point: tuple
     # Metres to the node, 0 if unreadable
     distance: int
@@ -35,30 +44,37 @@ class TrackedMarker:
     __repr__ = __str__
 
 
-def tracked_marker(main, kind='star_node'):
+def tracked_marker(main, kind=None):
     """
     Args:
         main (ModuleBase): On the world HUD
-        kind (str): Kind of the node tracked, its icon
+        kind (str): Kind of the node tracked, its icon is the same crystal for every kind
 
     Returns:
         TrackedMarker | None: The marker on the current frame, None if not on screen
     """
-    icon = TRACK_ICONS.get(kind)
-    if icon is None:
-        return None
-    best = None
-    for button in main.match_multi(icon, similarity=0.75):
-        x1, y1, x2, y2 = button.area
-        point = ((x1 + x2) / 2, (y1 + y2) / 2)
+    image = main.device.image
+    r, g, b = (image[..., k].astype(np.int16) for k in range(3))
+    mask = ((b > 170) & (b - r > 60) & (g > 110)).astype(np.uint8)
+    for x1, y1, x2, y2 in HUD_AREAS:
+        mask[y1:y2, x1:x2] = 0
+    count, _, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    (wmin, wmax), (hmin, hmax) = CRYSTAL_SIZE
+    for k in range(1, count):
+        x, y, w, h, area = (int(v) for v in stats[k])
+        if not (wmin <= w <= wmax and hmin <= h <= hmax and area >= CRYSTAL_AREA):
+            continue
+        cx, bottom = x + w / 2, y + h
         dx1, dy1, dx2, dy2 = DISTANCE_OFFSET
-        area = (int(point[0] + dx1), int(point[1] + dy1), int(point[0] + dx2), int(point[1] + dy2))
-        distance = Digit(area, name='OCR_TRACK_DISTANCE').ocr_single_line(main.device.image)
-        marker = TrackedMarker(point=point, distance=distance)
-        # The node icon on the minimap is smaller than the template; a second match is the minimap edge
-        if best is None or (marker.distance and not best.distance):
-            best = marker
-    return best
+        box = (int(cx + dx1), int(bottom + dy1), int(cx + dx2), int(bottom + dy2))
+        text = image[box[1]:box[3], box[0]:box[2]]
+        white = int((text.min(axis=2) > 225).sum()) if text.size else 0
+        if not DISTANCE_WHITE[0] <= white <= DISTANCE_WHITE[1]:
+            continue
+        distance = Digit(box, name='OCR_TRACK_DISTANCE').ocr_single_line(image)
+        if distance:
+            return TrackedMarker(point=(cx, y + h / 2), distance=distance)
+    return None
 
 
 def marker_position(marker, node, camera, fov=CAMERA_FOV):
