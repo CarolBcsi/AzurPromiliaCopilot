@@ -259,6 +259,44 @@ class TestGoto:
             controller.camera_hint(reading - offset)
         assert abs(angle_diff(controller.camera, 120.)) < 6
 
+    def test_cone_flips_to_the_opposite_side(self):
+        # 灰石遗迹 12-03 14:29: the cone read 300 and 120 by turns, 2-5 frames each; the free run tells the right one
+        def cone(t, character, rng):
+            flipped = int(t / 1.4) % 2 == 1
+            return (character.camera - GotoController.CONE_OFFSET + (180. if flipped else 0.) + rng.normal(0, 3)) % 360
+
+        controller = GotoController(Waypoint((-40., -30.)))
+        character = Character((0., 0.), camera=300.)
+        action, log = simulate(controller, character, cone=cone, seconds=30.)
+        assert action == 'arrive'
+        assert distance(character.p, (-40., -30.)) <= 1.8
+        assert log[-1][0] < 20
+
+    def test_cone_readings_of_the_canyon_walk(self):
+        # The readings of the walk at 灰石遗迹 (12-03 14:29:20-31, one per frame, the camera 300 the whole time):
+        # the walk keeps the camera through the runs of 120
+        readings = [309, 307, 341, 310, 288, 324, 336, 295, 296, 299, 307, 120, 121, 122, 121, 120, 298, 295, 294,
+                    295, 119, 119, 121, 119, 120, 294, 297, 295, 297, 296, 295, 122, 120]
+        cameras = []
+
+        def cone(t, character, rng):
+            cameras.append(controller.camera)
+            return readings[min(len(cameras) - 1, len(readings) - 1)]
+
+        controller = GotoController(Waypoint((-30., -25.)))
+        character = Character((0., 0.), camera=303.)
+        action, log = simulate(controller, character, cone=cone, seconds=20.)
+        assert action == 'arrive'
+        assert all(abs(angle_diff(c, 300.)) < 30 for c in cameras[1:] if c is not None)
+
+    def test_travel_corrects_a_flipped_camera(self):
+        # The camera taken from a flipped reading: the first free run the other way puts it right
+        controller = GotoController(Waypoint((50., 0.)), camera=270.)
+        character = Character((0., 0.), camera=90.)
+        action, log = simulate(controller, character, seconds=30.)
+        assert action == 'arrive'
+        assert abs(angle_diff(controller.camera, 90.)) < 15
+
     def test_slide_not_learnt_while_the_cone_reads(self):
         # Pushed east, the character slides north along a wall: with the cone readable the camera stays
         controller = GotoController(Waypoint((50., 0.)))

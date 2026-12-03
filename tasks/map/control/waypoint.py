@@ -171,6 +171,16 @@ class GotoController:
     CONE_JUMP = 25.
     CONE_AGREE = 15.
     CONE_FRAMES = 2
+    # A free run, a move of TRAVEL_DISTANCE m between two fixes at the angle held (not faster than a mount), tells
+    # the camera for TRAVEL_FRESH frames: a cone reading off by more than CONE_JUMP is taken only if it agrees with
+    # it within TRAVEL_AGREE
+    TRAVEL_DISTANCE = 1.
+    TRAVEL_SPEED_MAX = 9.
+    TRAVEL_FRESH = 3
+    TRAVEL_AGREE = 45.
+    # A camera this far from a free run's is a flip; standing, a flip of the cone needs CONE_FLIP_FRAMES readings
+    TRAVEL_FLIP = 135.
+    CONE_FLIP_FRAMES = 4
     # Learn the camera from moves longer than this between two fixes, held this long at the same angle
     LEARN_DISTANCE = 0.6
     LEARN_HOLD = 0.35
@@ -208,6 +218,11 @@ class GotoController:
         # Last reading of the view cone as a camera, frames since it
         self.cone_last = None
         self.cone_age = self.CONE_FRAMES + 1
+        # Camera the travel of the last free run says, frames since it
+        self.travel_camera = None
+        self.travel_age = self.TRAVEL_FRESH + 1
+        # Readings in a row that agree with each other
+        self.cone_run = 1
         self.start_time = None
         self.start_distance = None
         self.last_position = None
@@ -261,8 +276,20 @@ class GotoController:
         diff = angle_diff(camera, self.camera)
         if abs(diff) <= self.CONE_JUMP:
             self.camera = (self.camera + 0.5 * diff) % 360
+        elif self.travel_camera is not None and self.travel_age <= self.TRAVEL_FRESH:
+            # The character runs freely: the way it goes tells which of the two is right. The cone flips to the
+            # opposite side now and then (bench 12-03 14:29 at 灰石遗迹: readings 300 and 120 by turns, the walk ran
+            # back and forth and was stuck 23 m off)
+            if abs(angle_diff(camera, self.travel_camera)) <= self.TRAVEL_AGREE:
+                self.camera = camera
         elif last is not None and abs(angle_diff(camera, last)) <= self.CONE_AGREE:
-            self.camera = camera
+            # Standing: two readings that agree, four for the opposite side, the flip of the cone lasts 2-5 frames
+            self.cone_run = self.cone_run + 1 if abs(diff) > self.TRAVEL_FLIP else 2
+            if self.cone_run >= (self.CONE_FLIP_FRAMES if abs(diff) > self.TRAVEL_FLIP else 2):
+                self.camera = camera
+                self.cone_run = 1
+        else:
+            self.cone_run = 1
 
     def screen_during(self, t0, t1):
         """
@@ -297,19 +324,30 @@ class GotoController:
         """
         Learn the camera from the travel between the last fix and this one
         """
-        if self.last_position is None or self.cone_age <= self.CONE_FRAMES:
+        if self.last_position is None:
             return
         # Past the acceleration, the direction only settles after a short hold
         if now - self.down_time < self.LEARN_HOLD:
             return
         moved = distance(self.last_position, position)
-        if moved < self.LEARN_DISTANCE:
+        if moved < self.LEARN_DISTANCE or moved > self.TRAVEL_SPEED_MAX * max(now - self.last_time, 0.05):
             return
         screen = self.screen_during(self.last_time, now)
         if screen is None:
             return
         travel = bearing(self.last_position, position)
         observed = (travel - screen) % 360
+        if moved >= self.TRAVEL_DISTANCE:
+            # A free run: its camera judges cone readings far from the camera of now, and one going the opposite way
+            # of the camera of now says that camera was taken from a flipped reading
+            self.travel_camera = observed
+            self.travel_age = 0
+            if self.camera is not None and abs(angle_diff(observed, self.camera)) > self.TRAVEL_FLIP:
+                logger.info(f'Camera {self.camera:.0f} against the travel {observed:.0f}, take the travel')
+                self.camera = observed
+                return
+        if self.cone_age <= self.CONE_FRAMES:
+            return
         if self.camera is None:
             self.camera = observed
             self.camera_learnt = 1
@@ -386,6 +424,7 @@ class GotoController:
         if self.start_time is None:
             self.start_time = now
         self.cone_age += 1
+        self.travel_age += 1
         if position is None:
             return self._step_unknown(now)
 

@@ -100,6 +100,8 @@ class MapControl(NavState):
     # plus RECKON_DRIFT of the metres reckoned
     RECKON_RELOCATE = 20.
     RECKON_MAX = 30.
+    # Every RECKON_BEACON metres reckoned, nav_beacon_fix() (a tracked node on the world HUD) resets the reckoning
+    RECKON_BEACON = 8.
     RECKON_RADIUS = 3.
     RECKON_DRIFT = 0.15
     # Walk through the via points of the walk grid where the straight line is bad
@@ -541,6 +543,16 @@ class MapControl(NavState):
                                 f'({reckon.position[0]:.1f}, {reckon.position[1]:.1f})')
                     self._nav_count('reckon')
                 position, local = reckon.update(controller, now), True
+                if reckon.metres >= self.RECKON_BEACON:
+                    # A tracked node on the world HUD tells where she is, where the minimap and the big map can not
+                    beacon = self.nav_beacon_fix()
+                    if beacon is not None:
+                        logger.info(f'Beacon fix ({beacon[0]:.1f}, {beacon[1]:.1f}), reckoned '
+                                    f'({position[0]:.1f}, {position[1]:.1f}): {distance(position, beacon):.1f}m off')
+                        self._nav_count('beacon')
+                        reckon = DeadReckoning(beacon, now)
+                        reckon_relocate = self.RECKON_RELOCATE
+                        position = beacon
                 self.minimap.reckon(position, self.RECKON_RADIUS + self.RECKON_DRIFT * reckon.metres, now)
                 self.device.stuck_record_clear()
                 if reckon.metres >= self.RECKON_MAX:
@@ -757,6 +769,17 @@ class MapControl(NavState):
         if ok:
             self._nav_count(f'link_{kind}_ok')
         return ok
+
+    def nav_beacon_fix(self):
+        """
+        Where the player is from a node tracked on the world HUD (追踪 on the big map: the node's icon with its
+        distance, where it is on screen), for maps whose minimap and big map are fog. None here; Explore tracks a
+        node and reads it (tasks/map/bigmap/track.py tracked_marker, marker_position).
+
+        Returns:
+            tuple[float, float] | None: World (x, z)
+        """
+        return None
 
     def nav_relocate(self):
         """
