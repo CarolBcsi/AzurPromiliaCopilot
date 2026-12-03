@@ -4,8 +4,6 @@ replaced by a straight move that stops in front of walls.
 """
 import math
 
-import numpy as np
-
 from alasio.testing.screenshot import image
 
 from tasks.map.control.control import MapControl, MountMotion
@@ -331,36 +329,49 @@ class TestBackOff:
 class TestRoadDetour:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_roads_after_two_stuck(self, main: MapControl):
-        """A wall the walk grid never learns: the straight line twice, then around by the roads"""
+        """A wall the walk grid never learns: the straight line twice, then around by the roads, once"""
         start, target = (137.3, -311.6), (229.3, -329.6)
         wall = ((150., -326.), (150., -250.))
         walker = Walker(main, start, walls=[wall])
         main.nav_path = lambda a, b, plane=None: [tuple(b)]
         main.nav_block = lambda position, heading, wide=False: None
+        roads = []
+
+        def road_path(a, b, plane=None):
+            roads.append(a)
+            return [(145., -335.), (200., -340.), tuple(b)]
+
+        main.nav_road_path = road_path
         assert main.goto(Waypoint(target)) == ['arrive']
         assert main.nav_stats.get('road_detour') == 1
+        assert len(roads) == 1
         assert main.minimap.position == target
-        # The roads go south round the end of the wall
-        assert min(p[1] for p in walker.visited) < -326
+        # Round the end of the wall
+        assert (145., -335.) in walker.visited
 
 
 class TestGridCells:
-    def test_same_grid(self):
-        from tasks.map.control.control import grid_cells
-        from tasks.map.route.walk import WalkGrid
-        walk = WalkGrid(np.ones((10, 10), np.uint8), 4., (0., 40.))
-        assert grid_cells(walk, 3, 4, 4., (0., 40.)) == [(3, 4)]
-
-    def test_four_metre_cells_on_a_two_metre_grid(self):
-        # The obstacles remembered on the 4 m grid land on the four 2 m cells they cover
-        from tasks.map.control.control import grid_cells
-        from tasks.map.route.walk import WalkGrid
-        walk = WalkGrid(np.ones((20, 20), np.uint8), 2., (0., 40.))
-        cells = grid_cells(walk, 3, 4, 4., (0., 40.))
-        assert sorted(cells) == [(6, 8), (6, 9), (7, 8), (7, 9)]
-        for i, j in cells:
-            x, z = walk.centre(i, j)
-            assert 12 <= x < 16 and 20 < z <= 24
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_old_obstacles_on_the_grid_of_now(self, main: MapControl, tmp_path):
+        """Obstacles remembered on a 4 m grid land on the cells of now they cover"""
+        import json
+        walk = main.nav_walk(100000)
+        file = tmp_path / 'nav.json'
+        i, j = 100, 150
+        file.write_text(json.dumps(dict(plane=100000, cell=4.0, origin=list(walk.origin), blocked=[[i, j, 3]])))
+        main.__dict__['minimap'] = FakeTracker((0., 0.))
+        main._blocked_file = lambda plane: str(file)
+        main._learned_file = lambda plane: str(tmp_path / 'walk.json')
+        main.__dict__['_nav_learned_planes'] = set()
+        main.__dict__['_nav_blocked_saved'] = {}
+        main.nav_learned_load()
+        saved = main._nav_blocked_saved[100000]
+        assert len(saved) == (4. / walk.cell) ** 2
+        assert set(saved.values()) == {3}
+        x0, z0 = walk.origin[0] + i * 4., walk.origin[1] - j * 4.
+        for c in saved:
+            x, z = walk.centre(*c)
+            assert x0 <= x < x0 + 4 and z0 - 4 < z <= z0
 
 
 class TestMarkSolid:

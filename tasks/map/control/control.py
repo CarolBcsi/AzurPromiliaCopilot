@@ -31,36 +31,6 @@ from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, load_walk
 
 
-def grid_cells(walk, i, j, cell, origin):
-    """
-    A cell of a walk grid of another size or origin as the cells of this one whose centre is in it
-
-    Args:
-        walk (WalkGrid): The grid of now
-        i, j: The cell of the other grid
-        cell (float): Metres a cell of the other grid
-        origin: World (x, z) of its north-west corner
-
-    Returns:
-        list[tuple[int, int]]:
-    """
-    if np.allclose((cell, origin[0], origin[1]), (walk.cell, walk.origin[0], walk.origin[1])):
-        return [(i, j)] if walk.contains(i, j) else []
-    x0, z0 = origin[0] + i * cell, origin[1] - j * cell
-    out = []
-    # Centres of this grid inside [x0, x0 + cell) x (z0 - cell, z0]
-    a = math.ceil((x0 - walk.origin[0]) / walk.cell - 0.5)
-    b = math.floor((x0 + cell - walk.origin[0]) / walk.cell - 0.5)
-    c = math.ceil((walk.origin[1] - z0) / walk.cell - 0.5)
-    d = math.floor((walk.origin[1] - z0 + cell) / walk.cell - 0.5)
-    for ii in range(a, b + 1):
-        for jj in range(c, d + 1):
-            cx, cz = walk.centre(ii, jj)
-            if x0 <= cx < x0 + cell and z0 - cell < cz <= z0 and walk.contains(ii, jj):
-                out.append((ii, jj))
-    return out
-
-
 class MountMotion(MotionModel):
     """
     Riding: 7.8-8.1 m/s whatever the push, about 2 m after the release.
@@ -343,7 +313,7 @@ class MapControl(NavState):
                 saved = {}
                 for i, j, n in data.get('blocked', []):
                     # Cells of a grid of another size (4 m before the navigation mesh, 2 m after) as cells of this one
-                    for c in grid_cells(walk, int(i), int(j), cell, origin):
+                    for c in walk.cells_from([(int(i), int(j))], cell, origin):
                         saved[c] = max(saved.get(c, 0), int(n))
                 self._nav_blocked_saved[plane] = saved
             except (OSError, ValueError, TypeError) as e:
