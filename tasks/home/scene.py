@@ -34,7 +34,7 @@ from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
 from tasks.home.place import (
-    FIELD_SIZE, PlaceMemory, footprint_high, footprint_low, place_areas, place_order, place_spots)
+    FIELD_SIZE, PlaceMemory, footprint_high, footprint_low, place_areas, place_order, place_search, place_spots)
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
 
@@ -300,26 +300,27 @@ class HomeScene(World, HomeUI):
         end the row.
 
         Returns:
-            int | None: Fields made, None if the farm mode ended
+            tuple[int, bool]: Fields made, and if the farm mode is still on (it ends when the character leaves the
+                area, the fields made before stay counted)
         """
         made = 0
         misses = 0
         if first:
             result = self.field_cultivate(good)
             if result is None:
-                return None
+                return made, False
             made += int(result)
         while made < count and misses < 3:
             self.field_step(direction)
             result = self.field_cultivate(good)
             if result is None:
-                return None
+                return made, False
             if result:
                 made += 1
                 misses = 0
             else:
                 misses += 1
-        return made
+        return made, True
 
     def field_fill(self, good, count, width=6, start=True):
         """
@@ -350,11 +351,11 @@ class HomeScene(World, HomeUI):
         while made < count and stale < 2:
             direction, first = rows[index % len(rows)]
             want = 1 if direction == 'down' else width
-            result = self.field_row(good, min(want, count - made), direction, first=start and first and index == 0)
-            if result is None:
+            result, on = self.field_row(good, min(want, count - made), direction, first=start and first and index == 0)
+            made += result
+            if not on:
                 logger.info('Out of the buildable area')
                 break
-            made += result
             stale = stale + 1 if not result else 0
             index += 1
         logger.attr('FieldsMade', f'{made} {"良田" if good else "旱田"}')
@@ -406,12 +407,23 @@ class HomeBuild(HomeScene):
             skip (tuple[int, int]): Leave out the spots full for this footprint, default `size`
 
         Returns:
-            list[tuple[float, float]]: Spots of the open areas to try, the shortest walk from the spawn first
+            list[tuple[float, float]]: Spots of the open areas to try, the shortest walk first from the spot that took
+                the last placement (the free ground goes on there), from the spawn before the first
         """
         skip = size if skip is None else skip
         spots = place_spots(place_areas(self.home_expansion()), size)
-        spots = place_order(spots, SCENE_SPAWN, walk=self.nav_walk(SCENE_PLANE))
+        start = self.place_memory.last or SCENE_SPAWN
+        spots = place_order(spots, start, walk=self.nav_walk(SCENE_PLANE))
         return [spot for spot in spots if not self.place_memory.is_full(spot, skip)]
+
+    def build_search(self, size, skip=None):
+        """
+        Yields:
+            tuple[float, float]: The spots of build_spots(); an area is left after PLACE_RUN full spots in a row
+        """
+        skip = size if skip is None else skip
+        areas = place_areas(self.home_expansion())
+        yield from place_search(self.build_spots(size, skip=skip), areas, self.place_memory, skip)
 
     def build(self):
         """
@@ -561,7 +573,7 @@ class HomeBuild(HomeScene):
         # skipped if the smallest did not fit there and remembered full for the largest
         low, high = footprint_low(memory.sizes()), footprint_high(memory.sizes())
         placed = 0
-        for spot in self.build_spots(high, skip=low):
+        for spot in self.build_search(high, skip=low):
             if memory.waiting <= 0:
                 break
             if not self.build_goto(spot):
@@ -576,7 +588,7 @@ class HomeBuild(HomeScene):
                 continue
             if fit:
                 placed += 1
-                memory.taken(spot)
+                memory.place(spot, low)
                 memory.waiting -= 1
             else:
                 memory.mark(spot, high)
@@ -598,7 +610,7 @@ class HomeBuild(HomeScene):
         """
         memory = self.place_memory
         made = 0
-        for spot in self.build_spots(FIELD_SIZE):
+        for spot in self.build_search(FIELD_SIZE):
             if made >= count:
                 break
             if not self.build_goto(spot):
@@ -619,7 +631,10 @@ class HomeBuild(HomeScene):
                     here += self.field_fill(good=kind, count=min(cap - placed, count - made - here), start=not here)
             made += here
             # a field stands on the spot now, or none fitted
-            memory.taken(spot)
+            if here:
+                memory.place(spot, FIELD_SIZE)
+            else:
+                memory.taken(spot)
             memory.save()
             self.farm_mode_exit()
         logger.attr('FieldsPlaced', made)

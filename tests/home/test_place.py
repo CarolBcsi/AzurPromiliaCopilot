@@ -12,8 +12,8 @@ from alasio.base.image.imfile import image_load
 from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.place import (
-    FIELD_SIZE, PlaceMemory, area_holds, building_size, footprint, footprint_high, footprint_low, home_areas,
-    place_areas, place_cells, place_order, place_spots, spot_key)
+    FIELD_SIZE, PLACE_RUN, PlaceMemory, area_holds, building_size, footprint, footprint_high, footprint_low,
+    home_areas, place_areas, place_cells, place_order, place_search, place_spots, spot_area, spot_key)
 from tasks.home.construct import CONSTRUCT_ORDER
 from tasks.home.scene import SCENE_SPAWN
 from tests.sim import SimDevice
@@ -274,12 +274,16 @@ class TestPlaceBuildings:
         for rect in device.taken[len(layout['taken']):]:
             assert device.in_area(rect)
             assert not any(overlap(rect, r) for r in layout['taken'])
-        # the spots tried before were full, in the order of the walk from the spawn
-        spots = main.build_spots((3, 3))
-        order = place_order(place_spots(place_areas(layout['expansion']), (3, 3)), SCENE_SPAWN)
-        assert device.walks == order[:len(device.walks)]
+        # the spots tried are spots of the areas, every one is remembered full or holds what was placed
+        candidates = place_spots(place_areas(layout['expansion']), (3, 3))
+        assert all(s in candidates for s in device.walks)
         assert all(memory.is_full(s, (3, 3)) for s in device.walks)
-        assert not any(s in spots for s in device.walks)
+        assert not any(s in main.build_spots((3, 3)) for s in device.walks)
+        # the search starts in the area of the spot nearest the spawn, the next one goes on from the last placed
+        areas = place_areas(layout['expansion'])
+        first = place_order(candidates, SCENE_SPAWN)[0]
+        assert spot_area(device.walks[0], areas) == spot_area(first, areas)
+        assert memory.last == device.placed[-1][1]
 
     def test_rerun_skips_full(self, clock, tmp_path, layout):
         device, memory, main = self.run(clock, tmp_path, layout, {0: [8001, 1]})
@@ -353,3 +357,72 @@ class TestPlaceFields:
         loaded = PlaceMemory('alas', folder=str(tmp_path))
         assert loaded.key == main.place_key(0)
         assert loaded.full
+
+
+# Like the homestead of this account in December 2026: the owner's mines, pots and fields all round the spawn in both
+# areas, APC's buildings of the first round north-east; free ground only at the far, expanded ends
+LAYOUT_DENSE = dict(expansion=2, taken=[(-64, -44, -30, -5), (-64, 5, -24, 30), (-24, 20, -12, 44)])
+# Built on at both ends of the north area, the south one full: free ground in the middle of the north area only
+LAYOUT_RING = dict(expansion=2, taken=[(-64, -44, -5, -5), (-64, 5, -40, 44), (-22, 5, -5, 44)])
+
+
+def measure(layout, placements, new):
+    """
+    Place `placements` buildings of 3x3, one a run, the memory kept between the runs, on a geometric homestead.
+
+    Args:
+        new (bool): The search of place_search() from the last placement, else the plain walk order from the spawn
+
+    Returns:
+        list[int]: Spots tried for each placement
+    """
+    areas = place_areas(layout['expansion'])
+    taken = [tuple(r) for r in layout['taken']]
+    memory = PlaceMemory(Config('template', task='Home'))
+    size = (3, 3)
+
+    def fits(spot):
+        x, z = spot
+        rect = (x - 1.5, z - 1.5, x + 1.5, z + 1.5)
+        return any(area_holds(a, spot, size) for a in areas) and not any(overlap(rect, r) for r in taken)
+
+    tried = []
+    for _ in range(placements):
+        count = 0
+        start = memory.last if new and memory.last else SCENE_SPAWN
+        spots = [s for s in place_order(place_spots(areas, size), start) if not memory.is_full(s, size)]
+        search = place_search(spots, areas, memory, size) if new else iter(spots)
+        for spot in search:
+            count += 1
+            if fits(spot):
+                x, z = spot
+                taken.append((x - 1.5, z - 1.5, x + 1.5, z + 1.5))
+                if new:
+                    memory.place(spot, size)
+                else:
+                    memory.taken(spot)
+                break
+            memory.mark(spot, size)
+        tried.append(count)
+    return tried
+
+
+class TestSearchSpeed:
+    @pytest.mark.parametrize('layout', [LAYOUT_SMALL, LAYOUT_LARGE, LAYOUT_DENSE, LAYOUT_RING],
+                             ids=['small', 'large', 'dense', 'ring'])
+    def test_fewer_spots(self, layout):
+        old = measure(layout, 6, new=False)
+        new = measure(layout, 6, new=True)
+        print(f'spots tried per placement: before {old} = {sum(old)}, after {new} = {sum(new)}')
+        # every building is placed both ways
+        assert all(n > 0 for n in old + new)
+        assert sum(new) <= sum(old)
+        # after the first, the next one goes beside the last
+        assert all(n <= 2 for n in new[1:])
+
+    def test_dense(self):
+        # the first placement on a homestead full round the spawn: far fewer spots than the plain walk order
+        old = measure(LAYOUT_DENSE, 1, new=False)
+        new = measure(LAYOUT_DENSE, 1, new=True)
+        assert new[0] * 2 < old[0]
+        assert new[0] <= 2 * PLACE_RUN + 2

@@ -49,6 +49,9 @@ FIELD_SIZE = (2, 2)
 # The largest footprint APC places, 夏露露风宿舍
 LARGEST = (7, 7)
 PLACE_PITCH = 8
+# Full spots in a row in one area after which its search goes on from its far side, then in the next area: the ground
+# by the spawn and the paths is built on first, the free ground is further on (measured in tests/home/test_place.py)
+PLACE_RUN = 4
 
 
 def footprint(size):
@@ -162,6 +165,58 @@ def place_order(spots, start, walk=None):
     return [spots[i] for i in np.argsort(costs, kind='stable')]
 
 
+def spot_area(spot, areas):
+    """
+    Returns:
+        int: Id of the area that holds the spot, 0 if none
+    """
+    for area in areas:
+        if area_holds(area, spot, (0, 0)):
+            return area.id
+    return 0
+
+
+def place_search(spots, areas, memory, size):
+    """
+    The spots of a search, those remembered full for `size` left out, in rounds over the areas: in each, from its near
+    end until PLACE_RUN full spots in a row, then from its far end the same (the ground by the spawn and the paths is
+    built on first, the free ground is further on), then the next area; the next round goes on inwards from both
+    ends. The caller tells how a spot went through the memory before asking for the next one: full (mark, taken) or
+    placed (place), a placement starts the count again.
+
+    Args:
+        spots (list[tuple[float, float]]): In the order to try them, the area of the first one first
+        areas (list[HomeBlock]):
+        memory (PlaceMemory):
+        size (tuple[int, int]): Footprint the spots are skipped for
+
+    Yields:
+        tuple[float, float]:
+    """
+    queues = {}
+    for spot in spots:
+        queues.setdefault(spot_area(spot, areas), []).append(spot)
+
+    def side(queue, near):
+        run = 0
+        while queue and run < PLACE_RUN:
+            spot = queue.pop(0 if near else -1)
+            if memory.is_full(spot, size):
+                continue
+            yield spot
+            if memory.last == (float(spot[0]), float(spot[1])):
+                run = 0
+            elif memory.is_full(spot, size):
+                run += 1
+
+    while any(queues.values()):
+        for area, queue in queues.items():
+            yield from side(queue, near=True)
+            if queue:
+                logger.info(f'{PLACE_RUN} full spots in a row in area {area}, on from its far side')
+            yield from side(queue, near=False)
+
+
 def spot_key(spot):
     return f'{spot[0]:g},{spot[1]:g}'
 
@@ -173,6 +228,8 @@ class PlaceMemory:
         {"version": 1,
          "key": [home level, 家园扩建等级, 未开垦 of the hub],
          "full": {"-59.8,-9.9": [[2, 2]], ...},     # spot -> footprints (short, long) that did not fit there
+         "placed": [[-26.1, 19.6, 3], ...],         # what APC put down: x, z, the short side of its footprint
+         "last": [-26.1, 19.6],                     # the spot that took the last one, the next search starts there
          "waiting": 2,                              # buildings crafted at the 工作台 still to place
          "crafted": [8001, 13010],                  # HomeBuilding ids of them, for their footprints
          "ready": 1764756000}                       # when the 工作台 is done with them, epoch seconds
@@ -189,6 +246,8 @@ class PlaceMemory:
         data = self.file.load() if self.saved and self.file.exists() else {}
         self.key = data.get('key')
         self.full = {k: [tuple(f) for f in v] for k, v in data.get('full', {}).items()}
+        self.placed = [tuple(p) for p in data.get('placed', [])]
+        self.last = tuple(data['last']) if data.get('last') else None
         self.waiting = int(data.get('waiting', 0))
         self.crafted = [int(b) for b in data.get('crafted', [])]
         self.ready = float(data.get('ready', 0))
@@ -205,7 +264,9 @@ class PlaceMemory:
             return
         if self.full:
             logger.info(f'Hub counts {key}, not {self.key}: forget {len(self.full)} full spots')
+        # what APC put down may have been moved too; the last spot that took something stays a good start
         self.full = {}
+        self.placed = []
         self.key = key
 
     def is_full(self, spot, size):
@@ -214,7 +275,11 @@ class PlaceMemory:
             bool: If a footprint as small as `size` or smaller did not fit at the spot
         """
         short, long = footprint(size)
-        return any(a <= short and b <= long for a, b in self.full.get(spot_key(spot), ()))
+        if any(a <= short and b <= long for a, b in self.full.get(spot_key(spot), ())):
+            return True
+        # on what APC put down: squares of the short sides, they overlap whichever way round both stand
+        return any(abs(spot[0] - x) < (side + short) / 2 and abs(spot[1] - z) < (side + short) / 2
+                   for x, z, side in self.placed)
 
     def mark(self, spot, size):
         """
@@ -229,9 +294,17 @@ class PlaceMemory:
 
     def taken(self, spot):
         """
-        Something was put on the spot, nothing fits there any more.
+        Something stands on the spot, nothing fits there any more.
         """
         self.mark(spot, FIELD_SIZE)
+
+    def place(self, spot, size):
+        """
+        APC put a footprint of `size` down on the spot: the spots it covers are full, the next search starts here.
+        """
+        self.taken(spot)
+        self.placed.append((float(spot[0]), float(spot[1]), min(footprint(size))))
+        self.last = (float(spot[0]), float(spot[1]))
 
     def sizes(self):
         """
@@ -255,6 +328,8 @@ class PlaceMemory:
         self.file.save({
             'key': self.key,
             'full': {k: [list(f) for f in v] for k, v in self.full.items()},
+            'placed': [list(p) for p in self.placed],
+            'last': list(self.last) if self.last else None,
             'waiting': self.waiting,
             'crafted': self.crafted,
             'ready': int(self.ready),
