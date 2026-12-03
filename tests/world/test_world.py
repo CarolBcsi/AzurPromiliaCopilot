@@ -8,6 +8,8 @@ from dataclasses import dataclass
 
 from alasio.testing.screenshot import image
 
+from module.config.config_file import ConfigFile
+
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
 from tasks.map.route.record import RouteRecord
@@ -75,7 +77,7 @@ class TestRouteRun:
             RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(a, b, via=[(5., 5.)])),
             RouteLeg(teleport=FakeTeleport(2, 'two', (40., 40.)), stops=stops(c)),
         ], unreachable=[])
-        record = RouteRecord(str(tmp_path / 'apc.route.json'))
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         handled = []
         run = main.route_run(plan, lambda stop: handled.append(stop.object_id) or DONE, record=record)
         assert (run.done, run.failed, run.skipped, run.legs, run.aborted) == (3, 0, 0, 2, '')
@@ -85,7 +87,8 @@ class TestRouteRun:
         assert [c for c in script.calls if c[0] == 'teleport'] == [('teleport', 1), ('teleport', 2)]
         # A rerun skips what has not respawned, without teleporting
         script.calls.clear()
-        run = main.route_run(plan, lambda stop: DONE, record=RouteRecord(str(tmp_path / 'apc.route.json')))
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        run = main.route_run(plan, lambda stop: DONE, record=record)
         assert (run.done, run.skipped, run.legs) == (0, 3, 0) and script.calls == []
 
     @image('base/world_day.webp')
@@ -166,7 +169,7 @@ class TestRouteRun:
         plan = RoutePlan(plane=100000, legs=[
             RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
             unreachable=[])
-        main.route_run(plan, lambda stop: FAILED, record=Record(str(tmp_path / 'apc.route.json')))
+        main.route_run(plan, lambda stop: FAILED, record=Record(ConfigFile('apc', 'route', folder=str(tmp_path))))
         assert calls == [(1, False), (2, True)]
 
     @image('base/world_day.webp')
@@ -255,6 +258,45 @@ class TestWorldGoto:
         assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
             ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
         del main.DETOUR_SIDES
+
+    @image('base/world_day.webp')
+    def test_cut_off_restart(self, main: World):
+        # The first stop left her where the mesh has no way on to the second one, the landing has one: the second
+        # starts at the landing again
+        script = Script(main)
+        # She stands where map_init put her, then at the end of each walk
+        init, goto = main.map_init, main.goto
+
+        def map_init(plane, position=None, radius=None):
+            main.minimap.position = position
+            return init(plane, position, radius)
+
+        def walk(*waypoints):
+            main.minimap.position = waypoints[-1].position
+            return goto(*waypoints)
+
+        main.map_init, main.goto = map_init, walk
+        main.nav_reaches = lambda start, end, plane=None: tuple(start) == (0., 0.)
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        run = main.route_run(plan, lambda stop: DONE)
+        assert run.done == 2
+        assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
+            ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
+        del main.nav_reaches
+
+    @image('base/world_day.webp')
+    def test_cut_off_landing_too(self, main: World):
+        # Neither she nor the landing has a mesh way there: walk on from where she stands
+        script = Script(main)
+        main.nav_reaches = lambda start, end, plane=None: False
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        assert main.route_run(plan, lambda stop: DONE).done == 2
+        assert [c for c in script.calls if c[0] == 'teleport'] == [('teleport', 1)]
+        del main.nav_reaches
 
     @image('base/world_day.webp')
     def test_link_points_reach_the_walk(self, main: World):

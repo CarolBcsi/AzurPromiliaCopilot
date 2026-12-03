@@ -102,3 +102,21 @@ def test_hunt_spots():
         return min(math.dist(spot.position, t.landing[:2]) for t in landings)
     assert [near(s) for s in spots] == sorted(near(s) for s in spots)
     assert hunt_spots(collected=set(KiboSource.instances), plane=100000) == []
+
+
+def test_missing_species():
+    from tasks.kibo.hunt import missing_species
+    from tasks.kibo.keywords import KiboSource, KiboSpecies
+
+    class Record:
+        def __init__(self, known, collected):
+            self.known, self.collected = known, set(collected)
+    # never read: nothing, KiboCatch falls back to any species
+    assert missing_species(Record(False, ())) == []
+    wild = sorted(s.id for s in KiboSource.instances.values() if s.catchable and s.wild)
+    every = missing_species(Record(True, ()))
+    assert [k.id for k in every] == wild and all(isinstance(k, KiboSpecies) for k in every)
+    assert missing_species(Record(True, wild[:5])) == every[5:]
+    # a species without a wild placement is never asked for
+    assert all(KiboSource.instances[k.id].wild for k in every)
+

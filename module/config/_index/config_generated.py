@@ -7,7 +7,6 @@ from .mod_entry import MOD_ENTRY
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..chest import chest_model as chest
-    from ..codex import codex_model as codex
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..explore import explore_model as explore
@@ -18,6 +17,7 @@ if t.TYPE_CHECKING:
     from ..kiboduel import kiboduel_model as kiboduel
     from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
+    from ..shop import shop_model as shop
     from ..story import story_model as story
 
 
@@ -125,10 +125,6 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- KiboCodex -----
     # Scheduler: "codex.SchedulerCodex"
 
-    # ----- KiboEggShop -----
-    # Scheduler: "codex.SchedulerEggShop"
-    KiboEggShop: "codex.KiboEggShop"
-
     """
     ========== nav: redeem ==========
     """
@@ -156,6 +152,22 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- KiboDuel -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboDuel: "kiboduel.KiboDuel"
+
+    """
+    ========== nav: shop ==========
+    """
+    # ----- Shop -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    ShopCrisis: "shop.ShopCrisis"
+    ShopDusk: "shop.ShopDusk"
+    ShopStarTrack: "shop.ShopStarTrack"
+    ShopShiny: "shop.ShopShiny"
+    ShopTickets: "shop.ShopTickets"
+    ShopShinySpent: "shop.ShopShinySpent"
+
+    # ----- SpecialExchange -----
+    # Scheduler: "shop.SchedulerSpecialExchange"
+    SpecialExchange: "shop.SpecialExchange"
 
     """
     ========== nav: story ==========

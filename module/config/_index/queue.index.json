@@ -19,10 +19,6 @@
     "zh-CN": "奇波图鉴",
     "en-US": "Kibo Codex"
   },
-  "KiboEggShop": {
-    "zh-CN": "特殊兑换",
-    "en-US": "Special Exchange"
-  },
   "Dungeon": {
     "zh-CN": "日常委托",
     "en-US": "Daily Commissions"
@@ -78,6 +74,14 @@
   "Freebies": {
     "zh-CN": "免费福利",
     "en-US": "Freebies"
+  },
+  "Shop": {
+    "zh-CN": "商店",
+    "en-US": "Shops"
+  },
+  "SpecialExchange": {
+    "zh-CN": "特殊兑换",
+    "en-US": "Special Exchange"
   },
   "StoryQuest": {
     "zh-CN": "推进主线",

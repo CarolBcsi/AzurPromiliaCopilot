@@ -35,7 +35,7 @@ Scheduler:
   scheduler_priority: |-
     RestartDevice > RestartGame
     > Redeem > Freebies > Home
-    > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > KiboEggShop > KiboDuel
+    > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel
     > DailyQuest > BattlePass > StoryQuest
     > Explore > Gather > Chest
     > DataUpdate

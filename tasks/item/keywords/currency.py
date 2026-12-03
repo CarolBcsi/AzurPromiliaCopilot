@@ -77,6 +77,18 @@ Currency_104 = Currency(
     icon='UI/Icon/Currency/tex_icon_currency_gongdou_ticket_type_02.png',
     icon_file='assets/item/icons/0eef6b1f0899091c.webp',
 )
+# 幻彩流砂
+Currency_150 = Currency(
+    id=150,
+    name='Currency_150',
+    cn='幻彩流砂',
+    en='',
+    jp='幻彩の流砂',
+    quality=4,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_starcolor.png',
+    icon_file='assets/item/icons/daee9bd359460220.webp',
+)
 # 晶钥石
 Currency_411 = Currency(
     id=411,
@@ -112,6 +124,18 @@ Currency_413 = Currency(
     type=0,
     icon='UI/Icon/Currency/tex_icon_currency_gongdou_shop.png',
     icon_file='assets/item/icons/475fde29c702f9a4.webp',
+)
+# 晦影星沙
+Currency_417 = Currency(
+    id=417,
+    name='Currency_417',
+    cn='晦影星沙',
+    en='',
+    jp='晦冥の星砂',
+    quality=2,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_abbys_coin.png',
+    icon_file='assets/item/icons/8dfc9371576b1bb8.webp',
 )
 # 地元素微粒
 Currency_700 = Currency(
@@ -220,4 +244,16 @@ Currency_708 = Currency(
     type=0,
     icon='UI/Icon/Currency/tex_icon_currency_particle10.png',
     icon_file='assets/item/icons/7d593dd7192c8d7d.webp',
+)
+# 流光棱片
+Currency_10011 = Currency(
+    id=10011,
+    name='Currency_10011',
+    cn='流光棱片',
+    en='',
+    jp='流光の欠片',
+    quality=3,
+    type=0,
+    icon='UI/Icon/Currency/tex_icon_currency_pt_shop_icon_10011.png',
+    icon_file='assets/item/icons/2bebf6cd01e812d8.webp',
 )

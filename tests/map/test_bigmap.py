@@ -296,6 +296,19 @@ class TestArrival:
         assert distance(view.centre, Teleport.find(1000001).landing) < 1.5
 
     @image('map/bigmap/arrival.webp')
+    def test_view_at(self, main: BigMap):
+        # The map opens centred on the player: the view predicted from the landing is the one the texture finds,
+        # the start of a goto on a map all fog
+        landing = Teleport.find(1000001).landing
+        predicted = main.bigmap_view_at(VALLEY, landing)
+        assert predicted.method == 'predict'
+        found = locate_texture(main.device.image, VALLEY)
+        assert distance(predicted.origin, found.origin) < 5
+        # Near an edge the map stops there
+        corner = main.bigmap_view_at(VALLEY, (-1050., 1050.))
+        assert corner.origin[0] <= 0 and corner.origin[1] <= 0
+
+    @image('map/bigmap/arrival.webp')
     def test_arrow(self, main: BigMap):
         # The orange arrow, half hidden behind the icon of the node
         assert distance(find_player(main.device.image), (640, 358)) < 3
@@ -400,3 +413,18 @@ class TestCoveredIcon:
         main.view = view.moved(0, 0)
         assert main.view.method == 'predict'
         assert main._teleport_icon(teleport, point) is None
+
+
+class TestHome:
+    @image('map/bigmap/home.webp')
+    def test_home(self, main: BigMap):
+        # The big map inside the homestead (homeicons, 12-03 23:14): titled 家园, its own zoom, the 栗栗花 bags
+        home = MapPlane.find(701001)
+        assert main.ui_page_appear(page_bigmap)
+        assert main.bigmap_plane() == home
+        view = locate_texture(main.device.image, home)
+        assert view is not None and abs(view.px_per_m - 3.95) < 0.05
+        assert distance(view.screen(-69.33, -2.98), (697, 283)) < 6
+        assert distance(view.screen(-37.0, -50.1), (515, 405)) < 8
+        # The map opens centred on the player
+        assert distance(find_player(main.device.image), (640, 360)) < 4
