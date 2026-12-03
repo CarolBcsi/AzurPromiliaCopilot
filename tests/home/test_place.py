@@ -12,7 +12,7 @@ from alasio.base.image.imfile import image_load
 from module.config.config import Config
 from tasks.home.home import Home
 from tasks.home.place import (
-    BUILDING_SIZES, FIELD_SIZE, HOME_AREAS, PlaceMemory, area_holds, footprint, footprint_high, footprint_low,
+    FIELD_SIZE, PlaceMemory, area_holds, building_size, footprint, footprint_high, footprint_low, home_areas,
     place_areas, place_cells, place_order, place_spots, spot_key)
 from tasks.home.construct import CONSTRUCT_ORDER
 from tasks.home.scene import SCENE_SPAWN
@@ -65,7 +65,7 @@ class SimHome(SimDevice):
                    for a in self.areas)
 
     def building_rect(self):
-        short, long = footprint(BUILDING_SIZES[self.bar[self.cell][0]])
+        short, long = footprint(building_size(self.bar[self.cell][0]))
         x, z = round(self.position[0] - short / 2), round(self.position[1] - long / 2)
         return x, z, x + short, z + long
 
@@ -173,7 +173,7 @@ class TestAreas:
     def test_spots_cover_the_areas(self):
         for expansion in (1, 2):
             areas = place_areas(expansion)
-            for size in [FIELD_SIZE] + list(BUILDING_SIZES.values()):
+            for size in [FIELD_SIZE] + [building_size(b) for b in CONSTRUCT_ORDER]:
                 spots = place_spots(areas, size)
                 assert spots
                 # each spot holds the footprint either way round
@@ -201,13 +201,15 @@ class TestAreas:
 
     def test_sizes(self):
         # every building HomeConstruct crafts has its footprint
-        assert all(b in BUILDING_SIZES for b in CONSTRUCT_ORDER)
+        assert all(building_size(b) for b in CONSTRUCT_ORDER)
+        # home_object.homeItemSize of the first level: 熔炉 2x4, the dorm 7x7, the display 2x2
+        assert (building_size(2004), building_size(5001), building_size(13010)) == ((2, 4), (7, 7), (2, 2))
         assert footprint_low([(3, 4), (2, 2), (7, 7)]) == (2, 2)
         assert footprint_high([(2, 4), (3, 3)]) == (3, 4)
 
-    def test_stand_in(self):
-        # the stand-in of home_block: 1号建筑区 40x25, its 2阶扩建 59x39
-        sizes = {a.id: (a.end[0] - a.start[0], a.end[1] - a.start[1]) for a in HOME_AREAS}
+    def test_data(self):
+        # the building areas of home_block: 1号建筑区 40x25, its 2阶扩建 59x39; the ranch and the strolling areas out
+        sizes = {a.id: (a.end[0] - a.start[0], a.end[1] - a.start[1]) for a in home_areas()}
         assert sizes == {101: (40, 25), 102: (40, 25), 103: (59, 39), 104: (59, 39)}
 
 

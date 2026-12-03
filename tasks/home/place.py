@@ -2,7 +2,7 @@
 Where the homestead puts what APC builds, on any homestead: spots over the buildable areas of the game data, the
 nearest to the spawn first, each tried with the ghost of the game; the spots found full are remembered per config.
 
-- The areas (可建造区域, home_block of plane 701001, blockType 0): per group the area of the highest expansion level
+- The areas (可建造区域, HomeBlock of plane 701001, block_type 0): per group the area of the highest expansion level
   the homestead has. 1号建筑区 and 2号建筑区 (40x25 m south and north of the path east of the spawn) become their
   2阶扩建 (59x39 m) at 家园扩建等级 2, after 家园扩建·一.
 - The spots: each area cut evenly into cells of about PLACE_PITCH metres, which hold the largest footprint APC places
@@ -15,43 +15,39 @@ nearest to the spawn first, each tried with the ghost of the game; the spots fou
   the ones the last run left (a field removed or added by hand, a new home level, an expansion); the fields APC made
   are counted in.
 """
-from typing import NamedTuple
-
 import numpy as np
 
 from alasio.logger import logger
 
 from module.config.config_file import ConfigFile
+from tasks.home.keywords import HomeBlock, HomeBuilding
 from tasks.map.route.planner import walk_costs
 
 
-class PlaceArea(NamedTuple):
-    id: int
-    # Areas of one group replace each other as the homestead expands
-    group: int
-    # 家园扩建等级 that opens it
-    level: int
-    # World (x, z) of two opposite corners
-    start: tuple
-    end: tuple
+def home_areas():
+    """
+    Returns:
+        list[HomeBlock]: The building areas of the homestead (block_type 0), the ranch and the strolling areas left out
+    """
+    return [b for b in HomeBlock.instances.values() if b.block_type == 0 and b.start and b.end]
 
 
-# Stand-in for the HomeBlock keyword (asked of mapdata 2026-12-03): the building areas of home_block, blockType 0.
-# 103 and 104 need unlockCondi 11009|2, 家园扩建等级 2
-HOME_AREAS = (
-    PlaceArea(101, 1, 1, (-64, -30), (-24, -5)),
-    PlaceArea(102, 2, 1, (-64, 5), (-24, 30)),
-    PlaceArea(103, 2, 2, (-64, 5), (-5, 44)),
-    PlaceArea(104, 1, 2, (-64, -44), (-5, -5)),
-)
-# Stand-in for HomeBuilding.size (asked of mapdata 2026-12-03): home_object.homeItemSize of home_building.objId of the
-# first level, metres on the grid, of the buildings HomeConstruct crafts
-BUILDING_SIZES = {
-    1000: (3, 4), 2004: (2, 4), 2007: (3, 4), 2008: (2, 4), 2014: (2, 4), 2024: (6, 8), 3023: (2, 4), 5001: (7, 7),
-    8001: (3, 3), 10001: (2, 4), 13010: (2, 2), 13011: (6, 5),
-}
+def building_size(building):
+    """
+    Args:
+        building (int): HomeBuilding id
+
+    Returns:
+        tuple[int, int] | None: Its footprint on the grid (home_object.homeItemSize), None if unknown
+    """
+    building = HomeBuilding.find_or_none(building)
+    return tuple(building.size) if building is not None and building.size else None
+
+
 # A field, 旱田 2016 and 良田 2033
 FIELD_SIZE = (2, 2)
+# The largest footprint APC places, 夏露露风宿舍
+LARGEST = (7, 7)
 PLACE_PITCH = 8
 
 
@@ -81,17 +77,17 @@ def footprint_high(sizes):
     return max(s[0] for s in sizes), max(s[1] for s in sizes)
 
 
-def place_areas(expansion, areas=HOME_AREAS):
+def place_areas(expansion, areas=None):
     """
     Args:
-        expansion (int): 家园扩建等级 of the homestead, 1 before 家园扩建·一
-        areas (tuple[PlaceArea]):
+        expansion (int): 家园扩建等级 of the homestead, 1 before 家园扩建·一 (HomeBlock.unlock 11009|2 opens level 2)
+        areas (list[HomeBlock]): Default the building areas of the data
 
     Returns:
-        list[PlaceArea]: Per group the area of the highest level opened, by group
+        list[HomeBlock]: Per group the area of the highest level opened, by group
     """
     out = {}
-    for area in areas:
+    for area in home_areas() if areas is None else areas:
         if area.level > expansion:
             continue
         if area.group not in out or area.level > out[area.group].level:
@@ -117,7 +113,7 @@ def place_cells(area, pitch=PLACE_PITCH):
 def place_spots(areas, size, pitch=PLACE_PITCH):
     """
     Args:
-        areas (list[PlaceArea]):
+        areas (list[HomeBlock]):
         size (tuple[int, int]): Footprint to place
         pitch (int):
 
@@ -240,10 +236,10 @@ class PlaceMemory:
     def sizes(self):
         """
         Returns:
-            list[tuple[int, int]]: Footprints of the buildings waiting, the largest of the crafted ones if unknown
+            list[tuple[int, int]]: Footprints of the buildings waiting, the largest of a dorm if unknown
         """
-        sizes = [BUILDING_SIZES[b] for b in self.crafted if b in BUILDING_SIZES]
-        return sizes or [footprint_high(BUILDING_SIZES.values())]
+        sizes = [size for size in map(building_size, self.crafted) if size]
+        return sizes or [LARGEST]
 
     def save(self, key=None):
         """
