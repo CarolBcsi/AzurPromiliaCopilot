@@ -61,8 +61,9 @@ STORY_SETTLE = 4
 STORY_ARRIVE = 2.5
 # Texts of the HUD rows that mean nothing to tap, task_target btnDesc
 NO_BUTTON = ('', '-')
-# Forms of objectives StoryQuest has no handler for yet: mini-games and chests, chases, level gates
-BLOCKER_FORMS = ('minigame', 'chase', 'level')
+# Forms of objectives StoryQuest leaves: a 星识等级 gate. Mini-games and game-status checks (净化…的苏亚化) are tried
+# through the row of their target as a player would; one that does not move is a blocker by STORY_STEP_TRIES
+BLOCKER_FORMS = ('level',)
 # Seconds to wait at the end of a follow for the NPC to arrive and the step to move on
 FOLLOW_WAIT = 90
 # Walking to the HUD marker: metres to it that count as there, seconds at most, degrees the camera turns to bring a
@@ -492,7 +493,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 self.story_blocker = 'craft'
             self.ui_goto_main()
             return
-        if form == 'follow':
+        if form in ('follow', 'chase'):
             self.story_follow(state, objective)
             return
         goal = self.story_goal(objectives)
