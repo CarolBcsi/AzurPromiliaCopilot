@@ -77,6 +77,8 @@ class CombatTeam(UI):
         logger.info(f'Wanted on the field: slot {slot}')
         # Frames that showed the team without this slot, a smaller team
         missing = 0
+        # Taps on a portrait that did not swap: refused while riding (当前状态不能切换角色) or in a fight
+        taps = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=30):
             sides = self.team_side_slots()
             active = self.team_active_slot(sides)
@@ -99,8 +101,14 @@ class CombatTeam(UI):
                 # the badges tell on the next screenshot if it was taken
                 timer = self.get_interval_timer(portrait, interval=2)
                 if timer.reached():
+                    if taps >= 5:
+                        logger.warning(f'Slot {slot} does not come on the field, keep slot {active}')
+                        break
                     self.device.click(portrait)
+                    self.device.click_record_remove(portrait)
+                    taps += 1
                     timer.reset()
                 continue
-        logger.warning(f'Failed to put slot {slot} on the field, the team may be smaller')
+        else:
+            logger.warning(f'Failed to put slot {slot} on the field, the team may be smaller')
         return False

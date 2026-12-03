@@ -31,7 +31,7 @@
     ],
     "config": {
       "task": ["Weekly", "Crisis", "WorldFight"],
-      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"]]
+      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"]]
     }
   },
   "dashboard": {

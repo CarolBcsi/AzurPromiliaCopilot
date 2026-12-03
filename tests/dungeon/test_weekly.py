@@ -54,8 +54,19 @@ class StubDungeon(Dungeon):
     def ui_ensure(self, destination, skip_first_screenshot=True):
         pass
 
-    def stamina_get(self, skip_first_screenshot=True):
-        return 0
+    def stamina_get(self, chest=False, skip_first_screenshot=True):
+        # Runs left, at the cost of a main quest
+        return self.stamina * 30
+
+    def team_active_set(self, slot, skip_first_screenshot=True):
+        pass
+
+    def main_quest_stage_set(self, code, skip_first_screenshot=True):
+        self._stage = 'main'
+        return True
+
+    def main_quest_leave(self, skip_first_screenshot=True):
+        return True
 
     def dungeon_stamina_delay(self, stamina, cost, reserve):
         self.delays.append('stamina')
@@ -66,7 +77,8 @@ def stub(monkeypatch):
     main = StubDungeon()
     # The expiry check of a counter needs the server time of a real config
     for group in (main.config.DungeonWeekWeapon, main.config.DungeonWeekMaterial, main.config.DungeonRunsToday,
-                  main.config.DungeonLossesToday, main.config.PotionUsedToday, main.config.DungeonWeeklyLosses):
+                  main.config.DungeonLossesToday, main.config.PotionUsedToday, main.config.DungeonWeeklyLosses,
+                  main.config.MainQuestWeek):
         monkeypatch.setattr(type(group), 'update', lambda self: None)
     # Remember the stage each combat() is for
     prepare = StubDungeon.dungeon_prepare
@@ -102,25 +114,27 @@ class TestWeeklyPlan:
 
 
 class TestWeeklyRun:
-    def test_weapon_first(self, stub):
-        stub.stamina = 7
+    def test_order(self, stub):
+        stub.stamina = 12
         stub.run()
-        # The 5 runs of 武备获取 of the week, then the rest on the configured stage
-        assert stub.runs == [(WEAPON, 5), ('DailyDungeon_101', 2)]
+        # The main quest first, the 5 runs of 武备获取, then the rest on the configured stage
+        assert stub.runs == [('main', 5), (WEAPON, 5), ('DailyDungeon_101', 2)]
+        assert stub.config.MainQuestWeek.Value == 5
         assert stub.config.DungeonWeekWeapon.Value == 5
         assert stub.config.DungeonWeekMaterial.Value == 2
-        assert stub.config.DungeonRunsToday.Value == 7
+        assert stub.config.DungeonRunsToday.Value == 12
 
     def test_stamina_out(self, stub):
         stub.stamina = 3
         stub.run()
-        # Not enough for the weekly runs: the configured stage waits too
-        assert stub.runs == [(WEAPON, 3)]
-        assert stub.config.DungeonWeekWeapon.Value == 3
+        # Not enough for the weekly runs: the rest waits for the stamina
+        assert stub.runs == [('main', 3)]
+        assert stub.config.MainQuestWeek.Value == 3
         assert stub.delays == ['stamina']
 
     def test_week_done(self, stub):
         stub.config.DungeonWeekWeapon.set(5)
+        stub.config.MainQuestWeek.set(5)
         stub.stamina = 4
         stub.run()
         assert stub.runs == [('DailyDungeon_101', 4)]
@@ -131,11 +145,18 @@ class TestWeeklyRun:
         stub.stamina = 9
         stub.run()
         # Max runs of the day: the weekly runs take them
-        assert stub.runs == [(WEAPON, 2)]
+        assert stub.runs == [('main', 2)]
+
+    def test_main_quest_off(self, stub):
+        stub.config.Dungeon.WeeklyMainQuest = 'none'
+        stub.stamina = 6
+        stub.run()
+        assert stub.runs == [(WEAPON, 5), ('DailyDungeon_101', 1)]
 
     def test_lost_waits_for_tomorrow(self, stub):
         # 武备获取 I lost (live 12-03: 苍雷之卫 and 烈炎之佑 with native auto): the configured stage goes on,
         # the next run of the task the same day does not try the weekly stage again
+        stub.config.MainQuestWeek.set(5)
         stub.lose = {WEAPON}
         stub.stamina = 4
         stub.run()
@@ -145,3 +166,10 @@ class TestWeeklyRun:
         stub.stamina = 2
         stub.run()
         assert stub.runs == [('DailyDungeon_101', 2)]
+
+    def test_main_quest_lost(self, stub):
+        # A lost main quest ends the weekly runs of the day, 武备获取 too
+        stub.lose = {'main'}
+        stub.stamina = 3
+        stub.run()
+        assert stub.runs == [('main', 'lost'), ('DailyDungeon_101', 3)]
