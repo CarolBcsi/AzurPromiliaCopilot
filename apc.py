@@ -35,11 +35,9 @@ if __name__ == '__main__':
     logger.set_log_name(args.config)
     scheduler = Scheduler(args.config)
     if args.task:
-        scheduler.config.task = args.task
-        scheduler.config.init_task()
-        logger.hr0(args.task)
-        success = scheduler._run_task(args.task)
-        logger.info(f'Task `{args.task}` ended, success={success}')
+        # The way a tool of the GUI runs: once, whatever its Scheduler says, and
+        # config.task_switched() only answers a stop request
+        success = scheduler.run_task(args.task)
         sys.exit(0 if success else 1)
     else:
         scheduler.run()
