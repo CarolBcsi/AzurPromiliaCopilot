@@ -22,11 +22,13 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.scene.asset import (
-    FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF, FARM_SNAP_ON, SCENE_CHECK)
+    BUILD_CHECK, BUILD_CONFIRM, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF, FARM_SNAP_ON,
+    SCENE_CHECK)
 from module.base.button import ClickButton
-from module.ocr.ocr import DigitCounter, Ocr
+from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_main
 from tasks.home.base import HomeUI
+from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
 
 SCENE_PLANE = 701001
@@ -74,6 +76,18 @@ class HomeScene(World, HomeUI):
             logger.warning('Position lost in the homestead, it has no big map to look it up')
             return False
         return super().world_relocate()
+
+    def world_position(self):
+        if self.minimap.plane == SCENE_PLANE:
+            self.ui_goto_main()
+            return self.world_locate()
+        return super().world_position()
+
+    def teleport_nearest(self, plane, position):
+        # no teleports in the homestead
+        if MapPlane.find(plane).id == SCENE_PLANE:
+            return None
+        return super().teleport_nearest(plane, position)
 
     """
     Entering and leaving
@@ -280,16 +294,28 @@ class HomeScene(World, HomeUI):
 
 # Where the field rows of this homestead start: the edge of the buildable area north-east of the spawn
 FIELD_SPOT = (-57.6, 8.7)
+# The first cell of the 快捷栏 in a buildable area, the count of the building in it under its picture
+SHORTCUT_SLOT = ClickButton((410, 602, 476, 676), name='SHORTCUT_SLOT')
+OCR_SHORTCUT_COUNT = Digit((410, 656, 476, 680), name='OCR_SHORTCUT_COUNT')
+# 建造模式: its X, the status line (建筑重合 / 离开建设区域 / 超出放置区域 while it does not fit)
+BUILD_CANCEL = ClickButton((980, 380, 1026, 426), name='BUILD_CANCEL')
+OCR_BUILD_STATUS = Ocr((360, 82, 930, 108), name='OCR_BUILD_STATUS')
+# Where the buildings go: free ground of the buildable area north-east of the spawn (the 锻造铺 stood at its far
+# side on 2026-12-03), searched outwards in steps of the joystick
+BUILD_SPOT = (-41.2, 9.7)
+BUILD_SEARCH = ('down', 'down', 'left', 'left', 'up', 'up', 'up', 'right', 'right', 'right', 'right', 'down',
+                'down', 'down', 'down')
 
 
 class HomeBuild(HomeScene):
     def build_fields(self):
         """
-        Cultivate the fields the caps of the home level allow and the hub counts as 未开垦, 旱田 first.
-        A try that finds no free land waits for the next home level (the land of the next expansion is locked).
+        Cultivate the fields the caps of the home level allow and the hub counts as 未开垦, 旱田 first, and place the
+        buildings crafted at the 工作台 that wait in the 快捷栏 (HomeBuild.Waiting). A try that finds no free land
+        waits for the next home level (the land of the next expansion is locked).
 
         Returns:
-            int: Fields made
+            int: Fields and buildings placed
 
         Pages:
             in: Any
@@ -298,15 +324,15 @@ class HomeBuild(HomeScene):
         conf = self.config.HomeBuild
         unplaced = self.hub_chips.get('plots', 0)
         level = self.config.HomeLevel.Value
-        if unplaced <= 0:
-            return 0
-        if conf.NoLandLevel and conf.NoLandLevel == level:
+        fields = unplaced > 0 and not (conf.NoLandLevel and conf.NoLandLevel == level)
+        if unplaced > 0 and not fields:
             logger.info(f'{unplaced} fields to place, no free land found at home level {level}')
+        if not fields and not conf.Waiting:
             return 0
-        logger.hr('Build fields', level=1)
+        logger.hr('Build homestead', level=1)
         made = 0
         self.scene_enter()
-        if self.world_goto(SCENE_PLANE, FIELD_SPOT, threshold=2) and self.farm_mode_enter():
+        if fields and self.world_goto(SCENE_PLANE, FIELD_SPOT, threshold=2) and self.farm_mode_enter():
             (dry, dry_cap), (good, good_cap) = self.field_counts()
             logger.attr('Fields', f'旱田 {dry}/{dry_cap}, 良田 {good}/{good_cap}')
             if dry < dry_cap:
@@ -314,7 +340,90 @@ class HomeBuild(HomeScene):
             if good < good_cap and self.appear(FARM_MODE_EXIT):
                 made += self.field_fill(good=True, count=good_cap - good)
             self.farm_mode_exit()
-        self.scene_leave()
-        conf.NoLandLevel = 0 if made else level
+            conf.NoLandLevel = 0 if made else level
         logger.attr('FieldsPlaced', made)
+        if conf.Waiting:
+            placed = self.build_buildings()
+            # what did not fit waits for land
+            conf.Waiting = 0 if placed else conf.Waiting
+            made += placed
+        self.scene_leave()
         return made
+
+    def build_shortcut_count(self):
+        """
+        Returns:
+            int: Buildings in the first cell of the 快捷栏, 0 when it is empty
+
+        Pages:
+            in: the homestead scene, in a buildable area
+        """
+        return OCR_SHORTCUT_COUNT.ocr_single_line(self.device.image)
+
+    def build_place_one(self):
+        """
+        Put the building of the first cell of the 快捷栏 where it fits, searching around the character.
+
+        Returns:
+            bool: If placed
+
+        Pages:
+            in: the homestead scene, in a buildable area, a building in the shortcut bar
+            out: the homestead scene
+        """
+        for _ in self.loop(skip_first=False, timeout=6):
+            if self.appear(BUILD_CHECK):
+                break
+            if self.get_interval_timer(SHORTCUT_SLOT, interval=2).reached():
+                self.device.click(SHORTCUT_SLOT)
+                self.get_interval_timer(SHORTCUT_SLOT, interval=2).reset()
+        else:
+            logger.warning('建造模式 did not open')
+            return False
+        placed = False
+        for direction in (None,) + BUILD_SEARCH:
+            if direction is not None:
+                self.field_step(direction)
+                self.device.screenshot()
+            if self.appear(BUILD_CONFIRM):
+                logger.info('The building fits here, place it')
+                self.device.click(BUILD_CONFIRM)
+                for _ in self.loop(skip_first=False, timeout=6):
+                    if not self.appear(BUILD_CHECK):
+                        placed = True
+                        break
+                break
+            logger.info(f'No fit: {OCR_BUILD_STATUS.ocr_single_line(self.device.image)}')
+        if not placed:
+            logger.warning('No free spot fits the building')
+            for _ in self.loop(skip_first=False, timeout=6):
+                if not self.appear(BUILD_CHECK):
+                    break
+                if self.get_interval_timer(BUILD_CANCEL, interval=2).reached():
+                    self.device.click(BUILD_CANCEL)
+                    self.get_interval_timer(BUILD_CANCEL, interval=2).reset()
+        return placed
+
+    def build_buildings(self):
+        """
+        Place the buildings crafted at the 工作台 that wait in the 快捷栏, on free ground. Nothing placed is moved.
+
+        Returns:
+            int: Buildings placed
+
+        Pages:
+            in: the homestead scene
+            out: the homestead scene
+        """
+        if not self.world_goto(SCENE_PLANE, BUILD_SPOT, threshold=2):
+            return 0
+        placed = 0
+        for _ in range(6):
+            self.device.screenshot()
+            if not self.build_shortcut_count():
+                break
+            if not self.build_place_one():
+                break
+            placed += 1
+        logger.attr('BuildingsPlaced', placed)
+        return placed

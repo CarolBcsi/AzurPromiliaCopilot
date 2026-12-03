@@ -118,3 +118,35 @@ class TestBuildFields:
         home.hub_chips = {'workers': 0, 'plots': 14, 'pasture': 12}
         home.config.HomeBuild.NoLandLevel = 36
         assert home.build_fields() == 0
+
+
+class TestBuildMode:
+    @image('home/scene_build_fits.webp')
+    def test_fits(self, main: Home):
+        from assets.home.scene.asset import BUILD_CONFIRM
+        # the 锻造铺 on free ground: the plot is green, the ✓ lit up
+        assert main.appear(BUILD_CHECK)
+        assert main.appear(BUILD_CONFIRM)
+
+    @image('home/scene_build_outside.webp')
+    def test_outside(self, main: Home):
+        from assets.home.scene.asset import BUILD_CONFIRM
+        from tasks.home.scene import OCR_BUILD_STATUS
+        assert main.appear(BUILD_CHECK)
+        assert not main.appear(BUILD_CONFIRM)
+        assert ocr(main, OCR_BUILD_STATUS) == '超出放置区域'
+
+    @image('home/scene_build_overlap.webp')
+    def test_overlap(self, main: Home):
+        from assets.home.scene.asset import BUILD_CONFIRM
+        assert not main.appear(BUILD_CONFIRM)
+
+    @image('home/scene_area.webp')
+    def test_shortcut(self, main: Home):
+        # the crafted 锻造铺 waits in the first cell of the 快捷栏
+        assert main.build_shortcut_count() == 1
+
+    @image('home/scene_forge_placed.webp')
+    def test_placed(self, main: Home):
+        # placed: the cell is empty, the forge offers 锻造铺 and 移动
+        assert main.build_shortcut_count() == 0

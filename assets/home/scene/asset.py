@@ -17,6 +17,17 @@ BUILD_CHECK = Asset(
         ),
     )
 )
+# 建造模式, the ✓ lit up: the building fits where it stands
+BUILD_CONFIRM = Asset(
+    path=_path_, name='BUILD_CONFIRM',
+    button=(1020, 495, 1095, 570),
+    template=lambda: (
+        Template(
+            area=(1030, 508, 1088, 552), color=(105, 129, 100)
+            # source='~s5_fit_1.webp'
+        ),
+    )
+)
 # The guide pages shown the first time 耕作模式 opens, 关闭
 FARM_GUIDE_CLOSE = Asset(
     path=_path_, name='FARM_GUIDE_CLOSE',
@@ -31,8 +42,8 @@ FARM_GUIDE_CLOSE = Asset(
 # Homestead scene, the pill 耕作模式 inside a buildable area
 FARM_MODE_ENTER = Asset(
     path=_path_, name='FARM_MODE_ENTER',
-    match=Template.match_template_luma,
     button=(1108, 322, 1250, 354),
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(1150, 327, 1224, 349), color=(103, 124, 103)
@@ -43,8 +54,8 @@ FARM_MODE_ENTER = Asset(
 # 耕作模式, the pill 退出耕作
 FARM_MODE_EXIT = Asset(
     path=_path_, name='FARM_MODE_EXIT',
-    match=Template.match_template_luma,
     button=(1108, 322, 1250, 354),
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(1148, 327, 1220, 349), color=(139, 153, 116)

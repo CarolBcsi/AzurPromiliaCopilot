@@ -31,6 +31,9 @@ HomeBuild:
     NoLandLevel:
       dt: static-hide
       value: 0
+    Waiting:
+      dt: static-hide
+      value: 0
 
 HomeCook:
   args:

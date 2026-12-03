@@ -34,6 +34,7 @@ LITERAL_HomeBuild_NoLandLevel = t.Literal[0]
 class HomeBuild(a.GroupBase):
     Enable: bool = True
     NoLandLevel: LITERAL_HomeBuild_NoLandLevel = 0
+    Waiting: LITERAL_HomeBuild_NoLandLevel = 0
 
 
 LITERAL_HomeCook_Recipe = t.Literal[
