@@ -3,3 +3,5 @@
 from .classes import *
 from .labour import *
 from .species import *
+from .card import *
+from .source import *

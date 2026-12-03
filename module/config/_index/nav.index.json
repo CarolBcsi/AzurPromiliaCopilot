@@ -128,6 +128,12 @@
         "en-US": "Farm"
       }
     },
+    "card-Home-HomeBuild": {
+      "i18n": {
+        "zh-CN": "开垦田地",
+        "en-US": "Cultivate fields"
+      }
+    },
     "card-Home-HomeCook": {
       "i18n": {
         "zh-CN": "烹饪锅",
@@ -150,6 +156,12 @@
       "i18n": {
         "zh-CN": "劳作管理",
         "en-US": "Kibo labour"
+      }
+    },
+    "card-Home-HomeForge": {
+      "i18n": {
+        "zh-CN": "锻造铺",
+        "en-US": "Forge"
       }
     },
     "card-Home-HomeProduce": {
@@ -224,6 +236,28 @@
       }
     }
   },
+  "codex": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "奇波图鉴",
+        "en-US": "Kibo Codex"
+      }
+    },
+    "card-KiboCodex-Scheduler": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "任务设置",
+        "en-US": "Scheduler"
+      }
+    },
+    "card-KiboEggShop-KiboEggShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "特殊兑换",
+        "en-US": "Special Exchange"
+      }
+    }
+  },
   "redeem": {
     "_info": {
       "i18n": {
@@ -266,6 +300,21 @@
       "i18n": {
         "zh-CN": "激活传送点",
         "en-US": "Activate Teleports"
+      }
+    }
+  },
+  "kiboduel": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "奇波对决",
+        "en-US": "Kibo Duel"
+      }
+    },
+    "card-KiboDuel-KiboDuel": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波对决",
+        "en-US": "Kibo Duel"
       }
     }
   }

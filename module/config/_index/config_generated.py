@@ -7,6 +7,7 @@ from .mod_entry import MOD_ENTRY
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..chest import chest_model as chest
+    from ..codex import codex_model as codex
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..explore import explore_model as explore
@@ -14,6 +15,7 @@ if t.TYPE_CHECKING:
     from ..grow import grow_model as grow
     from ..home import home_model as home
     from ..kibo import kibo_model as kibo
+    from ..kiboduel import kiboduel_model as kiboduel
     from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
 
@@ -63,6 +65,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- WorldFight -----
     # Scheduler: "alasio.SchedulerU04"
     WorldFight: "combat.WorldFight"
+    WorldFightToday: "combat.WorldFightToday"
 
     """
     ========== nav: grow ==========
@@ -79,10 +82,12 @@ class ConfigGenerated(AlasioConfigBase):
     Home: "home.Home"
     HomeCollect: "home.HomeCollect"
     HomeFarm: "home.HomeFarm"
+    HomeBuild: "home.HomeBuild"
     HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
     HomeHatch: "home.HomeHatch"
     HomeLabour: "home.HomeLabour"
+    HomeForge: "home.HomeForge"
     HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
 
@@ -114,6 +119,16 @@ class ConfigGenerated(AlasioConfigBase):
     KiboCatch: "kibo.KiboCatch"
 
     """
+    ========== nav: codex ==========
+    """
+    # ----- KiboCodex -----
+    # Scheduler: "codex.SchedulerCodex"
+
+    # ----- KiboEggShop -----
+    # Scheduler: "codex.SchedulerEggShop"
+    KiboEggShop: "codex.KiboEggShop"
+
+    """
     ========== nav: redeem ==========
     """
     # ----- Redeem -----
@@ -133,6 +148,13 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Explore -----
     # Scheduler: "alasio.SchedulerU04"
     Explore: "explore.Explore"
+
+    """
+    ========== nav: kiboduel ==========
+    """
+    # ----- KiboDuel -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboDuel: "kiboduel.KiboDuel"
 
     """
     ========== nav: dashboard ==========
@@ -157,7 +179,14 @@ class ConfigGenerated(AlasioConfigBase):
     HomeLevel: "dashboard.HomeLevel"
     HomePlots: "dashboard.HomePlots"
     HomeWorkers: "dashboard.HomeWorkers"
+    HomeSeedSpend: "dashboard.HomeSeedSpend"
+    HomeForgedWeek: "dashboard.HomeForgedWeek"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"
+    KiboDuelToday: "dashboard.KiboDuelToday"
+    KiboDuelWeek: "dashboard.KiboDuelWeek"
+    KiboCodex: "dashboard.KiboCodex"
+    KiboShell: "dashboard.KiboShell"
+    KiboEggWeek: "dashboard.KiboEggWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"
     GrowCrystalExp: "dashboard.GrowCrystalExp"

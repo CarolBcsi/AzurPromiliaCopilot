@@ -15,6 +15,14 @@
     "zh-CN": "野外宝箱",
     "en-US": "Field Chests"
   },
+  "KiboCodex": {
+    "zh-CN": "奇波图鉴",
+    "en-US": "Kibo Codex"
+  },
+  "KiboEggShop": {
+    "zh-CN": "特殊兑换",
+    "en-US": "Special Exchange"
+  },
   "Dungeon": {
     "zh-CN": "日常委托",
     "en-US": "Daily Commissions"
@@ -50,6 +58,10 @@
   "KiboCatch": {
     "zh-CN": "星结奇波",
     "en-US": "Kibo Catching"
+  },
+  "KiboDuel": {
+    "zh-CN": "奇波对决",
+    "en-US": "Kibo Duel"
   },
   "Redeem": {
     "zh-CN": "兑换码",

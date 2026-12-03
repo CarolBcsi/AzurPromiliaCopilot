@@ -213,7 +213,9 @@ class World(MapControl, BigmapScan):
             str: 'arrive', 'stuck', 'timeout', 'lost' (position not found again)
         """
         threshold = threshold or self.route_threshold(stop)
-        waypoints = [Waypoint(tuple(p), expected_end=self.world_interrupts()) for p in via]
+        # A LinkPoint of the navigation mesh stays the position of its waypoint: the walk steps, jumps or drops there
+        waypoints = [Waypoint(p if isinstance(p, tuple) else tuple(p), expected_end=self.world_interrupts())
+                     for p in via]
         if threshold < self.STOP_THRESHOLD:
             # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
             waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1.,

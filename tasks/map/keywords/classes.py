@@ -287,6 +287,13 @@ class Teleport(Keyword):
     fog_mask: str
     # Object id in worldmap_<scene>
     object: int
+    # World y in metres of the teleport object and of the landing (0 for gates): the height a 3D distance on the
+    # screen adds to the map's (x, z) one
+    height: float = 0.
+    landing_height: float = 0.
+    # Not drawn on the big map while its area is under fog (world_filter_mark.mapMaskLock): the 星脉节点 of
+    # 弗利斯城邦 and 夏露露村; the simple nodes and 新芽山谷's nodes show through the fog
+    fog_hidden: bool = False
 
     @property
     def plane(self) -> MapPlane:
@@ -323,3 +330,29 @@ class MapMarkerType(Keyword):
     dynamic: bool
     # (min, max) zoom range where the markers show (resizingShow)
     zoom: tuple
+
+
+@dataclass(repr=False, eq=False)
+class WorldInteraction(Keyword):
+    """
+    A row the world HUD offers next to a thing (world_interact), e.g. 激活星脉节点 31, 特殊兑换 1011, 开启宝箱,
+    奇波对决·{0} (the {0} is a name the game fills in). Several ids share a text.
+    """
+    instances: ClassVar = {}
+
+    # interactAction of the game: what the row does (1 talk, 7 shop, 13 activate ...)
+    action: int
+    # abilityPath: conversation, shop, ...
+    ability: str
+    priority: int
+    # Metres from the thing at which the row shows
+    range: float
+    icon: str = ''
+
+    @classmethod
+    def with_text(cls, text):
+        """
+        Returns:
+            list[WorldInteraction]: The rows with this Chinese text, by id
+        """
+        return sorted((k for k in cls.instances.values() if k.cn == text), key=lambda k: k.id)

@@ -24,6 +24,8 @@ SURVEY_DAY_X = (606, 693, 783, 871, 960, 1048, 1135)
 SURVEY_DAY_Y = 335
 SURVEY_DAY_DOTS = (560, 310, 1215, 337)
 SURVEY_DAY_DOT_OFFSET = 37
+# The 5 kibo cards of the selected day
+SURVEY_CARDS = ClickButton((562, 375, 1205, 552), name='SURVEY_CARDS')
 
 
 def green_check(image, x, y=SURVEY_SLOT_Y):
@@ -91,14 +93,11 @@ class SurveyReward(UI):
             slot = self.survey_claimable_slot()
             if slot is not None:
                 settle.clear()
-                if self.get_interval_timer(slot, interval=3).reached():
+                if self.click_interval(slot, interval=3):
                     logger.info(f'Kibo survey claim {slot}')
-                    self.device.click(slot)
-                    self.interval_reset(slot, interval=3)
                     claimed += 1
                 continue
-            if not settle.started():
-                settle.start()
+            settle.start()
             if settle.reached():
                 break
         return claimed
@@ -144,10 +143,7 @@ class SurveyReward(UI):
             logger.info(f'Kibo survey {day} has a reward waiting')
             self.device.click(day)
             # The cards of the day slide in
-            settle = Timer(1.5, count=3).start()
-            for _ in self.loop():
-                if settle.reached():
-                    break
+            self.wait_until_stable(SURVEY_CARDS, timeout=Timer(3, count=6))
             claimed += self.survey_claim_day()
         logger.attr('SurveyClaimed', claimed)
         return claimed

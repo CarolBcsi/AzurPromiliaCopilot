@@ -1,0 +1,66 @@
+{
+  "card-KiboCodex-Scheduler": {
+    "_info": {"group": "Scheduler", "arg": "_info", "card": "card-KiboCodex-Scheduler"},
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboCodex",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerCodex",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboCodex",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerCodex",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-KiboEggShop-KiboEggShop": {
+    "_info": {"group": "KiboEggShop", "arg": "_info", "card": "card-KiboEggShop-KiboEggShop"},
+    "KiboEggShop": {
+      "Buy": {
+        "task": "KiboEggShop",
+        "group": "KiboEggShop",
+        "arg": "Buy",
+        "dt": "select",
+        "value": "labour",
+        "option": ["missing", "labour"]
+      },
+      "ShellReserve": {
+        "task": "KiboEggShop",
+        "group": "KiboEggShop",
+        "arg": "ShellReserve",
+        "dt": "input-int",
+        "value": 50,
+        "ge": 0,
+        "le": 99999
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboEggShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEggShop",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboEggShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEggShop",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}

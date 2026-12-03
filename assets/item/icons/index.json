@@ -2597,6 +2597,21 @@
     240
    ]
   },
+  "UI/Icon/Item/tex_icon_item_homecurrency_01.png": {
+   "file": "14d3e958608cfbd0.webp",
+   "items": [
+    "common_item:502002"
+   ],
+   "size": [
+    116,
+    128
+   ],
+   "source_sha256": "14d3e958608cfbd06eab8aab4b7b62c82c78f0e342a62d3734868f9f3d8a058e",
+   "source_size": [
+    217,
+    239
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_homeproduct101.png": {
    "file": "a3db751dc272f59e.webp",
    "items": [
@@ -2790,6 +2805,21 @@
    "source_size": [
     180,
     221
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kibocard_starcolor.png": {
+   "file": "0cf49395f4009a1f.webp",
+   "items": [
+    "common_item:1000091"
+   ],
+   "size": [
+    104,
+    128
+   ],
+   "source_sha256": "0cf49395f4009a1f662e0f9a61a15055822574d9c10faab92ec6d446d450a61a",
+   "source_size": [
+    180,
+    222
    ]
   },
   "UI/Icon/Item/tex_icon_item_kiboproduct01.png": {

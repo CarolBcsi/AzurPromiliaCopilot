@@ -43,7 +43,6 @@ class Dungeon(a.GroupBase):
     Fallback: bool = True
     FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2
     FallbackStage: LITERAL_Dungeon_FallbackStage = 'next'
-    FallbackStart: int = 0
     WeeklyRuns: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
     WeeklyWeapon: LITERAL_Dungeon_WeeklyWeapon = 'DailyDungeon_301'
     WeeklyMaterial: LITERAL_Dungeon_WeeklyMaterial = 'DailyDungeon_102'
@@ -133,14 +132,9 @@ class CrisisRunsToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
-LITERAL_WorldFight_Elites = t.Literal[
-    'WorldBoss_1001010', 'WorldBoss_1001011', 'WorldBoss_1001012', 'WorldBoss_1001013', 'WorldBoss_1001014',
-    'WorldBoss_1001015', 'WorldBoss_1001016', 'WorldBoss_1001017', 'WorldBoss_1001018', 'WorldBoss_1001019',
-    'WorldBoss_1011005', 'WorldBoss_1011006', 'WorldBoss_1011007', 'WorldBoss_1011008', 'WorldBoss_1011009',
-    'WorldBoss_1011010', 'WorldBoss_1011011', 'WorldBoss_1011012',
-]
-
-
 class WorldFight(a.GroupBase):
-    Elites: t.Tuple[LITERAL_WorldFight_Elites, ...] = ('WorldBoss_1001017', 'WorldBoss_1001010')
-    Count: e.Annotated[int, m.Meta(ge=1, le=10)] = 1
+    Count: e.Annotated[int, m.Meta(ge=0, le=10)] = 0
+
+
+class WorldFightToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'

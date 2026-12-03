@@ -89,3 +89,66 @@ class KiboEgg(Keyword):
     @property
     def pet_keyword(self) -> Optional[KiboSpecies]:
         return KiboSpecies.instances.get(self.pet)
+
+
+@dataclass(repr=False, eq=False)
+class StarlinkCardKind(Keyword):
+    """
+    A kind of 星结卡, the card kibo are caught with (pet_catchitem), named after its item, e.g. 普通的星结卡.
+    The id is the card type (the item's subId).
+    """
+    instances: ClassVar = {}
+
+    # common_item id of the card, 0 for the fixed one without an item
+    item: int
+    # Catch value of the card (catchModulus): a kibo's catch_hp against it
+    power: int
+    # Item quality 0 white, 1 green, 2 blue, 3 purple, 4 gold
+    quality: int
+    # Order of the cards from the weakest (pet_catchitem rarityOrder)
+    rarity_order: int
+    # A card that always catches (fixedValue)
+    fixed: bool = False
+
+    QUALITY_COLOURS: ClassVar = ('white', 'green', 'blue', 'purple', 'gold')
+
+    @property
+    def colour(self):
+        return self.QUALITY_COLOURS[self.quality] if 0 <= self.quality < len(self.QUALITY_COLOURS) else ''
+
+
+@dataclass(repr=False, eq=False)
+class KiboSource(Keyword):
+    """
+    Where a codex species can be obtained (kibo_sources of the projection), named after the species; the id is the
+    KiboSpecies id. Positions are world (x, z) metres. The server refreshes which species stand at the wild
+    placements every day (refresh), so a placement is where it lives by the data, not a promise for today. The
+    game's tables have no day / night or weather condition for any source.
+    """
+    instances: ClassVar = {}
+
+    # Codex number and suffix (NO.12A)
+    codex: int
+    codex_suffix: str
+    rarity: int
+    catchable: bool
+    # ((plane, x, z), ...) the scene's kibo spawners of the species
+    wild: Tuple[tuple, ...] = ()
+    # ((plane, x, z, kind, world_enemy_group), ...) the fights it is in (kind enemy_fixed, enemy_random, elite ...)
+    fights: Tuple[tuple, ...] = ()
+    # WorldBoss ids
+    bosses: Tuple[int, ...] = ()
+    # KiboEgg ids of the eggs that hatch it
+    eggs: Tuple[int, ...] = ()
+    # ((egg, shop good, shop), ...) the shop goods selling those eggs
+    egg_shops: Tuple[tuple, ...] = ()
+    # ((egg, plane, x, z), ...) their wild placements
+    egg_wild: Tuple[tuple, ...] = ()
+    # world_borthpos ids of its points on the codex habitat map
+    habitat: Tuple[int, ...] = ()
+    # The codex's hint for a species not found yet, and its map / region (MapRegion ids, 0 if none)
+    hint: str = ''
+    hint_plane: int = 0
+    hint_region: int = 0
+    # Raw petDailyRefreshProb of the species
+    refresh: str = ''

@@ -1,8 +1,10 @@
+import math
 import time
 
 import cv2
 import numpy as np
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.combat.state.asset import (
@@ -22,6 +24,7 @@ from assets.combat.state.asset import (
 from module.base.button import get_button
 from module.ocr.ocr import Digit
 from tasks.base.ui import UI
+from tasks.map.control.joystick import RADIUS_RUN, Joystick
 
 # The 1P row under the objectives: the player's name, then the damage dealt so far, right-aligned.
 # Only the digits are read
@@ -49,9 +52,8 @@ def gold_mask(image):
     return ((r > 180) & (g > 130) & (r - b > 50) & (r >= g)).astype(np.uint8) * 255
 
 
-# Virtual joystick at the bottom left of the dungeon HUD
-JOYSTICK_CENTER = (200, 533)
-JOYSTICK_RADIUS = 85
+# Push of the joystick (tasks/map/control/joystick.py), the run radius
+JOYSTICK_RADIUS = RADIUS_RUN
 # Walks while native auto battle has nothing in reach: (dx, dy) of the joystick, seconds.
 # An outward spiral from where the character stands, forward first: the next wave is usually ahead.
 WALK_SPIRAL = [
@@ -267,8 +269,10 @@ class CombatState(UI):
 
     def combat_progress_update(self, hud=True):
         """
-        Track the damage dealt. A value counts once it is read twice in a row, the particles
-        of a skill sometimes add a digit to a single read (31537 -> 234425 -> 36115).
+        Track the damage dealt. Two reads in a row above the damage counted so far count with the lower one:
+        the particles of a skill sometimes add a digit to a single read (31537 -> 234425 -> 36115), and damage
+        that keeps rising is read differently every time (an outside review found the fight that rose for
+        123 s counted as stalled when only two equal reads counted).
 
         Args:
             hud (bool): If the HUD is on screen. Without it (cutscenes, skill cut-ins, popups)
@@ -289,28 +293,27 @@ class CombatState(UI):
             return now - self._progress_time
         self._progress_next = now + DAMAGE_INTERVAL
         damage = self.combat_damage()
-        if damage == self._progress_read and damage > self._progress_damage:
-            self._progress_damage = damage
-            self._progress_time = now
+        if self._progress_read is not None:
+            lower = min(damage, self._progress_read)
+            if lower > self._progress_damage:
+                self._progress_damage = lower
+                self._progress_time = now
         self._progress_read = damage
         return now - self._progress_time
 
+    @cached_property
+    def joystick(self) -> Joystick:
+        return Joystick(self.device)
+
     def joystick_hold(self, dx, dy, duration=2.0):
         """
-        Hold the virtual joystick pushed by (dx, dy) for `duration` seconds
+        Run toward a direction on the screen for `duration` seconds, with the joystick of the walk
 
         Args:
-            dx (int): Pixels to the right
-            dy (int): Pixels down, negative is forward
+            dx (int): Right on the screen
+            dy (int): Down on the screen, negative is forward
             duration (float): Seconds
         """
-        x, y = JOYSTICK_CENTER
-        builder = self.device.touch
-        builder.down(x, y).commit().wait(50)
-        # Move in a few steps, a jump to the edge is not always taken as a drag
-        for step in (0.3, 0.6, 1.0):
-            builder.move(int(x + dx * step), int(y + dy * step)).commit().wait(30)
-        builder.wait(int(duration * 1000))
-        builder.up().commit()
-        builder.send()
-        self.device.stuck_record_clear()
+        joystick = self.joystick
+        angle = math.degrees(math.atan2(dx, -dy))
+        joystick.hold((joystick.camera + angle) % 360, duration, run=True)

@@ -32,6 +32,15 @@ class HomeBuilding(Keyword):
     pet_sizes: Tuple[int, ...] = ()
     # ((home level, buildings more), ...) from home_building_num, see HomeLevel.caps
     limits: Tuple[tuple, ...] = ()
+    # How the production panel lists the recipes (productListype): 2 a list with the name in each cell, else a grid
+    # with the name under each picture
+    list_type: int = 0
+    # ((work type, kibo), ...) the building takes: a production building one kibo of its first work type (any of
+    # labor_types will do), a gathering building (林果园, the mines, 元素祭坛, 投食点) one of its type, the 耕作小屋 one
+    # per farm job (播种 and 收获: 耕作, 灌溉: 浇水)
+    labor_places: Tuple[tuple, ...] = ()
+    # Footprint on the homestead grid of its first level (home_object.homeItemSize): (x, y) cells of a metre
+    size: tuple = ()
 
 
 @dataclass(repr=False, eq=False)
@@ -137,6 +146,8 @@ class HomeLevel(Keyword):
     caps: Tuple[tuple, ...]
     # ((table, id, amount), ...) for reaching it
     reward: Tuple[tuple, ...] = ()
+    # Fields allowed at this level: the caps of the field groups (home_fieldtype: 旱田 and 良田)
+    plots: int = 0
 
     def cap(self, group):
         """
@@ -310,3 +321,24 @@ class HomeRanchDrop(Keyword):
     drop_time: int
     # KiboSpecies ids that make it
     species: Tuple[int, ...]
+
+
+@dataclass(repr=False, eq=False)
+class HomeBlock(Keyword):
+    """
+    An area of the homestead (home_block), e.g. 1号建筑区: build areas (block_type 0) where fields and buildings go,
+    the ranch (2), the strolling areas (99). Corners are world (x, z) metres of plane 701001, one grid cell a metre.
+    """
+    instances: ClassVar = {}
+
+    group: int
+    level: int
+    sequence: int
+    block_type: int
+    # (x, z) corners, () where the table has none (the ranch)
+    start: tuple = ()
+    end: tuple = ()
+    # (x, y) cells
+    size: tuple = ()
+    # Raw unlock condition, e.g. '11009|2': 11009 HomeLevel = 家园扩建等级 (the expansion level) 2
+    unlock: str = ''

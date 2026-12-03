@@ -2621,6 +2621,18 @@ Item_501000 = Item(
     icon='UI/Icon/Item/tex_icon_item_regularticket.png',
     icon_file='assets/item/icons/3a67027c8419947a.webp',
 )
+# 精致的贝壳
+Item_502002 = Item(
+    id=502002,
+    name='Item_502002',
+    cn='精致的贝壳',
+    en='',
+    jp='精巧な貝殻',
+    quality=3,
+    type=502,
+    icon='UI/Icon/Item/tex_icon_item_homecurrency_01.png',
+    icon_file='assets/item/icons/14d3e958608cfbd0.webp',
+)
 # 雾荧蕈
 Item_602001 = Item(
     id=602001,
@@ -2764,6 +2776,18 @@ Item_1000009 = Item(
     type=410,
     icon='UI/Icon/Item/tex_icon_item_kibocard10.png',
     icon_file='assets/item/icons/2c23ec414523c273.webp',
+)
+# 幻彩的星结卡
+Item_1000091 = Item(
+    id=1000091,
+    name='Item_1000091',
+    cn='幻彩的星结卡',
+    en='',
+    jp='幻彩のステラカード',
+    quality=4,
+    type=410,
+    icon='UI/Icon/Item/tex_icon_item_kibocard_starcolor.png',
+    icon_file='assets/item/icons/0cf49395f4009a1f.webp',
 )
 # 苗鸡木雕
 Item_1200001 = Item(

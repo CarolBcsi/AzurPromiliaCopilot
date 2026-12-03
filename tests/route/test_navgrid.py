@@ -4,7 +4,7 @@ cliffs between ground at different heights, on a small synthetic mesh.
 """
 import numpy as np
 
-from dev_tools.route_extract import cliff_edges, nav_raster
+from dev_tools.route_extract import cliff_cells, cliff_edges, nav_raster
 
 
 def quad(x0, x1, z0, z1, y, base):
@@ -48,3 +48,27 @@ def test_layers_and_cliffs():
     # Along the bridge and across its ends: one of the two layers always joins, no cliff; the river's shore neither
     assert not edge[px(5, 22)[0], :].any()
     assert not edge[px(5, 20.1)] and not edge[px(5, 19.9)]
+
+
+def test_cliff_cells():
+    m = mesh()
+    top, bottom, high, low = nav_raster(m, (0., 30.), 40, 60, res=0.5)
+    water = np.where(top >= 0, m['tags'][np.maximum(top, 0)], 255) == 1
+    # The 5 m step at x = 10: the triangles of both sides overlap in a pixel there, two layers, which joins them for
+    # the pairs of pixels (it is a cliff edge of the grid, not a cliff cell)
+    assert not cliff_cells(high, low, water, 4).any()
+    # Where no layer overlaps, the two pixels of the step in two cells (4 pixels a cell): the cell of the higher one,
+    # the lower or both
+    heights = np.zeros((8, 40), np.float32)
+    heights[:, 20:] = 5.
+    for side, blocked in (('high', {5}), ('low', {4}), ('both', {4, 5})):
+        cells = cliff_cells(heights, heights, np.zeros(heights.shape, bool), 4, side=side)
+        assert all(set(np.nonzero(row)[0].tolist()) == blocked for row in cells), side
+    # A step lower than a jump is no cliff cell
+    heights[:, 20:] = 1.2
+    assert not cliff_cells(heights, heights, np.zeros(heights.shape, bool), 4).any()
+    # Nor is a step into water
+    heights[:, 20:] = 5.
+    wet = np.zeros(heights.shape, bool)
+    wet[:, 20:] = True
+    assert not cliff_cells(heights, heights, wet, 4).any()

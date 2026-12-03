@@ -24,10 +24,6 @@ Dungeon:
       value: next
       # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
       option: [ next, none ]
-    # Losses of the day the last won fight was at: the next day goes on from there after one lost try
-    FallbackStart:
-      value: 0
-      hide: true
     # Weekly tasks of the battle pass, 完成5次日常委托-武备获取 / -基础材料: runs of a tab each week,
     # before the stage above. Runs of the stage above count for its own tab
     WeeklyRuns:
@@ -158,11 +154,15 @@ CrisisRunsToday:
 
 WorldFight:
   args:
-    Elites:
-      dt: filter-order
-      value: WorldBoss_1001017 > WorldBoss_1001010
-      # option list is generated from tasks/world/keywords, see module/config/gen.py
-      option: [ WorldBoss_1001017, WorldBoss_1001010 ]
+    # Elites beaten a day beyond what the quests ask for, for their drops
     Count:
-      value: 1
-      range: 1~10
+      value: 0
+      range: 0~10
+
+WorldFightToday:
+  parent: DashboardAmount
+  dashboard_color: "#d9822b"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"

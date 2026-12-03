@@ -2,9 +2,9 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.freebies.asset import EVENT_CHECK
-from module.base.base import match_image
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.base.page import page_event
 from tasks.freebies.notice import red_dots
 from tasks.freebies.survey import SurveyReward
@@ -12,11 +12,15 @@ from tasks.freebies.survey import SurveyReward
 # Left tab list of the events page. Unselected tabs have their red dot at x 217-231,
 # the label centre is 9 px below the dot. The selected tab is a large banner, its dot sits at x ~290.
 EVENT_TAB_DOTS = (205, 90, 245, 640)
-EVENT_TAB_LIST = ClickButton((20, 100, 300, 600), name='EVENT_TAB_LIST')
+# The tab list, dragged on the column of the labels by ~300 px
+EVENT_TAB_LIST = DragList('EVENT_TAB_LIST', area=(20, 100, 300, 600), drag_vector=(0.55, 0.65),
+                          drag_area=(140, 200, 160, 540))
 # Everything right of the tab list. Events differ in layout, but a free reward is always the text 领取
 # (已领取 / 已完成 / 进行中 / 前往 are other states and never match).
 OCR_EVENT_CLAIM = Ocr((320, 130, 1260, 700), name='OCR_EVENT_CLAIM')
-EVENT_CONTENT = ClickButton((330, 200, 1250, 640), name='EVENT_CONTENT')
+# A task list of a tab, its rows may be below the fold. Dragged by ~260 px on a line clear of the buttons
+EVENT_CONTENT = DragList('EVENT_CONTENT', area=(330, 200, 1250, 640), drag_vector=(0.55, 0.65),
+                         drag_area=(790, 280, 810, 580))
 
 
 class EventReward(SurveyReward):
@@ -68,15 +72,10 @@ class EventReward(SurveyReward):
             buttons = self.event_claim_buttons()
             if buttons:
                 confirm.clear()
-                button = buttons[0]
-                if self.get_interval_timer(button, interval=3).reached():
-                    logger.info(f'Event claim {button}')
-                    self.device.click(button)
-                    self.interval_reset(button, interval=3)
+                if self.click_interval(buttons[0], interval=3):
                     claimed += 1
                 continue
-            if not confirm.started():
-                confirm.start()
+            confirm.start()
             if confirm.reached():
                 break
         return claimed
@@ -94,10 +93,7 @@ class EventReward(SurveyReward):
         """
         claimed = self.event_claim_visible()
         for _ in range(2):
-            before = self.image_crop(EVENT_CONTENT)
-            self.device.drag((800, 560), (800, 300), name='EVENT_CONTENT_DOWN')
-            self.wait_until_stable(EVENT_CONTENT, timeout=Timer(2, count=4))
-            if match_image(self.image_crop(EVENT_CONTENT), before, similarity=0.95):
+            if not EVENT_CONTENT.drag(self):
                 # Not a list, or at its end
                 break
             claimed += self.event_claim_visible()
@@ -120,29 +116,24 @@ class EventReward(SurveyReward):
                 continue
             if title not in [t for t, _ in self.event_tabs()]:
                 break
-            if self.get_interval_timer(button, interval=2).reached():
-                self.device.click(button)
-                self.interval_reset(button, interval=2)
+            self.click_interval(button, interval=2)
         else:
             logger.warning(f'Event tab {title} not opened')
         # The content of the tab slides in
-        settle = Timer(2, count=4).start()
-        for _ in self.loop():
-            if self.handle_reward():
-                settle.reset()
-                continue
-            if settle.reached():
-                break
+        self.wait_until_stable(EVENT_CONTENT.button, timeout=Timer(3, count=6))
 
-    def event_tab_list_scroll(self):
+    def event_tab_unvisited(self, visited):
         """
+        Args:
+            visited (set[str]): Titles of the tabs opened in this run
+
         Returns:
-            bool: If the list moved, False at its end
+            tuple[str, ClickButton] | None: The first tab on screen with a red dot that was not opened yet
         """
-        before = self.image_crop(EVENT_TAB_LIST)
-        self.device.drag((150, 520), (150, 220), name='EVENT_TAB_LIST_DOWN')
-        self.wait_until_stable(EVENT_TAB_LIST, timeout=Timer(2, count=4))
-        return not match_image(self.image_crop(EVENT_TAB_LIST), before, similarity=0.95)
+        for tab in self.event_tabs():
+            if tab[0] not in visited:
+                return tab
+        return None
 
     def event_claim_all(self):
         """
@@ -160,27 +151,22 @@ class EventReward(SurveyReward):
         logger.hr('Event rewards', level=2)
         self.ui_ensure(page_event)
         # The tabs slide in after the page opens
-        settle = Timer(1.5, count=3).start()
-        for _ in self.loop():
-            if settle.reached():
-                break
+        self.wait_until_stable(EVENT_TAB_LIST.button, timeout=Timer(3, count=6))
 
         claimed = 0
         visited = set()
         for _ in range(30):
-            tabs = [tab for tab in self.event_tabs() if tab[0] not in visited]
-            if tabs:
-                title, button = tabs[0]
-                logger.info(f'Event tab with a red dot: {title}')
-                visited.add(title)
-                self.event_tab_open(title, button)
-                claimed += self.event_claim_tab()
-                # Events whose rewards are not 领取 buttons
-                if '侦查' in title:
-                    claimed += self.survey_claim()
-                continue
-            if not self.event_tab_list_scroll():
+            # Down the tab list to the next tab with a red dot, None at its end
+            tab = EVENT_TAB_LIST.insight(self, find=lambda: self.event_tab_unvisited(visited))
+            if tab is None:
                 break
-            self.device.screenshot()
+            title, button = tab
+            logger.info(f'Event tab with a red dot: {title}')
+            visited.add(title)
+            self.event_tab_open(title, button)
+            claimed += self.event_claim_tab()
+            # Events whose rewards are not 领取 buttons
+            if '侦查' in title:
+                claimed += self.survey_claim()
         logger.attr('EventClaimed', claimed)
         return claimed

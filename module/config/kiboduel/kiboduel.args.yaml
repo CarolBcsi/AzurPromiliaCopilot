@@ -1,0 +1,8 @@
+KiboDuel:
+  args:
+    DailyTarget:
+      value: 1
+      range: 0~5
+    WeeklyTarget:
+      value: 3
+      range: 0~21

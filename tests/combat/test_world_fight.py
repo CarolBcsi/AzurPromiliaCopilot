@@ -1,12 +1,19 @@
+import numpy as np
+import pytest
+from alasio.testing.screenshot_device import ScreenshotDevice
+
+from module.config.config import Config
 from tasks.combat.field import FieldCombat
-from tasks.combat.world_fight import WorldFight, elite_options
-from tasks.map.world.world import World
+from tasks.combat.world_fight import WorldFight, WorldFightOver, elite_options
+from tasks.daily.activity import QuestRow
+from tasks.daily.keywords import ActivityQuest
+from tasks.map.route.record import RouteRecord
+from tasks.map.world.world import DONE, FAILED, World
 
 
 class TestWorldFight:
     def test_elites(self):
         names = {b.name: b.cn for b in elite_options()}
-        # Defaults of the task: the two elites nearest to the first activated teleports of 新芽山谷
         assert names['WorldBoss_1001017'] == '钻山蜥'
         assert names['WorldBoss_1001010'] == '菜鸡'
         assert all(b.kind == 'elite' for b in elite_options())
@@ -15,101 +22,163 @@ class TestWorldFight:
         # The field fight answers the interruptions of the world navigation
         assert WorldFight.is_world_combat is FieldCombat.is_world_combat
         assert WorldFight.handle_world_combat is FieldCombat.handle_world_combat
+        # WorldFight remembers a fight on the way near the elite
+        assert WorldFight.handle_walk_combat is not FieldCombat.handle_walk_combat
         assert World.is_world_combat is not FieldCombat.is_world_combat
 
 
-class TestWorldFightTargets:
-    from alasio.testing.screenshot import image
+class StubWorldFight(WorldFight):
+    """WorldFight without the device: the activity page gives `quests`, each fight gives `results`"""
 
-    @image('combat/team_s1_start.webp')
-    def test_targets(self, main: WorldFight):
-        targets = main.world_fight_fixed()
-        assert [t.name for t in targets] == ['钻山蜥', '菜鸡']
-        assert all(t.plane == 100000 for t in targets)
-        # Fixed places of the elites in world metres
-        assert abs(targets[0].position[0] - 307.3) < 1 and abs(targets[0].position[1] + 139.7) < 1
+    def __init__(self, quests=None, results=()):
+        super().__init__(config=Config('template', task='WorldFight'),
+                         device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        self.quests = quests or {}
+        self.results = list(results)
+        self.fights = []
+        self.delays = []
+        self.teleport_locked = set()
 
+    def activity_tab_set(self, tab):
+        pass
 
-class TestWorldFightNear:
-    from alasio.testing.screenshot import image
+    def activity_sweep(self, tab):
+        return self.quests.get(tab, [])
 
-    @image('combat/team_s1_start.webp')
-    def test_near(self, main: WorldFight):
-        from tasks.combat.world_fight import FightTarget
-        target = FightTarget('钻山蜥', 100000, (307.3, -139.7))
-        main.world_goto = lambda plane, position, threshold=None: False
-        main.field_fight = lambda: 'win'
-        teleported = []
-        main.teleport_nearest = lambda plane, position: teleported.append(position) or 'landing'
-        # The walk stopped 6 m short: fight from there
-        main.minimap.position = (301.3, -139.7)
-        assert main.world_fight_target(target) == 'win'
-        assert not teleported
-        # Far, or the position lost: once more from the nearest landing, then given up
-        main.minimap.position = (250., -139.7)
-        assert main.world_fight_target(target) == 'unreachable'
-        assert teleported == [target.position]
-        main.minimap.position = None
-        assert main.world_fight_target(target) == 'unreachable'
-        # Stuck far away, arrived from the landing
-        walks = [False, True]
-        main.world_goto = lambda plane, position, threshold=None: walks.pop(0)
-        main.minimap.position = (250., -139.7)
-        assert main.world_fight_target(target) == 'win'
+    def world_fight_team_ok(self):
+        return True
+
+    def field_fight(self, timeout=240, skip_first_screenshot=True):
+        result = self.results.pop(0) if self.results else 'none'
+        self.fights.append(result)
+        return result
+
+    def ui_goto_main(self):
+        pass
 
 
-class TestWorldFightScan:
-    from alasio.testing.screenshot import image
-
-    @image('combat/team_s1_start.webp')
-    def test_markers(self, main: WorldFight):
-        from tasks.map.bigmap.markers import Marker
-        from tasks.map.keywords import MapMarkerType
-        elite, shadow = MapMarkerType.find(26), MapMarkerType.find(28)
-        teleport = [k for k in MapMarkerType.instances.values() if k.id not in (26, 28)][0]
-        markers = [
-            Marker(kind=elite, point=(600, 300), position=(505.4, -376.5), similarity=0.93),
-            Marker(kind=shadow, point=(300, 200), position=(357.3, -316.5), similarity=0.71),
-            # A static marker of a view, an overlay nobody named, a marker without a world position
-            Marker(kind=teleport, point=(100, 100), position=(10., 10.), static=1001),
-            Marker(kind=None, point=(200, 100), position=(20., 20.)),
-            Marker(kind=elite, point=(200, 400)),
-        ]
-        main.bigmap_scan = lambda plane, kinds=None: markers
-        targets = main.world_fight_markers()
-        # The 影 is 67 m from the landing of 倚风林地·星脉节点, the 头目 215 m
-        assert [t.name for t in targets] == [shadow.cn, elite.cn]
-        assert targets[0].position == (357.3, -316.5)
-        assert targets[1].plane == 100000
-        assert 60 < main.world_fight_reach(targets[0]) < 75
+def row(name, current, state):
+    quest = ActivityQuest.find(name)
+    return QuestRow(title=quest.cn, current=current, total=quest.target, state=state, button=None, quest=quest)
 
 
-class TestWorldFightRun:
-    from alasio.testing.screenshot import image
+@pytest.fixture
+def stub(monkeypatch):
+    main = StubWorldFight()
+    monkeypatch.setattr(type(main.config.WorldFightToday), 'update', lambda self: None)
+    return main
 
-    @image('combat/team_s1_start.webp')
-    def test_fixed_first(self, main: WorldFight):
-        from tasks.combat.world_fight import FightTarget
-        marker = FightTarget('未知气息·头目', 100000, (505.4, -376.5))
-        visited = []
-        scans = []
-        main.world_fight_markers = lambda: scans.append(1) or [marker]
-        main.ui_goto_main = lambda: None
-        main.config.task_call = lambda *args, **kwargs: None
-        main.config.task_delay = lambda *args, **kwargs: None
 
-        def fight(results):
-            def world_fight_target(target):
-                visited.append(target.name)
-                return results.pop(0)
-            return world_fight_target
+class TestWorldFightNeed:
+    def test_quests_left(self, stub):
+        # Nothing done yet today, one elite this week: the weekly asks for two more
+        stub.quests = {'daily': [row('ActivityQuest_11', 0, 'goto')],
+                       'weekly': [row('ActivityQuest_1009', 1, 'goto')]}
+        assert stub.world_fight_quests_left() == 2
+        # The daily done (a 危机讨伐 boss), the weekly claimed
+        stub.quests = {'daily': [row('ActivityQuest_11', 1, 'claimable')],
+                       'weekly': [row('ActivityQuest_1009', 3, 'claimed')]}
+        assert stub.world_fight_quests_left() == 0
+        # A quest not found on the page: one elite to be sure
+        stub.quests = {'daily': [], 'weekly': [row('ActivityQuest_1009', 3, 'claimed')]}
+        assert stub.world_fight_quests_left() == 1
 
-        # The first fixed elite is beaten: no big map scan
-        main.world_fight_target = fight(['win'])
-        main.run()
-        assert visited == ['钻山蜥'] and not scans
-        # Both fixed ones gone: the markers are next
-        visited.clear()
-        main.world_fight_target = fight(['none', 'unreachable', 'win'])
-        main.run()
-        assert visited == ['钻山蜥', '菜鸡', '未知气息·头目'] and scans == [1]
+    def test_run_nothing_left(self, stub):
+        stub.quests = {'daily': [row('ActivityQuest_11', 1, 'claimed')],
+                       'weekly': [row('ActivityQuest_1009', 3, 'claimed')]}
+        stub.world_fight_hunt = lambda need, record=None: pytest.fail('no hunt when nothing is left')
+        stub.run()
+        assert stub.fights == []
+
+    def test_run_extra(self, stub):
+        # Quests done, two more a day for the drops, one beaten today already
+        stub.quests = {'daily': [row('ActivityQuest_11', 1, 'claimed')],
+                       'weekly': [row('ActivityQuest_1009', 3, 'claimed')]}
+        stub.config.WorldFight.Count = 2
+        stub.config.WorldFightToday.set(1)
+        wanted = []
+        stub.world_fight_hunt = lambda need, record=None: wanted.append(need) or need
+        stub.run()
+        assert wanted == [1]
+
+
+class TestWorldFightRoute:
+    def test_plans(self, stub, tmp_path):
+        record = RouteRecord(str(tmp_path / 'route.json'))
+        plans = stub.world_fight_plans(record)
+        assert [p.plane for p in plans] == [100000]
+        targets = [t for leg in plans[0].legs for t in leg.targets]
+        # The ten elites of 新芽山谷, at their spawners
+        assert len(targets) == 10
+        assert all(t.reborn == '6|60' for t in targets)
+
+    def test_stop(self, stub, tmp_path):
+        record = RouteRecord(str(tmp_path / 'route.json'))
+        plans = stub.world_fight_plans(record)
+        stops = [s for leg in plans[0].legs for s in leg.stops if s.target is not None]
+        stub.world_fight_record = record
+        stub.world_fight_need = 2
+        stub.world_fight_wins = 0
+        stub.results = ['none', 'win', 'win']
+        # Not there (respawning, or walked to the wrong place): the route goes on
+        assert stub.world_fight_stop(stops[0]) == FAILED
+        assert stub.world_fight_stop(stops[1]) == DONE
+        # Enough: the route stops
+        with pytest.raises(WorldFightOver):
+            stub.world_fight_stop(stops[2])
+        assert stub.world_fight_wins == 2
+        assert stub.config.WorldFightToday.Value == 2
+
+    def test_stop_retreat(self, stub, tmp_path):
+        record = RouteRecord(str(tmp_path / 'route.json'))
+        stops = [s for leg in stub.world_fight_plans(record)[0].legs for s in leg.stops if s.target is not None]
+        stub.world_fight_record = record
+        stub.world_fight_need = 1
+        stub.results = ['retreat']
+        with pytest.raises(WorldFightOver):
+            stub.world_fight_stop(stops[0])
+
+    def test_beaten_on_way(self, stub, tmp_path):
+        record = RouteRecord(str(tmp_path / 'route.json'))
+        stops = [s for leg in stub.world_fight_plans(record)[0].legs for s in leg.stops if s.target is not None]
+        stub.world_fight_record = record
+        stub.world_fight_need = 2
+        stub.world_fight_wins = 0
+        # The elite met the character 8 m before its spawner, nothing left there
+        stub.results = ['win', 'none']
+        stub.world_fight_walking = stops[0]
+        x, z = stops[0].target.position
+        stub.minimap.position = (x + 8., z)
+        assert stub.handle_walk_combat()
+        assert stub.world_fight_stop(stops[0]) == DONE
+        assert stub.world_fight_wins == 1
+        # A fight far from the next elite is not counted
+        stub.results = ['win', 'none']
+        stub.world_fight_walking = stops[1]
+        x, z = stops[1].target.position
+        stub.minimap.position = (x + 60., z)
+        assert stub.handle_walk_combat()
+        assert stub.world_fight_stop(stops[1]) == FAILED
+
+
+class TestWorldFightConfirm:
+    def test_unconfirmed_win(self, stub):
+        # The fight ended with nothing on screen, but the daily quest still asks for its elite: again in an hour
+        left = iter([1, 1])
+        stub.world_fight_quests_left = lambda: next(left)
+        stub.world_fight_hunt = lambda need, record=None: need
+        delays = []
+        stub.config.task_delay = lambda **kwargs: delays.append(kwargs)
+        stub.config.task_call = lambda *args, **kwargs: None
+        stub.run()
+        assert delays == [{'minute': 60, 'server_update': True}]
+
+    def test_confirmed_win(self, stub):
+        left = iter([1, 0])
+        stub.world_fight_quests_left = lambda: next(left)
+        stub.world_fight_hunt = lambda need, record=None: need
+        delays = []
+        stub.config.task_delay = lambda **kwargs: delays.append(kwargs)
+        stub.config.task_call = lambda *args, **kwargs: None
+        stub.run()
+        assert delays == [{'server_update': True}]

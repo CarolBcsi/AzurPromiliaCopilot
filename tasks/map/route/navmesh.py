@@ -38,6 +38,26 @@ SEARCH_LIMIT = 60000
 SEARCH_MARGIN = 120.
 # Metres a pixel of the raster that finds the triangle under a point
 LOCATE_RES = 1.
+# Links of the player between parts of the mesh (dev_tools/route_extract.py player_links): their kinds and the
+# metres a link costs on top of its length (the time of a jump, the risk of a missed one)
+LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap'}
+LINK_COSTS = {1: 1., 2: 3., 3: 2., 4: 3.}
+
+
+class LinkPoint(tuple):
+    """
+    A via point where the walk leaves the mesh for the next point: 'step' (walk up), 'jump' (jump up), 'drop' (walk
+    off, down) or 'gap' (jump across). `height` is the metres up (> 0) or down (< 0) to the next point.
+    """
+
+    def __new__(cls, x, z, kind, height=0.):
+        point = super().__new__(cls, (x, z))
+        point.kind = kind
+        point.height = height
+        return point
+
+    def __reduce__(self):
+        return LinkPoint, (self[0], self[1], self.kind, self.height)
 
 
 def _cross(a, b, c):
@@ -89,7 +109,8 @@ def funnel(start, goal, portals):
 
 
 class NavMesh:
-    def __init__(self, vertices, triangles, tags, link_starts, links, portal_links=(), portal_points=(), plane=0):
+    def __init__(self, vertices, triangles, tags, link_starts, links, portal_links=(), portal_points=(), plane=0,
+                 player_src=(), player_dst=(), player_points=(), player_kind=()):
         """
         Args:
             vertices: (n, 2) x, z
@@ -98,6 +119,8 @@ class NavMesh:
             link_starts, links: connections of the triangles, CSR
             portal_links: Connections that share no edge of two vertices, portal_points their portals x0, z0, x1, z1
             plane (int):
+            player_src, player_dst: Links of the player from a triangle to another, player_points their take-off and
+                landing points x0, z0, y0, x1, z1, y1, player_kind their LINK_KINDS
         """
         self.plane = plane
         self.vertices = np.asarray(vertices, np.float64).reshape(-1, 2)
@@ -135,11 +158,30 @@ class NavMesh:
         for tag, value in TAG_COSTS.items():
             factor[self.tags == tag] = value
         self.lowest = min([1.] + list(TAG_COSTS.values()))
+        # The player's links after the connections, in one CSR per triangle: an edge is walked to (the middle of a
+        # portal, a take-off point) and enters the next triangle there (a landing point for a link)
+        self.link_points = np.asarray(player_points, np.float64).reshape(-1, 6)
+        self.link_kinds = np.asarray(player_kind, np.int64)
+        link_src, link_dst = np.asarray(player_src, np.int64), np.asarray(player_dst, np.int64)
+        self._normal = len(targets)
+        edge_src = np.concatenate([src, link_src])
+        ident = np.arange(len(edge_src))
+        order = np.lexsort((ident, edge_src))
+        ident = ident[order]
+        points = self.link_points
+        lengths = np.hypot(points[:, 3] - points[:, 0], points[:, 4] - points[:, 1])
+        costs = lengths + np.asarray([LINK_COSTS.get(int(k), 3.) for k in self.link_kinds])
+        walk_to = np.concatenate([mid, self.link_points[:, [0, 1]]])[ident]
+        enter = np.concatenate([mid, self.link_points[:, [3, 4]]])[ident]
         # Flat arrays for the search loop
-        self._starts = array('l', starts.tolist())
-        self._links = array('l', targets.tolist())
-        self._mx = array('d', mid[:, 0].tolist())
-        self._mz = array('d', mid[:, 1].tolist())
+        self._edge = array('l', ident.tolist())
+        self._starts = array('l', np.searchsorted(edge_src[order], np.arange(len(self.triangles) + 1)).tolist())
+        self._links = array('l', np.concatenate([targets, link_dst])[ident].tolist())
+        self._mx = array('d', walk_to[:, 0].tolist())
+        self._mz = array('d', walk_to[:, 1].tolist())
+        self._ex = array('d', enter[:, 0].tolist())
+        self._ez = array('d', enter[:, 1].tolist())
+        self._extra = array('d', np.concatenate([np.zeros(self._normal), costs])[ident].tolist())
         self._factor = array('d', factor.tolist())
         self._raster = None
         # Connected parts of the triangles, triangles of each part
@@ -152,6 +194,12 @@ class NavMesh:
             np.ndarray: Connected part of each triangle (the lowest triangle of the part)
         """
         starts, links = self._starts, self._links
+        # A one-way drop joins the parts too; A* finds the way it goes
+        back = {}
+        for t in range(len(self.triangles)):
+            for k in range(starts[t], starts[t + 1]):
+                if self._edge[k] >= self._normal:
+                    back.setdefault(links[k], []).append(t)
         part = array('l', [-1]) * len(self.triangles)
         for first in range(len(self.triangles)):
             if part[first] >= 0:
@@ -165,13 +213,18 @@ class NavMesh:
                     if part[u] < 0:
                         part[u] = first
                         stack.append(u)
+                for u in back.get(t, ()):
+                    if part[u] < 0:
+                        part[u] = first
+                        stack.append(u)
         return np.asarray(part, np.int64)
 
     @classmethod
     def from_file(cls, file, plane=0):
         data = np.load(file)
+        links = {k: data[k] for k in ('player_src', 'player_dst', 'player_points', 'player_kind') if k in data.files}
         return cls(data['vertices'], data['triangles'], data['tags'], data['link_starts'], data['links'],
-                   data['portal_links'], data['portal_points'], plane=plane)
+                   data['portal_links'], data['portal_points'], plane=plane, **links)
 
     def __str__(self):
         return f'NavMesh({self.plane}, {len(self.triangles)} triangles)'
@@ -250,12 +303,15 @@ class NavMesh:
 
     def corridor(self, start, goal, a, b, blocked=frozenset()):
         """
-        A* over the triangles, each entered at the middle of the portal it is entered by.
+        A* over the triangles, each entered at the middle of the portal it is entered by, or at the landing point of
+        a link of the player.
 
         Returns:
-            list[int]: The connections walked through, from the triangle of a to the one of b; None if unreachable
+            list[int]: Positions in the edge arrays walked through, from the triangle of a to the one of b; None if
+                unreachable
         """
         starts, links, mx, mz, factor = self._starts, self._links, self._mx, self._mz, self._factor
+        enter_x, enter_z, extra = self._ex, self._ez, self._extra
         bx, bz = b
         lowest = self.lowest
         x0, x1 = min(a[0], bx) - SEARCH_MARGIN, max(a[0], bx) + SEARCH_MARGIN
@@ -287,15 +343,31 @@ class NavMesh:
                 x, z = mx[k], mz[k]
                 if x < x0 or x > x1 or z < z0 or z > z1:
                     continue
-                ng = g + math.hypot(x - ex, z - ez) * ft
+                nx, nz = enter_x[k], enter_z[k]
+                ng = g + math.hypot(x - ex, z - ez) * ft + extra[k]
                 if u == goal:
-                    ng += math.hypot(bx - x, bz - z) * factor[u]
+                    ng += math.hypot(bx - nx, bz - nz) * factor[u]
                 if ng < best.get(u, math.inf):
                     best[u] = ng
-                    entry[u] = (x, z)
+                    entry[u] = (nx, nz)
                     came[u] = (k, t)
-                    heapq.heappush(queue, (ng + math.hypot(bx - x, bz - z) * lowest, ng, u))
+                    heapq.heappush(queue, (ng + math.hypot(bx - nx, bz - nz) * lowest, ng, u))
         return None
+
+    def _portal(self, edge, t):
+        """The portal of a connection pulled in at walls, as (left, right) seen leaving triangle t"""
+        p, q = self.portals[edge]
+        length = math.hypot(q[0] - p[0], q[1] - p[1])
+        ux, uz = ((q[0] - p[0]) / length, (q[1] - p[1]) / length) if length > 1e-9 else (0., 0.)
+        pull = min(CLEARANCE, length / 2)
+        border = self.portal_border[edge]
+        p = (p[0] + ux * pull, p[1] + uz * pull) if border[0] else (float(p[0]), float(p[1]))
+        q = (q[0] - ux * pull, q[1] - uz * pull) if border[1] else (float(q[0]), float(q[1]))
+        c = self.centres[t]
+        d = (p[0] + q[0]) / 2 - c[0], (p[1] + q[1]) / 2 - c[1]
+        if d[0] * (p[1] - c[1]) - d[1] * (p[0] - c[0]) >= d[0] * (q[1] - c[1]) - d[1] * (q[0] - c[0]):
+            return p, q
+        return q, p
 
     def path(self, a, b, blocked=frozenset()):
         """
@@ -305,7 +377,9 @@ class NavMesh:
             blocked: Triangles not to walk through (obstacles the mesh does not know)
 
         Returns:
-            list[tuple]: Points to walk through, ending at b; None if a or b is not on the mesh or no way joins them
+            list[tuple]: Points to walk through, ending at b; a take-off point of a link of the player is a
+                LinkPoint (its kind and height), the point after it the landing. None if a or b is not on the mesh
+                or no way joins them
         """
         a = (float(a[0]), float(a[1]))
         b = (float(b[0]), float(b[1]))
@@ -319,25 +393,22 @@ class NavMesh:
         corridor = self.corridor(start, goal, a, b, blocked - {start, goal})
         if corridor is None:
             return None
-        portals = []
-        t = start
+        out, portals, here, t = [], [], a, start
         for k in corridor:
-            p, q = self.portals[k]
-            # Pull the ends on a wall in, then left and right as seen leaving the triangle
-            length = math.hypot(q[0] - p[0], q[1] - p[1])
-            ux, uz = ((q[0] - p[0]) / length, (q[1] - p[1]) / length) if length > 1e-9 else (0., 0.)
-            pull = min(CLEARANCE, length / 2)
-            border = self.portal_border[k]
-            p = (p[0] + ux * pull, p[1] + uz * pull) if border[0] else (float(p[0]), float(p[1]))
-            q = (q[0] - ux * pull, q[1] - uz * pull) if border[1] else (float(q[0]), float(q[1]))
-            c = self.centres[t]
-            d = (p[0] + q[0]) / 2 - c[0], (p[1] + q[1]) / 2 - c[1]
-            if d[0] * (p[1] - c[1]) - d[1] * (p[0] - c[0]) >= d[0] * (q[1] - c[1]) - d[1] * (q[0] - c[0]):
-                portals.append((p, q))
+            edge = self._edge[k]
+            if edge < self._normal:
+                portals.append(self._portal(edge, t))
             else:
-                portals.append((q, p))
+                link = edge - self._normal
+                x0, z0, y0, x1, z1, y1 = self.link_points[link].tolist()
+                out += [(round(x, 2), round(z, 2)) for x, z in funnel(here, (x0, z0), portals)[:-1]]
+                kind = LINK_KINDS.get(int(self.link_kinds[link]), 'jump')
+                out.append(LinkPoint(round(x0, 2), round(z0, 2), kind, round(y1 - y0, 2)))
+                out.append((round(x1, 2), round(z1, 2)))
+                portals, here = [], (x1, z1)
             t = self._links[k]
-        return [(round(x, 2), round(z, 2)) for x, z in funnel(a, b, portals)[:-1]] + [b]
+        out += [(round(x, 2), round(z, 2)) for x, z in funnel(here, b, portals)[:-1]]
+        return out + [b]
 
 
 def load_navmesh(plane):

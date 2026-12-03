@@ -84,16 +84,28 @@ class TestPanel:
     def test_cook_is_no_hatchery(self, main: Home):
         assert main.ui_get_current_page() == page_home_cook
         assert not main.ui_page_appear(page_home_hatch)
+
+    @image('home/hatch_showcase_new.webp')
+    def test_showcase_new_species(self, main: Home):
+        # The showcase of a kibo new to the codex (NEW, a lighter bottom): matched by brightness, the colour differs
+        # (production 12-03 20:49 waited on it until GameStuckError)
+        assert main.appear(SHOWCASE_CLOSE)
+        x1, y1, x2, y2 = get_button(SHOWCASE_CLOSE).button
+        assert y1 > 660 and x1 > 500
         assert not main.appear(HATCH_CARD_SHORT)
 
 
 class TestPopup:
     @image('home/hatch_popup_cards_out.webp')
     def test_cards_out(self, main: Home):
-        # 原本选定的星结卡已在游戏中被用尽，是否调整本次孵化使用的星结卡？ 取消 / 去调整
+        # 原本选定的星结卡已在游戏中被用尽，是否调整本次孵化使用的星结卡？ 取消 / 去调整: choose another card
         main.hatch_cards_out = False
         assert main.handle_hatch_popup()
-        assert main.hatch_cards_out
+        assert not main.hatch_cards_out
+        assert str(main.device.clicks[-1]) == 'POPUP_ADJUST'
+        # no card can be spared any more: cancel
+        main.hatch_cards_out = True
+        assert main.handle_hatch_popup()
         assert str(main.device.clicks[-1]) == str(get_button(POPUP_CANCEL))
 
     @image('home/hatch_showcase.webp')

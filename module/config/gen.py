@@ -17,6 +17,11 @@ def _daily_dungeons():
     return sorted(DailyDungeon.all(), key=lambda d: (d.tab_keyword.sort, d.sort))
 
 
+def _main_quest_stages():
+    from tasks.dungeon.keywords import MainQuestStage
+    return sorted(MainQuestStage.all(), key=lambda s: (s.chapter_keyword.sort, s.sort))
+
+
 def _crisis_stages():
     from tasks.crisis.keywords import CrisisStage
     return sorted(CrisisStage.all(), key=lambda s: (s.difficulty, s.kind != 'regular', s.sort))
@@ -37,10 +42,8 @@ class Generator(IndexGenerator):
         for key, tab in (('WeeklyWeapon', 3), ('WeeklyMaterial', 1)):
             data = deep_set(data, keys=f'Dungeon.args.{key}.option',
                             value=['none'] + [d.name for d in _daily_dungeons() if d.tab == tab])
-        from tasks.dungeon.main_quest import MAIN_QUEST_STAGES
-        data = deep_set(data, keys='Dungeon.args.WeeklyMainQuest.option', value=['none'] + list(MAIN_QUEST_STAGES))
-        from tasks.combat.world_fight import elite_options
-        data = deep_set(data, keys='WorldFight.args.Elites.option', value=[b.name for b in elite_options()])
+        data = deep_set(data, keys='Dungeon.args.WeeklyMainQuest.option',
+                        value=['none'] + [stage.code for stage in _main_quest_stages()])
         bosses = sorted(WeeklyBoss.all(), key=lambda b: b.sort)
         data = deep_set(data, keys='Weekly.args.Boss.option', value=[b.name for b in bosses])
         groups = {}
@@ -62,14 +65,9 @@ class Generator(IndexGenerator):
                     data = deep_set(data, keys=['Dungeon', key, lang, 'option_i18n', d.name], value=d.text(lang))
             for b in WeeklyBoss.all():
                 data = deep_set(data, keys=['Weekly', 'Boss', lang, 'option_i18n', b.name], value=b.text(lang))
-            from tasks.dungeon.main_quest import MAIN_QUEST_STAGES
-            for code, (title, level) in MAIN_QUEST_STAGES.items():
-                data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', code],
-                                value=f'{code} {title} (Lv.{level})')
-            from tasks.combat.world_fight import elite_options
-            for b in elite_options():
-                label = f'{b.plane.text(lang)} - {b.text(lang)}' if b.plane is not None else b.text(lang)
-                data = deep_set(data, keys=['WorldFight', 'Elites', lang, 'option_i18n', b.name], value=label)
+            for stage in _main_quest_stages():
+                data = deep_set(data, keys=['Dungeon', 'WeeklyMainQuest', lang, 'option_i18n', stage.code],
+                                value=f'{stage.code} {stage.text(lang)} (Lv.{stage.level})')
             surprise = '（惊喜）' if lang == 'zh-CN' else ' (surprise)'
             tier = '难度' if lang == 'zh-CN' else 'Tier '
             for stage in _crisis_stages():

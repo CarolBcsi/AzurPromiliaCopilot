@@ -17,6 +17,33 @@ HomeFarm:
     SeedReserve:
       value: 10
       range: 0~9999
+    BuySeeds: true
+    CoinReserve:
+      value: 20000
+      range: 0~9999999
+    DailySpend:
+      value: 2000
+      range: 0~100000
+
+HomeBuild:
+  args:
+    Enable: false
+    NoLandLevel:
+      dt: input
+      hide: true
+      value: 0
+    Waiting:
+      dt: input
+      hide: true
+      value: 0
+    Expanded:
+      dt: input
+      hide: true
+      value: 0
+    ExpandTried:
+      dt: input
+      hide: true
+      value: ""
 
 HomeCook:
   args:
@@ -45,11 +72,30 @@ HomeFeed:
 HomeHatch:
   args:
     Enable: true
-    Incubate: false
+    Incubate: true
+    CardReserve:
+      value: 20
+      range: 0~9999
 
 HomeLabour:
   args:
     Enable: true
+    Swap: false
+    Equipped:
+      dt: input
+      hide: true
+      value: ""
+    UpgradeDay:
+      dt: input
+      hide: true
+      value: ""
+
+HomeForge:
+  args:
+    Enable: true
+    WeeklyTarget:
+      value: 5
+      range: 0~20
 
 HomeProduce:
   args:

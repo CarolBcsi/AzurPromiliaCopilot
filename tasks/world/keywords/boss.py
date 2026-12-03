@@ -37,6 +37,8 @@ WorldBoss_1001001 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400064.png',
     icon_file='assets/map/icons/d17589804ae0ec9d.webp',
+    levels=((1, 50), (2, 68), (3, 78), (4, 88), (5, 98), (6, 100), (7, 100)),
+    catch_hp=0,
 )
 # 铁鬃霸主 / boss
 WorldBoss_1001002 = WorldBoss(
@@ -71,6 +73,8 @@ WorldBoss_1001002 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400062.png',
     icon_file='assets/map/icons/b673aa4644865f3e.webp',
+    levels=((1, 30), (2, 48), (3, 58), (4, 68), (5, 78), (6, 88), (7, 100)),
+    catch_hp=2100,
 )
 # 角斗蜥 / boss
 WorldBoss_1001003 = WorldBoss(
@@ -104,6 +108,8 @@ WorldBoss_1001003 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400069.png',
     icon_file='assets/map/icons/edfdd565822e28f6.webp',
+    levels=((1, 35), (2, 55), (3, 65), (4, 75), (5, 85), (6, 95), (7, 100)),
+    catch_hp=1500,
 )
 # 森彩灵蝶 / boss
 WorldBoss_1001004 = WorldBoss(
@@ -138,6 +144,8 @@ WorldBoss_1001004 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400065.png',
     icon_file='assets/map/icons/b7cc3c06d691aedf.webp',
+    levels=((1, 40), (2, 65), (3, 75), (4, 85), (5, 95), (6, 100), (7, 100)),
+    catch_hp=1500,
 )
 # 怯影之翼 / boss
 WorldBoss_1001005 = WorldBoss(
@@ -172,6 +180,8 @@ WorldBoss_1001005 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400079.png',
     icon_file='assets/map/icons/99ce76b282dc9916.webp',
+    levels=((1, 45), (2, 68), (3, 78), (4, 88), (5, 98), (6, 100), (7, 100)),
+    catch_hp=1500,
 )
 # 菜鸡 / elite
 WorldBoss_1001010 = WorldBoss(
@@ -204,6 +214,8 @@ WorldBoss_1001010 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320010.png',
     icon_file='assets/map/icons/8747f6c1829f9fd8.webp',
+    levels=((1, 25), (2, 45), (3, 55), (4, 65), (5, 75), (6, 85), (7, 95)),
+    catch_hp=3000,
 )
 # 黄羽阿尔比 / elite
 WorldBoss_1001011 = WorldBoss(
@@ -236,6 +248,8 @@ WorldBoss_1001011 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_500933.png',
     icon_file='assets/map/icons/258b761ece2eac45.webp',
+    levels=((1, 34), (2, 48), (3, 60), (4, 70), (5, 80), (6, 90), (7, 100)),
+    catch_hp=3000,
 )
 # 音霸蛙 / elite
 WorldBoss_1001012 = WorldBoss(
@@ -269,6 +283,8 @@ WorldBoss_1001012 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320014.png',
     icon_file='assets/map/icons/90cfcc1a940a87a0.webp',
+    levels=((1, 32), (2, 47), (3, 57), (4, 67), (5, 77), (6, 87), (7, 97)),
+    catch_hp=3000,
 )
 # 晶晶萤 / elite
 WorldBoss_1001013 = WorldBoss(
@@ -301,6 +317,8 @@ WorldBoss_1001013 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320019.png',
     icon_file='assets/map/icons/4f5b8d95f6e2ae17.webp',
+    levels=((1, 30), (2, 44), (3, 54), (4, 64), (5, 74), (6, 84), (7, 94)),
+    catch_hp=3000,
 )
 # 雷雷云 / elite
 WorldBoss_1001014 = WorldBoss(
@@ -333,6 +351,8 @@ WorldBoss_1001014 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320020.png',
     icon_file='assets/map/icons/bb60528821f520a6.webp',
+    levels=((1, 36), (2, 50), (3, 60), (4, 70), (5, 80), (6, 90), (7, 100)),
+    catch_hp=3000,
 )
 # 菇噜噜 / elite
 WorldBoss_1001015 = WorldBoss(
@@ -365,6 +385,8 @@ WorldBoss_1001015 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320011.png',
     icon_file='assets/map/icons/3afd6295f902794c.webp',
+    levels=((1, 38), (2, 48), (3, 58), (4, 68), (5, 78), (6, 88), (7, 98)),
+    catch_hp=3000,
 )
 # 炎晶甲 / elite
 WorldBoss_1001016 = WorldBoss(
@@ -398,6 +420,8 @@ WorldBoss_1001016 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320009.png',
     icon_file='assets/map/icons/4d57d1b4f9f37625.webp',
+    levels=((1, 40), (2, 60), (3, 70), (4, 80), (5, 88), (6, 92), (7, 100)),
+    catch_hp=3000,
 )
 # 钻山蜥 / elite
 WorldBoss_1001017 = WorldBoss(
@@ -430,6 +454,8 @@ WorldBoss_1001017 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320007.png',
     icon_file='assets/map/icons/0dbeea3fd048efad.webp',
+    levels=((1, 35), (2, 45), (3, 56), (4, 66), (5, 76), (6, 86), (7, 96)),
+    catch_hp=3000,
 )
 # 星鳐 / elite
 WorldBoss_1001018 = WorldBoss(
@@ -462,6 +488,8 @@ WorldBoss_1001018 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320008.png',
     icon_file='assets/map/icons/086b04a0a8a8fc67.webp',
+    levels=((1, 28), (2, 42), (3, 52), (4, 62), (5, 72), (6, 82), (7, 92)),
+    catch_hp=3000,
 )
 # 火岩卫 / elite
 WorldBoss_1001019 = WorldBoss(
@@ -494,6 +522,8 @@ WorldBoss_1001019 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320015.png',
     icon_file='assets/map/icons/8ba9fcdce2dd6efe.webp',
+    levels=((1, 48), (2, 58), (3, 75), (4, 84), (5, 90), (6, 94), (7, 100)),
+    catch_hp=3000,
 )
 # 雷冠牦 / boss
 WorldBoss_1011001 = WorldBoss(
@@ -528,6 +558,8 @@ WorldBoss_1011001 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_310054.png',
     icon_file='assets/map/icons/e057474f0d2904da.webp',
+    levels=((2, 74), (3, 84), (4, 94), (5, 100), (6, 100), (7, 100)),
+    catch_hp=2500,
 )
 # 幻域兽·柯瑞夏 / phantom
 WorldBoss_1011002 = WorldBoss(
@@ -561,6 +593,8 @@ WorldBoss_1011002 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400085.png',
     icon_file='assets/map/icons/94d2f6820fccf6b2.webp',
+    levels=((2, 72), (3, 82), (4, 92), (5, 100), (6, 100), (7, 100)),
+    catch_hp=1500,
 )
 # 幻域兽·阿玛尔蒂亚 / phantom
 WorldBoss_1011003 = WorldBoss(
@@ -594,6 +628,8 @@ WorldBoss_1011003 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400074.png',
     icon_file='assets/map/icons/aceecd7d14aa6449.webp',
+    levels=((2, 76), (3, 86), (4, 96), (5, 100), (6, 100), (7, 100)),
+    catch_hp=1800,
 )
 # 炎鬃霸主 / boss
 WorldBoss_1011004 = WorldBoss(
@@ -628,6 +664,8 @@ WorldBoss_1011004 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_400092.png',
     icon_file='assets/map/icons/aab7da607c0374d7.webp',
+    levels=((2, 70), (3, 80), (4, 90), (5, 100), (6, 100), (7, 100)),
+    catch_hp=2100,
 )
 # 蓝羽西格尼 / elite
 WorldBoss_1011005 = WorldBoss(
@@ -660,6 +698,8 @@ WorldBoss_1011005 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320012.png',
     icon_file='assets/map/icons/ba7a9e328057fd92.webp',
+    levels=((1, 48), (2, 58), (3, 68), (4, 78), (5, 88), (6, 95), (7, 100)),
+    catch_hp=3000,
 )
 # 蓝晶刺 / elite
 WorldBoss_1011006 = WorldBoss(
@@ -693,6 +733,8 @@ WorldBoss_1011006 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_500715.png',
     icon_file='assets/map/icons/6e4d0643bbf2834d.webp',
+    levels=((1, 50), (2, 60), (3, 70), (4, 80), (5, 86), (6, 93), (7, 100)),
+    catch_hp=3000,
 )
 # 羊面悍狼 / elite
 WorldBoss_1011007 = WorldBoss(
@@ -725,6 +767,8 @@ WorldBoss_1011007 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320018.png',
     icon_file='assets/map/icons/83b8b95f1e365451.webp',
+    levels=((1, 54), (2, 64), (3, 74), (4, 84), (5, 88), (6, 94), (7, 100)),
+    catch_hp=3000,
 )
 # 猎燃狂鲨 / elite
 WorldBoss_1011008 = WorldBoss(
@@ -758,6 +802,8 @@ WorldBoss_1011008 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320017.png',
     icon_file='assets/map/icons/3581812246683156.webp',
+    levels=((1, 56), (2, 66), (3, 76), (4, 86), (5, 90), (6, 96), (7, 100)),
+    catch_hp=3000,
 )
 # 利牙虎 / elite
 WorldBoss_1011009 = WorldBoss(
@@ -790,6 +836,8 @@ WorldBoss_1011009 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320016.png',
     icon_file='assets/map/icons/27f03dfa78f8f1d8.webp',
+    levels=((1, 60), (2, 70), (3, 80), (4, 86), (5, 92), (6, 96), (7, 100)),
+    catch_hp=3000,
 )
 # 森境鹿 / elite
 WorldBoss_1011010 = WorldBoss(
@@ -822,6 +870,8 @@ WorldBoss_1011010 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_500209.png',
     icon_file='assets/map/icons/2d29f958e06a4df6.webp',
+    levels=((1, 50), (2, 60), (3, 70), (4, 80), (5, 86), (6, 93), (7, 100)),
+    catch_hp=3000,
 )
 # 暗夜守望者 / elite
 WorldBoss_1011011 = WorldBoss(
@@ -855,6 +905,8 @@ WorldBoss_1011011 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_500816.png',
     icon_file='assets/map/icons/b7c2c8683147f678.webp',
+    levels=((1, 50), (2, 56), (3, 66), (4, 76), (5, 86), (6, 92), (7, 100)),
+    catch_hp=3000,
 )
 # 环影猴 / elite
 WorldBoss_1011012 = WorldBoss(
@@ -887,4 +939,6 @@ WorldBoss_1011012 = WorldBoss(
     reborn='6|60',
     icon='UI/Icon/MapNode/tex_icon_mapnode_320023.png',
     icon_file='assets/map/icons/aa508e45107bf90b.webp',
+    levels=((1, 54), (2, 64), (3, 74), (4, 84), (5, 88), (6, 94), (7, 100)),
+    catch_hp=3000,
 )

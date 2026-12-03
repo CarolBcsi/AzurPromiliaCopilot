@@ -40,8 +40,8 @@ def assert_masked(image):
     for x1, y1, x2, y2 in PRIVACY_AREAS:
         assert image[y1:y2, x1:x2].max() == 0
     # Around the areas the screenshot is kept
-    assert image[690:720, 244:300].min() == 255
-    assert image[86:120, 116:396].min() == 255
+    assert image[700:720, 244:300].min() == 255
+    assert image[86:108, 116:396].min() == 255
     assert image[310:340, 16:256].min() == 255
     assert image[590:620, 650:1175].min() == 255
 

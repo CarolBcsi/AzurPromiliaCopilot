@@ -257,6 +257,18 @@ class TestWorldGoto:
         del main.DETOUR_SIDES
 
     @image('base/world_day.webp')
+    def test_link_points_reach_the_walk(self, main: World):
+        # A take-off point of the navigation mesh stays a LinkPoint in the waypoint the walk gets
+        from tasks.map.route.navmesh import LinkPoint
+        seen = []
+        main.goto = lambda *waypoints: seen.extend(waypoints) or ['arrive'] * len(waypoints)
+        jump = LinkPoint(5., 5., 'jump', 1.2)
+        stop = RouteStop(position=(10., 10.), kind='goto')
+        assert main.route_walk([jump, (7., 7.)], stop) == 'arrive'
+        assert seen[0].position.kind == 'jump' and seen[0].position.height == 1.2 and seen[1].position == (7., 7.)
+        del main.goto
+
+    @image('base/world_day.webp')
     def test_nav_relocate(self, main: World):
         # A walk reckoning in the fog asks the big map; another map or no fix is no position
         main.ui_goto_main = lambda: None
@@ -270,9 +282,10 @@ class TestWorldGoto:
 
 
 def test_teleport_record(tmp_path):
+    from module.config.config_file import ConfigFile
     from tasks.map.route.record import next_daily_reset
     from tasks.map.world.teleports import TeleportRecord
-    file = str(tmp_path / 'apc.teleports.json')
+    file = ConfigFile('apc', 'teleports', folder=str(tmp_path))
     record = TeleportRecord(file)
     fog, far = Teleport.find(1000003), Teleport.find(1000005)
     now = 1796170000.

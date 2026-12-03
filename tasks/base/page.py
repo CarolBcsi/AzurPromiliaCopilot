@@ -237,7 +237,8 @@ from assets.home.farm.asset import FARM_CHECK, FARM_GOTO_SEED, SEED_CHECK  # noq
 from assets.home.food.asset import FOOD_CHECK  # noqa: E402
 from assets.home.hatch.asset import HATCH_CHECK  # noqa: E402
 from assets.home.labour.asset import HOME_GOTO_LABOUR, LABOUR_CHECK  # noqa: E402
-from assets.home.produce.asset import PRODUCE_CHECK  # noqa: E402
+from assets.home.scene.asset import HOME_GOTO_RARE_SHOP, RARE_SHOP_BACK, RARE_SHOP_CHECK  # noqa: E402
+from assets.home.produce.asset import FORGE_CHECK, PRODUCE_CHECK  # noqa: E402
 from assets.home.hub.asset import (  # noqa: E402
     HOME_CHECK, HOME_GOTO_BUILDING, HOME_GOTO_FARM, HOME_GOTO_FOOD, HOME_GOTO_ORDER, MENU_GOTO_HOME)
 from assets.home.order.asset import ORDER_CHECK  # noqa: E402
@@ -274,6 +275,13 @@ page_home_hatch.link(MENU_CLOSE, destination=page_home_building)
 # The panel of any production building (熔炉, 工作台 ...); the cooking pot is one too and is found first
 page_home_produce = Page(PRODUCE_CHECK)
 page_home_produce.link(MENU_CLOSE, destination=page_home_building)
+# 锻造铺, its own panel 装备制作
+page_home_forge = Page(FORGE_CHECK)
+page_home_forge.link(MENU_CLOSE, destination=page_home_building)
+# 闪亮奇珍, the shop of the hub that sells for 闪亮的硬币 (the 家园扩建许可 among them)
+page_home_rare_shop = Page(RARE_SHOP_CHECK)
+page_home.link(HOME_GOTO_RARE_SHOP, destination=page_home_rare_shop)
+page_home_rare_shop.link(RARE_SHOP_BACK, destination=page_home)
 # 劳作管理, 奇波管理 of the hub: the kibo who work at home
 page_home_labour = Page(LABOUR_CHECK)
 page_home.link(HOME_GOTO_LABOUR, destination=page_home_labour)
@@ -321,6 +329,22 @@ page_get_pet = Page(GET_PET_CHECK)
 page_get_pet.link(GET_PET_CLOSE, destination=page_main)
 
 """
+Kibo duel (tasks/kiboduel, extras): the prep page and the team editor of a duelist, the result page of a duel.
+A duel still running is given up by PopupHandler.handle_duel_leftover(), its result page is then left here.
+"""
+from assets.kiboduel.asset import DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT  # noqa: E402
+
+# 奇波对决 after talking to a duelist: the two teams, 开始对决 and 阵容编辑, its X goes back to the world
+page_duel_prep = Page(DUEL_EDIT)
+page_duel_prep.link(MENU_CLOSE, destination=page_main)
+# 阵容编辑, the duel team editor, its return arrow goes back to the prep page
+page_duel_editor = Page(DUEL_EDITOR_SAVE)
+page_duel_editor.link(MENU_BACK, destination=page_duel_prep)
+# DUEL DEFEAT, after a duel given up or lost: 退出挑战 loads back into the world
+page_duel_result = Page(DUEL_DEFEAT)
+page_duel_result.link(DUEL_EXIT, destination=page_main)
+
+"""
 Settings (tasks/redeem): gift codes are entered from the tab 账户 of the settings
 """
 from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402
@@ -329,6 +353,20 @@ from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402
 page_settings = Page(SETTINGS_CHECK)
 page_menu.link(MENU_GOTO_SETTINGS, destination=page_settings)
 page_settings.link(MENU_CLOSE, destination=page_menu)
+
+"""
+Kibo codex (tasks/codex): 特殊兑换, the shop of the 村长 of 夏露露村, opened from his interaction row in the world.
+星临图志 itself is page_codex of the freebies block.
+"""
+from assets.codex.shop.asset import SHOP_CHECK  # noqa: E402
+from assets.home.hatch.asset import HATCH_CARDS_CHECK  # noqa: E402
+
+page_codex_shop = Page(SHOP_CHECK)
+page_codex_shop.link(MENU_CLOSE, destination=page_main)
+# 选择使用的星结卡, the card chooser of an egg in the hatchery (tasks/home/hatch.py), closed by its own X
+HATCH_CARDS_CLOSE = ClickButton((1138, 130, 1172, 164), name='HATCH_CARDS_CLOSE')
+page_hatch_cards = Page(HATCH_CARDS_CHECK)
+page_hatch_cards.link(HATCH_CARDS_CLOSE, destination=page_home_hatch)
 
 """
 Grow (tasks/grow): 角色 and 奇波小屋 from the main menu, the level-up panels below 角色.

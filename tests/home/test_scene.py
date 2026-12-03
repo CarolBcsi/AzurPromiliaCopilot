@@ -1,0 +1,333 @@
+from alasio.testing.screenshot import image
+
+from assets.home.scene.asset import (
+    BUILD_CHECK, FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF, FARM_SNAP_ON, SEED_SHOP_CHECK,
+    SHOP_BUY, SHOP_COIN)
+from tasks.home.home import Home
+from tasks.home.keywords import HomeShopGoods
+from tasks.home.seed_shop import (
+    OCR_PACK_COST, OCR_PACK_NAME, OCR_PACK_QUANTITY, OCR_SHOP_COINS, OCR_TALK, TALK_SHOP)
+
+WHEAT_PACK = HomeShopGoods.find(2010102)  # 金麦种子*10
+HEMP_PACK = HomeShopGoods.find(2010104)  # 月麻种子*10
+
+
+def center(button):
+    x1, y1, x2, y2 = button.area
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def ocr(main, o):
+    return o.ocr_single_line(main.device.image)
+
+
+class TestScene:
+    @image('home/scene_spawn.webp')
+    def test_spawn(self, main: Home):
+        # the HUD of the homestead: the world HUD with the level banner
+        assert main.is_in_main()
+        assert main.is_in_scene()
+        # the spawn lies in a buildable area
+        assert main.appear(FARM_MODE_ENTER)
+        # no HP bar in the homestead, no fight on the walks there
+        assert main.hp_ratio() == 1.
+        assert not main.is_field_combat()
+
+    @image('base/world_day.webp')
+    def test_world(self, main: Home):
+        assert main.is_in_main()
+        assert not main.is_in_scene()
+
+    @image('home/scene_enter_dialog.webp')
+    def test_enter_dialog(self, main: Home):
+        assert main.scene_dialog('进入')
+        assert not main.scene_dialog('离开')
+
+    @image('home/scene_leave_dialog.webp')
+    def test_leave_dialog(self, main: Home):
+        assert main.scene_dialog('离开')
+        assert not main.scene_dialog('进入')
+
+
+class TestFarmMode:
+    @image('home/scene_farm_mode.webp')
+    def test_counts(self, main: Home):
+        assert main.appear(FARM_MODE_EXIT) and not main.appear(FARM_MODE_ENTER)
+        assert main.field_counts() == ((24, 44), (0, 20))
+        assert main.appear(FARM_SNAP_OFF) and not main.appear(FARM_SNAP_ON)
+
+    @image('home/scene_farm_mode_snap.webp')
+    def test_snap(self, main: Home):
+        # a field made with the hoe: 25 of 44
+        assert main.field_counts() == ((25, 44), (0, 20))
+        assert main.appear(FARM_SNAP_ON)
+
+    @image('home/scene_farm_guide.webp')
+    def test_guide(self, main: Home):
+        assert main.appear(FARM_GUIDE_CLOSE)
+
+    @image('home/scene_build_overlap.webp')
+    def test_build(self, main: Home):
+        # 建造模式 of the 锻造铺, 建筑重合 on the fields
+        assert main.appear(BUILD_CHECK)
+        assert not main.appear(FARM_MODE_EXIT)
+
+
+class TestSeedShop:
+    @image('home/scene_talk.webp')
+    def test_talk(self, main: Home):
+        assert any(TALK_SHOP in r.ocr_text for r in OCR_TALK.detect_and_ocr(main.device.image))
+
+    @image('home/seed_shop.webp')
+    def test_shop(self, main: Home):
+        assert main.appear(SEED_SHOP_CHECK)
+        assert ocr(main, OCR_SHOP_COINS) == 494290
+        x, y = center(main.seed_shop_card(WHEAT_PACK))
+        assert 240 < x < 350 and 220 < y < 300
+        # 月麻 is further down
+        assert main.seed_shop_card(HEMP_PACK) is None
+        # nothing selected, nothing to buy
+        assert not main.appear(SHOP_BUY)
+
+    @image('home/seed_shop_scrolled.webp')
+    def test_scrolled(self, main: Home):
+        x, y = center(main.seed_shop_card(HEMP_PACK))
+        assert 390 < x < 500 and 380 < y < 470
+
+    @image('home/seed_shop_card.webp')
+    def test_card(self, main: Home):
+        # the panel of 月麻种子*10: one pack for 20 闪亮的硬币
+        assert ocr(main, OCR_PACK_NAME) == '月麻种子*10'
+        assert ocr(main, OCR_PACK_QUANTITY) == 1
+        assert ocr(main, OCR_PACK_COST) == HEMP_PACK.cost[2] == 20
+        assert main.appear(SHOP_COIN)
+        assert main.appear(SHOP_BUY)
+
+
+class TestBuildFields:
+    def test_skip(self):
+        from module.config.config import Config
+        from tasks.home.home import Home as H
+        home = H.__new__(H)
+        home.config = Config('template', task='Home')
+        home.config.HomeLevel.Value = 36
+        # nothing to place
+        home.hub_chips = {'workers': 0, 'plots': 0, 'pasture': 12}
+        assert home.build_fields() == 0
+        # 14 to place, but the last try at this level found no free land
+        home.hub_chips = {'workers': 0, 'plots': 14, 'pasture': 12}
+        home.config.HomeBuild.NoLandLevel = 36
+        assert home.build_fields() == 0
+
+
+class TestBuildMode:
+    @image('home/scene_build_fits.webp')
+    def test_fits(self, main: Home):
+        from assets.home.scene.asset import BUILD_CONFIRM
+        # the 锻造铺 on free ground: the plot is green, the ✓ lit up
+        assert main.appear(BUILD_CHECK)
+        assert main.appear(BUILD_CONFIRM)
+
+    @image('home/scene_build_outside.webp')
+    def test_outside(self, main: Home):
+        from assets.home.scene.asset import BUILD_CONFIRM
+        from tasks.home.scene import OCR_BUILD_STATUS
+        assert main.appear(BUILD_CHECK)
+        assert not main.appear(BUILD_CONFIRM)
+        assert ocr(main, OCR_BUILD_STATUS) == '超出放置区域'
+
+    @image('home/scene_build_overlap.webp')
+    def test_overlap(self, main: Home):
+        from assets.home.scene.asset import BUILD_CONFIRM
+        assert not main.appear(BUILD_CONFIRM)
+
+    @image('home/scene_area.webp')
+    def test_shortcut(self, main: Home):
+        # the crafted 锻造铺 waits in the first cell of the 快捷栏
+        assert main.build_shortcut_count() == 1
+
+    @image('home/scene_forge_placed.webp')
+    def test_placed(self, main: Home):
+        # placed: the cell is empty, the forge offers 锻造铺 and 移动
+        assert main.build_shortcut_count() == 0
+
+
+class TestExpand:
+    @image('home/rare_shop_items.webp')
+    def test_items(self, main: Home):
+        from assets.home.scene.asset import RARE_SHOP_CHECK
+        from tasks.home.scene import OCR_RARE_GRID, PERMIT
+        assert main.appear(RARE_SHOP_CHECK)
+        assert any(PERMIT in r.ocr_text for r in OCR_RARE_GRID.detect_and_ocr(main.device.image))
+
+    @image('home/rare_shop_permit.webp')
+    def test_permit_card(self, main: Home):
+        from assets.home.scene.asset import RARE_BUY, RARE_COIN
+        from tasks.home.scene import OCR_RARE_CARD_TITLE, OCR_RARE_PRICE, PERMIT, PERMIT_PRICE, parse_wan
+        # 家园扩建许可 for 10万 闪亮的硬币
+        assert PERMIT in ocr(main, OCR_RARE_CARD_TITLE)
+        assert parse_wan(ocr(main, OCR_RARE_PRICE)) == PERMIT_PRICE
+        assert main.appear(RARE_COIN)
+        assert main.appear(RARE_BUY)
+
+    @image('home/rare_shop_sold.webp')
+    def test_sold(self, main: Home):
+        from tasks.home.scene import OCR_RARE_GRID, PERMIT
+        from module.ocr.ocr import Ocr
+        result = next(r for r in OCR_RARE_GRID.detect_and_ocr(main.device.image) if PERMIT in r.ocr_text)
+        x1, y1, x2, y2 = result.box
+        texts = [r.ocr_text for r in Ocr((x1 - 20, y1 - 75, x2 + 20, y1 - 45), name='T').detect_and_ocr(
+            main.device.image)]
+        assert any('售罄' in t for t in texts)
+
+    @image('home/scene_talk_expand.webp')
+    def test_talk(self, main: Home):
+        from tasks.home.scene import OCR_TALK_MENU, TALK_EXPAND
+        assert any(TALK_EXPAND in r.ocr_text for r in OCR_TALK_MENU.detect_and_ocr(main.device.image))
+
+    @image('home/scene_expand_submit.webp')
+    def test_submit(self, main: Home):
+        from assets.home.scene.asset import EXPAND_SUBMIT
+        assert main.appear(EXPAND_SUBMIT)
+
+    def test_parse_wan(self):
+        from tasks.home.scene import parse_wan
+        assert parse_wan('10万') == 100000
+        assert parse_wan('2.5万') == 25000
+        assert parse_wan('5000') == 5000
+        assert parse_wan('') == 0
+
+    @image('home/scene_talk_expanded.webp')
+    def test_talk_expanded(self, main: Home):
+        # after the hand-in her menu has no 家园扩建
+        from tasks.home.scene import OCR_TALK_MENU, TALK_EXPAND
+        texts = [r.ocr_text for r in OCR_TALK_MENU.detect_and_ocr(main.device.image)]
+        assert any('小铺' in t for t in texts) and not any(TALK_EXPAND in t for t in texts)
+
+    @image('home/rare_shop_items.webp')
+    def test_rare_shop_page(self, main: Home):
+        from tasks.base.page import page_home_rare_shop
+        assert main.ui_get_current_page() == page_home_rare_shop
+
+
+class TestPackSettle:
+    def test_waits_for_still_and_right(self):
+        # the panel of 月麻种子*10 as it slides in: "201" mid-animation, then 20 twice: bought at 20
+        from tasks.home.home import Home as H
+        from tasks.home.keywords import HomeShopGoods
+        goods = HomeShopGoods.find(2010104)
+        from module.ocr.keyword import normalize
+        name = normalize('月麻种子*10')
+        reads = iter([(name, 1, 201, 398270), (name, 1, 20, 398270), (name, 1, 20, 398270)]
+                     + [(name, 1, 20, 398270)] * 10)
+        home = H.__new__(H)
+        home.interval_timer = {}
+        home.seed_shop_panel = lambda: next(reads)
+        home.loop = lambda skip_first=False, timeout=0: iter(range(20))
+        home.seed_shop_card = lambda g: None
+        home.bug_capture = lambda name: None
+        assert home.seed_shop_settle(goods, 1) == (name, 1, 20, 398270)
+
+    def test_wrong_card_is_tapped_again(self):
+        # 水灵瓜 asked, the panel still shows the pack selected before: the card is tapped again, then it reads right
+        from module.ocr.keyword import normalize
+        from tasks.home.home import Home as H
+        from tasks.home.keywords import HomeShopGoods
+        goods = HomeShopGoods.find(2010110)  # 水灵瓜种子*10, 160
+        other, melon = normalize('月麻种子*10'), normalize('水灵瓜种子*10')
+        reads = iter([(other, 1, 20, 398270)] * 3 + [(melon, 1, 160, 398270)] * 10)
+        taps = []
+        home = H.__new__(H)
+        home.interval_timer = {}
+        home.seed_shop_panel = lambda: next(reads)
+        home.loop = lambda skip_first=False, timeout=0: iter(range(20))
+        home.seed_shop_card = lambda g: 'CARD'
+        class Device:
+            def click(self, button):
+                taps.append(button)
+
+            def click_record_remove(self, button):
+                pass
+
+        class Timer:
+            def reached(self):
+                return True
+
+            def reset(self):
+                pass
+
+        home.device = Device()
+        home.get_interval_timer = lambda button, interval=0: Timer()
+        home.bug_capture = lambda name: None
+        assert home.seed_shop_settle(goods, 1) == (melon, 1, 160, 398270)
+        assert taps and taps[0] == 'CARD'
+
+
+class TestPackFrames:
+    """Frames right after a tap on a card of 栗栗花小铺 (live 2026-12-03 16:54)"""
+
+    def reads(self, *names):
+        from alasio.base.image.imfile import image_load
+        from module.config.config import Config
+        from tasks.home.home import Home as H
+        import os
+        home = H.__new__(H)
+        home.config = Config('template', task='Home')
+        out = []
+        for name in names:
+            home.device = type('D', (), {})()
+            home.device.image = image_load(os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home',
+                                                        f'{name}.webp'))
+            out.append(home.seed_shop_panel())
+        return out
+
+    def settle(self, reads, goods):
+        from tasks.home.home import Home as H
+        home = H.__new__(H)
+        home.interval_timer = {}
+        it = iter(reads + [reads[-1]] * 10)
+        home.seed_shop_panel = lambda: next(it)
+        home.loop = lambda skip_first=False, timeout=0: iter(range(20))
+        taps = []
+        home.seed_shop_card = lambda g: 'CARD'
+        home.seed_shop_find = lambda g: 'CARD'
+        home.device = type('Device', (), {'click': lambda self, button: taps.append(button),
+                                          'click_record_remove': lambda self, button: None})()
+        home.bug_capture = lambda name: None
+        return home.seed_shop_settle(goods, 1)
+
+    def test_sliding_in(self):
+        # 月麻种子*10 tapped: the first frame has no panel yet, the next ones show it; bought at 20
+        from tasks.home.keywords import HomeShopGoods
+        sliding, hemp = self.reads('seed_pack_sliding', 'seed_pack_hemp')
+        assert sliding[2] != 20
+        assert hemp[1:3] == (1, 20)
+        assert self.settle([sliding, hemp, hemp], HomeShopGoods.find(2010104))[1:3] == (1, 20)
+
+    def test_previous_pack(self):
+        # 水灵瓜种子*10 tapped after 月麻: the first frame still shows 月麻, then 水灵瓜 for 160
+        from module.ocr.keyword import normalize
+        from tasks.home.keywords import HomeShopGoods
+        previous, melon = self.reads('seed_pack_previous', 'seed_pack_melon')
+        assert previous[0] == normalize('月麻种子*10')
+        assert melon[0] == normalize('水灵瓜种子*10') and melon[1:3] == (1, 160)
+        assert self.settle([previous, melon, melon], HomeShopGoods.find(2010110))[0] == melon[0]
+
+
+class TestShopOpening:
+    @image('home/seed_shop_opening.webp')
+    def test_opening(self, main: Home):
+        # 0.8 s after the tap on 栗栗花小铺: the talk menu is gone, the shop not there yet; she walks about
+        from assets.home.scene.asset import SEED_SHOP_CHECK
+        from tasks.home.seed_shop import OCR_TALK, TALK_SHOP
+        from assets.home.scene.asset import TALK_SHOP_ROW
+        assert main.is_in_scene()
+        assert not main.appear(SEED_SHOP_CHECK)
+        # her nameplate reads 栗栗花小铺 like the row of the menu, only the row's icon tells the menu
+        assert any(TALK_SHOP in r.ocr_text for r in OCR_TALK.detect_and_ocr(main.device.image))
+        assert not main.appear(TALK_SHOP_ROW)
+
+    @image('home/scene_talk.webp')
+    def test_menu_row(self, main: Home):
+        from assets.home.scene.asset import TALK_SHOP_ROW
+        assert main.appear(TALK_SHOP_ROW)

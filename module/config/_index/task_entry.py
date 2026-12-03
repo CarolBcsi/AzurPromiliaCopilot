@@ -81,6 +81,18 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.kibo.kibo import KiboCatch
         KiboCatch(config=self.config, device=self.device).run()
 
+    def KiboCodex(self):
+        from tasks.codex.codex import KiboCodex
+        KiboCodex(config=self.config, device=self.device).run()
+
+    def KiboDuel(self):
+        from tasks.kiboduel.kiboduel import KiboDuel
+        KiboDuel(config=self.config, device=self.device).run()
+
+    def KiboEggShop(self):
+        from tasks.codex.shop import KiboEggShop
+        KiboEggShop(config=self.config, device=self.device).run()
+
     def Redeem(self):
         from tasks.redeem.redeem import Redeem
         Redeem(config=self.config, device=self.device).run()
