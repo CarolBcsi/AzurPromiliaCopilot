@@ -1,0 +1,320 @@
+"""
+The homestead scene (家园): the 3D homestead itself, where the fields and the buildings stand and 栗栗花 sells seeds.
+
+It is entered with the house icon at the top left of the world HUD (or 家园 of the main menu) and 是否要进入家园？, and
+left with the same icon and 是否要离开家园？. Its HUD is the world HUD (page_main) with the level banner
+「36 星临者的家园」. Nothing fights there and its HUD has no HP bar, so walks run without the fight check; the big map
+has no texture of it, a lost position is not looked up there. A scene chore always leaves the scene again: the
+other tasks start from page_main in the open world.
+
+Buildable areas (可建造区域) light up when the character walks in. Inside one:
+- 耕作模式, the pill above the skill buttons: the hoe 开垦 cultivates a field where the character stands, the soil
+  cards at the bottom count 旱田 / 良田 placed of the caps of the home level (24/44, 0/20). It costs nothing; with
+  吸附对齐 on the fields snap to the grid next to each other. Walking out of the area ends the mode. The farm kibo
+  sow a new field at once.
+- the 快捷栏 (shortcut bar) holds the buildings crafted at the 工作台; a tap starts 建造模式 with the building on the
+  character, ✓ places it where it fits (the status line reads 建筑重合 / 离开建设区域 / 超出放置区域 when it does not).
+Outside the areas lies land of the next expansion: 「家园扩建等级2级后解锁」, opened by the 家园扩建 quests of 栗栗花.
+"""
+import time
+
+from alasio.logger import logger
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.home.scene.asset import (
+    FARM_GUIDE_CLOSE, FARM_MODE_ENTER, FARM_MODE_EXIT, FARM_SNAP_OFF, FARM_SNAP_ON, SCENE_CHECK)
+from module.base.button import ClickButton
+from module.ocr.ocr import DigitCounter, Ocr
+from tasks.base.page import page_main
+from tasks.home.base import HomeUI
+from tasks.map.world.world import World
+
+SCENE_PLANE = 701001
+# Where the scene starts after entering it, at the junction of the paths by 栗栗花
+SCENE_SPAWN = (-66.6, -1.2)
+# The house icon at the top left of the HUD: enters the homestead from the world, leaves it in the homestead
+SCENE_TOGGLE = ClickButton((195, 160, 230, 195), name='SCENE_TOGGLE')
+OCR_SCENE_DIALOG = Ocr((440, 335, 840, 380), name='OCR_SCENE_DIALOG')
+# 耕作模式: the soil cards "24/44" (旱田) and "0/20" (良田), the hoe, the 复原 button is never used
+OCR_FIELD_DRY = DigitCounter((556, 680, 630, 702), name='OCR_FIELD_DRY')
+OCR_FIELD_GOOD = DigitCounter((644, 680, 716, 702), name='OCR_FIELD_GOOD')
+FIELD_CARD_DRY = ClickButton((556, 622, 630, 700), name='FIELD_CARD_DRY')
+FIELD_CARD_GOOD = ClickButton((644, 622, 718, 700), name='FIELD_CARD_GOOD')
+FIELD_HOE = ClickButton((1020, 495, 1095, 570), name='FIELD_HOE')
+# Joystick steps of the farm mode, relative to the camera: about half a field each
+FIELD_STEPS = {'right': (370, 520), 'left': (230, 520), 'down': (300, 590), 'up': (300, 450)}
+FIELD_STEP_MS = 450
+
+
+class HomeScene(World, HomeUI):
+    """
+    Pages:
+        the homestead scene is page_main with SCENE_CHECK
+    """
+
+    def is_in_scene(self):
+        return self.is_in_main() and self.appear(SCENE_CHECK)
+
+    """
+    No fights and no big map in the homestead
+    """
+
+    def hp_ratio(self):
+        if self.appear(SCENE_CHECK):
+            return 1.
+        return super().hp_ratio()
+
+    def is_field_combat(self):
+        if self.appear(SCENE_CHECK):
+            return False
+        return super().is_field_combat()
+
+    def world_relocate(self):
+        if self.minimap.plane == SCENE_PLANE:
+            logger.warning('Position lost in the homestead, it has no big map to look it up')
+            return False
+        return super().world_relocate()
+
+    """
+    Entering and leaving
+    """
+
+    def scene_dialog(self, word):
+        """
+        Returns:
+            bool: If the dialog 是否要进入家园？ / 是否要离开家园？ asks for `word` ('进入' or '离开')
+        """
+        return self.appear(POPUP_CONFIRM) and word in OCR_SCENE_DIALOG.ocr_single_line(self.device.image)
+
+    def scene_enter(self):
+        """
+        Pages:
+            in: Any
+            out: page_main in the homestead scene, the tracker on its map
+        """
+        logger.hr('Scene enter', level=2)
+        self.ui_ensure(page_main)
+        # the scene loads for 10-15 s after the confirm
+        for _ in self.loop(skip_first=False, timeout=90):
+            if self.is_in_scene():
+                break
+            if self.scene_dialog('进入'):
+                self.appear_then_click(POPUP_CONFIRM, interval=3)
+                continue
+            if self.is_in_main():
+                if self.get_interval_timer(SCENE_TOGGLE, interval=5).reached():
+                    self.device.click(SCENE_TOGGLE)
+                    self.get_interval_timer(SCENE_TOGGLE, interval=5).reset()
+                continue
+            # the loading screen
+            self.device.stuck_record_clear()
+            self.ui_additional()
+        # settle on the spawn
+        for _ in self.loop(skip_first=False, timeout=2):
+            pass
+        self.map_init(SCENE_PLANE, position=SCENE_SPAWN, radius=30)
+
+    def scene_leave(self):
+        """
+        Pages:
+            in: the homestead scene, or already out of it
+            out: page_main in the open world
+        """
+        logger.hr('Scene leave', level=2)
+        for _ in self.loop(skip_first=False, timeout=90):
+            if self.is_in_main() and not self.appear(SCENE_CHECK):
+                break
+            if self.scene_dialog('离开'):
+                self.appear_then_click(POPUP_CONFIRM, interval=3)
+                continue
+            if self.is_in_scene():
+                if self.get_interval_timer(SCENE_TOGGLE, interval=5).reached():
+                    self.device.click(SCENE_TOGGLE)
+                    self.get_interval_timer(SCENE_TOGGLE, interval=5).reset()
+                continue
+            self.device.stuck_record_clear()
+            if self.ui_additional():
+                continue
+            if self.appear_then_click(FARM_MODE_EXIT, interval=3):
+                continue
+        self.minimap.plane = None
+
+    """
+    耕作模式
+    """
+
+    def farm_mode_enter(self):
+        """
+        Returns:
+            bool: If in 耕作模式, False outside a buildable area
+
+        Pages:
+            in: the homestead scene, in a buildable area
+            out: 耕作模式, 吸附对齐 on
+        """
+        for _ in self.loop(skip_first=False, timeout=10):
+            if self.appear(FARM_MODE_EXIT):
+                break
+            # the guide pages of the first time
+            if self.appear_then_click(FARM_GUIDE_CLOSE, interval=2):
+                continue
+            if self.appear_then_click(FARM_MODE_ENTER, interval=3):
+                continue
+        else:
+            logger.warning('No 耕作模式 here, not in a buildable area')
+            return False
+        for _ in self.loop(skip_first=False, timeout=5):
+            if self.appear(FARM_SNAP_ON):
+                break
+            if self.appear_then_click(FARM_SNAP_OFF, interval=2):
+                continue
+        return True
+
+    def farm_mode_exit(self):
+        for _ in self.loop(skip_first=False, timeout=10):
+            if not self.appear(FARM_MODE_EXIT):
+                break
+            if self.appear_then_click(FARM_MODE_EXIT, interval=3):
+                continue
+
+    def field_counts(self):
+        """
+        Returns:
+            tuple[tuple[int, int], tuple[int, int]]: (placed, cap) of 旱田 and of 良田, (0, 0) when unreadable
+
+        Pages:
+            in: 耕作模式
+        """
+        dry, _, dry_cap = OCR_FIELD_DRY.ocr_single_line(self.device.image)
+        good, _, good_cap = OCR_FIELD_GOOD.ocr_single_line(self.device.image)
+        return (dry, dry_cap), (good, good_cap)
+
+    def field_step(self, direction):
+        x, y = FIELD_STEPS[direction]
+        self.device.adb_shell(f'input swipe 300 520 {x} {y} {FIELD_STEP_MS}')
+        for _ in self.loop(skip_first=False, timeout=1):
+            pass
+
+    def field_cultivate(self, good):
+        """
+        Cultivate a field where the character stands.
+
+        Args:
+            good (bool): 良田, else 旱田
+
+        Returns:
+            bool | None: If a field was made, None if the farm mode ended (the character left the area)
+        """
+        self.device.screenshot()
+        if not self.appear(FARM_MODE_EXIT):
+            return None
+        before = self.field_counts()[1 if good else 0][0]
+        self.device.click_record_clear()
+        self.device.click(FIELD_HOE)
+        # the character digs for about 2 s
+        for _ in self.loop(skip_first=False, timeout=2.2):
+            pass
+        if not self.appear(FARM_MODE_EXIT):
+            return None
+        return self.field_counts()[1 if good else 0][0] > before
+
+    def field_row(self, good, count, direction, first=False):
+        """
+        Make fields stepping one way; a field taken or the edge of the area makes a step fail, three failures in a row
+        end the row.
+
+        Returns:
+            int | None: Fields made, None if the farm mode ended
+        """
+        made = 0
+        misses = 0
+        if first:
+            result = self.field_cultivate(good)
+            if result is None:
+                return None
+            made += int(result)
+        while made < count and misses < 3:
+            self.field_step(direction)
+            result = self.field_cultivate(good)
+            if result is None:
+                return None
+            if result:
+                made += 1
+                misses = 0
+            else:
+                misses += 1
+        return made
+
+    def field_fill(self, good, count, width=6):
+        """
+        Cultivate up to `count` fields in snake rows from where the character stands: a row to the right, a step
+        down, a row to the left ...
+
+        Returns:
+            int: Fields made
+
+        Pages:
+            in: 耕作模式
+            out: 耕作模式, or the scene if the character left the area
+        """
+        card = FIELD_CARD_GOOD if good else FIELD_CARD_DRY
+        self.device.click(card)
+        time.sleep(0.5)
+        made = 0
+        rows = [('right', True), ('down', False), ('left', False), ('down', False)]
+        index = 0
+        stale = 0
+        while made < count and stale < 2:
+            direction, first = rows[index % len(rows)]
+            want = 1 if direction == 'down' else width
+            result = self.field_row(good, min(want, count - made), direction, first=first and index == 0)
+            if result is None:
+                logger.info('Out of the buildable area')
+                break
+            made += result
+            stale = stale + 1 if not result else 0
+            index += 1
+        logger.attr('FieldsMade', f'{made} {"良田" if good else "旱田"}')
+        return made
+
+
+# Where the field rows of this homestead start: the edge of the buildable area north-east of the spawn
+FIELD_SPOT = (-57.6, 8.7)
+
+
+class HomeBuild(HomeScene):
+    def build_fields(self):
+        """
+        Cultivate the fields the caps of the home level allow and the hub counts as 未开垦, 旱田 first.
+        A try that finds no free land waits for the next home level (the land of the next expansion is locked).
+
+        Returns:
+            int: Fields made
+
+        Pages:
+            in: Any
+            out: page_main in the open world
+        """
+        conf = self.config.HomeBuild
+        unplaced = self.hub_chips.get('plots', 0)
+        level = self.config.HomeLevel.Value
+        if unplaced <= 0:
+            return 0
+        if conf.NoLandLevel and conf.NoLandLevel == level:
+            logger.info(f'{unplaced} fields to place, no free land found at home level {level}')
+            return 0
+        logger.hr('Build fields', level=1)
+        made = 0
+        self.scene_enter()
+        if self.world_goto(SCENE_PLANE, FIELD_SPOT, threshold=2) and self.farm_mode_enter():
+            (dry, dry_cap), (good, good_cap) = self.field_counts()
+            logger.attr('Fields', f'旱田 {dry}/{dry_cap}, 良田 {good}/{good_cap}')
+            if dry < dry_cap:
+                made += self.field_fill(good=False, count=dry_cap - dry)
+            if good < good_cap and self.appear(FARM_MODE_EXIT):
+                made += self.field_fill(good=True, count=good_cap - good)
+            self.farm_mode_exit()
+        self.scene_leave()
+        conf.NoLandLevel = 0 if made else level
+        logger.attr('FieldsPlaced', made)
+        return made

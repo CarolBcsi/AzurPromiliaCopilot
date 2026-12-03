@@ -11,15 +11,16 @@ from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
+from tasks.home.scene import HomeBuild
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
 
 
-class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeProduce, HomeOrder):
+class Home(HomeCollect, HomeBuild, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeProduce, HomeOrder):
     @alasio_task('Home')
     def run(self):
         """
-        One trip to the homestead hub: collect, labour, farm, cook, feed, hatch, orders, production.
+        One trip to the homestead hub: collect, labour, fields, farm, cook, feed, hatch, orders, production.
         Cooking comes before feeding so the food cooked from fresh wheat is fed in the same run.
         Goods made for the orders are taken by the collect of the next run, which then submits them.
         """
@@ -32,6 +33,8 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, Hom
         self.home_state()
         if self.config.HomeLabour.Enable and self.hub_chips.get('workers', 0) > 0:
             self.labour()
+        if self.config.HomeBuild.Enable:
+            self.build_fields()
         if self.config.HomeFarm.Enable:
             self.farm()
         if self.config.HomeCook.Enable:

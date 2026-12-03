@@ -113,6 +113,12 @@
         "en-US": "Farm"
       }
     },
+    "card-Home-HomeBuild": {
+      "i18n": {
+        "zh-CN": "开垦田地",
+        "en-US": "Cultivate fields"
+      }
+    },
     "card-Home-HomeCook": {
       "i18n": {
         "zh-CN": "烹饪锅",

@@ -1,0 +1,118 @@
+from alasio.assets.template import Asset, Template
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.button_extract ```
+
+_path_ = 'assets/home/scene'
+
+# 建造模式, the title while a building from the shortcut bar is being placed
+BUILD_CHECK = Asset(
+    path=_path_, name='BUILD_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(592, 35, 688, 60), color=(112, 142, 157)
+            # source='~build_overlap.webp'
+        ),
+    )
+)
+# The guide pages shown the first time 耕作模式 opens, 关闭
+FARM_GUIDE_CLOSE = Asset(
+    path=_path_, name='FARM_GUIDE_CLOSE',
+    button=(505, 610, 770, 652),
+    template=lambda: (
+        Template(
+            area=(600, 620, 676, 642), color=(63, 71, 70)
+            # source='~farm_guide.webp'
+        ),
+    )
+)
+# Homestead scene, the pill 耕作模式 inside a buildable area
+FARM_MODE_ENTER = Asset(
+    path=_path_, name='FARM_MODE_ENTER',
+    match=Template.match_template_luma,
+    button=(1108, 322, 1250, 354),
+    template=lambda: (
+        Template(
+            area=(1150, 327, 1224, 349), color=(103, 124, 103)
+            # source='~scene_area.webp'
+        ),
+    )
+)
+# 耕作模式, the pill 退出耕作
+FARM_MODE_EXIT = Asset(
+    path=_path_, name='FARM_MODE_EXIT',
+    match=Template.match_template_luma,
+    button=(1108, 322, 1250, 354),
+    template=lambda: (
+        Template(
+            area=(1148, 327, 1220, 349), color=(139, 153, 116)
+            # source='~farm_mode.webp'
+        ),
+    )
+)
+# 耕作模式, 吸附对齐 switched off (关闭 on white); the button switches it on
+FARM_SNAP_OFF = Asset(
+    path=_path_, name='FARM_SNAP_OFF',
+    button=(1140, 36, 1250, 63),
+    template=lambda: (
+        Template(
+            area=(1050, 38, 1125, 61), color=(231, 232, 232)
+            # source='~farm_mode.webp'
+        ),
+    )
+)
+# 耕作模式, 吸附对齐 switched on (开启 on white)
+FARM_SNAP_ON = Asset(
+    path=_path_, name='FARM_SNAP_ON',
+    template=lambda: (
+        Template(
+            area=(1160, 38, 1235, 61), color=(233, 234, 234)
+            # source='~farm_mode_snap.webp'
+        ),
+    )
+)
+# The homestead scene, 的家园 of the level banner at the top left
+SCENE_CHECK = Asset(
+    path=_path_, name='SCENE_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(318, 33, 366, 51), color=(116, 142, 166)
+            # source='~scene.webp'
+        ),
+    )
+)
+# 栗栗花小铺, the seed shop of 栗栗花 in the homestead
+SEED_SHOP_CHECK = Asset(
+    path=_path_, name='SEED_SHOP_CHECK',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(232, 105, 362, 135), color=(100, 114, 113)
+            # source='~shop.webp'
+        ),
+    )
+)
+# 全部购买 of a selected pack
+SHOP_BUY = Asset(
+    path=_path_, name='SHOP_BUY',
+    button=(1055, 640, 1262, 680),
+    template=lambda: (
+        Template(
+            area=(1120, 648, 1196, 671), color=(201, 172, 89)
+            # source='~shop_card.webp'
+        ),
+    )
+)
+# The 闪亮的硬币 icon of the 消耗 row of a selected pack, the currency the pack is paid with
+SHOP_COIN = Asset(
+    path=_path_, name='SHOP_COIN',
+    template=lambda: (
+        Template(
+            area=(690, 649, 710, 669), color=(144, 128, 88)
+            # source='~shop_card.webp'
+        ),
+    )
+)

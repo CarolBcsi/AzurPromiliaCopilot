@@ -93,6 +93,10 @@ class HomeWorkers(a.DashboardDynamicTotal):
     pass
 
 
+class HomeSeedSpend(a.DashboardAmount):
+    ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
+
+
 class KiboCaughtToday(a.DashboardAmount):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 

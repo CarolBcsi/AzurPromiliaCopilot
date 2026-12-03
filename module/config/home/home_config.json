@@ -71,6 +71,43 @@
         "value": 10,
         "ge": 0,
         "le": 9999
+      },
+      "BuySeeds": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "BuySeeds",
+        "dt": "checkbox",
+        "value": true
+      },
+      "CoinReserve": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "CoinReserve",
+        "dt": "input-int",
+        "value": 20000,
+        "ge": 0,
+        "le": 9999999
+      },
+      "DailySpend": {
+        "task": "Home",
+        "group": "HomeFarm",
+        "arg": "DailySpend",
+        "dt": "input-int",
+        "value": 2000,
+        "ge": 0,
+        "le": 100000
+      }
+    }
+  },
+  "card-Home-HomeBuild": {
+    "_info": {"group": "HomeBuild", "arg": "_info", "card": "card-Home-HomeBuild"},
+    "HomeBuild": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeBuild",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
       }
     }
   },

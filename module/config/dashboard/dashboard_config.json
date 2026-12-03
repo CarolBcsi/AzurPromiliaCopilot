@@ -416,6 +416,26 @@
         "ge": 0
       }
     },
+    "HomeSeedSpend": {
+      "_info": {"group": "HomeSeedSpend", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#9bc46a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeSeedSpend",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeSeedSpend",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboCaughtToday": {
       "_info": {"group": "KiboCaughtToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#7bc96f"},
       "Time": {

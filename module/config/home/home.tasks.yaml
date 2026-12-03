@@ -4,6 +4,7 @@ Home:
     Home:
     HomeCollect:
     HomeFarm:
+    HomeBuild:
     HomeCook:
     HomeFeed:
     HomeHatch:
@@ -14,6 +15,7 @@ Home:
     - [ Home, Scheduler ]
     - HomeCollect
     - HomeFarm
+    - HomeBuild
     - HomeCook
     - HomeFeed
     - HomeHatch

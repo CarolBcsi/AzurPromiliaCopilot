@@ -23,6 +23,17 @@ class HomeFarm(a.GroupBase):
     Enable: bool = True
     Filler: LITERAL_HomeFarm_Filler = 'slow'
     SeedReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 10
+    BuySeeds: bool = True
+    CoinReserve: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 20000
+    DailySpend: e.Annotated[int, m.Meta(ge=0, le=100000)] = 2000
+
+
+LITERAL_HomeBuild_NoLandLevel = t.Literal[0]
+
+
+class HomeBuild(a.GroupBase):
+    Enable: bool = True
+    NoLandLevel: LITERAL_HomeBuild_NoLandLevel = 0
 
 
 LITERAL_HomeCook_Recipe = t.Literal[

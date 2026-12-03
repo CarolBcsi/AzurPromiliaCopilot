@@ -15,6 +15,7 @@ from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
 from tasks.home.keywords import HomeSeed
+from tasks.home.seed_shop import HomeSeedShop, plan_seed_purchase, seeds_wanted, stock_with_shop
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.icon import item_find
 from tasks.item.keywords import Item
@@ -180,7 +181,7 @@ def seed_icons():
     return icon_family(seed_item(seed) for seed in seed_options())
 
 
-class HomeFarm(HomeStrip):
+class HomeFarm(HomeStrip, HomeSeedShop):
     def farm_collect(self):
         """
         Collect the harvest chest of the farm if it has something.
@@ -447,6 +448,34 @@ class HomeFarm(HomeStrip):
             return 0
         return max(level.cap(2016) + level.cap(2033) - self.hub_chips.get('plots', 0), 0)
 
+    def farm_buy_seeds(self, stock, queued, plots, hours, demand, free):
+        """
+        Buy at 栗栗花小铺 the seeds the plan would plant beyond the stock, within the daily cap and the coin reserve.
+
+        Returns:
+            int: Coins spent
+
+        Pages:
+            in: page_home_seed
+            out: page_home_seed if nothing is to buy, else page_main in the open world
+        """
+        conf = self.config.HomeFarm
+        record = self.config.HomeSeedSpend
+        record.update()
+        spent = record.Value
+        coins = self.config.HomeCoin.Value
+        shop = stock_with_shop(stock, conf.SeedReserve)
+        plan = plan_seeds(shop, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
+        wanted = seeds_wanted(plan, stock, conf.SeedReserve)
+        purchases = plan_seed_purchase(wanted, coins, spent, conf.CoinReserve, conf.DailySpend)
+        logger.attr('SeedPurchases', f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {conf.DailySpend} today')
+        if not purchases:
+            return 0
+        cost = self.seed_shop_trip(purchases, conf.CoinReserve)
+        if cost:
+            record.set(spent + cost)
+        return cost
+
     def farm_plant(self):
         """
         Fill the free slots of the seed queue, so no plot stands empty until the next run:
@@ -473,8 +502,13 @@ class HomeFarm(HomeStrip):
         stock = self.seed_stocks()
         plots = self.farm_plots()
         hours = self.config.Home.RunInterval
-        plan = plan_seeds(stock, queued, plots, hours, farm_demand(self.config), conf.SeedReserve, free,
-                          filler=conf.Filler)
+        demand = farm_demand(self.config)
+        if conf.BuySeeds and self.farm_buy_seeds(stock, queued, plots, hours, demand, free):
+            # back from the homestead with the seeds
+            self.seed_warehouse_enter()
+            queued, free = self.seed_queue()
+            stock = self.seed_stocks()
+        plan = plan_seeds(stock, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
         logger.attr('SeedPlan', [(seed.cn + '★' * seed.star, amount) for seed, amount in plan])
         deposited = 0
         for seed, amount in plan:
