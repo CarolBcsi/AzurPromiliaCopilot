@@ -1,10 +1,17 @@
+import os
+
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
+from module.config.config import Config
 from tasks.shop.keywords import Shop_401, Shop_402, Shop_502, ShopGoods
 from tasks.shop.mall import MALL_BALANCE, MALL_DIALOG, MALL_GRID, MALL_SUB_TAB, MALL_TAB, MallShop
 from tasks.shop.planner import plan_purchase
 from tasks.shop.ui import parse_limit, parse_price, shop_offers
+from tests.sim import SimDevice
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def cards(main, shop):
@@ -99,3 +106,55 @@ class TestDialog:
         # the dialog of the daily box of 甄选星品: the same dialog as the exchanges, MIN - 1 + MAX
         assert main.appear(SHOP_DIALOG_CLOSE)
         assert MALL_DIALOG.quantity.ocr_single_line(main.device.image) == 1
+
+
+class CrisisGrid(SimDevice):
+    """危机讨伐 on real frames: its start and its end, a drag to the left shows the end, to the right the start"""
+    frames = {'start': 'shop/mall_crisis.webp', 'end': 'shop/mall_crisis_scrolled.webp'}
+
+    def __init__(self, clock, state):
+        self.state = state
+        self.images = {k: image_load(os.path.join(ROOT, 'collection', v)) for k, v in self.frames.items()}
+        super().__init__(clock)
+
+    def render(self):
+        return self.images[self.state]
+
+    def on_drag(self, p1, p2):
+        self.state = 'end' if p2[0] < p1[0] else 'start'
+
+
+class TestTradeFromEnd:
+    def test_scrolled_to_end(self, clock, monkeypatch):
+        # live 12-03: a grid left at its end was read from there, the plan spent all on the last goods. The trade
+        # goes back to the start first and buys what a read from the start plans
+        start = MallShop(Config('template'), device=CrisisGrid(clock, 'start'))
+        cards = {c.goods: c for c in start.shop_cards(MALL_GRID, Shop_502.goods)}
+        expected = plan_purchase(shop_offers(cards), balance=692)
+        assert expected[0] == (ShopGoods.find(502015), 1)
+
+        device = CrisisGrid(clock, 'end')
+        main = MallShop(Config('template'), device=device)
+        bought = []
+
+        def buy(grid, dialog, card, count, candidates):
+            bought.append((card.goods, count))
+            return count
+
+        monkeypatch.setattr(main, 'shop_buy', buy)
+        result = main.shop_trade(MALL_GRID, MALL_DIALOG, Shop_502.goods, 692)
+        assert sorted((g.id, n) for g, n in result) == sorted((g.id, n) for g, n in expected)
+        assert sorted((g.id, n) for g, n in bought) == sorted((g.id, n) for g, n in expected)
+
+    def test_unseen_first(self):
+        # what a full view buys first was not seen: 潜能训练补给 is missing from a read of the end only
+        from tasks.shop.clerk import unseen_first
+        from tasks.shop.ui import ShopCard
+        from module.base.button import ClickButton
+        button = ClickButton((0, 0, 1, 1))
+        seen = {ShopGoods.find(i): ShopCard(ShopGoods.find(i), button, left, 0) for i, left in
+                ((502011, 24), (502013, 40), (502012, 40))}
+        assert unseen_first(seen, Shop_502.goods, 692) == ShopGoods.find(502015)
+        seen[ShopGoods.find(502015)] = ShopCard(ShopGoods.find(502015), button, 1, 12)
+        seen[ShopGoods.find(502009)] = ShopCard(ShopGoods.find(502009), button, 8, 120)
+        assert unseen_first(seen, Shop_502.goods, 692) is None

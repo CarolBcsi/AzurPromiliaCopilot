@@ -15,7 +15,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.codex.plan import labour_order
 from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import ShopGoods
-from tasks.shop.planner import FILTER_DEFAULT, GACHA, goods_class, parse_filter, plan_purchase
+from tasks.shop.planner import FILTER_DEFAULT, GACHA, Offer, goods_class, parse_filter, plan_purchase
 from tasks.shop.ui import PriceOcr, ShopUI, parse_price, same_goods, shop_offers
 
 
@@ -260,6 +260,17 @@ class ShopClerk(ShopUI):
         classes = parse_filter(plan_kwargs.get('filter_text', FILTER_DEFAULT))
         wanted = [g for g in candidates if goods_class(g) == GACHA or goods_class(g) in classes]
         cards = self.shop_scan(grid, candidates, wanted=wanted)
+        first = unseen_first(cards, wanted, balance, **plan_kwargs)
+        if first is not None:
+            # a scan that missed a part of the grid plans the wrong goods (live: 危机讨伐 read from its end)
+            logger.warning(f'{first.cn}({first.id}) would come first and was not seen, scan again')
+            again = self.shop_scan(grid, candidates, wanted=wanted)
+            for goods, card in again.items():
+                if goods not in cards or (cards[goods].left < 0 <= card.left):
+                    cards[goods] = card
+            first = unseen_first(cards, wanted, balance, **plan_kwargs)
+            if first is not None:
+                logger.info(f'{first.cn}({first.id}) is not on the page')
         plan = plan_purchase(shop_offers(cards), balance, **plan_kwargs)
         logger.attr('ShopPlan', plan_text(plan))
         bought = []
@@ -281,6 +292,33 @@ class ShopClerk(ShopUI):
             if n != planned.get(goods, 0):
                 logger.warning(f'{goods.cn}({goods.id}): planned x{planned.get(goods, 0)}, bought x{n}')
         return [(g, n) for g, n in bought if n > 0]
+
+
+def unseen_first(cards, wanted, balance, **plan_kwargs):
+    """
+    What a full view of the grid would buy first, if the scan did not see it. Every goods the filter may buy that
+    was not seen counts as on sale with its whole limit, unless it needs a 星识等级 that a locked card shows the
+    account lacks (the game leaves goods far above the level out of the grid).
+
+    Args:
+        cards (dict[ShopGoods, ShopCard]): shop_scan()
+        wanted (list[ShopGoods]):
+        balance (int):
+        **plan_kwargs: plan_purchase()
+
+    Returns:
+        ShopGoods | None:
+    """
+    locked = [card.goods.player_level for card in cards.values() if card.locked and card.goods.player_level]
+    lacking = min(locked) if locked else None
+    unseen = [Offer(goods=g, left=g.limit) for g in wanted if g not in cards and g.limit > 0
+              and (lacking is None or g.player_level < lacking)]
+    if not unseen:
+        return None
+    ideal = plan_purchase(shop_offers(cards) + unseen, balance, **plan_kwargs)
+    if ideal and ideal[0][0] not in cards:
+        return ideal[0][0]
+    return None
 
 
 def spent(bought):
