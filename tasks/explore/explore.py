@@ -205,10 +205,11 @@ class Explore(FieldCombat, ChestOpen):
         teleport = self.teleport_nearest(plane, node.position)
         if teleport is None:
             return False
-        self.map_init(teleport.arrival_plane, teleport.landing)
         if not self.teleport_track(node, centre=teleport.landing):
             logger.warning(f'Explore {node.cn}: cannot track it')
             return False
+        # After the big map: the walk starts from the landing, its reckoning too
+        self.map_init(teleport.arrival_plane, teleport.landing)
         self.explore_beacon = node
         try:
             walk = self.nav_walk(plane)
@@ -239,6 +240,9 @@ class Explore(FieldCombat, ChestOpen):
         self.explore_story = False
         if fog:
             arrived = self.explore_beacon_walk(node)
+            if not arrived and node not in self.teleport_locked:
+                # Its detail showed 传送: activated before, e.g. by a walk passing within 15 m of a 简易节点
+                return ALREADY
         else:
             arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD)
         if self.explore_story:
@@ -328,7 +332,7 @@ class Explore(FieldCombat, ChestOpen):
             result = self.explore_node(node, fog=fog)
             logger.attr('Explore', f'{node.cn}: {result}')
             results[node] = result
-            if result == ACTIVATED:
+            if result in (ACTIVATED, ALREADY):
                 self.explore_activated.add(node)
                 if fog:
                     # Its region of the map is open now, the next run plans there as on any map

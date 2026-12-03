@@ -903,6 +903,11 @@ class BigMap(UI):
                 if self.appear(POPUP_CONFIRM) and self.appear_then_click(POPUP_CANCEL, interval=2):
                     logger.info('Teleport track: no teleport to it')
                     continue
+                # Activated already: 传送, nothing to track (live: 丰饶谷地, activated by a walk passing it)
+                if self.appear(BIGMAP_TELEPORT):
+                    logger.info(f'Teleport track: {teleport.cn} is activated')
+                    self.teleport_locked.discard(teleport)
+                    break
                 # 追踪 is inside 取消追踪: the tracked state first
                 tracked = self.appear(BIGMAP_UNTRACK)
                 if tracked == track:
