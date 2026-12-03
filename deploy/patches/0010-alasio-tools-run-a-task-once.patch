@@ -373,10 +373,10 @@ index 848bdf1..6cca1b6 100644
          Update,
          Log,
 diff --git a/alasio/base/scheduler/scheduler.py b/alasio/base/scheduler/scheduler.py
-index c0416a5..f2d03c6 100644
+index c0416a5..f2c4139 100644
 --- a/alasio/base/scheduler/scheduler.py
 +++ b/alasio/base/scheduler/scheduler.py
-@@ -401,6 +401,46 @@ def _task_loop(self):
+@@ -401,6 +401,50 @@ def _task_loop(self):
          else:
              raise SchedulerError
  
@@ -405,6 +405,10 @@ index c0416a5..f2d03c6 100644
 +            self.config.init_task()
 +            self._on_task_switch(task)
 +        except SchedulerError:
++            return False
++        except Exception as e:
++            # e.g. a task the config does not know: the log tells why the run ended
++            logger.exception(e)
 +            return False
 +        logger.hr0(task)
 +        try:
@@ -476,10 +480,30 @@ index c490ece..7f8d7f8 100644
          params = []
          if tasks:
 diff --git a/alasio/config_dev/gen/gen_config_index.py b/alasio/config_dev/gen/gen_config_index.py
-index b26477c..3adcfff 100644
+index b26477c..bbc8bc0 100644
 --- a/alasio/config_dev/gen/gen_config_index.py
 +++ b/alasio/config_dev/gen/gen_config_index.py
-@@ -166,17 +166,8 @@ def _get_nav_config_i18n(self, config: ConfigGenerator):
+@@ -154,6 +154,19 @@ def iter_model_data():
+                 'group': group_data,
+                 'config': config,
+             }
++
++        # A tool runs whether it binds a group or not (AlasioScheduler.run_task
++        # binds the task it runs), one without groups binds the global ones only.
++        # _global_bind stays the last entry
++        global_bind = out.pop('_global_bind', None)
++        for task_name, task in self.tasks_data.items():
++            if task.tool and task_name not in out:
++                out[task_name] = {
++                    'group': {},
++                    'config': NoIndent({'task': [], 'group': []}),
++                }
++        if global_bind is not None:
++            out['_global_bind'] = global_bind
+         return out
+ 
+     """
+@@ -166,17 +179,8 @@ def _get_nav_config_i18n(self, config: ConfigGenerator):
              list[str]: indicates to read {nav}_i18n.json
          """
          i18n = {}
@@ -499,7 +523,7 @@ index b26477c..3adcfff 100644
              try:
                  group = self.groups_data[group_name]
              except KeyError:
-@@ -190,6 +181,27 @@ def _get_nav_config_i18n(self, config: ConfigGenerator):
+@@ -190,6 +194,27 @@ def _get_nav_config_i18n(self, config: ConfigGenerator):
              read = to_posix(file)
              i18n[read] = None
  
@@ -1497,10 +1521,10 @@ index 7b5a457..d963b52 100644
  # Worker State Tests
  # ============================================================================
 diff --git a/tests/base/scheduler/test_scheduler_base.py b/tests/base/scheduler/test_scheduler_base.py
-index 94040bc..da02d19 100644
+index 94040bc..43701bf 100644
 --- a/tests/base/scheduler/test_scheduler_base.py
 +++ b/tests/base/scheduler/test_scheduler_base.py
-@@ -1292,3 +1292,112 @@ def test_closed_manager_refuses_further_submissions(self, scheduler):
+@@ -1292,3 +1292,123 @@ def test_closed_manager_refuses_further_submissions(self, scheduler):
                  background.submit(lambda: None, name="ch")
          finally:
              BackgroundManager.singleton_clear()
@@ -1603,6 +1627,17 @@ index 94040bc..da02d19 100644
 +        _cache_config(scheduler)
 +        _cache_device(scheduler)
 +        assert scheduler.run_task("NonExistentTask") is False
++
++    def test_run_task_unknown_task(self, scheduler):
++        """A task the config can not bind fails the run with the error in the log."""
++        _patch_backend()
++        config = _cache_config(scheduler)
++        config.init_task.side_effect = KeyError('No such task "Tool"')
++        _cache_device(scheduler)
++        scheduler.Tool = mock.MagicMock(return_value=None)
++
++        assert scheduler.run_task("Tool") is False
++        scheduler.Tool.assert_not_called()
 +
 +    def test_run_task_device_error(self, scheduler):
 +        """A device that can not be created fails the run before the task."""
@@ -1722,6 +1757,52 @@ index 78769ae..30d3814 100644
      def test_group_values_of_a_partial_task(self, fs):
          """A nav showing one group of another task reads that group only."""
          gen = make_cross(fs, NAVS, {
+diff --git a/tests/config_dev/gen/gen_config_index/test_task_index_json.py b/tests/config_dev/gen/gen_config_index/test_task_index_json.py
+index f739dd3..ca270bd 100644
+--- a/tests/config_dev/gen/gen_config_index/test_task_index_json.py
++++ b/tests/config_dev/gen/gen_config_index/test_task_index_json.py
+@@ -179,6 +179,41 @@ def test_dashboard_global_bind_goes_last(self, fs):
+         }, GenConfigIndex)
+         assert list(gen.task_index_data['_global_bind']['group']) == ['Campaign', 'Oil']
+ 
++    def test_tool_without_groups(self, fs):
++        """A tool without groups is listed (it runs bound to the global groups only), before _global_bind."""
++        gen = make_cross(fs, {
++            'main': """\
++Campaign:
++  args:
++    Name: main
++""",
++            'tool': """\
++Check:
++""",
++        }, {
++            'main': """\
++Farming:
++  global_bind: true
++  groups:
++    Campaign:
++""",
++            'tool': """\
++Check:
++  tool: true
++  displays:
++    - [{info: Check}]
++Plain:
++  displays:
++    - [{info: Check}]
++""",
++        }, GenConfigIndex)
++        data = gen.task_index_data
++        # a display task that is no tool stays out
++        assert 'Plain' not in data
++        assert list(data)[-2:] == ['Check', '_global_bind']
++        assert data['Check']['group'] == {}
++        assert data['Check']['config'].value == {'task': [], 'group': []}
++
+ 
+ class TestRegroupIntaskGroup:
+     def test_current_task(self, fs):
 diff --git a/tests/config_dev/gen/gen_cross/test_config_json.py b/tests/config_dev/gen/gen_cross/test_config_json.py
 index 99b401c..fc37aea 100644
 --- a/tests/config_dev/gen/gen_cross/test_config_json.py
