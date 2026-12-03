@@ -91,10 +91,14 @@ def plan_seeds(stock, queued, plots, hours, demand, reserve, free_slots, filler=
     Returns:
         list[tuple[HomeSeed, int]]: (seed, quantity) in planting order
     """
-    # plot-hours to fill until the next run; what the queue holds is planted first
+    # plot-hours to fill until the next run; what the queue holds is planted first, and counts for the demand
     budget = plots * hours
+    demand = dict(demand)
     for seed, count in queued:
         budget -= count * (seed_hours(seed) if seed is not None else 1)
+        info = seed_crop(seed) if seed is not None else None
+        if info is not None and info[0] in demand:
+            demand[info[0]] -= count * info[1]
     left = {seed: count - reserve for seed, count in stock.items() if count > reserve and is_field_seed(seed)}
     plan = []
 
