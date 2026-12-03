@@ -58,8 +58,6 @@ def _ref(entry):
 
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
-# 特殊兑换, the shop of 夏露露村's 村长: its eggs become CodexShopEgg
-CODEX_EGG_SHOPS = (130100,)
 # Shops that sell for a soft currency and refresh their limits, their goods become ShopGoods: 特殊兑换, 危机讨伐 and
 # 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event)
 SHOP_PLAN_SHOPS = (130100, 502, 504, 200021, 200022, 200023, 200024, 200025, 200026, 401, 402, 403,
@@ -904,18 +902,7 @@ class Generator:
             kwargs = self.kw(row, 'EggHatch', _int(row['id']))
             kwargs.update(egg=_int(row['id']), species=tuple(species), sure=sure and bool(species))
             hatch.add('EggHatch', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        shop = self.module('codex', 'shop', ['CodexShopEgg'])
-        for row in sorted(self.data.load('shop_goods'), key=lambda r: (r['shop'] or 0, r['order'] or 0, _int(r['id']))):
-            if row['shop'] not in CODEX_EGG_SHOPS or row['deleted']:
-                continue
-            item, cost = _refs(row['item'], tables=('pet_egg',)), _refs(row['cost'])
-            if not item or not cost:
-                continue
-            kwargs = self.kw(row, 'CodexShopEgg', _int(row['id']))
-            kwargs.update(shop=row['shop'], egg=item[0][1], cost=self.use(cost)[0], limit=row['limit'] or 0,
-                          refresh=(row['refresh_type'] or 0, row['refresh_param'] or ''), order=row['order'] or 0)
-            shop.add('CodexShopEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('codex', [entry, hatch, shop])
+        self.finish('codex', [entry, hatch])
 
     def gen_shop(self):
         """
@@ -934,7 +921,7 @@ class Generator:
                 continue
             self.use(item + cost)
             currencies[row['shop']].append(cost[0][:2])
-            condition = row['condition'] or ''
+            condition = row.get('condition') or ''
             level = _int(condition.split('#')[1]) if condition.startswith('2004#') else 0
             kwargs = self.kw(row, 'ShopGoods', _int(row['id']))
             kwargs.update(shop=row['shop'], item=item[0], cost=cost[0],
