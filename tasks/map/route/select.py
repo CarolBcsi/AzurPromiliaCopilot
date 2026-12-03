@@ -1,0 +1,85 @@
+"""
+Where to start the walk to a target: from where the character stands, or from one of the user's usable landings
+after a teleport. One policy for every caller (World.route_leg and world_goto, after a fight), from the mesh's
+directed reachability (NavMesh.reaches) and the walk grid's plans (WalkGrid.plan).
+
+    from tasks.map.route.select import choose_start
+    choice = choose_start(walk, position, target, landings, radius=3.5)
+    if choice.kind == 'teleport':
+        ...   # teleport to choice.teleport, then walk choice.path from its landing
+    elif choice.kind == 'walk':
+        ...   # walk choice.path from here
+    else:
+        ...   # 'unresolved': no start reaches it, go on with the other targets
+
+Times: walking at WALK_M_PER_S (the 60-walk bench of the whole navigation stack, 94 m per walking minute), a teleport
+TELEPORT_S more (the big map, the node, the loading; an estimate). A grid plan where the mesh has no way (an unverified
+shortcut) counts GRID_PENALTY times its time, so a landing the mesh reaches wins unless it is much farther.
+"""
+import math
+from typing import NamedTuple
+
+WALK_M_PER_S = 94. / 60.
+TELEPORT_S = 25.
+GRID_PENALTY = 2.
+# Landings planned per choice, the nearest in a straight line among those the mesh reaches (or does not know)
+LANDINGS = 3
+
+
+class StartChoice(NamedTuple):
+    # 'walk', 'teleport' or 'unresolved'
+    kind: str
+    teleport: object = None
+    # WalkPath from the start
+    path: object = None
+    seconds: float = math.inf
+
+
+def plan_seconds(path, start):
+    """Seconds of a WalkPath from start, GRID_PENALTY for a grid plan the mesh does not confirm"""
+    metres, here = 0., start
+    for point in path.points:
+        metres += math.hypot(point[0] - here[0], point[1] - here[1])
+        here = point
+    seconds = metres / WALK_M_PER_S
+    if path.status == 'grid' and path.reason in ('no_route', 'search_limit'):
+        seconds *= GRID_PENALTY
+    return seconds
+
+
+def choose_start(walk, position, target, landings=(), radius=0., heights=None):
+    """
+    Args:
+        walk (WalkGrid): the plane's grid (its mesh answers reachability)
+        position: (x, z) where the character stands, measured; None if not known (only landings then)
+        target: (x, z)
+        landings (iterable[Teleport]): the user's usable landing teleports of the plane
+        radius (float): the caller's arrival range around the target, metres
+        heights: (y of the start, y of the target) where known
+
+    Returns:
+        StartChoice:
+    """
+    mesh = walk.mesh
+    target = (float(target[0]), float(target[1]))
+    options = []
+    if position is not None:
+        options.append(('walk', None, (float(position[0]), float(position[1])), 0.))
+    ranked = []
+    for teleport in landings:
+        start = (float(teleport.landing[0]), float(teleport.landing[1]))
+        reach = mesh.reaches(start, target, radius=radius) if mesh is not None else None
+        if reach is False:
+            continue
+        ranked.append((math.hypot(target[0] - start[0], target[1] - start[1]), teleport, start))
+    for _, teleport, start in sorted(ranked, key=lambda r: r[0])[:LANDINGS]:
+        options.append(('teleport', teleport, start, TELEPORT_S))
+    best = StartChoice('unresolved')
+    for kind, teleport, start, extra in options:
+        found = walk.plan(start, target, radius=radius, heights=heights if kind == 'walk' else None)
+        if not found.ok:
+            continue
+        seconds = plan_seconds(found, start) + extra
+        if seconds < best.seconds:
+            best = StartChoice(kind, teleport, found, seconds)
+    return best

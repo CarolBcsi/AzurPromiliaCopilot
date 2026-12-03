@@ -16,6 +16,7 @@ import math
 import os
 from array import array
 from functools import lru_cache
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -40,6 +41,13 @@ SEARCH_MARGIN = 120.
 LOCATE_RES = 1.
 # Links of the player between parts of the mesh (dev_tools/route_extract.py player_links): their kinds and the
 # metres a link costs on top of its length (the time of a jump, the risk of a missed one)
+# A search that hit SEARCH_LIMIT or the box while the mesh's graph reaches the goal is tried once more this many times
+# wider and longer; failing again it is 'search_limit', never a missing way
+RETRY_FACTOR = 4
+# Triangles of a layer farther than this from a known height are another layer (a bridge over the ground)
+LAYER_TOL = 2.5
+# Cells of the index of triangles by their box, metres
+BUCKET_M = 4.
 LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap'}
 LINK_COSTS = {1: 1., 2: 3., 3: 2., 4: 3.}
 
@@ -108,9 +116,21 @@ def funnel(start, goal, portals):
     return [p for n, p in enumerate(out) if n == 0 or p != out[n - 1]]
 
 
+class NavRoute(NamedTuple):
+    """
+    A way on the mesh and what became of the search: 'mesh' (points), 'no_route' (the mesh's directed graph has no way
+    from the start to the goal region, exact), 'search_limit' (the graph has one, the bounded search did not find it,
+    after a wider retry), 'endpoint_unknown' (an end is not on the mesh).
+    """
+    points: list
+    status: str
+    reason: str = ''
+
+
 class NavMesh:
     def __init__(self, vertices, triangles, tags, link_starts, links, portal_links=(), portal_points=(), plane=0,
-                 player_src=(), player_dst=(), player_points=(), player_kind=()):
+                 player_src=(), player_dst=(), player_points=(), player_kind=(), vertex_y=None, components=None,
+                 component_starts=None, component_links=None):
         """
         Args:
             vertices: (n, 2) x, z
@@ -121,7 +141,16 @@ class NavMesh:
             plane (int):
             player_src, player_dst: Links of the player from a triangle to another, player_points their take-off and
                 landing points x0, z0, y0, x1, z1, y1, player_kind their LINK_KINDS
+            vertex_y: (n,) height of each vertex, None if not known (no layer filtering)
+            components, component_starts, component_links: strong component of each triangle over the connections and
+                the links, and the graph of the components (CSR), as route_extract stores them; computed if None
         """
+        self.vertex_y = None if vertex_y is None else np.asarray(vertex_y, np.float64)
+        self._strong = None if components is None else (
+            np.asarray(components, np.int64), np.asarray(component_starts, np.int64),
+            np.asarray(component_links, np.int64))
+        self._reach = {}
+        self._buckets = None
         self.plane = plane
         self.vertices = np.asarray(vertices, np.float64).reshape(-1, 2)
         self.triangles = np.asarray(triangles, np.int64).reshape(-1, 3)
@@ -222,7 +251,8 @@ class NavMesh:
     @classmethod
     def from_file(cls, file, plane=0):
         data = np.load(file)
-        links = {k: data[k] for k in ('player_src', 'player_dst', 'player_points', 'player_kind') if k in data.files}
+        links = {k: data[k] for k in ('player_src', 'player_dst', 'player_points', 'player_kind', 'vertex_y',
+                                      'components', 'component_starts', 'component_links') if k in data.files}
         return cls(data['vertices'], data['triangles'], data['tags'], data['link_starts'], data['links'],
                    data['portal_links'], data['portal_points'], plane=plane, **links)
 
@@ -298,24 +328,136 @@ class NavMesh:
         return candidates[k] if d[k] <= metres else -1
 
     """
+    Which way the mesh goes: strong components of the directed graph (a drop joins one way only)
+    """
+
+    def strong(self):
+        """
+        Returns:
+            tuple: strong component of each triangle (np.ndarray), the graph of the components as CSR starts and links
+        """
+        if self._strong is None:
+            self._strong = strong_components(self._starts, self._links, len(self.triangles))
+        return self._strong
+
+    def _reachable(self, component):
+        """bool per component: reached from `component` over the graph of the components"""
+        found = self._reach.get(component)
+        if found is None:
+            _, starts, links = self.strong()
+            found = np.zeros(len(starts) - 1, bool)
+            found[component] = True
+            stack = [component]
+            while stack:
+                c = stack.pop()
+                for k in range(starts[c], starts[c + 1]):
+                    u = links[k]
+                    if not found[u]:
+                        found[u] = True
+                        stack.append(u)
+            if len(self._reach) > 256:
+                self._reach.clear()
+            self._reach[component] = found
+        return found
+
+    def _index(self):
+        if self._buckets is None:
+            corners = self.vertices[self.triangles]
+            lo, hi = corners.min(axis=1), corners.max(axis=1)
+            i0, i1 = np.floor(lo[:, 0] / BUCKET_M).astype(np.int64), np.floor(hi[:, 0] / BUCKET_M).astype(np.int64)
+            j0, j1 = np.floor(lo[:, 1] / BUCKET_M).astype(np.int64), np.floor(hi[:, 1] / BUCKET_M).astype(np.int64)
+            buckets = {}
+            for t in range(len(self.triangles)):
+                for i in range(i0[t], i1[t] + 1):
+                    for j in range(j0[t], j1[t] + 1):
+                        buckets.setdefault((i, j), []).append(t)
+            self._buckets = buckets
+        return self._buckets
+
+    def height(self, triangle, point):
+        """Height of the triangle's plane at (x, z), None without vertex heights"""
+        if self.vertex_y is None:
+            return None
+        (ax, az), (bx, bz), (cx, cz) = self.vertices[self.triangles[triangle]]
+        ya, yb, yc = self.vertex_y[self.triangles[triangle]]
+        den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+        if abs(den) < 1e-12:
+            return float((ya + yb + yc) / 3)
+        u = ((bz - cz) * (point[0] - cx) + (cx - bx) * (point[1] - cz)) / den
+        v = ((cz - az) * (point[0] - cx) + (ax - cx) * (point[1] - cz)) / den
+        return float(u * ya + v * yb + (1 - u - v) * yc)
+
+    def candidates(self, point, radius=0., height=None):
+        """
+        Triangles at (x, z) on every layer, or within `radius` metres (2D) of it; with a height, only the layers
+        within LAYER_TOL of it (all of them if none is). Off the mesh with radius 0, the nearest within LOCATE_M.
+
+        Returns:
+            list[int]: nearest first
+        """
+        reach = max(radius, 0.)
+        index = self._index()
+        i0, i1 = int(math.floor((point[0] - reach) / BUCKET_M)), int(math.floor((point[0] + reach) / BUCKET_M))
+        j0, j1 = int(math.floor((point[1] - reach) / BUCKET_M)), int(math.floor((point[1] + reach) / BUCKET_M))
+        near = sorted({t for i in range(i0, i1 + 1) for j in range(j0, j1 + 1) for t in index.get((i, j), ())})
+        found = []
+        if near:
+            d = self.distance(near, point)
+            found = [(float(dd), t) for dd, t in zip(d, near) if dd <= reach + 1e-9]
+        if not found and reach < LOCATE_M:
+            t = self.locate(point)
+            found = [(0., t)] if t >= 0 else []
+        if height is not None and self.vertex_y is not None and len(found) > 1:
+            layer = [(dd, t) for dd, t in found if abs(self.height(t, point) - height) <= LAYER_TOL]
+            found = layer or found
+        return [t for _, t in sorted(found)]
+
+    def reaches(self, a, b, radius=0., heights=None):
+        """
+        Whether the mesh's directed graph has a way from a to the triangles within `radius` of b (the caller's
+        arrival range), the player's links included and drops one way: exact for the graph, which knows the
+        player's links but not every passage the player has.
+
+        Args:
+            a, b: (x, z)
+            radius (float): metres (2D) around b
+            heights: (y of a, y of b) where known, to keep to their layers
+
+        Returns:
+            bool: None if an end is not on the mesh
+        """
+        ya, yb = heights if heights is not None else (None, None)
+        starts, goals = self.candidates(a, 0., ya), self.candidates(b, radius, yb)
+        if not starts or not goals:
+            return None
+        component = self.strong()[0]
+        targets = {int(component[t]) for t in goals}
+        return any(self._reachable(int(component[t]))[list(targets)].any() for t in starts)
+
+    """
     Paths
     """
 
-    def corridor(self, start, goal, a, b, blocked=frozenset()):
+    def corridor(self, start, goal, a, b, blocked=frozenset(), margin=None, limit=None):
         """
         A* over the triangles, each entered at the middle of the portal it is entered by, or at the landing point of
-        a link of the player.
+        a link of the player, within the box of a and b widened by `margin`, `limit` triangles at most.
 
         Returns:
             list[int]: Positions in the edge arrays walked through, from the triangle of a to the one of b; None if
-                unreachable
+                not found
+            str: 'found', 'limit' (stopped at `limit`), 'margin' (no way inside the box, the search left some
+                connections out of the box) or 'exhausted' (no way at all, `blocked` counted)
         """
         starts, links, mx, mz, factor = self._starts, self._links, self._mx, self._mz, self._factor
         enter_x, enter_z, extra = self._ex, self._ez, self._extra
         bx, bz = b
         lowest = self.lowest
-        x0, x1 = min(a[0], bx) - SEARCH_MARGIN, max(a[0], bx) + SEARCH_MARGIN
-        z0, z1 = min(a[1], bz) - SEARCH_MARGIN, max(a[1], bz) + SEARCH_MARGIN
+        margin = SEARCH_MARGIN if margin is None else margin
+        limit = SEARCH_LIMIT if limit is None else limit
+        x0, x1 = min(a[0], bx) - margin, max(a[0], bx) + margin
+        z0, z1 = min(a[1], bz) - margin, max(a[1], bz) + margin
+        clipped = False
         best = {start: 0.}
         entry = {start: (a[0], a[1])}
         came = {}
@@ -324,14 +466,14 @@ class NavMesh:
         while queue:
             _, g, t = heapq.heappop(queue)
             expanded += 1
-            if expanded > SEARCH_LIMIT:
-                return None
+            if expanded > limit:
+                return None, 'limit'
             if t == goal:
                 path = []
                 while t in came:
                     k, t = came[t]
                     path.append(k)
-                return path[::-1]
+                return path[::-1], 'found'
             if g > best.get(t, math.inf):
                 continue
             ex, ez = entry[t]
@@ -342,6 +484,7 @@ class NavMesh:
                     continue
                 x, z = mx[k], mz[k]
                 if x < x0 or x > x1 or z < z0 or z > z1:
+                    clipped = True
                     continue
                 nx, nz = enter_x[k], enter_z[k]
                 ng = g + math.hypot(x - ex, z - ez) * ft + extra[k]
@@ -352,7 +495,7 @@ class NavMesh:
                     entry[u] = (nx, nz)
                     came[u] = (k, t)
                     heapq.heappush(queue, (ng + math.hypot(bx - nx, bz - nz) * lowest, ng, u))
-        return None
+        return None, 'margin' if clipped else 'exhausted'
 
     def _portal(self, edge, t):
         """The portal of a connection pulled in at walls, as (left, right) seen leaving triangle t"""
@@ -369,30 +512,62 @@ class NavMesh:
             return p, q
         return q, p
 
-    def path(self, a, b, blocked=frozenset()):
+    def route(self, a, b, blocked=frozenset(), radius=0., heights=None):
         """
+        The way from a to the goal region (the triangles within `radius` of b), with what became of the search.
+
         Args:
             a: (x, z) start
             b: (x, z) end
             blocked: Triangles not to walk through (obstacles the mesh does not know)
+            radius (float): metres (2D) around b the caller's arrival range allows
+            heights: (y of a, y of b) where known, to keep to their layers
 
         Returns:
-            list[tuple]: Points to walk through, ending at b; a take-off point of a link of the player is a
-                LinkPoint (its kind and height), the point after it the landing. None if a or b is not on the mesh
-                or no way joins them
+            NavRoute: points ending at b, or at the point of the goal region nearest to b when b is outside it; a
+                take-off point of a link of the player is a LinkPoint (its kind and height), the point after it the
+                landing
         """
         a = (float(a[0]), float(a[1]))
         b = (float(b[0]), float(b[1]))
-        start, goal = self.locate(a), self.locate(b)
-        # Not joined on the mesh: an end on a raised platform or a rock top the characters of the game do not climb
-        # (the mesh steps 0.45 m), the walk grid knows the way
-        if start < 0 or goal < 0 or self.parts[start] != self.parts[goal]:
-            return None
+        ya, yb = heights if heights is not None else (None, None)
+        starts, goals = self.candidates(a, 0., ya), self.candidates(b, radius, yb)
+        if not starts or not goals:
+            return NavRoute([], 'endpoint_unknown', 'start' if not starts else 'goal')
+        component = self.strong()[0]
+        pairs = [(s, g) for s in starts for g in goals if self._reachable(int(component[s]))[int(component[g])]]
+        if not pairs:
+            return NavRoute([], 'no_route', 'graph')
+        start, goal = pairs[0]
+        end = b if self.contains(goal, b) else self._nearest_point(goal, b)
         if start == goal:
-            return [b]
-        corridor = self.corridor(start, goal, a, b, blocked - {start, goal})
+            return NavRoute([end], 'mesh', 'same triangle')
+        blocked = blocked - {start, goal}
+        corridor, reason = self.corridor(start, goal, a, end, blocked)
+        if corridor is None and reason in ('limit', 'margin'):
+            corridor, reason = self.corridor(start, goal, a, end, blocked, margin=SEARCH_MARGIN * RETRY_FACTOR,
+                                             limit=SEARCH_LIMIT * RETRY_FACTOR)
         if corridor is None:
-            return None
+            if reason == 'exhausted':
+                return NavRoute([], 'no_route', 'blocked' if blocked else 'graph')
+            return NavRoute([], 'search_limit', reason)
+        return NavRoute(self._points(corridor, start, a, end), 'mesh', reason)
+
+    def _nearest_point(self, triangle, point):
+        corners = self.vertices[self.triangles[triangle]]
+        p = np.asarray(point, np.float64)
+        best, found = math.inf, tuple(corners[0])
+        for k in range(3):
+            q, r = corners[k], corners[(k + 1) % 3]
+            ab = r - q
+            t = float(np.clip(((p - q) * ab).sum() / max(float((ab * ab).sum()), 1e-12), 0., 1.))
+            c = q + ab * t
+            d = math.hypot(*(c - p))
+            if d < best:
+                best, found = d, (round(float(c[0]), 2), round(float(c[1]), 2))
+        return found
+
+    def _points(self, corridor, start, a, b):
         out, portals, here, t = [], [], a, start
         for k in corridor:
             edge = self._edge[k]
@@ -409,6 +584,75 @@ class NavMesh:
             t = self._links[k]
         out += [(round(x, 2), round(z, 2)) for x, z in funnel(here, b, portals)[:-1]]
         return out + [b]
+
+    def path(self, a, b, blocked=frozenset()):
+        """
+        route() as a list: the points, None if there is no way on the mesh (whatever the reason)
+        """
+        found = self.route(a, b, blocked)
+        return found.points if found.status == 'mesh' else None
+
+
+def strong_components(starts, links, n):
+    """
+    Strong components of a directed graph (Tarjan, iterative) and the graph between them.
+
+    Args:
+        starts, links: CSR of the edges of the n nodes
+
+    Returns:
+        np.ndarray: int64 component of each node
+        np.ndarray: int64 CSR starts of the edges between components
+        np.ndarray: int64 their target components (no loops, no repeats)
+    """
+    index, low = [-1] * n, [0] * n
+    on, comp = [False] * n, [-1] * n
+    stack, counter, count = [], 0, 0
+    for root in range(n):
+        if index[root] >= 0:
+            continue
+        index[root] = low[root] = counter
+        counter += 1
+        stack.append(root)
+        on[root] = True
+        work = [[root, starts[root]]]
+        while work:
+            v, k = work[-1]
+            end = starts[v + 1]
+            descended = False
+            while k < end:
+                w = links[k]
+                k += 1
+                if index[w] < 0:
+                    work[-1][1] = k
+                    index[w] = low[w] = counter
+                    counter += 1
+                    stack.append(w)
+                    on[w] = True
+                    work.append([w, starts[w]])
+                    descended = True
+                    break
+                if on[w] and index[w] < low[v]:
+                    low[v] = index[w]
+            if descended:
+                continue
+            work.pop()
+            if work and low[v] < low[work[-1][0]]:
+                low[work[-1][0]] = low[v]
+            if low[v] == index[v]:
+                while True:
+                    w = stack.pop()
+                    on[w] = False
+                    comp[w] = count
+                    if w == v:
+                        break
+                count += 1
+    comp = np.asarray(comp, np.int64)
+    src = np.repeat(np.arange(n), np.diff(np.asarray(starts, np.int64)))
+    cs, cd = comp[src], comp[np.asarray(links, np.int64)]
+    pairs = np.unique((cs * count + cd)[cs != cd])
+    component_starts = np.searchsorted(pairs // count, np.arange(count + 1)).astype(np.int64)
+    return comp, component_starts, (pairs % count).astype(np.int64)
 
 
 def load_navmesh(plane):
