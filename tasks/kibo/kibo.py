@@ -4,15 +4,19 @@ KiboCatch: the daily 星结1只奇波 and the weekly 星结10只奇波, by catch
 The game data tells where kibo live, not which kibo stands where today, so the hunt visits habitat spots: the
 placements of the data grouped into spots near the landing points (tasks/kibo/target.py). The route planner
 orders the spots in legs (tasks/map/route), the world navigator runs them (tasks/map/world). At a spot the
-player stands in its middle, enters star-link mode and sweeps the camera for kibo (tasks/kibo/catch.py), then
-turns around and sweeps again. Spots where kibo were caught are written down and come first next time; the
+minimap shows the wild kibo within ~44 m as white heads (tasks/kibo/radar.py): the player walks to a few metres
+from the nearest one, turns the camera to it and catches it in star-link mode (tasks/kibo/catch.py). A spot
+without heads is left at once. Spots where kibo were caught are written down and come first next time; the
 route record keeps a visited spot out until the 04:00 refresh, a spot without kibo is tried again later.
 """
+import math
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.kibo.catch import KiboCatchUI
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.radar import radar_kibo
 from tasks.kibo.target import KIBO_PLANES, KiboSpotLog, kibo_spots, target_species
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
@@ -25,8 +29,16 @@ TELEPORT_SECONDS = 20.
 SPOT_SECONDS = 60.
 # Kibo caught at one spot before going on, a spot rarely has more in reach
 SPOT_CATCHES = 3
+# Kibo tried at one spot, caught or not
+SPOT_TRIES = 4
 # Hours before the next try when the kibo near the teleports ran out
 RETRY_HOURS = 6
+# Metres from a kibo the throw is made from: the hit test of the client is a 0.5 m cylinder around the aim, wide
+# up close (9.5 degrees at 3 m, 2.9 at 10 m); kibo nearer than KIBO_NEAR are thrown at from where the player is
+KIBO_APPROACH = 5.
+KIBO_NEAR = 7.
+# A head this close to where a kibo was before the walk is the same kibo
+KIBO_SAME = 8.
 
 
 class KiboHuntOver(Exception):
@@ -117,22 +129,54 @@ class KiboCatch(KiboCatchUI, World):
             self.kibo_log.add(spot, caught=False)
             self.kibo_log.save()
 
-    def kibo_turn_around(self):
+    def kibo_radar(self):
         """
-        Turn the camera to the other half of the circle, closed loop on the view cone of the minimap
+        Returns:
+            list[RadarKibo]: The wild kibo on the minimap, nearest first
 
         Pages:
             in: page_main
         """
-        result = self.minimap.update(self.device.screenshot())
-        if result.camera is not None and self.camera_set((result.camera + 180) % 360, threshold=25):
-            return
-        logger.info('Turn around without the view cone')
-        self.joystick.camera_turn(180)
+        now = self.map_screenshot()
+        result = self.minimap.update(self.device.image, now=now)
+        plane = result.plane or self.minimap.plane
+        kibo = radar_kibo(self.device.image, plane=plane or None, position=result.position)
+        logger.attr('KiboRadar', kibo)
+        return kibo
+
+    def kibo_approach(self, kibo):
+        """
+        Walk to KIBO_APPROACH metres from a kibo of the radar and turn the camera to it.
+
+        Args:
+            kibo (RadarKibo):
+
+        Returns:
+            RadarKibo | None: The kibo as the radar shows it now, None if it is gone
+
+        Pages:
+            in: page_main
+            out: page_main, the camera on the kibo
+        """
+        if kibo.distance > KIBO_NEAR and kibo.position is not None and self.minimap.position is not None:
+            here = self.minimap.position
+            k = (kibo.distance - KIBO_APPROACH) / kibo.distance
+            point = (here[0] + (kibo.position[0] - here[0]) * k, here[1] + (kibo.position[1] - here[1]) * k)
+            logger.info(f'Kibo approach {kibo}: to ({point[0]:.1f}, {point[1]:.1f})')
+            self.world_goto(self.minimap.plane, point, threshold=2.)
+            # The same kibo after the walk, it may have moved a bit
+            near = [k for k in self.kibo_radar()
+                    if k.position is not None and math.dist(k.position, kibo.position) <= KIBO_SAME]
+            if not near:
+                logger.info('Kibo gone after the approach')
+                return None
+            kibo = min(near, key=lambda k: math.dist(k.position, kibo.position))
+        self.camera_set(kibo.bearing, threshold=6)
+        return kibo
 
     def kibo_stop(self, stop):
         """
-        Route handler at a spot: look around for kibo and catch them, then turn around and look again.
+        Route handler at a spot: the kibo on the minimap, nearest first: walk up to it, face it, catch it.
 
         Returns:
             str: 'done' if a kibo was caught here, 'failed' if not
@@ -145,29 +189,33 @@ class KiboCatch(KiboCatchUI, World):
             out: page_main
         """
         spot = stop.target
-        kibo = target_species(spot) if spot is not None else None
-        logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
+        species = target_species(spot) if spot is not None else None
+        logger.hr(f'Kibo spot {species.cn if species else stop}', level=2)
         caught = 0
-        for look in range(2):
-            if look:
-                self.kibo_turn_around()
-            result = None
-            while caught < SPOT_CATCHES:
-                result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
-                if result == 'caught':
-                    caught += 1
-                    self.kibo_caught_add(spot)
-                    if self.kibo_caught >= self.kibo_need:
-                        # The route stops here, the stop is not counted by route_run
-                        self.kibo_record.done(spot)
-                        raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
-                    continue
-                if result == 'no_card':
-                    self.kibo_no_card = True
-                    raise KiboHuntOver('No 星结卡 left above the reserve')
-                if self.kibo_seen:
-                    self.kibo_seen_add(spot)
+        for _ in range(SPOT_TRIES):
+            radar = self.kibo_radar()
+            if not radar:
+                logger.info('No kibo on the minimap')
                 break
+            kibo = self.kibo_approach(radar[0])
+            if kibo is None:
+                continue
+            result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
+            if result == 'caught':
+                caught += 1
+                self.kibo_caught_add(spot)
+                if self.kibo_caught >= self.kibo_need:
+                    # The route stops here, the stop is not counted by route_run
+                    self.kibo_record.done(spot)
+                    raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
+                if caught >= SPOT_CATCHES:
+                    break
+                continue
+            if result == 'no_card':
+                self.kibo_no_card = True
+                raise KiboHuntOver('No 星结卡 left above the reserve')
+            if self.kibo_seen:
+                self.kibo_seen_add(spot)
             if result == 'refused':
                 # Star-link does not open here, e.g. in a fight
                 break

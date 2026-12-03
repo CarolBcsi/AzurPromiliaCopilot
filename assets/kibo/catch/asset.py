@@ -53,6 +53,10 @@ LOCK_BONUS = Asset(
             frame=2, area=(744, 341, 812, 356), color=(112, 114, 111)
             # source='~starlink_lock_night.webp'
         ),
+        Template(
+            frame=3, area=(744, 353, 812, 368), color=(95, 103, 99)
+            # source='~starlink_lock_progress.webp'
+        ),
     )
 )
 # Star-link mode, the white card glyph of the throw button 长按瞄准, matched by its white shape. Hold it to aim, release to throw. Riding a mount it sits 35 px further left
