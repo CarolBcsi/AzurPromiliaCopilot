@@ -19,7 +19,10 @@ Kinds of source, in the order the plan lists them after the walkable ones:
   nearest usable landing: a landing teleport not found locked, on a map of HUNT_PLANES, whose region is not fogged
   (a region whose 星脉节点 is locked shows fog: the minimap gives no position there). Spots in a fogged region are
   left out.
-- egg_shop: a shop egg that hatches it, for the codex track to buy (no walk).
+- egg_shop: a shop egg that hatches it, for the codex track to buy (no walk); egg: an egg that can hatch it (EggHatch,
+  from the egg's description), sold nowhere in the data.
+- locked: placements on a hunted map, but none with a usable landing out of the fog (detail: the maps and regions;
+  activating their 星脉节点 opens them); elsewhere: placements only on other maps (dungeons, interiors).
 - hint: no placement in the data, the codex's hint names a region.
 - none: nothing in the data.
 The tables have no day / night or weather condition for any source. The species at a wild spawner change with the
@@ -39,7 +42,7 @@ SPOT_M = 30.
 SPOTS_PER_SOURCE = 2
 LANDINGS_PER_SPOT = 2
 WALK_KINDS = ('wild', 'fight', 'boss', 'egg_wild')
-OTHER_KINDS = ('egg_shop', 'hint', 'none')
+OTHER_KINDS = ('egg_shop', 'egg', 'locked', 'hint', 'elsewhere', 'none')
 
 
 @dataclass
@@ -119,7 +122,7 @@ def route_metres(plane, a, b):
 
 class HuntPlanner:
     def __init__(self, sources, teleports, locked=(), planes=HUNT_PLANES, region_of=None, walker=None,
-                 speed=WALK_M_PER_MIN, bosses=None):
+                 speed=WALK_M_PER_MIN, bosses=None, hatch=None, shop_eggs=None):
         """
         Args:
             sources (iterable[KiboSource]): the codex species
@@ -130,6 +133,8 @@ class HuntPlanner:
             walker (callable): (plane, a, b) -> metres, route_metres by default
             speed (float): metres a walking minute
             bosses (dict): WorldBoss id -> boss (plane_id, position, landing, cn)
+            hatch (dict): species -> egg ids that may hatch it (EggHatch)
+            shop_eggs (dict): egg -> (shop good, shop) selling it (CodexShopEgg)
         """
         self.sources = list(sources)
         self.teleports = list(teleports)
@@ -141,6 +146,8 @@ class HuntPlanner:
         self.walker = walker or route_metres
         self.speed = speed
         self.bosses = bosses or {}
+        self.hatch = hatch or {}
+        self.shop_eggs = shop_eggs or {}
 
     def walk_to(self, plane, position):
         """
@@ -212,6 +219,29 @@ class HuntPlanner:
                 out.append(found)
         for egg, good, shop in species.egg_shops[:1]:
             out.append(HuntTarget(species.id, species.cn, 'egg_shop', detail=f'egg {egg}, shop {shop} good {good}'))
+        if not species.egg_shops and self.hatch.get(species.id):
+            eggs = self.hatch[species.id]
+            sold = [e for e in eggs if e in self.shop_eggs]
+            if sold:
+                good, shop = self.shop_eggs[sold[0]]
+                out.append(HuntTarget(species.id, species.cn, 'egg_shop',
+                                      detail=f'egg {sold[0]} (may hatch it), shop {shop} good {good}'))
+            else:
+                out.append(HuntTarget(species.id, species.cn, 'egg', detail='eggs ' + ', '.join(map(str, eggs[:4]))))
+        if not any(t.kind in WALK_KINDS for t in out):
+            places = [p[:3] for p in species.wild + species.fights] + [w[1:] for w in species.egg_wild]
+            for ident in species.bosses:
+                boss = self.bosses.get(ident)
+                if boss is not None:
+                    places.append((boss.plane_id, *tuple(boss.position[:2])))
+            hunted = [p for p in places if p[0] in self.planes]
+            if hunted:
+                regions = sorted({(p[0], self.region_of(*p)) for p in hunted})
+                out.append(HuntTarget(species.id, species.cn, 'locked', hunted[0][0], detail='regions ' + ', '.join(
+                    f'{plane}/{region}' for plane, region in regions[:4])))
+            elif places:
+                out.append(HuntTarget(species.id, species.cn, 'elsewhere', places[0][0],
+                                      detail='maps ' + ', '.join(str(p) for p in sorted({p[0] for p in places}))))
         if not out:
             if species.hint_region:
                 out.append(HuntTarget(species.id, species.cn, 'hint', species.hint_plane,
@@ -255,6 +285,7 @@ def hunt_plan(collected, locked=(), planes=HUNT_PLANES, walker=None):
     Returns:
         list[HuntTarget]:
     """
+    from tasks.codex.keywords import CodexShopEgg, EggHatch
     from tasks.kibo.keywords import KiboSource
     from tasks.map.keywords import MapRegion, Teleport
     from tasks.world.keywords import WorldBoss
@@ -263,6 +294,12 @@ def hunt_plan(collected, locked=(), planes=HUNT_PLANES, walker=None):
         region = MapRegion.at(plane, x, z)
         return region.id if region else 0
 
+    hatch = {}
+    for entry in EggHatch.instances.values():
+        for species in entry.species:
+            hatch.setdefault(species, []).append(entry.egg)
+    shop_eggs = {offer.egg: (offer.id, offer.shop) for offer in CodexShopEgg.instances.values()}
     planner = HuntPlanner(KiboSource.instances.values(), Teleport.instances.values(), locked, planes,
-                          region_of=region_of, walker=walker, bosses=dict(WorldBoss.instances))
+                          region_of=region_of, walker=walker, bosses=dict(WorldBoss.instances), hatch=hatch,
+                          shop_eggs=shop_eggs)
     return planner.plan(collected)

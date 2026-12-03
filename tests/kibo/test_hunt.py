@@ -59,8 +59,9 @@ def test_plan_order_and_sources():
     kinds = [(t.species, t.kind) for t in plan]
     # walkable first by minutes: 近 55 m from 1, 首领 80 m from 2, 远's fight 10 m from 2 before its wild spot 300 m
     assert kinds[:4] == [(11, 'fight'), (10, 'wild'), (17, 'boss'), (11, 'wild')]
-    # 雾里 is in the fogged region: no walk; then the shop egg, the hint, nothing
-    assert kinds[4:] == [(13, 'egg_shop'), (14, 'hint'), (12, 'none'), (15, 'none')]
+    # then the shop egg, 雾里 in the fogged region (its star node locked), the hint, nothing
+    assert kinds[4:] == [(13, 'egg_shop'), (12, 'locked'), (14, 'hint'), (15, 'none')]
+    assert plan[5].detail == 'regions 100000/2'
     near = plan[1]
     assert (near.teleport, near.metres, near.position) == (1, 55, (55.0, 0.0)) and near.minutes == round(55 / 94, 1)
     assert 'enemy_fixed' in plan[0].detail and '2 placements' in near.detail
@@ -77,3 +78,12 @@ def test_plan_from_keywords():
     walkable = [t for t in plan if t.kind in ('wild', 'fight', 'boss', 'egg_wild')]
     assert walkable and walkable == sorted(walkable, key=lambda t: t.minutes)
     assert all(t.plane in (100000, 200000, 101000) and t.teleport for t in walkable)
+
+
+def test_hatching_eggs():
+    sources = [source(18, '店蛋'), source(19, '蛋孵')]
+    planner = HuntPlanner(sources, TELEPORTS, walker=straight, hatch={18: [3000], 19: [3001, 3002]},
+                          shop_eggs={3000: (130100001, 130100)})
+    plan = planner.plan(collected=())
+    assert [(t.species, t.kind) for t in plan] == [(18, 'egg_shop'), (19, 'egg')]
+    assert 'shop 130100' in plan[0].detail and plan[1].detail == 'eggs 3001, 3002'

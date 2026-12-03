@@ -31,8 +31,9 @@ def main(argv=None):
     started = time.time()
     plan = hunt_plan(codex.collected, teleports.teleports())
     missing = {t.species for t in plan}
-    print(f'codex {len(codex.collected & set(KiboSource.instances))} of {len(KiboSource.instances)}, '
-          f'{len(missing)} missing, {len(teleports.teleports())} teleports locked; planned in {time.time() - started:.0f}s')
+    have = len(codex.collected & set(KiboSource.instances))
+    print(f'codex {have} of {len(KiboSource.instances)}, {len(missing)} missing, '
+          f'{len(teleports.teleports())} teleports locked; planned in {time.time() - started:.0f}s')
     best = {}
     for target in plan:
         best.setdefault(target.species, target)
