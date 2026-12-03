@@ -405,6 +405,27 @@ class BigMap(UI):
     Localisation
     """
 
+    def bigmap_readable(self, plane):
+        """
+        If the big map of a plane shows enough of it to be located where it opens: a map never explored is all fog.
+
+        Returns:
+            bool:
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        readable = False
+        if self.bigmap_plane_set(plane):
+            for _ in self.loop(timeout=4):
+                if self.bigmap_locate(labels=False) is not None:
+                    readable = True
+                    break
+        logger.attr('BigmapReadable', f'{MapPlane.find(plane).cn}: {readable}')
+        self.ui_goto_main()
+        return readable
+
     def bigmap_locate(self, prior=None, labels=True):
         """
         Where the big map looks, on the current screenshot.

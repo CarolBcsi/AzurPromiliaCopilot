@@ -187,8 +187,11 @@ class Explore(FieldCombat, ChestOpen):
         marker = tracked_marker(self, kind=node.kind)
         camera = self.minimap.result.camera
         if marker is None or camera is None:
+            logger.info(f'Beacon {node.cn}: {marker}, camera {camera}')
             return None
-        return marker_position(marker, node.position, camera + GotoController.CONE_OFFSET)
+        position = marker_position(marker, node.position, camera + GotoController.CONE_OFFSET)
+        logger.info(f'Beacon {node.cn}: {marker}, camera {camera:.0f} -> {position}')
+        return position
 
     def explore_beacon_walk(self, node):
         """
@@ -297,6 +300,12 @@ class Explore(FieldCombat, ChestOpen):
                 self.teleport_locked.add(node)
                 todo.append(node)
         fog = len(unread) >= EXPLORE_UNREAD
+        if not fog and not results and todo:
+            # Every node known locked since the daily reset, none read now: is the map read at all? (live: 弗利斯城邦,
+            # its nodes in the record, walked as on a map explored)
+            fog = not self.bigmap_readable(plane)
+            if fog:
+                unread, todo = todo, []
         if fog:
             # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0), its nodes
             # are not activated. Walking there needs the marker of a tracked node for a position, and only a

@@ -38,6 +38,8 @@ class Script:
         explore.world_goto = self.world_goto
         explore.explore_activate = self.explore_activate
         explore.explore_beacon_walk = self.beacon_walk
+        # A map is read unless every check of it came back unread
+        explore.bigmap_readable = self.readable
         self.explore = explore
 
     def teleport_activated(self, teleport, centre=None):
@@ -61,6 +63,9 @@ class Script:
         if node.id in self.story_on:
             self.explore.explore_story = True
         return self.walks is None or node.id in self.walks
+
+    def readable(self, plane):
+        return not (self.unread and {t.id for t in explore_nodes(plane)} <= self.unread)
 
     def beacon_walk(self, node):
         self.calls.append(('beacon', node.id))
@@ -197,3 +202,19 @@ class TestBeacon:
         fix = main.nav_beacon_fix()
         assert fix is not None and math.dist(fix, landing) < 10
         main.explore_beacon = None
+
+    @image('base/world_day.webp')
+    def test_known_locked_fog(self, main: Explore):
+        # Every node of 弗利斯城邦 in the record since the last run (live 12-03 20:00): none checked, the map is
+        # looked at once; all fog, so its 星脉节点 by the marker, not a walk on the minimap
+        inside = {t.id for t in explore_nodes(101000)}
+        script = Script(main, activated=ACTIVATED_IDS + (1000101,), unread=inside)
+        main.explore_plane(100000, Timer(600).start())
+        main.teleport_locked |= {Teleport.find(i) for i in inside}
+        script.calls.clear()
+        main.explore_plane(101000, Timer(600).start())
+        # No walk on the minimap, no check before the first walk: the record said locked
+        assert not [c for c in script.calls if c[0] == 'goto']
+        assert script.calls[0] == ('beacon', 1010003)
+        # 弗利斯城·星脉节点 not activated by the stub: the next 星脉节点 within EXPLORE_FOG_WALK, 融冬湖 925 m
+        assert [c[1] for c in script.calls if c[0] == 'beacon'] == [1010003, 1010002]
