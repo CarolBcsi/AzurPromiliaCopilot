@@ -990,6 +990,11 @@ class Generator:
                        name=f'GrowLine_{ident}', cn='灵子', en='', jp='アニマ', kind='soul', rarity=rarity,
                        levels=levels(soul_levels[rarity]),
                        ranks=ranks(same(souls[rarity], f'灵子 rarity {rarity}')) if souls[rarity] else ())
+        soul = self.module('grow', 'soul', ['Soul'])
+        for row in sorted(self.data.load('soulessences'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'Soul', _int(row['id']))
+            kwargs.update(rarity=row['rarity'], profession=row['profession'] or 0, fodder_exp=row['fodder_exp'] or 0)
+            soul.add('Soul', kwargs['name'], comment=kwargs['cn'], **kwargs)
         items = {(i['table'], _int(i['id'])): i for i in self.data.load('items')}
         exp = self.module('grow', 'exp', ['ExpItem'])
         for row in sorted(self.data.load('exp_items'), key=lambda r: (r['target'], r['exp'])):
@@ -1004,7 +1009,7 @@ class Generator:
             kwargs = self.kw(row, 'WorldDifficulty', _int(row['id']))
             kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
             difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('grow', [module, exp, difficulty])
+        self.finish('grow', [module, soul, exp, difficulty])
 
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""

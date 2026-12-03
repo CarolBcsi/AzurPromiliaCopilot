@@ -397,7 +397,32 @@ page_soul_picker = Page(SOUL_PICKER_CHECK)
 page_soul = Page(SOUL_CHECK)
 page_soul_picker.link(SOUL_PICKER_CLOSE, destination=page_soul)
 page_soul.link(SOUL_CLOSE, destination=page_soul_replace)
+# The confirm of 一键赐予 (星赐) with the runes and the cost; a run cut off on it leaves by 取消
+from assets.grow.gear.asset import STAR_CANCEL, STAR_CONFIRM_CHECK  # noqa: E402
+
+page_star_confirm = Page(STAR_CONFIRM_CHECK)
+page_star_confirm.link(STAR_CANCEL, destination=page_character)
+# Its result, LEVEL UP of the rune, closed by a tap below the panel
+from assets.grow.gear.asset import STAR_RESULT  # noqa: E402
+
+STAR_RESULT_CLOSE = ClickButton((560, 600, 720, 660), name='STAR_RESULT_CLOSE')
+page_star_result = Page(STAR_RESULT)
+page_star_result.link(STAR_RESULT_CLOSE, destination=page_character)
 # 奇波小屋, the kibo box
 page_kibo = Page(KIBO_CHECK)
 page_menu.link(MENU_GOTO_KIBO, destination=page_kibo)
 page_kibo.link(MENU_CLOSE, destination=page_menu)
+# 材料返还 after a feed past the cap, closed by a tap below; under it is 奇波喂食, left by its return arrow
+from assets.grow.kibo.asset import FEED_REFUND  # noqa: E402
+
+from assets.grow.kibo.asset import FEED_CHECK, TEAM_CHECK  # noqa: E402
+
+FEED_REFUND_CLOSE = ClickButton((560, 620, 720, 680), name='FEED_REFUND_CLOSE')
+page_feed_refund = Page(FEED_REFUND)
+# 奇波喂食 (and its fruits, same title), from the box or from the magnifier of 编队; its arrow goes back there
+page_feed = Page(FEED_CHECK)
+page_feed.link(MENU_BACK, destination=page_kibo)
+page_feed_refund.link(FEED_REFUND_CLOSE, destination=page_feed)
+# 编队: the team of the main menu, or the kibo of a member opened from 角色; never changed here, only left
+page_team = Page(TEAM_CHECK)
+page_team.link(MENU_CLOSE, destination=page_menu)

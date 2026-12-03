@@ -4,12 +4,13 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_BACK, MENU_CLOSE
 from assets.grow.character.asset import CHARACTER_CHECK, DETAIL_TAB_ON
 from assets.grow.kibo.asset import (
-    FEED_BUTTON, FEED_CHECK, FEED_CONFIRM, FRUIT_CHECK, FRUIT_MINUS, KIBO_CHECK, KIBO_DETAIL, KIBO_FEED, TEAM_CHECK)
+    FEED_BUTTON, FEED_CHECK, FEED_CONFIRM, FEED_REFUND, FRUIT_CHECK, FRUIT_MINUS, KIBO_CHECK, KIBO_DETAIL, KIBO_FEED,
+    TEAM_CHECK)
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_kibo
 from tasks.grow.cells import Cell
-from tasks.grow.character import GrowCharacter, Panel
+from tasks.grow.character import POPUP_BLANK, GrowCharacter, Panel
 from tasks.grow.keywords import ExpItem
 
 # The kibo of the selected character on 角色, above its badge; opens 编队 of that kibo
@@ -166,6 +167,20 @@ class GrowKibo(GrowCharacter):
                 continue
         self.wait_until_stable(FEED_CONFIRM)
 
+    def handle_feed_refund(self):
+        """
+        材料返还: the fruits over the cap come back after a feed, closed by a tap below
+
+        Returns:
+            bool: If clicked
+        """
+        if self.appear(FEED_REFUND):
+            if self.get_interval_timer(POPUP_BLANK, interval=1.5).reached():
+                self.device.click(POPUP_BLANK)
+                self.interval_reset(POPUP_BLANK, interval=1.5)
+                return True
+        return False
+
     def fruit_confirm(self):
         """
         Tap 确认喂食 until the fruits are eaten, the fruits close by themselves.
@@ -177,6 +192,9 @@ class GrowKibo(GrowCharacter):
         logger.info('Feed confirm')
         settle = Timer(1.5, count=3)
         for _ in self.loop(timeout=30):
+            if self.handle_feed_refund():
+                settle.reset()
+                continue
             if self.appear(FRUIT_CHECK):
                 settle.reset()
                 if self.match_multi(FRUIT_MINUS, search=None):
@@ -239,6 +257,8 @@ class GrowKibo(GrowCharacter):
         for _ in self.loop(timeout=30):
             if self.appear(CHARACTER_CHECK) or self.appear(KIBO_CHECK):
                 break
+            if self.handle_feed_refund():
+                continue
             if self.appear(FRUIT_CHECK) or self.appear(FEED_CHECK):
                 self.appear_then_click(MENU_BACK, interval=2)
                 continue
