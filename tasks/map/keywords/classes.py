@@ -391,6 +391,13 @@ class WorldGate(Keyword):
     trigger: str = ''
     # Prefab of the object, e.g. 'pre_airwall_forestfield_01_storm.prefab'
     resource: str = ''
+    # Permanent walls: the closed wall line ((x, z), ...), and whether it holds the map's arrival point (the map's
+    # border: the ground is inside) or not (a ring: the ground inside is closed); () / False for other gates
+    loop: Tuple[tuple, ...] = ()
+    keeps_inside: bool = False
+    # Permanent walls: ((MapRegion id, share), ...) of each region's ground reached from the map's arrival point behind
+    # every permanent wall; a region mostly outside the border is not reachable in this client (终战之痕 0.07)
+    region_reach: Tuple[tuple, ...] = ()
 
     @property
     def plane(self):
@@ -438,6 +445,35 @@ class WorldGate(Keyword):
         if self.footprint and point_in_polygon(x, z, self.footprint):
             return True
         return any(MapRegion.instances[r].contains(x, z) for r in self.regions if r in MapRegion.instances)
+
+
+def in_playable(plane, x, z) -> bool:
+    """
+    If (x, z) is on the ground the permanent walls of the plane leave: inside its border loops, outside its rings.
+    Planes without wall data count as playable everywhere.
+    """
+    plane = plane.id if isinstance(plane, MapPlane) else int(plane)
+    for gate in WorldGate.instances.values():
+        if gate.plane_id == plane and gate.loop and point_in_polygon(x, z, gate.loop) != gate.keeps_inside:
+            return False
+    return True
+
+
+def region_reach(region) -> float:
+    """
+    Args:
+        region (MapRegion | int):
+
+    Returns:
+        float: Share of the region's ground reached from its map's arrival point behind the permanent walls, 1.0 when
+            the data has none
+    """
+    ident = region.id if isinstance(region, MapRegion) else int(region)
+    for gate in WorldGate.instances.values():
+        found = dict(gate.region_reach).get(ident)
+        if found is not None:
+            return found
+    return 1.0
 
 
 def closed_gates(plane, done):

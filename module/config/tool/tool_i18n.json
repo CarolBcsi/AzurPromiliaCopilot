@@ -1,0 +1,14 @@
+{
+  "DeviceCheck": {
+    "_info": {
+      "zh-CN": {
+        "name": "设备检查",
+        "help": "检查 APC 用的设备：连接、分辨率（需要 1280×720 横屏）、游戏、截图速度，以及 APC 能不能认出游戏当前的画面。只看不点，不会操作游戏。结果写在下方日志里，有问题时会说明怎么改。"
+      },
+      "en-US": {
+        "name": "Device check",
+        "help": "Checks the device APC runs on: the connection, the resolution (1280x720 landscape is required), the game, the screenshot speed, and whether APC recognizes the screen the game shows. It only looks, it never taps the game. The result is in the log below, with what to change when something is wrong."
+      }
+    }
+  }
+}

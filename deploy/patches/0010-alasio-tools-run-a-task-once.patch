@@ -1,0 +1,1955 @@
+Start a task once on its own from its card: the tools of the GUI
+
+ALAS and SRC have a "Tool" menu (Daemon, Benchmark, PlannerScan ...): a tool has a page with a
+start / stop button, runs that one function in the process of the instance instead of the
+scheduler, streams its log and ends when the function returns. In Alasio a worker always runs
+the scheduler loop. This adds the tools:
+
+- {nav}.tasks.yaml: `tool: true` makes a task a tool, the cards of the task carry
+  `_info.tool = <task>` in {nav}_config.json
+- rpc Worker.start(config, task): the worker of the config runs AlasioScheduler.run_task(task)
+  instead of run(). The task runs once whatever its Scheduler says, a failed run exits 1 (state
+  error). There is one worker per config, so a tool and the scheduler of a config never run
+  together, and the refusal names what occupies the worker. A tool does not start during a
+  maintenance flow (a start there is queued as a resume, which restarts the scheduler), and a
+  tool stopped by a backend restart is not resumed (the user did not start the scheduler)
+- config.task_switched() answers only the stop request in a task run on its own (there is no
+  queue to switch to): a long tool checks it between its steps to stop gracefully
+- topic WorkerTool: {config: task} of the workers that run a task once, from the worker states
+- frontend: a tool card shows start / stop and the state of the run under its title (the
+  disabled start says what occupies the worker: the scheduler, the scheduler running this very
+  task, another tool), and the log of the run below its args; texts in Scheduler.json
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/pyc_warm/manager.py b/alasio/backend/pyc_warm/manager.py
+index b9fe04d..4bf6e20 100644
+--- a/alasio/backend/pyc_warm/manager.py
++++ b/alasio/backend/pyc_warm/manager.py
+@@ -79,7 +79,7 @@ def start(self):
+             return False
+         return success
+ 
+-    def _spawn_process(self, mod, config, child_conn, project_root='', mod_root='', path_main=''):
++    def _spawn_process(self, mod, config, child_conn, project_root='', mod_root='', path_main='', task=''):
+         """
+         Create the warmup process of this backend, without starting it.
+ 
+@@ -93,6 +93,7 @@ def _spawn_process(self, mod, config, child_conn, project_root='', mod_root='',
+             project_root (str): Project root, the tree the mods declare in
+             mod_root (str): Unused, the warmup scans every mod of the root
+             path_main (str): Unused, the warmup runs no mod entry file
++            task (str): Unused, the warmup runs no task
+ 
+         Returns:
+             multiprocessing.Process: The process, not started yet
+diff --git a/alasio/backend/topic/_worker.py b/alasio/backend/topic/_worker.py
+index e01d594..f65ad6c 100644
+--- a/alasio/backend/topic/_worker.py
++++ b/alasio/backend/topic/_worker.py
+@@ -46,14 +46,47 @@ def _convert(self, event):
+         return ResponseEvent(t=self.TOPIC_NAME, o='set', k=(config,), v=state)
+ 
+ 
++class WorkerToolSource(GlobalSource, ResidentCache):
++    """
++    The task a worker runs once on its own (a tool of the GUI) of every
++    config: data = dict[config, task], resident like WorkerSource.
++
++    Event protocol: on_event((config, task)); '' deletes the config (its
++    worker runs the scheduler loop, or nothing), any other task is set. Fed
++    with every worker state transition (BackendWorkerManager.on_worker_state),
++    so a tool card tells its own run from the scheduler or another tool that
++    occupies the worker of the config. An "error" entry keeps its task: the
++    card shows which run failed.
++    """
++    TOPIC_NAME = 'WorkerTool'
++
++    def _apply(self, event):
++        config, task = event
++        if not task:
++            if config not in self.data:
++                return False
++            del self.data[config]
++        else:
++            if self.data.get(config, None) == task:
++                return False
++            self.data[config] = task
++        return True
++
++    def _convert(self, event):
++        config, task = event
++        if not task:
++            return ResponseEvent(t=self.TOPIC_NAME, o='del', k=(config,))
++        return ResponseEvent(t=self.TOPIC_NAME, o='set', k=(config,), v=task)
++
++
+ class BackendWorkerManager(WorkerManager):
+-    def worker_start(self, mod: Mod, config: str) -> "tuple[bool, str]":
++    def worker_start(self, mod: Mod, config: str, task: str = '') -> "tuple[bool, str]":
+         project_root = env.PROJECT_ROOT
+         mod_root = mod.root
+         path_main = mod.entry.path_main
+         return super().worker_start(
+             mod=mod.name, config=config,
+-            project_root=project_root, mod_root=mod_root, path_main=path_main
++            project_root=project_root, mod_root=mod_root, path_main=path_main, task=task
+         )
+ 
+     def worker_resume(self, mod: Mod, config: str) -> "tuple[bool, str]":
+@@ -72,6 +105,10 @@ def on_worker_state(self, config: str, state: WORKER_STATE):
+         # 1. Worker state source: locked forwarding, safe from any thread
+         #    (worker recv thread / trio RPC thread / to_thread).
+         WorkerSource().on_event((config, state))
++        # The task of a tool run goes with its state. Called under the manager
++        # lock (_set_state), an idle entry is already removed: no task
++        worker = self.state.get(config, None)
++        WorkerToolSource().on_event((config, worker.task if worker else ''))
+         # 2. Preview notification: PreviewTask uses trio APIs (nursery /
+         #    send_lossy), so it must run on the Trio thread. No
+         #    from_thread.run blocking round trip.
+diff --git a/alasio/backend/topic/worker.py b/alasio/backend/topic/worker.py
+index 6f57eaf..39923ec 100644
+--- a/alasio/backend/topic/worker.py
++++ b/alasio/backend/topic/worker.py
+@@ -2,7 +2,7 @@
+ 
+ from alasio.backend.reactive.base_rpc import rpc
+ from alasio.backend.reactive.event import RpcValueError
+-from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER, WorkerSource
++from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER, WorkerSource, WorkerToolSource
+ from alasio.backend.topic.scan import ConfigScanSource
+ from alasio.backend.ws.ws_topic import BaseTopic
+ from alasio.config.entry.loader import MOD_LOADER
+@@ -37,13 +37,22 @@ async def get_source(self):
+         return WorkerSource()
+ 
+     @rpc
+-    async def start(self, config: str):
++    async def start(self, config: str, task: str = ''):
+         """
+         Start running a config
++
++        Args:
++            config (str): Config name
++            task (str): '' to run the scheduler loop. A task name to run that
++                task once on its own (a tool of the GUI), whatever its
++                Scheduler says; the worker stops when the task returns
+         """
+         mod = get_mod(config)
++        # the queue index lists the tasks that run: the ones with a Scheduler and the tools
++        if task and task not in mod.queue_index_data():
++            raise RpcValueError(f'No such task "{task}" in mod "{mod.name}"')
+ 
+-        success, msg = await trio.to_thread.run_sync(BACKEND_WORKER_MANAGER.worker_start, mod, config)
++        success, msg = await trio.to_thread.run_sync(BACKEND_WORKER_MANAGER.worker_start, mod, config, task)
+         if not success:
+             raise RpcValueError(msg)
+ 
+@@ -113,3 +122,14 @@ async def force_kill(self, config: str, restart_resume: bool = False):
+             BACKEND_WORKER_MANAGER.worker_force_kill, config, restart_resume)
+         if not success:
+             raise RpcValueError(msg)
++
++
++class WorkerTool(BaseTopic):
++    TOPIC_NAME = 'WorkerTool'
++
++    async def get_source(self):
++        """
++        The task of each config whose worker runs a task once, see
++        WorkerToolSource. Fed by the worker state transitions like Worker.
++        """
++        return WorkerToolSource()
+diff --git a/alasio/backend/worker/entry.py b/alasio/backend/worker/entry.py
+index 49bd5ff..4131549 100644
+--- a/alasio/backend/worker/entry.py
++++ b/alasio/backend/worker/entry.py
+@@ -20,9 +20,9 @@
+ import sys
+ 
+ 
+-def mod_entry(mod_name, config_name, child_conn, project_root='', mod_root='', path_main=''):
++def mod_entry(mod_name, config_name, child_conn, project_root='', mod_root='', path_main='', task=''):
+     """
+-    Run mod scheduler infinitely
++    Run mod scheduler infinitely, or one task once
+ 
+     Args:
+         mod_name (str): Name of the mod to run, a "WorkerTest*" name runs the
+@@ -33,6 +33,9 @@ def mod_entry(mod_name, config_name, child_conn, project_root='', mod_root='', p
+         mod_root (str): Mod folder, becomes the worker cwd and sys.path[0]
+         path_main (str): Import path of the mod entry file, which defines
+             class Scheduler
++        task (str): Task to run once instead of the scheduler loop, see
++            AlasioScheduler.run_task(). A failed run exits with code 1, so the
++            worker ends in "error"
+     """
+     # local import, see PROCESS BOUNDARY above: this is the worker runtime
+     from alasio.backend.worker.bridge import BackendBridge
+@@ -91,7 +94,11 @@ class Scheduler
+ 
+             # run mod scheduler
+             scheduler = cls(config_name)
+-            scheduler.run()
++            if task:
++                if not scheduler.run_task(task):
++                    sys.exit(1)
++            else:
++                scheduler.run()
+ 
+         except KeyboardInterrupt:
+             pass
+diff --git a/alasio/backend/worker/manager.py b/alasio/backend/worker/manager.py
+index 70c9263..60a1c61 100644
+--- a/alasio/backend/worker/manager.py
++++ b/alasio/backend/worker/manager.py
+@@ -136,6 +136,10 @@ class WorkerState(msgspec.Struct):
+     # Cleared when the user cancels the pending resume (stop / kill with the
+     # default restart_resume=False) or when the worker starts again.
+     pending_restart: bool = False
++    # The task the worker runs once on its own instead of the scheduler loop (a
++    # tool of the GUI, see worker_start), '' for the scheduler. Set by every
++    # start, kept after the run so an "error" entry still tells what failed.
++    task: str = ''
+ 
+     process: Optional[multiprocessing.Process] = None
+     conn: Optional[Connection] = None
+@@ -665,11 +669,18 @@ def _worker_recv_loop(self, state: WorkerState):
+         # Handle disconnect
+         self._handle_disconnect(state)
+ 
+-    def worker_start(self, mod: str, config: str, project_root='', mod_root='', path_main='') -> "tuple[bool, str]":
++    def worker_start(self, mod: str, config: str, project_root='', mod_root='', path_main='',
++                     task='') -> "tuple[bool, str]":
+         """
+         Request to start a worker
+         Note that this method does not check if mod and config are valid
+ 
++        Args:
++            task (str): '' to run the scheduler loop of the config. A task name
++                to run that task once on its own and stop (a tool of the GUI):
++                the worker is the one of the config, so a tool and the
++                scheduler of the same config never run together
++
+         Returns:
+             whether success, reason
+         """
+@@ -681,6 +692,11 @@ def worker_start(self, mod: str, config: str, project_root='', mod_root='', path
+                 return False, (f'Backend is restarting, start the config after the restart: '
+                                f'"{config}"')
+             if RESTART_MANAGER.flow_running:
++                if task:
++                    # a resume restarts the scheduler, never a task run once:
++                    # the start of a tool is refused instead of being queued
++                    return False, (f'Backend is under maintenance, start task "{task}" after it: '
++                                   f'"{config}"')
+                 # a maintenance flow owns the backend: the start is accepted as
+                 # a queued resume instead of being refused (the flow releases
+                 # the queue on its way out, see the resume queue section)
+@@ -702,13 +718,20 @@ def worker_start(self, mod: str, config: str, project_root='', mod_root='', path
+                 if state.state in WORKER_PARKED_STATE:
+                     return False, (f'Worker is stopped for the backend restart in progress '
+                                    f'and will auto-resume: "{config}"')
+-                return False, f'Worker is already running: "{config}", state="{state.state}"'
++                # one worker per config: name what occupies it
++                running = f'task "{state.task}"' if state.task else 'scheduler'
++                return False, (f'Worker is already running {running}, stop it first: "{config}", '
++                               f'state="{state.state}"')
+             # mark immediately
+             state.mod = mod
++            state.task = task
+             state.pending_restart = False
+             child_conn = self._mark_starting_locked(state)
+ 
+-        self.on_worker_info(config, f'[WorkerManager] Starting worker: {config}')
++        if task:
++            self.on_worker_info(config, f'[WorkerManager] Starting worker: {config}, task={task}')
++        else:
++            self.on_worker_info(config, f'[WorkerManager] Starting worker: {config}')
+         return self._worker_start_process(state, mod, config, child_conn, project_root, mod_root, path_main)
+ 
+     def _mark_starting_locked(self, state: WorkerState) -> Connection:
+@@ -733,7 +756,7 @@ def _mark_starting_locked(self, state: WorkerState) -> Connection:
+         return child_conn
+ 
+     def _spawn_process(self, mod: str, config: str, child_conn,
+-                       project_root='', mod_root='', path_main=''):
++                       project_root='', mod_root='', path_main='', task=''):
+         """
+         Create the process of one child, without starting it.
+ 
+@@ -741,8 +764,8 @@ def _spawn_process(self, mod: str, config: str, child_conn,
+         answers its own entry here and leaves the pipe, the spawn window, the
+         recv thread and the shutdown to this class, see
+         alasio.backend.pyc_warm.manager.PycWarmManager. A child is always
+-        started with the same six arguments, so the entry of a subclass
+-        declares the same ones.
++        started with the same arguments, so the entry of a subclass declares
++        the same ones.
+ 
+         Args:
+             mod (str): Name of the mod, or of the entry of a subclass
+@@ -751,11 +774,13 @@ def _spawn_process(self, mod: str, config: str, child_conn,
+             project_root (str): Project root, '' for a test worker
+             mod_root (str): Mod folder, '' for a test worker
+             path_main (str): Import path of the mod entry file
++            task (str): Task to run once instead of the scheduler loop, '' for
++                the scheduler (see worker_start)
+ 
+         Returns:
+             multiprocessing.Process: The process, not started yet
+         """
+-        args = (mod, config, child_conn, project_root, mod_root, path_main)
++        args = (mod, config, child_conn, project_root, mod_root, path_main, task)
+         return self._ctx.Process(
+             target=mod_entry,
+             args=args,
+@@ -811,7 +836,8 @@ def _worker_start_process(self, state: WorkerState, mod: str, config: str, child
+             whether success, reason
+         """
+         try:
+-            process = self._spawn_process(mod, config, child_conn, project_root, mod_root, path_main)
++            process = self._spawn_process(mod, config, child_conn, project_root, mod_root, path_main,
++                                          task=state.task)
+             process.start()
+         except Exception as e:
+             # Spawning failed in the parent (the interpreter / OS could not create
+@@ -1145,8 +1171,9 @@ def restart_begin(self) -> "List[str]":
+         Begin a graceful backend restart
+ 
+         Runs under one lock: sets the restarting gate, snapshots the running
+-        workers ({starting, running, scheduler-waiting}) and marks them
+-        "pending_restart", and converts the entries queued by a previous
++        workers ({starting, running, scheduler-waiting}) and marks the ones
++        that run the scheduler "pending_restart" (a task run once is stopped
++        and not resumed), and converts the entries queued by a previous
+         auto-resume ("resuming") into "restarting" so this restart collects
+         them too: the resume intent of a queue that is still being built or
+         drained becomes this restart's resume list. The stop requests are sent
+@@ -1174,7 +1201,11 @@ def restart_begin(self) -> "List[str]":
+                 if state.state in ['starting', 'running', 'scheduler-waiting']
+             ]
+             for state in running:
+-                state.pending_restart = True
++                # A task run once (a tool of the GUI) is stopped like the
++                # others but not resumed: a resume restarts the scheduler loop,
++                # which the user did not start
++                if not state.task:
++                    state.pending_restart = True
+             # a resume queue of a previous restart that has not been drained
+             # yet (the backend is restarted again right after): the entries
+             # have no process and are already "stopped for restart", turn
+@@ -1460,8 +1491,9 @@ def worker_resume(self, mod: str, config: str, project_root='', mod_root='', pat
+                 # replaced) while the queue was draining: starting now would
+                 # only be killed at the backend exit and lost
+                 return False, f'Backend is restarting, cannot resume now: "{config}"'
+-            # mark immediately
++            # mark immediately, a resume runs the scheduler loop
+             state.mod = mod
++            state.task = ''
+             child_conn = self._mark_starting_locked(state)
+ 
+         self.on_worker_info(config, f'[WorkerManager] Resuming worker: {config}')
+diff --git a/alasio/backend/ws/topic.py b/alasio/backend/ws/topic.py
+index 848bdf1..6cca1b6 100644
+--- a/alasio/backend/ws/topic.py
++++ b/alasio/backend/ws/topic.py
+@@ -12,7 +12,7 @@
+ from alasio.backend.topic.scan import ConfigScan
+ from alasio.backend.topic.state import ConnState
+ from alasio.backend.topic.update import Update
+-from alasio.backend.topic.worker import Worker
++from alasio.backend.topic.worker import Worker, WorkerTool
+ from alasio.backend.ws.ws_server import WebsocketTopicServer
+ from alasio.backend.ws.ws_topic import BaseTopic
+ from alasio.config.const import Const
+@@ -42,6 +42,7 @@ class WebsocketServer(WebsocketTopicServer):
+         ConfigNav,
+         ConfigArg,
+         Worker,
++        WorkerTool,
+         Restart,
+         Update,
+         Log,
+diff --git a/alasio/base/scheduler/scheduler.py b/alasio/base/scheduler/scheduler.py
+index c0416a5..f2c4139 100644
+--- a/alasio/base/scheduler/scheduler.py
++++ b/alasio/base/scheduler/scheduler.py
+@@ -401,6 +401,50 @@ def _task_loop(self):
+         else:
+             raise SchedulerError
+ 
++    def run_task(self, task):
++        """
++        Run one task once on its own, instead of the scheduler loop.
++        A tool of the GUI runs this way (the worker started with a task, see
++        WorkerManager.worker_start).
++
++        The task runs whatever its Scheduler says (Enable, NextRun), and
++        nothing runs after it: a restart it calls on an error (GameStuckError,
++        GameNotRunningError ...) is left to the next scheduler run.
++        config.task_switched() only answers a stop request meanwhile, there is
++        no queue to switch to.
++
++        Args:
++            task (str): Task name
++
++        Returns:
++            bool: If the task succeeded, a stop request counts as success
++        """
++        logger.info(f'Start task once: {self.config_name}, {task}')
++        try:
++            self.config.single_task = True
++            self.config.task = task
++            self.config.init_task()
++            self._on_task_switch(task)
++        except SchedulerError:
++            return False
++        except Exception as e:
++            # e.g. a task the config does not know: the log tells why the run ended
++            logger.exception(e)
++            return False
++        logger.hr0(task)
++        try:
++            success = self._run_task(task)
++        except SchedulerStop:
++            logger.info('SchedulerStop: backend request scheduler-stopping')
++            success = True
++        except SchedulerError:
++            success = False
++        logger.info(f'End task `{task}`, success={success}')
++        self._on_scheduler_stop()
++        self._on_task_switch(None)
++        self._on_idle()
++        return success
++
+     def run(self):
+         logger.info(f'Start scheduler loop: {self.config_name}')
+         self._on_task_switch(None)
+diff --git a/alasio/config/base/config_access.py b/alasio/config/base/config_access.py
+index 1a9a9e2..6099d1c 100644
+--- a/alasio/config/base/config_access.py
++++ b/alasio/config/base/config_access.py
+@@ -96,6 +96,7 @@ class AlasioConfigBaseAccess(AlasioConfigGenerated):
+             '_lock',
+             '_local',
+             'is_template_config',
++            'single_task',
+             # cached_property
+             '_annotations',
+             '_annotations_alasio',
+@@ -149,6 +150,9 @@ def __init__(self, config_name, task=''):
+         # Thread-local state for context tracking (batch depth, etc)
+         self._local = threading.local()
+         self._local.batch_depth = 0
++        # True while one task runs on its own (AlasioScheduler.run_task, a tool
++        # of the GUI) instead of the scheduler loop
++        self.single_task = False
+         # Template config is used for dev tools
+         self.is_template_config = config_name.startswith("template")
+         if self.is_template_config:
+diff --git a/alasio/config/base/config_task.py b/alasio/config/base/config_task.py
+index 822b0b9..8e6225a 100644
+--- a/alasio/config/base/config_task.py
++++ b/alasio/config/base/config_task.py
+@@ -79,6 +79,10 @@ def task_switched(self):
+         if backend.scheduler_stopping.is_set():
+             logger.info(f'Stop task {prev}, scheduler stopping')
+             return True
++        if self.single_task:
++            # A task run on its own (AlasioScheduler.run_task) has no queue to
++            # switch to, only a stop request ends it
++            return False
+ 
+         with self._lock:
+             # check if data_version changed
+diff --git a/alasio/config/table/config.py b/alasio/config/table/config.py
+index c490ece..7f8d7f8 100644
+--- a/alasio/config/table/config.py
++++ b/alasio/config/table/config.py
+@@ -40,6 +40,10 @@ def read_task_rows(self, tasks, groups):
+         Returns:
+             list[ConfigRow]:
+         """
++        if not tasks and not groups:
++            # nothing to read, e.g. a nav of cards without args (a tool): an
++            # empty WHERE clause is a syntax error
++            return []
+         conditions = []
+         params = []
+         if tasks:
+diff --git a/alasio/config_dev/gen/gen_config_index.py b/alasio/config_dev/gen/gen_config_index.py
+index b26477c..bbc8bc0 100644
+--- a/alasio/config_dev/gen/gen_config_index.py
++++ b/alasio/config_dev/gen/gen_config_index.py
+@@ -154,6 +154,19 @@ def iter_model_data():
+                 'group': group_data,
+                 'config': config,
+             }
++
++        # A tool runs whether it binds a group or not (AlasioScheduler.run_task
++        # binds the task it runs), one without groups binds the global ones only.
++        # _global_bind stays the last entry
++        global_bind = out.pop('_global_bind', None)
++        for task_name, task in self.tasks_data.items():
++            if task.tool and task_name not in out:
++                out[task_name] = {
++                    'group': {},
++                    'config': NoIndent({'task': [], 'group': []}),
++                }
++        if global_bind is not None:
++            out['_global_bind'] = global_bind
+         return out
+ 
+     """
+@@ -166,17 +179,8 @@ def _get_nav_config_i18n(self, config: ConfigGenerator):
+             list[str]: indicates to read {nav}_i18n.json
+         """
+         i18n = {}
+-        for keys, arg in deep_iter(config.config_data, depth=3):
+-            nav, card, group = keys
+-            # skip hidden
+-            if group.startswith('_'):
+-                continue
+-            group_name = arg.get('i18ngroup', '')
+-            if not group_name:
+-                group_name = arg.get('group', '')
+-            if not group_name:
+-                # this shouldn't happen, because dict is build at above
+-                raise DefinitionError(f'Missing "group" in {nav}.{card}', file=config.config_file)
++
++        def add(group_name):
+             try:
+                 group = self.groups_data[group_name]
+             except KeyError:
+@@ -190,6 +194,27 @@ def _get_nav_config_i18n(self, config: ConfigGenerator):
+             read = to_posix(file)
+             i18n[read] = None
+ 
++        for keys, arg in deep_iter(config.config_data, depth=3):
++            nav, card, group = keys
++            # skip hidden
++            if group.startswith('_'):
++                continue
++            group_name = arg.get('i18ngroup', '')
++            if not group_name:
++                group_name = arg.get('group', '')
++            if not group_name:
++                # this shouldn't happen, because dict is build at above
++                raise DefinitionError(f'Missing "group" in {nav}.{card}', file=config.config_file)
++            add(group_name)
++        # The title of a card is the _info of its info group, which may have
++        # no arg to bring its file in (a card of a tool, an empty title group)
++        for card in config.config_data.values():
++            info = card.get('_info', None)
++            # NoIndent wrapper of the json output
++            info = getattr(info, 'value', info)
++            if info:
++                add(info['group'])
++
+         # sort i18n to load, for consistent behaviour
+         # alasio first, then mod's
+         alasio_i18n = []
+diff --git a/alasio/config_dev/gen/gen_cross.py b/alasio/config_dev/gen/gen_cross.py
+index d65d1af..cd60e16 100644
+--- a/alasio/config_dev/gen/gen_cross.py
++++ b/alasio/config_dev/gen/gen_cross.py
+@@ -630,7 +630,7 @@ def _generate_nav_config_json(self, config: ConfigGenerator):
+             dict[str, dict[str, dict]]:
+                 key: {card_name}.{group_name}.{arg_name}
+                 value:
+-                    {"group": group, "arg": "_info"} for _info
++                    {"group": group, "arg": "_info"} for _info, plus "tool": task on the cards of a tool
+                     {"task": task, "group": group, "arg": arg, **ArgData.to_dict()} for normal args
+                         which is arg path appended with ArgData
+         """
+@@ -652,6 +652,9 @@ def _generate_nav_config_json(self, config: ConfigGenerator):
+                         if i18ngroup and i18ngroup != card.info:
+                             # group._info does not have i18ngroup, it just uses group to indicate
+                             row['group'] = i18ngroup
++                    if task.tool:
++                        # the task the button of a tool card starts
++                        row['tool'] = task_name
+                     deep_set(out, keys=[card_name, '_info'], value=NoIndent(row))
+                 # gen args
+                 for group_name, ref in card.groups.items():
+diff --git a/alasio/config_dev/gen/gen_queue_index.py b/alasio/config_dev/gen/gen_queue_index.py
+index 9e7e8b7..9e48297 100644
+--- a/alasio/config_dev/gen/gen_queue_index.py
++++ b/alasio/config_dev/gen/gen_queue_index.py
+@@ -30,7 +30,8 @@ def iter_tasks_data():
+             yield from self.tasks_data.items()
+ 
+         for task_name, task_data in iter_tasks_data():
+-            if not task_data.has_scheduler:
++            # a tool shows in the queue panel while it runs, see TaskData.tool
++            if not task_data.has_scheduler and not task_data.tool:
+                 continue
+             for lang in self.entry.gui_language:
+                 key = [task_name, lang]
+diff --git a/alasio/config_dev/parse/parse_tasks.py b/alasio/config_dev/parse/parse_tasks.py
+index 5ba4138..48d9ec4 100644
+--- a/alasio/config_dev/parse/parse_tasks.py
++++ b/alasio/config_dev/parse/parse_tasks.py
+@@ -77,12 +77,16 @@ class TaskDefinition(msgspec.Struct, forbid_unknown_fields=True):
+           - [{info: Fleet}, Fleet1, Fleet2]
+           - [{task: Commission, group: Preset}]
+         global_bind: false
++        tool: false
+     """
+ 
+     # key: group name
+     groups: Optional[Dict[str, Union[None, str, TaskGroupRef]]] = field(default_factory=dict)
+     displays: DisplaysDefinition = 'flat'
+     global_bind: bool = False
++    # True for a tool: its cards get a button that runs the task once on its
++    # own, the way ALAS / SRC start a tool of their "Tool" menu
++    tool: bool = False
+ 
+ 
+ # Root of {nav}.tasks.yaml: task name -> task definition
+@@ -325,6 +329,8 @@ class TaskData(msgspec.Struct, dict=True, forbid_unknown_fields=True):
+     displays: Dict[str, DisplayCard] = field(default_factory=dict)
+     # whether to globally bind all groups
+     global_bind: bool = False
++    # whether the cards of the task can start it once on its own, see TaskDefinition
++    tool: bool = False
+ 
+     @property
+     def parser(self) -> "Optional[ParseTasks]":
+@@ -400,9 +406,15 @@ def from_task_definition(cls, task: str, definition: "TaskDefinition"):
+                     'display should be "flat" or "group" or "null" or a list of cards',
+                     keys=[task, 'displays'], value=raw_displays)
+ 
++        if definition.tool and definition.global_bind:
++            raise DefinitionError(
++                'Global bind task should not be a tool',
++                keys=[task, 'tool'], value=definition.tool)
++
+         # build object
+         displays = CardNameBuilder.from_cards(cards)
+-        return cls(task=task, groups=groups, displays=displays, global_bind=definition.global_bind)
++        return cls(task=task, groups=groups, displays=displays, global_bind=definition.global_bind,
++                   tool=definition.tool)
+ 
+     @cached_property
+     def has_scheduler(self):
+diff --git a/frontend/src/i18n/Scheduler.json b/frontend/src/i18n/Scheduler.json
+index 723d0ae..571fb74 100644
+--- a/frontend/src/i18n/Scheduler.json
++++ b/frontend/src/i18n/Scheduler.json
+@@ -6,6 +6,55 @@
+     "zh-TW": "空閒",
+     "es-ES": "Inactivo"
+   },
++  "ToolFailed": {
++    "en-US": "The last run failed, see the log",
++    "zh-CN": "上次运行出错，详见日志",
++    "ja-JP": "前回の実行は失敗しました、ログを確認してください",
++    "zh-TW": "上次執行出錯，詳見日誌",
++    "es-ES": "La última ejecución falló, consulte el registro"
++  },
++  "Restarting": {
++    "en-US": "Restarting",
++    "zh-CN": "重启中",
++    "ja-JP": "再起動中",
++    "zh-TW": "重啟中",
++    "es-ES": "Reiniciando"
++  },
++  "Updating": {
++    "en-US": "Updating",
++    "zh-CN": "更新中",
++    "ja-JP": "更新中",
++    "zh-TW": "更新中",
++    "es-ES": "Actualizando"
++  },
++  "Resuming": {
++    "en-US": "Queued for resume",
++    "zh-CN": "等待恢复",
++    "ja-JP": "再開待ち",
++    "zh-TW": "等待恢復",
++    "es-ES": "En espera de reanudación"
++  },
++  "ToolBusyTool": {
++    "en-US": "{task} is running, start this tool after it ends",
++    "zh-CN": "{task} 运行中，结束后才能启动",
++    "ja-JP": "{task} 実行中、終了後に起動できます",
++    "zh-TW": "{task} 執行中，結束後才能啟動",
++    "es-ES": "{task} está en marcha, inicie esta herramienta cuando termine"
++  },
++  "ToolBusySchedulerSelf": {
++    "en-US": "The scheduler is running this tool",
++    "zh-CN": "调度器正在运行此工具",
++    "ja-JP": "スケジューラーがこのツールを実行中",
++    "zh-TW": "排程器正在執行此工具",
++    "es-ES": "El programador está ejecutando esta herramienta"
++  },
++  "ToolBusyScheduler": {
++    "en-US": "The scheduler is running, stop it to start this tool",
++    "zh-CN": "调度器运行中，停止后才能启动",
++    "ja-JP": "スケジューラー実行中、停止すると起動できます",
++    "zh-TW": "排程器執行中，停止後才能啟動",
++    "es-ES": "El programador está en marcha, deténgalo para iniciar esta herramienta"
++  },
+   "Starting": {
+     "en-US": "Starting",
+     "zh-CN": "启动中",
+@@ -13,27 +62,6 @@
+     "zh-TW": "啟動中",
+     "es-ES": "Iniciando"
+   },
+-  "Running": {
+-    "en-US": "Running",
+-    "zh-CN": "运行中",
+-    "ja-JP": "実行中",
+-    "zh-TW": "執行中",
+-    "es-ES": "Ejecutando"
+-  },
+-  "Disconnected": {
+-    "en-US": "Disconnected",
+-    "zh-CN": "已断开",
+-    "ja-JP": "切断",
+-    "zh-TW": "已斷開",
+-    "es-ES": "Desconectado"
+-  },
+-  "Error": {
+-    "en-US": "Error",
+-    "zh-CN": "错误",
+-    "ja-JP": "エラー",
+-    "zh-TW": "錯誤",
+-    "es-ES": "Error"
+-  },
+   "SchedulerStopping": {
+     "en-US": "Stopping",
+     "zh-CN": "停止中",
+@@ -41,13 +69,6 @@
+     "zh-TW": "停止中",
+     "es-ES": "Deteniendo"
+   },
+-  "SchedulerWaiting": {
+-    "en-US": "Waiting",
+-    "zh-CN": "等待中",
+-    "ja-JP": "待機中",
+-    "zh-TW": "等待中",
+-    "es-ES": "Esperando"
+-  },
+   "Killing": {
+     "en-US": "Killing",
+     "zh-CN": "终止中",
+@@ -62,26 +83,68 @@
+     "zh-TW": "強殺中",
+     "es-ES": "Forzando cierre"
+   },
+-  "Restarting": {
+-    "en-US": "Restarting",
+-    "zh-CN": "重启中",
+-    "ja-JP": "再起動中",
+-    "zh-TW": "重啟中",
+-    "es-ES": "Reiniciando"
++  "Disconnected": {
++    "en-US": "Disconnected",
++    "zh-CN": "已断开",
++    "ja-JP": "切断",
++    "zh-TW": "已斷開",
++    "es-ES": "Desconectado"
+   },
+-  "Updating": {
+-    "en-US": "Updating",
+-    "zh-CN": "更新中",
+-    "ja-JP": "更新中",
+-    "zh-TW": "更新中",
+-    "es-ES": "Actualizando"
++  "Running": {
++    "en-US": "Running",
++    "zh-CN": "运行中",
++    "ja-JP": "実行中",
++    "zh-TW": "執行中",
++    "es-ES": "Ejecutando"
+   },
+-  "Resuming": {
+-    "en-US": "Queued for resume",
+-    "zh-CN": "等待恢复",
+-    "ja-JP": "再開待ち",
+-    "zh-TW": "等待恢復",
+-    "es-ES": "En espera de reanudación"
++  "Start": {
++    "en-US": "Start",
++    "zh-CN": "启动",
++    "ja-JP": "開始",
++    "zh-TW": "啟動",
++    "es-ES": "Iniciar"
++  },
++  "Kill": {
++    "en-US": "Stop",
++    "zh-CN": "停止",
++    "ja-JP": "停止",
++    "zh-TW": "停止",
++    "es-ES": "Detener"
++  },
++  "SchedulerStop": {
++    "en-US": "Gracefully stop at next task checkpoint",
++    "zh-CN": "在下一个任务检查点优雅停止",
++    "ja-JP": "次のタスクチェックポイントで優雅に停止",
++    "zh-TW": "在下一個任務檢查點優雅停止",
++    "es-ES": "Detener elegantemente en el próximo punto de control"
++  },
++  "SchedulerContinue": {
++    "en-US": "Continue running",
++    "zh-CN": "继续运行",
++    "ja-JP": "実行を継続",
++    "zh-TW": "繼續運行",
++    "es-ES": "Continuar ejecución"
++  },
++  "Now": {
++    "en-US": "now",
++    "zh-CN": "现在",
++    "ja-JP": "今",
++    "zh-TW": "現在",
++    "es-ES": "ahora"
++  },
++  "Error": {
++    "en-US": "Error",
++    "zh-CN": "错误",
++    "ja-JP": "エラー",
++    "zh-TW": "錯誤",
++    "es-ES": "Error"
++  },
++  "SchedulerWaiting": {
++    "en-US": "Waiting",
++    "zh-CN": "等待中",
++    "ja-JP": "待機中",
++    "zh-TW": "等待中",
++    "es-ES": "Esperando"
+   },
+   "PendingCount": {
+     "en-US": "{count} pending",
+@@ -97,13 +160,6 @@
+     "zh-TW": "{count} 個等待中",
+     "es-ES": "{count} en espera"
+   },
+-  "Now": {
+-    "en-US": "now",
+-    "zh-CN": "现在",
+-    "ja-JP": "今",
+-    "zh-TW": "現在",
+-    "es-ES": "ahora"
+-  },
+   "NoTask": {
+     "en-US": "No Task",
+     "zh-CN": "无任务",
+@@ -111,27 +167,6 @@
+     "zh-TW": "無任務",
+     "es-ES": "Sin tarea"
+   },
+-  "Start": {
+-    "en-US": "Start",
+-    "zh-CN": "启动",
+-    "ja-JP": "開始",
+-    "zh-TW": "啟動",
+-    "es-ES": "Iniciar"
+-  },
+-  "Kill": {
+-    "en-US": "Stop",
+-    "zh-CN": "停止",
+-    "ja-JP": "停止",
+-    "zh-TW": "停止",
+-    "es-ES": "Detener"
+-  },
+-  "SchedulerStop": {
+-    "en-US": "Gracefully stop at next task checkpoint",
+-    "zh-CN": "在下一个任务检查点优雅停止",
+-    "ja-JP": "次のタスクチェックポイントで優雅に停止",
+-    "zh-TW": "在下一個任務檢查點優雅停止",
+-    "es-ES": "Detener elegantemente en el próximo punto de control"
+-  },
+   "KillKeepResume": {
+     "en-US": "Stop now",
+     "zh-CN": "立即停止",
+@@ -146,13 +181,6 @@
+     "zh-TW": "立即停止（重啟後不再恢復）",
+     "es-ES": "Detener ahora (sin reanudar tras el reinicio)"
+   },
+-  "SchedulerContinue": {
+-    "en-US": "Continue running",
+-    "zh-CN": "继续运行",
+-    "ja-JP": "実行を継続",
+-    "zh-TW": "繼續運行",
+-    "es-ES": "Continuar ejecución"
+-  },
+   "CancelResume": {
+     "en-US": "Cancel resume",
+     "zh-CN": "取消恢复",
+diff --git a/frontend/src/lib/components/arg/ArgCard.svelte b/frontend/src/lib/components/arg/ArgCard.svelte
+index 3978a39..338ce11 100644
+--- a/frontend/src/lib/components/arg/ArgCard.svelte
++++ b/frontend/src/lib/components/arg/ArgCard.svelte
+@@ -1,4 +1,5 @@
+ <script lang="ts">
++  import Log from "$private/config/[config_name]/overview/Log.svelte";
+   import StaticDatetime from "../arginput/StaticDatetime.svelte";
+   import DashboardEdit from "../dashboard/DashboardEdit.svelte";
+   import PrettyValue from "../dashboard/PrettyValue.svelte";
+@@ -6,12 +7,15 @@
+   import Arg from "./Arg.svelte";
+   import ArgGroupCard from "./ArgGroupCard.svelte";
+   import CardEnable from "./CardEnable.svelte";
++  import CardTool from "./CardTool.svelte";
+   import LayoutHorizontalLike from "./LayoutHorizontalLike.svelte";
+   import { type ArgData, type CardData, type InfoData, type InputProps, getDashboardPairText } from "./utils.svelte";
+ 
+   type Props = {
+     cardData: CardData;
+     parentWidth: number;
++    /** Config of the page, the run controls of a tool card need it */
++    config_name?: string;
+     handleEdit: InputProps["handleEdit"];
+     handleReset: InputProps["handleReset"];
+     handleMultiEdit?: (events: DashboardEditEvent[]) => void;
+@@ -22,6 +26,7 @@
+   let {
+     cardData = $bindable(),
+     parentWidth,
++    config_name,
+     handleEdit,
+     handleReset,
+     handleMultiEdit,
+@@ -31,6 +36,9 @@
+   }: Props = $props();
+ 
+   const Info = $derived(cardData?._info);
++  // A tool card starts its task once on its own and shows the log of the run
++  const tool = $derived(config_name ? Info?.tool : undefined);
++  let showToolLog = $state(false);
+   const SchedulerRest = $derived.by(() => {
+     const { Enable, NextRun, ...rest } = cardData?.Scheduler || {};
+     return rest;
+@@ -77,6 +85,9 @@
+       </div>
+     {/if}
+     <CardEnable bind:cardData {handleEdit} {handleReset} {handleCardReset} bind:isAdvanced {hasAdvanced} />
++    {#if tool && config_name}
++      <CardTool {config_name} task={tool} bind:showLog={showToolLog} class="pt-1" />
++    {/if}
+   {/snippet}
+   <!-- Group args -->
+   {#each Object.entries(Groups) as [groupKey, groupData]}
+@@ -119,4 +130,10 @@
+       {/if}
+     {/if}
+   {/each}
++  {#if tool && showToolLog}
++    <hr />
++    <div class="h-80 pt-1">
++      <Log class="h-full w-full" />
++    </div>
++  {/if}
+ </ArgGroupCard>
+diff --git a/frontend/src/lib/components/arg/ArgCardList.svelte b/frontend/src/lib/components/arg/ArgCardList.svelte
+index 088f465..d9169de 100644
+--- a/frontend/src/lib/components/arg/ArgCardList.svelte
++++ b/frontend/src/lib/components/arg/ArgCardList.svelte
+@@ -13,6 +13,8 @@
+     data: Record<string, CardData>;
+     indicateCard?: string;
+     ui?: UIState;
++    /** Config of the page, given to the cards (the run controls of a tool card) */
++    config_name?: string;
+     handleEdit?: InputProps["handleEdit"];
+     handleReset?: InputProps["handleReset"];
+     handleMultiEdit?: (events: DashboardEditEvent[]) => void;
+@@ -23,6 +25,7 @@
+     data = $bindable(),
+     indicateCard,
+     ui,
++    config_name,
+     handleEdit,
+     handleReset,
+     handleMultiEdit,
+@@ -154,6 +157,7 @@
+       <ArgCard
+         bind:cardData={data[cardKey]}
+         {parentWidth}
++        {config_name}
+         {handleEdit}
+         {handleReset}
+         {handleMultiEdit}
+diff --git a/frontend/src/lib/components/arg/CardTool.svelte b/frontend/src/lib/components/arg/CardTool.svelte
+new file mode 100644
+index 0000000..125dcfa
+--- /dev/null
++++ b/frontend/src/lib/components/arg/CardTool.svelte
+@@ -0,0 +1,153 @@
++<script lang="ts">
++  import { useWorkerState } from "$lib/components/aside/state.svelte";
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import ActionKill from "$lib/components/scheduler/ActionKill.svelte";
++  import ActionSchedulerContinue from "$lib/components/scheduler/ActionSchedulerContinue.svelte";
++  import ActionSchedulerStop from "$lib/components/scheduler/ActionSchedulerStop.svelte";
++  import ActionStart from "$lib/components/scheduler/ActionStart.svelte";
++  import type { TaskQueueI18n, TaskRunningData } from "$lib/components/scheduler/types";
++  import { t } from "$lib/i18n";
++  import { cn } from "$lib/utils";
++  import { useTopic } from "$lib/ws";
++
++  /**
++   * The run controls of a tool card (a task declared `tool: true`): the tool
++   * runs once on its own in the worker of the config, the way ALAS / SRC
++   * start a tool of their "Tool" menu. The worker is the one of the config,
++   * so the tool can not start while the scheduler or another tool occupies
++   * it, and the row says which one does.
++   */
++  type Props = {
++    config_name: string;
++    /** The task the card starts, InfoData.tool */
++    task: string;
++    /**
++     * Set to true once this tool ran while the card was open, so the card
++     * keeps its log on screen after the run ended
++     */
++    showLog?: boolean;
++    // Overrides for the dev page and the tests, undefined reads the topics
++    workerState?: WORKER_STATE;
++    /** The task the worker of the config runs once, null for the scheduler */
++    workerTool?: string | null;
++    taskRunning?: TaskRunningData;
++    class?: string;
++  };
++  let {
++    config_name,
++    task,
++    showLog = $bindable(false),
++    workerState: workerStateOverride,
++    workerTool: workerToolOverride,
++    taskRunning: taskRunningOverride,
++    class: className,
++  }: Props = $props();
++
++  const workerClient = useTopic<Record<string, WORKER_STATE>>("Worker");
++  const toolClient = useTopic<Record<string, string>>("WorkerTool");
++  const runningClient = useTopic<TaskRunningData>("TaskRunning");
++  const i18nClient = useTopic<TaskQueueI18n>("TaskQueueI18n");
++
++  const workerState = $derived(workerStateOverride ?? workerClient.data?.[config_name] ?? "idle");
++  const workerTool = $derived(
++    workerToolOverride !== undefined ? workerToolOverride : (toolClient.data?.[config_name] ?? null),
++  );
++  const taskRunning = $derived(taskRunningOverride !== undefined ? taskRunningOverride : runningClient.data);
++  const displayState = useWorkerState(() => workerState);
++
++  // This tool occupies the worker, started from this card or another window
++  const isMine = $derived(workerTool === task);
++  const isStopped = $derived(displayState.value === "idle" || displayState.value === "error");
++  // The worker is parked or queued by a backend restart / update
++  const isMaintenance = $derived(
++    displayState.value === "restarting" || displayState.value === "updating" || displayState.value === "resuming",
++  );
++
++  // The log of this tool: while it runs, and after a failed run (its status
++  // points at the log, also on a card opened after the run)
++  $effect(() => {
++    if (isMine && displayState.value !== "idle") {
++      showLog = true;
++    }
++  });
++
++  function taskName(name: string) {
++    return i18nClient.data?.[name] || name;
++  }
++
++  const statusText = $derived.by(() => {
++    const state = displayState.value;
++    if (state === "idle") return t.Scheduler.Idle();
++    if (state === "error") return isMine ? t.Scheduler.ToolFailed() : t.Scheduler.Idle();
++    if (state === "restarting") return t.Scheduler.Restarting();
++    if (state === "updating") return t.Scheduler.Updating();
++    if (state === "resuming") return t.Scheduler.Resuming();
++    if (workerTool && !isMine) return t.Scheduler.ToolBusyTool({ task: taskName(workerTool) });
++    if (!workerTool) {
++      return taskRunning === task ? t.Scheduler.ToolBusySchedulerSelf() : t.Scheduler.ToolBusyScheduler();
++    }
++    if (state === "starting") return t.Scheduler.Starting();
++    if (state === "scheduler-stopping") return t.Scheduler.SchedulerStopping();
++    if (state === "killing") return t.Scheduler.Killing();
++    if (state === "force-killing") return t.Scheduler.ForceKilling();
++    if (state === "disconnected") return t.Scheduler.Disconnected();
++    return t.Scheduler.Running();
++  });
++
++  // RPCs
++  const startRpc = workerClient.rpc();
++  const stopRpc = workerClient.rpc();
++  const continueRpc = workerClient.rpc();
++  const killRpc = workerClient.rpc();
++  function handleStart(e: Event) {
++    e.stopPropagation();
++    startRpc.call("start", { config: config_name, task });
++  }
++  function handleStop(e: Event) {
++    e.stopPropagation();
++    stopRpc.call("scheduler_stop", { config: config_name });
++  }
++  function handleContinue(e: Event) {
++    e.stopPropagation();
++    continueRpc.call("scheduler_continue", { config: config_name });
++  }
++  function handleKill(e: Event) {
++    e.stopPropagation();
++    killRpc.call("kill", { config: config_name });
++  }
++</script>
++
++<div data-slot="card-tool" class={cn("flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1", className)}>
++  <!-- Buttons: the same actions as the scheduler card, a fixed width so the
++       status text does not move between the states -->
++  <div class="flex h-7 w-36 shrink-0 items-center gap-1">
++    {#if isStopped}
++      <ActionStart onclick={handleStart} title={t.Scheduler.Start()} />
++    {:else if isMine && (displayState.value === "running" || displayState.value === "scheduler-waiting")}
++      <ActionKill onclick={handleKill} title={t.Scheduler.Kill()} class="flex-1" />
++      <ActionSchedulerStop onclick={handleStop} title={t.Scheduler.SchedulerStop()} />
++    {:else if isMine && displayState.value === "scheduler-stopping"}
++      <ActionKill onclick={handleKill} title={t.Scheduler.Kill()} class="flex-1" />
++      <ActionSchedulerContinue onclick={handleContinue} title={t.Scheduler.SchedulerContinue()} />
++    {:else if isMine && !isMaintenance && displayState.value !== "starting"}
++      <!-- killing / force-killing / disconnected -->
++      <ActionKill disabled title={t.Scheduler.Kill()} class="flex-1" />
++    {:else}
++      <!-- starting, or the worker is not free for this tool -->
++      <ActionStart disabled title={t.Scheduler.Start()} />
++    {/if}
++  </div>
++  <span
++    data-slot="card-tool-status"
++    class={cn(
++      "min-w-0 text-sm",
++      isMine && displayState.value === "error"
++        ? "text-destructive"
++        : isMine && !isStopped
++          ? "font-semibold text-primary"
++          : "text-muted-foreground",
++    )}
++  >
++    {statusText}
++  </span>
++</div>
+diff --git a/frontend/src/lib/components/arg/CardTool.svelte.test.ts b/frontend/src/lib/components/arg/CardTool.svelte.test.ts
+new file mode 100644
+index 0000000..47b7ca2
+--- /dev/null
++++ b/frontend/src/lib/components/arg/CardTool.svelte.test.ts
+@@ -0,0 +1,130 @@
++/**
++ * Tests for the run controls of a tool card (CardTool.svelte)
++ *
++ * A tool runs once on its own in the worker of the config. The worker state,
++ * the task the worker runs once (WorkerTool topic) and the running task pick
++ * the buttons and the status of the row; the tests drive them through the
++ * overrides the dev page uses.
++ */
++import { mount, unmount } from "svelte";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { WORKER_STATE } from "$lib/components/aside/types";
++import { t } from "$lib/i18n";
++import { FakeWebSocket } from "$lib/test-utils/fake-websocket";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import { websocketClient } from "$lib/ws";
++import CardTool from "./CardTool.svelte";
++
++vi.stubGlobal("WebSocket", FakeWebSocket);
++
++let mounted: any[] = [];
++
++async function mountTool(workerState: WORKER_STATE, workerTool: string | null, taskRunning: string | null = null) {
++  const target = document.createElement("div");
++  document.body.appendChild(target);
++  const props = $state({ config_name: "TestConfig", task: "Tool", workerState, workerTool, taskRunning, showLog: false });
++  const component = mount(CardTool, { target, props });
++  mounted.push(component);
++  await flushEffects();
++  return { target, props };
++}
++
++function buttons(target: HTMLElement) {
++  return Array.from(target.querySelectorAll("button"));
++}
++
++function status(target: HTMLElement) {
++  return target.querySelector("[data-slot=card-tool-status]")?.textContent?.trim() ?? "";
++}
++
++/** The worker rpcs the last socket sent: [function, args] */
++function workerCalls() {
++  const ws = FakeWebSocket.last;
++  if (!ws) return [];
++  return ws.sent
++    .map((raw) => JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw)))
++    .filter((message) => message.t === "Worker" && message.o === "rpc")
++    .map((message) => [message.f, message.v]);
++}
++
++beforeEach(() => {
++  vi.useFakeTimers();
++  FakeWebSocket.reset();
++  vi.clearAllMocks();
++});
++
++afterEach(() => {
++  for (const component of mounted) {
++    unmount(component);
++  }
++  mounted = [];
++  document.body.innerHTML = "";
++  websocketClient.disconnect();
++  vi.useRealTimers();
++});
++
++describe("TestCardTool", () => {
++  it("starts the task of the card when the worker is free", async () => {
++    const { target } = await mountTool("idle", null);
++    const [start] = buttons(target);
++    expect(start.textContent?.trim()).toBe(t.Scheduler.Start());
++    expect(start.disabled).toBe(false);
++    expect(status(target)).toBe(t.Scheduler.Idle());
++
++    FakeWebSocket.last!.serverOpen();
++    await flushEffects();
++    start.click();
++    await flushEffects();
++    expect(workerCalls()).toContainEqual(["start", { config: "TestConfig", task: "Tool" }]);
++  });
++
++  it("refuses to start while the scheduler runs", async () => {
++    const { target } = await mountTool("running", null, "Daily");
++    const [start] = buttons(target);
++    expect(start.disabled).toBe(true);
++    expect(status(target)).toBe(t.Scheduler.ToolBusyScheduler());
++  });
++
++  it("names the scheduler running this very task", async () => {
++    const { target } = await mountTool("running", null, "Tool");
++    expect(buttons(target)[0].disabled).toBe(true);
++    expect(status(target)).toBe(t.Scheduler.ToolBusySchedulerSelf());
++  });
++
++  it("refuses to start while another tool runs", async () => {
++    const { target } = await mountTool("running", "Other");
++    expect(buttons(target)[0].disabled).toBe(true);
++    expect(status(target)).toBe(t.Scheduler.ToolBusyTool({ task: "Other" }));
++  });
++
++  it("stops its own run, gracefully or at once", async () => {
++    const { target, props } = await mountTool("running", "Tool", "Tool");
++    const [kill, stop] = buttons(target);
++    expect(kill.textContent?.trim()).toBe(t.Scheduler.Kill());
++    expect(status(target)).toBe(t.Scheduler.Running());
++    // the log of the run stays on the card
++    expect(props.showLog).toBe(true);
++
++    FakeWebSocket.last!.serverOpen();
++    await flushEffects();
++    stop.click();
++    kill.click();
++    await flushEffects();
++    expect(workerCalls()).toEqual([
++      ["scheduler_stop", { config: "TestConfig" }],
++      ["kill", { config: "TestConfig" }],
++    ]);
++  });
++
++  it("tells a failed run and starts again", async () => {
++    const { target, props } = await mountTool("error", "Tool");
++    expect(buttons(target)[0].disabled).toBe(false);
++    expect(status(target)).toBe(t.Scheduler.ToolFailed());
++    // the status points at the log, the card shows it
++    expect(props.showLog).toBe(true);
++
++    // the error of another run is not this tool's
++    const other = await mountTool("error", null);
++    expect(status(other.target)).toBe(t.Scheduler.Idle());
++  });
++});
+diff --git a/frontend/src/lib/components/arg/utils.svelte.ts b/frontend/src/lib/components/arg/utils.svelte.ts
+index a156114..ce2e372 100644
+--- a/frontend/src/lib/components/arg/utils.svelte.ts
++++ b/frontend/src/lib/components/arg/utils.svelte.ts
+@@ -129,6 +129,11 @@ export type InfoData = {
+   card: string;
+   name?: I18nTextData;
+   help?: I18nTextData;
++  /**
++   * The task the card starts once on its own, on the cards of a tool
++   * (`tool: true` in {nav}.tasks.yaml)
++   */
++  tool?: string;
+ };
+ 
+ export type CardData = {
+diff --git a/frontend/src/routes/(private)/config/[config_name]/arg/+page.svelte b/frontend/src/routes/(private)/config/[config_name]/arg/+page.svelte
+index e4d11e4..2f8b1fb 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/arg/+page.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/arg/+page.svelte
+@@ -8,6 +8,8 @@
+   import ArgCardList from "$src/lib/components/arg/ArgCardList.svelte";
+   import { uiState as ui } from "../state.svelte";
+ 
++  let { data } = $props();
++
+   // --- WebSocket & RPC Setup ---
+   type ConfigArgData = Record<string, CardData>;
+   const topicClient = useTopic<ConfigArgData>("ConfigArg");
+@@ -85,6 +87,7 @@
+       class="w-full px-2.5 py-4"
+       bind:data={topicClient.data}
+       {ui}
++      config_name={data.config_name}
+       {handleEdit}
+       {handleReset}
+       {handleMultiEdit}
+diff --git a/tests/backend/topic/test_worker_source.py b/tests/backend/topic/test_worker_source.py
+index d28b139..e52caa0 100644
+--- a/tests/backend/topic/test_worker_source.py
++++ b/tests/backend/topic/test_worker_source.py
+@@ -1,23 +1,27 @@
+ """
+ Tests for WorkerSource (alasio/backend/topic/_worker.py): set/del apply,
+-snapshot and thread-safety of concurrent producers.
++snapshot and thread-safety of concurrent producers. Also WorkerToolSource,
++the task of a worker that runs a task once (a tool of the GUI).
+ """
+ 
+ import threading
+ import time
++from unittest import mock
+ 
+ import pytest
+ import trio
+ 
+-from alasio.backend.topic._worker import WorkerSource
++from alasio.backend.topic._worker import BackendWorkerManager, WorkerSource, WorkerToolSource
++from alasio.backend.worker.manager import WorkerState
+ from tests.backend.reactive.test_source_base import MockTopic, decode
+ 
+ 
+ @pytest.fixture(autouse=True)
+ def cleanup_worker_source():
+-    """Clear the WorkerSource singleton after each test"""
++    """Clear the WorkerSource singletons after each test"""
+     yield
+     WorkerSource.singleton_clear()
++    WorkerToolSource.singleton_clear()
+ 
+ 
+ class TestWorkerSourceApply:
+@@ -126,3 +130,50 @@ def producer(name):
+         await trio.testing.wait_all_tasks_blocked()
+         # every producer ended with idle: data is empty
+         assert source.data == {}
++
++
++class TestWorkerToolSource:
++    def test_task_sets_and_empty_removes(self):
++        source = WorkerToolSource()
++        source.on_event(('alas', 'Tool'))
++        assert source.data == {'alas': 'Tool'}
++        source.on_event(('alas', ''))
++        assert source.data == {}
++        # an empty task of an absent config is a no-op
++        source.on_event(('alas', ''))
++        assert source.data == {}
++
++    @pytest.mark.trio
++    async def test_response_shapes(self):
++        source = WorkerToolSource()
++        topic = MockTopic(topic_name='WorkerTool')
++        await source.subscribe(topic)
++        source.on_event(('alas', 'Tool'))
++        source.on_event(('alas', ''))
++        await trio.testing.wait_all_tasks_blocked()
++        events = []
++        for sent in topic.sent:
++            # events sent in the same tick arrive as one batch
++            event = decode(sent)
++            events.extend(event if isinstance(event, list) else [event])
++        assert [(e.o, e.k, e.v) for e in events] == [('set', ('alas',), 'Tool'), ('del', ('alas',), None)]
++
++    def test_follows_the_worker_states(self):
++        """The manager publishes the task of the entry with every state, an idle entry has none"""
++        manager = BackendWorkerManager.__new__(BackendWorkerManager)
++        manager.state = {}
++        worker = WorkerState(mod='m', config='alas', state='idle', task='Tool')
++        manager.state['alas'] = worker
++        with mock.patch('alasio.backend.topic._worker.PreviewTask'), \
++                mock.patch('alasio.backend.topic._worker.GLOBAL_CONTEXT'):
++            manager.on_worker_state('alas', 'running')
++            assert WorkerToolSource().data == {'alas': 'Tool'}
++            assert WorkerSource().data == {'alas': 'running'}
++            # idle removes the entry before the callback
++            del manager.state['alas']
++            manager.on_worker_state('alas', 'idle')
++            assert WorkerToolSource().data == {}
++            # a scheduler run has no task
++            manager.state['alas'] = WorkerState(mod='m', config='alas', state='idle')
++            manager.on_worker_state('alas', 'starting')
++            assert WorkerToolSource().data == {}
+diff --git a/tests/backend/worker/test_restart_state.py b/tests/backend/worker/test_restart_state.py
+index ee320db..7e074e6 100644
+--- a/tests/backend/worker/test_restart_state.py
++++ b/tests/backend/worker/test_restart_state.py
+@@ -160,6 +160,29 @@ def test_non_running_states_are_not_marked(self, manager, no_send):
+         assert error.pending_restart is False
+         assert kill.pending_restart is False
+ 
++    def test_task_run_is_stopped_not_marked(self, manager, no_send):
++        """A task run once (a tool) is stopped for the restart but never resumed"""
++        scheduler = add_state(manager, 'cfg_scheduler', 'running')
++        tool = add_state(manager, 'cfg_tool', 'running')
++        tool.task = 'Tool'
++
++        waiting = manager.restart_begin()
++
++        assert scheduler.pending_restart is True
++        assert tool.pending_restart is False
++        assert tool.state == 'scheduler-stopping'
++        assert waiting == ['cfg_scheduler', 'cfg_tool']
++
++    def test_task_start_refused_during_maintenance(self, manager, monkeypatch):
++        """A maintenance flow queues a scheduler start as a resume, a task start is refused"""
++        from alasio.backend.app.restart.restart_manager import RESTART_MANAGER
++
++        monkeypatch.setattr(RESTART_MANAGER, 'current', object())
++        success, msg = manager.worker_start('WorkerTestInfinite', 'cfg_tool', task='Tool')
++        assert not success
++        assert 'under maintenance' in msg
++        assert 'cfg_tool' not in manager.state
++
+     def test_begin_twice_raises(self, manager, no_send):
+         manager.restart_begin()
+         with pytest.raises(RuntimeError, match='Restart already in progress'):
+@@ -231,6 +254,25 @@ def test_all_stopped_returns_resume_list(self, manager):
+         assert_worker_gone(list(manager.state.values()))
+         assert_recv_thread_gone(['cfg_a', 'cfg_b'])
+ 
++    def test_task_run_is_not_resumed(self, manager):
++        """The wait covers a task run, the resume list does not"""
++        start_worker(manager, 'WorkerTestScheduler', 'cfg_scheduler')
++        success, msg = manager.worker_start('WorkerTestScheduler', 'cfg_tool', task='Tool')
++        assert success, msg
++        assert manager.state['cfg_tool'].wait_running(timeout=WORKER_STARTUP_TIMEOUT)
++
++        manager.restart_begin()
++        result = {}
++        thread = threading.Thread(target=lambda: result.update(resume=manager.restart_wait(10)))
++        thread.start()
++        thread.join(timeout=15)
++
++        assert not thread.is_alive(), 'restart_wait did not return'
++        assert result['resume'] == (True, ['cfg_scheduler'])
++        assert manager.state['cfg_scheduler'].state == 'restarting'
++        # the task run stopped like a user stop: idle, removed
++        assert 'cfg_tool' not in manager.state
++
+     def test_unresponsive_worker_escalates_to_kill(self, manager):
+         # WorkerTestInfinite ignores scheduler-stopping: the timeout escalation
+         # must kill it (restart_resume=True keeps the resume intent)
+diff --git a/tests/backend/worker/test_worker_lifespan.py b/tests/backend/worker/test_worker_lifespan.py
+index 7b5a457..d963b52 100644
+--- a/tests/backend/worker/test_worker_lifespan.py
++++ b/tests/backend/worker/test_worker_lifespan.py
+@@ -164,6 +164,67 @@ def test_restart_after_completion(self, manager):
+                 assert state.state == 'running'
+ 
+ 
++
++class TestWorkerStartTask:
++    """A worker started with a task runs that task once, a tool of the GUI"""
++
++    def test_start_records_the_task(self, manager):
++        success, msg = manager.worker_start('WorkerTestInfinite', 'test_task', task='Tool')
++        assert success, msg
++        state = manager.state['test_task']
++        assert state.task == 'Tool'
++        assert state.wait_running(timeout=WORKER_STARTUP_TIMEOUT)
++        manager.worker_force_kill('test_task')
++
++    def test_spawn_passes_the_task(self, manager):
++        """The task is the last argument of the worker entry, see worker.entry.mod_entry"""
++        parent_conn, child_conn = multiprocessing.Pipe()
++        try:
++            process = manager._spawn_process('WorkerTestRun3', 'test_spawn', child_conn, task='Tool')
++            assert process._args[-1] == 'Tool'
++            process = manager._spawn_process('WorkerTestRun3', 'test_spawn', child_conn)
++            assert process._args[-1] == ''
++        finally:
++            parent_conn.close()
++            child_conn.close()
++
++    def test_task_refused_while_scheduler_runs(self, manager):
++        success, msg = manager.worker_start('WorkerTestInfinite', 'test_busy')
++        assert success, msg
++        assert manager.state['test_busy'].wait_running(timeout=WORKER_STARTUP_TIMEOUT)
++
++        success, msg = manager.worker_start('WorkerTestInfinite', 'test_busy', task='Tool')
++        assert not success
++        assert 'already running scheduler' in msg
++        assert manager.state['test_busy'].task == ''
++        manager.worker_force_kill('test_busy')
++
++    def test_scheduler_refused_while_task_runs(self, manager):
++        success, msg = manager.worker_start('WorkerTestInfinite', 'test_busy', task='Tool')
++        assert success, msg
++        assert manager.state['test_busy'].wait_running(timeout=WORKER_STARTUP_TIMEOUT)
++
++        success, msg = manager.worker_start('WorkerTestInfinite', 'test_busy')
++        assert not success
++        assert 'already running task "Tool"' in msg
++        assert manager.state['test_busy'].task == 'Tool'
++        manager.worker_force_kill('test_busy')
++
++    def test_failed_task_keeps_its_name_until_next_start(self, manager):
++        """An error entry tells which task failed, the next start replaces it"""
++        success, msg = manager.worker_start('WorkerTestError', 'test_fail', task='Tool')
++        assert success, msg
++        state = manager.state['test_fail']
++        for _ in AssertTimeout(WORKER_COMPLETION_TIMEOUT):
++            with _:
++                assert state.state == 'error'
++        assert state.task == 'Tool'
++
++        success, msg = manager.worker_start('WorkerTestInfinite', 'test_fail')
++        assert success, msg
++        assert manager.state['test_fail'].task == ''
++        manager.worker_force_kill('test_fail')
++
+ # ============================================================================
+ # Worker State Tests
+ # ============================================================================
+diff --git a/tests/base/scheduler/test_scheduler_base.py b/tests/base/scheduler/test_scheduler_base.py
+index 94040bc..43701bf 100644
+--- a/tests/base/scheduler/test_scheduler_base.py
++++ b/tests/base/scheduler/test_scheduler_base.py
+@@ -1292,3 +1292,123 @@ def test_closed_manager_refuses_further_submissions(self, scheduler):
+                 background.submit(lambda: None, name="ch")
+         finally:
+             BackgroundManager.singleton_clear()
++
++
++# ---------------------------------------------------------------------------
++# run_task(): one task on its own, a tool of the GUI
++# ---------------------------------------------------------------------------
++
++
++class TestAlasioSchedulerRunTaskOnce:
++    """Tests for run_task(), which runs one task once instead of the scheduler loop."""
++
++    def test_run_task_success(self, scheduler):
++        """The task runs once, bound as a single task, and the run is closed like run() does."""
++        _patch_backend()
++        config = _cache_config(scheduler)
++        _cache_device(scheduler)
++        scheduler.Tool = mock.MagicMock(return_value=None)
++
++        with mock.patch.object(scheduler, "_on_task_switch") as mock_switch:
++            with mock.patch.object(scheduler, "_on_idle") as mock_idle:
++                with mock.patch.object(scheduler, "_on_scheduler_stop") as mock_stop:
++                    result = scheduler.run_task("Tool")
++
++        assert result is True
++        scheduler.Tool.assert_called_once()
++        assert config.task == "Tool"
++        assert config.single_task is True
++        config.init_task.assert_called_once()
++        assert [c.args for c in mock_switch.call_args_list] == [("Tool",), (None,)]
++        mock_idle.assert_called_once()
++        mock_stop.assert_called_once()
++
++    def test_run_task_ignores_the_queue(self, scheduler):
++        """Enable / NextRun are not read: the queue is never asked for the next task."""
++        _patch_backend()
++        config = _cache_config(scheduler)
++        _cache_device(scheduler)
++        scheduler.Tool = mock.MagicMock(return_value=None)
++
++        assert scheduler.run_task("Tool") is True
++        config.get_next_task.assert_not_called()
++        config.task_delay.assert_not_called()
++
++    def test_run_task_task_stop(self, scheduler):
++        """TaskStop ends the run as a success."""
++        _patch_backend()
++        _cache_config(scheduler)
++        _cache_device(scheduler)
++
++        def _raise_task_stop():
++            raise TaskStop("stopped at a checkpoint")
++
++        scheduler.Tool = _raise_task_stop
++        assert scheduler.run_task("Tool") is True
++
++    def test_run_task_stop_request(self, scheduler):
++        """A stop request that ends a wait of the task is a success, the run is closed."""
++        _patch_backend()
++        _cache_config(scheduler)
++        _cache_device(scheduler)
++        scheduler.Tool = mock.MagicMock(return_value=None)
++
++        with mock.patch.object(scheduler, "_run_task", side_effect=SchedulerStop()):
++            with mock.patch.object(scheduler, "_on_idle") as mock_idle:
++                assert scheduler.run_task("Tool") is True
++        mock_idle.assert_called_once()
++
++    def test_run_task_error(self, scheduler):
++        """A task error fails the run, the run is still closed."""
++        _patch_backend()
++        _cache_config(scheduler)
++        _cache_device(scheduler)
++
++        def _raise_script_error():
++            raise ScriptError("bug")
++
++        scheduler.Tool = _raise_script_error
++        with mock.patch.object(scheduler, "_on_idle") as mock_idle:
++            assert scheduler.run_task("Tool") is False
++        mock_idle.assert_called_once()
++
++    def test_run_task_game_stuck_no_rerun(self, scheduler):
++        """A stuck game fails the run: the restart it calls is left to the scheduler, no rerun."""
++        _patch_backend()
++        config = _cache_config(scheduler)
++        _cache_device(scheduler)
++        scheduler.Tool = mock.MagicMock(side_effect=GameStuckError("game stuck"))
++
++        with mock.patch.object(scheduler, "_save_error_log"):
++            with mock.patch("alasio.base.scheduler.scheduler.interruptable_sleep"):
++                assert scheduler.run_task("Tool") is False
++        scheduler.Tool.assert_called_once()
++        config.task_call.assert_called_once_with("RestartGame")
++
++    def test_run_task_no_such_task(self, scheduler):
++        """A task without an entry fails the run."""
++        _patch_backend()
++        _cache_config(scheduler)
++        _cache_device(scheduler)
++        assert scheduler.run_task("NonExistentTask") is False
++
++    def test_run_task_unknown_task(self, scheduler):
++        """A task the config can not bind fails the run with the error in the log."""
++        _patch_backend()
++        config = _cache_config(scheduler)
++        config.init_task.side_effect = KeyError('No such task "Tool"')
++        _cache_device(scheduler)
++        scheduler.Tool = mock.MagicMock(return_value=None)
++
++        assert scheduler.run_task("Tool") is False
++        scheduler.Tool.assert_not_called()
++
++    def test_run_task_device_error(self, scheduler):
++        """A device that can not be created fails the run before the task."""
++        _patch_backend()
++        _cache_config(scheduler)
++        scheduler.Tool = mock.MagicMock(return_value=None)
++
++        with mock.patch.object(scheduler, "create_device", side_effect=RuntimeError("no device")):
++            assert scheduler.run_task("Tool") is False
++        scheduler.Tool.assert_not_called()
+diff --git a/tests/base/scheduler/test_scheduler_config.py b/tests/base/scheduler/test_scheduler_config.py
+index 93856e0..4b45ae7 100644
+--- a/tests/base/scheduler/test_scheduler_config.py
++++ b/tests/base/scheduler/test_scheduler_config.py
+@@ -754,3 +754,29 @@ def test_task_switched_reloads_updated_value(self, example_mod):
+ 
+         # Verify the new value is loaded
+         assert config.Campaign.Name == "15-3"
++
++    def test_single_task_is_not_switched(self, example_mod):
++        """
++        A task run on its own (AlasioScheduler.run_task) is not the next task
++        of the queue, but has no queue to switch to: task_switched() is False.
++        """
++        config_cls = _make_config_cls(example_mod)
++        config = config_cls(self.TEST_CONFIG_NAME, task="Main")
++
++        # in the scheduler loop, Main is not next (the restart tasks are due)
++        assert config.task_switched() is True
++
++        config.single_task = True
++        assert config.task_switched() is False
++
++    def test_single_task_stops_on_request(self, example_mod):
++        """A stop request still ends a task run on its own."""
++        from unittest import mock
++
++        config_cls = _make_config_cls(example_mod)
++        config = config_cls(self.TEST_CONFIG_NAME, task="Main")
++        config.single_task = True
++
++        with mock.patch("alasio.config.base.config_task.BackendBridge") as bridge:
++            bridge.return_value.scheduler_stopping.is_set.return_value = True
++            assert config.task_switched() is True
+diff --git a/tests/config/entry/test_mod_config.py b/tests/config/entry/test_mod_config.py
+index 478e84c..98ee191 100644
+--- a/tests/config/entry/test_mod_config.py
++++ b/tests/config/entry/test_mod_config.py
+@@ -63,6 +63,15 @@ def test_config_read_default_values(self, example_mod, task_index_data):
+         assert scheduler['ServerUpdate'] == '00:00'
+ 
+ 
++    def test_config_read_nothing(self, example_mod):
++        """A nav of cards without args (a tool) reads no task and no group: no row, no SQL error"""
++        from alasio.config.entry.model import ModelConfigRef
++
++        assert AlasioConfigTable(self.TEST_CONFIG_NAME).read_task_rows(tasks=[], groups=[]) == []
++        config = example_mod.config_read(self.TEST_CONFIG_NAME, ModelConfigRef(task=[], group=[]))
++        assert isinstance(config, dict)
++
++
+ class TestConfigSet(ModConfigTestBase):
+     """Tests for config_set"""
+ 
+diff --git a/tests/config_dev/gen/gen_config_index/test_config_index_json.py b/tests/config_dev/gen/gen_config_index/test_config_index_json.py
+index 78769ae..30d3814 100644
+--- a/tests/config_dev/gen/gen_config_index/test_config_index_json.py
++++ b/tests/config_dev/gen/gen_config_index/test_config_index_json.py
+@@ -97,9 +97,12 @@ def test_nav_without_config_is_skipped(self, fs):
+         assert gen.config_index_data == {}
+ 
+     def test_variant_reads_the_i18n_of_its_own_nav(self, fs):
+-        """An arg overridden by the variant is translated in the nav of the variant."""
++        """
++        An arg overridden by the variant is translated in the nav of the variant,
++        the title of its card (the _info of the ancestor) in the nav of the ancestor.
++        """
+         gen = build(fs)
+-        assert gen.config_index_data['gems']['i18n'] == ['gems/gems_i18n.json']
++        assert gen.config_index_data['gems']['i18n'] == ['gems/gems_i18n.json', 'main/main_i18n.json']
+ 
+     def test_inherited_arg_reads_the_ancestor_i18n(self, fs):
+         """An arg taken from an ancestor is translated in the nav of the ancestor."""
+@@ -162,6 +165,35 @@ def test_i18n_is_deduplicated(self, fs):
+             gen._generate_nav_config_json(nav)
+         assert gen.config_index_data['main']['i18n'] == ['main/main_i18n.json']
+ 
++    def test_card_without_args_reads_its_title(self, fs):
++        """A card of an info group without args (a tool) still loads the file of its title."""
++        gen = make_cross(fs, {
++            'main': """\
++A:
++  args:
++    X: 1
++""",
++            'tool': """\
++Check:
++""",
++        }, {
++            'main': """\
++Task:
++  groups:
++    A:
++""",
++            'tool': """\
++Check:
++  tool: true
++  displays:
++    - [{info: Check}]
++""",
++        }, GenConfigIndex)
++        for nav in gen.dict_nav_config.values():
++            gen._generate_nav_config_json(nav)
++        assert gen.config_index_data['tool']['i18n'] == ['tool/tool_i18n.json']
++        assert gen.config_index_data['main']['i18n'] == ['main/main_i18n.json']
++
+     def test_group_values_of_a_partial_task(self, fs):
+         """A nav showing one group of another task reads that group only."""
+         gen = make_cross(fs, NAVS, {
+diff --git a/tests/config_dev/gen/gen_config_index/test_task_index_json.py b/tests/config_dev/gen/gen_config_index/test_task_index_json.py
+index f739dd3..ca270bd 100644
+--- a/tests/config_dev/gen/gen_config_index/test_task_index_json.py
++++ b/tests/config_dev/gen/gen_config_index/test_task_index_json.py
+@@ -179,6 +179,41 @@ def test_dashboard_global_bind_goes_last(self, fs):
+         }, GenConfigIndex)
+         assert list(gen.task_index_data['_global_bind']['group']) == ['Campaign', 'Oil']
+ 
++    def test_tool_without_groups(self, fs):
++        """A tool without groups is listed (it runs bound to the global groups only), before _global_bind."""
++        gen = make_cross(fs, {
++            'main': """\
++Campaign:
++  args:
++    Name: main
++""",
++            'tool': """\
++Check:
++""",
++        }, {
++            'main': """\
++Farming:
++  global_bind: true
++  groups:
++    Campaign:
++""",
++            'tool': """\
++Check:
++  tool: true
++  displays:
++    - [{info: Check}]
++Plain:
++  displays:
++    - [{info: Check}]
++""",
++        }, GenConfigIndex)
++        data = gen.task_index_data
++        # a display task that is no tool stays out
++        assert 'Plain' not in data
++        assert list(data)[-2:] == ['Check', '_global_bind']
++        assert data['Check']['group'] == {}
++        assert data['Check']['config'].value == {'task': [], 'group': []}
++
+ 
+ class TestRegroupIntaskGroup:
+     def test_current_task(self, fs):
+diff --git a/tests/config_dev/gen/gen_cross/test_config_json.py b/tests/config_dev/gen/gen_cross/test_config_json.py
+index 99b401c..fc37aea 100644
+--- a/tests/config_dev/gen/gen_cross/test_config_json.py
++++ b/tests/config_dev/gen/gen_cross/test_config_json.py
+@@ -101,6 +101,37 @@ def test_single_group_card(self, fs):
+   }
+ }"""
+ 
++    def test_tool_card(self, fs):
++        """Every card of a tool names the task its button starts, other cards do not."""
++        gen = make_cross(fs, {
++            'main': """\
++Group:
++  args:
++    Shown: 1
++Other:
++  args:
++    Value: 2
++""",
++        }, {
++            'main': """\
++Tool:
++  tool: true
++  groups:
++    Group:
++    Other:
++  displays: group
++Task:
++  groups:
++    Other:
++""",
++        })
++        data = gen._generate_nav_config_json(gen.dict_nav_config['main'])
++        assert {card: dict(value['_info'].value) for card, value in data.items()} == {
++            'card-Tool-Group': {'group': 'Group', 'arg': '_info', 'card': 'card-Tool-Group', 'tool': 'Tool'},
++            'card-Tool-Other': {'group': 'Other', 'arg': '_info', 'card': 'card-Tool-Other', 'tool': 'Tool'},
++            'card-Task-Other': {'group': 'Other', 'arg': '_info', 'card': 'card-Task-Other'},
++        }
++
+     def test_input_line_gets_the_vert_layout(self, fs):
+         """dt=input-line takes the whole width, the payload carries its vert layout."""
+         gen = make_cross(fs, {
+diff --git a/tests/config_dev/gen/gen_queue_index/test_queue_index_json.py b/tests/config_dev/gen/gen_queue_index/test_queue_index_json.py
+index 8ecdf3f..0b5ecc2 100644
+--- a/tests/config_dev/gen/gen_queue_index/test_queue_index_json.py
++++ b/tests/config_dev/gen/gen_queue_index/test_queue_index_json.py
+@@ -2,8 +2,8 @@
+ Tests of queue.index.json (GenQueueIndex.queue_index_data).
+ 
+ The file is the translation of the task queue: only the tasks having a
+-Scheduler group are listed, an existing translation is kept and a new task
+-defaults to its own name.
++Scheduler group and the tools are listed, an existing translation is kept and
++a new task defaults to its own name.
+ """
+ import json
+ 
+@@ -67,6 +67,17 @@ def test_only_scheduler_tasks(self, fs):
+   }
+ }"""
+ 
++    def test_tool_tasks(self, fs):
++        """A tool without Scheduler group is listed: the queue panel shows it while it runs."""
++        tasks = {'main': TASKS['main'] + """\
++Tool:
++  tool: true
++  groups:
++    Campaign:
++"""}
++        gen = build(fs, tasks=tasks)
++        assert list(gen.queue_index_data) == ['Farming', 'Tool']
++
+     def test_existing_translation_is_kept(self, fs):
+         """A manual translation of a task name survives the generation."""
+         gen = build(fs, queue={'Farming': {'zh-CN': '刷宝石', 'en-US': 'Gems'}})
+diff --git a/tests/config_dev/parse/parse_tasks/test_task_data.py b/tests/config_dev/parse/parse_tasks/test_task_data.py
+index c8b312e..d302a0f 100644
+--- a/tests/config_dev/parse/parse_tasks/test_task_data.py
++++ b/tests/config_dev/parse/parse_tasks/test_task_data.py
+@@ -31,13 +31,14 @@ def definition(**kwargs):
+ 
+ class TestTaskDefinition:
+     def test_fields(self):
+-        assert TaskDefinition.__struct_fields__ == ('groups', 'displays', 'global_bind')
++        assert TaskDefinition.__struct_fields__ == ('groups', 'displays', 'global_bind', 'tool')
+ 
+     def test_defaults(self):
+         obj = definition()
+         assert obj.groups == {}
+         assert obj.displays == 'flat'
+         assert obj.global_bind is False
++        assert obj.tool is False
+ 
+     def test_groups_forms(self):
+         obj = definition(groups={
+@@ -440,6 +441,32 @@ def test_yaml_boolean(self):
+         assert task.global_bind is True
+ 
+ 
++class TestTool:
++    def test_default_is_false(self):
++        assert TaskData.from_task_definition('Task', definition()).tool is False
++
++    def test_true(self):
++        task = make_task("""\
++tool: true
++groups:
++  Scheduler:
++  Group:
++""")
++        assert task.tool is True
++        # a tool may keep a scheduler: the "run at the next chance" switch
++        assert task.has_scheduler is True
++
++    @pytest.mark.parametrize('value', ['true', 0, None], ids=['true-str', 'zero', 'null'])
++    def test_tool_must_be_a_bool(self, value):
++        with pytest.raises(msgspec.ValidationError):
++            definition(tool=value)
++
++    def test_global_bind_tool(self):
++        with pytest.raises(DefinitionError) as e:
++            TaskData.from_task_definition('Task', definition(tool=True, global_bind=True))
++        assert e.value.keys == ['Task', 'tool']
++
++
+ class TestHasScheduler:
+     def test_no_groups(self):
+         assert TaskData.from_task_definition('Task', definition()).has_scheduler is False
+@@ -549,7 +576,7 @@ def test_parser_is_kept_out_of_the_encoding(self):
+             b'"groups":{"Group":{"task":"Task","group":"Group","model":"Group"}},'
+             b'"displays":{"card-Task-Group":{"task":"Task","raw_info":"Group",'
+             b'"groups":{"Group":{"task":"Task","group":"Group","model":"Group"}},"info":""}},'
+-            b'"global_bind":false}'
++            b'"global_bind":false,"tool":false}'
+         )
+ 
+     def test_round_trip(self):
+@@ -568,7 +595,7 @@ def test_to_builtins(self):
+         task = TaskData.from_task_definition('Task', definition(global_bind=True))
+         task.parser = object()
+         assert msgspec.to_builtins(task) == {
+-            'task': 'Task', 'groups': {}, 'displays': {}, 'global_bind': True,
++            'task': 'Task', 'groups': {}, 'displays': {}, 'global_bind': True, 'tool': False,
+         }
+ 
+     def test_parser_assignment(self):
