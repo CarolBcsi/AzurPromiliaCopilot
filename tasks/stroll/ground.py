@@ -30,6 +30,7 @@ import cv2
 import numpy as np
 
 from tasks.map.keywords import MapPlane, MapRegion, Teleport, WorldGate
+from tasks.map.keywords.classes import closed_gates
 from tasks.map.route.objects import plane_id
 from tasks.map.route.walk import BLOCKED, LAND, NEAR, OBSTACLE, ROAD, WATER, load_walk
 
@@ -535,35 +536,18 @@ def plane_landings(plane, teleports):
     return [t for t in teleports if t.landing and not t.is_gate and t.arrival_plane_id == plane]
 
 
-# A box of a gate as large as this share of its map's scene is its border: it encloses the playable ground
-BORDER_SHARE = 0.25
 # Metres around the footprint of a gate that are not walked either: the walk passes a few metres off its points
 GATE_MARGIN = 4.
-
-
-def polygon_area(polygon):
-    p, n = polygon, len(polygon)
-    return abs(sum(p[i][0] * p[(i + 1) % n][1] - p[(i + 1) % n][0] * p[i][1] for i in range(n))) / 2
 
 
 def nogo_gates(plane):
     """
     Returns:
-        list[WorldGate]: Gates of a plane whose footprint is not walked: walls and buff zones that can stand without a
-            quest turning them on (no quest progress is read: one that a step removes may still stand for the account),
-            but not a box as large as the map (BORDER_SHARE of its scene), which is the border of the playable ground
-            and closes what is outside
+        list[WorldGate]: Gates of a plane whose footprint is not walked: the walls and buff zones that may stand for the
+            account. No quest progress is read, so every condition is unknown and a gate a quest step removes counts
+            as standing (WorldGate.is_up); the box of the map's boundary has no footprint
     """
-    plane = MapPlane.find(plane)
-    scene = plane.scene_size[0] * plane.scene_size[1]
-    out = []
-    for gate in WorldGate.instances.values():
-        if gate.plane_id != plane.id or gate.kind not in ('air_wall', 'buff_zone') or gate.initially_off:
-            continue
-        if not gate.footprint or polygon_area(gate.footprint) >= BORDER_SHARE * scene:
-            continue
-        out.append(gate)
-    return out
+    return [gate for gate in closed_gates(plane, lambda condition: None) if gate.footprint]
 
 
 def gate_name(gate):
