@@ -27,6 +27,10 @@ def test_version_and_broken(tmp_path):
     ConfigFile('apc', 'codex', folder=str(tmp_path)).save({'entries': [1, 2]})
     # A new format is not read from an old file
     assert ConfigFile('apc', 'codex', version=2, folder=str(tmp_path)).load() == {}
+    # A file from before ConfigFile, without a version: the first format
+    (tmp_path / 'apc.walk_100000.json').write_text('{"plane": 100000, "cell": 2}')
+    assert ConfigFile('apc', 'walk_100000', folder=str(tmp_path)).load() == {'plane': 100000, 'cell': 2}
+    assert ConfigFile('apc', 'walk_100000', version=2, folder=str(tmp_path)).load() == {}
     (tmp_path / 'apc.codex.json').write_text('{"version": 1, "entr')
     assert ConfigFile('apc', 'codex', folder=str(tmp_path)).load() == {}
     (tmp_path / 'apc.codex.json').write_text('[1, 2]')

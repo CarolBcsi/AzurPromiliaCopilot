@@ -20,7 +20,8 @@ class ConfigFile:
         Args:
             config (Config | str): The config, or its name
             name (str): What the file holds, 'teleports' is config/<config name>.teleports.json
-            version (int): Format of the data, a file of another version is not read
+            version (int): Format of the data, a file of another version is not read. A file without a version
+                (written before ConfigFile) is version 1
             folder (str): Where the configs are, default <project root>/config
         """
         self.config_name = config if isinstance(config, str) else config.config_name
@@ -56,8 +57,9 @@ class ConfigFile:
         if not isinstance(data, dict):
             logger.warning(f'{self} is no JSON object')
             return {}
-        if data.get('version') != self.version:
-            logger.warning(f'{self} is of version {data.get("version")}, not {self.version}, not read')
+        version = data.get('version', 1)
+        if version != self.version:
+            logger.warning(f'{self} is of version {version}, not {self.version}, not read')
             return {}
         return data
 
