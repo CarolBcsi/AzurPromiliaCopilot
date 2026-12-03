@@ -19,7 +19,6 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Duration, Ocr
 from tasks.base.page import page_home_building, page_home_order, page_home_produce
-from tasks.gather import needs as gather_needs
 from tasks.home.building import HomeBuildingList
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.ocr import NeedCounter
@@ -61,7 +60,7 @@ OCR_PRODUCT_STOCK = Digit((865, 171, 977, 193), name='OCR_PRODUCT_STOCK')
 # owned/needed under each material, along a curved path: "2850/3", "2.1万/1"
 OCR_PRODUCT_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PRODUCT_MATERIALS')
 REGEX_MATERIAL = re.compile(r'(\d+(?:\.\d+)?)(万?)/(\d+)')
-OCR_PRODUCT_QUANTITY = Digit((961, 538, 1047, 563), name='OCR_PRODUCT_QUANTITY')
+OCR_PRODUCT_QUANTITY = Digit((960, 548, 1045, 574), name='OCR_PRODUCT_QUANTITY')
 # The quantity between - and +; a tap opens a number input of Android
 PRODUCT_QUANTITY = ClickButton((955, 545, 1050, 578), name='PRODUCT_QUANTITY')
 PRODUCT_MIN = ClickButton((862, 548, 900, 574), name='PRODUCT_MIN')
@@ -146,22 +145,6 @@ def production_needs(missing, depth=4):
             add(tuple(key), amount, 0)
     order = sorted(make, key=lambda k: -level[k])
     return {k: make[k] for k in order}, dict(raw)
-
-
-def save_needs(config, raw):
-    """
-    Write the raw materials the orders are short of, for the Gather task:
-    config/<config>.needs.json, {"version": 1, "time": <unix seconds>, "items": {"common_item:303000": 40}}
-
-    Args:
-        config: The config of the task
-        raw (dict[tuple[str, int], int]): (table, id) -> amount still short
-    """
-    if config.is_template_config:
-        return
-    gather_needs.save_needs(config.config_name, raw)
-    logger.attr('OrderNeeds', {f'{table}:{ident}': amount for (table, ident), amount in sorted(raw.items())
-                               if amount > 0})
 
 
 def parse_material(text):
@@ -330,7 +313,8 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             in: page_home_produce
             out: page_home_produce
         """
-        for _ in range(2):
+        last = None
+        for _ in range(3):
             self.device.click(PRODUCT_QUANTITY)
             for _ in self.loop(skip_first=False, timeout=1.5):
                 if not self.ui_page_appear(page_home_produce):
@@ -339,11 +323,20 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             # a key per digit replaces the selected number, then Enter
             keys = ' '.join(str(7 + int(d)) for d in str(quantity))
             self.device.adb_shell(f'input keyevent {keys} 66')
+            # the field shows the number when the input closes: two equal reads in a row
+            last = None
             for _ in self.loop(skip_first=False, timeout=3):
-                if self.ui_page_appear(page_home_produce) and \
-                        OCR_PRODUCT_QUANTITY.ocr_single_line(self.device.image) == quantity:
+                if not self.ui_page_appear(page_home_produce):
+                    continue
+                read = OCR_PRODUCT_QUANTITY.ocr_single_line(self.device.image)
+                if read == quantity:
                     return True
-        logger.warning(f'Quantity {quantity} not set')
+                if read == last:
+                    # still and different: the game holds a smaller most, type again
+                    break
+                last = read
+        logger.error(f'Bug: quantity {quantity} not set, the field reads {last}')
+        self.bug_capture('produce_quantity')
         return False
 
     def produce_start(self, idle):
@@ -485,6 +478,10 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             need[key] += amount
             have[key] = max(have[key], owned)
         missing = {key: need[key] - have[key] for key in need if need[key] > have[key]}
+        # the forging of the week, see HomeForge.forge(): its products are made with the order goods
+        for key, amount in (getattr(self, 'forge_short', None) or {}).items():
+            if item_recipe(key) is not None:
+                missing[key] = missing.get(key, 0) + amount
         make, raw = production_needs(missing)
         logger.attr('ProduceMake', {resolve_item(k).cn: v for k, v in make.items()})
         logger.attr('ProduceRaw', {getattr(resolve_item(k), 'cn', k): v for k, v in raw.items()})
@@ -504,8 +501,9 @@ class HomeProduce(HomeBuildingList, HomeOrder):
         # what gathering has to bring: the raw materials of the chains beyond what the cards showed in stock
         short = {key: amount - max(stock.get(key, 0), 0) for key, amount in raw.items()}
         short = {key: amount for key, amount in short.items() if amount > 0}
-        save_needs(self.config, short)
-        if short:
-            self.config.task_call('Gather', force_call=False)
+        logger.attr('OrderShort', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
+        # written with the other shortfalls of the run, see HomeUI.home_needs_save()
+        if self.home_needs is not None:
+            self.home_needs.update(short)
         logger.attr('ProduceSeconds', seconds)
         return seconds

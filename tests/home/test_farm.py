@@ -80,3 +80,16 @@ class TestFeedTarget:
         assert home.feed_target() == 1980
         # two runs of feeding in 普通小份波波饼 of 25
         assert home.cook_target(HomeCooking.find(1051)) == 159
+
+
+class TestQueuedDemand:
+    def test_queue_covers_the_order(self):
+        # 50 月麻 seeds queued already make 200 月麻, more than the 100 the orders miss: none planned, none bought
+        stock = {**STOCK, HEMP: 40}
+        plan = plan_seeds(stock, [(HEMP, 50)], plots=60, hours=4, demand={HEMP.harvest[0]: 100}, reserve=10,
+                          free_slots=12, filler='none')
+        assert plan == []
+        # 10 queued make 40 of the 100: 15 seeds more
+        plan = plan_seeds(stock, [(HEMP, 10)], plots=60, hours=4, demand={HEMP.harvest[0]: 100}, reserve=10,
+                          free_slots=12, filler='none')
+        assert names(plan) == [('月麻种子', 15)]

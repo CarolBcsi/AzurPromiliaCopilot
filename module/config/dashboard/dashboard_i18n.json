@@ -149,6 +149,30 @@
       }
     }
   },
+  "HomeSeedSpend": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日种子花费",
+        "help": "今天在栗栗花小铺买种子花的闪亮的硬币，04:00 重置"
+      },
+      "en-US": {
+        "name": "Seeds bought today",
+        "help": "闪亮的硬币 spent on seeds at 栗栗花小铺 today, resets at 04:00"
+      }
+    }
+  },
+  "HomeForgedWeek": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周打造装备",
+        "help": "本周在锻造铺打造的装备，周一 04:00 重置"
+      },
+      "en-US": {
+        "name": "Forged this week",
+        "help": "Pieces forged at the 锻造铺 this week, resets Monday 04:00"
+      }
+    }
+  },
   "KiboCaughtToday": {
     "_info": {
       "zh-CN": {
