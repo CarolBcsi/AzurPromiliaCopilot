@@ -44,6 +44,7 @@ from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
+from tasks.story.marker import quest_marker
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
@@ -61,6 +62,13 @@ NO_BUTTON = ('', '-')
 BLOCKER_FORMS = ('minigame', 'chase', 'level')
 # Seconds to wait at the end of a follow for the NPC to arrive and the step to move on
 FOLLOW_WAIT = 90
+# Walking to the HUD marker: metres to it that count as there, seconds at most, degrees the camera turns to bring a
+# target out of view into it, seconds without the distance falling that count as a stall, stalls before giving up
+MARKER_ARRIVE = 4
+MARKER_TIMEOUT = 150
+MARKER_TURN = 70
+MARKER_STALL = 4
+MARKER_STALLS = 3
 
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
@@ -476,20 +484,30 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         if goal is not None and goal.kind != 'landing':
             self.story_goto(goal.plane, goal.position, threshold=goal.radius)
         elif objective is not None and not objective.plane and not objective.landing_plane:
-            # A part of the quest inside a story dungeon (no world map): what is there is done where it stands, the
-            # quest log is closed during special story parts (ui_task_block_tips)
-            logger.info('Story step inside a story scene, acted on where it stands')
+            # A part of the quest inside a story dungeon (no world map): to the marker of the HUD; the quest log is
+            # closed during special story parts (ui_task_block_tips)
+            logger.info('Story step inside a story scene, walk to the marker')
+            self.story_walk_marker(state)
+        elif goal is not None:
+            # Only the game's landing is known: there, then the marker of the HUD shows the rest; the big map where
+            # it does not show (the target on another map, under a roof)
+            self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+            if not self.story_blocker and not self.story_walk_marker(state):
+                self.story_target_goto(state)
         else:
-            # The data has no place for the target itself: where the game shows it
-            target = self.story_target(state)
-            if target is not None:
-                plane, position = target
-                self.story_goto(plane, position, threshold=STORY_ARRIVE)
-            elif goal is not None:
-                self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+            self.story_target_goto(state)
         if self.story_blocker:
             return
         self.story_act(state, fight=form == 'fight')
+
+    def story_target_goto(self, state):
+        """
+        Go where the big map shows the target (查看目标), for a step the data has no place for.
+        """
+        target = self.story_target(state)
+        if target is not None:
+            plane, position = target
+            self.story_goto(plane, position, threshold=STORY_ARRIVE)
 
     def story_follow(self, state):
         """
@@ -509,6 +527,77 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         if self.story_blocker:
             return
         self.story_wait_step(state, FOLLOW_WAIT)
+
+    def story_walk_marker(self, state, arrive=MARKER_ARRIVE, timeout=MARKER_TIMEOUT):
+        """
+        Walk to the main quest's marker on the HUD, steering at it as a player does: for a target the data has no
+        world position for (a step inside a story dungeon, a target only near the game's landing).
+
+        Args:
+            state (QuestState):
+            arrive (float): Metres to the marker that count as there
+            timeout (float): Seconds
+
+        Returns:
+            bool: If the marker came within `arrive` or the step's row showed; False if no marker is drawn, the walk
+                stalled or ran out of time
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        logger.hr('Story walk to the marker', level=3)
+        joystick = self.joystick
+        lost = 0
+        stalls = 0
+        best = None
+        stall = Timer(MARKER_STALL)
+        with joystick:
+            for _ in self.loop(timeout=timeout):
+                if not self.is_in_main():
+                    joystick.release()
+                    self.ui_additional()
+                    continue
+                if self.story_row(state) is not None:
+                    logger.info('Story marker walk: the row of the step shows')
+                    return True
+                marker = quest_marker(self.device.image)
+                if marker is None:
+                    joystick.release()
+                    lost += 1
+                    if lost >= 3:
+                        logger.info('Story marker walk: no marker')
+                        return False
+                    continue
+                lost = 0
+                logger.attr('StoryMarker', marker)
+                if marker.distance and marker.distance <= arrive:
+                    return True
+                if marker.side:
+                    # Behind the camera: turn it towards the target, the joystick follows the view
+                    joystick.release()
+                    joystick.camera_turn(MARKER_TURN if marker.side == 'right' else -MARKER_TURN)
+                    continue
+                # Screen angles: the joystick pushes relative to the view
+                joystick.camera = 0.
+                joystick.steer(marker.bearing, run=marker.distance > 15)
+                if marker.distance and (best is None or marker.distance < best - 1):
+                    best = marker.distance
+                    stall.reset()
+                    continue
+                if not stall.started():
+                    stall.reset()
+                if stall.reached():
+                    stalls += 1
+                    if stalls > MARKER_STALLS:
+                        logger.warning(f'Story marker walk stalled at {marker}')
+                        return False
+                    logger.info('Story marker walk: no closer, jump and go round')
+                    joystick.jump()
+                    joystick.steer(marker.bearing + (60 if stalls % 2 else -60), run=True)
+                    stall.reset()
+        logger.warning('Story marker walk timeout')
+        return False
 
     def story_wait_step(self, state, timeout):
         """

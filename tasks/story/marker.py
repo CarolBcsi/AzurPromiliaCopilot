@@ -1,0 +1,187 @@
+"""
+The marker of the tracked main quest on the world HUD: the glowing gold star of 星之旅谣 (QuestType 1 map icon, drawn at
+about 0.6 of the sprite) where the target is on screen, with the distance below it ("784m"). A target behind the camera
+is drawn at the edge of the view with an arrow beside the star pointing out (">" at x ~1052 on the right).
+
+    marker = quest_marker(self.device.image)      # QuestMarker((442, 318), 784m) or None
+    marker.bearing                                # degrees right of the screen centre, the way to steer
+
+A player walks towards it; StoryQuest does where the data has no world position for the target (inside a story
+dungeon, a target placed by the server) and to follow an NPC that walks ahead.
+"""
+import math
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from alasio.ext import env
+
+from module.ocr.ocr import Digit
+from tasks.story.keywords import QuestType
+
+# Where the HUD draws its own buttons and lists: the minimap and the quest tracker, the top bar, the team column
+MARKER_EXCLUDE = ((0, 0, 360, 480), (0, 0, 1280, 90), (1100, 0, 1280, 720), (0, 650, 1280, 720))
+# The star's glow: gold pixels, blobs of this many pixels at least and no larger than this
+GOLD_AREA = 25
+GOLD_SIZE = 80
+# Scales of the map icon on the HUD and the match that makes a marker (0.70-0.77 on the captures of 12-03, other
+# gold things of the scene below 0.6)
+MARKER_SCALES = (0.5, 0.6, 0.7)
+MARKER_SIMILARITY = 0.62
+# The distance under the star: white digits within this box from the star centre
+DISTANCE_BOX = (-42, 14, 46, 64)
+DISTANCE_WHITE = 215
+# Horizontal field of view of the world camera, degrees [estimate, as the chest indicator]
+CAMERA_FOV = 70.
+SCREEN_CENTRE_X = 640
+# A star this close to the edge of its area is clamped there: the target is out of view on that side
+EDGE_RIGHT = 1040
+EDGE_LEFT = 380
+
+
+@dataclass
+class QuestMarker:
+    # Screen centre of the star
+    point: tuple
+    # Metres to the target, 0 if unreadable
+    distance: int
+    similarity: float = 0.
+
+    @property
+    def side(self):
+        """
+        Returns:
+            str: 'right' / 'left' if the star is held at the edge of the view (the target is out of view), else ''
+        """
+        if self.point[0] >= EDGE_RIGHT:
+            return 'right'
+        if self.point[0] <= EDGE_LEFT:
+            return 'left'
+        return ''
+
+    @property
+    def bearing(self):
+        """
+        Returns:
+            float: Degrees from the screen centre to the target, positive to the right; 90 when it is out of view
+                on the right, -90 on the left
+        """
+        side = self.side
+        if side == 'right':
+            return 90.
+        if side == 'left':
+            return -90.
+        focal = SCREEN_CENTRE_X / math.tan(math.radians(CAMERA_FOV / 2))
+        return math.degrees(math.atan2(self.point[0] - SCREEN_CENTRE_X, focal))
+
+    def __str__(self):
+        side = f', {self.side}' if self.side else ''
+        return f'QuestMarker(({self.point[0]:.0f}, {self.point[1]:.0f}), {self.distance}m{side})'
+
+    __repr__ = __str__
+
+
+class MarkerIcon:
+    """The quest type's map icon at the HUD scales, RGB with the alpha as mask"""
+    _cache = {}
+
+    def __init__(self, file):
+        data = cv2.imread(f'{env.PROJECT_ROOT}/{file}', cv2.IMREAD_UNCHANGED)
+        if data is None:
+            raise FileNotFoundError(file)
+        self.templates = []
+        for scale in MARKER_SCALES:
+            size = (round(data.shape[1] * scale), round(data.shape[0] * scale))
+            rgb = cv2.cvtColor(cv2.resize(data[:, :, :3], size, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+            mask = (cv2.resize(data[:, :, 3], size, interpolation=cv2.INTER_AREA) >= 200).astype(np.uint8)
+            self.templates.append((rgb, cv2.merge([mask] * 3)))
+
+    @classmethod
+    def of(cls, quest_type=1):
+        file = QuestType.find(quest_type).map_icon_file
+        if file not in cls._cache:
+            cls._cache[file] = cls(file)
+        return cls._cache[file]
+
+    def match(self, image, point, radius=14):
+        """
+        Returns:
+            tuple[float, tuple[float, float]]: Best similarity near `point` and the icon centre there
+        """
+        best = (0., point)
+        for rgb, mask in self.templates:
+            h, w = rgb.shape[:2]
+            x1, y1 = int(point[0] - w / 2 - radius), int(point[1] - h / 2 - radius)
+            ox, oy = max(x1, 0), max(y1, 0)
+            crop = image[oy:y1 + h + 2 * radius, ox:x1 + w + 2 * radius]
+            if crop.shape[0] < h or crop.shape[1] < w:
+                continue
+            result = cv2.matchTemplate(crop, rgb, cv2.TM_CCOEFF_NORMED, mask=mask)
+            result[~np.isfinite(result)] = 0
+            _, similarity, _, loc = cv2.minMaxLoc(result)
+            if similarity > best[0]:
+                best = (float(similarity), (ox + loc[0] + w / 2, oy + loc[1] + h / 2))
+        return best
+
+
+def gold_blobs(image):
+    """
+    Returns:
+        list[tuple[float, float]]: Centres of the gold glows on the view, the HUD left out
+    """
+    r, g, b = (image[..., k].astype(np.int16) for k in range(3))
+    mask = ((r > 200) & (g > 120) & (g < 215) & (b < 120) & (r - b > 110)).astype(np.uint8)
+    for x1, y1, x2, y2 in MARKER_EXCLUDE:
+        mask[y1:y2, x1:x2] = 0
+    count, _, stats, centres = cv2.connectedComponentsWithStats(mask, 8)
+    out = []
+    for k in range(1, count):
+        x, y, w, h, area = (int(v) for v in stats[k])
+        if area >= GOLD_AREA and w <= GOLD_SIZE and h <= GOLD_SIZE:
+            out.append((float(centres[k][0]), float(centres[k][1])))
+    return out
+
+
+def marker_distance(image, point):
+    """
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        point (tuple): Centre of the star
+
+    Returns:
+        int: Metres written under the star, 0 if unreadable
+    """
+    x1, y1, x2, y2 = DISTANCE_BOX
+    x1, y1 = max(int(point[0] + x1), 0), max(int(point[1] + y1), 0)
+    x2, y2 = int(point[0] + x2), int(point[1] + y2)
+    crop = image[y1:y2, x1:x2]
+    if not crop.size:
+        return 0
+    white = crop.min(axis=2) > DISTANCE_WHITE
+    rows, cols = np.where(white.any(axis=1))[0], np.where(white.any(axis=0))[0]
+    if not len(rows) or not len(cols):
+        return 0
+    box = (x1 + int(cols[0]) - 3, y1 + int(rows[0]) - 3, x1 + int(cols[-1]) + 4, y1 + int(rows[-1]) + 4)
+    return Digit(box, name='OCR_MARKER_DISTANCE').ocr_single_line(image)
+
+
+def quest_marker(image, quest_type=1):
+    """
+    Args:
+        image (np.ndarray): Screenshot of the world HUD, RGB
+        quest_type (int): QuestType of the tracked quest, 1 for 星之旅谣
+
+    Returns:
+        QuestMarker | None: The marker on this frame, None if not on screen
+    """
+    icon = MarkerIcon.of(quest_type)
+    best = None
+    for blob in gold_blobs(image):
+        similarity, point = icon.match(image, blob)
+        if similarity >= MARKER_SIMILARITY and (best is None or similarity > best[0]):
+            best = (similarity, point)
+    if best is None:
+        return None
+    similarity, point = best
+    return QuestMarker(point=point, distance=marker_distance(image, point), similarity=similarity)
