@@ -26,6 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATEGORIES = ('stone', 'ore', 'fruit', 'herb', 'crop', 'tree', 'flower', 'fibre', 'chest')
 # Seconds without a walk or a teleport recorded before the run counts as hung
 WATCHDOG = 600
+# Device or game errors in a row (EmulatorNotRunningError, GameNotRunningError) before the run stops
+DEVICE_DEAD = 2
 
 
 def plan_kind(walk, a, b):
@@ -188,8 +190,20 @@ def main():
         with open(os.path.join(out, 'walks.jsonl'), 'a', encoding='utf-8') as f:
             f.write(json.dumps(kwargs, ensure_ascii=False) + '\n')
 
+    # Errors of a dead device or game in a row: the run stops after DEVICE_DEAD of them (12-03 11:14 the
+    # container died, the soak went on tour after tour); production restarts the device and the game
+    dead = [0]
+
+    def device_error(e):
+        if type(e).__name__ in ('EmulatorNotRunningError', 'GameNotRunningError', 'RequestHumanTakeover'):
+            dead[0] += 1
+        else:
+            dead[0] = 0
+
     for teleport, chain in plan:
-        if time.time() >= deadline:
+        if time.time() >= deadline or dead[0] >= DEVICE_DEAD:
+            if dead[0] >= DEVICE_DEAD:
+                logger.error(f'Soak: {dead[0]} device errors in a row, stop')
             break
         if teleport not in teleports:
             continue
@@ -201,6 +215,7 @@ def main():
             ok = self.teleport(teleport)
         except Exception as e:
             logger.error(f'Teleport raised {type(e).__name__}: {e}')
+            device_error(e)
             ok = False
         if not ok:
             file = screenshot('teleport_failed')
@@ -212,6 +227,7 @@ def main():
                 teleports.remove(teleport)
             continue
         record(kind='teleport', teleport=teleport.id, result='ok', seconds=round(time.time() - t0, 1))
+        dead[0] = 0
         self.map_init(args.plane, position=teleport.landing)
         here = teleport.landing
         for category, ident, target in chain:
@@ -236,7 +252,10 @@ def main():
             except Exception as e:
                 logger.error(f'Goto raised {type(e).__name__}: {e}')
                 logger.error(traceback.format_exc())
+                device_error(e)
                 final, outcome = None, f'error:{type(e).__name__}'
+            else:
+                dead[0] = 0
             seconds = time.time() - t0
             error = math.dist(final, target) if final is not None else None
             stats = {k: v - stats_before.get(k, 0) for k, v in self.nav_stats.items() if v - stats_before.get(k, 0)}
