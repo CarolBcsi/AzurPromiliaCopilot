@@ -2835,7 +2835,7 @@ Item_501001 = Item(
     quality=4,
     type=501,
     icon='UI/Icon/Item/tex_icon_item_eventticket.png',
-    icon_file='',
+    icon_file='assets/item/icons/98a2e7cd210ffa76.webp',
 )
 # 析光忆痕
 Item_501002 = Item(
@@ -2847,7 +2847,7 @@ Item_501002 = Item(
     quality=4,
     type=501,
     icon='UI/Icon/Item/tex_icon_item_limitedvoucher.png',
-    icon_file='',
+    icon_file='assets/item/icons/6072442858647c8f.webp',
 )
 # 游离的星轨
 Item_502000 = Item(
@@ -2859,7 +2859,7 @@ Item_502000 = Item(
     quality=3,
     type=502,
     icon='UI/Icon/Item/tex_icon_item_herochange01.png',
-    icon_file='',
+    icon_file='assets/item/icons/68b7068ad1d3a1e9.webp',
 )
 # 回归的星轨
 Item_502001 = Item(
@@ -2871,7 +2871,7 @@ Item_502001 = Item(
     quality=4,
     type=502,
     icon='UI/Icon/Item/tex_icon_item_herochange02.png',
-    icon_file='',
+    icon_file='assets/item/icons/9e2f5102a2a2ffa5.webp',
 )
 # 精致的贝壳
 Item_502002 = Item(

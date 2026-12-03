@@ -87,7 +87,7 @@ Currency_150 = Currency(
     quality=4,
     type=0,
     icon='UI/Icon/Currency/tex_icon_currency_starcolor.png',
-    icon_file='',
+    icon_file='assets/item/icons/daee9bd359460220.webp',
 )
 # 晶钥石
 Currency_411 = Currency(
