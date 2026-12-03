@@ -37,9 +37,10 @@ class Script:
         explore.teleport_activated = self.teleport_activated
         explore.world_goto = self.world_goto
         explore.explore_activate = self.explore_activate
+        explore.explore_beacon_walk = self.beacon_walk
         self.explore = explore
 
-    def teleport_activated(self, teleport):
+    def teleport_activated(self, teleport, centre=None):
         self.calls.append(('check', teleport.id))
         if teleport.id in self.missed:
             # Not drawn once: not locked yet
@@ -59,6 +60,10 @@ class Script:
         self.calls.append(('goto', node.id))
         if node.id in self.story_on:
             self.explore.explore_story = True
+        return self.walks is None or node.id in self.walks
+
+    def beacon_walk(self, node):
+        self.calls.append(('beacon', node.id))
         return self.walks is None or node.id in self.walks
 
     def explore_activate(self, node):
@@ -162,11 +167,33 @@ class TestExplore:
 
     @image('base/world_day.webp')
     def test_never_explored(self, main: Explore):
-        # 弗利斯城邦 at 探索度 lv0 (live 12-03): its big map all fog, no position anywhere: nothing is walked there
+        # 弗利斯城邦 at 探索度 lv0 (live 12-03): its big map all fog. Only its 星脉节点 are drawn there to be tracked,
+        # they are walked to by the marker; the first one activated opens its region, the rest is for the next run
         inside = {t.id for t in explore_nodes(101000)}
-        script = Script(main, activated=ACTIVATED_IDS + (1000101,), unread=inside)
+        stars = {t.id for t in explore_nodes(101000) if t.kind == 'star_node'}
+        script = Script(main, activated=ACTIVATED_IDS + (1000101,), unread=inside, activates=stars)
         main.explore_plane(100000, time.time() + 600)
         script.calls.clear()
-        assert main.explore_plane(101000, time.time() + 600) == {}
+        results = {t.id: r for t, r in main.explore_plane(101000, time.time() + 600).items()}
+        beacons = [c[1] for c in script.calls if c[0] == 'beacon']
         assert not [c for c in script.calls if c[0] == 'goto']
-        assert inside <= {t.id for t in main.teleport_locked}
+        # 弗利斯城·星脉节点 first: 70 for 817 m from the landing of 弗利斯城邦 (EXPLORE_FOG_WALK)
+        assert beacons == [1010003] and results == {1010003: ACTIVATED}
+        assert inside - {1010003} <= {t.id for t in main.teleport_locked}
+
+
+class TestBeacon:
+    @image('map/track/tracked.webp')
+    def test_beacon_fix(self, main: Explore):
+        # 雾叶密林·星脉节点 tracked from the landing of 灰石遗迹: "296m", 3D (the node is 60 m higher, 290 m on the map)
+        # With the camera bearing that puts the node where its marker is, the fix lands near the landing
+        from tasks.map.control.waypoint import GotoController
+        node, landing = Teleport.find(1000003), Teleport.find(1000011).landing
+        bearing = math.degrees(math.atan2(node.position[0] - landing[0], node.position[1] - landing[1]))
+        offset = math.degrees(math.atan2(226.5 - 640, 640 / math.tan(math.radians(35))))
+        main.minimap.result.camera = bearing - offset - GotoController.CONE_OFFSET
+        assert main.nav_beacon_fix() is None
+        main.explore_beacon = node
+        fix = main.nav_beacon_fix()
+        assert fix is not None and math.dist(fix, landing) < 10
+        main.explore_beacon = None

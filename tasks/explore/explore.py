@@ -26,8 +26,10 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_ROWS, ChestOpen
 from tasks.combat.field import FieldCombat
+from tasks.map.bigmap.track import marker_position, tracked_marker
+from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport
-from tasks.map.route.planner import route_points
+from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.walk import load_walk
 
@@ -37,6 +39,9 @@ EXPLORE_PLANES = (100000, 101000)
 EXPLORE_KINDS = ('star_node', 'simple_node')
 # Metres of walk (on and off the roads) from an activated landing to a node that is tried
 EXPLORE_WALK = 700.
+# The same on a map all fog, where the walk homes on the marker of the node: the first 星脉节点 of 弗利斯城邦 is 817 m
+# from its landing on the navmesh grid (弗利斯城·星脉节点), every other one farther
+EXPLORE_FOG_WALK = 1000.
 # Metres from the node object that count as arrived, the row 激活星脉节点 shows within 6 m
 EXPLORE_THRESHOLD = 3.
 # Checks in a row the big map cannot be read in before a plane is given up
@@ -223,9 +228,60 @@ class Explore(FieldCombat, ChestOpen):
         self.ui_goto_main()
         return bool(taps)
 
-    def explore_node(self, node):
+    # The node tracked for the walk in the fog, its marker on the world HUD is the position (nav_beacon_fix)
+    explore_beacon = None
+
+    def nav_beacon_fix(self):
+        """
+        Where the player is from the marker of the node tracked: on a map all fog neither the minimap nor the big map
+        tells, the walk asks this every 8 m it reckons (MapControl, feat-nav)
+        """
+        node = self.explore_beacon
+        if node is None:
+            return None
+        marker = tracked_marker(self, kind=node.kind)
+        camera = self.minimap.result.camera
+        if marker is None or camera is None:
+            return None
+        return marker_position(marker, node.position, camera + GotoController.CONE_OFFSET)
+
+    def explore_beacon_walk(self, node):
+        """
+        To a node of a map all fog (never explored): teleport to the nearest landing, track the node (its icon is
+        drawn grey in the fog, a 星脉节点 only) and walk by its marker, then stop tracking.
+
+        Returns:
+            bool: If arrived
+        """
+        plane = node.plane
+        teleport = self.teleport_nearest(plane, node.position)
+        if teleport is None:
+            return False
+        self.map_init(teleport.arrival_plane, teleport.landing)
+        if not self.teleport_track(node, centre=teleport.landing):
+            logger.warning(f'Explore {node.cn}: cannot track it')
+            return False
+        self.explore_beacon = node
+        try:
+            walk = self.nav_walk(plane)
+            roads = load_roads(plane) if walk is not None else None
+            points = route_points(walk, roads, teleport.landing, node.position).points
+            stop = RouteStop(position=points[-1], kind='goto')
+            arrived = self.route_walk(points[:-1], stop, threshold=EXPLORE_THRESHOLD) == 'arrive'
+        finally:
+            self.explore_beacon = None
+        here = self.minimap.position or (node.position if arrived else None)
+        if here is not None and not self.teleport_track(node, track=False, centre=here):
+            logger.warning(f'Explore {node.cn}: still tracked')
+        return arrived
+
+    def explore_node(self, node, fog=False):
         """
         Walk to a node and activate it, one attempt.
+
+        Args:
+            node (Teleport):
+            fog (bool): If its map is all fog, the walk by the marker of the node tracked
 
         Returns:
             str: ACTIVATED, STUCK (the walk did not arrive), STORY (a story dialog on the way), FAILED (arrived,
@@ -233,14 +289,18 @@ class Explore(FieldCombat, ChestOpen):
         """
         logger.hr(f'Explore {node.cn}', level=2)
         self.explore_story = False
-        arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD)
+        if fog:
+            arrived = self.explore_beacon_walk(node)
+        else:
+            arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD)
         if self.explore_story:
             logger.warning(f'Explore {node.cn}: a story dialog on the way, given up')
             return STORY
         if not arrived:
             return STUCK
         self.explore_activate(node)
-        state = self.teleport_activated(node)
+        # At the node: the map opens centred on it
+        state = self.teleport_activated(node, centre=node.position if fog else None)
         if state:
             return ACTIVATED
         if state is None:
@@ -291,30 +351,35 @@ class Explore(FieldCombat, ChestOpen):
                 # 追踪, or not drawn on the map twice
                 self.teleport_locked.add(node)
                 todo.append(node)
-        if len(unread) >= EXPLORE_UNREAD:
-            # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0). Its nodes
-            # are not activated, and it cannot be walked yet: the minimap draws no ground there and the big map
-            # gives no position, the walk would go blind (nav: 30 m at most)
-            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, a map never explored is not '
-                           f'walked yet; {len(unread)} nodes count as not activated')
+        fog = len(unread) >= EXPLORE_UNREAD
+        if fog:
+            # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0), its nodes
+            # are not activated. Walking there needs the marker of a tracked node for a position, and only a
+            # 星脉节点 is drawn in the fog to be tracked; activated, it opens its region of the map
+            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, {len(unread)} nodes count as not '
+                           f'activated, its 星脉节点 are walked to by their marker')
             self.teleport_locked |= set(unread)
-            return results
+            todo = [node for node in todo + unread if node.kind == 'star_node']
         ways = ExploreWays(plane)
         while todo:
             if time.time() >= deadline:
                 logger.info('Explore: time is up')
                 break
             landings = [t for t in self.explore_activated if t.arrival_plane_id == plane.id]
-            node = ways.next_node(todo, landings)
+            node = ways.next_node(todo, landings, limit=EXPLORE_FOG_WALK if fog else EXPLORE_WALK)
             if node is None:
                 logger.info(f'Explore: out of reach: {[t.cn for t in todo]}')
                 break
             todo.remove(node)
-            result = self.explore_node(node)
+            result = self.explore_node(node, fog=fog)
             logger.attr('Explore', f'{node.cn}: {result}')
             results[node] = result
             if result == ACTIVATED:
                 self.explore_activated.add(node)
+                if fog:
+                    # Its region of the map is open now, the next run plans there as on any map
+                    logger.info(f'Explore: {node.cn} opened its region of {plane.cn}')
+                    break
         return results
 
     @alasio_task('Explore')

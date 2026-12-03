@@ -296,6 +296,19 @@ class TestArrival:
         assert distance(view.centre, Teleport.find(1000001).landing) < 1.5
 
     @image('map/bigmap/arrival.webp')
+    def test_view_at(self, main: BigMap):
+        # The map opens centred on the player: the view predicted from the landing is the one the texture finds,
+        # the start of a goto on a map all fog
+        landing = Teleport.find(1000001).landing
+        predicted = main.bigmap_view_at(VALLEY, landing)
+        assert predicted.method == 'predict'
+        found = locate_texture(main.device.image, VALLEY)
+        assert distance(predicted.origin, found.origin) < 5
+        # Near an edge the map stops there
+        corner = main.bigmap_view_at(VALLEY, (-1050., 1050.))
+        assert corner.origin[0] <= 0 and corner.origin[1] <= 0
+
+    @image('map/bigmap/arrival.webp')
     def test_arrow(self, main: BigMap):
         # The orange arrow, half hidden behind the icon of the node
         assert distance(find_player(main.device.image), (640, 358)) < 3
