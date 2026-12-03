@@ -15,6 +15,7 @@ from module.exception import RequestHumanTakeover
 MAATOUCH_LOCAL = 'bin/MaaTouch/maatouch'
 MAATOUCH_REMOTE = '/data/local/tmp/maatouch'
 # Android key codes
+KEYCODE_BACK = 4
 KEYCODE_ENTER = 66
 KEYCODE_DEL = 67
 KEYCODE_MOVE_END = 123
@@ -376,6 +377,18 @@ class Control(Connection):
         self.adb_shell(['input', 'keyevent', str(KEYCODE_MOVE_END)] + [str(KEYCODE_DEL)] * 40)
         self.adb_shell(['input', 'text', text])
         self.adb_shell(['input', 'keyevent', str(KEYCODE_ENTER)])
+
+    def key_back(self, name='KEY_BACK'):
+        """
+        The BACK key of Android: closes the input box of Android (and its keyboard) when it is up, the game does not
+        get it then.
+
+        Args:
+            name (str): Name in the click record
+        """
+        self.handle_control_check(name)
+        logger.info('Key BACK')
+        self.adb_shell(['input', 'keyevent', str(KEYCODE_BACK)])
 
     def is_ime_shown(self):
         """

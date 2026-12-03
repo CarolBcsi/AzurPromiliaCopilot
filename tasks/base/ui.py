@@ -288,6 +288,8 @@ class UI(PopupHandler):
         clicks = typed = 0
         sent = False
         timer = Timer(3, count=6)
+        # ENTER closes the box; one that stays up after it is closed with BACK, never left open
+        stay = Timer(3, count=6)
         for _ in self.loop(skip_first=skip_first_screenshot):
             if self.device.is_ime_shown():
                 if not sent:
@@ -296,6 +298,11 @@ class UI(PopupHandler):
                     typed += 1
                     # The field shows the number once the box is closed
                     timer.reset()
+                    stay.reset()
+                elif stay.reached():
+                    logger.warning('The input box stays open after ENTER, close it with BACK')
+                    self.device.key_back()
+                    stay.reset()
                 continue
             sent = False
 
@@ -338,6 +345,9 @@ class UI(PopupHandler):
         """
         # never stay on a page that sells for premium currency
         if self.handle_premium_shop():
+            return True
+        # an input box of Android left open covers every page
+        if self.handle_ime():
             return True
         if self.handle_reward():
             return True

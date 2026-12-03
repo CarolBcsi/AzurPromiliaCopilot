@@ -184,3 +184,58 @@ class TestPotionQuantity:
         main, device = self.potion(clock)
         assert main.potion_use_confirm(3) == 2
         assert [str(b) for b in device.clicks].count('USE_CONFIRM') == 1
+
+
+class StuckField(Field):
+    """A number field whose input box takes the digits but stays open after ENTER, until BACK"""
+
+    def input_text(self, text, name='INPUT_TEXT'):
+        SimDevice.input_text(self, text, name)
+        self.value = min(int(text), self.high)
+
+    def on_key_back(self):
+        self.ime = False
+
+
+class TestInputBoxClosed:
+    def test_stays_open(self, clock):
+        # ENTER did not close the box (production 2026-12-04 06:34 left one open over the furnace): BACK closes it,
+        # the field shows what was typed
+        device = StuckField(clock)
+        assert ui(device).ui_input_number(42, button=FIELD, letter=read)
+        assert device.keys == ['BACK']
+        assert device.ime is False
+
+    def test_left_open(self, clock):
+        # an input box left open by a stopped run is closed by the popup handler of any page
+        from alasio.base.image.imfile import image_load
+        import os
+        image = image_load(os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'base',
+                                        'ime_number_typed.webp'))
+
+        class Box(SimDevice):
+            def render(self):
+                return image if not self.keys else np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        device = Box(clock)
+        main = ui(device)
+        main.device.screenshot()
+        assert main.ui_additional()
+        assert device.keys == ['BACK']
+        main.device.screenshot()
+        assert not main.handle_ime()
+
+    def test_not_elsewhere(self, clock):
+        # the card of the furnace with its quantity typed, the box closed: nothing to close
+        from alasio.base.image.imfile import image_load
+        import os
+        image = image_load(os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home',
+                                        'produce_quantity_29.webp'))
+
+        class Card(SimDevice):
+            def render(self):
+                return image
+
+        main = ui(Card(clock))
+        main.device.screenshot()
+        assert not main.handle_ime()
