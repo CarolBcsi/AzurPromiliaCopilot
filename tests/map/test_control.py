@@ -76,7 +76,7 @@ class Walker:
         """Over a link of the mesh to its landing"""
         self.links.append(kind)
         self.main.minimap.position = tuple(landing)
-        return True
+        return 'over'
 
     def back_off(self, heading, seconds=0.8):
         """Steps back 0.5 m, or not at all when trapped"""
@@ -438,7 +438,7 @@ class TestLinks:
             crossed.append((kind, tuple(takeoff), tuple(landing)))
             if ok:
                 main.minimap.position = tuple(landing)
-            return ok
+            return 'over' if ok else 'failed'
 
         main.nav_link = nav_link
         return crossed
@@ -531,14 +531,82 @@ class TestLinks:
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
         main.LINK_HOLD = {'jump': 0., 'gap': 0., 'drop': 0.}
-        main.LINK_TURN = 0.
+        main.LINK_TURN = 0.3
+        main.LINK_SETTLE = 0.1
         takeoff = LinkPoint(0., 0., 'jump', 1.0)
         # Over: 2.5 m along a 2.2 m link
         landed['at'] = (2.5, 0.)
-        assert main.nav_link('jump', takeoff, (2.2, 0.))
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'over'
         # Face the landing at a walk, then run and jump
         assert actions == [('steer', 90, False), ('steer', 90, True), 'jump', 'release']
         # Against the wall at the take-off
         landed['at'] = (0.3, 0.)
-        assert not main.nav_link('jump', takeoff, (2.2, 0.))
-        assert main.nav_stats['link_jump'] == 2 and main.nav_stats['link_jump_ok'] == 1
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'failed'
+        # Far enough along, but 5.9 m off the line (the live check counted this one as over)
+        landed['at'] = (2.5, 5.9)
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'failed'
+        assert main.nav_stats['link_jump'] == 3 and main.nav_stats['link_jump_ok'] == 1
+
+    @image('map/control/hud_on_foot.webp')
+    def test_nav_link_no_facing_no_jump(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+        actions = []
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                actions.append(('steer', round(bearing), run))
+
+            def jump(self):
+                actions.append('jump')
+
+            def release(self):
+                actions.append('release')
+
+        class Result:
+            position = (0., 0.)
+            # The arrow points elsewhere all the time
+            rotation = 270.
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                return Result()
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        main.LINK_TURN = 0.2
+        assert main.nav_link('gap', LinkPoint(0., 0., 'gap', 0.2), (2.2, 0.)) == 'alignment'
+        assert 'jump' not in actions and actions[-1] == 'release'
+
+    @image('map/control/hud_on_foot.webp')
+    def test_nav_link_no_fix_is_unknown(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Result:
+            position = None
+            rotation = None
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                return Result()
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        main.LINK_HOLD = {'drop': 0.1}
+        main.LINK_SETTLE = 0.1
+        assert main.nav_link('drop', LinkPoint(0., 0., 'drop', -3.), (2.2, 0.)) == 'unknown'

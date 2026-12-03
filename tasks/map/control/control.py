@@ -92,9 +92,11 @@ class MapControl(NavState):
     LINK_ACROSS = 0.8
     # Seconds at most at a walk towards the landing before a jump, until the player's arrow is this close to it;
     # at most this long for her to stand after
-    LINK_TURN = 0.6
+    LINK_TURN = 1.
     LINK_FACING = 20.
     LINK_SETTLE = 0.8
+    # Metres off the line take-off -> landing that still count as across, an overshoot along it is fine
+    LINK_CROSS = 2.
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -614,10 +616,14 @@ class MapControl(NavState):
                 joystick.release()
             if command.is_end:
                 if command.action == 'arrive' and end and reckon is not None:
-                    # Arrived by dead reckoning: make sure on the big map
+                    # Arrived by dead reckoning: not an arrival until a fix says so, a tracked node or the big map
+                    # (predicted movement is not movement, she may be pushing at a wall)
                     joystick.release()
-                    fixed = self.nav_relocate()
-                    if fixed is not None and distance(fixed, waypoint.position) > controller.threshold:
+                    fixed = self.nav_beacon_fix() or self.nav_relocate()
+                    if fixed is None:
+                        logger.warning(f'Goto {waypoint}: arrived by dead reckoning, no fix to confirm it')
+                        return ['lost']
+                    if distance(fixed, waypoint.position) > controller.threshold:
                         logger.info(f'Reckoned arrival, relocated ({fixed[0]:.1f}, {fixed[1]:.1f}): go on')
                         self._nav_count('relocate')
                         self.minimap.reckon(fixed, self.RECKON_RADIUS)
@@ -705,7 +711,7 @@ class MapControl(NavState):
                     break
                 if link:
                     landing = via[k + 1] if k + 1 < len(via) else waypoint.position
-                    if not self.nav_link(kind, target, landing):
+                    if self.nav_link(kind, target, landing) in ('failed', 'alignment'):
                         # The stuck walk below marks the way to the landing
                         target, result = landing, ['stuck']
                         break
@@ -746,7 +752,8 @@ class MapControl(NavState):
 
     def nav_link(self, kind, takeoff, landing):
         """
-        Cross a link of the navigation mesh from its take-off point, see LINK_HOLD.
+        Cross a link of the navigation mesh from its take-off point: face the landing, launch, hold until across,
+        wait until she stands, then judge where she stands.
 
         Args:
             kind (str): 'jump', 'gap' or 'drop'
@@ -754,7 +761,8 @@ class MapControl(NavState):
             landing: (x, z) on the other part
 
         Returns:
-            bool: If it got across, True too when the minimap can not tell (the next walk does)
+            str: 'over' if she stands across, within LINK_CROSS m of the line; 'failed' if not; 'alignment' if she
+                could not be turned to face the landing (no jump then); 'unknown' if the minimap can not tell
         """
         if self.nav_riding:
             self.mount_set(False)
@@ -769,42 +777,56 @@ class MapControl(NavState):
         rad = math.radians(heading)
         need = max(self.LINK_ACROSS * across, 0.5)
 
-        def progress():
+        def measure():
+            # Metres along the line to the landing and off it, None without a fix
             here = self.minimap.update(self.device.image, rotation=False).position
             if here is None:
                 return None
-            return (here[0] - takeoff[0]) * math.sin(rad) + (here[1] - takeoff[1]) * math.cos(rad)
+            dx, dz = here[0] - takeoff[0], here[1] - takeoff[1]
+            return dx * math.sin(rad) + dz * math.cos(rad), abs(dx * math.cos(rad) - dz * math.sin(rad))
 
-        if kind in ('jump', 'gap'):
-            # Face the landing first at a walk, until the arrow of the minimap points at it: from a standstill the
-            # jump went the way she faced, 2 of 3 failed jumps of the live check (12-03 14:0x) went off 30-50 deg
-            joystick.steer(heading, run=False)
-            for _ in self.loop(timeout=self.LINK_TURN, skip_first=False):
-                facing = self.minimap.update(self.device.image, rotation=True).rotation
-                if facing is not None and abs(angle_diff(facing, heading)) <= self.LINK_FACING:
+        try:
+            if kind in ('jump', 'gap'):
+                # Face the landing first at a walk, until the arrow of the minimap points at it: from a standstill
+                # the jump went the way she faced, 2 of 3 failed jumps of the live check (12-03 14:0x) went off
+                # 30-50 deg; no arrow pointing there in time, no jump
+                joystick.steer(heading, run=False)
+                aligned = False
+                for _ in self.loop(timeout=self.LINK_TURN, skip_first=False):
+                    facing = self.minimap.update(self.device.image, rotation=True).rotation
+                    if facing is not None and abs(angle_diff(facing, heading)) <= self.LINK_FACING:
+                        aligned = True
+                        break
+                if not aligned:
+                    logger.warning(f'Link {kind}: she does not face the landing, no jump')
+                    return 'alignment'
+                joystick.steer(heading, run=True)
+                joystick.jump()
+            else:
+                joystick.steer(heading, run=True)
+            # Held towards the landing until she is across, LINK_HOLD seconds at most; then until she stands
+            done = None
+            for _ in self.loop(timeout=self.LINK_HOLD.get(kind, 1.), skip_first=False):
+                done = measure()
+                if done is not None and done[0] >= need:
                     break
-            joystick.steer(heading, run=True)
-            joystick.jump()
-        else:
-            joystick.steer(heading, run=True)
-        # Held towards the landing until she is across, LINK_HOLD seconds at most; then until she stands
-        done = None
-        for _ in self.loop(timeout=self.LINK_HOLD.get(kind, 1.), skip_first=False):
-            done = progress()
-            if done is not None and done >= need:
-                break
-        joystick.release()
+        finally:
+            joystick.release()
         for _ in self.loop(timeout=self.LINK_SETTLE, skip_first=False):
-            last, done = done, progress()
-            if last is not None and done is not None and abs(done - last) < 0.2:
+            last, done = done, measure()
+            if last is not None and done is not None and abs(done[0] - last[0]) < 0.2:
                 break
         if done is None:
-            return True
-        ok = done >= need
-        logger.info(f'Link {kind}: {done:.1f}m of {across:.1f}m across, {"over" if ok else "failed"}')
+            logger.warning(f'Link {kind}: no fix after it, unknown')
+            return 'unknown'
+        forward, cross = done
+        # Forward is not enough: the live check counted a jump that went 5.9 m to the side as over
+        ok = forward >= need and cross <= self.LINK_CROSS
+        logger.info(f'Link {kind}: {forward:.1f}m of {across:.1f}m across, {cross:.1f}m off the line, '
+                    f'{"over" if ok else "failed"}')
         if ok:
             self._nav_count(f'link_{kind}_ok')
-        return ok
+        return 'over' if ok else 'failed'
 
     def nav_beacon_fix(self):
         """
@@ -898,7 +920,7 @@ class MapControl(NavState):
                     result = self._goto_around(waypoint, end=end)
                     if result == ['arrive'] and link:
                         landing = waypoints[index + 1].position
-                        if not self.nav_link(kind, waypoint.position, landing):
+                        if self.nav_link(kind, waypoint.position, landing) in ('failed', 'alignment'):
                             here = self.minimap.position
                             if here is not None:
                                 self.nav_block(here, bearing(here, landing))
