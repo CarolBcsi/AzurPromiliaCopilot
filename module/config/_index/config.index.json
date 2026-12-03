@@ -146,7 +146,9 @@
   },
   "tool": {
     "file": "tool/tool_config.json",
-    "i18n": [],
+    "i18n": [
+      "tool/tool_i18n.json"
+    ],
     "config": {
       "task": [],
       "group": []
