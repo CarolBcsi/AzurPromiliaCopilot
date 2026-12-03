@@ -59,8 +59,10 @@ def _ref(entry):
 
 # Shop groups of the 栗栗花商店 (shop.groupId), their goods become HomeShopGoods
 HOME_SHOP_GROUPS = (20000, 20001)
-# 特殊兑换, the shop of 夏露露村's 村长: its eggs become CodexShopEgg
-CODEX_EGG_SHOPS = (130100,)
+# Shops that sell for a soft currency and refresh their limits, their goods become ShopGoods: 特殊兑换, 危机讨伐 and
+# 日渡尘影 (商城 > 资源交换), the 家园商店 tabs of 闪亮奇珍, 星轨兑换 (商城), 星光商店 (an event)
+SHOP_PLAN_SHOPS = (130100, 502, 504, 200021, 200022, 200023, 200024, 200025, 200026, 401, 402, 403,
+                   100101, 100102, 100103)
 # Texts of pet_egg that name the species it hatches, '、' between several: (pattern, the egg always hatches one)
 EGG_HATCH_TEXTS = (
     (re.compile(r'可以孵化出(.+?)的蛋'), True),  # 小雪狼蛋; 曦光之蛋 lists six
@@ -1007,18 +1009,44 @@ class Generator:
             kwargs = self.kw(row, 'EggHatch', _int(row['id']))
             kwargs.update(egg=_int(row['id']), species=tuple(species), sure=sure and bool(species))
             hatch.add('EggHatch', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        shop = self.module('codex', 'shop', ['CodexShopEgg'])
-        for row in sorted(self.data.load('shop_goods'), key=lambda r: (r['shop'] or 0, r['order'] or 0, _int(r['id']))):
-            if row['shop'] not in CODEX_EGG_SHOPS or row['deleted']:
-                continue
-            item, cost = _refs(row['item'], tables=('pet_egg',)), _refs(row['cost'])
+        self.finish('codex', [entry, hatch])
+
+    def gen_shop(self):
+        """
+        The shops of the purchase plan (tasks/shop): every good with its item, price, limit and refresh
+        """
+        shops = {_int(r['id']): r for r in self.data.load('shops') if _int(r['id']) in SHOP_PLAN_SHOPS}
+        shop_module = self.module('shop', 'shop', ['Shop'])
+        goods_module = self.module('shop', 'goods', ['ShopGoods'])
+        currencies = defaultdict(list)
+        rows = sorted((r for r in self.data.load('shop_goods') if r['shop'] in shops and not r['deleted']),
+                      key=lambda r: (SHOP_PLAN_SHOPS.index(r['shop']), r['order'] or 0, _int(r['id'])))
+        for row in rows:
+            item = tuple(_ref(e) for e in row['item'])
+            cost = tuple(_ref(e) for e in row['cost'])
             if not item or not cost:
                 continue
-            kwargs = self.kw(row, 'CodexShopEgg', _int(row['id']))
-            kwargs.update(shop=row['shop'], egg=item[0][1], cost=self.use(cost)[0], limit=row['limit'] or 0,
-                          refresh=(row['refresh_type'] or 0, row['refresh_param'] or ''), order=row['order'] or 0)
-            shop.add('CodexShopEgg', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('codex', [entry, hatch, shop])
+            self.use(item + cost)
+            currencies[row['shop']].append(cost[0][:2])
+            condition = row.get('condition') or ''
+            level = _int(condition.split('#')[1]) if condition.startswith('2004#') else 0
+            kwargs = self.kw(row, 'ShopGoods', _int(row['id']))
+            kwargs.update(shop=row['shop'], item=item[0], cost=cost[0],
+                          limit=row['limit'] if row['limit'] not in (None, 0) else -1,
+                          refresh=(row['refresh_type'] or 0, str(row['refresh_param'] or '')),
+                          player_level=level, order=row['order'] or 0, rarity=row.get('rarity') or 0)
+            goods_module.add('ShopGoods', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for ident in SHOP_PLAN_SHOPS:
+            row = shops.get(ident)
+            if row is None:
+                continue
+            costs = currencies.get(ident) or [('', 0)]
+            currency = max(set(costs), key=costs.count)
+            kwargs = self.kw(row, 'Shop', ident)
+            kwargs.update(currency=currency, group=_int(row.get('group')),
+                          mall=(row.get('source') or {}).get('table') == 'mall_shop')
+            shop_module.add('Shop', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('shop', [shop_module, goods_module])
 
     def gen_grow(self):
         """Level curves and breakthrough ranks of characters, kibo and 灵子, experience items, world difficulties"""
@@ -1210,6 +1238,7 @@ class Generator:
         self.gen_gather()
         self.gen_kibo()
         self.gen_codex()
+        self.gen_shop()
         self.gen_grow()
         self.gen_story()
         self.gen_items()
