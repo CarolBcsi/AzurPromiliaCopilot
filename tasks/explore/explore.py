@@ -41,6 +41,14 @@ EXPLORE_WALK = 700.
 EXPLORE_THRESHOLD = 3.
 # Checks in a row the big map cannot be read in before a plane is given up
 EXPLORE_UNREAD = 2
+# Exploration experience of an activation, explore table: exploreType 1 星脉激活 70, 6 小型星脉激活 15. It raises
+# the exploration level of the map (its rewards: 尤尼, crystals, flight at level 2); there is no 星识经验 in it, the
+# player level comes from daily activity (600 per tier) and stamina (300 per run of 30)
+EXPLORE_EXP = {'star_node': 70, 'simple_node': 15}
+# Seconds of the teleport and the activation of a node, besides the walk
+EXPLORE_NODE_SECONDS = 30
+# Metres per second of a walk, a road metre; an off-road metre counts OFFROAD of them (Gather's leg_value)
+WALK_SPEED = 6.
 
 # Results of a node
 ACTIVATED = 'activated'
@@ -77,6 +85,19 @@ def explore_nodes(plane):
             if t.kind in EXPLORE_KINDS and t.plane_id == plane.id and t.position and t.landing]
 
 
+def explore_value(node, cost):
+    """
+    Args:
+        node (Teleport):
+        cost (float): The way to it in road metres, an off-road metre counts OFFROAD
+
+    Returns:
+        float: Exploration experience per minute of going there and activating it
+    """
+    minutes = (cost / WALK_SPEED + EXPLORE_NODE_SECONDS) / 60
+    return EXPLORE_EXP.get(node.kind, 0) / minutes
+
+
 class ExploreWays:
     """
     Ways from landings to nodes on the walk grid and the roads, each computed once
@@ -108,16 +129,24 @@ class ExploreWays:
             limit (float): Metres a walk may have
 
         Returns:
-            Teleport | None: The node with the cheapest way from an activated landing, None if none is within limit
+            Teleport | None: The node with the most exploration experience per minute, from the activated landing
+                with the cheapest way to it; None if none is within limit. A 星脉节点 (70) also opens the map of its
+                region, it goes before a 简易节点 (15) four times nearer
         """
-        best, best_cost = None, math.inf
+        best, best_value = None, 0.
         for node in nodes:
+            cost = math.inf
             for landing in landings:
                 if math.dist(landing.landing, node.position) > limit:
                     continue
-                metres, cost = self.way(landing, node)
-                if metres <= limit and cost < best_cost:
-                    best, best_cost = node, cost
+                metres, way = self.way(landing, node)
+                if metres <= limit:
+                    cost = min(cost, way)
+            if cost == math.inf:
+                continue
+            value = explore_value(node, cost)
+            if value > best_value:
+                best, best_value = node, value
         return best
 
 

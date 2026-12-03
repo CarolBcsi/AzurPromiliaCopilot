@@ -80,15 +80,26 @@ class TestNodes:
 
     def test_order(self):
         ways = ExploreWays(100000)
-        todo = [t for t in explore_nodes(100000) if t.id not in ACTIVATED_IDS]
+        # The nodes of 新芽山谷 itself, the ones landing on other maps are activated on this account
+        todo = [t for t in explore_nodes(100000) if t.id not in ACTIVATED_IDS + (1000100, 1000101)]
         first = ways.next_node(todo, teleports(ACTIVATED_IDS))
-        # The south and east first: 残迹深涧 237 m from 狼嚎平原, 风障山坞 164 m from 缘岩山地
-        assert first.id in (1000012, 1000014)
+        # Experience per minute: the 星脉节点 雾叶密林 (70, 531 m from 灰石遗迹) before the 简易节点 风障山坞 and
+        # 残迹深涧 (15, 164 m and 237 m)
+        assert first.id == 1000003
+        simple = [t for t in todo if t.kind == 'simple_node']
+        assert ways.next_node(simple, teleports(ACTIVATED_IDS)).id in (1000012, 1000014)
         # The north is more than 700 m from every activated landing
         assert ways.next_node(teleports(NORTH_IDS), teleports(ACTIVATED_IDS)) is None
         # With 雾叶密林 activated, 帝那图姆 comes within reach
         node = ways.next_node(teleports(NORTH_IDS), teleports(ACTIVATED_IDS + (1000003,)))
         assert node is not None and node.id == 1000016
+
+    def test_value(self):
+        from tasks.explore.explore import explore_value
+        star, simple = Teleport.find(1000003), Teleport.find(1000012)
+        # 70 for a star node, 15 for a simple node; per minute of 30 s at the node plus the walk at 6 m/s
+        assert abs(explore_value(star, 0) - 140.) < 1e-6
+        assert abs(explore_value(simple, 360) - 15 / 1.5) < 1e-6
 
 
 class TestExplore:
