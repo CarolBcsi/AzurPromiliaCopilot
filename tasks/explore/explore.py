@@ -43,6 +43,8 @@ EXPLORE_FOG_WALK = 1000.
 EXPLORE_THRESHOLD = 3.
 # Checks in a row the big map cannot be read in before a plane is given up
 EXPLORE_UNREAD = 2
+# Metres the HUD distance of the tracked node may change between two reads (one every 8 m reckoned)
+BEACON_JUMP = 40
 # Exploration experience of an activation, explore table: exploreType 1 星脉激活 70, 6 小型星脉激活 15. It raises
 # the exploration level of the map (its rewards: 尤尼, crystals, flight at level 2); there is no 星识经验 in it, the
 # player level comes from daily activity (600 per tier) and stamina (300 per run of 30)
@@ -175,6 +177,8 @@ class Explore(FieldCombat, ChestOpen):
 
     # The node tracked for the walk in the fog, its marker on the world HUD is the position (nav_beacon_fix)
     explore_beacon = None
+    # HUD distance of its last marker read
+    explore_beacon_distance = None
     # Heights of the walk to it: the node, the landing it started from, the HUD distance of the first marker
     explore_beacon_heights = None
 
@@ -191,6 +195,12 @@ class Explore(FieldCombat, ChestOpen):
         if marker is None or camera is None:
             logger.info(f'Beacon {node.cn}: {marker}, camera {camera}')
             return None
+        # The distance changes as fast as she runs: a jump is a misread (live: 690m read as 69046)
+        last = self.explore_beacon_distance
+        if last is not None and abs(marker.distance - last) > BEACON_JUMP:
+            logger.info(f'Beacon {node.cn}: {marker} after {last}m, a misread')
+            return None
+        self.explore_beacon_distance = marker.distance
         position = marker_position(marker, node.position, camera + GotoController.CONE_OFFSET,
                                    height=self.explore_beacon_height(marker.distance))
         logger.info(f'Beacon {node.cn}: {marker}, camera {camera:.0f} -> {position}')
@@ -269,6 +279,7 @@ class Explore(FieldCombat, ChestOpen):
         finally:
             self.explore_beacon = None
             self.explore_beacon_heights = None
+            self.explore_beacon_distance = None
         # Stop tracking where the map opens at a known place: at the node, else back at the landing (live: the
         # reckoned position was off, the node stayed tracked)
         if arrived:
@@ -402,7 +413,7 @@ class Explore(FieldCombat, ChestOpen):
                 self.explore_unknown.discard(node)
             if result in (ACTIVATED, ALREADY):
                 self.explore_activated.add(node)
-                if fog:
+                if fog and result == ACTIVATED:
                     # Its region of the map is open now, the next run plans there as on any map
                     logger.info(f'Explore: {node.cn} opened its region of {plane.cn}')
                     break

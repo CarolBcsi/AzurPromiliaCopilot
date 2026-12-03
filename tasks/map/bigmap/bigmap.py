@@ -165,6 +165,8 @@ class BigMap(UI):
     teleport_locked = set()
     # Teleports not found on the map, by how many times in a row; locked after TELEPORT_MISSES
     teleport_missing = {}
+    # Teleports tracked (追踪) by teleport_track(), their icon on the map looks different then
+    teleport_tracked = set()
 
     """
     Map and zoom
@@ -738,6 +740,11 @@ class BigMap(UI):
         if not predicted and is_icon_covered(self.device.image, self.view, point):
             logger.info(f'Teleport icon covered at ({point[0]:.0f}, {point[1]:.0f}), tap it all the same')
             return point
+        if predicted and teleport in self.teleport_tracked:
+            # A node tracked has another icon on the map (live: 融冬湖 0.82 before 追踪, 0.20 after): tap where the
+            # view puts it, the title of the detail tells
+            logger.info(f'Teleport icon of {teleport.cn} tracked, tap ({point[0]:.0f}, {point[1]:.0f})')
+            return point
         logger.warning(f'{teleport.cn} is not drawn at ({point[0]:.0f}, {point[1]:.0f}), similarity {similarity:.3f}')
         return None
 
@@ -921,7 +928,12 @@ class BigMap(UI):
                     self.appear_then_click(BIGMAP_UNTRACK, interval=2)
                 else:
                     self.appear_then_click(BIGMAP_TRACK, interval=2)
-        logger.attr('TeleportTracked', f'{teleport.cn}: {track if done else not track}')
+        tracked = track if done else not track
+        if tracked:
+            self.teleport_tracked.add(teleport)
+        else:
+            self.teleport_tracked.discard(teleport)
+        logger.attr('TeleportTracked', f'{teleport.cn}: {tracked}')
         self.ui_goto_main()
         return done
 
