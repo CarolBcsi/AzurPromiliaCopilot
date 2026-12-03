@@ -36,7 +36,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | BattlePass | 普罗米利亚游记：任务经验与奖励一键领取、读取等级 | ✓ 实机 |
 | DataUpdate | 资源面板：秘虹晶、尤尼、体力、往厄残影次数、晶钥石 | ✓ 实机 |
 | WorldFight | 野外精英：先看每日 / 每周「击败或星结头目或特异体奇波」还差几只（危机讨伐的首领也算，通常已完成，此时不出门），需要时从已激活的传送点按路程打新芽山谷最近的精英；队伍都低血量时不打，不用复活道具 | 实机 12-03：4 次运行赢 1 次（步行卡住），重跑不做事；步行到达稳定后再默认开启（默认关闭） |
-| KiboCatch | 星结奇波：按栖息地选点、传送步行、扫描锁定、选卡投掷 | 实机星结过 3 只，无人值守还没成功：准星要对准奇波本身（默认关闭） |
+| KiboCatch | 星结奇波：按栖息地选点、传送步行、按名牌 / 扫描瞄准、选卡投掷，每次投掷记录结果（星结成功 / 命中未成功 / 未命中退卡） | 无人值守 0 只：12-03 / 12-04 实机 7 投 0 中（选中≠命中）；下一步按名牌跟踪奇波身体（默认关闭） |
 | Gather | 采集：按道具 / 分类 / 订单缺口，道路规划，花草、木、矿、奇波蛋 | 实机部分成功，石缝崖边的点会学会跳过（默认关闭） |
 | Chest | 野外宝箱：一次性宝箱，路上的 HUD 宝箱标记 | 可达的一次性宝箱已开完，随机宝箱检测验证中（默认关闭） |
 | Explore | 激活传送点：按每分钟步行能拿到的探索经验选节点，迷雾里航位推算，没有任何读数的地图跳过；路上的宝箱顺手开 | 实机激活 残迹深涧·简易节点；风障山坞（崖壁）、雾叶密林（峡谷）还走不到；弗利斯城邦 全图迷雾待解（默认关闭） |
@@ -45,7 +45,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | KiboCodex | 奇波图鉴：每周逐页读星临图志，记录已收集的奇波，供孵化、换蛋、星结使用 | ✓ 实机（92/215） |
 | KiboEggShop | 特殊兑换：夏露露村村长处用精致的贝壳换奇波蛋，图鉴缺少优先，其次家园工种；改为先换抽卡资源和限购物品（主人 2026-12-03） | ✓ 实机换蛋（默认关闭），新排序开发中 |
 
-任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > KiboEggShop > KiboDuel > DailyQuest > BattlePass > Explore > Gather > Chest > DataUpdate`。
+任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > KiboEggShop > KiboDuel > DailyQuest > BattlePass > Explore > Gather > Chest > DataUpdate`。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。
 
 ## 里程碑
