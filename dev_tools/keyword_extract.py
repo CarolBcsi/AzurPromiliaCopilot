@@ -357,8 +357,18 @@ class Generator:
                     kwargs.update(labor_places=tuple(sorted(places.items())))
             if limits.get(group):
                 kwargs.update(limits=tuple(sorted(limits[group])))
+            if rows[0].get('size'):
+                kwargs.update(size=tuple(rows[0]['size']))
             building.add('HomeBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(building)
+        block = self.module('home', 'block', ['HomeBlock'])
+        for row in sorted(self.data.load('home_blocks'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'HomeBlock', _int(row['id']))
+            kwargs.update(group=row['group'], level=row['level'], sequence=row['sequence'],
+                          block_type=row['block_type'], start=tuple(row['start'] or ()), end=tuple(row['end'] or ()),
+                          size=tuple(row['size'] or ()), unlock=row['unlock'] or '')
+            block.add('HomeBlock', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        modules.append(block)
         # Production recipes
         product = self.module('home', 'product', ['HomeProduct'])
         for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
@@ -865,7 +875,28 @@ class Generator:
             kwargs.update(item=item, power=row['catch_value'], quality=row['quality'] or 0,
                           rarity_order=row['rarity_order'], fixed=row['fixed'])
             card.add('StarlinkCardKind', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('kibo', [labour, species, card])
+        # Where each codex species is obtained
+        source = self.module('kibo', 'source', ['KiboSource'])
+        eggs = {_int(r['id']) for r in self.data.load('kibo_eggs')}
+        regions = {_int(r['id']): r for r in self.data.load('world_regions')}
+        for row in sorted(self.data.load('kibo_sources'), key=lambda r: (r['codex'], _int(r['id']))):
+            kwargs = self.kw(row, 'KiboSource', _int(row['id']))
+            region = regions.get((row['hint_place'] or {}).get('region_id') or 0)
+            kwargs.update(
+                codex=row['codex'], codex_suffix=row['codex_suffix'] or '', rarity=row['rarity'] or 0,
+                catchable=row['catchable'],
+                wild=tuple((w['plane'], _round(w['position'][0]), _round(w['position'][1])) for w in row['wild']),
+                fights=tuple((f['plane'], _round(f['position'][0]), _round(f['position'][1]), f['kind'], f['group'])
+                             for f in row['fights']),
+                bosses=tuple(row['bosses']), eggs=tuple(e['egg'] for e in row['eggs'] if e['egg'] in eggs),
+                egg_shops=tuple((e['egg'], s['good'], s['shop']) for e in row['eggs'] for s in e['shops']),
+                egg_wild=tuple((e['egg'], w['plane'], _round(w['position'][0]), _round(w['position'][1]))
+                               for e in row['eggs'] for w in e['wild']),
+                habitat=tuple(row['habitat']), hint=(row['hint'] or {}).get('zh-CN', ''),
+                hint_plane=region['plane'] if region else 0, hint_region=region and _int(region['id']) or 0,
+                refresh=(row['refresh'] or {}).get('daily') or '')
+            source.add('KiboSource', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        self.finish('kibo', [labour, species, card, source])
 
     def gen_codex(self):
         """
