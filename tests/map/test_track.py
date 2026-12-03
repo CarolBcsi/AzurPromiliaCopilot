@@ -57,6 +57,9 @@ class TestMarkerPosition:
         assert math.dist(player, (100. - 7.071, 200. + 7.071)) < 0.01
         # No distance read, no position
         assert marker_position(TrackedMarker((640, 300), 0), node, 0.) is None
+        # The HUD distance is 3D: 712 m to 融冬湖·星脉节点 from 弗利斯城邦's landing, 99 m lower, is 705 m on the map
+        player = marker_position(TrackedMarker((640, 300), 712), node, 0., height=-99.)
+        assert abs(math.dist(player, node) - 705.1) < 0.1
 
 
 class TestTrackButton:

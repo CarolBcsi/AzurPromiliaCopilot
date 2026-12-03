@@ -21,7 +21,7 @@ from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from tasks.chest.chest import ChestOpen
+from tasks.chest.chest import ChestOpen, node_heights
 from tasks.combat.field import FieldCombat
 from tasks.map.bigmap.track import marker_position, tracked_marker
 from tasks.map.control.waypoint import GotoController
@@ -175,6 +175,8 @@ class Explore(FieldCombat, ChestOpen):
 
     # The node tracked for the walk in the fog, its marker on the world HUD is the position (nav_beacon_fix)
     explore_beacon = None
+    # Heights of the walk to it: the node, the landing it started from, the HUD distance of the first marker
+    explore_beacon_heights = None
 
     def nav_beacon_fix(self):
         """
@@ -189,9 +191,30 @@ class Explore(FieldCombat, ChestOpen):
         if marker is None or camera is None:
             logger.info(f'Beacon {node.cn}: {marker}, camera {camera}')
             return None
-        position = marker_position(marker, node.position, camera + GotoController.CONE_OFFSET)
+        position = marker_position(marker, node.position, camera + GotoController.CONE_OFFSET,
+                                   height=self.explore_beacon_height(marker.distance))
         logger.info(f'Beacon {node.cn}: {marker}, camera {camera:.0f} -> {position}')
         return position
+
+    def explore_beacon_height(self, distance):
+        """
+        Metres the tracked node is above the player, for the 3D distance on the HUD: the player goes from the height
+        of the landing to the one of the node as the distance shrinks (no ground height under the fog yet)
+
+        Args:
+            distance (int): HUD distance of the marker now
+
+        Returns:
+            float:
+        """
+        heights = self.explore_beacon_heights
+        if heights is None:
+            return 0.
+        node, start, first = heights
+        if first is None:
+            first = distance
+            self.explore_beacon_heights = (node, start, first)
+        return (node - start) * min(distance / max(first, 1), 1.)
 
     def explore_beacon_walk(self, node):
         """
@@ -210,7 +233,11 @@ class Explore(FieldCombat, ChestOpen):
             return False
         # After the big map: the walk starts from the landing, its reckoning too
         self.map_init(teleport.arrival_plane, teleport.landing)
+        heights = node_heights(plane)
+        start = heights.get(teleport.id)
         self.explore_beacon = node
+        self.explore_beacon_heights = (heights[node.id], start, None) \
+            if node.id in heights and start is not None else None
         try:
             walk = self.nav_walk(plane)
             roads = load_roads(plane) if walk is not None else None
@@ -219,8 +246,15 @@ class Explore(FieldCombat, ChestOpen):
             arrived = self.route_walk(points[:-1], stop, threshold=EXPLORE_THRESHOLD) == 'arrive'
         finally:
             self.explore_beacon = None
-        here = self.minimap.position or (node.position if arrived else None)
-        if here is not None and not self.teleport_track(node, track=False, centre=here):
+            self.explore_beacon_heights = None
+        # Stop tracking where the map opens at a known place: at the node, else back at the landing (live: the
+        # reckoned position was off, the node stayed tracked)
+        if arrived:
+            centre = node.position
+        else:
+            self.teleport(teleport)
+            centre = teleport.landing
+        if not self.teleport_track(node, track=False, centre=centre):
             logger.warning(f'Explore {node.cn}: still tracked')
         return arrived
 
@@ -259,6 +293,11 @@ class Explore(FieldCombat, ChestOpen):
             return UNVERIFIED
         self.teleport_locked.add(node)
         return STORY if self.explore_story else FAILED
+
+    @cached_property
+    def explore_unknown(self):
+        # Nodes of a map that could not be read, neither activated nor locked as far as this run knows
+        return set()
 
     @cached_property
     def explore_activated(self):
@@ -314,8 +353,12 @@ class Explore(FieldCombat, ChestOpen):
             # The big map cannot be read: a map never explored is all fog (live: 弗利斯城邦 at 探索度 lv0), its nodes
             # are not activated. Walking there needs the marker of a tracked node for a position; a node not drawn
             # in the fog cannot be tracked (live: 丰饶谷地 near the landing drawn, 弗利斯城·星脉节点 not)
-            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, {len(unread)} nodes count as not '
-                           f'activated, its nodes are walked to by their marker')
+            logger.warning(f'Explore: the big map of {plane.cn} cannot be read, {len(unread)} nodes unknown, '
+                           f'walked to by their marker')
+            # Unknown, not locked: a map that cannot be read says nothing of a node; tracking it (追踪 or 传送 in
+            # its detail) does. Kept out of the teleports of this run (no teleport to them is tried) and out of
+            # the record
+            self.explore_unknown |= set(unread)
             self.teleport_locked |= set(unread)
             todo = todo + unread
         ways = ExploreWays(plane)
@@ -332,6 +375,9 @@ class Explore(FieldCombat, ChestOpen):
             result = self.explore_node(node, fog=fog)
             logger.attr('Explore', f'{node.cn}: {result}')
             results[node] = result
+            if result in (ACTIVATED, ALREADY, FAILED):
+                # Known now: activated, or 追踪 in its detail
+                self.explore_unknown.discard(node)
             if result in (ACTIVATED, ALREADY):
                 self.explore_activated.add(node)
                 if fog:
@@ -355,6 +401,8 @@ class Explore(FieldCombat, ChestOpen):
                 logger.warning(f'Explore: {plane.cn} is not reachable yet')
                 continue
             results.update(self.explore_plane(plane, limit))
+        # What the fog left unknown is not recorded as locked for the other tasks
+        self.teleport_locked -= self.explore_unknown
         self.world_teleports_save(record)
         logger.attr('ExploreResults', {t.cn: r for t, r in results.items() if r != ALREADY})
         self.ui_goto_main()

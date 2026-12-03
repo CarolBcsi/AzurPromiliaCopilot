@@ -77,7 +77,7 @@ def tracked_marker(main, kind=None):
     return None
 
 
-def marker_position(marker, node, camera, fov=CAMERA_FOV):
+def marker_position(marker, node, camera, fov=CAMERA_FOV, height=0.):
     """
     Where the player is from a tracked marker.
 
@@ -86,12 +86,15 @@ def marker_position(marker, node, camera, fov=CAMERA_FOV):
         node (tuple[float, float]): World (x, z) of the node tracked
         camera (float): Bearing of the screen centre, degrees clockwise from north (z up)
         fov (float): Horizontal field of view, degrees
+        height (float): Metres the node is above the player: the distance on the HUD is 3D (296 m to 雾叶密林 from
+            灰石遗迹, 60 m higher, 290 m on the map; 712 m to 融冬湖 from 弗利斯城邦's landing, 99 m lower, 705 m)
 
     Returns:
         tuple[float, float] | None: World (x, z) of the player, None if the distance is unreadable
     """
     if not marker.distance:
         return None
+    distance = math.sqrt(max(marker.distance ** 2 - height ** 2, 0.))
     focal = SCREEN_CENTRE_X / math.tan(math.radians(fov / 2))
     bearing = math.radians(camera) + math.atan2(marker.point[0] - SCREEN_CENTRE_X, focal)
-    return (node[0] - marker.distance * math.sin(bearing), node[1] - marker.distance * math.cos(bearing))
+    return (node[0] - distance * math.sin(bearing), node[1] - distance * math.cos(bearing))

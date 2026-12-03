@@ -219,3 +219,14 @@ class TestBeacon:
         # 弗利斯城·星脉节点 not activated by the stub: the next ones within EXPLORE_FOG_WALK, by value, 丰饶谷地 too
         beacons = [c[1] for c in script.calls if c[0] == 'beacon']
         assert beacons[:2] == [1010003, 1010002] and 1010014 in beacons
+
+    @image('base/world_day.webp')
+    def test_beacon_height(self, main: Explore):
+        # From 丰饶谷地 (326.6 m) to 融冬湖·星脉节点 (241.2 m): 85 m below at the start, the player's height goes to
+        # the node's as the distance shrinks
+        main.explore_beacon_heights = (241.2, 326.6, None)
+        assert abs(main.explore_beacon_height(600) + 85.4) < 0.1
+        assert abs(main.explore_beacon_height(300) + 42.7) < 0.1
+        assert abs(main.explore_beacon_height(0)) < 0.1
+        main.explore_beacon_heights = None
+        assert main.explore_beacon_height(300) == 0.
