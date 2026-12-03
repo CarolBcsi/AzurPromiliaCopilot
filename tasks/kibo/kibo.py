@@ -11,7 +11,9 @@ route record keeps a visited spot out until the 04:00 refresh, a spot without ki
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from tasks.codex.record import CodexRecord
 from tasks.kibo.catch import KiboCatchUI
+from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.target import KIBO_PLANES, KiboSpotLog, kibo_spots, target_species
 from tasks.map.route.planner import plan_route
@@ -27,6 +29,8 @@ SPOT_SECONDS = 60.
 SPOT_CATCHES = 3
 # Hours before the next try when the kibo near the teleports ran out
 RETRY_HOURS = 6
+# A spot of a species the codex lacks weighs this many kibo in the order of the legs
+MISSING_WEIGHT = 2
 
 
 class KiboHuntOver(Exception):
@@ -82,16 +86,24 @@ class KiboCatch(KiboCatchUI, World):
         """
         species = self.kibo_species()
         log = self.kibo_log
+        # Any species counts for the quests; one the codex lacks also moves the codex and 奇波侦查队, its spots first
+        missing = set()
+        if species is None:
+            missing = {s.id for s in missing_species(CodexRecord.for_config(self.config.config_name))}
 
         def value(leg):
-            kibo = sum(max(log.caught(t) if log is not None else 0, 1) for t in leg.targets)
+            kibo = sum(max(log.caught(t) if log is not None else 0, 1) * (MISSING_WEIGHT if t.ref in missing else 1)
+                       for t in leg.targets)
             seconds = leg.length / 6 + TELEPORT_SECONDS + len(leg.targets) * SPOT_SECONDS
             return kibo / seconds
 
         plans = []
         for plane in KIBO_PLANES:
             teleports = self.world_teleports(plane)
-            spots = record.filter(kibo_spots(plane, teleports, species=species, log=log))
+            spots = kibo_spots(plane, teleports, species=species, log=log)
+            if missing:
+                spots.sort(key=lambda t: t.ref not in missing)
+            spots = record.filter(spots)
             spots = spots[:max(need * 2, 8)]
             if not spots:
                 continue

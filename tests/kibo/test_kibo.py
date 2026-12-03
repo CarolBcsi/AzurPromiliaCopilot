@@ -174,3 +174,22 @@ class TestKiboHunt:
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
         assert main.teleported[0] in main.locked
         assert main.teleported[-1].arrival_plane_id != first.plane
+
+
+class TestKiboCodexOrder:
+    def test_missing_species_first(self, tmp_path, monkeypatch):
+        import json
+
+        from tasks.codex import record as codex_record
+        main = StubKibo()
+        # The codex was never read: no species counts as missing, the plans as before
+        assert main.kibo_plans(record_at(tmp_path), need=4)
+        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        keep = [t for leg in plans[0].legs for t in leg.targets][-1].ref
+        everything = {t.ref for plan in plans for leg in plan.legs for t in leg.targets}
+        # A codex with everything but the species of the last spot: its spots lead the first map now
+        file = tmp_path / 'apc.codex.json'
+        file.write_text(json.dumps({'collected': sorted(everything - {keep}), 'time': 1}), encoding='utf-8')
+        monkeypatch.setattr(codex_record.CodexRecord, 'for_config', classmethod(lambda cls, name: cls(str(file))))
+        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        assert plans[0].legs[0].targets[0].ref == keep

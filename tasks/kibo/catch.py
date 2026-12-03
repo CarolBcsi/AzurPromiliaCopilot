@@ -79,6 +79,10 @@ OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 
 # ms of still camera before the selection is read: the rate shows a few hundred ms after the crosshair came near
 AIM_SETTLE = 500
+# The release while the finger moves: 16 moves of 4 px back and forth, a quarter of a second. Untested live: the unit
+# of minInput is not known, the next session tries several shakes
+AIM_RELEASE_STEPS = 16
+AIM_RELEASE_STEP = 4
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
 AIM_STEP = 6
 AIM_REACH = 72
@@ -147,6 +151,28 @@ class AimHold:
         self._move_to((x, y), wait=wait)
 
     def release(self):
+        self.builder.up().commit()
+        self._send()
+
+    def release_moving(self, direction=(1, 0), steps=AIM_RELEASE_STEPS, step=AIM_RELEASE_STEP):
+        """
+        Release while the finger still moves: the aim assist of the game (准心吸附, mobile strength 3: capture within
+        190 UI px, minInput 0.02) only pulls the crosshair onto a target while there is input, a finger held still
+        releases the plain crosshair ray. The finger shakes along `direction` around where it is, one move per
+        frame of the game (16 ms), so it gives input without turning the camera away, and lifts at the start point.
+
+        Args:
+            direction (tuple): Way to shake, e.g. towards the aimed point
+            steps (int): Moves before the release, even
+            step (float): px of each move
+        """
+        dx, dy = direction
+        norm = float(np.hypot(dx, dy)) or 1.
+        dx, dy = dx / norm * step, dy / norm * step
+        x, y = self.point
+        for i in range(steps):
+            sign = 1 if i % 2 == 0 else 0
+            self.builder.move(x + dx * sign, y + dy * sign).commit().wait(16)
         self.builder.up().commit()
         self._send()
 
@@ -230,6 +256,8 @@ class KiboCatchUI(UI):
     kibo_seen = False
     # The plate icon and the offset of the last plate aim, None if the throw was not aimed by a plate
     aim_last = None
+    # px from the crosshair to the aimed point at the last look, the way the finger moves at the release
+    aim_error = None
     # The throws of the last catch(): dict(plate, offset, rate, result 'hit' / 'miss')
     throws_log = []
 
@@ -589,6 +617,7 @@ class KiboCatchUI(UI):
             if abs(ex) <= AIM_ON and abs(ey) <= AIM_ON:
                 # Two fresh looks in a row on the kibo, the second one after the camera settled
                 on += 1
+                self.aim_error = (ex, ey) if (ex, ey) != (0, 0) else (1, 0)
                 if on >= 2:
                     self.aim_last = (plate.icon, offset)
                     logger.info(f'Crosshair on the kibo of {plate}, offset {offset}')
@@ -625,6 +654,7 @@ class KiboCatchUI(UI):
         try:
             # A kibo with its plate on the screen: aim at it at once
             self.aim_last = None
+            self.aim_error = None
             if self.aim_plate(hold, offset=offset):
                 thrown = True
             elif self.aim_find(hold, sweep):
@@ -633,7 +663,7 @@ class KiboCatchUI(UI):
                 thrown = self.aim_plate(hold, offset=offset) or (self.aim_centre(hold) if centre else True)
         finally:
             if thrown:
-                hold.release()
+                hold.release_moving(self.aim_error if self.aim_error is not None else (1, 0))
             else:
                 hold.cancel()
         if thrown:

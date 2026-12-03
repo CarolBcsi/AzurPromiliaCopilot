@@ -21,10 +21,10 @@ from assets.kibo.plate.asset import KIBO_PLATE_ICON
 from module.base.button import get_button
 
 
-# Where the body of a kibo is guessed from the centre of the icon of its plate, screen px. Not measured on a body:
-# by eye the body is 30-60 px below at 20-5 m, this is the start, the throws at one kibo try 40-68 px below
-# (AIM_PATTERN) and log each outcome to calibrate it
-PLATE_BODY = (-15, 40)
+# The body of a kibo from the centre of the icon of its plate, screen px: measured on 10 labelled frames of
+# 嘟噜, 目绒兔 and 萤萤 at 5-20 m, day and night (r4 / r5 sessions): dx -7 to -18, mean -13; dy 30 to 47, mean 38.
+# The plate keeps this offset at any distance, the hit cylinder is 0.5 m: ~62 px at 5 m, ~31 at 10 m, ~16 at 20 m
+PLATE_BODY = (-13, 38)
 # Plates are looked for in this area: the card column, the buttons and the top bar never carry one
 PLATE_AREA = (100, 40, 1180, 640)
 # The dot of the crosshair in the plain ring looks like the icon (0.66-0.69), a plate is never right on it
