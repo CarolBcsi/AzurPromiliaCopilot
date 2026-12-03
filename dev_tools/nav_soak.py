@@ -46,6 +46,8 @@ def main():
                         help='walk the way of the route planner, over the roads where cheaper, as waypoints')
     parser.add_argument('--bench', default='',
                         help='walk the fixed tours of a benchmark file (dev_tools/nav_bench.py), every walk once')
+    parser.add_argument('--fresh', action='store_true',
+                        help='nothing remembered by earlier runs (obstacles, walked cells), the run keeps its own')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -90,6 +92,10 @@ def main():
     os.makedirs(out, exist_ok=True)
     self = NavSoak(args.config)
     self.device.disable_stuck_detection()
+    if args.fresh:
+        # What earlier runs remembered changes the plans: a fresh run starts from the walk grid alone
+        self._learned_file = lambda plane: os.path.join(out, f'walk_{plane}.json')
+        self._blocked_file = lambda plane: os.path.join(out, f'nav_{plane}.json')
 
     teleports = [t for t in Teleport.instances.values()
                  if t.arrival_plane_id == args.plane and t.landing and not t.is_gate]
@@ -256,7 +262,7 @@ def main():
     elapsed = time.time() - start
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
-        bench=os.path.basename(args.bench) if args.bench else None,
+        bench=os.path.basename(args.bench) if args.bench else None, fresh=args.fresh,
         arrived_within_3_5=sum(1 for w in arrived if w['error'] is not None and w['error'] <= 3.5),
         minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
