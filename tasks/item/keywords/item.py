@@ -2753,6 +2753,18 @@ Item_1000009 = Item(
     icon='UI/Icon/Item/tex_icon_item_kibocard10.png',
     icon_file='assets/item/icons/2c23ec414523c273.webp',
 )
+# 幻彩的星结卡
+Item_1000091 = Item(
+    id=1000091,
+    name='Item_1000091',
+    cn='幻彩的星结卡',
+    en='',
+    jp='幻彩のステラカード',
+    quality=4,
+    type=410,
+    icon='UI/Icon/Item/tex_icon_item_kibocard_starcolor.png',
+    icon_file='assets/item/icons/0cf49395f4009a1f.webp',
+)
 # 苗鸡木雕
 Item_1200001 = Item(
     id=1200001,
