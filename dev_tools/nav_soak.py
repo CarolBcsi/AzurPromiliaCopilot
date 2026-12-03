@@ -75,6 +75,7 @@ def main():
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
     from alasio.logger import logger
+    from module.config.config_file import ConfigFile
     from tasks.base.page import page_main
     from tasks.map.bigmap.bigmap import BigMap
     from tasks.map.control.control import MapControl
@@ -117,8 +118,8 @@ def main():
     self.device.disable_stuck_detection()
     if args.fresh:
         # What earlier runs remembered changes the plans: a fresh run starts from the walk grid alone
-        self._learned_file = lambda plane: os.path.join(out, f'walk_{plane}.json')
-        self._blocked_file = lambda plane: os.path.join(out, f'nav_{plane}.json')
+        self._learned_file = lambda plane: ConfigFile('fresh', f'walk_{plane}', folder=out)
+        self._blocked_file = lambda plane: ConfigFile('fresh', f'nav_{plane}', folder=out)
 
     teleports = [t for t in Teleport.instances.values()
                  if t.arrival_plane_id == args.plane and t.landing and not t.is_gate]

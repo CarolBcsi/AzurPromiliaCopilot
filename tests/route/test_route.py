@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
+
+from module.config.config_file import ConfigFile
 import pytest
 
 from tasks.map.keywords import MapLabel, MapPlane, Teleport
@@ -111,10 +113,10 @@ def test_learn(tmp_path):
     assert grid.cost[50, 45] < 1 and math.isinf(grid.cost[50, 50])
     # Jumps of a teleport are not joined
     assert grid.learn([(10, 10), (190, 190)]) == 0
-    file = str(tmp_path / 'learned.json')
-    grid.save_learned(file)
+    file = ConfigFile('apc', 'walk_1', folder=str(tmp_path))
+    file.save(grid.learned())
     fresh = synthetic_grid()
-    assert fresh.load_learned(file) == int(grid.walked.sum())
+    assert fresh.load_learned(file.load()) == int(grid.walked.sum())
     assert fresh.cost[50, 45] < 1 and fresh.line((80, 100), (120, 100)).is_blocked
 
 
@@ -197,7 +199,7 @@ def test_respawn_rules():
 
 
 def test_record(tmp_path):
-    file = str(tmp_path / 'config' / 'apc.route.json')
+    file = ConfigFile('apc', 'route', folder=str(tmp_path / 'config'))
     record = RouteRecord(file)
     now = unix(2026, 12, 2, 10, 0)
     ore, chest, camp = target(1, 1, 1), target(2, 2, 2, kind='chest', reborn=''), target(3, 3, 3, 'enemy_fixed',
@@ -229,7 +231,7 @@ def test_record_learns(tmp_path, monkeypatch):
     import tasks.map.route.record as module
     data = {'version': 'resources 1'}
     monkeypatch.setattr(module, 'plane_data', lambda plane: data['version'])
-    record = RouteRecord(str(tmp_path / 'apc.route.json'))
+    record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
     niche, known, fresh = target(1, 1, 1), target(2, 2, 2), target(3, 3, 3)
     day1, day2 = unix(2026, 12, 2, 10, 0), unix(2026, 12, 3, 10, 0)
     # Failed on one day: tried again, weighs less
@@ -350,10 +352,10 @@ def test_snap_and_parts():
 def test_learned_from_coarser_grid(tmp_path):
     coarse = WalkGrid(np.full((50, 50), LAND, np.uint8), cell=4., origin=(0., 200.), plane=1)
     coarse.learn([(10., 190.), (20., 190.), (30., 190.)])
-    file = str(tmp_path / 'apc.walk_1.json')
-    coarse.save_learned(file)
+    file = ConfigFile('apc', 'walk_1', folder=str(tmp_path))
+    file.save(coarse.learned())
     fine = synthetic_grid()
-    assert fine.load_learned(file) > 0
+    assert fine.load_learned(file.load()) > 0
     # The 4 m cells (2..7, 2) are the 2 m cells (4..15, 4..5)
     assert fine.walked[4:6, 4:16].all() and not fine.walked[6:, :].any() and not fine.walked[:4, :].any()
     assert fine.cells_from([(0, 0)], 4., (0., 200.)) == [(0, 0), (0, 1), (1, 0), (1, 1)]
