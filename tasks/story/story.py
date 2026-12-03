@@ -41,6 +41,7 @@ from tasks.map.interact import INTERACT_AREA
 from tasks.map.world.world import World
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
+from tasks.story.objective import form_name, objective_goal, step_objectives
 from tasks.story.tracker import OCR_TRACKER, quest_state, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
@@ -379,11 +380,35 @@ class StoryQuest(GameTime, QuestJournal, FieldCombat, World):
         logger.hr(f'Story step {state}', level=2)
         if state.window is not None and self.story_time(state.window):
             return
-        target = self.story_target(state)
-        if target is not None:
-            plane, position = target
-            self.world_goto(plane, position, threshold=STORY_ARRIVE)
+        goal = self.story_goal(state)
+        if goal is not None and goal.kind != 'landing':
+            self.world_goto(goal.plane, goal.position, threshold=goal.radius)
+        else:
+            # The data has no place for the target itself: where the game shows it
+            target = self.story_target(state)
+            if target is not None:
+                plane, position = target
+                self.world_goto(plane, position, threshold=STORY_ARRIVE)
+            elif goal is not None:
+                self.world_goto(goal.plane, goal.position, threshold=goal.radius)
         self.story_act(state)
+
+    def story_goal(self, state):
+        """
+        Where the open step's objective is, from the quest graph.
+
+        Args:
+            state (QuestState):
+
+        Returns:
+            StoryGoal | None:
+        """
+        for objective in step_objectives(state.quest, state.step):
+            goal = objective_goal(objective)
+            if goal is not None:
+                logger.attr('StoryGoal', f'{form_name(objective.form)} {objective.kind}: {goal}')
+                return goal
+        return None
 
     def story_target(self, state):
         """

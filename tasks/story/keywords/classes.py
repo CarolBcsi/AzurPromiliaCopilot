@@ -42,6 +42,11 @@ class Quest(Keyword):
         return [QuestTarget.instances[t] for s in self.step_keywords for t in s.targets
                 if t in QuestTarget.instances]
 
+    @property
+    def graph(self):
+        """The client's quest graph: not in this prototype, the data track's keywords have it"""
+        return None
+
 
 @dataclass(repr=False, eq=False)
 class QuestStep(Keyword):
