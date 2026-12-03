@@ -41,10 +41,11 @@
    "links_dropped": 0,
    "player_links": {
     "step": 2,
-    "jump": 3,
-    "drop": 67,
+    "jump": 2,
+    "drop": 62,
     "gap": 2
-   }
+   },
+   "player_links_blocked": 83
   }
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
@@ -107,5 +108,9 @@
    "on_water": 0.0,
    "blocked": 0.0
   }
+ },
+ "colliders": {
+  "scene": 701,
+  "sha256": "7bb35c0ac7ed28ce1f7b8b82cce8ae57497d9a11df4dfb9c045f7b28895f4f9b"
  }
 }
