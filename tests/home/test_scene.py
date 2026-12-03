@@ -356,6 +356,21 @@ class TestPackFrames:
         assert self.settle([previous, melon, melon], HomeShopGoods.find(2010110))[0] == melon[0]
 
 
+class TestPackLimit:
+    @image('home/seed_pack_limit.webp')
+    def test_left_today(self, main: Home):
+        # 月麻种子*10 at 4 packs, past the 3 planned (live 2026-12-03 22:56); 本日限购: 5 left today
+        from tasks.home.seed_shop import OCR_PACK_LIMIT, OCR_PACK_NAME, OCR_PACK_QUANTITY, PACK_MINUS, PACK_PLUS
+        assert ocr(main, OCR_PACK_NAME) == '月麻种子*10'
+        assert ocr(main, OCR_PACK_QUANTITY) == 4
+        assert ocr(main, OCR_PACK_LIMIT) == 5
+        # - and + on both sides of the count
+        x, _ = center(PACK_MINUS)
+        assert 880 < x < 935
+        x, _ = center(PACK_PLUS)
+        assert 1110 < x < 1160
+
+
 class TestShopOpening:
     @image('home/seed_shop_opening.webp')
     def test_opening(self, main: Home):
