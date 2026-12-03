@@ -38,13 +38,18 @@ HATCH_CARD_SHORT = Asset(
         ),
     )
 )
-# Hatchery panel, the label 孵化效率 under the building tile
+# Hatchery panel, the label 孵化效率 under the building tile; the title 孵化桩 of a hatchery without a kibo
+# (派驻 +, no 孵化效率)
 HATCH_CHECK = Asset(
     path=_path_, name='HATCH_CHECK',
     template=lambda: (
         Template(
             area=(148, 331, 206, 348), color=(180, 174, 161)
             # source='~hatch_panel_0.webp'
+        ),
+        Template(
+            frame=2, area=(120, 127, 188, 152), color=(192, 189, 175)
+            # source='~hatch18_open.webp'
         ),
     )
 )
