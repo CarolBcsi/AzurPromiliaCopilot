@@ -12,5 +12,6 @@
   "kiboduel/kiboduel_model.py": {},
   "redeem/redeem_model.py": {},
   "reward/reward_model.py": {},
+  "shop/shop_model.py": {},
   "tool/tool_model.py": {}
 }

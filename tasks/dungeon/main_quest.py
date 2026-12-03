@@ -13,7 +13,9 @@ from tasks.dungeon.keywords import MainQuestChapter, MainQuestStage
 # The chapter tabs at the bottom of page_main_quest, and the codes on the stage cards ("2-5")
 OCR_MAIN_QUEST_CHAPTERS = (80, 645, 1240, 690)
 OCR_MAIN_QUEST_STAGES = (430, 190, 1240, 250)
-MAIN_QUEST_CARD_LIST = DragList('MAIN_QUEST_CARD_LIST', area=(430, 120, 1240, 560), direction='right')
+# The stage cards, three at a time in the right half (x 670-1085): a drag that starts left of them, on the art of
+# the chapter, moves nothing (live 12-03 23:38)
+MAIN_QUEST_CARD_LIST = DragList('MAIN_QUEST_CARD_LIST', area=(650, 150, 1240, 540), direction='right')
 STAGE_CODE = re.compile(r'(\d)-(\d{1,2})')
 
 
@@ -84,17 +86,28 @@ class MainQuest(Combat):
         chapter, index = (int(v) for v in code.split('-'))
         if not self.main_quest_chapter_set(chapter, skip_first_screenshot=skip_first_screenshot):
             return False
+        dragged = False
+        # Codes on screen before the last drag: the same after it is the end of the list (the cards look alike,
+        # the image of a moved list can compare as unmoved)
+        before = None
         for _ in self.loop(timeout=40):
             if self.appear(SETUP_CHECK):
                 logger.info(f'Main quest stage {code} {MainQuestStage.find_code(code).cn}')
+                if dragged:
+                    # Drags that repeat on purpose, out of the record of clicks
+                    self.device.click_record_clear()
                 return True
             stages = self.main_quest_stages()
             if code in stages:
                 self.click_interval(stages[code].button, interval=2)
                 continue
             if stages:
+                if before is not None and set(stages) == before:
+                    break
+                before = set(stages)
                 # Three cards at a time, the list scrolls sideways
                 shown = [int(c.split('-')[1]) for c in stages if c.startswith(f'{chapter}-')]
+                dragged = True
                 MAIN_QUEST_CARD_LIST.drag(self, forward=not (shown and index < min(shown)))
         logger.warning(f'Main quest stage {code} not found')
         return False

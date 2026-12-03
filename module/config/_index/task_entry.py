@@ -89,13 +89,17 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.kiboduel.kiboduel import KiboDuel
         KiboDuel(config=self.config, device=self.device).run()
 
-    def KiboEggShop(self):
-        from tasks.codex.shop import KiboEggShop
-        KiboEggShop(config=self.config, device=self.device).run()
-
     def Redeem(self):
         from tasks.redeem.redeem import Redeem
         Redeem(config=self.config, device=self.device).run()
+
+    def Shop(self):
+        from tasks.shop.shop import Shop
+        Shop(config=self.config, device=self.device).run()
+
+    def SpecialExchange(self):
+        from tasks.shop.special import SpecialExchange
+        SpecialExchange(config=self.config, device=self.device).run()
 
     def Stroll(self):
         from tasks.stroll.stroll import Stroll

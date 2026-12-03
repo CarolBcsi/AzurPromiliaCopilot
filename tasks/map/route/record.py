@@ -21,13 +21,12 @@ Respawn rules are the spawnerReborn of the game (tasks/map/route/target.py Route
 it was taken, '6|<s>' monsters <s> seconds after the fight. Without a rule an object does not come back (chests,
 puzzles, 星律), except wild kibo, which the game refreshes at 04:00 (pet.petDailyRefreshProb).
 """
-import json
-import os
 import time
 from datetime import datetime, timedelta, timezone
 
-from alasio.ext import env
 from alasio.logger import logger
+
+from module.config.config_file import ConfigFile
 
 SERVER_TZ = timezone(timedelta(hours=8))
 DAILY_RESET_HOUR = 4
@@ -99,19 +98,23 @@ def respawn_time(rule, taken, kind=''):
 
 class RouteRecord:
     def __init__(self, file):
+        """
+        Args:
+            file (ConfigFile): config/<config name>.route.json
+        """
         self.file = file
         # target key -> {'status': 'done' | 'failed' | 'unreachable', 'time': unix time, 'until': unix time or None,
         # 'fails': failures in a row, 'taken': times taken, 'days': server days it failed on since it was last taken,
         # 'data': objects.json data version an unreachable one was marked with}
-        self.entries = {}
-        if os.path.exists(file):
-            with open(file, encoding='utf-8') as f:
-                data = json.load(f)
-            self.entries = data.get('targets', {})
+        self.entries = file.load().get('targets', {})
 
     @classmethod
-    def for_config(cls, config_name):
-        return cls(os.path.join(str(env.PROJECT_ROOT), 'config', f'{config_name}.route.json'))
+    def for_config(cls, config):
+        """
+        Args:
+            config (Config | str): The config or its name
+        """
+        return cls(ConfigFile(config, 'route'))
 
     def __len__(self):
         return len(self.entries)
@@ -219,8 +222,4 @@ class RouteRecord:
 
     def save(self, now=None):
         self.prune(now)
-        os.makedirs(os.path.dirname(self.file) or '.', exist_ok=True)
-        temp = self.file + '.tmp'
-        with open(temp, 'w', encoding='utf-8') as f:
-            json.dump({'version': 1, 'targets': dict(sorted(self.entries.items()))}, f, separators=(',', ':'))
-        os.replace(temp, self.file)
+        self.file.save({'targets': dict(sorted(self.entries.items()))})

@@ -162,3 +162,19 @@ class WorldDifficulty(Keyword):
     note: str
     # Quest that unlocks it, 0 if none
     task: int
+
+
+@dataclass(repr=False, eq=False)
+class Soul(Keyword):
+    """A 灵子 (soulessence), e.g. 远古秘钥. Its rarity picks its level curve, GrowLine.soul(rarity)."""
+    instances: ClassVar = {}
+
+    rarity: int
+    # Character role (position) its passive is for, 0 for any
+    profession: int
+    # Exp it gives as level-up material
+    fodder_exp: int
+
+    @property
+    def line(self) -> 'GrowLine':
+        return GrowLine.soul(self.rarity)

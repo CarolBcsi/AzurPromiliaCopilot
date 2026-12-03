@@ -1,0 +1,332 @@
+{
+  "Shop": {
+    "_info": {
+      "zh-CN": {
+        "name": "商店",
+        "help": "每天 04:00 后去商城的资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）和家园中枢的闪亮奇珍购物：先换抽卡券，再按价值换有次数限制的商品（周期限购先于永久限购），蛋最后。追忆观测只卖秘虹晶，从不打开"
+      },
+      "en-US": {
+        "name": "Shops",
+        "help": "Every day after 04:00: the exchanges of the 商城 (危机讨伐, 日渡尘影, 星辉重聚, 星轨回归) and 闪亮奇珍 of the home hub. Gacha tickets first, then goods with a purchase limit by value (the limits of a period before permanent ones), eggs last. 追忆观测 sells for premium currency only and is never opened"
+      }
+    }
+  },
+  "ShopCrisis": {
+    "_info": {
+      "zh-CN": {
+        "name": "危机讨伐（钥晶片）",
+        "help": "商城 > 资源交换 > 危机讨伐，用钥晶片兑换"
+      },
+      "en-US": {
+        "name": "危机讨伐 (钥晶片)",
+        "help": "Mall > 资源交换 > 危机讨伐, for 钥晶片"
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Filter": {
+      "zh-CN": {
+        "name": "购买类别",
+        "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
+        "option_i18n": {
+          "gacha": "抽卡券（忆痕）",
+          "runes": "灵子与星赐",
+          "gear": "装备与装备材料",
+          "kibo": "奇波养成（潜能、源脉、因子、回响）",
+          "materials": "灵粹",
+          "exp": "经验（星脉结晶、星语果）",
+          "cards": "星结卡",
+          "eggs": "奇波蛋（图鉴缺少的优先）",
+          "evolution": "奇波进化道具",
+          "gifts": "好感礼物",
+          "buildings": "家园建筑（图腾）",
+          "books": "书籍",
+          "currency": "尤尼"
+        }
+      },
+      "en-US": {
+        "name": "Classes to buy",
+        "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
+        "option_i18n": {
+          "gacha": "Gacha tickets",
+          "runes": "Runes and 星赐",
+          "gear": "Equipment",
+          "kibo": "Kibo growth",
+          "materials": "Spirit essences",
+          "exp": "Experience",
+          "cards": "Star bond cards",
+          "eggs": "Kibo eggs (codex gaps first)",
+          "evolution": "Kibo evolution items",
+          "gifts": "Affection gifts",
+          "buildings": "Home buildings",
+          "books": "Books",
+          "currency": "Uni"
+        }
+      }
+    }
+  },
+  "ShopDusk": {
+    "_info": {
+      "zh-CN": {
+        "name": "日渡尘影（晦影星沙）",
+        "help": "商城 > 资源交换 > 日渡尘影，用晦影星沙兑换"
+      },
+      "en-US": {
+        "name": "日渡尘影 (晦影星沙)",
+        "help": "Mall > 资源交换 > 日渡尘影, for 晦影星沙"
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Filter": {
+      "zh-CN": {
+        "name": "购买类别",
+        "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
+        "option_i18n": {
+          "gacha": "抽卡券（忆痕）",
+          "runes": "灵子与星赐",
+          "gear": "装备与装备材料",
+          "kibo": "奇波养成（潜能、源脉、因子、回响）",
+          "materials": "灵粹",
+          "exp": "经验（星脉结晶、星语果）",
+          "cards": "星结卡",
+          "eggs": "奇波蛋（图鉴缺少的优先）",
+          "evolution": "奇波进化道具",
+          "gifts": "好感礼物",
+          "buildings": "家园建筑（图腾）",
+          "books": "书籍",
+          "currency": "尤尼"
+        }
+      },
+      "en-US": {
+        "name": "Classes to buy",
+        "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
+        "option_i18n": {
+          "gacha": "Gacha tickets",
+          "runes": "Runes and 星赐",
+          "gear": "Equipment",
+          "kibo": "Kibo growth",
+          "materials": "Spirit essences",
+          "exp": "Experience",
+          "cards": "Star bond cards",
+          "eggs": "Kibo eggs (codex gaps first)",
+          "evolution": "Kibo evolution items",
+          "gifts": "Affection gifts",
+          "buildings": "Home buildings",
+          "books": "Books",
+          "currency": "Uni"
+        }
+      }
+    }
+  },
+  "ShopStarTrack": {
+    "_info": {
+      "zh-CN": {
+        "name": "星轨兑换（星轨）",
+        "help": "商城 > 星轨兑换：星辉重聚用回归的星轨，星轨回归用游离的星轨；追忆观测（秘虹晶）从不购买"
+      },
+      "en-US": {
+        "name": "星轨兑换 (星轨)",
+        "help": "Mall > 星轨兑换: 星辉重聚 for 回归的星轨, 星轨回归 for 游离的星轨; 追忆观测 (premium) never"
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Filter": {
+      "zh-CN": {
+        "name": "购买类别",
+        "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
+        "option_i18n": {
+          "gacha": "抽卡券（忆痕）",
+          "runes": "灵子与星赐",
+          "gear": "装备与装备材料",
+          "kibo": "奇波养成（潜能、源脉、因子、回响）",
+          "materials": "灵粹",
+          "exp": "经验（星脉结晶、星语果）",
+          "cards": "星结卡",
+          "eggs": "奇波蛋（图鉴缺少的优先）",
+          "evolution": "奇波进化道具",
+          "gifts": "好感礼物",
+          "buildings": "家园建筑（图腾）",
+          "books": "书籍",
+          "currency": "尤尼"
+        }
+      },
+      "en-US": {
+        "name": "Classes to buy",
+        "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
+        "option_i18n": {
+          "gacha": "Gacha tickets",
+          "runes": "Runes and 星赐",
+          "gear": "Equipment",
+          "kibo": "Kibo growth",
+          "materials": "Spirit essences",
+          "exp": "Experience",
+          "cards": "Star bond cards",
+          "eggs": "Kibo eggs (codex gaps first)",
+          "evolution": "Kibo evolution items",
+          "gifts": "Affection gifts",
+          "buildings": "Home buildings",
+          "books": "Books",
+          "currency": "Uni"
+        }
+      }
+    }
+  },
+  "ShopShiny": {
+    "_info": {
+      "zh-CN": {
+        "name": "闪亮奇珍（闪亮的硬币）",
+        "help": "家园中枢的闪亮奇珍，用闪亮的硬币购买；角色养成里的纯粹忆痕解锁后马上买"
+      },
+      "en-US": {
+        "name": "闪亮奇珍 (闪亮的硬币)",
+        "help": "闪亮奇珍 of the home hub, for 闪亮的硬币; the 纯粹忆痕 of 角色养成 are bought as soon as they unlock"
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "Filter": {
+      "zh-CN": {
+        "name": "购买类别",
+        "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
+        "option_i18n": {
+          "gacha": "抽卡券（忆痕）",
+          "runes": "灵子与星赐",
+          "gear": "装备与装备材料",
+          "kibo": "奇波养成（潜能、源脉、因子、回响）",
+          "materials": "灵粹",
+          "exp": "经验（星脉结晶、星语果）",
+          "cards": "星结卡",
+          "eggs": "奇波蛋（图鉴缺少的优先）",
+          "evolution": "奇波进化道具",
+          "gifts": "好感礼物",
+          "buildings": "家园建筑（图腾）",
+          "books": "书籍",
+          "currency": "尤尼"
+        }
+      },
+      "en-US": {
+        "name": "Classes to buy",
+        "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
+        "option_i18n": {
+          "gacha": "Gacha tickets",
+          "runes": "Runes and 星赐",
+          "gear": "Equipment",
+          "kibo": "Kibo growth",
+          "materials": "Spirit essences",
+          "exp": "Experience",
+          "cards": "Star bond cards",
+          "eggs": "Kibo eggs (codex gaps first)",
+          "evolution": "Kibo evolution items",
+          "gifts": "Affection gifts",
+          "buildings": "Home buildings",
+          "books": "Books",
+          "currency": "Uni"
+        }
+      }
+    },
+    "WeeklySpend": {
+      "zh-CN": {
+        "name": "每周花费上限",
+        "help": "每周最多花这么多闪亮的硬币买抽卡券以外的商品；抽卡券不计入"
+      },
+      "en-US": {
+        "name": "Weekly spend",
+        "help": "At most this many 闪亮的硬币 a week on goods other than gacha tickets; tickets do not count"
+      }
+    },
+    "CoinReserve": {
+      "zh-CN": {
+        "name": "保留硬币",
+        "help": "至少留下这么多闪亮的硬币给家园（种子），抽卡券也不例外"
+      },
+      "en-US": {
+        "name": "Coins to keep",
+        "help": "Always keep this many 闪亮的硬币 for the homestead (seeds), gacha tickets included"
+      }
+    }
+  },
+  "ShopTickets": {
+    "_info": {
+      "zh-CN": {"name": "本周换到的抽卡券", "help": ""},
+      "en-US": {"name": "Gacha tickets this week", "help": ""}
+    }
+  },
+  "ShopShinySpent": {
+    "_info": {
+      "zh-CN": {"name": "闪亮奇珍本周花费", "help": ""},
+      "en-US": {"name": "闪亮奇珍 spent this week", "help": ""}
+    }
+  },
+  "SpecialExchange": {
+    "_info": {
+      "zh-CN": {
+        "name": "特殊兑换",
+        "help": "每周一去夏露露村找村长，用精致的贝壳兑换：先换抽卡券，再按价值换限购商品（星赐礼盒、装备、回响、灵粹……），图鉴缺少的奇波蛋其次，最后是家园工种评分高的蛋。贝壳只能靠探索夏露露村获得，所以只看价值，不分周期"
+      },
+      "en-US": {
+        "name": "Special Exchange",
+        "help": "Every Monday, visit the village chief of 夏露露村 and trade 精致的贝壳: gacha tickets first, then goods with a limit by value (星赐 boxes, equipment, 回响, 灵粹 ...), eggs of species the codex lacks after them, labour eggs last. Shells come from exploring 夏露露村 only, so value alone decides"
+      }
+    },
+    "Filter": {
+      "zh-CN": {
+        "name": "购买类别",
+        "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
+        "option_i18n": {
+          "gacha": "抽卡券（忆痕）",
+          "runes": "灵子与星赐",
+          "gear": "装备与装备材料",
+          "kibo": "奇波养成（潜能、源脉、因子、回响）",
+          "materials": "灵粹",
+          "exp": "经验（星脉结晶、星语果）",
+          "cards": "星结卡",
+          "eggs": "奇波蛋（图鉴缺少的优先）",
+          "evolution": "奇波进化道具",
+          "gifts": "好感礼物",
+          "buildings": "家园建筑（图腾）",
+          "books": "书籍",
+          "currency": "尤尼"
+        }
+      },
+      "en-US": {
+        "name": "Classes to buy",
+        "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
+        "option_i18n": {
+          "gacha": "Gacha tickets",
+          "runes": "Runes and 星赐",
+          "gear": "Equipment",
+          "kibo": "Kibo growth",
+          "materials": "Spirit essences",
+          "exp": "Experience",
+          "cards": "Star bond cards",
+          "eggs": "Kibo eggs (codex gaps first)",
+          "evolution": "Kibo evolution items",
+          "gifts": "Affection gifts",
+          "buildings": "Home buildings",
+          "books": "Books",
+          "currency": "Uni"
+        }
+      }
+    },
+    "ShellReserve": {
+      "zh-CN": {
+        "name": "保留贝壳",
+        "help": "兑换后至少留下这么多精致的贝壳"
+      },
+      "en-US": {
+        "name": "Shells to keep",
+        "help": "Leave at least this many 精致的贝壳 after trading"
+      }
+    }
+  }
+}

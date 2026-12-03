@@ -242,3 +242,102 @@ class TestContentLevel:
     def test_nothing_enabled(self):
         from tasks.grow.content import content_level
         assert content_level(FakeConfig({}), 25) == 0
+
+
+class TestGear:
+    @image('grow/gear_tab.webp')
+    def test_gear_tab(self, main: Grow):
+        from assets.grow.character.asset import EQUIP_TAB_ON
+        from assets.grow.gear.asset import GEAR_DETAIL, GEAR_ONE_KEY
+        assert main.ui_get_current_page() == page_character
+        assert main.appear(EQUIP_TAB_ON)
+        assert main.appear(GEAR_ONE_KEY) and main.appear(GEAR_DETAIL)
+
+    @image('grow/gear_detail.webp')
+    def test_stats(self, main: Grow):
+        from assets.grow.gear.asset import GEAR_DETAIL_CHECK
+        from tasks.grow.gear import OCR_STATS, parse_stat
+        assert main.appear(GEAR_DETAIL_CHECK)
+        # 末音 before 一键装备: 2443+512, 492+213, 93+25
+        assert [parse_stat(ocr.ocr_single_line(main.device.image)) for ocr in OCR_STATS.values()] == [2955, 705, 118]
+
+    def test_parse_stat(self):
+        from tasks.grow.gear import parse_stat
+        assert parse_stat('2131+1488') == 3619
+        assert parse_stat('85') == 85
+        assert parse_stat('') == 0
+
+    @image('grow/gear_replace.webp')
+    def test_replace(self, main: Grow):
+        # The 装备替换 of a piece of gear is the page of the 灵子: the same title, 强化 and return arrow
+        assert main.ui_get_current_page() == page_soul_replace
+        assert main.appear(SOUL_ENHANCE)
+
+    @image('grow/gear_enhance.webp')
+    def test_enhance(self, main: Grow):
+        from assets.grow.gear.asset import GEAR_ENHANCE_CHECK, GEAR_QUICK_OFF
+        from tasks.grow.gear import OCR_GEAR_LEVEL
+        assert main.appear(GEAR_ENHANCE_CHECK)
+        assert main.appear(GEAR_QUICK_OFF)
+        assert OCR_GEAR_LEVEL.ocr_single_line(main.device.image) == 0
+        assert main.gear_enhance_affordable(uni_reserve=100000) == (True, 500, 931498)
+        # The reserve stops it
+        assert main.gear_enhance_affordable(uni_reserve=931200)[0] is False
+
+    @image('grow/gear_enhance_short.webp')
+    def test_enhance_short(self, main: Grow):
+        from tasks.grow.gear import OCR_GEAR_LEVEL
+        # The second material is short (its count in red): no 强化 although the 尤尼 are there
+        assert OCR_GEAR_LEVEL.ocr_single_line(main.device.image) == 2
+        assert main.gear_enhance_affordable(uni_reserve=100000)[0] is False
+
+    @image('grow/star_tab.webp')
+    def test_star(self, main: Grow):
+        from assets.grow.gear.asset import STAR_ONE_KEY, STAR_TAB_ON
+        assert main.ui_get_current_page() == page_character
+        assert main.appear(STAR_TAB_ON) and main.appear(STAR_ONE_KEY)
+
+    @image('grow/soul_replace_avatar.webp')
+    def test_soul_name(self, main: Grow):
+        assert main.soul_replace_name().cn == '远古秘钥'
+        assert main.soul_replace_read() == (6, 50, 0, 35)
+
+
+class TestLivePopups:
+    """Screens the live run of round 2 met (2026-12-04 00:04-00:25)"""
+
+    @image('grow/star_confirm.webp')
+    def test_star_confirm(self, main: Grow):
+        from assets.grow.gear.asset import STAR_CANCEL, STAR_CONFIRM
+        from tasks.base.page import page_star_confirm
+        assert main.ui_get_current_page() == page_star_confirm
+        assert main.appear(STAR_CONFIRM) and main.appear(STAR_CANCEL)
+        # The first frame only stores the read, the second confirms when they agree
+        assert main.handle_star_confirm(uni_reserve=100000) is None
+        assert main.handle_star_confirm(uni_reserve=100000) == 879618
+        assert str(main.device.clicks[-1]) == 'STAR_CONFIRM'
+
+    @image('grow/star_confirm.webp')
+    def test_star_confirm_reserve(self, main: Grow):
+        main.handle_star_confirm(uni_reserve=875000)
+        assert main.handle_star_confirm(uni_reserve=875000) == 0
+        assert str(main.device.clicks[-1]) == 'STAR_CANCEL'
+
+    @image('grow/star_result.webp')
+    def test_star_result(self, main: Grow):
+        from tasks.base.page import page_star_result
+        assert main.ui_get_current_page() == page_star_result
+
+    @image('grow/feed_refund.webp')
+    def test_feed_refund(self, main: Grow):
+        from tasks.base.page import page_feed_refund
+        assert main.ui_get_current_page() == page_feed_refund
+        assert main.handle_feed_refund()
+
+    @image('grow/feed_capped.webp')
+    def test_feed_capped(self, main: Grow):
+        from tasks.base.page import page_feed
+        assert main.ui_get_current_page() == page_feed
+        panel, cap = main.kibo_read()
+        # 音霸蛙 at the cap of 星识 25 after the feed
+        assert (panel.level, cap) == (50, 50) and panel.capped

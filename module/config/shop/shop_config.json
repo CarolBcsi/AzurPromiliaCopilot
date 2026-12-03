@@ -1,0 +1,209 @@
+{
+  "card-Shop-Shop": {
+    "_info": {"group": "Shop", "arg": "_info", "card": "card-Shop-Shop"},
+    "Scheduler": {
+      "Enable": {
+        "task": "Shop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Shop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "ShopTickets": {
+      "_info": {"group": "ShopTickets", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#9fb4ff"},
+      "Time": {
+        "task": "Shop",
+        "group": "ShopTickets",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Shop",
+        "group": "ShopTickets",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-Shop-ShopCrisis": {
+    "_info": {"group": "ShopCrisis", "arg": "_info", "card": "card-Shop-ShopCrisis"},
+    "ShopCrisis": {
+      "Enable": {
+        "task": "Shop",
+        "group": "ShopCrisis",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Filter": {
+        "task": "Shop",
+        "group": "ShopCrisis",
+        "arg": "Filter",
+        "dt": "filter-order",
+        "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
+        "option": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "layout": "vert"
+      }
+    }
+  },
+  "card-Shop-ShopDusk": {
+    "_info": {"group": "ShopDusk", "arg": "_info", "card": "card-Shop-ShopDusk"},
+    "ShopDusk": {
+      "Enable": {
+        "task": "Shop",
+        "group": "ShopDusk",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Filter": {
+        "task": "Shop",
+        "group": "ShopDusk",
+        "arg": "Filter",
+        "dt": "filter-order",
+        "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
+        "option": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "layout": "vert"
+      }
+    }
+  },
+  "card-Shop-ShopStarTrack": {
+    "_info": {"group": "ShopStarTrack", "arg": "_info", "card": "card-Shop-ShopStarTrack"},
+    "ShopStarTrack": {
+      "Enable": {
+        "task": "Shop",
+        "group": "ShopStarTrack",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Filter": {
+        "task": "Shop",
+        "group": "ShopStarTrack",
+        "arg": "Filter",
+        "dt": "filter-order",
+        "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
+        "option": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "layout": "vert"
+      }
+    }
+  },
+  "card-Shop-ShopShiny": {
+    "_info": {"group": "ShopShiny", "arg": "_info", "card": "card-Shop-ShopShiny"},
+    "ShopShiny": {
+      "Enable": {
+        "task": "Shop",
+        "group": "ShopShiny",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Filter": {
+        "task": "Shop",
+        "group": "ShopShiny",
+        "arg": "Filter",
+        "dt": "filter-order",
+        "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
+        "option": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "layout": "vert"
+      },
+      "WeeklySpend": {
+        "task": "Shop",
+        "group": "ShopShiny",
+        "arg": "WeeklySpend",
+        "dt": "input-int",
+        "value": 50000,
+        "ge": 0,
+        "le": 9999999
+      },
+      "CoinReserve": {
+        "task": "Shop",
+        "group": "ShopShiny",
+        "arg": "CoinReserve",
+        "dt": "input-int",
+        "value": 20000,
+        "ge": 0,
+        "le": 9999999
+      }
+    },
+    "ShopShinySpent": {
+      "_info": {"group": "ShopShinySpent", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#e0c068"},
+      "Time": {
+        "task": "Shop",
+        "group": "ShopShinySpent",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Shop",
+        "group": "ShopShinySpent",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-SpecialExchange-SpecialExchange": {
+    "_info": {"group": "SpecialExchange", "arg": "_info", "card": "card-SpecialExchange-SpecialExchange"},
+    "SpecialExchange": {
+      "Filter": {
+        "task": "SpecialExchange",
+        "group": "SpecialExchange",
+        "arg": "Filter",
+        "dt": "filter-order",
+        "value": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs"],
+        "option": ["gacha", "runes", "gear", "kibo", "materials", "exp", "cards", "eggs", "evolution", "gifts", "buildings", "books", "currency"],
+        "layout": "vert"
+      },
+      "ShellReserve": {
+        "task": "SpecialExchange",
+        "group": "SpecialExchange",
+        "arg": "ShellReserve",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 99999
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "SpecialExchange",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerSpecialExchange",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "SpecialExchange",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerSpecialExchange",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}
