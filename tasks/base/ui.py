@@ -3,6 +3,7 @@ from alasio.logger import logger
 
 from assets.base.page.asset import MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
 from module.exception import GameNotRunningError, GameStuckError
+from module.ocr.ocr import Ocr
 from tasks.base.page import Page, page_main
 from tasks.base.popup import PopupHandler
 
@@ -198,6 +199,120 @@ class UI(PopupHandler):
             if additional is not None:
                 if additional():
                     continue
+
+    def ui_ensure_index(self, index, letter, next_button, prev_button, skip_first_screenshot=False, fast=True,
+                        interval=(0.2, 0.3)):
+        """
+        Click next / prev of a counter until it shows `index` (SRC tasks/base/ui.py:209-256,
+        ALAS module/ui/ui.py:316). The counter is read again after each series of clicks: a click the game
+        missed or a counter that jumped is corrected.
+
+        Args:
+            index (int):
+            letter (Ocr | callable): Reads the counter, an Ocr of it or a function(image) -> int
+            next_button (Asset | ClickButton): Raises the counter
+            prev_button (Asset | ClickButton): Lowers it
+            skip_first_screenshot (bool):
+            fast (bool): True to click as many times as the difference at once,
+                False to click once a round (a counter whose values are not continuous)
+            interval (tuple, int, float): Seconds between two clicks of a series
+
+        Returns:
+            bool: True if the counter shows `index`. False if it stopped short of it: a counter stops at its own
+                limit (what is owned, what is allowed) and shows the nearest value it can; or it stayed unreadable
+
+        Pages:
+            in: the page of the counter
+            out: the page of the counter
+        """
+        logger.hr('UI ensure index', level=3)
+        retry = Timer(1, count=2)
+        # SRC waits on an empty read for ever, the counter fades in with its dialog
+        empty = Timer(3, count=6).start()
+        last = None
+        stall = 0
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if isinstance(letter, Ocr):
+                current = letter.ocr_single_line(self.device.image)
+            else:
+                current = letter(self.device.image)
+            logger.attr('Index', current)
+            diff = index - current
+            if diff == 0:
+                return True
+            if not current:
+                if empty.reached():
+                    logger.warning(f'Index unreadable, {index} not set')
+                    return False
+                continue
+            empty.reset()
+
+            if retry.reached():
+                if current == last:
+                    # The clicks of the round before did not move it
+                    stall += 1
+                    if stall >= 2:
+                        logger.warning(f'Index stays at {current}, {index} is beyond its limit')
+                        return False
+                else:
+                    stall = 0
+                button = next_button if diff > 0 else prev_button
+                if fast:
+                    self.device.multi_click(button, n=abs(diff), interval=interval)
+                else:
+                    self.device.click(button)
+                last = current
+                retry.reset()
+
+    def ui_input_number(self, number, button, letter, skip_first_screenshot=True):
+        """
+        Type a number into a number field, for a quantity too large for + / - (SRC has none; ALAS
+        module/device/input.py:11 input_text). A tap on the field opens the input box of Android over the game,
+        the digits replace what it holds, ENTER closes it and the field shows the number.
+
+        Args:
+            number (int):
+            button (Asset | ClickButton): The number field
+            letter (Ocr | callable): Reads the number the field shows, an Ocr of it or a function(image) -> int
+            skip_first_screenshot (bool):
+
+        Returns:
+            bool: If the field shows `number`. False if the game took another one (it clamps what is typed to
+                what is allowed) after two tries, or no input box opened
+
+        Pages:
+            in: the page of the field
+            out: the page of the field
+        """
+        logger.hr('UI input number', level=3)
+        clicks = typed = 0
+        sent = False
+        timer = Timer(3, count=6)
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if self.device.is_ime_shown():
+                if not sent:
+                    self.device.input_text(str(number))
+                    sent = True
+                    typed += 1
+                    # The field shows the number once the box is closed
+                    timer.reset()
+                continue
+            sent = False
+
+            if isinstance(letter, Ocr):
+                current = letter.ocr_single_line(self.device.image)
+            else:
+                current = letter(self.device.image)
+            logger.attr('Number', current)
+            if current == number:
+                return True
+            if timer.reached():
+                if typed >= 2 or clicks >= 3:
+                    logger.warning(f'Number field shows {current}, {number} not taken')
+                    return False
+                self.device.click(button)
+                clicks += 1
+                timer.reset()
 
     def handle_ui_back(self, interval=2):
         """

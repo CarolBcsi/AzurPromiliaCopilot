@@ -14,17 +14,27 @@
   "0": "blocked",
   "1": "land",
   "2": "water",
+  "5": "obstacle",
   "6": "road",
   "7": "near"
  },
  "generator": {
-  "version": 3,
+  "version": 4,
   "source": "nav_mesh",
   "raster_m": 0.5,
   "cliff_m": 1.0,
   "blocked_share": 0.5,
   "clear_m": 1.25,
-  "playable_m": 120.0
+  "playable_m": 120.0,
+  "jump_m": 1.5,
+  "cliff_side": "high",
+  "body_radius_m": 0.35,
+  "mark_share": 0.25
+ },
+ "cells": {
+  "cliff": 46,
+  "collider": 215,
+  "walked": 0
  },
  "nav_mesh": {
   "scene": 701,
@@ -41,18 +51,20 @@
    "links_dropped": 0,
    "player_links": {
     "step": 2,
-    "jump": 3,
-    "drop": 67,
+    "jump": 2,
+    "drop": 62,
     "gap": 2
-   }
+   },
+   "player_links_blocked": 83
   }
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
  "sources": "434926c96699e42e4b21b7d9a45ae6c1435e934d5c0a9719d743b916cd35fe01",
  "share": {
-  "blocked": 0.6919,
-  "land": 0.1871,
+  "blocked": 0.6922,
+  "land": 0.185,
   "water": 0.0842,
+  "obstacle": 0.0018,
   "road": 0.0,
   "near": 0.0369
  },
@@ -80,7 +92,7 @@
   "ore": {
    "objects": 41,
    "on_water": 0.0,
-   "blocked": 0.0976
+   "blocked": 0.122
   },
   "other": {
    "objects": 11,
@@ -107,5 +119,9 @@
    "on_water": 0.0,
    "blocked": 0.0
   }
+ },
+ "colliders": {
+  "scene": 701,
+  "sha256": "7bb35c0ac7ed28ce1f7b8b82cce8ae57497d9a11df4dfb9c045f7b28895f4f9b"
  }
 }

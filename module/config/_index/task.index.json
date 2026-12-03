@@ -85,7 +85,8 @@
   "WorldFight": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},
-      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"}
+      "WorldFight": {"file": "combat/combat_model.py", "cls": "WorldFight", "task": "WorldFight"},
+      "WorldFightToday": {"file": "combat/combat_model.py", "cls": "WorldFightToday", "task": "WorldFight"}
     },
     "config": {"task": ["WorldFight"], "group": []}
   },
