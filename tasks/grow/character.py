@@ -156,11 +156,16 @@ class GrowCharacter(UI):
             in: page_character
         """
         rows = []
-        for row, badge in enumerate(TEAM_BADGES):
-            y = ROSTER_Y + ROSTER_PITCH * row
-            if not get_button(badge).match(self.device.image, search=(104, y - 22, 144, y + 24)):
+        # The badges fade in after the page: a team always has its slot 1
+        for _ in self.loop(timeout=5):
+            rows = []
+            for row, badge in enumerate(TEAM_BADGES):
+                y = ROSTER_Y + ROSTER_PITCH * row
+                if not get_button(badge).match(self.device.image, search=(104, y - 22, 144, y + 24)):
+                    break
+                rows.append(row)
+            if rows:
                 break
-            rows.append(row)
         logger.attr('TeamRows', rows)
         return rows
 

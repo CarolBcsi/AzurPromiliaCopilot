@@ -25,6 +25,7 @@ Teleport_100101 = Teleport(
     object=1500125,
     height=111.26,
     landing_height=110.48,
+    fog_hidden=False,
 )
 # 狼嚎平原·星脉节点 / star_node
 Teleport_1000001 = Teleport(
@@ -46,6 +47,7 @@ Teleport_1000001 = Teleport(
     object=200128,
     height=137.31,
     landing_height=137.31,
+    fog_hidden=False,
 )
 # 倚风林地·星脉节点 / star_node
 Teleport_1000002 = Teleport(
@@ -67,6 +69,7 @@ Teleport_1000002 = Teleport(
     object=200129,
     height=144.77,
     landing_height=144.73,
+    fog_hidden=False,
 )
 # 雾叶密林·星脉节点 / star_node
 Teleport_1000003 = Teleport(
@@ -88,6 +91,7 @@ Teleport_1000003 = Teleport(
     object=200130,
     height=166.21,
     landing_height=164.72,
+    fog_hidden=False,
 )
 # 缘岩山地·星脉节点 / star_node
 Teleport_1000004 = Teleport(
@@ -109,6 +113,7 @@ Teleport_1000004 = Teleport(
     object=200131,
     height=105.17,
     landing_height=104.74,
+    fog_hidden=False,
 )
 # 迹影崖谷·星脉节点 / star_node
 Teleport_1000005 = Teleport(
@@ -130,6 +135,7 @@ Teleport_1000005 = Teleport(
     object=200738,
     height=128.74,
     landing_height=129.33,
+    fog_hidden=False,
 )
 # 灰石遗迹·简易节点 / simple_node
 Teleport_1000011 = Teleport(
@@ -151,6 +157,7 @@ Teleport_1000011 = Teleport(
     object=201037,
     height=105.64,
     landing_height=106.67,
+    fog_hidden=False,
 )
 # 残迹深涧·简易节点 / simple_node
 Teleport_1000012 = Teleport(
@@ -172,6 +179,7 @@ Teleport_1000012 = Teleport(
     object=201074,
     height=121.36,
     landing_height=119.66,
+    fog_hidden=False,
 )
 # 沐风小径·简易节点 / simple_node
 Teleport_1000013 = Teleport(
@@ -193,6 +201,7 @@ Teleport_1000013 = Teleport(
     object=201075,
     height=151.1,
     landing_height=147.91,
+    fog_hidden=False,
 )
 # 风障山坞·简易节点 / simple_node
 Teleport_1000014 = Teleport(
@@ -214,6 +223,7 @@ Teleport_1000014 = Teleport(
     object=201076,
     height=178.66,
     landing_height=178.4,
+    fog_hidden=False,
 )
 # 唤雷遗迹·简易节点 / simple_node
 Teleport_1000015 = Teleport(
@@ -235,6 +245,7 @@ Teleport_1000015 = Teleport(
     object=201077,
     height=102.78,
     landing_height=102.83,
+    fog_hidden=False,
 )
 # 帝那图姆·简易节点 / simple_node
 Teleport_1000016 = Teleport(
@@ -256,6 +267,7 @@ Teleport_1000016 = Teleport(
     object=201078,
     height=104.77,
     landing_height=104.94,
+    fog_hidden=False,
 )
 # 幽湾白陵·简易节点 / simple_node
 Teleport_1000017 = Teleport(
@@ -277,6 +289,7 @@ Teleport_1000017 = Teleport(
     object=3600775,
     height=109.44,
     landing_height=110,
+    fog_hidden=False,
 )
 # 夏露露村 / star_node
 Teleport_1000100 = Teleport(
@@ -298,6 +311,7 @@ Teleport_1000100 = Teleport(
     object=201067,
     height=200,
     landing_height=22.16,
+    fog_hidden=False,
 )
 # 弗利斯城邦 / star_node
 Teleport_1000101 = Teleport(
@@ -319,6 +333,7 @@ Teleport_1000101 = Teleport(
     object=201035,
     height=204.38,
     landing_height=340.4,
+    fog_hidden=False,
 )
 # 夏露露村 / gate
 Teleport_1004003 = Teleport(
@@ -340,6 +355,7 @@ Teleport_1004003 = Teleport(
     object=200029,
     height=200,
     landing_height=0.0,
+    fog_hidden=False,
 )
 # 弗利斯城邦 / gate
 Teleport_1004004 = Teleport(
@@ -361,6 +377,7 @@ Teleport_1004004 = Teleport(
     object=5900840,
     height=209.1,
     landing_height=0.0,
+    fog_hidden=False,
 )
 # 贡多洛镇·简易节点 / simple_node
 Teleport_1010001 = Teleport(
@@ -382,6 +399,7 @@ Teleport_1010001 = Teleport(
     object=400282,
     height=204.56,
     landing_height=204.47,
+    fog_hidden=False,
 )
 # 融冬湖·星脉节点 / star_node
 Teleport_1010002 = Teleport(
@@ -403,6 +421,7 @@ Teleport_1010002 = Teleport(
     object=200280,
     height=241.16,
     landing_height=242.44,
+    fog_hidden=True,
 )
 # 弗利斯城·星脉节点 / star_node
 Teleport_1010003 = Teleport(
@@ -424,6 +443,7 @@ Teleport_1010003 = Teleport(
     object=200283,
     height=246.7,
     landing_height=246.55,
+    fog_hidden=True,
 )
 # 迷迹森林·星脉节点 / star_node
 Teleport_1010004 = Teleport(
@@ -445,6 +465,7 @@ Teleport_1010004 = Teleport(
     object=200370,
     height=254.27,
     landing_height=253.41,
+    fog_hidden=True,
 )
 # 终战之痕·星脉节点 / star_node
 Teleport_1010005 = Teleport(
@@ -466,6 +487,7 @@ Teleport_1010005 = Teleport(
     object=200371,
     height=243.91,
     landing_height=243.92,
+    fog_hidden=True,
 )
 # 护林员之家·简易节点 / simple_node
 Teleport_1010006 = Teleport(
@@ -487,6 +509,7 @@ Teleport_1010006 = Teleport(
     object=400283,
     height=241.69,
     landing_height=241.96,
+    fog_hidden=False,
 )
 # 缤纷巡游团·简易节点 / simple_node
 Teleport_1010007 = Teleport(
@@ -508,6 +531,7 @@ Teleport_1010007 = Teleport(
     object=400284,
     height=235.67,
     landing_height=235.54,
+    fog_hidden=False,
 )
 # 花林幽境·简易节点 / simple_node
 Teleport_1010008 = Teleport(
@@ -529,6 +553,7 @@ Teleport_1010008 = Teleport(
     object=400285,
     height=249.39,
     landing_height=248.48,
+    fog_hidden=False,
 )
 # 壬阳关·简易节点 / simple_node
 Teleport_1010009 = Teleport(
@@ -550,6 +575,7 @@ Teleport_1010009 = Teleport(
     object=400286,
     height=245.18,
     landing_height=245.2,
+    fog_hidden=False,
 )
 # 执言者祭坛·简易节点 / simple_node
 Teleport_1010010 = Teleport(
@@ -571,6 +597,7 @@ Teleport_1010010 = Teleport(
     object=400287,
     height=289.6,
     landing_height=288.9,
+    fog_hidden=False,
 )
 # 融冬飞瀑·简易节点 / simple_node
 Teleport_1010011 = Teleport(
@@ -592,6 +619,7 @@ Teleport_1010011 = Teleport(
     object=400288,
     height=242,
     landing_height=241.97,
+    fog_hidden=False,
 )
 # 瀑布湖·简易节点 / simple_node
 Teleport_1010012 = Teleport(
@@ -613,6 +641,7 @@ Teleport_1010012 = Teleport(
     object=400289,
     height=235.13,
     landing_height=234.53,
+    fog_hidden=False,
 )
 # 丰饶谷地·简易节点 / simple_node
 Teleport_1010014 = Teleport(
@@ -634,6 +663,7 @@ Teleport_1010014 = Teleport(
     object=2500143,
     height=326.58,
     landing_height=326.5,
+    fog_hidden=False,
 )
 # 新芽山谷 / gate
 Teleport_1014001 = Teleport(
@@ -655,6 +685,7 @@ Teleport_1014001 = Teleport(
     object=5901574,
     height=344.99,
     landing_height=0.0,
+    fog_hidden=False,
 )
 # 夏露露村·星脉节点 / star_node
 Teleport_2000001 = Teleport(
@@ -676,6 +707,7 @@ Teleport_2000001 = Teleport(
     object=200006,
     height=22.51,
     landing_height=22.16,
+    fog_hidden=True,
 )
 # 新芽山谷 / gate
 Teleport_2001002 = Teleport(
@@ -697,4 +729,5 @@ Teleport_2001002 = Teleport(
     object=200010,
     height=1.45,
     landing_height=0.0,
+    fog_hidden=False,
 )

@@ -70,3 +70,29 @@ class TestGoal:
     def test_nowhere(self):
         assert objective_goal(Objective('ClientTriggerTime', 15600)) is None
         assert form_name(12345) == 'unknown'
+
+
+class TestGraph:
+    """The client's quest graph (tasks/story/keywords, assets/story/quest/quest_nodes.json)"""
+
+    def test_find_the_camp(self):
+        from tasks.story.keywords import Quest, QuestStep
+        from tasks.story.objective import step_objectives
+        quest, step = Quest.find(106016), QuestStep.find(1601)
+        objectives = step_objectives(quest, step)
+        assert objectives[0].step == 1601
+        goal = objective_goal(objectives[0])
+        assert (goal.kind, goal.plane) == ('npc', 100000)
+        assert goal.position == (-405.09, 141.81)
+        assert goal.radius == 15
+
+    def test_fight_and_village(self):
+        from tasks.story.keywords import Quest, QuestStep
+        from tasks.story.objective import step_objectives
+        quest = Quest.find(106016)
+        fight = objective_goal(step_objectives(quest, QuestStep.find(1603))[0])
+        assert fight.kind == 'enemies'
+        assert fight.position == (-430.81, 81.98)
+        # 返回璐璐卡家, in 夏露露村: only the game's landing
+        house = objective_goal(step_objectives(quest, QuestStep.find(1609))[0])
+        assert (house.kind, house.plane) == ('landing', 200000)

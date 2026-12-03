@@ -291,6 +291,10 @@ class Teleport(Keyword):
     # screen adds to the map's (x, z) one
     height: float = 0.
     landing_height: float = 0.
+    # Not drawn on the big map while its area is under fog (world_filter_mark.mapMaskLock): the 星脉节点 of
+    # 弗利斯城邦 and 夏露露村; the simple nodes and 新芽山谷's nodes show through the fog. Its area is the one of its
+    # fog_mask SDF; live, 融冬湖·星脉节点 was drawn once 丰饶谷地·简易节点 of the same area was activated
+    fog_hidden: bool = False
 
     @property
     def plane(self) -> MapPlane:

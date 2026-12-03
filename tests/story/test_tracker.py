@@ -144,7 +144,7 @@ class TestParse:
         assert match_quest('美食更胜言语新芽山谷', main=True) == Quest.find(106016)
         assert match_quest('收取家园产出', main=True) is None
         assert Quest.find(106016).is_main and Quest.find(106016).exp == 1200
-        assert Quest.find(107016).prev == 106016 and Quest.find(107016).level == 20
+        assert Quest.find(107016).prev == (106016,) and Quest.find(107016).level == 20
 
     def test_row(self):
         assert row_matches('交谈', '交谈')

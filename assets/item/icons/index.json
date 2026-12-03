@@ -2582,6 +2582,21 @@
     159
    ]
   },
+  "UI/Icon/Item/tex_icon_item_hero_grade_199002.png": {
+   "file": "42b648ef6ff91955.webp",
+   "items": [
+    "common_item:1100026"
+   ],
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "42b648ef6ff91955f990900f13103d290b15dfc5eae518ceda7b82254cd6dbff",
+   "source_size": [
+    242,
+    240
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_holywedge.png": {
    "file": "e4bc2fdb3ece3b2f.webp",
    "items": [
@@ -3120,6 +3135,21 @@
    "source_size": [
     209,
     177
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_limitedvoucher.png": {
+   "file": "6072442858647c8f.webp",
+   "items": [
+    "common_item:501002"
+   ],
+   "size": [
+    113,
+    128
+   ],
+   "source_sha256": "6072442858647c8f0b42af97881c1e7f3745d64fe02396f15bf95c71cdcc033d",
+   "source_size": [
+    200,
+    226
    ]
   },
   "UI/Icon/Item/tex_icon_item_meat01.png": {
@@ -4416,6 +4446,21 @@
    "source_size": [
     214,
     188
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_universalbox03.png": {
+   "file": "dc14836a86c1649a.webp",
+   "items": [
+    "common_item:1520004"
+   ],
+   "size": [
+    128,
+    90
+   ],
+   "source_sha256": "dc14836a86c1649aedaeffde84ec88e5f790b9cf9401a753d92f616bb4c487af",
+   "source_size": [
+    237,
+    167
    ]
   },
   "UI/Icon/Item/tex_icon_item_wood01.png": {

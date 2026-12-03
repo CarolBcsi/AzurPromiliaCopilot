@@ -44,6 +44,18 @@ class WorldBoss(Keyword):
     # Game path of the map icon and its template in this repo ('' if not exported)
     icon: str
     icon_file: str
+    # ((world difficulty, enemy level), ...): the enemy's level at each 世界难度 (world_difficulty_obj_level)
+    levels: Tuple[tuple, ...] = ()
+    # Catching parameter of the enemy table (enemy.catchHp: 3000 for the elites, 1500-2500 for the bosses), like
+    # KiboSpecies.catch_hp. Not the fight HP: the client builds that from attribute templates, no table holds it
+    catch_hp: int = 0
+
+    def level(self, difficulty):
+        """
+        Returns:
+            int: The enemy's level at a world difficulty, 0 if the data has none
+        """
+        return dict(self.levels).get(difficulty, 0)
 
     @property
     def plane(self):
