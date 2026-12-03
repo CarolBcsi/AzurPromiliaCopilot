@@ -104,17 +104,18 @@ def test_vectorised_costs_match_lines():
 
 def test_learn(tmp_path):
     grid = synthetic_grid()
-    # Walking through the wall teaches the grid there is a passage
+    # Walked ground is cheaper, a walked track through the wall does not open it: the wall is the game's geometry,
+    # positions next to a wall are 1-2 m off
     assert grid.learn([(80, 100), (90, 100), (100, 100), (110, 100), (120, 100)]) > 0
-    assert not grid.line((80, 100), (120, 100)).is_blocked
-    assert grid.cost[50, 45] < 1
+    assert grid.line((80, 100), (120, 100)).is_blocked
+    assert grid.cost[50, 45] < 1 and math.isinf(grid.cost[50, 50])
     # Jumps of a teleport are not joined
     assert grid.learn([(10, 10), (190, 190)]) == 0
     file = str(tmp_path / 'learned.json')
     grid.save_learned(file)
     fresh = synthetic_grid()
     assert fresh.load_learned(file) == int(grid.walked.sum())
-    assert not fresh.line((80, 100), (120, 100)).is_blocked
+    assert fresh.cost[50, 45] < 1 and fresh.line((80, 100), (120, 100)).is_blocked
 
 
 """

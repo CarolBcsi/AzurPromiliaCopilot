@@ -121,7 +121,9 @@ class WalkGrid:
                 table[key] = value
             cost = table[self.classes]
             walked = self.walked
-            cost[walked] = np.where(np.isinf(cost[walked]), 1., cost[walked]) * LEARNED
+            # Walked ground is cheaper; a walked cell the grid blocks stays blocked: on the grid of the navigation mesh
+            # that is the game's own geometry, a walked cell there is a position 1-2 m off next to a wall
+            cost[walked & np.isfinite(cost)] *= LEARNED
             self._cost = cost
             self._labels = None
             self._lowest = None
