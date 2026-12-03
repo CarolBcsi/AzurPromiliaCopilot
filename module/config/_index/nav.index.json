@@ -87,6 +87,21 @@
       }
     }
   },
+  "grow": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "养成",
+        "en-US": "Growth"
+      }
+    },
+    "card-Grow-Grow": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "养成",
+        "en-US": "Growth"
+      }
+    }
+  },
   "home": {
     "_info": {
       "i18n": {
@@ -113,6 +128,12 @@
         "en-US": "Farm"
       }
     },
+    "card-Home-HomeBuild": {
+      "i18n": {
+        "zh-CN": "开垦田地",
+        "en-US": "Cultivate fields"
+      }
+    },
     "card-Home-HomeCook": {
       "i18n": {
         "zh-CN": "烹饪锅",
@@ -135,6 +156,12 @@
       "i18n": {
         "zh-CN": "劳作管理",
         "en-US": "Kibo labour"
+      }
+    },
+    "card-Home-HomeForge": {
+      "i18n": {
+        "zh-CN": "锻造铺",
+        "en-US": "Forge"
       }
     },
     "card-Home-HomeProduce": {

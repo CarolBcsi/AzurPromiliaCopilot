@@ -37,3 +37,18 @@ class TestSeedShop:
         # the shop's daily limit, 15 packs, 12 bought today
         assert names(plan_seed_purchase([(HEMP, 480)], coins=143690, spent=0, reserve=20000, cap=2000,
                                         bought={plan[0][0].id: 12})) == [('月麻种子*10', 3)]
+
+    def test_wanted(self):
+        from tasks.home.farm import plan_seeds
+        from tasks.home.seed_shop import seeds_wanted, stock_with_shop
+        stock = {HomeSeed.find('普通金麦种子'): 55, HomeSeed.find('普通狼椒种子'): 12}
+        # 50 plots for 4 hours: with the shop the slowest crops fill them, none of which is in stock
+        shop = stock_with_shop(stock, reserve=10)
+        plan = plan_seeds(shop, [], plots=50, hours=4, demand={}, reserve=10, free_slots=12)
+        wanted = seeds_wanted(plan, stock, reserve=10)
+        assert wanted and all(seed.grow_seconds >= 14400 for seed, _ in wanted)
+        assert sum(amount for _, amount in wanted) == 50
+        # what the stock covers is not bought
+        assert seeds_wanted([(HomeSeed.find('普通金麦种子'), 40)], stock, reserve=10) == []
+        assert seeds_wanted([(HomeSeed.find('普通金麦种子'), 50)], stock, reserve=10) == [
+            (HomeSeed.find('普通金麦种子'), 5)]

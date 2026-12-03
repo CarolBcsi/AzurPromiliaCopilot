@@ -237,7 +237,8 @@ from assets.home.farm.asset import FARM_CHECK, FARM_GOTO_SEED, SEED_CHECK  # noq
 from assets.home.food.asset import FOOD_CHECK  # noqa: E402
 from assets.home.hatch.asset import HATCH_CHECK  # noqa: E402
 from assets.home.labour.asset import HOME_GOTO_LABOUR, LABOUR_CHECK  # noqa: E402
-from assets.home.produce.asset import PRODUCE_CHECK  # noqa: E402
+from assets.home.scene.asset import HOME_GOTO_RARE_SHOP, RARE_SHOP_BACK, RARE_SHOP_CHECK  # noqa: E402
+from assets.home.produce.asset import FORGE_CHECK, PRODUCE_CHECK  # noqa: E402
 from assets.home.hub.asset import (  # noqa: E402
     HOME_CHECK, HOME_GOTO_BUILDING, HOME_GOTO_FARM, HOME_GOTO_FOOD, HOME_GOTO_ORDER, MENU_GOTO_HOME)
 from assets.home.order.asset import ORDER_CHECK  # noqa: E402
@@ -274,6 +275,13 @@ page_home_hatch.link(MENU_CLOSE, destination=page_home_building)
 # The panel of any production building (熔炉, 工作台 ...); the cooking pot is one too and is found first
 page_home_produce = Page(PRODUCE_CHECK)
 page_home_produce.link(MENU_CLOSE, destination=page_home_building)
+# 锻造铺, its own panel 装备制作
+page_home_forge = Page(FORGE_CHECK)
+page_home_forge.link(MENU_CLOSE, destination=page_home_building)
+# 闪亮奇珍, the shop of the hub that sells for 闪亮的硬币 (the 家园扩建许可 among them)
+page_home_rare_shop = Page(RARE_SHOP_CHECK)
+page_home.link(HOME_GOTO_RARE_SHOP, destination=page_home_rare_shop)
+page_home_rare_shop.link(RARE_SHOP_BACK, destination=page_home)
 # 劳作管理, 奇波管理 of the hub: the kibo who work at home
 page_home_labour = Page(LABOUR_CHECK)
 page_home.link(HOME_GOTO_LABOUR, destination=page_home_labour)
@@ -359,3 +367,37 @@ page_codex_shop.link(MENU_CLOSE, destination=page_main)
 HATCH_CARDS_CLOSE = ClickButton((1138, 130, 1172, 164), name='HATCH_CARDS_CLOSE')
 page_hatch_cards = Page(HATCH_CARDS_CHECK)
 page_hatch_cards.link(HATCH_CARDS_CLOSE, destination=page_home_hatch)
+
+"""
+Grow (tasks/grow): 角色 and 奇波小屋 from the main menu, the level-up panels below 角色.
+The 升级 panel, 编队 and 奇波喂食 close by the usual X / return arrow; 装备替换, the level-up page of a 灵子 and its
+material picker are on a light background and have their own.
+"""
+from assets.grow.character.asset import CHARACTER_CHECK, MENU_GOTO_CHARACTER  # noqa: E402
+from assets.grow.kibo.asset import KIBO_CHECK, MENU_GOTO_KIBO  # noqa: E402
+from assets.grow.level.asset import LEVEL_CHECK  # noqa: E402
+from assets.grow.soul.asset import (  # noqa: E402
+    SOUL_CHECK, SOUL_CLOSE, SOUL_PICKER_CHECK, SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK)
+
+# 角色, the main menu or the HUD; its tabs 详情 星赐 装备 定弦 资料 share the title
+page_character = Page(CHARACTER_CHECK)
+page_menu.link(MENU_GOTO_CHARACTER, destination=page_character)
+page_character.link(MENU_CLOSE, destination=page_menu)
+# 升级 of a character, the + of its level bar
+page_level = Page(LEVEL_CHECK)
+page_level.link(MENU_CLOSE, destination=page_character)
+# 装备替换, the 灵子 and the equipment of a character, the big circle of the tab 装备
+page_soul_replace = Page(SOUL_REPLACE_CHECK)
+page_soul_replace.link(SOUL_REPLACE_BACK, destination=page_character)
+# The material picker over the level-up page of a 灵子, closed by a tap on the card right of it (the tooltip of a
+# picked item covers the middle). Before page_soul: both match
+SOUL_PICKER_CLOSE = ClickButton((820, 300, 900, 400), name='SOUL_PICKER_CLOSE')
+page_soul_picker = Page(SOUL_PICKER_CHECK)
+# Level-up page of a 灵子, 强化 of 装备替换
+page_soul = Page(SOUL_CHECK)
+page_soul_picker.link(SOUL_PICKER_CLOSE, destination=page_soul)
+page_soul.link(SOUL_CLOSE, destination=page_soul_replace)
+# 奇波小屋, the kibo box
+page_kibo = Page(KIBO_CHECK)
+page_menu.link(MENU_GOTO_KIBO, destination=page_kibo)
+page_kibo.link(MENU_CLOSE, destination=page_menu)

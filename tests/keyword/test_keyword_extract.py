@@ -41,6 +41,12 @@ def make_projection(folder):
                           'tab': '1', 'tab_name': zh('基础材料'), 'tab_sort': 30, 'difficulty': d,
                           'dungeon_id': '3580', 'recommended_level': 15, 'cost': [ref('currency', 3, 30)],
                           'unlock': '2004#1', 'reward_preview': [ref('currency', 3, 1)]} for d in (2, 1)],
+        'main_quest_chapters': [{'id': '1', 'label': zh('Chp.Ⅰ'), 'name': zh('萨满手札'), 'sort': 1, 'unlock': '2004#1',
+                                 'stages': ['2', '1']}],
+        'main_quest_stages': [{'id': str(i), 'code': f'1-{i}', 'name': zh(name), 'chapter': 1, 'sort': i,
+                               'dungeon_id': str(3589 + i), 'recommended_level': level,
+                               'cost': [ref('currency', 3, 30)], 'unlock': f'2004#{i}'}
+                              for i, name, level in ((2, '寻生机', 15), (1, '离故土', 10))],
         'crisis_stages': [{'id': '10201', 'name': zh('管管奇波，救救草药'), 'kind': 'regular', 'difficulty': 2,
                            'difficulty_unlock_level': 15, 'recommended_level': 30, 'dungeon_id': '3001', 'sort': 1,
                            'cost': [ref('currency', 3, 1)], 'reward_preview': [], 'unlock': ''}],
@@ -53,7 +59,16 @@ def make_projection(folder):
         'battle_pass_tasks': [{'id': '1001101', 'name': zh('登录游戏'), 'tab': 'daily', 'target': 1,
                                'exp': [ref('currency', 50, 300)], 'jump': None, 'condition': '12001|1'}],
         'home_buildings': [{'id': '10000', 'name': zh('工作台'), 'group': '1000', 'group_name': zh('工作台'),
-                            'type': 2, 'level': 1, 'production_tabs': ['301']}],
+                            'type': 2, 'level': 1, 'production_tabs': ['301']},
+                           {'id': '130011', 'name': zh('林果园'), 'group': '13001', 'group_name': zh('林果园'),
+                            'type': 9, 'level': 1, 'production_tabs': []},
+                           {'id': '30011', 'name': zh('耕作小屋'), 'group': '3001', 'group_name': zh('耕作小屋'),
+                            'type': 3, 'level': 1, 'production_tabs': []},
+                           {'id': '20161', 'name': zh('旱田'), 'group': '2016', 'group_name': zh('旱田'),
+                            'type': 4, 'level': 1, 'production_tabs': []}],
+        'home_gathering_buildings': [{'id': '130011', 'building': 130011, 'building_group': 13001, 'labor_type': 3,
+                                      'job': 2001}],
+        'home_field_types': [{'id': '1', 'name': zh('旱田'), 'building': 20161}],
         'home_recipes': [{'id': '306001', 'name': zh('尘石砖'), 'output': [ref('common_item', 400101, 1)],
                           'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2}],
         'home_cooking': [{'id': '1051', 'name': zh('小份波波饼'),
@@ -67,16 +82,23 @@ def make_projection(folder):
                          'needs': [ref('common_item', 400101, 5)], 'reward': [ref('currency', 3, 1)]}],
         # The homestead economy
         'home_production_buildings': [{'id': '10000', 'production_group': 1, 'queues': 4, 'job': 4001,
-                                       'labor_types': [2, 10], 'pet_sizes': [1, 2]}],
+                                       'labor_types': [2, 10], 'pet_sizes': [1, 2], 'list_type': 2}],
         'home_building_limits': [{'id': '1', 'group': 1000, 'home_level': 1, 'add': 1},
                                  {'id': '2', 'group': 1000, 'home_level': 15, 'add': 1}],
         'home_levels': [{'level': level, 'id': str(level), 'exp': 100, 'worker_max': 4, 'dispatch_worker_max': 0,
                          'pasture_worker_max': 12, 'table_food_max': 900, 'reward': [ref('currency', 3, 1)],
-                         'building_caps': {'1000': 1 if level < 15 else 2}} for level in (1, 15)],
+                         'building_caps': {'1000': 1 if level < 15 else 2, '2016': 4 if level < 15 else 6}}
+                        for level in (1, 15)],
         'home_labor_types': [{'id': '5', 'name': zh('耕作'), 'effects': ['SeedRecycle', 'SeedHarvest'],
-                              'parameter': 0}],
-        'home_labor_jobs': [{'id': '2001', 'name': zh('林果园'), 'labor_type': 3,
-                             'satiety': {'seconds': 576, 'amount': 1}}],
+                              'parameter': 0, 'buildings_by_size': {'1': [zh('耕作小屋')]}},
+                             {'id': '6', 'name': zh('浇水'), 'effects': ['WaterTimeReduct'], 'parameter': 0,
+                              'buildings_by_size': {'1': [zh('耕作小屋')]}}],
+        'home_labor_jobs': [{'id': '2001', 'name': zh('林果园'), 'labor_type': 3, 'behaviour': 4,
+                             'satiety': {'seconds': 576, 'amount': 1}},
+                            {'id': '1001', 'name': zh('播种'), 'labor_type': 5, 'behaviour': 1, 'satiety': None},
+                            {'id': '1002', 'name': zh('灌溉'), 'labor_type': 6, 'behaviour': 2, 'satiety': None},
+                            {'id': '1003', 'name': zh('收获'), 'labor_type': 5, 'behaviour': 3, 'satiety': None},
+                            {'id': '2006', 'name': zh('采集小屋'), 'labor_type': 5, 'behaviour': 4, 'satiety': None}],
         'home_labor_efficiency': [{'id': '100', 'score': 100, 'effects': {
             'TimeReduct': 9000, 'SeedRecycle': 2000, 'SeedHarvest': 2000, 'WaterTimeReduct': 2000,
             'AccessoryTimeReduct': 8000, 'GatherTimeReduct': 3182, 'EggTimeReduct': 7222,
@@ -99,9 +121,31 @@ def make_projection(folder):
                               'drop_time': 1800, 'species': [500023]}],
     }
     data.update(world_projection(folder))
+    data.update(grow_projection())
     for name, value in data.items():
         with open(os.path.join(folder, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump(value, f, ensure_ascii=False)
+
+
+def grow_projection():
+    """Minimal progression datasets: two heroes with the same ranks, a 灵子, level curves, an experience item"""
+    ranks = [{'rank': 0, 'level_cap': 50, 'condition': '2009|3',
+              'cost': [ref('currency', 2, 1), ref('currency', 2, 20000)]},
+             {'rank': 1, 'level_cap': 60, 'condition': '', 'cost': []}]
+    return {
+        'heroes': [{'id': str(i), 'name': zh(n), 'ranks': ranks}
+                   for i, n in ((199001, '星临者'), (101010, '涂山小玉'))],
+        'hero_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
+                        {'level': 2, 'exp': 15, 'condition': '2004|20'}],
+        'kibo_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
+                        {'level': 2, 'exp': 0, 'condition': '2004|1'}],
+        'soulessences': [{'id': '10055', 'name': zh('远古秘钥'), 'rarity': 2, 'ranks': [
+            {'rank': 1, 'level_cap': 30, 'condition': '2004|20', 'cost': [ref('currency', 2, 10000)]}]}],
+        'soulessence_levels': [{'rarity': 2, 'level': 1, 'exp': 10, 'exp_all': 0},
+                               {'rarity': 2, 'level': 2, 'exp': 15, 'exp_all': 10}],
+        'exp_items': [{'item': 'common_item:400101', 'exp': 100, 'target': 'hero_soul', 'quality': 0}],
+        'world_difficulties': [{'id': '3', 'name': zh('进阶'), 'note': zh('lv.11-lv.60'), 'task': 991030}],
+    }
 
 
 def world_projection(folder):
@@ -172,6 +216,14 @@ def world_projection(folder):
                           'wild': {'100': 36}, 'enemies': [300032]}],
         'kibo_eggs': [{'id': '20004001', 'name': zh('苗鸡蛋'), 'rarity': 2, 'element': 4, 'icon': '', 'pet': None,
                        'hatch_seconds': 18000, 'world_item': 551100}],
+        'starlink_cards': [{'id': '1', 'item': 'common_item:1000001', 'name': zh('普通的星结卡'), 'quality': 0,
+                            'rarity_order': 1, 'catch_value': 20, 'fixed': False},
+                           {'id': '10', 'item': None, 'name': {}, 'quality': None, 'rarity_order': 10,
+                            'catch_value': 9999, 'fixed': True}],
+        'world_interactions': [{'id': '31', 'name': zh('激活星脉节点'), 'action': 13, 'ability': 'conversation',
+                                'priority': 0, 'range': 2.0, 'icon': 'UI/Icon/Interact/tex_dungeon_btn_dianji.png'},
+                               {'id': '11', 'name': {}, 'action': 1, 'ability': '', 'priority': 0, 'range': 2.0,
+                                'icon': None}],
     }
 
 
@@ -200,10 +252,17 @@ def test_generation_idempotent(tmp_path):
         assert image.size == (128, 128)
     # The homestead economy: level-dependent caps, the shop goods, the efficiency table
     level = files['tasks/home/keywords/level.py']
-    assert 'caps=((1000, 1),)' in level and 'caps=((1000, 2),)' in level
+    assert 'caps=((1000, 1), (2016, 4))' in level and 'caps=((1000, 2), (2016, 6))' in level
     assert "refresh=(4, '040000')" in files['tasks/home/keywords/shop.py']
     assert 'time_reduct=9000' in files['tasks/home/keywords/labor.py']
     assert 'limits=((1, 1), (15, 1))' in files['tasks/home/keywords/building.py']
+    # Progression: one line for all heroes, the 星识等级 of a level, the world difficulty of a breakthrough
+    line = files['tasks/grow/keywords/line.py']
+    assert 'LevelStep(level=2, exp=15, player_level=20)' in line
+    assert "cost=(('currency', 2, 1), ('currency', 2, 20000))" in line and 'world_difficulty=3' in line
+    assert 'GrowLine_12' in line
+    assert 'exp=100' in files['tasks/grow/keywords/exp.py'] and 'Item_400101' in item
+    assert "note='lv.11-lv.60'" in files['tasks/grow/keywords/difficulty.py']
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
@@ -229,6 +288,21 @@ def test_generation_idempotent(tmp_path):
     assert 'Habitat(point=10063, plane=100000' in species and 'KiboWork(labour=3, score=(20, 35))' in species
     users = json.loads(files['assets/map/icons/index.json'])['icons']['UI/Icon/MapNode/tex_icon_mapnode_csd.png']
     assert users['used_by'] == ['Teleport_1000001', 'MapMarkerType_2', 'CollectionBuilding_1']
+    # 主线委托, in the order of the chapter and the stage
+    quest = files['tasks/dungeon/keywords/main_quest.py']
+    assert "label='Chp.Ⅰ'" in quest and 'stages=(2, 1)' in quest
+    assert quest.index("code='1-1'") < quest.index("code='1-2'") and 'level=15' in quest and 'stamina=30' in quest
+    # The homestead's places for kibo: a production building one of its first type, a gathering building one, the
+    # farm one per job (耕作 sowing and harvest, 浇水 watering); the plots the fields allow
+    building = files['tasks/home/keywords/building.py']
+    assert 'list_type=2' in building and 'labor_places=((2, 1),)' in building
+    assert 'labor_places=((3, 1),)' in building and 'labor_places=((5, 2), (6, 1))' in building
+    assert 'plots=4' in level and 'plots=6' in level
+    # 星结卡 with an item, the HUD rows with a text
+    card = files['tasks/kibo/keywords/card.py']
+    assert 'StarlinkCardKind_1' in card and 'power=20' in card and 'StarlinkCardKind_10' not in card
+    interaction = files['tasks/map/keywords/interaction.py']
+    assert 'WorldInteraction_31' in interaction and 'WorldInteraction_11' not in interaction
 
 
 def test_stale_icon_removed(tmp_path):

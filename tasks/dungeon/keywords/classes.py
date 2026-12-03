@@ -45,3 +45,49 @@ class DailyDungeon(Keyword):
     @property
     def tab_keyword(self) -> DailyDungeonTab:
         return DailyDungeonTab.find(self.tab)
+
+
+@dataclass(repr=False, eq=False)
+class MainQuestChapter(Keyword):
+    """A chapter of 主线委托 (dungeon_entrust_group), named by its tab, e.g. 萨满手札"""
+    instances: ClassVar = {}
+
+    # The label over the title, e.g. 'Chp.Ⅰ'
+    label: str
+    sort: int
+    # MainQuestStage ids of the chapter, in order
+    stages: Tuple[int, ...]
+    # Raw unlock condition of the game, e.g. '2004#1'
+    unlock: str = ''
+
+
+@dataclass(repr=False, eq=False)
+class MainQuestStage(Keyword):
+    """A stage of 主线委托 (dungeon_entrust): the title (离故土) and the code on its card ('1-1')"""
+    instances: ClassVar = {}
+
+    code: str
+    chapter: int
+    sort: int
+    # Recommended level
+    level: int
+    # 原初之流 (Currency 3) charged when claiming the reward
+    stamina: int
+    dungeon_id: int
+    # Raw unlock condition of the game, e.g. '2004#1'
+    unlock: str = ''
+
+    @classmethod
+    def find_code(cls, code):
+        """
+        Returns:
+            MainQuestStage: The stage with this code on its card, None if there is none
+        """
+        for stage in cls.instances.values():
+            if stage.code == code:
+                return stage
+        return None
+
+    @property
+    def chapter_keyword(self) -> MainQuestChapter:
+        return MainQuestChapter.find(self.chapter)

@@ -4,19 +4,23 @@ Home:
     Home:
     HomeCollect:
     HomeFarm:
+    HomeBuild:
     HomeCook:
     HomeFeed:
     HomeHatch:
     HomeLabour:
+    HomeForge:
     HomeProduce:
     HomeOrder:
   displays:
     - [ Home, Scheduler ]
     - HomeCollect
     - HomeFarm
+    - HomeBuild
     - HomeCook
     - HomeFeed
     - HomeHatch
     - HomeLabour
+    - HomeForge
     - HomeProduce
     - HomeOrder

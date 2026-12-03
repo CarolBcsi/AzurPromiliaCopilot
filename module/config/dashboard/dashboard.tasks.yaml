@@ -20,6 +20,8 @@ Dashboard:
     HomeLevel:
     HomePlots:
     HomeWorkers:
+    HomeSeedSpend:
+    HomeForgedWeek:
     KiboCaughtToday:
     KiboCaughtWeek:
     KiboDuelToday:
@@ -27,3 +29,5 @@ Dashboard:
     KiboCodex:
     KiboShell:
     KiboEggWeek:
+    GrowTeamLevel:
+    GrowCrystalExp:
