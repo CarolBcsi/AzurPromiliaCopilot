@@ -70,7 +70,7 @@ class MapControl(NavState):
     ROAD_DETOUR = 2
     ROAD_DETOUR_MIN = 20.
     ROAD_DETOUR_EXTRA = 100.
-    # Directions a stuck walk steps back to, from its heading: straight back, then the sides with a jump. The way
+    # Directions a stuck walk steps back to, from its heading: straight back, then the sides with a dash. The way
     # back is not always free: the follower kibo trails right behind the character (nav soak: it stood behind
     # the character at the spots where back alone did not move)
     BACK_OFF = (180., 90., -90.)
@@ -87,10 +87,14 @@ class MapControl(NavState):
     TRACK_STEP = 1.5
     # Links between parts of the navigation mesh: a via point with a kind (a LinkPoint of the route planner) is
     # where the walk leaves its part for the next point. 'jump' / 'gap': reach the take-off within LINK_TAKEOFF m,
-    # run at the landing and jump; 'drop': run on over the edge; 'step': walk on, the stall jump does the rest.
+    # run at the landing and jump, LINK_JUMPS taps LINK_JUMP_GAP seconds apart (the second in the air is the double
+    # jump, higher and farther; the mesh's links assume up to 1.5 m up, 2.5 m across); 'drop': run on over the
+    # edge; 'step': walk on, the stall jump does the rest.
     # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
     # way across; one that did not is a stuck walk there, marked so the plan stops using it
     LINK_TAKEOFF = 1.
+    LINK_JUMPS = {'jump': 2, 'gap': 2}
+    LINK_JUMP_GAP = 0.35
     LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2}
     LINK_ACROSS = 0.8
     # Seconds at most at a walk towards the landing before a jump, until the player's arrow is this close to it;
@@ -818,14 +822,22 @@ class MapControl(NavState):
                     return 'alignment'
                 joystick.steer(heading, run=True)
                 joystick.jump()
+                jumps = self.LINK_JUMPS.get(kind, 1) - 1
             else:
                 joystick.steer(heading, run=True)
-            # Held towards the landing until she is across, LINK_HOLD seconds at most; then until she stands
+                jumps = 0
+            # Held towards the landing until she is across, LINK_HOLD seconds at most; then until she stands.
+            # Not across yet LINK_JUMP_GAP seconds after a jump: the next one, in the air
+            jumped = time.time()
             done = None
             for _ in self.loop(timeout=self.LINK_HOLD.get(kind, 1.), skip_first=False):
                 done = measure()
                 if done is not None and done[0] >= need:
                     break
+                if jumps and time.time() - jumped >= self.LINK_JUMP_GAP:
+                    joystick.jump()
+                    jumps -= 1
+                    jumped = time.time()
         finally:
             joystick.release()
         for _ in self.loop(timeout=self.LINK_SETTLE, skip_first=False):
@@ -887,7 +899,8 @@ class MapControl(NavState):
                 return 0.
             self.joystick.steer((heading + turn) % 360)
             if index:
-                self.joystick.jump()
+                # The dash: what freed the traps (nav soak 12-03 01:47, the side step moved 24 of 25 times)
+                self.joystick.dash()
             # Held until the minimap shows the step, `seconds` at most
             moved = 0.
             for _ in self.loop(timeout=seconds, skip_first=False):

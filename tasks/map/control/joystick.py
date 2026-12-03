@@ -30,9 +30,12 @@ RADIUS_RUN = 85
 # Contacts: 0 is used by clicks, the joystick and the camera have their own
 CONTACT_JOYSTICK = 1
 CONTACT_CAMERA = 2
-# Buttons of the world HUD
-JUMP_BUTTON = (1030, 662)
-SPRINT_BUTTON = (1075, 402)
+# Buttons of the world HUD, matched with the client's icons (12-04): the jump is tex_icon_skill_jump, a running figure
+# with an arrow up (in the air the button shows tex_parkour_btn_doublejump: a second tap is the double jump); the dash
+# is tex_icon_skill_dash (冲刺): a burst the way the joystick points, an afterimage, no height. Until 12-04 the jump
+# tapped the dash (link probe 12-03 23:40: 6 of 6 crossings dashed, none went up)
+JUMP_BUTTON = (1075, 402)
+DASH_BUTTON = (1030, 662)
 # Camera drag: an empty part of the scene right of the character, and the drag length per degree.
 # Measured: a drag to the right turns the camera clockwise, 212 px gave 38-88 degrees, 360 px 94 degrees:
 # the turn is not linear in the drag, close the loop with the view cone (MapControl.camera_set)
@@ -165,9 +168,9 @@ class Joystick:
         logger.info('Jump')
         self.tap(JUMP_BUTTON)
 
-    def sprint(self):
-        logger.info('Sprint')
-        self.tap(SPRINT_BUTTON)
+    def dash(self):
+        logger.info('Dash')
+        self.tap(DASH_BUTTON)
 
     def camera_turn(self, degree):
         """

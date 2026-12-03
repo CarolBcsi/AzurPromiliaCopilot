@@ -309,7 +309,7 @@ class TestMountButton:
 class TestBackOff:
     @image('map/control/hud_on_foot.webp')
     def test_sides_when_the_way_back_is_blocked(self, main: MapControl):
-        """Straight back does not move (the follower kibo behind), the first side with a jump does"""
+        """Straight back does not move (the follower kibo behind), the first side with a dash does"""
         steps = []
 
         class Joystick:
@@ -318,8 +318,8 @@ class TestBackOff:
             def steer(self, bearing, run=False):
                 steps.append(bearing)
 
-            def jump(self):
-                steps.append('jump')
+            def dash(self):
+                steps.append('dash')
 
             def release(self):
                 pass
@@ -339,7 +339,7 @@ class TestBackOff:
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
         assert main.nav_back_off(0., seconds=0.3) == 1.
-        assert steps == [180., 90., 'jump']
+        assert steps == [180., 90., 'dash']
 
     @image('map/control/hud_on_foot.webp')
     def test_trapped(self, main: MapControl):
@@ -349,7 +349,7 @@ class TestBackOff:
             def steer(self, bearing, run=False):
                 pass
 
-            def jump(self):
+            def dash(self):
                 pass
 
             def release(self):
@@ -575,6 +575,17 @@ class TestLinks:
         landed['at'] = (2.5, 5.9)
         assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'failed'
         assert main.nav_stats['link_jump'] == 3 and main.nav_stats['link_jump_ok'] == 1
+        # Not across after the first jump: the second one in the air, the double jump; none once across
+        actions.clear()
+        main.LINK_HOLD = {'jump': 0.5, 'gap': 0.5, 'drop': 0.}
+        main.LINK_JUMP_GAP = 0.
+        landed['at'] = (0.3, 0.)
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'failed'
+        assert actions.count('jump') == 2
+        actions.clear()
+        landed['at'] = (2.5, 0.)
+        assert main.nav_link('gap', takeoff, (2.2, 0.)) == 'over'
+        assert actions.count('jump') == 1
 
     @image('map/control/hud_on_foot.webp')
     def test_nav_link_no_facing_no_jump(self, main: MapControl):
