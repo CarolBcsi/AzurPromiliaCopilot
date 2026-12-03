@@ -2,12 +2,301 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.daily.activity import ActivityUI
+from tasks.daily.keywords import ActivityQuest_3, ActivityQuest_4, ActivityQuest_5
+from tasks.grow.character import ROSTER_VISIBLE, UNI_PER_EXP
+from tasks.grow.content import content_level
+from tasks.grow.keywords import GrowLine
+from tasks.grow.kibo import FEED_LIST_Y, GrowKibo
+from tasks.grow.plan import Member, exp_plan, plan_exp, spendable, team_target
+from tasks.grow.soul import GrowSoul
+
+# The activity quests of a level-up: 提升1次角色等级, 提升1次灵子等级, 提升1次奇波等级
+QUESTS = {'hero': ActivityQuest_3, 'soul': ActivityQuest_4, 'kibo': ActivityQuest_5}
 
 
-class Grow(ActivityUI):
+class Grow(GrowKibo, GrowSoul, ActivityUI):
+    def plan_fn(self, line, goal, reserve, uni_reserve=None):
+        """
+        Args:
+            line (GrowLine): Level curve of what is levelled
+            goal (int): Level to reach
+            reserve (int): Count of each item kept
+            uni_reserve (int): 尤尼 kept, None if levelling costs none
+
+        Returns:
+            callable: Panel -> dict[ExpItem, int], the items for the exp still missing to `goal`
+        """
+        def fn(panel):
+            need = line.exp_to(panel.level, panel.exp, goal)
+            if need <= 0:
+                return {}
+            available = spendable(panel.stock, reserve)
+            if uni_reserve is not None:
+                budget = int((panel.uni - uni_reserve) / UNI_PER_EXP)
+                if budget <= 0:
+                    logger.info(f'尤尼 {panel.uni} at the reserve {uni_reserve}')
+                    return {}
+                need = min(need, budget)
+            plan = exp_plan(need, available)
+            if uni_reserve is not None:
+                # exp_plan may go over the need by part of an item, stay in the budget
+                while plan and plan_exp(plan) * UNI_PER_EXP > panel.uni - uni_reserve:
+                    need -= 500
+                    plan = exp_plan(need, available) if need > 0 else {}
+            logger.info(f'Lv{panel.level} {panel.exp} -> Lv{goal}: need {need}, plan {plan_exp(plan)} exp')
+            return plan
+
+        return fn
+
+    """
+    The account
+    """
+
+    def grow_quests_done(self):
+        """
+        Returns:
+            dict[str, bool]: hero, soul, kibo: if the activity quest of that level-up is done today
+
+        Pages:
+            out: page_activity
+        """
+        self.activity_tab_set('daily')
+        rows = self.activity_sweep('daily')
+        done = {}
+        for kind, quest in QUESTS.items():
+            for row in rows:
+                if row.quest == quest:
+                    done[kind] = row.state in ('claimable', 'claimed')
+        logger.attr('LevelQuestsDone', done)
+        return done
+
+    def team_members(self, line, player_level):
+        """
+        Returns:
+            list[Member]: The team on 角色 with their levels
+
+        Pages:
+            in: page_character
+        """
+        members = []
+        for row in self.roster_team_rows():
+            level, exp, _ = self.character_select(row)
+            if level:
+                cap = line.level_limit(player_level) if player_level else line.max_level
+                members.append(Member(line=line, level=level, exp=exp, cap=cap, index=row, team=True))
+        return members
+
+    """
+    Team strength
+    """
+
+    def grow_team(self, player_level):
+        """
+        Raise the characters of the team, the lowest first, towards the highest one and the recommended level of the
+        stages the config runs.
+
+        Returns:
+            bool: If a level went up
+
+        Pages:
+            out: page_character
+        """
+        logger.hr('Team level', level=2)
+        line = GrowLine.hero()
+        self.character_enter()
+        members = self.team_members(line, player_level)
+        if not members:
+            logger.warning('No team found on 角色')
+            return False
+        target = team_target([m.level for m in members], recommended=content_level(self.config, player_level),
+                             target=self.config.Grow.TargetLevel)
+        target = min(target, max(m.cap for m in members))
+        logger.attr('TeamTarget', f'{[m.level for m in members]} -> {target}')
+        leveled = False
+        for member in sorted(members, key=lambda m: (m.level, m.index)):
+            goal = min(target, member.cap)
+            if member.level >= goal:
+                continue
+            logger.info(f'Character {member.index}: Lv{member.level} -> Lv{goal}')
+            self.character_select(member.index)
+            before, after = self.character_level_up(self.plan_fn(
+                line, goal, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve),
+                what=f'team character row {member.index}')
+            member.level = after or member.level
+            leveled |= after > before
+            if after < goal:
+                # Out of items or 尤尼, the next member gets nothing either
+                break
+        self.config.GrowTeamLevel.set(min(m.level for m in members), target)
+        return leveled
+
+    def grow_team_kibo(self, player_level):
+        """
+        Raise the kibo of the team, the lowest first, towards the highest one.
+
+        Returns:
+            bool: If a level went up
+        """
+        logger.hr('Team kibo', level=2)
+        line = GrowLine.kibo()
+        self.character_enter()
+        kibo = {}
+        for row in self.roster_team_rows():
+            self.character_select(row)
+            level = self.character_kibo_level()
+            if level:
+                kibo[row] = level
+        if not kibo:
+            return False
+        cap = line.level_limit(player_level) if player_level else line.max_level
+        target = min(max(kibo.values()), cap)
+        logger.attr('TeamKibo', f'{kibo} -> {target}')
+        leveled = False
+        for row, level in sorted(kibo.items(), key=lambda x: (x[1], x[0])):
+            if level >= target:
+                continue
+            self.kibo_team_enter(row)
+            before, after = self.kibo_feed(self.plan_fn(line, target, self.config.Grow.FruitReserve),
+                                           what=f'team kibo of character row {row}')
+            self.kibo_leave()
+            leveled |= after > before
+            if after < target:
+                break
+        return leveled
+
+    """
+    Daily quests: one cheap level-up each
+    """
+
+    def grow_daily_hero(self, player_level):
+        """
+        One level-up of a character: a team member below its cap first, else the one of the roster whose next
+        level is the cheapest.
+
+        Returns:
+            bool: If a level went up
+        """
+        logger.hr('Daily character level-up', level=2)
+        line = GrowLine.hero()
+        self.character_enter()
+        candidates = [m for m in self.team_members(line, player_level) if not m.capped]
+        if not candidates:
+            team = set(self.roster_team_rows())
+            for row in range(ROSTER_VISIBLE):
+                if row in team:
+                    continue
+                level, exp, _ = self.character_select(row)
+                cap = line.level_limit(player_level) if player_level else line.max_level
+                if level and level < cap:
+                    candidates.append(Member(line=line, level=level, exp=exp, cap=cap, index=row))
+        if not candidates:
+            logger.info('No character can level up')
+            return False
+        pick = min(candidates, key=lambda m: (m.exp_to_next, m.index))
+        logger.info(f'Character {pick.index}: Lv{pick.level} -> Lv{pick.level + 1}, {pick.exp_to_next} exp')
+        self.character_select(pick.index)
+        before, after = self.character_level_up(self.plan_fn(
+            line, pick.level + 1, self.config.Grow.CrystalReserve, self.config.Grow.UniReserve),
+            what=f'daily character row {pick.index}')
+        return after > before
+
+    def grow_daily_soul(self):
+        """
+        One level-up of a 灵子: the one of the lowest team member first.
+
+        Returns:
+            bool: If a level went up
+        """
+        logger.hr('Daily 灵子 level-up', level=2)
+        self.character_enter()
+        rows = self.roster_team_rows()
+        levels = {row: self.character_select(row)[0] for row in rows}
+        for row in sorted(rows, key=lambda r: (levels[r], r)):
+            def fn(panel):
+                line = GrowLine.soul(panel_rarity(panel))
+                return self.plan_fn(line, panel.level + 1, self.config.Grow.CrystalReserve,
+                                    self.config.Grow.UniReserve)(panel)
+
+            before, after = self.soul_level_up(row, fn)
+            if after > before:
+                return True
+        logger.info('No 灵子 of the team can level up')
+        return False
+
+    def grow_daily_kibo(self, player_level):
+        """
+        One level-up of a kibo: the one of a team member below its cap first, else the first kibo of the box that
+        can level up.
+
+        Returns:
+            bool: If a level went up
+        """
+        logger.hr('Daily kibo level-up', level=2)
+        line = GrowLine.kibo()
+        cap = line.level_limit(player_level) if player_level else line.max_level
+        self.character_enter()
+        kibo = {}
+        for row in self.roster_team_rows():
+            self.character_select(row)
+            level = self.character_kibo_level()
+            if 0 < level < cap:
+                kibo[row] = level
+        for row in sorted(kibo, key=lambda r: (kibo[r], r)):
+            self.kibo_team_enter(row)
+            before, after = self.kibo_feed(self.daily_kibo_plan(line), what=f'daily kibo of character row {row}')
+            self.kibo_leave()
+            if after > before:
+                return True
+        self.kibo_box_enter()
+        for index in range(len(FEED_LIST_Y)):
+            panel, _ = self.kibo_box_select(index)
+            if panel.level and not panel.capped:
+                before, after = self.kibo_feed(self.daily_kibo_plan(line), what=f'daily kibo {index} of the box')
+                self.kibo_leave()
+                return after > before
+        self.kibo_leave()
+        logger.info('No kibo can level up')
+        return False
+
+    def daily_kibo_plan(self, line):
+        """The fruits for the next level of the kibo selected when the plan is made"""
+        goal = {}
+
+        def fn(panel):
+            goal.setdefault('level', panel.level + 1)
+            return self.plan_fn(line, goal['level'], self.config.Grow.FruitReserve)(panel)
+
+        return fn
+
     @alasio_task('Grow')
     def run(self):
-        logger.hr('Grow', level=1)
+        done = self.grow_quests_done() if self.config.Grow.DailyQuest else {}
+        player_level = self.player_level_get()
+        leveled = set()
+        if self.config.Grow.TeamLevel and self.grow_team(player_level):
+            leveled.add('hero')
+        if self.config.Grow.TeamKibo and self.grow_team_kibo(player_level):
+            leveled.add('kibo')
+        if self.config.Grow.DailyQuest:
+            if not done.get('hero') and 'hero' not in leveled:
+                self.grow_daily_hero(player_level)
+            if not done.get('soul'):
+                self.grow_daily_soul()
+            if not done.get('kibo') and 'kibo' not in leveled:
+                self.grow_daily_kibo(player_level)
+        self.spending.log()
+        self.ui_goto_main()
         self.config.task_call('DailyQuest')
         self.config.task_call('BattlePass')
         self.config.task_delay(server_update=True)
+
+
+def panel_rarity(panel):
+    """
+    Rarity of the 灵子 on its level-up page, from the exp its next level needs (the curves of the rarities differ
+    from level 6 on; below that they are the same, any rarity gives the same plan)
+    """
+    for rarity in (2, 3, 4):
+        if GrowLine.soul(rarity).step(panel.level).exp == panel.total:
+            return rarity
+    return 2

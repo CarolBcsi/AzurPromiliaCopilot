@@ -30,6 +30,16 @@
         "help": "Levels the characters of the current team, the lowest first, up to the target level or until the experience items are down to the amounts kept"
       }
     },
+    "TeamKibo": {
+      "zh-CN": {
+        "name": "提升队伍奇波等级",
+        "help": "用星语果把当前编队成员携带的奇波升到其中最高的等级，从等级最低的开始，星语果用到保留数量为止"
+      },
+      "en-US": {
+        "name": "Level the Team Kibo",
+        "help": "Levels the kibo of the current team members with 星语果 up to the highest of them, the lowest first, until the 星语果 are down to the amounts kept"
+      }
+    },
     "TargetLevel": {
       "zh-CN": {
         "name": "目标等级",

@@ -4,6 +4,8 @@ Grow:
     DailyQuest: true
     # Level the commission team, weakest member first, towards the highest member and the content the config runs
     TeamLevel: true
+    # Level the kibo of the team members, the lowest first, towards the highest one, with 星语果
+    TeamKibo: true
     # Level the team is raised to, 0: automatic (highest member, recommended level of the configured stages)
     TargetLevel:
       value: 0

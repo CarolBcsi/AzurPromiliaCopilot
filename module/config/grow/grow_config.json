@@ -16,6 +16,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "TeamKibo": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "TeamKibo",
+        "dt": "checkbox",
+        "value": true
+      },
       "TargetLevel": {
         "task": "Grow",
         "group": "Grow",
