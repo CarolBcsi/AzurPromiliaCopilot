@@ -172,6 +172,7 @@ class ConfigGenerated(AlasioConfigBase):
     """
     ========== nav: tool ==========
     """
+
     # ----- Stroll -----
     # Scheduler: "alasio.Scheduler"
     Stroll: "tool.Stroll"

@@ -83,6 +83,10 @@
     "zh-CN": "特殊兑换",
     "en-US": "Special Exchange"
   },
+  "DeviceCheck": {
+    "zh-CN": "设备检查",
+    "en-US": "Device check"
+  },
   "Stroll": {
     "zh-CN": "全图逛街",
     "en-US": "Full-map Stroll"

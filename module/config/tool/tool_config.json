@@ -1,6 +1,9 @@
 {
+  "card-DeviceCheck-DeviceCheck": {
+    "_info": {"group": "DeviceCheck", "arg": "_info", "card": "card-DeviceCheck-DeviceCheck", "tool": "DeviceCheck"}
+  },
   "card-Stroll-Stroll": {
-    "_info": {"group": "Stroll", "arg": "_info", "card": "card-Stroll-Stroll"},
+    "_info": {"group": "Stroll", "arg": "_info", "card": "card-Stroll-Stroll", "tool": "Stroll"},
     "Stroll": {
       "Maps": {
         "task": "Stroll",

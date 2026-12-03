@@ -57,3 +57,14 @@ def test_border_boxes_close_nothing():
     limit = WorldGate.instances[1400023]
     assert limit.kind == 'air_wall' and not limit.footprint and not limit.regions and not limit.closes_ground
 
+
+def test_border_reach_and_playable_ground():
+    from tasks.map.keywords import Teleport, in_playable, region_reach
+    # 终战之痕 lies mostly beyond 弗利斯城邦's border: its middle is not playable, its node strip is
+    assert region_reach(101004) < 0.2 and region_reach(101001) > 0.5
+    node = Teleport.instances[1010005]
+    assert in_playable(101000, *node.position) and in_playable(101000, *node.landing[:2])
+    assert not in_playable(101000, 1707.0, 493.0)
+    # 新芽山谷: the crystal ring at the centre is closed, the 狼嚎平原 landing is open
+    assert in_playable(100000, -220.0, -611.9)
+

@@ -364,6 +364,12 @@
         "en-US": "Tools"
       }
     },
+    "card-DeviceCheck-DeviceCheck": {
+      "i18n": {
+        "zh-CN": "设备检查",
+        "en-US": "Device check"
+      }
+    },
     "card-Stroll-Stroll": {
       "scheduler": true,
       "i18n": {
