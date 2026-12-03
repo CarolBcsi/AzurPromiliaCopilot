@@ -201,3 +201,44 @@ class TestContent:
         assert stage_of(silver.stages, 'II', 25).recommended_level == 35
         weapon = DailyDungeon.find('苍雷之卫')
         assert stage_of(weapon.stages, 'highest', 25).recommended_level == 50
+
+
+class FakeConfig:
+    """cross_get of the settings of other tasks"""
+
+    def __init__(self, values):
+        self.values = values
+
+    def cross_get(self, task, group, arg, default=None):
+        return self.values.get((task, group, arg), default)
+
+
+class TestContentLevel:
+    def test_owner_like(self):
+        from tasks.grow.content import content_level
+        config = FakeConfig({
+            ('Dungeon', 'Scheduler', 'Enable'): True,
+            ('Dungeon', 'Dungeon', 'Stage'): 'DailyDungeon_101',
+            ('Dungeon', 'Dungeon', 'Difficulty'): 'highest',
+            ('Dungeon', 'Dungeon', 'WeeklyWeapon'): 'none',
+            ('Dungeon', 'Dungeon', 'WeeklyMaterial'): 'DailyDungeon_102',
+            ('Weekly', 'Scheduler', 'Enable'): False,
+            ('Crisis', 'Scheduler', 'Enable'): False,
+        })
+        # 星识等级 25: 银光闪闪 III and 结晶萃取 III, both recommended Lv45
+        assert content_level(config, 25) == 45
+
+    def test_weapon(self):
+        from tasks.grow.content import content_level
+        config = FakeConfig({
+            ('Dungeon', 'Scheduler', 'Enable'): True,
+            ('Dungeon', 'Dungeon', 'Stage'): 'DailyDungeon_101',
+            ('Dungeon', 'Dungeon', 'Difficulty'): 'I',
+            ('Dungeon', 'Dungeon', 'WeeklyWeapon'): 'DailyDungeon_301',
+        })
+        # 苍雷之卫 at 星识 25: II (Lv50, 2004#20) is the highest open
+        assert content_level(config, 25) == 50
+
+    def test_nothing_enabled(self):
+        from tasks.grow.content import content_level
+        assert content_level(FakeConfig({}), 25) == 0
