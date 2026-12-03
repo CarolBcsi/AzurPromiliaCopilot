@@ -1,18 +1,18 @@
-import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.home.produce.asset import BUILDING_COLLECT
 from module.base.button import ClickButton
-from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_building
 from tasks.home.base import HomeUI
 from tasks.home.keywords import HomeBuilding
 
-# Tiles of 建筑管理, tab 生产建筑
+# Tiles of 建筑管理, tab 生产建筑, dragged by about two rows
 BUILDING_LIST = (60, 85, 1040, 660)
 OCR_BUILDING_LIST = Ocr(BUILDING_LIST, name='OCR_BUILDING_LIST')
+BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.4, 0.5))
 
 
 def building_tile(box):
@@ -30,7 +30,7 @@ def building_tile(box):
 class HomeBuildingList(HomeUI):
     def building_scroll(self, down=True):
         """
-        Drag the building list by about one row of tiles.
+        Drag the building list by about two rows of tiles.
 
         Returns:
             bool: If the list moved, False at its end
@@ -38,18 +38,7 @@ class HomeBuildingList(HomeUI):
         Pages:
             in: page_home_building
         """
-        before = self.image_crop(BUILDING_LIST)
-        # the list is dragged up and down by every search, the drags are no two buttons stuck on each other
-        self.device.click_record_clear()
-        if down:
-            self.device.drag((560, 560), (560, 300), name='BUILDING_LIST_DOWN')
-        else:
-            self.device.drag((560, 300), (560, 560), name='BUILDING_LIST_UP')
-        self.wait_until_stable(ClickButton(BUILDING_LIST, name='BUILDING_LIST'))
-        diff = float(np.abs(before.astype(int) - self.image_crop(BUILDING_LIST).astype(int)).mean())
-        moved = diff > 5
-        logger.attr('BuildingListMoved', f'{moved} (diff {diff:.1f})')
-        return moved
+        return BUILDING_LIST_DRAG.drag(self, forward=down)
 
     def building_list_enter(self):
         """
@@ -59,13 +48,11 @@ class HomeBuildingList(HomeUI):
         """
         if self.ui_get_current_page() == page_home_building:
             # left open, maybe dragged
-            for _ in range(10):
-                if not self.building_scroll(down=False):
-                    break
+            BUILDING_LIST_DRAG.drag_to_start(self)
         else:
             # the list opens at its top
             self.ui_goto(page_home_building)
-            self.wait_until_stable(ClickButton(BUILDING_LIST, name='BUILDING_LIST'))
+            self.wait_until_stable(BUILDING_LIST_DRAG.button)
 
     def building_collect(self):
         """
@@ -133,18 +120,16 @@ class HomeBuildingList(HomeUI):
         self.building_list_enter()
         # a bubble of finished goods hides the name of its building
         self.building_collect()
-        names = {normalize(b.cn): b for b in HomeBuilding.instances.values()}
         found = {}
-        for _ in range(12):
-            for result in self.building_names():
-                building = names.get(normalize(result.ocr_text))
-                if building is not None:
-                    found[building.id] = building
-            if not self.building_scroll(down=True):
-                break
+
+        def read():
+            for result in OCR_BUILDING_LIST.matched_ocr(self.device.image, HomeBuilding):
+                found[result.matched_keyword.id] = result.matched_keyword
+            # on to the end of the list
+            return None
+
+        BUILDING_LIST_DRAG.insight(self, find=read)
         self.building_list_enter()
-        # the drags down and back up are no clicks between two buttons stuck on each other
-        self.device.click_record_clear()
         logger.attr('Buildings', [b.cn for b in found.values()])
         return list(found.values())
 
@@ -161,14 +146,14 @@ class HomeBuildingList(HomeUI):
         Pages:
             in: page_home_building, the list at its top or above the building
         """
-        target = normalize(building.cn)
-        for _ in range(12):
-            for result in self.building_names():
-                if normalize(result.ocr_text) == target:
-                    tile = building_tile(result.box)
-                    if tile.area[3] <= BUILDING_LIST[3]:
-                        return tile
-            if not self.building_scroll(down=True):
-                break
-        logger.info(f'No tile of {building.cn} in view of the building list')
-        return None
+        def find():
+            for result in OCR_BUILDING_LIST.matched_ocr(self.device.image, HomeBuilding, candidates=[building]):
+                tile = building_tile(result.box)
+                if tile.area[3] <= BUILDING_LIST[3]:
+                    return tile
+            return None
+
+        tile = BUILDING_LIST_DRAG.insight(self, find=find)
+        if tile is None:
+            logger.info(f'No tile of {building.cn} in the building list')
+        return tile

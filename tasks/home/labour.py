@@ -10,7 +10,6 @@ The plan fills the free places of the pool: the work type whose buildings have t
 A full pool takes a better kibo in for the last one of its type when a free one ranks above it (scores are fixed at
 catch or hatch, better kibo only come new), unless the one taken out is needed for another of its work types.
 """
-import json
 import re
 import os
 import time
@@ -26,6 +25,7 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.labour.asset import (
     LABOUR_ASSIGNED, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM, LABOUR_FILTERED)
 from module.base.button import ClickButton
+from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_labour
 from tasks.home.building import HomeBuildingList
@@ -54,8 +54,19 @@ TILE_COLUMNS, TILE_ROWS = 4, 5
 UPGRADE_ORDER = (6, 11, 1, 2, 9, 4, 5, 7, 3)
 # Work types with so few kibo that a kibo having them is never taken out for another type
 SCARCE = (6, 11)
-# Tags under a kibo that is busy elsewhere: 放牧中 (ranch), 骑乘小队, 战斗小队; misreads seen: 共放收中
-BUSY_TAGS = ('放牧', '牧中', '收中', '小队', '骑乘', '战斗')
+# Tags under a kibo that is busy elsewhere: 放牧中 (ranch), 骑乘小队, 战斗小队, see LabourTagOcr
+BUSY_TAGS = ('放牧中', '骑乘小队', '战斗小队', '小队')
+
+
+class LabourTagOcr(Ocr):
+    # The tag under a kibo read as one of BUSY_TAGS; raw reads seen: 共放收中 and 牧中 for 放牧中
+    OCR_REPLACE = {'cn': [
+        (r'^.*(放牧|牧中|收中).*$', '放牧中'),
+        (r'^.*骑乘.*$', '骑乘小队'),
+        (r'^.*战斗.*$', '战斗小队'),
+        (r'^.*小队.*$', '小队'),
+    ]}
+
 # 耕作小屋, a tab of its own beside the building list
 FARM_HOUSE = 2017
 
@@ -158,9 +169,7 @@ def save_labour(config, demand, counts):
     for labor in WORK_TYPES:
         types[str(labor)] = {'name': HomeLaborType.find(labor).cn, 'places': int(demand.get(labor, 0)),
                              'pool': int(counts.get(labor, 0))}
-    file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config.config_name}.labour.json')
-    with open(file, 'w', encoding='utf-8') as f:
-        json.dump({'version': 1, 'time': int(time.time()), 'types': types}, f, ensure_ascii=False, indent=1)
+    ConfigFile(config, 'labour').save({'time': int(time.time()), 'types': types})
 
 
 class HomeLabour(HomeBuildingList):
@@ -223,10 +232,10 @@ class HomeLabour(HomeBuildingList):
                 would take a kibo off the ranch.
         """
         image = self.device.image
-        texts = [Ocr((x - 34, top + 64, x + 34, top + 92), name='OCR_LABOUR_TAG').ocr_single_line(image)]
-        wide = Ocr((x - 38, top + 50, x + 38, top + 96), name='OCR_LABOUR_TAG')
+        texts = [LabourTagOcr((x - 34, top + 64, x + 34, top + 92), name='OCR_LABOUR_TAG').ocr_single_line(image)]
+        wide = LabourTagOcr((x - 38, top + 50, x + 38, top + 96), name='OCR_LABOUR_TAG')
         texts += [r.ocr_text for r in wide.detect_and_ocr(image)]
-        return any(word in text for text in texts for word in BUSY_TAGS)
+        return any(text in BUSY_TAGS for text in texts)
 
     def labour_tile_signature(self, row, column):
         """
