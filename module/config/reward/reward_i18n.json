@@ -43,11 +43,11 @@
     "Event": {
       "zh-CN": {
         "name": "活动奖励",
-        "help": "打开活动页面中带红点的活动，领取所有「领取」按钮的奖励，例如养成任务和登录日历。不会点「前往」"
+        "help": "打开活动页面中带红点的活动，领取所有「领取」按钮的奖励，例如养成任务和登录日历，以及「奇波侦查队」每天达到的进度奖励。不会点「前往」"
       },
       "en-US": {
         "name": "Event rewards",
-        "help": "Open the events with a red dot on the events page and claim every 领取 button, e.g. event tasks and login calendars. Never clicks 前往 (go to)"
+        "help": "Open the events with a red dot on the events page and claim every 领取 button, e.g. event tasks and login calendars, and the daily progress rewards reached in 奇波侦查队 (kibo survey). Never clicks 前往 (go to)"
       }
     },
     "Codex": {
