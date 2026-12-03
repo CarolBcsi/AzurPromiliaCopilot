@@ -9,6 +9,7 @@ Home:
     HomeFeed:
     HomeHatch:
     HomeLabour:
+    HomeForge:
     HomeProduce:
     HomeOrder:
   displays:
@@ -20,5 +21,6 @@ Home:
     - HomeFeed
     - HomeHatch
     - HomeLabour
+    - HomeForge
     - HomeProduce
     - HomeOrder

@@ -436,6 +436,26 @@
         "ge": 0
       }
     },
+    "HomeForgedWeek": {
+      "_info": {"group": "HomeForgedWeek", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#c28a5a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "HomeForgedWeek",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "HomeForgedWeek",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboCaughtToday": {
       "_info": {"group": "KiboCaughtToday", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#7bc96f"},
       "Time": {

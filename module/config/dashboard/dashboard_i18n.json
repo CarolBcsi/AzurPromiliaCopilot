@@ -161,6 +161,18 @@
       }
     }
   },
+  "HomeForgedWeek": {
+    "_info": {
+      "zh-CN": {
+        "name": "本周打造装备",
+        "help": "本周在锻造铺打造的装备，周一 04:00 重置"
+      },
+      "en-US": {
+        "name": "Forged this week",
+        "help": "Pieces forged at the 锻造铺 this week, resets Monday 04:00"
+      }
+    }
+  },
   "KiboCaughtToday": {
     "_info": {
       "zh-CN": {

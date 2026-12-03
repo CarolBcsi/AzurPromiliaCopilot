@@ -210,6 +210,27 @@
       }
     }
   },
+  "card-Home-HomeForge": {
+    "_info": {"group": "HomeForge", "arg": "_info", "card": "card-Home-HomeForge"},
+    "HomeForge": {
+      "Enable": {
+        "task": "Home",
+        "group": "HomeForge",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "WeeklyTarget": {
+        "task": "Home",
+        "group": "HomeForge",
+        "arg": "WeeklyTarget",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 20
+      }
+    }
+  },
   "card-Home-HomeProduce": {
     "_info": {"group": "HomeProduce", "arg": "_info", "card": "card-Home-HomeProduce"},
     "HomeProduce": {

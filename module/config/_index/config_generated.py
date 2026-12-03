@@ -73,6 +73,7 @@ class ConfigGenerated(AlasioConfigBase):
     HomeFeed: "home.HomeFeed"
     HomeHatch: "home.HomeHatch"
     HomeLabour: "home.HomeLabour"
+    HomeForge: "home.HomeForge"
     HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
 
@@ -134,5 +135,6 @@ class ConfigGenerated(AlasioConfigBase):
     HomePlots: "dashboard.HomePlots"
     HomeWorkers: "dashboard.HomeWorkers"
     HomeSeedSpend: "dashboard.HomeSeedSpend"
+    HomeForgedWeek: "dashboard.HomeForgedWeek"
     KiboCaughtToday: "dashboard.KiboCaughtToday"
     KiboCaughtWeek: "dashboard.KiboCaughtWeek"

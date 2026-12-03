@@ -71,6 +71,13 @@ HomeLabour:
       dt: static-hide
       value: ""
 
+HomeForge:
+  args:
+    Enable: true
+    WeeklyTarget:
+      value: 5
+      range: 0~20
+
 HomeProduce:
   args:
     Enable: false

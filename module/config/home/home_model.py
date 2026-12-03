@@ -131,6 +131,11 @@ class HomeLabour(a.GroupBase):
     UpgradeDay: LITERAL_HomeLabour_UpgradeDay = ''
 
 
+class HomeForge(a.GroupBase):
+    Enable: bool = True
+    WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=20)] = 5
+
+
 LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']
 
 

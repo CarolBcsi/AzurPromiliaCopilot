@@ -131,6 +131,15 @@ HomeSeedSpend:
       dt: static-hide
       value: "04:00"
 
+# Pieces forged at the 锻造铺 this week, for the battle pass task 在家园中打造5件装备
+HomeForgedWeek:
+  parent: DashboardAmount
+  dashboard_color: "#c28a5a"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
 # Kibo caught by KiboCatch, for the daily and the weekly target
 KiboCaughtToday:
   parent: DashboardAmount

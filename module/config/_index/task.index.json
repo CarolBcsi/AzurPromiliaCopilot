@@ -90,6 +90,7 @@
       "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "HomeSeedSpend": {"file": "dashboard/dashboard_model.py", "cls": "HomeSeedSpend", "task": "Dashboard"},
+      "HomeForgedWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeForgedWeek", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },
@@ -113,6 +114,7 @@
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
       "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "Home"},
       "HomeLabour": {"file": "home/home_model.py", "cls": "HomeLabour", "task": "Home"},
+      "HomeForge": {"file": "home/home_model.py", "cls": "HomeForge", "task": "Home"},
       "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
@@ -178,6 +180,7 @@
       "HomePlots": {"file": "dashboard/dashboard_model.py", "cls": "HomePlots", "task": "Dashboard"},
       "HomeWorkers": {"file": "dashboard/dashboard_model.py", "cls": "HomeWorkers", "task": "Dashboard"},
       "HomeSeedSpend": {"file": "dashboard/dashboard_model.py", "cls": "HomeSeedSpend", "task": "Dashboard"},
+      "HomeForgedWeek": {"file": "dashboard/dashboard_model.py", "cls": "HomeForgedWeek", "task": "Dashboard"},
       "KiboCaughtToday": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtToday", "task": "Dashboard"},
       "KiboCaughtWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboCaughtWeek", "task": "Dashboard"}
     },

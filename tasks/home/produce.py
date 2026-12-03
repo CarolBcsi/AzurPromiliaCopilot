@@ -468,6 +468,10 @@ class HomeProduce(HomeBuildingList, HomeOrder):
             need[key] += amount
             have[key] = max(have[key], owned)
         missing = {key: need[key] - have[key] for key in need if need[key] > have[key]}
+        # the forging of the week, see HomeForge.forge(): its products are made with the order goods
+        for key, amount in (getattr(self, 'forge_short', None) or {}).items():
+            if item_recipe(key) is not None:
+                missing[key] = missing.get(key, 0) + amount
         make, raw = production_needs(missing)
         logger.attr('ProduceMake', {resolve_item(k).cn: v for k, v in make.items()})
         logger.attr('ProduceRaw', {getattr(resolve_item(k), 'cn', k): v for k, v in raw.items()})

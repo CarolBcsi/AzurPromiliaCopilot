@@ -143,6 +143,12 @@
         "en-US": "Kibo labour"
       }
     },
+    "card-Home-HomeForge": {
+      "i18n": {
+        "zh-CN": "锻造铺",
+        "en-US": "Forge"
+      }
+    },
     "card-Home-HomeProduce": {
       "i18n": {
         "zh-CN": "生产订单材料",

@@ -867,6 +867,32 @@
       "en-US": {"name": "Enable", "help": ""}
     }
   },
+  "HomeForge": {
+    "_info": {
+      "zh-CN": {
+        "name": "锻造铺",
+        "help": "每周在锻造铺打造装备，完成战令任务「在家园中打造5件装备」。用库存材料打造，缺少的青铜锭、月麻布等交给「生产订单材料」制作（需开启），矿石等原料交给采集。不派驻奇波，只打造最低品质。"
+      },
+      "en-US": {
+        "name": "Forge",
+        "help": "Forge equipment at the 锻造铺 every week for the battle pass task 在家园中打造5件装备. It uses the materials in stock; missing 青铜锭, 月麻布 and the like are made by Make order goods (when it is on), raw materials go to gathering. No kibo is stationed, the pieces are of the lowest quality."
+      }
+    },
+    "Enable": {
+      "zh-CN": {"name": "启用", "help": ""},
+      "en-US": {"name": "Enable", "help": ""}
+    },
+    "WeeklyTarget": {
+      "zh-CN": {
+        "name": "每周打造数量",
+        "help": "每周（周一 04:00 重置）打造这么多件"
+      },
+      "en-US": {
+        "name": "Pieces a week",
+        "help": "Forge this many pieces a week (resets Monday 04:00)"
+      }
+    }
+  },
   "HomeProduce": {
     "_info": {
       "zh-CN": {

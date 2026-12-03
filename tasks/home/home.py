@@ -9,6 +9,7 @@ from tasks.home.collect import HomeCollect
 from tasks.home.cook import HomeCook
 from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
+from tasks.home.forge import HomeForge
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
 from tasks.home.scene import HomeBuild
@@ -16,7 +17,8 @@ from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
 
 
-class Home(HomeCollect, HomeBuild, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeProduce, HomeOrder):
+class Home(HomeCollect, HomeBuild, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeForge, HomeProduce,
+           HomeOrder):
     @alasio_task('Home')
     def run(self):
         """
@@ -44,6 +46,9 @@ class Home(HomeCollect, HomeBuild, HomeFarm, HomeCook, HomeFeed, HomeHatch, Home
             quest |= self.feed() > 0
         if self.config.HomeHatch.Enable:
             self.hatch()
+        if self.config.HomeForge.Enable:
+            # before production: what the forge lacks is made with the order goods
+            quest |= self.forge() > 0
         if self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0:
             quest |= self.order_submit_all() > 0
         produce = 0
