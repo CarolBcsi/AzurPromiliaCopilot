@@ -1,0 +1,154 @@
+import pytest
+from alasio.testing.screenshot import image
+
+from assets.story.quest.asset import QUEST_CHECK, QUEST_GOTO_TARGET, QUEST_TAB_MAIN, QUEST_TAB_SIDE, \
+    QUEST_TRACK_TARGET
+from assets.story.time.asset import TIME_CANCEL, TIME_CHECK, TIME_CONFIRM
+from tasks.base.page import page_main, page_quest, page_time
+from tasks.story.game_time import GameTime, hours_ahead, parse_time, window_hour
+from tasks.story.journal import QUEST_TAB, QuestJournal
+from tasks.story.keywords import Quest, QuestTarget
+from tasks.story.story import StoryQuest, row_matches
+from tasks.story.tracker import OCR_TRACKER, TimeWindow, match_quest, parse_window, quest_state, tracker_entries
+
+
+def main_entry(main):
+    entries = tracker_entries(main.device.image, OCR_TRACKER.detect_and_ocr(main.device.image))
+    return entries, [e for e in entries if e.is_main_colour]
+
+
+class TestTracker:
+    @image('base/world_day.webp')
+    def test_day(self, main: StoryQuest):
+        # 美食更胜言语 / 寻找可疑的营地 (在10点到14点继 + 续) wrapped, then the 旅途 quest 收取家园产出
+        entries, mains = main_entry(main)
+        assert len(entries) == 2
+        assert [e.name for e in mains] == ['美食更胜言语']
+        assert not entries[1].is_main_colour, '旅途 is cream, not gold'
+        state = quest_state(mains[0])
+        assert state.quest == Quest.find(106016)
+        assert state.target == QuestTarget.find(1601)
+        assert state.text == '寻找可疑的营地'
+        assert (state.window.start, state.window.end, state.window.days) == (10, 14, 0)
+        assert quest_state(entries[1]) is None, '收取家园产出 is no quest of the task table'
+
+    @image('base/world_night.webp')
+    def test_night(self, main: StoryQuest):
+        # The same step at night, a 旅途 quest 战胜铁鬃霸主 below it
+        entries, mains = main_entry(main)
+        assert len(mains) == 1
+        state = quest_state(mains[0])
+        assert state.target == QuestTarget.find(1601)
+        assert str(state.window) == '10-14h'
+
+    @image('story/tracker_home.webp')
+    def test_other_map(self, main: StoryQuest):
+        # In the homestead: the target is on 新芽山谷 (yellow line 前往新芽山谷, no quest), the wrap 续) is hidden by
+        # the scene; below it the side quest 家园扩建·一 in blue
+        entries, mains = main_entry(main)
+        assert len(entries) == 2
+        assert entries[0].goto == '新芽山谷'
+        state = quest_state(mains[0])
+        assert state.target == QuestTarget.find(1601)
+        assert state.text == '寻找可疑的营地', 'the cut suffix (在10点到14点继 is the window'
+        assert state.goto == '新芽山谷'
+        side = quest_state(entries[1], main=False)
+        assert side.quest == Quest.find(400001)
+        assert side.target.cn == '与栗栗花交谈'
+
+    @image('base/world_day.webp')
+    def test_story_tracker(self, main: StoryQuest):
+        main.device.screenshot = lambda: main.device.image
+        state = main.story_tracker()
+        assert state.target == QuestTarget.find(1601)
+
+
+class TestJournal:
+    @image('story/journal_main.webp')
+    def test_main(self, main: QuestJournal):
+        assert main.appear(QUEST_CHECK)
+        assert main.ui_get_current_page() == page_quest
+        assert QUEST_TAB.get(main) == 'main'
+        assert main.appear(QUEST_GOTO_TARGET)
+        state = main.journal_main_read()
+        assert state.quest == Quest.find(106016)
+        assert state.target == QuestTarget.find(1601)
+        assert (state.window.start, state.window.end) == (10, 14)
+
+    @image('story/journal_side.webp')
+    def test_side(self, main: QuestJournal):
+        assert main.appear(QUEST_CHECK)
+        assert QUEST_TAB.get(main) == 'side'
+        assert main.appear(QUEST_TRACK_TARGET)
+        assert not main.appear(QUEST_GOTO_TARGET)
+        assert main.journal_main_read() is None, 'no main quest on this tab'
+
+    @image('base/world_day.webp')
+    def test_not_journal(self, main: QuestJournal):
+        assert not main.appear(QUEST_CHECK)
+        assert not main.appear(QUEST_TAB_MAIN)
+        assert not main.appear(QUEST_TAB_SIDE)
+
+
+class TestGameTime:
+    @image('story/time_dialog.webp')
+    def test_dialog(self, main: GameTime):
+        # 当前 6:28, the bubble at 7:00 over the knob in the middle
+        assert main.appear(TIME_CHECK)
+        assert main.appear(TIME_CONFIRM)
+        assert main.appear(TIME_CANCEL)
+        assert main.ui_get_current_page() == page_time
+        assert main.game_time_now() == pytest.approx(6 + 28 / 60)
+        hour, x = main.game_time_chosen()
+        assert hour == 7
+        assert 630 <= x <= 650
+
+    @image('base/menu.webp')
+    def test_menu(self, main: GameTime):
+        assert not main.appear(TIME_CHECK)
+
+    @image('base/world_night.webp')
+    def test_world(self, main: GameTime):
+        assert not main.appear(TIME_CHECK)
+        assert main.ui_get_current_page() == page_main
+
+
+class TestParse:
+    def test_window(self):
+        assert parse_window('寻找可疑的营地(在10点到14点继续)') == ('寻找可疑的营地', TimeWindow(10, 14))
+        assert parse_window('寻找可疑的营地 (在10点到14点继') == ('寻找可疑的营地', TimeWindow(10, 14))
+        assert parse_window('前往村长家(1天后的6点到10点可继续进行)') == ('前往村长家', TimeWindow(6, 10, 1))
+        assert parse_window('击败凶兽（0/3）') == ('击败凶兽（0/3）', None)
+
+    def test_window_contains(self):
+        assert TimeWindow(10, 14).contains(10.0)
+        assert TimeWindow(10, 14).contains(13.9)
+        assert not TimeWindow(10, 14).contains(14.0)
+        assert not TimeWindow(10, 14).contains(6.5)
+        assert TimeWindow(20, 4).contains(23.5)
+        assert TimeWindow(20, 4).contains(1.0)
+        assert not TimeWindow(20, 4).contains(12.0)
+        assert not TimeWindow(6, 10, 1).contains(7.0), 'a window of another day is never now'
+
+    def test_time(self):
+        assert parse_time('当前6:28') == pytest.approx(6 + 28 / 60)
+        assert parse_time('13:0') is None
+        assert parse_time('11:00') == 11
+        assert hours_ahead(10, 6.5) == pytest.approx(3.5)
+        assert hours_ahead(7, 22) == pytest.approx(9)
+        assert window_hour(TimeWindow(10, 14), 6.47) == 10
+        assert window_hour(TimeWindow(10, 14), 11.2) is None
+        assert window_hour(TimeWindow(20, 4), 12) == 20
+
+    def test_quest(self):
+        assert match_quest('美食更胜言语新芽山谷', main=True) == Quest.find(106016)
+        assert match_quest('收取家园产出', main=True) is None
+        assert Quest.find(106016).is_main and Quest.find(106016).exp == 1200
+        assert Quest.find(107016).prev == 106016 and Quest.find(107016).level == 20
+
+    def test_row(self):
+        assert row_matches('交谈', '交谈')
+        assert row_matches('前往可疑处', '前往可疑处')
+        assert row_matches('前往可疑处。', '前往可疑处')
+        assert not row_matches('', '交谈')
+        assert not row_matches('特殊兑换', '交谈')

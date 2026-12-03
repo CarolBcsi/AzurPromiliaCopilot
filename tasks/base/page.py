@@ -401,3 +401,23 @@ page_soul.link(SOUL_CLOSE, destination=page_soul_replace)
 page_kibo = Page(KIBO_CHECK)
 page_menu.link(MENU_GOTO_KIBO, destination=page_kibo)
 page_kibo.link(MENU_CLOSE, destination=page_menu)
+
+"""
+Story (tasks/story): the quest log 任务 and the dialog 时间调整.
+The quest log opens from the note icon of the world HUD or 任务 of the main menu, its X goes back where it came from.
+The dialog 时间调整 is the sun next to the level of the main menu, 取消 closes it.
+"""
+from assets.story.quest.asset import QUEST_CHECK  # noqa: E402
+from assets.story.time.asset import TIME_CANCEL, TIME_CHECK  # noqa: E402
+
+MAIN_GOTO_QUEST = ClickButton((41, 165, 74, 194), name='MAIN_GOTO_QUEST')
+MENU_GOTO_QUEST = ClickButton((733, 23, 764, 50), name='MENU_GOTO_QUEST')
+MENU_GOTO_TIME = ClickButton((538, 64, 563, 89), name='MENU_GOTO_TIME')
+
+page_quest = Page(QUEST_CHECK)
+page_main.link(MAIN_GOTO_QUEST, destination=page_quest)
+page_menu.link(MENU_GOTO_QUEST, destination=page_quest)
+page_quest.link(MENU_CLOSE, destination=page_main)
+page_time = Page(TIME_CHECK)
+page_menu.link(MENU_GOTO_TIME, destination=page_time)
+page_time.link(TIME_CANCEL, destination=page_menu)

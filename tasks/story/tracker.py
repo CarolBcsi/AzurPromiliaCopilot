@@ -1,0 +1,280 @@
+"""
+The quest tracker of the world HUD, under the minimap: one entry per tracked quest, an icon and the quest's name in
+the colour of its type (星之旅谣 gold, 旅途 cream, 长路余音 blue), then what it asks in white, a bullet per target,
+long lines wrap. A target on another map adds a yellow line 前往<map> with a pin; a step that waits for a time of day
+says so after the target:
+
+    美食更胜言语
+      ◆ 寻找可疑的营地 (在10点到14点继续)
+      ◆ 前往新芽山谷
+    收取家园产出
+      ◆ 在家园中枢一键收取10次产出(1/10)
+
+The texts are the game's own: the name is a Quest, the line a QuestTarget of that quest (task_target desc), the
+window words ui_taskcondition_* ("在10点到14点继续", "{0}天后的{1}点到{2}点可继续进行").
+"""
+import re
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from module.ocr.keyword import normalize
+from module.ocr.ocr import Ocr
+from tasks.map.keywords import MapPlane
+from tasks.story.keywords import Quest, QuestTarget
+
+# The tracker column, two entries with wrapped lines reach y ~420
+OCR_TRACKER = Ocr((40, 215, 430, 480), name='OCR_QUEST_TRACKER')
+# A line is a quest name when most of its bright pixels are coloured (max - min channel above COLOURED): the
+# targets are white (chroma 1-9 on world_day / world_night / st07), names have the colour of their type. The OCR box
+# of a name may take in its icon, white too, so only a part has to be coloured
+COLOURED = 60
+NAME_PART = 0.4
+# Red minus blue of the coloured pixels: the gold of 星之旅谣 (#FFD013 in task_type) 191, 旅途 cream 105,
+# 长路余音 blue -124
+MAIN_COLOUR = 150
+# "(在10点到14点继续)", the closing part may be cut off by the scene or wrap to the next line
+GO_ON = r'\s*(?:可?继续?(?:进行?)?)?\s*[)）]?'
+WINDOW_TODAY = re.compile(r'[(（]?\s*在\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*点' + GO_ON)
+# "{0}天后的{1}点到{2}点可继续进行"
+WINDOW_DAYS = re.compile(r'[(（]?\s*(\d+)\s*天后的\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*点' + GO_ON)
+# The yellow line of a target on another map, ui_task_main_goto 前往{0}
+GOTO_MAP = re.compile(r'^前往(.+)$')
+# The white diamond before each target, x 85-91 whatever the entry; a wrapped line has none. Pixels brighter than
+# 190 in all channels there: 18-21 before a target on world_day / world_night / st07, 0-2 before a wrapped line
+BULLET_X = (84, 93)
+BULLET_PIXELS = 12
+
+
+@dataclass
+class TimeWindow:
+    """When a step can go on, game hours [start, end) of the day `days` days from today"""
+    start: int
+    end: int
+    days: int = 0
+
+    def __str__(self):
+        day = f'+{self.days}d ' if self.days else ''
+        return f'{day}{self.start}-{self.end}h'
+
+    def contains(self, hour):
+        """
+        Args:
+            hour (float): Game time of today, 0 to 24
+
+        Returns:
+            bool: If the step can go on now
+        """
+        if self.days:
+            return False
+        if self.start <= self.end:
+            return self.start <= hour < self.end
+        # A window over midnight, 20点到4点
+        return hour >= self.start or hour < self.end
+
+
+def parse_window(text):
+    """
+    Args:
+        text (str): A tracker line, the target and its suffix
+
+    Returns:
+        tuple[str, TimeWindow | None]: The line without the suffix, the window it gives
+    """
+    matched = WINDOW_DAYS.search(text)
+    if matched is not None:
+        days, start, end = (int(v) for v in matched.groups())
+        return (text[:matched.start()] + text[matched.end():]).strip(), TimeWindow(start, end, days)
+    matched = WINDOW_TODAY.search(text)
+    if matched is not None:
+        start, end = (int(v) for v in matched.groups())
+        return (text[:matched.start()] + text[matched.end():]).strip(), TimeWindow(start, end)
+    return text.strip(), None
+
+
+def line_colour(image, box):
+    """
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        box (tuple): Area of an OCR result
+
+    Returns:
+        float | None: Red minus blue of the text if it is coloured, None if it is white (or too small to tell)
+    """
+    x1, y1, x2, y2 = (int(v) for v in box)
+    crop = image[max(y1, 0):y2, max(x1, 0):x2].reshape(-1, 3).astype(np.int16)
+    bright = crop[crop.max(axis=1) > 200]
+    if len(bright) < 20:
+        return None
+    coloured = bright[(bright.max(axis=1) - bright.min(axis=1)) > COLOURED]
+    if len(coloured) < NAME_PART * len(bright):
+        return None
+    return float((coloured[:, 0] - coloured[:, 2]).mean())
+
+
+@dataclass
+class TrackerEntry:
+    """A tracked quest on the HUD"""
+    # Its name as read
+    name: str
+    # Red minus blue of the name, MAIN_COLOUR or more for 星之旅谣
+    colour: float
+    # Its lines in white, the targets; a wrapped line is joined to the one before
+    lines: list = field(default_factory=list)
+    # 前往<map>: the target is on another map
+    goto: str = ''
+    # Area of the name line
+    box: tuple = ()
+
+    @property
+    def is_main_colour(self):
+        return self.colour >= MAIN_COLOUR
+
+    @property
+    def text(self):
+        """The targets as one text, the suffix of a time window included"""
+        return ''.join(self.lines)
+
+    def __str__(self):
+        goto = f', goto={self.goto}' if self.goto else ''
+        return f'TrackerEntry({self.name}: {" / ".join(self.lines)}{goto})'
+
+    __repr__ = __str__
+
+
+def tracker_entries(image, results):
+    """
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        results (list[BoxedResult]): OCR of OCR_TRACKER, top to bottom
+
+    Returns:
+        list[TrackerEntry]: Tracked quests, top to bottom
+    """
+    entries = []
+    for result in results:
+        text = result.ocr_text.strip()
+        if not text:
+            continue
+        colour = line_colour(image, result.box)
+        if colour is not None:
+            matched = GOTO_MAP.match(text)
+            if entries and entries[-1].lines and matched and MapPlane.find_ocr(matched.group(1)) is not None:
+                entries[-1].goto = matched.group(1)
+                continue
+            entries.append(TrackerEntry(name=text, colour=colour, box=result.box))
+            continue
+        if not entries:
+            # A white line above every name: the scene, or the entry above is out of the area
+            continue
+        entry = entries[-1]
+        # A target starts with its bullet, a line without one is the one above wrapped
+        if entry.lines and not has_bullet(image, result.box):
+            entry.lines[-1] += text
+        else:
+            entry.lines.append(text)
+    return entries
+
+
+def has_bullet(image, box):
+    """
+    Args:
+        image (np.ndarray): Screenshot, RGB
+        box (tuple): Area of a white OCR line of the tracker
+
+    Returns:
+        bool: If the white diamond of a target is left of the line
+    """
+    y1, y2 = int(box[1]), int(box[3])
+    x1, x2 = BULLET_X
+    return int((image[y1:y2, x1:x2].min(axis=2) > 190).sum()) >= BULLET_PIXELS
+
+
+@dataclass
+class QuestState:
+    """Where a quest stands, as the tracker or the quest log shows it"""
+    quest: Quest
+    # The target matched, None if the line matches none of the quest
+    target: QuestTarget = None
+    # What was read, without the window suffix
+    text: str = ''
+    window: TimeWindow = None
+    # 前往<map>: the target is on another map
+    goto: str = ''
+
+    @property
+    def step(self):
+        return self.target.step_keyword if self.target is not None else None
+
+    def __str__(self):
+        target = self.target.name if self.target is not None else '?'
+        window = f', window={self.window}' if self.window else ''
+        goto = f', goto={self.goto}' if self.goto else ''
+        return f'QuestState({self.quest.cn}, {target} {self.text}{window}{goto})'
+
+    __repr__ = __str__
+
+    def same(self, other):
+        """
+        Returns:
+            bool: If two reads are the same step
+        """
+        return other is not None and self.quest == other.quest and self.target == other.target \
+            and normalize(self.text) == normalize(other.text)
+
+
+def match_quest(name, main=None):
+    """
+    Args:
+        name (str): A quest name as read
+        main (bool): True for 星之旅谣 only, False for the others, None for any
+
+    Returns:
+        Quest | None:
+    """
+    candidates = [q for q in Quest.instances.values() if q.cn and (main is None or q.is_main == main)]
+    # Main quests that share a name (圆月破碎之时 106017 / 106027): the step tells them apart later
+    return Quest.find_ocr(name, candidates=candidates)
+
+
+def match_target(quest, text):
+    """
+    Args:
+        quest (Quest):
+        text (str): The target line read, without its window suffix
+
+    Returns:
+        QuestTarget | None: A target of the quest or of a quest of the same name (one name, several quests)
+    """
+    if not text:
+        return None
+    candidates = []
+    for other in Quest.instances.values():
+        if other.cn == quest.cn and other.is_main == quest.is_main:
+            candidates += [t for t in other.target_keywords if t.cn]
+    # A count the game appends, (1/10): the target text has its own count when it is part of the text
+    target = QuestTarget.find_ocr(text, candidates=candidates)
+    if target is None:
+        stripped = re.sub(r'[(（]\d+/\d+[)）]$', '', text)
+        if stripped != text:
+            target = QuestTarget.find_ocr(stripped, candidates=candidates)
+    return target
+
+
+def quest_state(entry, main=True):
+    """
+    Args:
+        entry (TrackerEntry):
+        main (bool): True to accept 星之旅谣 only
+
+    Returns:
+        QuestState | None: None if the entry is not a quest of the kind
+    """
+    quest = match_quest(entry.name, main=main if main else None)
+    if quest is None:
+        return None
+    text, window = parse_window(entry.text)
+    target = match_target(quest, text)
+    if target is not None and target.quest != quest.id:
+        quest = Quest.instances.get(target.quest, quest)
+    return QuestState(quest=quest, target=target, text=text, window=window, goto=entry.goto)

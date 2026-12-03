@@ -11,5 +11,6 @@
   "kibo/kibo_model.py": {},
   "kiboduel/kiboduel_model.py": {},
   "redeem/redeem_model.py": {},
-  "reward/reward_model.py": {}
+  "reward/reward_model.py": {},
+  "story/story_model.py": {}
 }

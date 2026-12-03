@@ -78,5 +78,9 @@
   "Freebies": {
     "zh-CN": "免费福利",
     "en-US": "Freebies"
+  },
+  "StoryQuest": {
+    "zh-CN": "推进主线",
+    "en-US": "Main Story"
   }
 }

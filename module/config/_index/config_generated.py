@@ -18,6 +18,7 @@ if t.TYPE_CHECKING:
     from ..kiboduel import kiboduel_model as kiboduel
     from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
+    from ..story import story_model as story
 
 
 # This file was auto-generated, do not modify it manually. To generate:
@@ -155,6 +156,13 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- KiboDuel -----
     # Scheduler: "alasio.SchedulerEnableU04"
     KiboDuel: "kiboduel.KiboDuel"
+
+    """
+    ========== nav: story ==========
+    """
+    # ----- StoryQuest -----
+    # Scheduler: "alasio.SchedulerU04"
+    StoryQuest: "story.StoryQuest"
 
     """
     ========== nav: dashboard ==========

@@ -203,6 +203,13 @@
     },
     "config": {"task": ["Freebies"], "group": []}
   },
+  "StoryQuest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "StoryQuest"},
+      "StoryQuest": {"file": "story/story_model.py", "cls": "StoryQuest", "task": "StoryQuest"}
+    },
+    "config": {"task": ["StoryQuest"], "group": []}
+  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},

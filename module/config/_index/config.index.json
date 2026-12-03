@@ -143,5 +143,16 @@
       "task": ["DailyQuest", "BattlePass", "Freebies"],
       "group": []
     }
+  },
+  "story": {
+    "file": "story/story_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "story/story_i18n.json"
+    ],
+    "config": {
+      "task": ["StoryQuest"],
+      "group": []
+    }
   }
 }
