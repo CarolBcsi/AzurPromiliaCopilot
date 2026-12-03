@@ -1,5 +1,4 @@
 from alasio.base.scheduler.task_entry import alasio_task
-from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.combat.prepare.asset import DIFFICULTY_LOCK
@@ -9,6 +8,7 @@ from assets.dungeon.page.asset import (
     DUNGEON_TAB_WEAPON,
 )
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_dungeon_daily, page_main, page_main_quest
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
@@ -31,6 +31,7 @@ DIFFICULTY_PITCH = 55.6
 DIFFICULTY_Y = 235
 # Stage names on the capsule cards, the card list scrolls horizontally
 OCR_DUNGEON_CARDS = (40, 385, 710, 525)
+DUNGEON_CARD_LIST = DragList('DUNGEON_CARD_LIST', area=(40, 160, 710, 560), direction='right')
 # Detail panel on the right of the catalog
 OCR_DUNGEON_TITLE = (930, 150, 1140, 198)
 
@@ -80,24 +81,18 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion):
         logger.hr('Dungeon stage set', level=2)
         DUNGEON_TAB.set(dungeon.tab_keyword.name, main=self)
         order = sorted([d for d in DailyDungeon.all() if d.tab == dungeon.tab], key=lambda d: d.sort)
-        click_timer = Timer(2, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             if self.dungeon_title() == dungeon.cn:
                 logger.info(f'Stage selected: {dungeon.cn}')
                 return True
-            if not click_timer.reached():
-                continue
             cards = self.dungeon_cards(dungeon)
             if dungeon in cards:
-                self.device.click(cards[dungeon].button)
-            elif cards:
-                # Scroll the card list toward the target
+                self.click_interval(cards[dungeon].button, interval=2)
+                continue
+            if cards:
+                # Toward the target, the cards are in the order of the data
                 visible = [order.index(d) for d in cards]
-                if order.index(dungeon) > max(visible):
-                    self.device.drag((600, 300), (150, 300), name='DUNGEON_CARD_NEXT')
-                else:
-                    self.device.drag((150, 300), (600, 300), name='DUNGEON_CARD_PREV')
-            click_timer.reset()
+                DUNGEON_CARD_LIST.drag(self, forward=order.index(dungeon) > max(visible))
         logger.warning(f'Stage {dungeon.cn} not selected')
         return False
 

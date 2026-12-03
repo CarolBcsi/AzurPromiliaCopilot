@@ -1,11 +1,11 @@
 import re
 
-from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_BACK
 from assets.combat.prepare.asset import SETUP_CHECK
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.base.page import page_main_quest
 from tasks.combat.combat import Combat
 
@@ -27,6 +27,7 @@ MAIN_QUEST_COST = 30
 # The chapter tabs at the bottom of page_main_quest, and the codes on the stage cards ("2-5")
 OCR_MAIN_QUEST_CHAPTERS = (80, 645, 1240, 690)
 OCR_MAIN_QUEST_STAGES = (430, 190, 1240, 250)
+MAIN_QUEST_CARD_LIST = DragList('MAIN_QUEST_CARD_LIST', area=(430, 120, 1240, 560), direction='right')
 STAGE_CODE = re.compile(r'(\d)-(\d{1,2})')
 
 
@@ -69,17 +70,13 @@ class MainQuest(Combat):
             in: page_main_quest
         """
         name = MAIN_QUEST_CHAPTERS[chapter]
-        click_timer = Timer(2, count=3)
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=20):
             if any(code.startswith(f'{chapter}-') for code in self.main_quest_stages()):
                 logger.info(f'Main quest chapter {chapter} {name}')
                 return True
-            if not click_timer.reached():
-                continue
             for result in Ocr(OCR_MAIN_QUEST_CHAPTERS, name='MainQuestChapters').detect_and_ocr(self.device.image):
                 if name in result.ocr_text:
-                    self.device.click(result.button)
-                    click_timer.reset()
+                    self.click_interval(result.button, interval=2)
                     break
         logger.warning(f'Main quest chapter {chapter} {name} not shown')
         return False
@@ -101,24 +98,18 @@ class MainQuest(Combat):
         chapter, index = (int(v) for v in code.split('-'))
         if not self.main_quest_chapter_set(chapter, skip_first_screenshot=skip_first_screenshot):
             return False
-        click_timer = Timer(2, count=3)
         for _ in self.loop(timeout=40):
             if self.appear(SETUP_CHECK):
                 logger.info(f'Main quest stage {code} {MAIN_QUEST_STAGES[code][0]}')
                 return True
-            if not click_timer.reached():
-                continue
             stages = self.main_quest_stages()
             if code in stages:
-                self.device.click(stages[code].button)
-            elif stages:
+                self.click_interval(stages[code].button, interval=2)
+                continue
+            if stages:
                 # Three cards at a time, the list scrolls sideways
                 shown = [int(c.split('-')[1]) for c in stages if c.startswith(f'{chapter}-')]
-                if shown and index < min(shown):
-                    self.device.drag((640, 400), (1180, 400), name='MAIN_QUEST_PREV')
-                else:
-                    self.device.drag((1180, 400), (640, 400), name='MAIN_QUEST_NEXT')
-            click_timer.reset()
+                MAIN_QUEST_CARD_LIST.drag(self, forward=not (shown and index < min(shown)))
         logger.warning(f'Main quest stage {code} not found')
         return False
 
