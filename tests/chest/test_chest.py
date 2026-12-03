@@ -4,6 +4,7 @@ from tasks.chest.chest import CHEST_INTERACTIONS, CHEST_WALK, Chest, chest_walk,
 from tasks.chest.indicator import chest_indicators
 from tasks.map.keywords import Teleport
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
+from module.config.config_file import ConfigFile
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
@@ -76,7 +77,7 @@ class TestTargets:
 
     @image('base/world_day.webp')
     def test_chest_targets(self, main: Chest, tmp_path):
-        record = RouteRecord(str(tmp_path / 'apc.route.json'))
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
         chests = {t.object_id: t for t in select_targets(100000, categories=['chest'])}
         objects = {t.object_id for t in main.chest_targets(100000, record)}
         assert 401157 in objects

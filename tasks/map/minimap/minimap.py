@@ -125,6 +125,10 @@ class MinimapTracker:
     FOG_LEVEL = 45
     FOG_EDGE = 9
     VISIBLE_MIN = 0.3
+    # The cone on a minimap all fog: read when this share of the ring round the arrow is fog, the wedge brighter
+    # than the rest by FOG_CONE_CONTRAST in luma
+    FOG_CONE_SHARE = 0.5
+    FOG_CONE_CONTRAST = 8.
     # Pixel residual against the map above this (sum of the 3 channels) is not map
     RESIDUAL_THRESHOLD = 60.
     RESIDUAL_FACTOR = 3.
@@ -501,8 +505,34 @@ class MinimapTracker:
         x, y = p[sel], c[sel]
         gain, offset = _fit_line(x, y)
         residual = y - (gain * x + offset)
+        return self._cone_peak(residual, theta[sel], self.CONE_CONTRAST)
+
+    def update_camera_fog(self, crop):
+        """
+        The view cone on a minimap all fog (a map never explored): a grey wedge from the arrow on the black, the
+        brightest 90 degrees of the ring; read without a position, there is no map to compare with
+
+        Returns:
+            float: Camera direction in degrees, None if not readable or the disc is not fog
+        """
+        rr, theta = self._polar
+        ring = (rr >= self.CONE_RADIUS[0]) & (rr <= self.CONE_RADIUS[1])
+        fog = self.get_fog(crop).astype(bool)
+        # The wedge itself is not dark enough to be fog: the share of fog outside of it is what tells
+        if fog[ring].mean() < self.FOG_CONE_SHARE:
+            return None
+        luma = crop.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+        sel = ring & (1 - glyph_mask(crop)).astype(bool)
+        return self._cone_peak(luma[sel], theta[sel], self.FOG_CONE_CONTRAST)
+
+    def _cone_peak(self, values, theta, minimum):
+        """
+        Returns:
+            float: The angle of the 90 degrees window brighter than the rest by `minimum` at least, None if none
+        """
+        residual = values
         # 4 degree bins, bin b covers [4b, 4b + 4)
-        bins = (theta[sel] // 4).astype(np.int32)
+        bins = (theta // 4).astype(np.int32)
         profile = np.zeros(90, np.float32)
         for b in range(90):
             values = residual[bins == b]
@@ -513,7 +543,7 @@ class MinimapTracker:
         outside = (circular_window_mean(profile, width * 3) * 3 - inside) / 2
         contrast = inside - outside
         b = int(np.argmax(contrast))
-        if contrast[b] < self.CONE_CONTRAST:
+        if contrast[b] < minimum:
             return None
         # Parabola through the peak and its neighbours
         left, centre, right = contrast[b - 1], contrast[b], contrast[(b + 1) % 90]
@@ -589,8 +619,12 @@ class MinimapTracker:
             result.similarity = round(fix.similarity, 3)
             result.inlier = round(fix.inlier, 3)
             camera = self.update_camera(fix)
-            if camera is not None:
-                result.camera = round(self.map.screen_to_bearing(camera), 1)
+        else:
+            # A map never explored: no position, but the cone is drawn on the black (bigmap 12-03 弗利斯城邦: the
+            # beacon of a tracked node needs the camera for its bearing)
+            camera = self.update_camera_fog(crop)
+        if camera is not None:
+            result.camera = round(self.map.screen_to_bearing(camera), 1)
         if rotation:
             arrow = self.update_rotation(image)
             if arrow is not None:
