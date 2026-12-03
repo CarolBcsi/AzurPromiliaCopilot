@@ -258,7 +258,11 @@ def world_projection(folder):
                          'icons': {'map_icon': 'UI/Icon/MapNode/tex_icon_mapnode_csd.png', 'icon': None}}],
         'quests': [{'id': '106010', 'name': zh('初见新芽山谷'), 'type': 1, 'tab': 1, 'prev': [106009], 'level': 15,
                     'unlock': '2007#106009|2004#15', 'trigger': None, 'auto_accept': True, 'exp': 1800,
-                    'rewards': [ref('currency', 3, 60)], 'steps': [1108, 1109]}],
+                    'rewards': [ref('currency', 3, 60)], 'steps': [1108, 1109], 'dungeon_part': None},
+                   {'id': '500017', 'name': zh('于百约前祈愿'), 'type': 11, 'tab': 0, 'prev': [], 'level': None,
+                    'unlock': None, 'trigger': None, 'auto_accept': True, 'exp': None, 'rewards': [], 'steps': [],
+                    'dungeon_part': {'dungeon': 10067, 'order': 0, 'parent': 106018, 'parent_node': 5,
+                                     'parent_step': 1821}}],
         'quest_steps': [{'id': '1108', 'quest': 106010, 'node': 74, 'desc': zh('离开村子'), 'reward_drop': 16001,
                          'reward': [{'table': 'common_item', 'id': 1000001, 'min': 1, 'max': 1}],
                          'mutex_spawners': [70100]},
@@ -393,6 +397,7 @@ def test_generation_idempotent(tmp_path):
     quest = files['tasks/story/keywords/quest.py']
     assert 'prev=(106009,)' in quest and 'level=15' in quest and "condition='2007#106009|2004#15'" in quest
     assert 'steps=(1108, 1109)' in quest and 'exp=1800' in quest
+    assert 'dungeon=10067' in quest and 'parent=106018' in quest and 'parent_step=1821' in quest
     step = files['tasks/story/keywords/step.py']
     assert 'QuestStep_1108' in step and 'QuestStep_99' not in step
     assert 'targets=(1108,)' in step and "reward=(('common_item', 1000001, 1, 1),)" in step
