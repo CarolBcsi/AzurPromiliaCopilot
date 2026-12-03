@@ -1,8 +1,11 @@
 from alasio.testing.screenshot import image
 
+from assets.home.hatch.asset import HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE
+from tasks.base.page import page_home_hatch
 from tasks.codex.record import CodexRecord
-from tasks.home.hatch import egg_candidates
+from tasks.home.hatch import OCR_CARD_NAME, card_tile, egg_candidates
 from tasks.home.home import Home
+from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboEgg
 
 
@@ -51,6 +54,44 @@ class TestHatchPanel:
         main._hatch_codex = codex(tmp_path)
         rank, eggs = main.hatch_selected()
         assert ids(eggs) == [20101001]
+
+
+class TestDawnEgg:
+    @image('codex/hatch_panel_dawn.webp')
+    def test_free_eggs(self, main: Home, tmp_path):
+        # 7 普通的恩赞奇波蛋 and a dark 曦光之蛋 in no slot, the first selected; no card of the default kind left
+        assert main.ui_get_current_page() == page_home_hatch
+        assert len(main.hatch_free_eggs()) == 8
+        assert main.appear(HATCH_CARD_SHORT)
+        main._hatch_codex = codex(tmp_path, collected=[500258])
+        options = main.hatch_egg_options()
+        # 曦光之蛋 first: six species the codex lacks
+        rank, egg, eggs = options[0]
+        assert [e.cn for e in eggs] == ['曦光之蛋'] and rank[0] == 0
+        x1, y1, x2, y2 = egg.button
+        assert 545 <= (x1 + x2) // 2 <= 600 and 240 <= (y1 + y2) // 2 <= 290
+        assert all(ids(eggs) == [20101001] for _, _, eggs in options[1:])
+        assert main.hatch_record() == (8, 0)
+
+
+class TestCardChooser:
+    @image('codex/hatch_cards.webp')
+    def test_counts(self, main: Home):
+        assert main.appear(HATCH_CARDS_CHECK)
+        counts = main.hatch_card_counts()
+        assert [counts[card] for card in CARDS[:5]] == [0, 74, 0, 52, 12]
+        assert OCR_CARD_NAME.ocr_single_line(main.device.image) == "普通的星结卡"
+        tile, _ = card_tile(1)
+        assert 440 <= (tile.button[0] + tile.button[2]) // 2 <= 520
+
+    @image('codex/hatch_cards_green.webp')
+    def test_selected(self, main: Home):
+        assert OCR_CARD_NAME.ocr_single_line(main.device.image) == "奇特的星结卡"
+        assert main.appear(HATCH_CARDS_USE)
+
+    @image('codex/hatch_panel_dawn.webp')
+    def test_not_chooser(self, main: Home):
+        assert not main.appear(HATCH_CARDS_CHECK)
 
 
 class TestShowcase:

@@ -3,16 +3,18 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.home.hatch.asset import (
-    HATCH_CARD_SHORT, HATCH_COLLECT, HATCH_EGG, HATCH_IDLE, HATCH_READY, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
+    HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE, HATCH_COLLECT, HATCH_IDLE, HATCH_NEST, HATCH_READY,
+    HATCH_SLOTTED, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_building, page_home_hatch
 from tasks.codex.keywords import CodexEntry
-from tasks.codex.plan import egg_rank
+from tasks.codex.plan import egg_rank, hatch_card
 from tasks.codex.record import CodexRecord
 from tasks.home.building import BUILDING_LIST, HomeBuildingList
 from tasks.home.keywords import HomeBuilding
+from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
 
 # 孵化桩. A 高级孵化桩 has a name that ends the same
@@ -29,6 +31,26 @@ OCR_SHOWCASE_NAME = Ocr((128, 64, 330, 100), name='OCR_SHOWCASE_NAME')
 HATCH_ROWS = 4
 # Rank of an egg whose label cannot be read: after every egg that can
 UNKNOWN_EGG = (9,)
+# The card on the egg card at the right: a tap opens the card chooser 选择使用的星结卡
+HATCH_CARD_SWAP = ClickButton((906, 206, 946, 266), name='HATCH_CARD_SWAP')
+# 去调整 of the dialog 原本选定的星结卡已在游戏中被用尽, where the 确认 of other dialogs is
+POPUP_ADJUST = ClickButton((765, 447, 990, 477), name='POPUP_ADJUST')
+# Card chooser: the kinds weakest first (tasks/kibo/card.CARDS), a tile every 121.5 px with the count under it;
+# white, green and blue are the first five and always in view
+CARD_TILE_X0, CARD_TILE_DX = 357, 121.5
+CARD_TILES = 5
+# Name of the card selected in the chooser, e.g. 奇特的星结卡 (every name has six characters, a magnifier follows)
+OCR_CARD_NAME = Ocr((234, 356, 360, 390), name='OCR_CARD_NAME')
+HATCH_CARDS_CLOSE = ClickButton((1138, 130, 1172, 164), name='HATCH_CARDS_CLOSE')
+
+
+def card_tile(index):
+    """
+    Returns:
+        tuple[ClickButton, tuple]: The tile of the card kind at `index` in the chooser and the area of its count
+    """
+    x = round(CARD_TILE_X0 + CARD_TILE_DX * index)
+    return ClickButton((x - 40, 230, x + 40, 300), name=f'HATCH_CARD_{index}'), (x - 35, 309, x + 35, 333)
 
 
 def area_overlap(a, b):
@@ -216,8 +238,8 @@ class HomeHatch(HomeBuildingList):
 
     def handle_hatch_popup(self):
         """
-        The 提示 dialogs of 开始孵化: the hatching cost is confirmed, the used up 星结卡 stops
-        incubating for the rest of the run, any other question is cancelled.
+        The 提示 dialogs of 开始孵化: the hatching cost is confirmed; a used up 星结卡 goes to the card
+        chooser (去调整), unless no card can be spared any more; any other question is cancelled.
 
         Returns:
             bool: If clicked
@@ -226,22 +248,48 @@ class HomeHatch(HomeBuildingList):
             return False
         text = OCR_POPUP_TEXT.ocr_single_line(self.device.image)
         if '用尽' in text:
-            # 原本选定的星结卡已在游戏中被用尽，是否调整本次孵化使用的星结卡？
-            if not self.hatch_cards_out:
-                logger.warning('The default star bond card is used up, no more eggs are started in this run. '
-                               'Craft more cards or choose another default card in the game')
-            self.hatch_cards_out = True
-            return self.appear_then_click(POPUP_CANCEL, interval=2)
+            # 原本选定的星结卡已在游戏中被用尽，是否调整本次孵化使用的星结卡？ 取消 / 去调整
+            if self.hatch_cards_out:
+                return self.appear_then_click(POPUP_CANCEL, interval=2)
+            timer = self.get_interval_timer(POPUP_ADJUST, interval=2)
+            if timer.reached():
+                logger.info('The card of this egg is used up, choose another')
+                self.device.click(POPUP_ADJUST)
+                timer.reset()
+            return True
         if '孵化' in text and '消耗' in text:
             # 本次孵化将消耗...
             return self.appear_then_click(POPUP_CONFIRM, interval=2)
         logger.warning(f'Unexpected dialog, cancel it: {text}')
         return self.appear_then_click(POPUP_CANCEL, interval=2)
 
+    def hatch_free_eggs(self):
+        """
+        The eggs of the grid that are in no slot: a nest without the tick of an egg in a slot. The rim of the nest
+        shows under any egg, a dark 曦光之蛋 too; the selected egg is one of them.
+
+        Returns:
+            list[ClickButton]: The rims of their nests, from top to bottom
+
+        Pages:
+            in: page_home_hatch
+        """
+        ticks = [((t.area[0] + t.area[2]) // 2, (t.area[1] + t.area[3]) // 2)
+                 for t in self.match_multi(HATCH_SLOTTED, search=None)]
+        out = []
+        for nest in self.match_multi(HATCH_NEST, search=None):
+            x1, y1, x2, y2 = nest.area
+            center = (x1 + x2) // 2
+            # the tick sits at the top left of its egg, 50 px above the rim
+            if any(center - 30 <= x <= center and y1 - 70 <= y <= y1 - 30 for x, y in ticks):
+                continue
+            out.append(nest)
+        return out
+
     def hatch_egg_options(self):
         """
         Returns:
-            list[tuple[tuple, ClickButton, list[KiboEgg]]]: (rank, the nest to tap, the eggs it can be) of the
+            list[tuple[tuple, ClickButton, list[KiboEgg]]]: (rank, the egg to tap, the eggs it can be) of the
                 eggs in no slot, the best first
 
         Pages:
@@ -249,15 +297,76 @@ class HomeHatch(HomeBuildingList):
         """
         record = self.hatch_codex()
         out = []
-        for nest in self.match_multi(HATCH_EGG, search=None):
+        for nest in self.hatch_free_eggs():
             x1, y1, x2, y2 = nest.area
             center = (x1 + x2) // 2
-            text = Ocr((center - 46, y2 + 3, center + 46, y2 + 21), name='OCR_EGG_LABEL').ocr_single_line(
+            text = Ocr((center - 46, y2 + 1, center + 46, y2 + 19), name='OCR_EGG_LABEL').ocr_single_line(
                 self.device.image)
             eggs = egg_candidates(text)
-            out.append((min((egg_rank(egg, record) for egg in eggs), default=UNKNOWN_EGG), nest, eggs))
+            button = ClickButton((center - 20, y1 - 48, center + 20, y1 - 8), name='HATCH_EGG')
+            out.append((min((egg_rank(egg, record) for egg in eggs), default=UNKNOWN_EGG), button, eggs))
         out.sort(key=lambda option: option[0])
         return out
+
+    def hatch_card_counts(self):
+        """
+        Returns:
+            dict[StarlinkCard, int]: The white, green and blue cards of the chooser and how many the account has
+
+        Pages:
+            in: the card chooser
+        """
+        out = {}
+        for index, card in enumerate(CARDS[:CARD_TILES]):
+            _, area = card_tile(index)
+            out[card] = Digit(area, name='OCR_CARD_COUNT').ocr_single_line(self.device.image)
+        return out
+
+    def hatch_card_choose(self):
+        """
+        In the card chooser 选择使用的星结卡: select the weakest white, green or blue card with more than
+        HomeHatch.CardReserve left and 使用 it for this egg (tasks/codex/plan.hatch_card: the card changes nothing
+        about the kibo, catching keeps the reserve). 设为默认 is never pressed, the default card stays the player's.
+
+        Returns:
+            bool: If a card is set, False if none can be spared: the chooser is closed, no more eggs this run
+
+        Pages:
+            in: the card chooser
+            out: page_home_hatch
+        """
+        reserve = self.config.HomeHatch.CardReserve
+        counts = self.hatch_card_counts()
+        logger.attr('HatchCards', ', '.join(f'{c.item.cn} {n}' for c, n in counts.items()))
+        card = hatch_card(counts, reserve)
+        if card is None:
+            logger.warning(f'No white, green or blue star bond card above the reserve of {reserve}, '
+                           f'no more eggs are started in this run')
+            self.hatch_cards_out = True
+            for _ in self.loop():
+                if not self.appear(HATCH_CARDS_CHECK):
+                    if self.on_page(page_home_hatch):
+                        return False
+                    continue
+                timer = self.get_interval_timer(HATCH_CARDS_CLOSE, interval=2)
+                if timer.reached():
+                    self.device.click(HATCH_CARDS_CLOSE)
+                    timer.reset()
+        tile, _ = card_tile(CARDS.index(card))
+        target = normalize(card.item.cn)
+        for _ in self.loop():
+            if not self.appear(HATCH_CARDS_CHECK):
+                if self.on_page(page_home_hatch):
+                    return True
+                continue
+            if target in normalize(OCR_CARD_NAME.ocr_single_line(self.device.image)):
+                if self.appear_then_click(HATCH_CARDS_USE, interval=2):
+                    logger.info(f'Hatch card: {card.item.cn} ({counts[card]} left before this egg)')
+                continue
+            timer = self.get_interval_timer(tile, interval=2)
+            if timer.reached():
+                self.device.click(tile)
+                timer.reset()
 
     def hatch_selected(self):
         """
@@ -297,17 +406,22 @@ class HomeHatch(HomeBuildingList):
                 idle_last = idle
             if not idle:
                 break
-            if self.appear(HATCH_CARD_SHORT):
-                # 当前选择的星结卡不足, 开始孵化 would only ask to change the card
-                logger.warning('The default star bond card is used up, no more eggs are started in this run. '
-                               'Craft more cards or choose another default card in the game')
-                self.hatch_cards_out = True
-                break
+            if self.appear(HATCH_CARDS_CHECK):
+                if not self.hatch_card_choose():
+                    break
+                continue
             options = self.hatch_egg_options()
             if self.appear(HATCH_START):
                 # the panel selects an egg by itself, it is started only if no other egg in no slot is better
                 rank, eggs = self.hatch_selected()
                 if not options or rank <= options[0][0]:
+                    if self.appear(HATCH_CARD_SHORT):
+                        # 当前选择的星结卡不足: choose the card of this egg first
+                        timer = self.get_interval_timer(HATCH_CARD_SWAP, interval=3)
+                        if timer.reached():
+                            self.device.click(HATCH_CARD_SWAP)
+                            timer.reset()
+                        continue
                     if self.appear_then_click(HATCH_START, interval=3):
                         logger.info(f'Hatch start: {eggs[0].cn if eggs else "an unreadable egg"}')
                     continue
@@ -315,11 +429,11 @@ class HomeHatch(HomeBuildingList):
                 logger.info('No egg left to start')
                 self.hatch_eggs_out = True
                 break
-            timer = self.get_interval_timer(HATCH_EGG, interval=3)
+            rank, egg, eggs = options[0]
+            timer = self.get_interval_timer(egg, interval=3)
             if timer.reached():
-                rank, nest, eggs = options[0]
                 logger.info(f'Hatch select: {eggs[0].cn if eggs else "an unreadable egg"} {rank}')
-                self.device.click(nest)
+                self.device.click(egg)
                 timer.reset()
         return started
 
@@ -331,8 +445,7 @@ class HomeHatch(HomeBuildingList):
         Pages:
             in: page_home_hatch
         """
-        # the selected egg is drawn brighter than the nest template
-        eggs = len(self.match_multi(HATCH_EGG, search=None)) + int(self.appear(HATCH_START))
+        eggs = len(self.hatch_free_eggs())
         busy = HATCH_ROWS - self.hatch_idle_rows()
         logger.attr('HatchEggs', eggs)
         logger.attr('HatchBusy', f'{busy}/{HATCH_ROWS}')

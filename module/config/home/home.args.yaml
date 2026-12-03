@@ -46,6 +46,9 @@ HomeHatch:
   args:
     Enable: true
     Incubate: false
+    CardReserve:
+      value: 20
+      range: 0~9999
 
 HomeLabour:
   args:
