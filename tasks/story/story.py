@@ -470,8 +470,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             out: page_main
         """
         logger.hr(f'Story step {state}', level=2)
-        if state.quest.is_main:
-            self.story_progress = state
+        if state.quest.parent:
+            logger.attr('StoryPart', f'{state.quest.cn} of {state.quest.parent_keyword.cn}, '
+                                     f'step {state.quest.parent_step}')
+        self.story_progress = state
         objectives = step_objectives(state.quest, state.step, state.target)
         objective = objectives[0] if objectives else None
         form = form_name(objective.form) if objective is not None else 'unknown'

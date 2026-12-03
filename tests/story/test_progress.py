@@ -19,12 +19,22 @@ class TestProgress:
 
     def test_done(self):
         done = story_done(state(106016, 1620))
-        assert done('2007#106015')
-        assert not done('2007#106016'), 'the quest being done'
-        assert done('12045#106016#15'), 'an earlier node of the quest'
-        assert not done('12045#106016#36'), 'a later node'
-        assert not done('12045#106019#4')
-        assert not done('13044#1'), 'other conditions are not told'
+        assert done('2007#106015') is True
+        assert done('2007#106016') is False, 'the quest being done'
+        assert done('12045#106016#15') is True, 'an earlier node of the quest'
+        assert done('12045#106016#36') is False, 'a later node'
+        assert done('12045#106019#4') is False, 'a later quest'
+        # What it cannot tell is unknown, not "not met": a gate it decides stays up
+        assert done('13044#1') is None
+        assert done('2007#206047') is None, 'a side quest'
+        assert done('12045#106016#999') is None, 'a node the graph does not have'
+
+    def test_story_part(self):
+        # Inside the story dungeon 10067 (于百约前祈愿 500017) the story stands at 曾忘却的真相 step 1821
+        done = story_done(state(500017, 10004201))
+        assert done('2007#106027') is True
+        assert done('2007#106018') is False
+        assert done('12045#106019#4') is False
 
     def test_gate(self):
         # The storm wall before 迹影崖谷 (露米: 那边看起来很不妙) stands until 歧路分途 node 4

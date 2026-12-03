@@ -1,15 +1,16 @@
 """
 How far the main story is, as the conditions of the game ask it: a quest done (CompleteTask 2007#quest), a step of a
 quest done (CompleteTaskStep 12045#quest#node). The main quests are one chain (Quest.prev); where the tracker stands is
-the open step, so every quest before it in the chain is done, and in its own quest every node before the open one in
-the graph's play order.
+the open step, so every quest before it in the chain is done, every quest after it is not, and in its own quest every
+node before the open one in the graph's play order is done. A part of a story dungeon (type 11) stands where its
+parent quest clears the dungeon (Quest.parent, parent_step).
 
-    done = story_done(state)               # condition str -> bool
+    done = story_done(state)               # condition str -> True / False / None (unknown)
     closed_gates(100000, done)             # the walls still up for this account (tasks/map/keywords WorldGate)
 """
 from functools import lru_cache
 
-from tasks.story.keywords import Quest
+from tasks.story.keywords import Quest, QuestStep
 
 # The first quest of the main story, the chain follows Quest.prev from it
 FIRST_QUEST = 106001
@@ -43,38 +44,54 @@ def node_order(quest):
     return {node.id: index for index, node in enumerate(graph.nodes)}
 
 
+def open_node(quest, step):
+    """
+    Returns:
+        int | None: The graph node of the step, None if the graph does not show it
+    """
+    if quest.graph is None or step is None:
+        return None
+    for ident in [step.id, *step.targets]:
+        node = quest.graph.node_of_step(ident)
+        if node is not None:
+            return node.id
+    return None
+
+
 def story_done(state):
     """
     Args:
-        state (QuestState): Where the main story stands, a main quest (type 1) and its open step
+        state (QuestState): Where the main story stands: a main quest (type 1) or a part of a story dungeon, and its
+            open step
 
     Returns:
-        callable: condition str -> bool, for CompleteTask and CompleteTaskStep of the main story; False for anything
-            else (a condition it cannot tell is taken as not met)
+        callable: condition str -> True (met), False (not met), None (cannot tell: another kind of condition, a quest
+            outside the main chain, a node the graph does not order), as WorldGate.is_up takes it
     """
     chain = main_chain()
-    quest = state.quest
-    if quest.id not in chain:
-        return lambda condition: False
+    quest, step = state.quest, state.step
+    if quest.id not in chain and quest.parent:
+        # Inside a story dungeon: the parent quest stands at the step that clears it
+        quest, step = Quest.instances.get(quest.parent), QuestStep.instances.get(quest.parent_step)
+    if quest is None or quest.id not in chain:
+        return lambda condition: None
     current = chain.index(quest.id)
     order = node_order(quest)
-    node = None
-    if quest.graph is not None and state.step is not None:
-        found = quest.graph.node_of_step(state.step.id)
-        node = found.id if found is not None else None
+    node = open_node(quest, step)
 
     def done(condition):
         parts = (condition or '').split('#')
-        if len(parts) < 2 or not parts[1].isdigit():
-            return False
-        ident = int(parts[1])
+        if len(parts) < 2 or not parts[1].isdigit() or int(parts[1]) not in chain:
+            return None
+        index = chain.index(int(parts[1]))
         if parts[0] == '2007':
-            return ident in chain and chain.index(ident) < current
+            return index < current
         if parts[0] == '12045' and len(parts) >= 3 and parts[2].isdigit():
-            if ident in chain and chain.index(ident) < current:
-                return True
-            if ident == quest.id and node is not None and int(parts[2]) in order:
-                return order[int(parts[2])] < order[node]
-        return False
+            if index != current:
+                return index < current
+            if node is None or int(parts[2]) not in order:
+                return None
+            return order[int(parts[2])] < order[node]
+        return None
 
     return done
