@@ -24,8 +24,7 @@ from module.config.config_file import ConfigFile
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
-from tasks.map.keywords import MapRegion, Teleport, WorldGate
-from tasks.map.keywords.classes import point_in_polygon
+from tasks.map.keywords import MapRegion, WorldGate, closed_gates
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
@@ -224,36 +223,15 @@ class MapControl(NavState):
 
     def nav_gates_closed(self, plane=None):
         """
-        The world gates that close ground (WorldGate.closes_ground: air walls, poison boxes) and stand for this
-        account as far as is known: one is open only when the account provably took it down (its disappear
-        condition met) or never had it put up (its appear condition provably not met); the owner, 12-04: the storm
-        wall and the poison close 迹影崖谷 until 歧路分途 / 圣树的职责. A box around the ground of its map (more than
-        half of the map's landings inside, 弗利斯城邦 1400023) is the map's border: the ground inside is the map.
+        The world gates that close ground (air walls, poison boxes) and stand for this account as far as is known
+        (closed_gates with nav_condition): one is open only when the account provably took it down or never had it
+        put up; the owner, 12-04: the storm wall and the poison close 迹影崖谷 until 歧路分途 / 圣树的职责.
 
         Returns:
             list[WorldGate]: Of the plane, or of every plane. Plans keep out of them, World does not start there
         """
-        out = []
-        for gate in WorldGate.instances.values():
-            if not gate.closes_ground or (plane is not None and gate.plane_id != plane):
-                continue
-            if gate.appear and self.nav_condition(gate.appear) is False:
-                continue
-            if gate.disappear and self.nav_condition(gate.disappear) is True:
-                continue
-            if self._nav_gate_encloses_map(gate):
-                continue
-            out.append(gate)
-        return out
-
-    @staticmethod
-    def _nav_gate_encloses_map(gate):
-        if not gate.footprint:
-            return False
-        landings = [t.landing for t in Teleport.instances.values()
-                    if t.arrival_plane_id == gate.plane_id and t.landing and not t.is_gate]
-        inside = sum(1 for x, z in landings if point_in_polygon(x, z, gate.footprint))
-        return inside * 2 > len(landings) > 0
+        planes = [plane] if plane is not None else sorted({gate.plane_id for gate in WorldGate.instances.values()})
+        return [gate for p in planes for gate in closed_gates(p, self.nav_condition)]
 
     def nav_gate_at(self, plane, position):
         """

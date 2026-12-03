@@ -417,8 +417,8 @@ class TestGates:
     def test_closed_gates(self, main: MapControl):
         """
         The world gates that close ground stand unless provably open (no quest reader: all of them): the storm wall
-        before 迹影崖谷 until 歧路分途 node 4, the Suya poison boxes until 圣树的职责 node 11; the box around all of
-        弗利斯城邦 is its border, not ground it closes
+        before 迹影崖谷 until 歧路分途 node 4, the Suya poison boxes until 圣树的职责 node 11; the height-limit box
+        around 弗利斯城邦's arrival point closes nothing
         """
         from tasks.map.keywords import Teleport
         from tasks.map.route.walk import BLOCKED
