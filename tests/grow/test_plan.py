@@ -86,3 +86,45 @@ class TestCheapest:
         hero = GrowLine.hero()
         assert cheapest_level_up([Member(hero, 50, 0, 50, 2, team=True)], stock(5)) is None
         assert cheapest_level_up([Member(hero, 31, 348, 50, 0, team=True)], stock(1)) is None
+
+
+class TestSkillPlan:
+    def test_cheapest_first(self):
+        from tasks.grow.plan import skill_plan
+        plan = skill_plan({'a': 3, 'b': 1, 'c': 2}, 15000)
+        # b 1->2 2000, then b and c at 2 (5000 each, b first: the order given), then 8000 is over the budget
+        assert plan == [('b', 1, 2000), ('b', 2, 5000), ('c', 2, 5000)]
+
+    def test_budget_and_max(self):
+        from tasks.grow.plan import SKILL_MAX, skill_plan
+        assert skill_plan({'a': 1}, 1999) == []
+        plan = skill_plan({'a': 1}, 10 ** 7)
+        assert len(plan) == SKILL_MAX - 1 and plan[-1] == ('a', 11, 150000)
+        assert skill_plan({'a': SKILL_MAX}, 10 ** 7) == []
+        assert skill_plan({'a': 3, 'b': 3}, 10 ** 6, max_level=5) == [
+            ('a', 3, 8000), ('b', 3, 8000), ('a', 4, 12000), ('b', 4, 12000)]
+
+    def test_costs_match_the_data(self):
+        from tasks.grow.plan import SKILL_COST
+        # 涂山小玉's 普攻 in skill_level: 2000, 5000, 8000, ... 150000
+        assert SKILL_COST[0] == 2000 and SKILL_COST[-1] == 150000 and sum(SKILL_COST) == 427000
+
+
+class TestLevelTargets:
+    def test_cheapest_levels_first(self):
+        from tasks.grow.plan import level_targets
+        soul2, soul3 = GrowLine.soul(2), GrowLine.soul(3)
+        # The team on 12-03: avatar 远古秘钥 (rarity 2) Lv6, 末音 耕种之时 (rarity 3) Lv1, 涂山小玉 今日风平浪静 Lv31
+        members = [Member(soul2, 6, 0, 50, 0), Member(soul3, 1, 0, 50, 1), Member(soul3, 31, 50, 50, 2)]
+        targets = level_targets(members, 29400)
+        # The low ones go up first, the Lv31 one waits for its expensive levels
+        assert targets[0] > 20 and targets[1] > 20 and targets[2] == 31
+        spent = sum(m.line.exp_to(m.level, m.exp, targets[m.index]) for m in members)
+        assert spent <= 29400
+
+    def test_caps_and_nothing(self):
+        from tasks.grow.plan import level_targets
+        soul3 = GrowLine.soul(3)
+        assert level_targets([Member(soul3, 50, 0, 50, 0)], 10 ** 6) == {0: 50}
+        assert level_targets([Member(soul3, 1, 0, 50, 0)], 5) == {0: 1}
+        assert level_targets([Member(soul3, 1, 0, 3, 0)], 10 ** 6) == {0: 3}

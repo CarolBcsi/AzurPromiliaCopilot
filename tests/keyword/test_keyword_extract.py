@@ -117,7 +117,8 @@ def grow_projection():
                         {'level': 2, 'exp': 15, 'condition': '2004|20'}],
         'kibo_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
                         {'level': 2, 'exp': 0, 'condition': '2004|1'}],
-        'soulessences': [{'id': '10055', 'name': zh('远古秘钥'), 'rarity': 2, 'ranks': [
+        'soulessences': [{'id': '10055', 'name': zh('远古秘钥'), 'rarity': 2, 'profession': 0, 'fodder_exp': 200,
+                          'ranks': [
             {'rank': 1, 'level_cap': 30, 'condition': '2004|20', 'cost': [ref('currency', 2, 10000)]}]}],
         'soulessence_levels': [{'rarity': 2, 'level': 1, 'exp': 10, 'exp_all': 0},
                                {'rarity': 2, 'level': 2, 'exp': 15, 'exp_all': 10}],
@@ -233,6 +234,8 @@ def test_generation_idempotent(tmp_path):
     assert 'GrowLine_12' in line
     assert 'exp=100' in files['tasks/grow/keywords/exp.py'] and 'Item_400101' in item
     assert "note='lv.11-lv.60'" in files['tasks/grow/keywords/difficulty.py']
+    soul = files['tasks/grow/keywords/soul.py']
+    assert "cn='远古秘钥'" in soul and 'rarity=2' in soul
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):

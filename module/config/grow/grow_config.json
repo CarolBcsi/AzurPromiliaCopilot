@@ -23,6 +23,27 @@
         "dt": "checkbox",
         "value": true
       },
+      "TeamGear": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "TeamGear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "TeamSoul": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "TeamSoul",
+        "dt": "checkbox",
+        "value": true
+      },
+      "TeamStar": {
+        "task": "Grow",
+        "group": "Grow",
+        "arg": "TeamStar",
+        "dt": "checkbox",
+        "value": true
+      },
       "TargetLevel": {
         "task": "Grow",
         "group": "Grow",

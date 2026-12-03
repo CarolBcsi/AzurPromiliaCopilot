@@ -12,6 +12,9 @@ class Grow(a.GroupBase):
     DailyQuest: bool = True
     TeamLevel: bool = True
     TeamKibo: bool = True
+    TeamGear: bool = True
+    TeamSoul: bool = True
+    TeamStar: bool = True
     TargetLevel: e.Annotated[int, m.Meta(ge=0, le=100)] = 0
     CrystalReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 2
     FruitReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 2
