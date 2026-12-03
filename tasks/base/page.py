@@ -310,3 +310,12 @@ from assets.redeem.asset import MENU_GOTO_SETTINGS, SETTINGS_CHECK  # noqa: E402
 page_settings = Page(SETTINGS_CHECK)
 page_menu.link(MENU_GOTO_SETTINGS, destination=page_settings)
 page_settings.link(MENU_CLOSE, destination=page_menu)
+
+"""
+Kibo codex (tasks/codex): 特殊兑换, the shop of the 村长 of 夏露露村, opened from his interaction row in the world.
+星临图志 itself is page_codex of the freebies block.
+"""
+from assets.codex.shop.asset import SHOP_CHECK  # noqa: E402
+
+page_codex_shop = Page(SHOP_CHECK)
+page_codex_shop.link(MENU_CLOSE, destination=page_main)

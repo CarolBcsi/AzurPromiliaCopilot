@@ -79,14 +79,29 @@ class TestPurchase:
     def test_missing_first(self):
         r = record([500258, 500020])
         plan = plan_egg_purchase(self.offers(), r, shells=400, reserve=50)
-        # 350 to spend: 河狸仔 and 焰哞哞 (missing) 2 each = 300, then one more of 小雪狼 would be 375
+        # 350 to spend: one 河狸仔 and one 焰哞哞 (missing) first, then their second eggs: 4 x 75 = 300
         assert [(g.cn, n) for g, n in plan] == [('河狸仔蛋', 2), ('焰哞哞蛋', 2)]
+
+    def test_one_each_first(self):
+        # the account of 2026-12-03: 148 shells after one 河狸仔蛋, 河狸仔 / 小雪狼 / 焰哞哞 missing
+        r = record([500258])
+        offers = [(g, 1 if g.cn == '河狸仔蛋' else 2) for g in shop_eggs()]
+        plan = plan_egg_purchase(offers, r, shells=148, reserve=50)
+        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 1)]
+        plan = plan_egg_purchase(offers, r, shells=300, reserve=50)
+        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 1), ('河狸仔蛋', 1), ('焰哞哞蛋', 1)]
+        # missing only: no second eggs
+        plan = plan_egg_purchase(offers, r, shells=1000, reserve=50, policy='missing')
+        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 1), ('河狸仔蛋', 1), ('焰哞哞蛋', 1)]
 
     def test_labour(self):
         r = record([500258, 500020, 500261, 500244])
         plan = plan_egg_purchase(self.offers(), r, shells=1000, reserve=50)
         assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2), ('河狸仔蛋', 2), ('焰哞哞蛋', 2), ('小芽狐蛋', 2)]
         assert plan_egg_purchase(self.offers(), r, shells=1000, reserve=50, policy='missing') == []
+        # the codex has them all and 300 shells: the labour eggs in shop order
+        plan = plan_egg_purchase(self.offers(), r, shells=300, reserve=50)
+        assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2), ('河狸仔蛋', 1)]
 
     def test_limits_and_reserve(self):
         r = record([])

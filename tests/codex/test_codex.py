@@ -54,6 +54,20 @@ class TestCodexPage:
         assert [c.entry.label for c in cards] == [e.label for e in CodexEntry.ordered()[:12]]
         assert [c.entry.label for c in cards if c.collected] == ['NO.1', 'NO.2', 'NO.8', 'NO.12']
 
+    @image('codex/page_08.webp')
+    def test_page_suffixes(self, main: KiboCodex):
+        cards = main.codex_cards()
+        assert [c.entry.label for c in cards] == ['NO.79', 'NO.80', 'NO.81', 'NO.82', 'NO.83', 'NO.83A', 'NO.83B',
+                                                  'NO.84', 'NO.85', 'NO.86', 'NO.87', 'NO.88']
+        assert [c.entry.label for c in cards if c.collected] == ['NO.79', 'NO.82', 'NO.83A']
+
+    @image('codex/page_18.webp')
+    def test_last_page(self, main: KiboCodex):
+        # 11 cards, no arrow to a next page
+        cards = main.codex_cards()
+        assert [c.entry.label for c in cards] == [e.label for e in CodexEntry.ordered()[-11:]]
+        assert [c.entry.label for c in cards if c.collected] == ['NO.199']
+
     @image('freebies/codex_reward.webp')
     def test_page_one_reward(self, main: KiboCodex):
         # the button 调查奖励 at the bottom right changes nothing

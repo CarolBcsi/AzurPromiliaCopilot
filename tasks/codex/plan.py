@@ -82,7 +82,9 @@ def hatch_card(cards, reserve):
 
 def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
     """
-    Eggs of 特殊兑换 to buy now.
+    Eggs of 特殊兑换 to buy now: one egg of each species the codex lacks, then the second egg of those, then the
+    eggs of species with a strong labour score (each egg rolls its own score). Never below the reserve, never
+    more than the weekly limit left.
 
     Args:
         offers (list[tuple[CodexShopEgg, int]]): Eggs on sale and the purchases left this week
@@ -93,9 +95,9 @@ def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
             'labour' for those first, then eggs of species with a strong labour score
 
     Returns:
-        list[tuple[CodexShopEgg, int]]: (egg, how many) in the order to buy
+        list[tuple[CodexShopEgg, int]]: (egg, how many) in the order to buy, one entry per egg
     """
-    wanted = []
+    rounds = []
     for goods, left in offers:
         if left <= 0:
             continue
@@ -103,19 +105,24 @@ def plan_egg_purchase(offers, record, shells, reserve, policy='labour'):
         missing = any(record.is_missing(s) for s in species)
         labour = max((labour_best(s) for s in species), default=0)
         if missing:
-            wanted.append(((0, -labour, goods.order), goods, left))
+            # the first egg completes the codex, the next ones are labour rolls
+            rounds.append(((0, -labour, goods.order), goods, 1))
+            if left > 1:
+                rounds.append(((1, -labour, goods.order), goods, left - 1))
         elif policy == 'labour' and labour >= LABOUR_WANTED:
-            wanted.append(((1, -labour, goods.order), goods, left))
-    wanted.sort(key=lambda w: w[0])
+            rounds.append(((2, -labour, goods.order), goods, left))
+    if policy == 'missing':
+        rounds = [r for r in rounds if r[0][0] == 0]
+    rounds.sort(key=lambda r: r[0])
     budget = shells - reserve
-    out = []
-    for _, goods, left in wanted:
+    counts = {}
+    for _, goods, left in rounds:
         price = goods.cost[2]
         count = min(left, budget // price) if price > 0 else left
         if count > 0:
-            out.append((goods, count))
+            counts[goods] = counts.get(goods, 0) + count
             budget -= count * price
-    return out
+    return [(goods, count) for goods, count in counts.items()]
 
 
 def shop_eggs():
