@@ -3,9 +3,10 @@ The homestead scene (家园): the 3D homestead itself, where the fields and the 
 
 It is entered with the house icon at the top left of the world HUD (or 家园 of the main menu) and 是否要进入家园？, and
 left with the same icon and 是否要离开家园？. Its HUD is the world HUD (page_main) with the level banner
-「36 星临者的家园」. Nothing fights there and its HUD has no HP bar, so walks run without the fight check; the big map
-has no texture of it, a lost position is not looked up there. A scene chore always leaves the scene again: the
-other tasks start from page_main in the open world.
+「36 星临者的家园」. Nothing fights there and its HUD has no HP bar, so walks run without the fight check. Its big map
+(冒险地图 家园) has no texture in the assets yet (assets/map/bigmap/texture/701001.webp): until it has, a lost
+position is not looked up there, the walk reckons. A scene chore always leaves the scene again: the other tasks
+start from page_main in the open world.
 
 Building areas (可建造区域, home_block) light up when the character walks in. Inside one:
 - 耕作模式, the pill above the skill buttons: the hoe 开垦 cultivates a field where the character stands, lit where
@@ -18,10 +19,12 @@ Building areas (可建造区域, home_block) light up when the character walks i
 Outside the areas lies land of the next expansion: 「家园扩建等级2级后解锁」, opened by the 家园扩建 quests of 栗栗花.
 Where APC puts things: tasks/home/place.py.
 """
+import os
 import re
 import time
 
 from alasio.base.timer import Timer
+from alasio.ext import env
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
@@ -35,6 +38,7 @@ from tasks.base.page import page_home, page_home_rare_shop, page_main
 from tasks.home.base import HomeUI
 from tasks.home.place import (
     FIELD_SIZE, PlaceMemory, footprint_high, footprint_low, place_areas, place_order, place_search, place_spots)
+from tasks.map.bigmap.view import TEXTURE_FOLDER
 from tasks.map.keywords import MapPlane
 from tasks.map.world.world import World
 
@@ -71,7 +75,7 @@ class HomeScene(World, HomeUI):
         return self.is_in_main() and self.appear(SCENE_CHECK)
 
     """
-    No fights and no big map in the homestead
+    No fights in the homestead, no big map until its texture is in the assets
     """
 
     def hp_ratio(self):
@@ -84,22 +88,32 @@ class HomeScene(World, HomeUI):
             return False
         return super().is_field_combat()
 
+    def scene_no_bigmap(self):
+        """
+        Returns:
+            bool: If in the homestead and the texture of its big map (冒险地图 家园) is not among the assets yet, a
+                lost fix is not looked up there
+        """
+        if self.minimap.plane != SCENE_PLANE and not self.is_in_scene():
+            return False
+        return not os.path.exists(os.path.join(str(env.PROJECT_ROOT), TEXTURE_FOLDER, f'{SCENE_PLANE}.webp'))
+
     def world_relocate(self):
-        if self.minimap.plane == SCENE_PLANE or self.is_in_scene():
-            logger.warning('Position lost in the homestead, it has no big map to look it up')
+        if self.scene_no_bigmap():
+            logger.warning('Position lost in the homestead, no texture of its big map to look it up')
             return False
         return super().world_relocate()
 
     def nav_relocate(self):
-        # a walk that lost its fix in the homestead goes on reckoning, there is no big map to read it on
-        if self.minimap.plane == SCENE_PLANE or self.is_in_scene():
+        # a walk that lost its fix in the homestead goes on reckoning without the texture of its big map
+        if self.scene_no_bigmap():
             return None
         return super().nav_relocate()
 
     def world_position(self):
         self.ui_goto_main()
-        if self.minimap.plane == SCENE_PLANE or self.is_in_scene():
-            # the homestead has no big map: the minimap only, searched on the whole plane if it was not set
+        if self.scene_no_bigmap():
+            # the minimap only, searched on the whole plane if it was not set
             if self.minimap.plane != SCENE_PLANE:
                 self.map_init(SCENE_PLANE)
             return self.world_locate(timeout=8)
