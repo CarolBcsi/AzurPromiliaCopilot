@@ -272,6 +272,23 @@ class TestGoto:
         assert distance(character.p, (-40., -30.)) <= 1.8
         assert log[-1][0] < 20
 
+    def test_cone_readings_of_the_canyon_walk(self):
+        # The readings of the walk at 灰石遗迹 (12-03 14:29:20-31, one per frame, the camera 300 the whole time):
+        # the walk keeps the camera through the runs of 120
+        readings = [309, 307, 341, 310, 288, 324, 336, 295, 296, 299, 307, 120, 121, 122, 121, 120, 298, 295, 294,
+                    295, 119, 119, 121, 119, 120, 294, 297, 295, 297, 296, 295, 122, 120]
+        cameras = []
+
+        def cone(t, character, rng):
+            cameras.append(controller.camera)
+            return readings[min(len(cameras) - 1, len(readings) - 1)]
+
+        controller = GotoController(Waypoint((-30., -25.)))
+        character = Character((0., 0.), camera=303.)
+        action, log = simulate(controller, character, cone=cone, seconds=20.)
+        assert action == 'arrive'
+        assert all(abs(angle_diff(c, 300.)) < 30 for c in cameras[1:] if c is not None)
+
     def test_travel_corrects_a_flipped_camera(self):
         # The camera taken from a flipped reading: the first free run the other way puts it right
         controller = GotoController(Waypoint((50., 0.)), camera=270.)
