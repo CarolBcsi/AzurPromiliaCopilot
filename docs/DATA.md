@@ -15,7 +15,7 @@ AzurPromiliaData 在游戏更新后更新数据，拉取后在 APC 里重新生�
 
 ```bash
 git -C /path/to/AzurPromiliaData pull
-python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/apc   # 或 APC_DATA=...
+python -m dev_tools.keyword_extract --data /path/to/AzurPromiliaData/apc   # 或 APC_DATA=...；整理数据里没有的表（world_interact）读旁边解出的表 CN/tables，别的目录用 --tables
 python -m dev_tools.keyword_extract --data ... --check   # 生成物与数据一致时退出码 0
 python -m dev_tools.route_extract grid --data ...         # 路线规划的可走网格（用游戏的导航网格 nav_meshes，没有时用 objects.json 和地图贴图），--check 同上
 python -m module.config.gen                               # 配置选项由关键字生成
@@ -38,7 +38,7 @@ python -m module.config.gen                               # 配置选项由关�
 | `tasks/home/keywords` | `HomeLevel`、`HomeLaborType`、`HomeLaborJob`、`HomeLaborEfficiency`、`HomeTalent`、`HomeSellPrice`、`HomeShopGoods`、`HomeTechnology`、`HomeForging`、`HomeRanchDrop`、`HomeBuildingRecipe` | 家园等级（工人、牧场工人、餐桌饱腹度、`cap(group)` 建筑数量上限，如 18 级旱田 24 块、良田 4 块）；工种、工作（饱腹消耗 秒/点）、劳作分数效果表（‱）；天赋；交易站收购价；栗栗花商店商品（种子包、价格、限购、刷新、星识等级）；科技；锻造铺配方；牧场产物；工作台造建筑的配方（`tab` 301 生产：建筑与田地，303：装饰；材料、时间、解锁条件，科技解锁指向 `HomeTechnology`）（`home_level`、`home_building_num`、`home_labor_*`、`home_talent`、`home_exchange_item`、`goods`、`home_technology`、`accessory_product`、`home_drop`、`products` 产出为建筑的行） |
 | `tasks/item/keywords` | `Item`、`Currency`、`resolve_item()` | 以上模块引用到的道具 / 货币：`quality`、`type`、游戏图标路径 `icon`、模板 `icon_file` |
 | `assets/item/icons/` | — | 道具图标，`<源 PNG sha256 前 16 位>.webp`，最长边 128 px，带透明通道；`index.json` 记录 图标路径 → 文件、源尺寸、使用它的道具 |
-| `tasks/map/keywords` | `MapPlane`、`MapRegion`、`MapZone`、`MapPlace`、`MapLabel`、`Teleport`、`MapMarkerType` | 有小地图贴图的地图 19 张（新芽山谷 100000、弗利斯城邦 101000、家园 701001、夏露露村 200000 …）：贴图、切块、解出尺寸、中心、场景尺寸、旋转，`world_to_map()` / `map_to_world()`；区域 9 / 等级区 33 / 地点 43 的多边形，`at(plane, x, z)` 查点所在区域；大地图地名 44 个；传送点 29 个（星脉节点 / 简易节点 / 日渡塔遗迹）+ 跨地图出口 4 个：位置、落点、到达地图、显示条件、图标；大地图筛选类型 36 个（`world_area`、`world_borthpos`、`world_filter_mark`、`world_filter`） |
+| `tasks/map/keywords` | `MapPlane`、`MapRegion`、`MapZone`、`MapPlace`、`MapLabel`、`Teleport`、`MapMarkerType`、`Interaction` | 有小地图贴图的地图 19 张（新芽山谷 100000、弗利斯城邦 101000、家园 701001、夏露露村 200000 …）：贴图、切块、解出尺寸、中心、场景尺寸、旋转，`world_to_map()` / `map_to_world()`；区域 9 / 等级区 33 / 地点 43 的多边形，`at(plane, x, z)` 查点所在区域；大地图地名 44 个；传送点 29 个（星脉节点 / 简易节点 / 日渡塔遗迹）+ 跨地图出口 4 个：位置、落点、到达地图、显示条件、图标；大地图筛选类型 36 个（`world_area`、`world_borthpos`、`world_filter_mark`、`world_filter`）；`Interaction`：世界 HUD 交互行的文字 83 种，按文字去重，`ids` 是显示这段文字的交互，`{0}` 是游戏填进去的名字（奇波对决·燎焰）（`world_interact`，从解出的表读） |
 | `tasks/world/keywords` | `WorldBoss` | 大世界首领 7、头目 18、幻域兽 2：位置、落点、怪物组、可捕捉的奇波、出现条件、首通宝箱奖励（`world_filter_mark` type 11 / 96、`world_enemy_group`、`boss_first_chest_drop`） |
 | `tasks/gather/keywords` | `GatherCategory`、`GatherItem`、`CollectionBuilding` | 采集物页签 5 个、采集物 48 种（道具、产出它的 spawner、各地图节点数）、野外采集建筑 36 座（`world_collecting`、`home_collection_world`） |
 | `tasks/kibo/keywords` | `KiboSpecies`、`KiboEgg`、`KiboLabour` | 奇波 258 种（属性、阶别、可否捕捉、栖息地点、劳作工种与评分、野外摆放数）、奇波蛋 94 种（孵化时间、能确定时孵出的奇波）、工种 9 个（`pet`、`pet_home_talent`、`pet_egg`、`home_labor_type`） |

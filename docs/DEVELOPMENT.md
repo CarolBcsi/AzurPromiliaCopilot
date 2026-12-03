@@ -73,13 +73,30 @@ class Mail(UI):
 约定：
 
 - **不要 `sleep`，不要按固定顺序盲点**。动画、网络延迟、弹窗都靠循环里重新截图判断来消化。
-- **每次点击都带 `interval`**，避免游戏还没响应时重复点击。手动 `self.device.click(X)` 之后调用 `self.interval_reset(X)`。
+- **每次点击都带 `interval`**，避免游戏还没响应时重复点击。代码算出来的按钮（列表的行、OCR 结果）用 `self.click_interval(X, interval=2)`；手动 `self.device.click(X)` 之后调用 `self.interval_reset(X)`。
 - **不保存“做到一半”的状态**。任务随时可能被打断重跑，每次都从屏幕读出现状再决定做什么；领过的奖励、打过的次数由游戏界面自己体现。
 - **不自己处理卡死**。循环里没点击超过 60 秒，设备层会抛 `GameStuckError`，调度器重启游戏并重跑任务；同一按钮点太多次抛 `GameTooManyClickError`，处理方式相同。真正无法继续（设置错误、资源不足且用户不允许补充）才 `raise RequestHumanTakeover`。
 - **任务结束必须 `task_delay`**，否则调度器会立刻再跑一遍。每日任务用 `self.config.task_delay(server_update=True)`，等体力之类用 `task_delay(minute=...)` 或 `task_delay(target=...)`。
 - 函数命名：`handle_*` 做一件事并返回是否点击了；`is_*` 只判断；`ui_*` 负责导航。文档字符串写清 `Pages: in / out`。
 - 日志：`logger.hr(title, level=1..3)` 分段，`logger.attr(name, value)` 记录读到的值，`logger.info` 说明为什么点。
 - 配置读取是 `self.config.Group.Arg`；写入直接赋值即保存，多个写入用 `with self.config.batch_set():`。
+
+## 通用部件
+
+列表、计数器、输入框、世界交互行、配置旁的文件都有现成的部件，写法同 SRC，功能里不要再各写一份：
+
+| 场景 | 用法 | SRC / ALAS |
+| --- | --- | --- |
+| 有滚动条的列表 | `Scroll(条的区域, color=(255, 255, 255), drag_area=列表)`：`set_top(main)`、`next_page(main)`、`at_bottom(main)`。条只是指示条、拖不动时给 `drag_area`，拖列表本身（反方向，按条与列表的比例） | `module/ui/scroll.py` |
+| 没有滚动条的列表、格子、横条 | `DragList(name, area, direction='down', drag_vector=, drag_area=)`：`drag(main)` 拖一次、等停稳、返回是否动了（到头为 False）；`insight(main, find)` 一直拖到 `find()` 返回结果，到头返回 None；`drag_to_start(main)` | `module/ui/draggable_list.py` |
+| 加减计数器 | `self.ui_ensure_index(目标, letter=Digit(...), next_button=加, prev_button=减)`，一次点够差值再读；到不了（数量上限）返回 False | `tasks/base/ui.py` `ui_ensure_index` |
+| 要用键盘的大数量 | `self.ui_input_number(数量, button=输入框, letter=Digit(...))`，经 `self.device.input_text()`；功能里不写 `adb_shell('input ...')` | ALAS `module/device/input.py` |
+| OCR 文字对应关键字 | `Ocr(...).matched_ocr(image, 关键字类, candidates=...)`，结果有 `.matched_keyword`、`.button`；误读写进子类的 `OCR_REPLACE` / `OCR_MATCH`，注释写原始误读 | `module/ocr/ocr.py` |
+| 世界 HUD 的交互行 | 继承 `WorldInteract`：`interact_row(Interaction_1011)` 返回行或 None，`interact_until_gone(Interaction_31)` 点到行消失；文字来自游戏的 world_interact | `tasks/combat/interact.py` |
+| 配置旁的 JSON 文件 | `ConfigFile(self.config, 'teleports')`：`load()`（没有文件时警告并返回 `{}`）、`save(dict)`（带版本、原子写） | ALAS stored args |
+
+多帧的循环（点了再读、拖了再看）用 `tests/sim.py` 的 `SimDevice` 测：屏幕由 `render()` 按点击和拖动后的状态画出；
+`clock` 夹具让时间变假，Timer 不用真等。
 
 ## 页面与路由
 
