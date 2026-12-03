@@ -199,6 +199,9 @@ class GrowGear(GrowSoul):
         short = [i for i, area in enumerate(GEAR_MATERIALS) if red_pixels(image, area) > 15]
         cost = OCR_GEAR_COST.ocr_single_line(image)
         uni = OCR_UNI.ocr_single_line(image)
+        # Owned / needed of each material, for the log of what was spent
+        counts = [Ocr(area, name='OCR_GEAR_MATERIAL').ocr_single_line(image) for area in GEAR_MATERIALS]
+        logger.attr('GearLevelCost', f'{[c for c in counts if c]} + {cost} 尤尼')
         if short:
             logger.info(f'Materials short: cells {short}')
             return False, cost, uni
