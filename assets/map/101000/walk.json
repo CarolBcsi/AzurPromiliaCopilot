@@ -14,17 +14,27 @@
   "0": "blocked",
   "1": "land",
   "2": "water",
+  "5": "obstacle",
   "6": "road",
   "7": "near"
  },
  "generator": {
-  "version": 3,
+  "version": 4,
   "source": "nav_mesh",
   "raster_m": 0.5,
   "cliff_m": 1.0,
   "blocked_share": 0.5,
   "clear_m": 1.25,
-  "playable_m": 120.0
+  "playable_m": 120.0,
+  "jump_m": 1.5,
+  "cliff_side": "high",
+  "body_radius_m": 0.35,
+  "mark_share": 0.25
+ },
+ "cells": {
+  "cliff": 5288,
+  "collider": 2468,
+  "walked": 2980
  },
  "nav_mesh": {
   "scene": 101,
@@ -41,26 +51,28 @@
    "links_dropped": 0,
    "player_links": {
     "step": 75,
-    "jump": 358,
-    "drop": 4298,
-    "gap": 2130
-   }
+    "jump": 345,
+    "drop": 3562,
+    "gap": 700
+   },
+   "player_links_blocked": 17005
   }
  },
  "data": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092; ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915",
  "sources": "ef3cd9f11031917346f01a912e19b55c6d9b171be934cec179a34d2a7d971ebe",
  "share": {
-  "blocked": 0.6577,
-  "land": 0.1606,
+  "blocked": 0.6598,
+  "land": 0.1592,
   "water": 0.0759,
-  "road": 0.018,
-  "near": 0.0879
+  "obstacle": 0.0016,
+  "road": 0.0179,
+  "near": 0.0856
  },
  "check": {
   "astraxiom": {
    "objects": 46,
    "on_water": 0.0435,
-   "blocked": 0.1739
+   "blocked": 0.1957
   },
   "boss": {
    "objects": 12,
@@ -70,12 +82,12 @@
   "bush": {
    "objects": 1679,
    "on_water": 0.0137,
-   "blocked": 0.1596
+   "blocked": 0.1638
   },
   "challenge": {
    "objects": 200,
    "on_water": 0.035,
-   "blocked": 0.045
+   "blocked": 0.055
   },
   "chest": {
    "objects": 9,
@@ -95,7 +107,7 @@
   "crop": {
    "objects": 566,
    "on_water": 0.0035,
-   "blocked": 0.2332
+   "blocked": 0.2456
   },
   "enemy_fixed": {
    "objects": 777,
@@ -110,12 +122,12 @@
   "fibre": {
    "objects": 172,
    "on_water": 0.0,
-   "blocked": 0.1163
+   "blocked": 0.1337
   },
   "flower": {
    "objects": 406,
    "on_water": 0.1897,
-   "blocked": 0.0616
+   "blocked": 0.069
   },
   "fruit": {
    "objects": 224,
@@ -125,12 +137,12 @@
   "herb": {
    "objects": 282,
    "on_water": 0.0532,
-   "blocked": 0.0567
+   "blocked": 0.0709
   },
   "kibo": {
    "objects": 416,
    "on_water": 0.0553,
-   "blocked": 0.0409
+   "blocked": 0.0697
   },
   "kibo_egg": {
    "objects": 5,
@@ -150,17 +162,17 @@
   "npc": {
    "objects": 1136,
    "on_water": 0.0035,
-   "blocked": 0.0739
+   "blocked": 0.0986
   },
   "ore": {
    "objects": 263,
    "on_water": 0.0152,
-   "blocked": 0.1635
+   "blocked": 0.1749
   },
   "other": {
    "objects": 382,
    "on_water": 0.0026,
-   "blocked": 0.1597
+   "blocked": 0.1937
   },
   "portal": {
    "objects": 13,
@@ -170,12 +182,12 @@
   "quest": {
    "objects": 676,
    "on_water": 0.0296,
-   "blocked": 0.0799
+   "blocked": 0.0947
   },
   "readable": {
    "objects": 31,
    "on_water": 0.0,
-   "blocked": 0.6452
+   "blocked": 0.7097
   },
   "repair": {
    "objects": 11,
@@ -210,12 +222,16 @@
   "unknown": {
    "objects": 124,
    "on_water": 0.0403,
-   "blocked": 0.0161
+   "blocked": 0.0645
   },
   "wumi": {
    "objects": 33,
    "on_water": 0.0606,
    "blocked": 0.3636
   }
+ },
+ "colliders": {
+  "scene": 101,
+  "sha256": "577fe860cbac9e84ecf29c1604c80490126dce48b2578ecb088a36a6fcad5a1c"
  }
 }
