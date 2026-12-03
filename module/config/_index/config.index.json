@@ -67,6 +67,17 @@
       "group": []
     }
   },
+  "kiboduel": {
+    "file": "kiboduel/kiboduel_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "kiboduel/kiboduel_i18n.json"
+    ],
+    "config": {
+      "task": ["KiboDuel"],
+      "group": []
+    }
+  },
   "redeem": {
     "file": "redeem/redeem_config.json",
     "i18n": [

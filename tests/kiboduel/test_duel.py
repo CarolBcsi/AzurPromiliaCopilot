@@ -1,0 +1,93 @@
+from alasio.testing.screenshot import image
+
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.kiboduel.asset import (
+    DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
+    DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
+from tasks.kiboduel.duel import DUEL_INTERACT, OCR_DUEL_START, OCR_INTERACT
+from tasks.kiboduel.kiboduel import KiboDuel
+
+
+def clicks(main):
+    return [str(c) for c in main.device.clicks]
+
+
+class TestDuelWorld:
+    @image('kiboduel/world_duelist.webp')
+    def test_interaction(self, main: KiboDuel):
+        # Next to 燎焰 after world_goto: the row 奇波对决·燎焰 right of the character
+        assert main.is_in_main()
+        rows = [r.ocr_text for r in OCR_INTERACT.detect_and_ocr(main.device.image) if DUEL_INTERACT in r.ocr_text]
+        assert rows == ['奇波对决·燎焰']
+
+
+class TestDuelPrep:
+    @image('kiboduel/prep_team_short.webp')
+    def test_team_short(self, main: KiboDuel):
+        # 6 trial kibo and 2 empty slots: the button reads 编成8只奇波开启对决, not 开始对决
+        assert main.appear(DUEL_EDIT)
+        assert not main.appear(DUEL_START)
+        assert '编成' in OCR_DUEL_START.ocr_single_line(main.device.image)
+
+    @image('kiboduel/prep_ready.webp')
+    def test_ready(self, main: KiboDuel):
+        assert main.appear(DUEL_CHECK)
+        assert main.appear(DUEL_EDIT)
+        assert main.appear(DUEL_START)
+        assert not main.appear(DUEL_EDITOR_SAVE)
+
+
+class TestDuelEditor:
+    @image('kiboduel/editor_two_empty.webp')
+    def test_two_empty(self, main: KiboDuel):
+        assert main.appear(DUEL_EDITOR_SAVE)
+        assert not main.appear(DUEL_EDIT)
+        assert len(main.match_multi(DUEL_SLOT_EMPTY, search=None)) == 2
+        cards = main.duel_box_candidates()
+        # The trial kibo of the first six cards are in the team, the highest own kibo come first: 菜鸡 Lv.50
+        # (second row, third card) and 蓬尾狐 Lv.50 (fourth row, last card)
+        assert [level for level, _ in cards[:2]] == [50, 50]
+        assert sorted(card.name for _, card in cards[:2]) == ['DUEL_BOX_2_1', 'DUEL_BOX_3_3']
+        assert all(not card.name.startswith(('DUEL_BOX_0_0', 'DUEL_BOX_1_0')) for _, card in cards)
+
+    @image('kiboduel/editor_full.webp')
+    def test_full(self, main: KiboDuel):
+        assert main.appear(DUEL_EDITOR_SAVE)
+        assert main.match_multi(DUEL_SLOT_EMPTY, search=None) == []
+
+
+class TestDuelBattle:
+    @image('kiboduel/battle.webp')
+    def test_battle(self, main: KiboDuel):
+        # Auto battle is locked below the region level III
+        assert main.appear(DUEL_PAUSE)
+        assert main.appear(DUEL_AUTO_LOCKED)
+        assert not main.is_in_main()
+
+    @image('kiboduel/forfeit_dialog.webp')
+    def test_forfeit_dialog(self, main: KiboDuel):
+        # 是否放弃对决？ with 取消 / 放弃对决: the only dialog the duel confirms, the popup handlers leave it
+        assert main.appear(DUEL_FORFEIT_CHECK)
+        assert main.appear(DUEL_FORFEIT_CONFIRM)
+        assert not main.appear(POPUP_CONFIRM)
+        assert not main.ui_additional()
+        assert not main.device.clicks
+
+    @image('kiboduel/defeat.webp')
+    def test_defeat(self, main: KiboDuel):
+        assert main.appear(DUEL_DEFEAT)
+        assert main.appear(DUEL_EXIT)
+
+
+def test_duels_needed():
+    from tasks.kiboduel.kiboduel import duels_needed
+    # Monday, nothing done: one today, the weekly is reached on the days left
+    assert duels_needed(daily=1, weekly=3, days_left=6) == 1
+    # Saturday with the week untouched: two today, one on Sunday
+    assert duels_needed(daily=1, weekly=3, days_left=1) == 2
+    # Sunday: the whole week at once
+    assert duels_needed(daily=1, weekly=3, days_left=0) == 3
+    # Done today, the weekly will be reached on the next days
+    assert duels_needed(daily=0, weekly=2, days_left=3) == 0
+    # Weekly done, the daily still wants its one
+    assert duels_needed(daily=1, weekly=0, days_left=5) == 1

@@ -172,5 +172,17 @@
         "help": "Kibo caught this week, resets on Monday 04:00"
       }
     }
+  },
+  "KiboDuelToday": {
+    "_info": {
+      "zh-CN": {"name": "今日奇波对决", "help": ""},
+      "en-US": {"name": "Duels today", "help": ""}
+    }
+  },
+  "KiboDuelWeek": {
+    "_info": {
+      "zh-CN": {"name": "本周奇波对决", "help": ""},
+      "en-US": {"name": "Duels this week", "help": ""}
+    }
   }
 }

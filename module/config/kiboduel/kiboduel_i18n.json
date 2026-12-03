@@ -1,0 +1,34 @@
+{
+  "KiboDuel": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波对决",
+        "help": "为活跃度和游记的奇波对决任务参与对决：传送到新芽山谷的对决者「燎焰」，开始对决后立即放弃（放弃也算参与）。对决阵容不足 8 只时，用奇波小屋里等级最高的奇波补满，只改对决阵容。不消耗体力或道具"
+      },
+      "en-US": {
+        "name": "Kibo Duel",
+        "help": "Takes part in kibo duels for the activity and battle-pass duel quests: goes to the duelist 燎焰 in 新芽山谷, starts a duel and gives it up at once (a given up duel counts as taking part). When the duel team has fewer than 8 kibo, it is filled with the highest level kibo of the box, only the duel team changes. Costs no stamina and no items"
+      }
+    },
+    "DailyTarget": {
+      "zh-CN": {
+        "name": "每日对决次数",
+        "help": "日常活跃「参与1次任意模式的奇波对决」需要 1 次"
+      },
+      "en-US": {
+        "name": "Duels a day",
+        "help": "The daily activity quest 参与1次任意模式的奇波对决 needs 1"
+      }
+    },
+    "WeeklyTarget": {
+      "zh-CN": {
+        "name": "每周对决次数",
+        "help": "周常活跃和游记周任务「参与3次任意模式的奇波对决」需要 3 次。平时每天对决一次，本周剩余天数不够时当天多打几次"
+      },
+      "en-US": {
+        "name": "Duels a week",
+        "help": "The weekly activity quest and the battle-pass weekly task 参与3次任意模式的奇波对决 need 3. Normally one duel a day, more on a day when the days left in the week would not be enough"
+      }
+    }
+  }
+}
