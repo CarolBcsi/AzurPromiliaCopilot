@@ -15,19 +15,18 @@ is skipped: measured live, the walks of 150-200 m across country to the chests o
 and an air wall for half an hour without one chest.
 """
 import math
-import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from module.base.button import ClickButton
-from module.ocr.ocr import Ocr
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.daily.activity import ActivityUI
 from tasks.map.control.waypoint import GotoController, Waypoint
-from tasks.map.keywords import MapPlane
+from tasks.map.interact import WorldInteract
+from tasks.map.keywords import (
+    MapPlane, WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29)
 from tasks.map.route.planner import RoutePlan, RouteStop, plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
@@ -39,8 +38,8 @@ from tasks.map.world.world import DONE, FAILED, World
 WEEKLY_QUEST = 1007
 # Maps with one-time chests, minimap images and walk grids
 CHEST_PLANES = (100000, 101000)
-# Column of the interaction rows right of the character
-CHEST_ROWS = (735, 110, 1000, 620)
+# The interactions 开启宝箱 of the chests (world_interact), the row on the HUD reads 宝箱 (WorldInteract HUD_TEXTS)
+CHEST_INTERACTIONS = [WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29]
 # Metres a chest may be above or below the landing it is reached from, the walk does not climb cliffs yet
 CHEST_HEIGHT_LIMIT = 25.
 # Chests planned beyond the ones the quest still needs, some are opened already or out of reach
@@ -49,20 +48,6 @@ CHEST_SPARE = 4
 # counted as OFFROAD road metres (longer along the roads). The far ones are where the walk gets stuck on cliffs and
 # air walls, and the quest needs 10 a week, not the hard ones
 CHEST_WALK = 60.
-
-
-def chest_row(results):
-    """
-    Args:
-        results (list[BoxedResult]): OCR of the interaction rows
-
-    Returns:
-        ClickButton | None: The row 宝箱
-    """
-    for result in results:
-        if '宝箱' in result.ocr_text.replace(' ', ''):
-            return ClickButton(result.box, name='CHEST_ROW')
-    return None
 
 
 def node_heights(plane):
@@ -135,11 +120,11 @@ def cut_plan(plan, count):
     return RoutePlan(plane=plan.plane, legs=kept, unreachable=plan.unreachable)
 
 
-class ChestOpen(World):
+class ChestOpen(WorldInteract, World):
     # Chests opened by this run, the ones found opened before do not count
     chest_count = 0
     # Random field chests met on the way: a chest indicator of the world HUD this close is opened before the walk
-    # goes on (nav_interrupts of the walk, agreed with the nav track). Off here, the tasks that want it turn it on
+    # goes on (world_hud_interrupts, checked by the walk on the world HUD). Off here, the tasks that want it turn it on
     WORLD_CHESTS = False
     CHEST_DETOUR = 30
     # Seconds between two looks for the indicator during a walk, a look takes about 40 ms
@@ -156,9 +141,6 @@ class ChestOpen(World):
     # An indicator this close without a row: the chest is right there but above or below, out of reach
     CHEST_NEAR = 6
 
-    def chest_rows(self):
-        return Ocr(CHEST_ROWS, name='OCR_CHEST_ROWS').detect_and_ocr(self.device.image)
-
     def chest_open(self, stop):
         """
         Open the chest at a stop.
@@ -171,41 +153,20 @@ class ChestOpen(World):
             out: page_main
         """
         logger.info(f'Chest at {stop}')
-        wait = Timer(self.CHEST_ROW_WAIT, count=3).start()
-        retap = Timer(self.CHEST_RETAP)
-        taps = 0
-        for _ in self.loop():
-            if not self.is_in_main():
-                if self.ui_additional():
-                    continue
-                continue
-
-            row = chest_row(self.chest_rows())
-            if row is not None:
-                if taps and not retap.reached():
-                    continue
-                if taps >= self.CHEST_TAPS:
-                    logger.warning(f'Chest at {stop}: the row stays after {taps} taps')
-                    return FAILED
-                self.device.click(row)
-                taps += 1
-                retap.reset()
-                continue
-            if taps:
-                # The row went away with the tap: opened
-                logger.info(f'Chest opened at {stop}')
-                self.chest_count += 1
-                return DONE
-
-            indicators = chest_indicators(self)
-            if not wait.reached():
-                continue
-            if not indicators:
-                logger.info(f'Chest at {stop}: not there, opened before')
-                return DONE
-            nearest = indicators[0]
-            logger.warning(f'Chest at {stop}: {nearest} but no row, out of reach')
+        if self.interact_until_gone(CHEST_INTERACTIONS, wait=self.CHEST_ROW_WAIT, taps=self.CHEST_TAPS,
+                                    retap=self.CHEST_RETAP):
+            logger.info(f'Chest opened at {stop}')
+            self.chest_count += 1
+            return DONE
+        if self.interact_row(CHEST_INTERACTIONS) is not None:
+            logger.warning(f'Chest at {stop}: the row stays')
             return FAILED
+        indicators = chest_indicators(self)
+        if not indicators:
+            logger.info(f'Chest at {stop}: not there, opened before')
+            return DONE
+        logger.warning(f'Chest at {stop}: {indicators[0]} but no row, out of reach')
+        return FAILED
 
     """
     Random chests on the way, a hook of the walk
@@ -220,11 +181,11 @@ class ChestOpen(World):
     def chest_look_timer(self):
         return Timer(self.CHEST_LOOK)
 
-    def nav_interrupts(self):
-        checks = super().nav_interrupts()
+    def world_hud_interrupts(self):
+        interrupts = super().world_hud_interrupts()
         if self.WORLD_CHESTS and not self.chest_detour:
-            checks = checks + [self.is_world_chest]
-        return checks
+            interrupts = interrupts + [(self.is_world_chest, self.handle_world_chest)]
+        return interrupts
 
     # Set while walking to a chest met on the way, no look for others then
     chest_detour = False
@@ -265,11 +226,6 @@ class ChestOpen(World):
         self.chest_look_timer.reset()
         self.world_chest = self.world_chest_seen()
         return self.world_chest is not None
-
-    def handle_world_interrupt(self, name):
-        if name == 'is_world_chest':
-            return self.handle_world_chest()
-        return super().handle_world_interrupt(name)
 
     def handle_world_chest(self):
         """
@@ -349,7 +305,7 @@ class Chest(ChestOpen, ActivityUI):
         logger.attr('ChestTargets', f'{MapPlane.find(plane).cn}: {len(targets)}')
         return targets
 
-    def chest_plane(self, plane, record, need, deadline):
+    def chest_plane(self, plane, record, need, limit):
         """
         Open chests on a plane until this run has opened `need`.
         """
@@ -358,7 +314,7 @@ class Chest(ChestOpen, ActivityUI):
         if not targets or not teleports:
             return
         plan = cut_plan(plan_route(targets, teleports, plane=plane), need - self.chest_count + CHEST_SPARE)
-        run = self.route_run(plan, self.chest_stop, record=record, deadline=deadline,
+        run = self.route_run(plan, self.chest_stop, record=record, deadline=limit,
                              enough=lambda: self.chest_count >= need)
         logger.info(f'Chests on {MapPlane.find(plane).cn}: {run}')
 
@@ -378,18 +334,18 @@ class Chest(ChestOpen, ActivityUI):
             need = 999
         record = RouteRecord.for_config(self.config.config_name)
         teleports = self.world_teleports_load()
-        deadline = time.time() + self.config.Chest.TimeLimit * 60
+        limit = Timer(self.config.Chest.TimeLimit * 60).start()
         self.chest_count = 0
         for name in self.config.Chest.Planes:
             plane = MapPlane.find(name).id
-            if self.chest_count >= need or time.time() >= deadline:
+            if self.chest_count >= need or limit.reached():
                 break
             if plane not in CHEST_PLANES:
                 continue
             if not self.bigmap_plane_set(plane):
                 logger.warning(f'Chest: {MapPlane.find(plane).cn} is not reachable yet')
                 continue
-            self.chest_plane(plane, record, need, deadline)
+            self.chest_plane(plane, record, need, limit)
         record.save()
         self.world_teleports_save(teleports)
         logger.attr('ChestOpened', self.chest_count)

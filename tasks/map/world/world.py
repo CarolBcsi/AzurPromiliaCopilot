@@ -27,6 +27,7 @@ import math
 import time
 from dataclasses import dataclass, field
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from tasks.map.bigmap.bigmap import nearest_teleport
@@ -213,19 +214,19 @@ class World(MapControl, BigmapScan):
             str: 'arrive', 'stuck', 'timeout', 'lost' (position not found again)
         """
         threshold = threshold or self.route_threshold(stop)
+        checks = [check for check, _ in self.world_interrupts()]
         # A LinkPoint of the navigation mesh stays the position of its waypoint: the walk steps, jumps or drops there
-        waypoints = [Waypoint(p if isinstance(p, tuple) else tuple(p), expected_end=self.world_interrupts())
-                     for p in via]
+        waypoints = [Waypoint(p if isinstance(p, tuple) else tuple(p), expected_end=checks) for p in via]
         if threshold < self.STOP_THRESHOLD:
             # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
-            waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1.,
-                                      expected_end=self.world_interrupts()))
+            waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1., expected_end=checks))
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold, speed='walk',
-                                      blocked_threshold=threshold, expected_end=self.world_interrupts()))
+                                      blocked_threshold=threshold, expected_end=checks))
         else:
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
-                                      blocked_threshold=self.STOP_BLOCKED, expected_end=self.world_interrupts()))
-        names = {check.__name__ for check in self.world_interrupts() + self.nav_interrupts()}
+                                      blocked_threshold=self.STOP_BLOCKED, expected_end=checks))
+        # goto() ends with the name of the check that fired
+        handlers = {check.__name__: handler for check, handler in self.world_interrupts() + self.world_hud_interrupts()}
         detours = list(self.DETOUR_SIDES)
         relocations = 0
         while waypoints:
@@ -236,8 +237,9 @@ class World(MapControl, BigmapScan):
                 return 'arrive'
             # Go on from the waypoint that stopped
             waypoints = waypoints[reached:]
-            if last in names:
-                self.handle_world_interrupt(last)
+            if last in handlers:
+                logger.info(f'World interrupt: {last}')
+                handlers[last]()
                 continue
             if last == 'lost':
                 relocations += 1
@@ -316,7 +318,8 @@ class World(MapControl, BigmapScan):
             plan (RoutePlan):
             handler (callable): handler(stop) -> 'done', 'failed' or 'skip', called on arrival at each target
             record (RouteRecord): Updated with every stop and saved at the end, targets it has are skipped
-            deadline (float): time.time() after which no new stop is started
+            deadline (Timer | float): Time limit of the run, no new stop is started once reached (a float:
+                time.time() of it)
             enough (callable): enough() -> True when the run has what it went for, checked before each stop
 
         Returns:
@@ -340,7 +343,7 @@ class World(MapControl, BigmapScan):
         return run
 
     def _route_over(self, run, deadline):
-        if deadline is not None and time.time() >= deadline:
+        if deadline is not None and (deadline.reached() if isinstance(deadline, Timer) else time.time() >= deadline):
             run.aborted = 'time'
         elif run.enough is not None and run.enough():
             run.aborted = 'enough'
@@ -523,28 +526,26 @@ class World(MapControl, BigmapScan):
 
     def world_interrupts(self):
         """
-        Checks that stop the walk, each called every frame; the name of the one that fired comes back from
-        goto() and goes to handle_world_interrupt().
+        What stops a walk, checked on every frame (expected_end of its waypoints): the check that fires stops it,
+        its handler runs, the walk goes on.
 
         Returns:
-            list[callable]:
+            list[tuple[callable, callable]]: (check() -> bool, handler() -> bool if handled)
         """
-        return [self.is_world_combat, self.is_world_dead]
+        return [(self.is_world_combat, self.handle_world_combat), (self.is_world_dead, self.handle_world_dead)]
 
-    def handle_world_interrupt(self, name):
+    def world_hud_interrupts(self):
         """
-        Args:
-            name (str): Name of the check that fired
+        The same, checked only on the world HUD (MapControl.nav_interrupts): the checks that read the HUD, e.g. the
+        chest indicator (ChestOpen)
 
         Returns:
-            bool: If handled
+            list[tuple[callable, callable]]:
         """
-        logger.info(f'World interrupt: {name}')
-        if name == 'is_world_combat':
-            return self.handle_world_combat()
-        if name == 'is_world_dead':
-            return self.handle_world_dead()
-        return False
+        return []
+
+    def nav_interrupts(self):
+        return super().nav_interrupts() + [check for check, _ in self.world_hud_interrupts()]
 
     def is_world_combat(self):
         """

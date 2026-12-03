@@ -3,8 +3,8 @@ Explore on stubs: the order of the nodes on the real walk grid, the flow of a no
 answering as told.
 """
 import math
-import time
 
+from alasio.base.timer import Timer
 from alasio.testing.screenshot import image
 
 from tasks.explore.explore import (
@@ -113,7 +113,7 @@ class TestExplore:
         # Every walk arrives and every tap activates: the chain goes through the fog, the north last
         locked = [t.id for t in explore_nodes(100000) if t.id not in ACTIVATED_IDS]
         script = Script(main, activates=locked)
-        results = main.explore_plane(100000, time.time() + 600)
+        results = main.explore_plane(100000, Timer(600).start())
         assert {t.id for t, r in results.items() if r == ALREADY} == set(ACTIVATED_IDS)
         assert {t.id for t, r in results.items() if r == ACTIVATED} == set(locked)
         gotos = [c[1] for c in script.calls if c[0] == 'goto']
@@ -124,7 +124,7 @@ class TestExplore:
     def test_results(self, main: Explore):
         # 残迹深涧 walk stuck, 风障山坞 story on the way, 雾叶密林 arrived but not activated
         Script(main, walks={1000003}, story_on={1000014})
-        results = {t.id: r for t, r in main.explore_plane(100000, time.time() + 600).items()}
+        results = {t.id: r for t, r in main.explore_plane(100000, Timer(600).start()).items()}
         assert results[1000012] == STUCK and results[1000014] == STORY and results[1000003] == FAILED
         # Nothing more in reach, one attempt each
         assert 1000016 not in results
@@ -133,7 +133,7 @@ class TestExplore:
     @image('base/world_day.webp')
     def test_deadline(self, main: Explore):
         script = Script(main)
-        results = main.explore_plane(100000, time.time() - 1)
+        results = main.explore_plane(100000, Timer(0).start())
         assert not [c for c in script.calls if c[0] == 'goto']
         assert all(r == ALREADY for r in results.values())
 
@@ -141,7 +141,7 @@ class TestExplore:
     def test_scan(self, main: Explore):
         # 沐风小径 missed once and found the second time: activated, a landing, not walked to
         script = Script(main, missed={1000013})
-        results = {t.id: r for t, r in main.explore_plane(100000, time.time() + 600).items()}
+        results = {t.id: r for t, r in main.explore_plane(100000, Timer(600).start()).items()}
         assert results[1000013] == ALREADY
         assert [c for c in script.calls if c == ('check', 1000013)] == [('check', 1000013)] * 2
         assert ('goto', 1000013) not in script.calls
@@ -149,7 +149,7 @@ class TestExplore:
         # nothing walked
         main.explore_activated.clear()
         script = Script(main, activated=(), unread={t.id for t in explore_nodes(100000)})
-        assert main.explore_plane(100000, time.time() + 600) == {}
+        assert main.explore_plane(100000, Timer(600).start()) == {}
         assert len(script.calls) == 2
         assert {t.id for t in explore_nodes(100000)} <= {t.id for t in main.teleport_locked}
 
@@ -158,9 +158,9 @@ class TestExplore:
         # 弗利斯城邦 with its map readable and nothing activated in it: the node 弗利斯城邦 of 新芽山谷 is the landing,
         # 丰饶谷地 125 m from it comes first
         script = Script(main, activated=ACTIVATED_IDS + (1000101,), walks={1010014}, activates={1010014})
-        main.explore_plane(100000, time.time() + 600)
+        main.explore_plane(100000, Timer(600).start())
         script.calls.clear()
-        results = {t.id: r for t, r in main.explore_plane(101000, time.time() + 600).items()}
+        results = {t.id: r for t, r in main.explore_plane(101000, Timer(600).start()).items()}
         gotos = [c[1] for c in script.calls if c[0] == 'goto']
         assert gotos[0] == 1010014 and results[1010014] == ACTIVATED
         assert Teleport.find(1010014) in main.explore_activated
@@ -172,9 +172,9 @@ class TestExplore:
         inside = {t.id for t in explore_nodes(101000)}
         stars = {t.id for t in explore_nodes(101000) if t.kind == 'star_node'}
         script = Script(main, activated=ACTIVATED_IDS + (1000101,), unread=inside, activates=stars)
-        main.explore_plane(100000, time.time() + 600)
+        main.explore_plane(100000, Timer(600).start())
         script.calls.clear()
-        results = {t.id: r for t, r in main.explore_plane(101000, time.time() + 600).items()}
+        results = {t.id: r for t, r in main.explore_plane(101000, Timer(600).start()).items()}
         beacons = [c[1] for c in script.calls if c[0] == 'beacon']
         assert not [c for c in script.calls if c[0] == 'goto']
         # 弗利斯城·星脉节点 first: 70 for 817 m from the landing of 弗利斯城邦 (EXPLORE_FOG_WALK)

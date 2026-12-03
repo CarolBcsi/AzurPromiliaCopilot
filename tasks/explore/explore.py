@@ -15,20 +15,17 @@ No story or quest on purpose: a story dialog on the way is closed by the standar
 up for this run; one attempt per node per run, within a time limit. Random chests met on the way are opened.
 """
 import math
-import time
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
-from module.base.button import ClickButton
-from module.ocr.ocr import Ocr
-from tasks.chest.chest import CHEST_ROWS, ChestOpen
+from tasks.chest.chest import ChestOpen
 from tasks.combat.field import FieldCombat
 from tasks.map.bigmap.track import marker_position, tracked_marker
 from tasks.map.control.waypoint import GotoController
-from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.keywords import MapPlane, Teleport, WorldInteraction_31
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.walk import load_walk
@@ -63,20 +60,6 @@ STORY = 'story'
 FAILED = 'failed'
 # Arrived and the row tapped, but the big map could not be read after it
 UNVERIFIED = 'unverified'
-
-
-def activate_row(results):
-    """
-    Args:
-        results (list[BoxedResult]): OCR of the interaction rows
-
-    Returns:
-        ClickButton | None: The row 激活星脉节点
-    """
-    for result in results:
-        if '激活' in result.ocr_text.replace(' ', ''):
-            return ClickButton(result.box, name='ACTIVATE_ROW')
-    return None
 
 
 def explore_nodes(plane):
@@ -163,8 +146,6 @@ class Explore(FieldCombat, ChestOpen):
     # A row still there this long after a tap is tapped again, EXPLORE_TAPS times at most
     EXPLORE_RETAP = 3
     EXPLORE_TAPS = 3
-    # Seconds the activation may take, its animation and the popups after it
-    EXPLORE_ACTIVATE_TIMEOUT = 40
     # Seconds on the world HUD without the row that count as done
     EXPLORE_SETTLE = 2
     # Set when the standard handling closed a story dialog
@@ -176,57 +157,21 @@ class Explore(FieldCombat, ChestOpen):
             return True
         return False
 
-    def explore_rows(self):
-        return Ocr(CHEST_ROWS, name='OCR_EXPLORE_ROWS').detect_and_ocr(self.device.image)
-
     def explore_activate(self, node):
         """
         At a node: tap 激活星脉节点 while it shows, until the world HUD is back without it.
 
         Returns:
-            bool: If the row was tapped, False if there was none (a simple node, or out of reach)
+            bool: If the row was tapped and went away, False if there was none (a 简易节点 activates as the
+                character comes close, no row) or it stays
 
         Pages:
             in: page_main, at the node
             out: page_main
         """
         logger.info(f'Explore activate {node.cn}')
-        wait = Timer(self.EXPLORE_ROW_WAIT, count=3).start()
-        retap = Timer(self.EXPLORE_RETAP)
-        settle = Timer(self.EXPLORE_SETTLE, count=4)
-        taps = 0
-        for _ in self.loop(timeout=self.EXPLORE_ACTIVATE_TIMEOUT):
-            if not self.is_in_main():
-                # The activation plays, or its popups: rewards and story go to the standard handling
-                settle.clear()
-                self.ui_additional()
-                continue
-
-            row = activate_row(self.explore_rows())
-            if row is not None:
-                settle.clear()
-                if taps and not retap.reached():
-                    continue
-                if taps >= self.EXPLORE_TAPS:
-                    logger.warning(f'Explore {node.cn}: the row stays after {taps} taps')
-                    return True
-                self.device.click(row)
-                taps += 1
-                retap.reset()
-                continue
-            if taps:
-                # The row went away with the tap, done once the HUD stays
-                if not settle.started():
-                    settle.start()
-                if settle.reached():
-                    return True
-                continue
-            if wait.reached():
-                logger.info(f'Explore {node.cn}: no row')
-                return False
-        logger.warning(f'Explore {node.cn}: not back on the world HUD')
-        self.ui_goto_main()
-        return bool(taps)
+        return self.interact_until_gone(WorldInteraction_31, wait=self.EXPLORE_ROW_WAIT, taps=self.EXPLORE_TAPS,
+                                        retap=self.EXPLORE_RETAP, settle=self.EXPLORE_SETTLE)
 
     # The node tracked for the walk in the fog, its marker on the world HUD is the position (nav_beacon_fix)
     explore_beacon = None
@@ -313,7 +258,7 @@ class Explore(FieldCombat, ChestOpen):
         # Teleports found activated in this run, of every plane: the landings to plan from
         return set()
 
-    def explore_plane(self, plane, deadline):
+    def explore_plane(self, plane, limit):
         """
         Activate what is in reach on a plane, the cheapest way first; a node activated is a landing for the next.
         The landings are the activated teleports that land on the plane, also those of other planes (弗利斯城邦 of
@@ -362,7 +307,7 @@ class Explore(FieldCombat, ChestOpen):
             todo = [node for node in todo + unread if node.kind == 'star_node']
         ways = ExploreWays(plane)
         while todo:
-            if time.time() >= deadline:
+            if limit.reached():
                 logger.info('Explore: time is up')
                 break
             landings = [t for t in self.explore_activated if t.arrival_plane_id == plane.id]
@@ -385,18 +330,18 @@ class Explore(FieldCombat, ChestOpen):
     @alasio_task('Explore')
     def run(self):
         record = self.world_teleports_load()
-        deadline = time.time() + self.config.Explore.TimeLimit * 60
+        limit = Timer(self.config.Explore.TimeLimit * 60).start()
         results = {}
         for name in self.config.Explore.Planes:
             plane = MapPlane.find(name)
             if plane.id not in EXPLORE_PLANES:
                 continue
-            if time.time() >= deadline:
+            if limit.reached():
                 break
             if not self.bigmap_plane_set(plane):
                 logger.warning(f'Explore: {plane.cn} is not reachable yet')
                 continue
-            results.update(self.explore_plane(plane, deadline))
+            results.update(self.explore_plane(plane, limit))
         self.world_teleports_save(record)
         logger.attr('ExploreResults', {t.cn: r for t, r in results.items() if r != ALREADY})
         self.ui_goto_main()
