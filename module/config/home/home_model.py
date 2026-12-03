@@ -29,7 +29,7 @@ class HomeFarm(a.GroupBase):
 
 
 class HomeBuild(a.GroupBase):
-    Enable: bool = True
+    Enable: bool = False
     Expanded: int = 0
     ExpandTried: str = ''
 

@@ -117,11 +117,11 @@
     "_info": {
       "zh-CN": {
         "name": "开垦田地",
-        "help": "家园中枢显示未开垦时，进入家园，在可建造区域的空地上按家园等级允许的数量开垦旱田和良田（不消耗材料），一块挨一块排列。只开垦空地，不移动、不收纳家园里已有的任何东西。没有空地时等家园等级提升或家园扩建后再试。"
+        "help": "家园中枢显示未开垦或工作台做好了建筑时，进入家园，在游戏数据的可建造区域里从出生点由近到远逐处试放：建筑放在虚影亮起 ✓ 的地方，旱田和良田按家园等级允许的数量开垦（不消耗材料），一块挨一块排列。放不下的位置记下来，下次跳过；家园中枢的数字变了（手动拆了田、家园升级、扩建）再重新试。只用空地，不移动、不收纳家园里已有的任何东西。（默认关闭：等这个版本在实机上整轮跑过再默认开启。）"
       },
       "en-US": {
         "name": "Cultivate fields",
-        "help": "When the hub shows 未开垦, go into the homestead and cultivate the 旱田 and 良田 the home level allows on free ground of a buildable area (it costs nothing), next to each other. Only free ground is used, nothing in the homestead is moved or stored. Without free ground it waits for the next home level or expansion."
+        "help": "When the hub shows 未开垦 or the 工作台 has crafted buildings, go into the homestead and try spot by spot over the building areas of the game data, nearest to the spawn first: a building goes where its ghost lights ✓, the 旱田 and 良田 the home level allows are cultivated (it costs nothing), next to each other. Spots found full are remembered and skipped, and tried again when the counts of the hub change (a field removed by hand, a new home level, an expansion). Only free ground is used, nothing in the homestead is moved or stored. (Off by default until this version has run a full round live.)"
       }
     },
     "Enable": {
