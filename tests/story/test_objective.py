@@ -128,3 +128,14 @@ class TestStepTargets:
         assert objectives and objectives[0].step == 16120
         assert objectives[0].condition == '12041|9000301|1'
         assert step_objectives(quest, step) == objectives
+
+
+class TestFollow:
+    def test_follow_miti(self):
+        # 美食更胜言语 1621 跟随米蒂: 米蒂 walks path 100100 from (601.9, -245.7) to (564.6, -288.8); the next step
+        # 与法兰塔交谈 is at (575.9, -297.0), where the walk behind her ends
+        from tasks.story.keywords import Quest, QuestStep
+        from tasks.story.objective import next_goal
+        goal = next_goal(Quest.find(106016), QuestStep.find(1621))
+        assert goal.position == (575.94, -297.02)
+        assert goal.plane == 100000

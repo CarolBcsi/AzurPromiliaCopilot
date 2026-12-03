@@ -124,3 +124,35 @@ def step_objectives(quest, step, target=None):
         objectives = list(node.objectives)
         return sorted(objectives, key=lambda o: ids.index(o.step) if o.step in ids else len(ids))
     return []
+
+
+def next_goal(quest, step):
+    """
+    Where the next step's objective is: where a follow step ends, the NPC walks ahead to it.
+
+    Args:
+        quest (Quest):
+        step (QuestStep):
+
+    Returns:
+        StoryGoal | None:
+    """
+    graph = quest.graph
+    if graph is None or step is None:
+        return None
+    node = graph.node_of_step(step.id)
+    for ident in step.targets:
+        if node is not None:
+            break
+        node = graph.node_of_step(ident)
+    if node is None:
+        return None
+    for ident in node.next:
+        following = graph.node(ident)
+        if following is None:
+            continue
+        for objective in following.objectives:
+            goal = objective_goal(objective)
+            if goal is not None and goal.kind != 'landing':
+                return goal
+    return None

@@ -44,7 +44,7 @@ from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
-from tasks.story.objective import form_name, objective_goal, step_objectives
+from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
@@ -57,8 +57,10 @@ STORY_SETTLE = 4
 STORY_ARRIVE = 2.5
 # Texts of the HUD rows that mean nothing to tap, task_target btnDesc
 NO_BUTTON = ('', '-')
-# Forms of objectives StoryQuest has no handler for yet: mini-games and chests, entity checks, chases, level gates
-BLOCKER_FORMS = ('minigame', 'entity', 'chase', 'level')
+# Forms of objectives StoryQuest has no handler for yet: mini-games and chests, chases, level gates
+BLOCKER_FORMS = ('minigame', 'chase', 'level')
+# Seconds to wait at the end of a follow for the NPC to arrive and the step to move on
+FOLLOW_WAIT = 90
 
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
@@ -467,6 +469,9 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 self.story_blocker = 'craft'
             self.ui_goto_main()
             return
+        if form == 'follow':
+            self.story_follow(state)
+            return
         goal = self.story_goal(objectives)
         if goal is not None and goal.kind != 'landing':
             self.story_goto(goal.plane, goal.position, threshold=goal.radius)
@@ -481,6 +486,41 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         if self.story_blocker:
             return
         self.story_act(state, fight=form == 'fight')
+
+    def story_follow(self, state):
+        """
+        A follow step (跟随米蒂): the NPC walks a path ahead and the step moves on when it arrives. Walk to where its
+        walk ends (the next step's target), then wait there for the step to move on.
+
+        Args:
+            state (QuestState):
+        """
+        goal = next_goal(state.quest, state.step)
+        if goal is None:
+            logger.warning(f'Story follow {state.target.cn}: no end known')
+            self.story_blocker = 'follow'
+            return
+        logger.info(f'Story follow {state.target.cn} to {goal}')
+        self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+        if self.story_blocker:
+            return
+        self.story_wait_step(state, FOLLOW_WAIT)
+
+    def story_wait_step(self, state, timeout):
+        """
+        Wait on the world HUD until the tracker shows another step, the dialogues and cutscenes in between handled.
+
+        Returns:
+            bool: If the step moved on within the timeout
+        """
+        logger.info(f'Story wait for {state.target.cn} to move on, {timeout}s')
+        timer = Timer(timeout).start()
+        while not timer.reached():
+            self.device.stuck_record_clear()
+            new = self.story_tracker()
+            if new is None or not new.same(state):
+                return True
+        return False
 
     def story_goal(self, objectives):
         """
