@@ -604,6 +604,55 @@
         "value": 0,
         "ge": 0
       }
+    },
+    "GrowTeamLevel": {
+      "_info": {"group": "GrowTeamLevel", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#f07c9a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "GrowTeamLevel",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "GrowTeamLevel",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "GrowTeamLevel",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "GrowCrystalExp": {
+      "_info": {"group": "GrowCrystalExp", "arg": "_info", "dashboard": "Amount", "dashboard_color": "#7d9cf0"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "GrowCrystalExp",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "GrowCrystalExp",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
     }
   }
 }

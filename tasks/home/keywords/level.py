@@ -19,6 +19,7 @@ HomeLevel_1 = HomeLevel(
     table_food_max=0,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 4), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(),
+    plots=4,
 )
 HomeLevel_2 = HomeLevel(
     id=2,
@@ -34,6 +35,7 @@ HomeLevel_2 = HomeLevel(
     table_food_max=300,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 4), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500), ('common_item', 360005, 100), ('common_item', 9002901, 10)),
+    plots=4,
 )
 HomeLevel_3 = HomeLevel(
     id=3,
@@ -49,6 +51,7 @@ HomeLevel_3 = HomeLevel(
     table_food_max=600,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 4), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500), ('common_item', 9002901, 10)),
+    plots=4,
 )
 HomeLevel_4 = HomeLevel(
     id=4,
@@ -64,6 +67,7 @@ HomeLevel_4 = HomeLevel(
     table_food_max=900,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 8), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500), ('common_item', 9002901, 10)),
+    plots=8,
 )
 HomeLevel_5 = HomeLevel(
     id=5,
@@ -79,6 +83,7 @@ HomeLevel_5 = HomeLevel(
     table_food_max=1900,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 8), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500), ('common_item', 9002901, 10)),
+    plots=8,
 )
 HomeLevel_6 = HomeLevel(
     id=6,
@@ -94,6 +99,7 @@ HomeLevel_6 = HomeLevel(
     table_food_max=2200,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 8), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500)),
+    plots=8,
 )
 HomeLevel_7 = HomeLevel(
     id=7,
@@ -109,6 +115,7 @@ HomeLevel_7 = HomeLevel(
     table_food_max=2500,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 12), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500), ('common_item', 310001, 50)),
+    plots=12,
 )
 HomeLevel_8 = HomeLevel(
     id=8,
@@ -124,6 +131,7 @@ HomeLevel_8 = HomeLevel(
     table_food_max=2800,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 12), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500)),
+    plots=12,
 )
 HomeLevel_9 = HomeLevel(
     id=9,
@@ -139,6 +147,7 @@ HomeLevel_9 = HomeLevel(
     table_food_max=3100,
     caps=((1000, 1), (2004, 1), (2007, 1), (2008, 1), (2016, 12), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 500)),
+    plots=12,
 )
 HomeLevel_10 = HomeLevel(
     id=10,
@@ -154,6 +163,7 @@ HomeLevel_10 = HomeLevel(
     table_food_max=4100,
     caps=((1000, 1), (2004, 2), (2007, 1), (2008, 1), (2016, 16), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000), ('common_item', 310001, 50)),
+    plots=16,
 )
 HomeLevel_11 = HomeLevel(
     id=11,
@@ -169,6 +179,7 @@ HomeLevel_11 = HomeLevel(
     table_food_max=4400,
     caps=((1000, 1), (2004, 2), (2007, 1), (2008, 1), (2016, 16), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000)),
+    plots=16,
 )
 HomeLevel_12 = HomeLevel(
     id=12,
@@ -184,6 +195,7 @@ HomeLevel_12 = HomeLevel(
     table_food_max=4700,
     caps=((1000, 1), (2004, 2), (2007, 1), (2008, 1), (2016, 16), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000), ('common_item', 310016, 50)),
+    plots=16,
 )
 HomeLevel_13 = HomeLevel(
     id=13,
@@ -199,6 +211,7 @@ HomeLevel_13 = HomeLevel(
     table_food_max=5000,
     caps=((1000, 1), (2004, 2), (2007, 1), (2008, 1), (2016, 20), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000)),
+    plots=20,
 )
 HomeLevel_14 = HomeLevel(
     id=14,
@@ -214,6 +227,7 @@ HomeLevel_14 = HomeLevel(
     table_food_max=5300,
     caps=((1000, 1), (2004, 2), (2007, 1), (2008, 1), (2016, 20), (2033, 0), (3023, 1), (8001, 2), (10001, 1)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000)),
+    plots=20,
 )
 HomeLevel_15 = HomeLevel(
     id=15,
@@ -229,6 +243,7 @@ HomeLevel_15 = HomeLevel(
     table_food_max=6300,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 20), (2033, 0), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000), ('common_item', 310001, 50)),
+    plots=20,
 )
 HomeLevel_16 = HomeLevel(
     id=16,
@@ -244,6 +259,7 @@ HomeLevel_16 = HomeLevel(
     table_food_max=6600,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 24), (2033, 0), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000)),
+    plots=24,
 )
 HomeLevel_17 = HomeLevel(
     id=17,
@@ -259,6 +275,7 @@ HomeLevel_17 = HomeLevel(
     table_food_max=6900,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 24), (2033, 0), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000)),
+    plots=24,
 )
 HomeLevel_18 = HomeLevel(
     id=18,
@@ -274,6 +291,7 @@ HomeLevel_18 = HomeLevel(
     table_food_max=7200,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 24), (2033, 4), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000), ('common_item', 310001, 50)),
+    plots=28,
 )
 HomeLevel_19 = HomeLevel(
     id=19,
@@ -289,6 +307,7 @@ HomeLevel_19 = HomeLevel(
     table_food_max=7500,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 24), (2033, 4), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('currency', 103, 1000), ('currency', 2, 1000)),
+    plots=28,
 )
 HomeLevel_20 = HomeLevel(
     id=20,
@@ -304,6 +323,7 @@ HomeLevel_20 = HomeLevel(
     table_food_max=8500,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 28), (2033, 4), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 1000), ('common_item', 310016, 50)),
+    plots=32,
 )
 HomeLevel_21 = HomeLevel(
     id=21,
@@ -319,6 +339,7 @@ HomeLevel_21 = HomeLevel(
     table_food_max=8800,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 28), (2033, 4), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 1000)),
+    plots=32,
 )
 HomeLevel_22 = HomeLevel(
     id=22,
@@ -334,6 +355,7 @@ HomeLevel_22 = HomeLevel(
     table_food_max=9100,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 28), (2033, 8), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 1000)),
+    plots=36,
 )
 HomeLevel_23 = HomeLevel(
     id=23,
@@ -349,6 +371,7 @@ HomeLevel_23 = HomeLevel(
     table_food_max=9400,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 28), (2033, 8), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('common_item', 110001, 1), ('currency', 103, 1000), ('common_item', 310006, 100)),
+    plots=36,
 )
 HomeLevel_24 = HomeLevel(
     id=24,
@@ -364,6 +387,7 @@ HomeLevel_24 = HomeLevel(
     table_food_max=9700,
     caps=((1000, 2), (2004, 2), (2007, 1), (2008, 1), (2016, 32), (2033, 8), (3023, 1), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 1000)),
+    plots=40,
 )
 HomeLevel_25 = HomeLevel(
     id=25,
@@ -379,6 +403,7 @@ HomeLevel_25 = HomeLevel(
     table_food_max=10700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 32), (2033, 8), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 1000), ('common_item', 310011, 100)),
+    plots=40,
 )
 HomeLevel_26 = HomeLevel(
     id=26,
@@ -394,6 +419,7 @@ HomeLevel_26 = HomeLevel(
     table_food_max=11200,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 32), (2033, 12), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 1000)),
+    plots=44,
 )
 HomeLevel_27 = HomeLevel(
     id=27,
@@ -409,6 +435,7 @@ HomeLevel_27 = HomeLevel(
     table_food_max=11700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 32), (2033, 12), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 110001, 1), ('currency', 103, 1000)),
+    plots=44,
 )
 HomeLevel_28 = HomeLevel(
     id=28,
@@ -424,6 +451,7 @@ HomeLevel_28 = HomeLevel(
     table_food_max=12200,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 36), (2033, 12), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 1000)),
+    plots=48,
 )
 HomeLevel_29 = HomeLevel(
     id=29,
@@ -439,6 +467,7 @@ HomeLevel_29 = HomeLevel(
     table_food_max=12700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 36), (2033, 12), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 1000)),
+    plots=48,
 )
 HomeLevel_30 = HomeLevel(
     id=30,
@@ -454,6 +483,7 @@ HomeLevel_30 = HomeLevel(
     table_food_max=13700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 36), (2033, 16), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 2000)),
+    plots=52,
 )
 HomeLevel_31 = HomeLevel(
     id=31,
@@ -469,6 +499,7 @@ HomeLevel_31 = HomeLevel(
     table_food_max=14700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 36), (2033, 16), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 110001, 1), ('currency', 103, 2000)),
+    plots=52,
 )
 HomeLevel_32 = HomeLevel(
     id=32,
@@ -484,6 +515,7 @@ HomeLevel_32 = HomeLevel(
     table_food_max=15700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 40), (2033, 16), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 2000)),
+    plots=56,
 )
 HomeLevel_33 = HomeLevel(
     id=33,
@@ -499,6 +531,7 @@ HomeLevel_33 = HomeLevel(
     table_food_max=16700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 40), (2033, 16), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 2000)),
+    plots=56,
 )
 HomeLevel_34 = HomeLevel(
     id=34,
@@ -514,6 +547,7 @@ HomeLevel_34 = HomeLevel(
     table_food_max=17700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 40), (2033, 20), (3023, 2), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 2000)),
+    plots=60,
 )
 HomeLevel_35 = HomeLevel(
     id=35,
@@ -529,6 +563,7 @@ HomeLevel_35 = HomeLevel(
     table_food_max=19700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 40), (2033, 20), (3023, 3), (8001, 2), (10001, 2)),
     reward=(('common_item', 110001, 1), ('currency', 103, 2000)),
+    plots=60,
 )
 HomeLevel_36 = HomeLevel(
     id=36,
@@ -544,6 +579,7 @@ HomeLevel_36 = HomeLevel(
     table_food_max=19700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 44), (2033, 20), (3023, 3), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 2000)),
+    plots=64,
 )
 HomeLevel_37 = HomeLevel(
     id=37,
@@ -559,6 +595,7 @@ HomeLevel_37 = HomeLevel(
     table_food_max=19700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 44), (2033, 20), (3023, 3), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 2000)),
+    plots=64,
 )
 HomeLevel_38 = HomeLevel(
     id=38,
@@ -574,6 +611,7 @@ HomeLevel_38 = HomeLevel(
     table_food_max=19700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 44), (2033, 24), (3023, 3), (8001, 2), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 2000)),
+    plots=68,
 )
 HomeLevel_39 = HomeLevel(
     id=39,
@@ -589,6 +627,7 @@ HomeLevel_39 = HomeLevel(
     table_food_max=19700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 44), (2033, 24), (3023, 3), (8001, 2), (10001, 2)),
     reward=(('common_item', 110001, 1), ('currency', 103, 2000)),
+    plots=68,
 )
 HomeLevel_40 = HomeLevel(
     id=40,
@@ -604,6 +643,7 @@ HomeLevel_40 = HomeLevel(
     table_food_max=21700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 48), (2033, 24), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 3000)),
+    plots=72,
 )
 HomeLevel_41 = HomeLevel(
     id=41,
@@ -619,6 +659,7 @@ HomeLevel_41 = HomeLevel(
     table_food_max=21700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 48), (2033, 24), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 3000)),
+    plots=72,
 )
 HomeLevel_42 = HomeLevel(
     id=42,
@@ -634,6 +675,7 @@ HomeLevel_42 = HomeLevel(
     table_food_max=21700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 48), (2033, 28), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 3000)),
+    plots=76,
 )
 HomeLevel_43 = HomeLevel(
     id=43,
@@ -649,6 +691,7 @@ HomeLevel_43 = HomeLevel(
     table_food_max=21700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 48), (2033, 28), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 110001, 2), ('currency', 103, 3000)),
+    plots=76,
 )
 HomeLevel_44 = HomeLevel(
     id=44,
@@ -664,6 +707,7 @@ HomeLevel_44 = HomeLevel(
     table_food_max=21700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 48), (2033, 28), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 3000)),
+    plots=76,
 )
 HomeLevel_45 = HomeLevel(
     id=45,
@@ -679,6 +723,7 @@ HomeLevel_45 = HomeLevel(
     table_food_max=23700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 28), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 3000)),
+    plots=78,
 )
 HomeLevel_46 = HomeLevel(
     id=46,
@@ -694,6 +739,7 @@ HomeLevel_46 = HomeLevel(
     table_food_max=23700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 28), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 3000)),
+    plots=78,
 )
 HomeLevel_47 = HomeLevel(
     id=47,
@@ -709,6 +755,7 @@ HomeLevel_47 = HomeLevel(
     table_food_max=23700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 32), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 110001, 2), ('currency', 103, 3000)),
+    plots=82,
 )
 HomeLevel_48 = HomeLevel(
     id=48,
@@ -724,6 +771,7 @@ HomeLevel_48 = HomeLevel(
     table_food_max=23700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 32), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 3000)),
+    plots=82,
 )
 HomeLevel_49 = HomeLevel(
     id=49,
@@ -739,6 +787,7 @@ HomeLevel_49 = HomeLevel(
     table_food_max=23700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 32), (3023, 3), (8001, 3), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 3000)),
+    plots=82,
 )
 HomeLevel_50 = HomeLevel(
     id=50,
@@ -754,6 +803,7 @@ HomeLevel_50 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 32), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 5000)),
+    plots=82,
 )
 HomeLevel_51 = HomeLevel(
     id=51,
@@ -769,6 +819,7 @@ HomeLevel_51 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 32), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 110001, 2), ('currency', 103, 5000)),
+    plots=82,
 )
 HomeLevel_52 = HomeLevel(
     id=52,
@@ -784,6 +835,7 @@ HomeLevel_52 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 36), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 5000)),
+    plots=86,
 )
 HomeLevel_53 = HomeLevel(
     id=53,
@@ -799,6 +851,7 @@ HomeLevel_53 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 36), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 5000)),
+    plots=86,
 )
 HomeLevel_54 = HomeLevel(
     id=54,
@@ -814,6 +867,7 @@ HomeLevel_54 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 36), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 5000)),
+    plots=86,
 )
 HomeLevel_55 = HomeLevel(
     id=55,
@@ -829,6 +883,7 @@ HomeLevel_55 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 36), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 110001, 2), ('currency', 103, 5000)),
+    plots=86,
 )
 HomeLevel_56 = HomeLevel(
     id=56,
@@ -844,6 +899,7 @@ HomeLevel_56 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 36), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 5000)),
+    plots=86,
 )
 HomeLevel_57 = HomeLevel(
     id=57,
@@ -859,6 +915,7 @@ HomeLevel_57 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 40), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 5000)),
+    plots=90,
 )
 HomeLevel_58 = HomeLevel(
     id=58,
@@ -874,6 +931,7 @@ HomeLevel_58 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 40), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 1820001, 1), ('currency', 103, 5000)),
+    plots=90,
 )
 HomeLevel_59 = HomeLevel(
     id=59,
@@ -889,6 +947,7 @@ HomeLevel_59 = HomeLevel(
     table_food_max=25700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 40), (3023, 3), (8001, 4), (10001, 2)),
     reward=(('common_item', 110001, 2), ('currency', 103, 5000)),
+    plots=90,
 )
 HomeLevel_60 = HomeLevel(
     id=60,
@@ -904,6 +963,7 @@ HomeLevel_60 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 40), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 10000)),
+    plots=90,
 )
 HomeLevel_61 = HomeLevel(
     id=61,
@@ -919,6 +979,7 @@ HomeLevel_61 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 40), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=90,
 )
 HomeLevel_62 = HomeLevel(
     id=62,
@@ -934,6 +995,7 @@ HomeLevel_62 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 42), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=92,
 )
 HomeLevel_63 = HomeLevel(
     id=63,
@@ -949,6 +1011,7 @@ HomeLevel_63 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 42), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110005, 2), ('currency', 103, 10000)),
+    plots=92,
 )
 HomeLevel_64 = HomeLevel(
     id=64,
@@ -964,6 +1027,7 @@ HomeLevel_64 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 42), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=92,
 )
 HomeLevel_65 = HomeLevel(
     id=65,
@@ -979,6 +1043,7 @@ HomeLevel_65 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 42), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=92,
 )
 HomeLevel_66 = HomeLevel(
     id=66,
@@ -994,6 +1059,7 @@ HomeLevel_66 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 42), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=92,
 )
 HomeLevel_67 = HomeLevel(
     id=67,
@@ -1009,6 +1075,7 @@ HomeLevel_67 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 44), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110005, 2), ('currency', 103, 10000)),
+    plots=94,
 )
 HomeLevel_68 = HomeLevel(
     id=68,
@@ -1024,6 +1091,7 @@ HomeLevel_68 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 44), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=94,
 )
 HomeLevel_69 = HomeLevel(
     id=69,
@@ -1039,6 +1107,7 @@ HomeLevel_69 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 44), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=94,
 )
 HomeLevel_70 = HomeLevel(
     id=70,
@@ -1054,6 +1123,7 @@ HomeLevel_70 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 44), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 10000)),
+    plots=94,
 )
 HomeLevel_71 = HomeLevel(
     id=71,
@@ -1069,6 +1139,7 @@ HomeLevel_71 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 44), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110005, 2), ('currency', 103, 10000)),
+    plots=94,
 )
 HomeLevel_72 = HomeLevel(
     id=72,
@@ -1084,6 +1155,7 @@ HomeLevel_72 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 44), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=94,
 )
 HomeLevel_73 = HomeLevel(
     id=73,
@@ -1099,6 +1171,7 @@ HomeLevel_73 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 46), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=96,
 )
 HomeLevel_74 = HomeLevel(
     id=74,
@@ -1114,6 +1187,7 @@ HomeLevel_74 = HomeLevel(
     table_food_max=27700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 46), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=96,
 )
 HomeLevel_75 = HomeLevel(
     id=75,
@@ -1129,6 +1203,7 @@ HomeLevel_75 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 46), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110005, 2), ('currency', 103, 10000)),
+    plots=96,
 )
 HomeLevel_76 = HomeLevel(
     id=76,
@@ -1144,6 +1219,7 @@ HomeLevel_76 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 46), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=96,
 )
 HomeLevel_77 = HomeLevel(
     id=77,
@@ -1159,6 +1235,7 @@ HomeLevel_77 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 46), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=96,
 )
 HomeLevel_78 = HomeLevel(
     id=78,
@@ -1174,6 +1251,7 @@ HomeLevel_78 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 46), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 2), ('currency', 103, 10000)),
+    plots=96,
 )
 HomeLevel_79 = HomeLevel(
     id=79,
@@ -1189,6 +1267,7 @@ HomeLevel_79 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 48), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110005, 2), ('currency', 103, 10000)),
+    plots=98,
 )
 HomeLevel_80 = HomeLevel(
     id=80,
@@ -1204,6 +1283,7 @@ HomeLevel_80 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 48), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 20000)),
+    plots=98,
 )
 HomeLevel_81 = HomeLevel(
     id=81,
@@ -1219,6 +1299,7 @@ HomeLevel_81 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 48), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=98,
 )
 HomeLevel_82 = HomeLevel(
     id=82,
@@ -1234,6 +1315,7 @@ HomeLevel_82 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 48), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=98,
 )
 HomeLevel_83 = HomeLevel(
     id=83,
@@ -1249,6 +1331,7 @@ HomeLevel_83 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 48), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110009, 1), ('currency', 103, 20000)),
+    plots=98,
 )
 HomeLevel_84 = HomeLevel(
     id=84,
@@ -1264,6 +1347,7 @@ HomeLevel_84 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 48), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=98,
 )
 HomeLevel_85 = HomeLevel(
     id=85,
@@ -1279,6 +1363,7 @@ HomeLevel_85 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_86 = HomeLevel(
     id=86,
@@ -1294,6 +1379,7 @@ HomeLevel_86 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_87 = HomeLevel(
     id=87,
@@ -1309,6 +1395,7 @@ HomeLevel_87 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110009, 1), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_88 = HomeLevel(
     id=88,
@@ -1324,6 +1411,7 @@ HomeLevel_88 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_89 = HomeLevel(
     id=89,
@@ -1339,6 +1427,7 @@ HomeLevel_89 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_90 = HomeLevel(
     id=90,
@@ -1354,6 +1443,7 @@ HomeLevel_90 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_91 = HomeLevel(
     id=91,
@@ -1369,6 +1459,7 @@ HomeLevel_91 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110009, 1), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_92 = HomeLevel(
     id=92,
@@ -1384,6 +1475,7 @@ HomeLevel_92 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_93 = HomeLevel(
     id=93,
@@ -1399,6 +1491,7 @@ HomeLevel_93 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_94 = HomeLevel(
     id=94,
@@ -1414,6 +1507,7 @@ HomeLevel_94 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_95 = HomeLevel(
     id=95,
@@ -1429,6 +1523,7 @@ HomeLevel_95 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110009, 1), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_96 = HomeLevel(
     id=96,
@@ -1444,6 +1539,7 @@ HomeLevel_96 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_97 = HomeLevel(
     id=97,
@@ -1459,6 +1555,7 @@ HomeLevel_97 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_98 = HomeLevel(
     id=98,
@@ -1474,6 +1571,7 @@ HomeLevel_98 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 1820001, 3), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_99 = HomeLevel(
     id=99,
@@ -1489,6 +1587,7 @@ HomeLevel_99 = HomeLevel(
     table_food_max=29700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 110009, 1), ('currency', 103, 20000)),
+    plots=100,
 )
 HomeLevel_100 = HomeLevel(
     id=100,
@@ -1504,4 +1603,5 @@ HomeLevel_100 = HomeLevel(
     table_food_max=31700,
     caps=((1000, 2), (2004, 2), (2007, 2), (2008, 2), (2016, 50), (2033, 50), (3023, 3), (8001, 5), (10001, 2)),
     reward=(('common_item', 501000, 1), ('currency', 103, 20000)),
+    plots=100,
 )

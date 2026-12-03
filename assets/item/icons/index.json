@@ -1832,6 +1832,36 @@
     196
    ]
   },
+  "UI/Icon/Item/tex_icon_item_expitempet03.png": {
+   "file": "553daf8a08ea93d1.webp",
+   "items": [
+    "common_item:402002"
+   ],
+   "size": [
+    119,
+    128
+   ],
+   "source_sha256": "553daf8a08ea93d13a701ddee41c8620372eefcd803de2e6dc71e8bc9c8a8ac3",
+   "source_size": [
+    179,
+    193
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_expitempet04.png": {
+   "file": "096ede14dd2c3a3c.webp",
+   "items": [
+    "common_item:402003"
+   ],
+   "size": [
+    115,
+    128
+   ],
+   "source_sha256": "096ede14dd2c3a3cc362f4457cca73356db799e3e42fefef028c7f8ea62bea1a",
+   "source_size": [
+    188,
+    210
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_explore_01.png": {
    "file": "5995d96112ae6432.webp",
    "items": [
@@ -2775,6 +2805,21 @@
    "source_size": [
     180,
     221
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kibocard_starcolor.png": {
+   "file": "0cf49395f4009a1f.webp",
+   "items": [
+    "common_item:1000091"
+   ],
+   "size": [
+    104,
+    128
+   ],
+   "source_sha256": "0cf49395f4009a1f662e0f9a61a15055822574d9c10faab92ec6d446d450a61a",
+   "source_size": [
+    180,
+    222
    ]
   },
   "UI/Icon/Item/tex_icon_item_kiboproduct01.png": {
