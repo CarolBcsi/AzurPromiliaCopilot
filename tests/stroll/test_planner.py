@@ -224,3 +224,26 @@ def test_gate_names():
     assert gate_name(WorldGate.instances[1800010]) == '圣树的职责 node 11 (放置第三枚圣楔)'
     assert gate_name(WorldGate.instances[1001409]) == 'nothing'
     assert region_gate(100001) is None
+
+
+def test_playable():
+    """The ground is what the permanent walls leave: the raster of their loops agrees with in_playable"""
+    from tasks.map.keywords.classes import in_playable
+    rng = np.random.default_rng(0)
+    for plane in (100000, 101000):
+        ground = map_ground(plane)
+        walk = ground.walk
+        playable = ground.fine_playable()
+        js, is_ = rng.integers(0, walk.height, 2000), rng.integers(0, walk.width, 2000)
+        agree = sum(bool(playable[j, i]) == in_playable(plane, *walk.centre(int(i), int(j))) for i, j in zip(is_, js))
+        assert agree >= 1990, (plane, agree)
+        assert not (ground.fine_ground & ~playable).any()
+    # The crystal ring at the centre of 新芽山谷 is no ground; 终战之痕's node and landing (inside the border) are
+    ground = map_ground(100000)
+    i, j = ground.cell_of(11., -44.)
+    assert not ground.ground[j, i]
+    node = Teleport.instances[1010005]
+    ground = map_ground(101000)
+    for x, z in (node.position, node.landing):
+        i, j = ground.walk.cell_of(x, z)
+        assert ground.fine_playable()[j, i]

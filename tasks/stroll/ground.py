@@ -107,8 +107,9 @@ class MapGround:
         height, width = -(-walk.height // f), -(-walk.width // f)
         self.shape = (height, width)
         classes = walk.classes
-        # Ground of the fine grid: everything but blocked cells, the objects in the way (trees, rocks) included
-        fine_ground = classes != BLOCKED
+        # Ground of the fine grid: everything but blocked cells, the objects in the way (trees, rocks) included, on the
+        # ground the permanent walls leave (inside the border, outside the rings)
+        fine_ground = (classes != BLOCKED) & self.fine_playable()
         self.fine_ground = fine_ground
         # Where a character stands and walks on: the cells the walk plans over, not the objects
         self.fine_stand = fine_ground & (classes != OBSTACLE)
@@ -116,6 +117,22 @@ class MapGround:
         _, self.fine_parts = cv2.connectedComponents(self.fine_stand.astype(np.uint8), connectivity=4)
         self.ground = self.reduce(fine_ground)
         self.region = self._regions()
+
+    def fine_playable(self):
+        """
+        Returns:
+            np.ndarray: bool on the walk grid, the ground the permanent walls of the plane leave (WorldGate loops, as
+                in_playable): inside its border loop, outside its rings (the crystal ring at the centre of 新芽山谷).
+                The ground behind the border (most of 终战之痕) is not part of the map in this client
+        """
+        walk = self.walk
+        out = np.ones((walk.height, walk.width), bool)
+        for gate in WorldGate.instances.values():
+            if gate.plane_id != self.plane or not gate.loop:
+                continue
+            inside = self.fine_polygons([gate.loop])
+            out &= inside if gate.keeps_inside else ~inside
+        return out
 
     def __str__(self):
         return f'MapGround({self.plane}, {self.shape[1]}x{self.shape[0]}x{self.cell:g}m)'
