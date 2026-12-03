@@ -296,9 +296,11 @@ class ShopClerk(ShopUI):
 
 def unseen_first(cards, wanted, balance, **plan_kwargs):
     """
-    What a full view of the grid would buy first, if the scan did not see it. Every goods the filter may buy that
-    was not seen counts as on sale with its whole limit, unless it needs a 星识等级 that a locked card shows the
-    account lacks (the game leaves goods far above the level out of the grid).
+    What a full view of the grid would buy first, if the scan did not see it. Every goods with a periodic limit
+    that the filter may buy and that was not seen counts as on sale with its whole limit, unless it needs a 星识等级
+    that a locked card shows the account lacks (the game leaves goods far above the level out of the grid). Goods
+    of a permanent limit leave the grid once sold out (live: 纯粹忆痕 after both were bought), a periodic one stays
+    with 0 left until its refresh.
 
     Args:
         cards (dict[ShopGoods, ShopCard]): shop_scan()
@@ -312,7 +314,7 @@ def unseen_first(cards, wanted, balance, **plan_kwargs):
     locked = [card.goods.player_level for card in cards.values() if card.locked and card.goods.player_level]
     lacking = min(locked) if locked else None
     unseen = [Offer(goods=g, left=g.limit) for g in wanted if g not in cards and g.limit > 0
-              and (lacking is None or g.player_level < lacking)]
+              and g.period in ('daily', 'weekly', 'monthly') and (lacking is None or g.player_level < lacking)]
     if not unseen:
         return None
     ideal = plan_purchase(shop_offers(cards) + unseen, balance, **plan_kwargs)
