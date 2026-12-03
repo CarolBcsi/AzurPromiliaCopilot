@@ -39,6 +39,7 @@ from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, p
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.markers import overlays
+from tasks.map.bigmap.track import bigmap_tracked_edge
 from tasks.map.bigmap.view import (
     SCREEN_CENTRE, BigmapView, NodeIcon, default_scale, find_player, fog_ratio, locate_labels, locate_texture)
 
@@ -882,6 +883,37 @@ class BigMap(UI):
         self.ui_goto_main()
         return state
 
+    def _teleport_select_tracked(self, teleport):
+        """
+        Select the node tracked by its marker pinned to the edge of the map: a tap there centres the map on it, a tap
+        at the centre opens its detail. Under the fog the view is not known, the marker is.
+
+        Returns:
+            bool: If its detail opened
+
+        Pages:
+            in: page_bigmap
+        """
+        for _ in self.loop(timeout=4):
+            edge = bigmap_tracked_edge(self.device.image)
+            if edge is None:
+                continue
+            logger.info(f'Teleport tracked {teleport.cn} pinned at ({edge[0]:.0f}, {edge[1]:.0f})')
+            x, y = (int(round(v)) for v in edge)
+            self.device.click(ClickButton((x - 4, y - 4, x + 5, y + 5), name='BIGMAP_TRACKED_EDGE'))
+            self.view = None
+            for _ in self.loop(timeout=3):
+                pass
+            self.device.click(ClickButton((636, 354, 645, 363), name='BIGMAP_TRACKED_NODE'))
+            for _ in self.loop(timeout=3):
+                if self.appear(BIGMAP_DETAIL_CHECK) and is_teleport_title(self.bigmap_title(), teleport):
+                    logger.info(f'Teleport selected: {teleport.cn}')
+                    return True
+            if self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK):
+                self.ui_goto(page_bigmap)
+            return False
+        return False
+
     def teleport_track(self, teleport, track=True, centre=None):
         """
         追踪 a node that is not activated, or 取消追踪 again: its marker on the world HUD gives the distance and the
@@ -905,8 +937,10 @@ class BigMap(UI):
         teleport = Teleport.find(teleport)
         logger.hr(f'Teleport {"track" if track else "untrack"} {teleport.cn}', level=2)
         done = False
-        if self.bigmap_plane_set(teleport.plane) and self._teleport_select(
-                teleport, prior=self.bigmap_view_at(teleport.plane, centre) if centre is not None else None):
+        if self.bigmap_plane_set(teleport.plane) and (
+                not track and self._teleport_select_tracked(teleport)
+                or self._teleport_select(
+                    teleport, prior=self.bigmap_view_at(teleport.plane, centre) if centre is not None else None)):
             for _ in self.loop(timeout=8):
                 # The game offers a teleport: 是否传送至目标附近? (tracked all the same), or
                 # 当前并未身处「...」，是否传送至附近? (a node of another map, not tracked). 取消 both, the dialog has

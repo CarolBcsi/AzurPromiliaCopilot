@@ -75,3 +75,18 @@ class TestTrackButton:
         from assets.map.bigmap.asset import BIGMAP_TRACK, BIGMAP_UNTRACK
         assert not main.appear(BIGMAP_UNTRACK)
         assert main.appear(BIGMAP_TRACK)
+
+
+class TestTrackedEdge:
+    @image('map/track/bigmap_tracked_edge.webp')
+    def test_edge(self, main: UI):
+        # 融冬湖·星脉节点 tracked, off screen east of 弗利斯城邦's landing (12-04 01:11): pinned at the right edge
+        from tasks.map.bigmap.track import bigmap_tracked_edge
+        edge = bigmap_tracked_edge(main.device.image)
+        assert edge is not None and abs(edge[0] - 1180) < 6 and abs(edge[1] - 205) < 8
+
+    @image('map/track/bigmap_fog.webp')
+    def test_no_edge(self, main: UI):
+        # Nothing tracked: 丰饶谷地 is drawn, far from the edge
+        from tasks.map.bigmap.track import bigmap_tracked_edge
+        assert bigmap_tracked_edge(main.device.image) is None

@@ -77,6 +77,53 @@ def tracked_marker(main, kind=None):
     return None
 
 
+# The big map pins a tracked node that is off screen to its edge: its icon in a dark disc, an arrow toward the node.
+# Its crystal is bigger than on the HUD; it lies within EDGE_BAND px of the screen border
+EDGE_CRYSTAL_SIZE = ((10, 26), (26, 48))
+EDGE_BAND = 140
+# The buttons of the big map at the edges: title, close, filters, zoom, world map, kibo duel
+BIGMAP_UI_AREAS = ((0, 0, 220, 75), (500, 0, 780, 75), (880, 0, 1280, 75), (1180, 290, 1280, 540),
+                   (440, 630, 840, 690), (1040, 540, 1280, 720), (40, 500, 160, 600), (0, 680, 300, 720))
+# The disc round the pinned icon is dark grey 18-22 px from the crystal's centre (61, 66, 68); a node drawn on the map
+# has a light disc (150), the map behind an icon near the edge is coloured (water 54, 120, 132)
+EDGE_DISC = (18, 22)
+EDGE_DISC_MAX = 90
+EDGE_DISC_SPREAD = 20
+
+
+def bigmap_tracked_edge(image):
+    """
+    The marker of the tracked node pinned to the edge of the big map, when the node is off screen: a tap there
+    centres the map on the node (live: 融冬湖 tracked, its icon then at the centre with a golden ring).
+
+    Args:
+        image (np.ndarray): The big map
+
+    Returns:
+        tuple[float, float] | None: Screen centre of its crystal
+    """
+    r, g, b = (image[..., k].astype(np.int16) for k in range(3))
+    mask = ((b > 170) & (b - r > 60) & (g > 110)).astype(np.uint8)
+    for x1, y1, x2, y2 in BIGMAP_UI_AREAS:
+        mask[y1:y2, x1:x2] = 0
+    h_img, w_img = mask.shape
+    count, _, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    (wmin, wmax), (hmin, hmax) = EDGE_CRYSTAL_SIZE
+    for k in range(1, count):
+        x, y, w, h, area = (int(v) for v in stats[k])
+        if not (wmin <= w <= wmax and hmin <= h <= hmax):
+            continue
+        cx, cy = x + w / 2, y + h / 2
+        if min(cx, cy, w_img - cx, h_img - cy) > EDGE_BAND:
+            continue
+        yy, xx = np.ogrid[:h_img, :w_img]
+        distance = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
+        disc = image[(distance >= EDGE_DISC[0]) & (distance <= EDGE_DISC[1])].mean(axis=0)
+        if disc.max() < EDGE_DISC_MAX and disc.max() - disc.min() < EDGE_DISC_SPREAD:
+            return cx, cy
+    return None
+
+
 def marker_position(marker, node, camera, fov=CAMERA_FOV, height=0.):
     """
     Where the player is from a tracked marker.
