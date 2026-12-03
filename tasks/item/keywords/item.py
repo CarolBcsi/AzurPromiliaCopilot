@@ -2621,6 +2621,18 @@ Item_501000 = Item(
     icon='UI/Icon/Item/tex_icon_item_regularticket.png',
     icon_file='assets/item/icons/3a67027c8419947a.webp',
 )
+# 析光忆痕
+Item_501002 = Item(
+    id=501002,
+    name='Item_501002',
+    cn='析光忆痕',
+    en='',
+    jp='析光の痕跡',
+    quality=4,
+    type=501,
+    icon='UI/Icon/Item/tex_icon_item_limitedvoucher.png',
+    icon_file='assets/item/icons/6072442858647c8f.webp',
+)
 # 精致的贝壳
 Item_502002 = Item(
     id=502002,
@@ -2788,6 +2800,18 @@ Item_1000091 = Item(
     type=410,
     icon='UI/Icon/Item/tex_icon_item_kibocard_starcolor.png',
     icon_file='assets/item/icons/0cf49395f4009a1f.webp',
+)
+# 星临弦响
+Item_1100026 = Item(
+    id=1100026,
+    name='Item_1100026',
+    cn='星临弦响',
+    en='',
+    jp='星臨の弦音',
+    quality=4,
+    type=605,
+    icon='UI/Icon/Item/tex_icon_item_hero_grade_199002.png',
+    icon_file='assets/item/icons/42b648ef6ff91955.webp',
 )
 # 苗鸡木雕
 Item_1200001 = Item(
@@ -3448,6 +3472,18 @@ Item_1505006 = Item(
     type=607,
     icon='UI/Icon/Item/tex_icon_item_break_4_003.png',
     icon_file='assets/item/icons/733dd688247d33d2.webp',
+)
+# 特级星赐启辉礼盒
+Item_1520004 = Item(
+    id=1520004,
+    name='Item_1520004',
+    cn='特级星赐启辉礼盒',
+    en='',
+    jp='星祝ボックス・特級',
+    quality=3,
+    type=6,
+    icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
+    icon_file='assets/item/icons/dc14836a86c1649a.webp',
 )
 # 角斗尖刺·烁
 Item_1531010 = Item(
