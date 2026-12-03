@@ -72,7 +72,7 @@ TEXTURE_PX_PER_M = 1.
 CLASSES = {0: 'blocked', 1: 'land', 2: 'water', 3: 'sparse', 4: 'steep'}
 BLOCKED, LAND, WATER, SPARSE, STEEP_CLASS = 0, 1, 2, 3, 4
 # Walk grids of the navigation mesh
-NAV_VERSION = 4
+NAV_VERSION = 5
 NAV_CELL = 2.
 NAV_RASTER_M = 0.5
 NAV_CLIFF_M = 1.
@@ -870,10 +870,21 @@ def nav_asset(mesh, grid, outside, colliders=None):
     arrays.update(player_src=np.asarray(found['src'], np.int32), player_dst=np.asarray(found['dst'], np.int32),
                   player_points=np.asarray(found['points'], np.float32).reshape(-1, 6),
                   player_kind=np.asarray(found['kind'], np.uint8))
+    # Heights of the vertices (the layers: a bridge over the ground), and the strong components of the directed
+    # graph of the connections and the links (a drop joins one way): exact reachability for the planner
+    arrays['vertex_y'] = mesh['vertices'][used, 1].astype(np.float32)
+    linked = NavMesh(arrays['vertices'], arrays['triangles'], arrays['tags'], arrays['link_starts'], arrays['links'],
+                     arrays['portal_links'], arrays['portal_points'], player_src=arrays['player_src'],
+                     player_dst=arrays['player_dst'], player_points=arrays['player_points'],
+                     player_kind=arrays['player_kind'])
+    components, component_starts, component_links = linked.strong()
+    arrays.update(components=components.astype(np.int32), component_starts=component_starts.astype(np.int32),
+                  component_links=component_links.astype(np.int32))
     counts = {'triangles': int(keep.sum()), 'vertices': int(len(used)), 'links': int(len(dst)),
               'portal_links': len(portal_links), 'links_dropped': int(len(drop)),
               'player_links': {LINK_KINDS[k]: int(sum(1 for v in found['kind'] if v == k)) for k in LINK_KINDS},
-              'player_links_blocked': found['blocked']}
+              'player_links_blocked': found['blocked'], 'components': int(len(component_starts) - 1),
+              'component_links': int(len(component_links))}
     return _npz(arrays), counts
 
 

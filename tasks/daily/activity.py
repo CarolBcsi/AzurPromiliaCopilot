@@ -27,10 +27,20 @@ CHESTS = {20: 428, 40: 603, 60: 778, 80: 953, 100: 1129}
 LIST_AREA = ClickButton((650, 125, 1000, 550), name='ACTIVITY_LIST')
 # Rows whose status is outside of this range are cut by the edge of the list
 ROW_Y_RANGE = (150, 525)
+
+
+class ActivityScroll(Scroll):
+    # The list snaps to its rows once the finger lifts: a row is 0.14 of the position on the daily tab, 0.19 on the
+    # weekly one, a drag shorter than about half a row snaps back (live 12-03: corrections of 50-90 px did not move
+    # it, twelve of them raised GameTooManyClickError). A position is reached at the nearest row.
+    drag_threshold = 0.2
+
+
 # The scrollbar right of the list, a white line of 2 px that can not be held: the list is dragged on the column
-# of the titles. A page of 0.7 moves the list by ~290 px, less than the 375 px of ROW_Y_RANGE, so every row is read
-ACTIVITY_SCROLL = Scroll((1252, 133, 1258, 541), color=(255, 255, 255), name='ACTIVITY_SCROLL',
-                         drag_area=(880, 180, 920, 500))
+# of the titles. A page of 0.7 is ~290 px, the list stops 2 or 3 rows (226 / 339 px) further, less than the 375 px
+# of ROW_Y_RANGE, so every row is read
+ACTIVITY_SCROLL = ActivityScroll((1252, 133, 1258, 541), color=(255, 255, 255), name='ACTIVITY_SCROLL',
+                                 drag_area=(880, 180, 920, 500))
 ACTIVITY_PAGE = 0.7
 
 ROW_STATES = (

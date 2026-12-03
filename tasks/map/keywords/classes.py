@@ -323,3 +323,29 @@ class MapMarkerType(Keyword):
     dynamic: bool
     # (min, max) zoom range where the markers show (resizingShow)
     zoom: tuple
+
+
+@dataclass(repr=False, eq=False)
+class WorldInteraction(Keyword):
+    """
+    A row the world HUD offers next to a thing (world_interact), e.g. 激活星脉节点 31, 特殊兑换 1011, 开启宝箱,
+    奇波对决·{0} (the {0} is a name the game fills in). Several ids share a text.
+    """
+    instances: ClassVar = {}
+
+    # interactAction of the game: what the row does (1 talk, 7 shop, 13 activate ...)
+    action: int
+    # abilityPath: conversation, shop, ...
+    ability: str
+    priority: int
+    # Metres from the thing at which the row shows
+    range: float
+    icon: str = ''
+
+    @classmethod
+    def with_text(cls, text):
+        """
+        Returns:
+            list[WorldInteraction]: The rows with this Chinese text, by id
+        """
+        return sorted((k for k in cls.instances.values() if k.cn == text), key=lambda k: k.id)

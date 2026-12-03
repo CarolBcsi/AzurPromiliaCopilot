@@ -19,6 +19,7 @@ import math
 import os
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import NamedTuple
 
 import cv2
 import numpy as np
@@ -56,6 +57,22 @@ MESH_DETOUR_M = 10.
 # most VIA_MIN_M more: the walk steers by straight segments, a few metres of zigzag along a wall do not help it
 VIA_MIN_M = 4.
 NEIGHBOURS = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+
+
+class WalkPath(NamedTuple):
+    """
+    A plan and what became of it: 'straight' (the line is good), 'mesh' (a way on the navigation mesh), 'grid' (the
+    walk grid's A*: no way on the mesh, see reason, so a shortcut the mesh does not confirm), or no plan: 'no_route'
+    (none on the mesh's directed graph and none on the grid), 'search_limit' (the mesh has one, the bounded search did
+    not find it), 'endpoint_unknown' (an end is off the mesh and the grid has none).
+    """
+    points: list
+    status: str
+    reason: str = ''
+
+    @property
+    def ok(self):
+        return self.status in ('straight', 'mesh', 'grid')
 
 
 @dataclass
@@ -292,6 +309,61 @@ class WalkGrid:
         if self.path_cost(a, via) < check.cost:
             return via
         return [b]
+
+    def plan(self, a, b, radius=0., heights=None):
+        """
+        The way from a to b as a WalkPath: the straight line if it is good, else the mesh's way to the triangles
+        within `radius` of b (the caller's arrival range, 2D metres; heights (y of a, y of b) keep the ends to their
+        layers), else the walk grid's A*. A plan that found nothing has no points, never the line to b.
+
+        Returns:
+            WalkPath:
+        """
+        b = (float(b[0]), float(b[1]))
+        if self.line(a, b).is_straight:
+            return WalkPath([b], 'straight')
+        found = self.mesh_route(a, b, radius=radius, heights=heights) if self.mesh is not None else None
+        if found is not None and found.status == 'mesh':
+            return WalkPath(found.points, 'mesh', found.reason)
+        cells = self.astar(a, b)
+        if cells is not None:
+            return WalkPath(self.simplify(a, b, cells), 'grid', found.status if found is not None else 'no mesh')
+        if found is not None and found.status in ('search_limit', 'endpoint_unknown'):
+            return WalkPath([], found.status, found.reason)
+        return WalkPath([], 'no_route', found.reason if found is not None else 'grid')
+
+    def mesh_route(self, a, b, radius=0., heights=None, rounds=6):
+        """
+        mesh_path() with the mesh's NavRoute: where its way goes over an obstacle the mesh does not know, the
+        triangles there are left out and the mesh is asked again, `rounds` times at most.
+
+        Returns:
+            NavRoute: None if the plane has no mesh
+        """
+        mesh = self.mesh
+        if mesh is None:
+            return None
+        from tasks.map.route.navmesh import NavRoute
+        a = (float(a[0]), float(a[1]))
+        obstacles = self.mesh_obstacles()
+        blocked = set()
+        for _ in range(rounds):
+            found = mesh.route(a, b, frozenset(blocked), radius=radius, heights=heights)
+            if found.status != 'mesh':
+                return found
+            via = found.points
+            ends = {a, via[-1]}
+            hits, here = [], a
+            for point in via:
+                hits += self._crossings(here, point, obstacles, ends)
+                here = point
+            if not hits:
+                return found
+            more = {mesh.locate(p, metres=0.) for p in hits} - {-1} - blocked
+            if not more:
+                return NavRoute([], 'no_route', 'obstacles')
+            blocked |= more
+        return NavRoute([], 'no_route', 'obstacles')
 
     """
     Paths on the navigation mesh

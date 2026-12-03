@@ -1,3 +1,5 @@
+from collections import Counter
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import getnow
 from alasio.logger import logger
@@ -7,28 +9,37 @@ from tasks.home.collect import HomeCollect
 from tasks.home.cook import HomeCook
 from tasks.home.farm import HomeFarm
 from tasks.home.feed import HomeFeed
+from tasks.home.forge import HomeForge
 from tasks.home.hatch import HomeHatch
 from tasks.home.labour import HomeLabour
+from tasks.home.scene import HomeExpand
 from tasks.home.order import HomeOrder
 from tasks.home.produce import HomeProduce
 
 
-class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeProduce, HomeOrder):
+class Home(HomeCollect, HomeExpand, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, HomeForge, HomeProduce,
+           HomeOrder):
     @alasio_task('Home')
     def run(self):
         """
-        One trip to the homestead hub: collect, labour, farm, cook, feed, hatch, orders, production.
+        One trip to the homestead hub: collect, labour, fields, farm, cook, feed, hatch, orders, production.
         Cooking comes before feeding so the food cooked from fresh wheat is fed in the same run.
         Goods made for the orders are taken by the collect of the next run, which then submits them.
         """
         # cooking, feeding and orders count for daily / weekly quests
         quest = False
+        self.home_needs = Counter()
         if self.config.HomeCollect.Enable:
             self.collect_all()
         self.ui_ensure(page_home)
         self.home_state()
-        if self.config.HomeLabour.Enable and self.hub_chips.get('workers', 0) > 0:
+        # free places at once, a full pool once a day for better kibo
+        if self.config.HomeLabour.Enable and (self.hub_chips.get('workers', 0) > 0 or self.labour_upgrade_due()):
             self.labour()
+        if self.config.HomeBuild.Enable:
+            # 家园扩建 opens new ground, then the fields go on it
+            self.expand()
+            self.build_fields()
         if self.config.HomeFarm.Enable:
             self.farm()
         if self.config.HomeCook.Enable:
@@ -37,12 +48,17 @@ class Home(HomeCollect, HomeFarm, HomeCook, HomeFeed, HomeHatch, HomeLabour, Hom
             quest |= self.feed() > 0
         if self.config.HomeHatch.Enable:
             self.hatch()
+        if self.config.HomeForge.Enable:
+            # before production: what the forge lacks is made with the order goods
+            quest |= self.forge() > 0
         if self.config.HomeOrder.Enable and self.config.HomeOrder.MaxSubmit > 0:
             quest |= self.order_submit_all() > 0
         produce = 0
         if self.config.HomeProduce.Enable:
             produce = self.produce()
 
+        if self.config.HomeProduce.Enable:
+            self.home_needs_save()
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)

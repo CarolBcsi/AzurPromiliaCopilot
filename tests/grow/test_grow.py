@@ -1,0 +1,244 @@
+from alasio.testing.screenshot import image
+
+from assets.grow.kibo.asset import FEED_CHECK, FRUIT_CHECK, FRUIT_MINUS, TEAM_CHECK
+from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_UP_POPUP
+from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_MINUS, SOUL_PICKER_CHECK
+from tasks.base.page import (
+    page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
+from tasks.grow.character import OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, leading_number
+from tasks.grow.content import stage_of, unlock_player_level
+from tasks.grow.grow import Grow
+from tasks.grow.keywords import ExpItem, GrowLine
+from tasks.grow.soul import parse_level_cap
+from tasks.dungeon.keywords import DailyDungeon
+
+CRYSTAL = {i.exp: i for i in ExpItem.of('hero_soul')}
+FRUIT = {i.exp: i for i in ExpItem.of('kibo')}
+
+
+class TestCharacterPage:
+    @image('grow/character_avatar.webp')
+    def test_avatar(self, main: Grow):
+        assert main.ui_get_current_page() == page_character
+        assert main.roster_team_rows() == [0, 1, 2]
+        assert OCR_CHAR_LEVEL.ocr_single_line(main.device.image) == 32
+        assert OCR_CHAR_EXP.ocr_single_line(main.device.image) == (1646, 654, 2300)
+        assert main.character_kibo_level() == 50
+
+    @image('grow/character_member.webp')
+    def test_member(self, main: Grow):
+        assert main.ui_get_current_page() == page_character
+        assert main.roster_team_rows() == [0, 1, 2]
+        assert OCR_CHAR_LEVEL.ocr_single_line(main.device.image) == 49
+        assert OCR_CHAR_EXP.ocr_single_line(main.device.image) == (2046, 1954, 4000)
+        # "23⁄乌尔", the slash after the level is not a digit
+        assert main.character_kibo_level() == 23
+
+    @image('base/menu.webp')
+    def test_player_level(self, main: Grow):
+        assert main.ui_get_current_page() == page_menu
+        assert leading_number(OCR_PLAYER_LEVEL.ocr_single_line(main.device.image).replace('Lv.', '')) == 20
+
+
+class TestLevelPanel:
+    @image('grow/level_panel.webp')
+    def test_panel(self, main: Grow):
+        assert main.ui_get_current_page() == page_level
+        panel = main.level_panel_read()
+        assert (panel.level, panel.exp, panel.total) == (32, 1646, 2300)
+        assert panel.uni == 903018
+        assert not panel.capped
+        assert panel.stock == {CRYSTAL[100]: 84, CRYSTAL[500]: 50, CRYSTAL[2000]: 29, CRYSTAL[5000]: 1}
+        assert all(cell.given == 0 for cell in panel.cells)
+
+    @image('grow/level_given.webp')
+    def test_given(self, main: Grow):
+        assert main.ui_get_current_page() == page_level
+        given = {cell.item: cell.given for cell in main.level_cells()}
+        assert given == {CRYSTAL[100]: 1, CRYSTAL[500]: 0, CRYSTAL[2000]: 25, CRYSTAL[5000]: 1}
+        # The ring previews the level the given items reach: 55100 exp from Lv32 1646/2300
+        panel = main.level_panel_read()
+        assert (panel.level, panel.exp) == (50, 46)
+        assert GrowLine.hero().level_after(32, 1646, 55100, 100)[:2] == (50, 46)
+
+    @image('grow/level_given.webp')
+    def test_cell_given(self, main: Grow):
+        # The count of one cell alone, as read between two taps
+        cells = {cell.item: cell for cell in main.level_cells()}
+        assert main.cell_given(cells[CRYSTAL[2000]], CELL_MINUS) == 25
+        assert main.cell_given(cells[CRYSTAL[500]], CELL_MINUS) == 0
+        assert main.cell_given(cells[CRYSTAL[5000]], CELL_MINUS) == 1
+
+    @image('grow/level_capped.webp')
+    def test_capped(self, main: Grow):
+        assert main.ui_get_current_page() == page_level
+        assert main.appear(LEVEL_CAPPED)
+        panel = main.level_panel_read()
+        assert panel.capped
+        assert panel.level == 50
+        assert panel.cells == []
+
+    @image('grow/level_up_popup.webp')
+    def test_popup(self, main: Grow):
+        assert main.appear(LEVEL_UP_POPUP)
+        assert main.handle_level_up_popup()
+        assert main.device.clicks[-1] == POPUP_BLANK
+
+    @image('grow/level_panel.webp')
+    def test_plan(self, main: Grow):
+        panel = main.level_panel_read()
+        fn = main.plan_fn(GrowLine.hero(), 50, reserve=2, uni_reserve=100000)
+        plan = fn(panel)
+        # 55054 exp to Lv50; 纯粹 is not given, one is all there is and 2 are kept
+        assert CRYSTAL[5000] not in plan
+        assert 55054 <= sum(item.exp * n for item, n in plan.items()) < 55054 + 500
+        assert plan[CRYSTAL[2000]] <= 27
+        # The team level-ups leave a week of daily level-ups: 7 more 普通 than the reserve
+        keep = main.plan_fn(GrowLine.hero(), 50, reserve=2, uni_reserve=100000, keep_small=7)(panel)
+        assert keep.get(CRYSTAL[100], 0) <= 84 - 2 - 7
+        # 尤尼 above the reserve pays for 1000 exp only
+        panel.uni = 100200
+        assert sum(item.exp * n for item, n in main.plan_fn(
+            GrowLine.hero(), 50, reserve=2, uni_reserve=100000)(panel).items()) <= 1000
+
+
+class TestSoul:
+    @image('grow/soul_replace.webp')
+    def test_replace(self, main: Grow):
+        assert main.ui_get_current_page() == page_soul_replace
+        assert main.appear(SOUL_ENHANCE)
+
+    @image('grow/soul_enhance.webp')
+    def test_enhance(self, main: Grow):
+        assert main.ui_get_current_page() == page_soul
+        panel, cap = main.soul_read()
+        assert (panel.level, cap, panel.exp, panel.total) == (6, 50, 0, 35)
+        assert not panel.capped
+        assert panel.uni == 902858
+
+    @image('grow/soul_picker.webp')
+    def test_picker(self, main: Grow):
+        # The picker is over the level-up page, it is found first
+        assert main.appear(SOUL_PICKER_CHECK)
+        assert main.ui_get_current_page() == page_soul_picker
+        cells = main.soul_cells()
+        assert {cell.item: cell.count for cell in cells} == {
+            CRYSTAL[100]: 82, CRYSTAL[500]: 49, CRYSTAL[2000]: 29, CRYSTAL[5000]: 1}
+        assert {cell.item: cell.given for cell in cells}[CRYSTAL[100]] == 1
+        # Only the experience items, never a 灵子 of the rows below
+        assert len(cells) == 4
+
+    @image('grow/soul_replace_30.webp')
+    def test_replace_read(self, main: Grow):
+        assert main.ui_get_current_page() == page_soul_replace
+        assert main.soul_replace_read() == (30, 50, 0, 1750)
+
+    @image('grow/soul_picker.webp')
+    def test_picker_given(self, main: Grow):
+        cells = {cell.item: cell for cell in main.soul_cells()}
+        assert main.cell_given(cells[CRYSTAL[100]], SOUL_MINUS) == 1
+        assert main.cell_given(cells[CRYSTAL[500]], SOUL_MINUS) == 0
+
+    def test_parse(self):
+        assert parse_level_cap('6 / 50') == (6, 50)
+        assert parse_level_cap('30/50') == (30, 50)
+
+
+class TestKibo:
+    @image('grow/team_kibo.webp')
+    def test_team(self, main: Grow):
+        assert main.appear(TEAM_CHECK)
+        assert main.is_kibo_detail()
+
+    @image('grow/team_kibo_bright.webp')
+    def test_team_bright(self, main: Grow):
+        # The magnifier over a bright kibo
+        assert main.appear(TEAM_CHECK)
+        assert main.is_kibo_detail()
+
+    @image('grow/feed.webp')
+    def test_feed(self, main: Grow):
+        assert main.appear(FEED_CHECK)
+        assert not main.appear(FRUIT_CHECK)
+        panel, cap = main.kibo_read()
+        assert (panel.level, cap, panel.exp, panel.total) == (23, 50, 293, 400)
+        assert not panel.capped
+
+    @image('grow/fruit_given.webp')
+    def test_fruits(self, main: Grow):
+        assert main.appear(FRUIT_CHECK)
+        cells = main.fruit_cells()
+        assert {cell.item: cell.count for cell in cells} == {FRUIT[100]: 100, FRUIT[500]: 17, FRUIT[2000]: 16,
+                                                             FRUIT[5000]: 0}
+        assert {cell.item: cell.given for cell in cells} == {FRUIT[100]: 1, FRUIT[500]: 0, FRUIT[2000]: 0,
+                                                             FRUIT[5000]: 0}
+
+    @image('grow/fruit_given_second.webp')
+    def test_fruits_second(self, main: Grow):
+        # The - of the second card sits lower on its card than on the first
+        cells = {cell.item: cell for cell in main.fruit_cells()}
+        assert {item: cell.given for item, cell in cells.items()} == {FRUIT[100]: 0, FRUIT[500]: 1, FRUIT[2000]: 0,
+                                                                      FRUIT[5000]: 0}
+        assert cells[FRUIT[500]].count == 22
+        assert main.cell_given(cells[FRUIT[500]], FRUIT_MINUS) == 1
+        assert main.cell_given(cells[FRUIT[100]], FRUIT_MINUS) == 0
+
+    @image('grow/kibo_box.webp')
+    def test_box(self, main: Grow):
+        assert main.ui_get_current_page() == page_kibo
+
+
+class TestContent:
+    def test_unlock(self):
+        assert unlock_player_level('2004#25|13112#10102#1') == 25
+        assert unlock_player_level('2004#1') == 1
+        assert unlock_player_level('') == 0
+
+    def test_stage(self):
+        silver = DailyDungeon.find('银光闪闪')
+        # 星识等级 25 opens III (2004#25), not IV (2004#35)
+        assert stage_of(silver.stages, 'highest', 25).recommended_level == 45
+        assert stage_of(silver.stages, 'II', 25).recommended_level == 35
+        weapon = DailyDungeon.find('苍雷之卫')
+        assert stage_of(weapon.stages, 'highest', 25).recommended_level == 50
+
+
+class FakeConfig:
+    """cross_get of the settings of other tasks"""
+
+    def __init__(self, values):
+        self.values = values
+
+    def cross_get(self, task, group, arg, default=None):
+        return self.values.get((task, group, arg), default)
+
+
+class TestContentLevel:
+    def test_owner_like(self):
+        from tasks.grow.content import content_level
+        config = FakeConfig({
+            ('Dungeon', 'Scheduler', 'Enable'): True,
+            ('Dungeon', 'Dungeon', 'Stage'): 'DailyDungeon_101',
+            ('Dungeon', 'Dungeon', 'Difficulty'): 'highest',
+            ('Dungeon', 'Dungeon', 'WeeklyWeapon'): 'none',
+            ('Dungeon', 'Dungeon', 'WeeklyMaterial'): 'DailyDungeon_102',
+            ('Weekly', 'Scheduler', 'Enable'): False,
+            ('Crisis', 'Scheduler', 'Enable'): False,
+        })
+        # 星识等级 25: 银光闪闪 III and 结晶萃取 III, both recommended Lv45
+        assert content_level(config, 25) == 45
+
+    def test_weapon(self):
+        from tasks.grow.content import content_level
+        config = FakeConfig({
+            ('Dungeon', 'Scheduler', 'Enable'): True,
+            ('Dungeon', 'Dungeon', 'Stage'): 'DailyDungeon_101',
+            ('Dungeon', 'Dungeon', 'Difficulty'): 'I',
+            ('Dungeon', 'Dungeon', 'WeeklyWeapon'): 'DailyDungeon_301',
+        })
+        # 苍雷之卫 at 星识 25: II (Lv50, 2004#20) is the highest open
+        assert content_level(config, 25) == 50
+
+    def test_nothing_enabled(self):
+        from tasks.grow.content import content_level
+        assert content_level(FakeConfig({}), 25) == 0

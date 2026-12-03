@@ -143,6 +143,7 @@ HATCH_TILE = Asset(
 # Showcase of a hatched kibo, the hint 点击空白区域关闭 on the blank bottom; clicked to close, far from 一键放生
 SHOWCASE_CLOSE = Asset(
     path=_path_, name='SHOWCASE_CLOSE',
+    match=Template.match_template_luma,
     template=lambda: (
         Template(
             area=(585, 681, 690, 696), color=(180, 169, 159)

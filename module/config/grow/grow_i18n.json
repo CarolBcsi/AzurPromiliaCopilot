@@ -1,0 +1,84 @@
+{
+  "Grow": {
+    "_info": {
+      "zh-CN": {
+        "name": "养成",
+        "help": "完成每日「提升1次角色等级」「提升1次灵子等级」「提升1次奇波等级」，并把当前编队里等级低的成员（一般是主角）升到队伍里最高的等级或所打关卡的推荐等级。只用背包里已有的经验道具，按下面的数量留存；不花秘虹晶，不购买，不分解、不放生任何东西"
+      },
+      "en-US": {
+        "name": "Growth",
+        "help": "Does the daily 提升1次角色等级 / 灵子等级 / 奇波等级 and raises the weakest members of the current team (usually the avatar) to the highest level in the team or the recommended level of the stages you run. Uses only the experience items already in the bag, keeping the amounts below; never spends 秘虹晶, never buys, decomposes or releases anything"
+      }
+    },
+    "DailyQuest": {
+      "zh-CN": {
+        "name": "每日升级任务",
+        "help": "每天各升级一次角色、灵子和奇波，完成三个日常活跃任务（各 20 活跃）。先升级队伍成员和他们的奇波、灵子，用尽量少的经验道具"
+      },
+      "en-US": {
+        "name": "Daily Level-ups",
+        "help": "One level-up each of a character, a 灵子 and a kibo every day, for the three daily activity quests (20 points each). Team members and their kibo and 灵子 first, with as few items as possible"
+      }
+    },
+    "TeamLevel": {
+      "zh-CN": {
+        "name": "提升队伍等级",
+        "help": "从等级最低的成员开始，把当前编队的角色升到目标等级，直到经验道具用到保留数量为止"
+      },
+      "en-US": {
+        "name": "Level the Team",
+        "help": "Levels the characters of the current team, the lowest first, up to the target level or until the experience items are down to the amounts kept"
+      }
+    },
+    "TeamKibo": {
+      "zh-CN": {
+        "name": "提升队伍奇波等级",
+        "help": "用星语果把当前编队成员携带的奇波升到其中最高的等级，从等级最低的开始，星语果用到保留数量为止"
+      },
+      "en-US": {
+        "name": "Level the Team Kibo",
+        "help": "Levels the kibo of the current team members with 星语果 up to the highest of them, the lowest first, until the 星语果 are down to the amounts kept"
+      }
+    },
+    "TargetLevel": {
+      "zh-CN": {
+        "name": "目标等级",
+        "help": "队伍升到的等级。0 = 自动：队伍里最高的等级或所打关卡的推荐等级，取较高的，不超过等级上限"
+      },
+      "en-US": {
+        "name": "Target Level",
+        "help": "Level the team is raised to. 0 = automatic: the highest level in the team or the recommended level of the stages you run, whichever is higher, within the level cap"
+      }
+    },
+    "CrystalReserve": {
+      "zh-CN": {
+        "name": "星脉结晶保留数量",
+        "help": "每种星脉结晶（角色和灵子的经验道具）至少保留这么多个"
+      },
+      "en-US": {
+        "name": "星脉结晶 to Keep",
+        "help": "Keep at least this many of each 星脉结晶 (experience for characters and 灵子)"
+      }
+    },
+    "FruitReserve": {
+      "zh-CN": {
+        "name": "星语果保留数量",
+        "help": "每种星语果（奇波的经验道具）至少保留这么多个"
+      },
+      "en-US": {
+        "name": "星语果 to Keep",
+        "help": "Keep at least this many of each 星语果 (kibo experience)"
+      }
+    },
+    "UniReserve": {
+      "zh-CN": {
+        "name": "尤尼保留数量",
+        "help": "升级需要花尤尼时，至少保留这么多尤尼"
+      },
+      "en-US": {
+        "name": "尤尼 to Keep",
+        "help": "When a level-up costs 尤尼, keep at least this much"
+      }
+    }
+  }
+}

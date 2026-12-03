@@ -3,3 +3,4 @@
 from .classes import *
 from .tab import *
 from .dungeon import *
+from .main_quest import *

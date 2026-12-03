@@ -78,6 +78,17 @@
       "group": []
     }
   },
+  "grow": {
+    "file": "grow/grow_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "grow/grow_i18n.json"
+    ],
+    "config": {
+      "task": ["Grow"],
+      "group": []
+    }
+  },
   "home": {
     "file": "home/home_config.json",
     "i18n": [

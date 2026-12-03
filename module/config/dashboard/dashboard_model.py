@@ -93,6 +93,14 @@ class HomeWorkers(a.DashboardDynamicTotal):
     pass
 
 
+class HomeSeedSpend(a.DashboardAmount):
+    ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
+
+
+class HomeForgedWeek(a.DashboardAmount):
+    ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
+
+
 class KiboCaughtToday(a.DashboardAmount):
     ServerUpdate: LITERAL_DailyActivity_ServerUpdate = '04:00'
 
@@ -119,3 +127,11 @@ class KiboShell(a.DashboardAmount):
 
 class KiboEggWeek(a.DashboardAmount):
     ServerUpdate: LITERAL_WeeklyActivity_ServerUpdate = 'weekday1-04:00'
+
+
+class GrowTeamLevel(a.DashboardDynamicTotal):
+    pass
+
+
+class GrowCrystalExp(a.DashboardAmount):
+    pass

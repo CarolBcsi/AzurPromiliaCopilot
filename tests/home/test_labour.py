@@ -69,3 +69,57 @@ class TestPage:
         # an interrupted run left the popup open: it is closed with its own X before anything else
         assert main.ui_additional()
         assert [str(c) for c in main.device.clicks] == ['LABOUR_FILTER_CLOSE']
+
+
+class TestSwap:
+    def test_swap(self):
+        from tasks.home.labour import labour_swap
+        # best first: a free kibo above the last pooled one swaps with it
+        tiles = [(0, 0, True, False), (0, 1, False, False), (0, 2, True, False), (0, 3, False, False)]
+        assert labour_swap(tiles) == ((0, 2), (0, 1))
+        # busy kibo (ranch, squads) never come in
+        tiles = [(0, 0, True, False), (0, 1, False, True), (0, 2, True, False)]
+        assert labour_swap(tiles) is None
+        # the pooled ones are the best already
+        assert labour_swap([(0, 0, True, False), (0, 1, True, False), (0, 2, False, False)]) is None
+        assert labour_swap([(0, 0, False, False)]) is None
+
+    @image('home/labour_element.webp')
+    def test_swap_element(self, main: Home):
+        from tasks.home.labour import labour_swap
+        # 元素: tiles 1 (29) and 3 ... the free 29 at (0, 1) ranks above the pooled (0, 2) and (0, 3)
+        assert labour_swap(main.labour_tiles()) == ((0, 3), (0, 1))
+
+
+class TestLabourDay:
+    def test_day(self):
+        from datetime import datetime
+        from tasks.home.labour import labour_day
+        # the game day starts at 04:00
+        assert labour_day(datetime(2026, 12, 3, 3, 59)) == '2026-12-02'
+        assert labour_day(datetime(2026, 12, 3, 4, 0)) == '2026-12-03'
+
+
+class TestDialog:
+    def test_unknown_is_cancelled(self):
+        from tasks.home.labour import labour_dialog_safe
+        # nothing is confirmed until a dialog is captured and understood
+        assert not labour_dialog_safe('该奇波正在骑乘小队中，是否移出？')
+        assert not labour_dialog_safe('')
+
+    @image('home/labour_crowns.webp')
+    def test_crowns_are_variants(self, main: Home):
+        # a crown marks a 星彩 / 闪光 kibo (星彩浮云), not a squad: such kibo work like the others; a kibo of a squad
+        # is refused by its confirm dialog, which is always cancelled
+        tiles = {(r, c): (pooled, busy) for r, c, pooled, busy in main.labour_tiles()}
+        assert tiles[(0, 0)] == (True, False)
+
+    @image('home/labour_dialog_riding.webp')
+    def test_squad_dialog(self, main: Home):
+        # a kibo of the riding squad tapped for the labour: 当前奇波在坐骑编队中，是否确认切换 is never confirmed
+        from assets.base.popup.asset import POPUP_CONFIRM
+        from tasks.home.labour import OCR_LABOUR_DIALOG, SQUAD_DIALOG_WORDS, labour_dialog_safe
+        assert main.appear(POPUP_CONFIRM)
+        text = OCR_LABOUR_DIALOG.ocr_single_line(main.device.image)
+        assert '编队' in text and any(w in text for w in SQUAD_DIALOG_WORDS)
+        assert not labour_dialog_safe(text)
