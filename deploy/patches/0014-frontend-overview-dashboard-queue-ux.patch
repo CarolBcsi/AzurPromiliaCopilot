@@ -1,0 +1,4402 @@
+diff --git a/frontend/src/app.css b/frontend/src/app.css
+index f0dade7..e412591 100644
+--- a/frontend/src/app.css
++++ b/frontend/src/app.css
+@@ -137,17 +137,17 @@ @layer base {
+ @layer utilities {
+   .neushadow {
+     box-shadow:
+-      8px 8px 12px rgb(174 174 192 / 12%),
+-      -8px -8px 12px #ffffff,
+-      inset 8px 8px 32px rgb(174 174 192 / 12%),
+-      inset -8px -8px 32px #ffffff;
++      0 0 0 1px rgb(0 0 0 / 5%),
++      8px 8px 14px rgb(174 174 192 / 14%),
++      -6px -6px 12px rgb(255 255 255 / 90%),
++      inset 0 1px 0 0 rgb(255 255 255 / 80%);
+   }
+   .dark .neushadow {
+     box-shadow:
+-      6px 6px 12px rgb(0 0 0 / 40%),
+-      -6px -6px 12px rgb(174 174 192 / 8%),
+-      inset 6px 6px 32px rgb(0 0 0 / 40%),
+-      inset -6px -6px 32px rgb(174 174 192 / 8%);
++      0 0 0 1px rgb(255 255 255 / 8%),
++      6px 8px 16px rgb(0 0 0 / 42%),
++      -4px -4px 10px rgb(255 255 255 / 3%),
++      inset 0 1px 0 0 rgb(255 255 255 / 5%);
+   }
+   .dotbg {
+     background-image: radial-gradient(rgba(0, 0, 0, 0.1) 1px, transparent 0);
+diff --git a/frontend/src/i18n/Dashboard.json b/frontend/src/i18n/Dashboard.json
+index 7810e44..d63700c 100644
+--- a/frontend/src/i18n/Dashboard.json
++++ b/frontend/src/i18n/Dashboard.json
+@@ -1,4 +1,46 @@
+ {
++  "Title": {
++    "en-US": "Dashboard",
++    "zh-CN": "仪表盘",
++    "ja-JP": "ダッシュボード",
++    "zh-TW": "儀表板",
++    "es-ES": "Panel"
++  },
++  "SearchMetrics": {
++    "en-US": "Filter metrics...",
++    "zh-CN": "筛选指标...",
++    "ja-JP": "指標を検索...",
++    "zh-TW": "篩選指標...",
++    "es-ES": "Filtrar métricas..."
++  },
++  "FilterAll": {
++    "en-US": "All",
++    "zh-CN": "全部",
++    "ja-JP": "すべて",
++    "zh-TW": "全部",
++    "es-ES": "Todo"
++  },
++  "FilterUpdated": {
++    "en-US": "Updated",
++    "zh-CN": "已采集",
++    "ja-JP": "取得済み",
++    "zh-TW": "已採集",
++    "es-ES": "Actualizados"
++  },
++  "EmptyFiltered": {
++    "en-US": "No matching metrics",
++    "zh-CN": "暂无匹配指标",
++    "ja-JP": "一致する指標がありません",
++    "zh-TW": "暫無符合指標",
++    "es-ES": "Sin métricas coincidentes"
++  },
++  "RemainLabel": {
++    "en-US": "left",
++    "zh-CN": "剩余",
++    "ja-JP": "残り",
++    "zh-TW": "剩餘",
++    "es-ES": "rest."
++  },
+   "NoData": {
+     "en-US": "No Data",
+     "zh-CN": "无数据",
+diff --git a/frontend/src/i18n/Overview.json b/frontend/src/i18n/Overview.json
+index fe974cc..562aa88 100644
+--- a/frontend/src/i18n/Overview.json
++++ b/frontend/src/i18n/Overview.json
+@@ -6,6 +6,20 @@
+     "zh-TW": "總覽",
+     "es-ES": "Resumen"
+   },
++  "FilterNavPlaceholder": {
++    "en-US": "Filter sections...",
++    "zh-CN": "筛选功能模块...",
++    "ja-JP": "機能を検索...",
++    "zh-TW": "篩選功能模組...",
++    "es-ES": "Filtrar secciones..."
++  },
++  "NavNoMatch": {
++    "en-US": "No matching sections",
++    "zh-CN": "无匹配模块",
++    "ja-JP": "一致する項目がありません",
++    "zh-TW": "無符合模組",
++    "es-ES": "Sin secciones coincidentes"
++  },
+   "NavEmpty": {
+     "en-US": "No navigation data",
+     "zh-CN": "暂无导航数据",
+@@ -13,6 +27,76 @@
+     "zh-TW": "暫無導航數據",
+     "es-ES": "Sin datos de navegación"
+   },
++  "TaskEnabledTip": {
++    "en-US": "Enabled in scheduler",
++    "zh-CN": "已在调度器中启用",
++    "ja-JP": "スケジューラー有効",
++    "zh-TW": "已在排程中啟用",
++    "es-ES": "Habilitado"
++  },
++  "TaskDisabledTip": {
++    "en-US": "Disabled in scheduler",
++    "zh-CN": "调度器未启用",
++    "ja-JP": "スケジューラー無効",
++    "zh-TW": "排程未啟用",
++    "es-ES": "Deshabilitado"
++  },
++  "LogsCopied": {
++    "en-US": "Logs copied to clipboard",
++    "zh-CN": "已复制当前日志",
++    "ja-JP": "ログをコピーしました",
++    "zh-TW": "已複製目前日誌",
++    "es-ES": "Registros copiados"
++  },
++  "LogsTitle": {
++    "en-US": "Logs",
++    "zh-CN": "运行日志",
++    "ja-JP": "ログ",
++    "zh-TW": "執行日誌",
++    "es-ES": "Registros"
++  },
++  "LogFilterAll": {
++    "en-US": "All",
++    "zh-CN": "全部",
++    "ja-JP": "すべて",
++    "zh-TW": "全部",
++    "es-ES": "Todo"
++  },
++  "LogFilterWarn": {
++    "en-US": "Warn+",
++    "zh-CN": "警告+",
++    "ja-JP": "警告+",
++    "zh-TW": "警告+",
++    "es-ES": "Aviso+"
++  },
++  "LogFilterError": {
++    "en-US": "Error",
++    "zh-CN": "错误",
++    "ja-JP": "エラー",
++    "zh-TW": "錯誤",
++    "es-ES": "Error"
++  },
++  "SearchLogs": {
++    "en-US": "Filter logs...",
++    "zh-CN": "搜索日志...",
++    "ja-JP": "ログを検索...",
++    "zh-TW": "搜尋日誌...",
++    "es-ES": "Filtrar..."
++  },
++  "WrapLines": {
++    "en-US": "Wrap raw lines",
++    "zh-CN": "原始行换行",
++    "ja-JP": "折り返し",
++    "zh-TW": "原始行換行",
++    "es-ES": "Ajustar líneas"
++  },
++  "CopyLogs": {
++    "en-US": "Copy visible logs",
++    "zh-CN": "复制日志",
++    "ja-JP": "ログをコピー",
++    "zh-TW": "複製日誌",
++    "es-ES": "Copiar registros"
++  },
+   "LogEmpty": {
+     "en-US": "No logs yet",
+     "zh-CN": "暂无日志",
+@@ -20,6 +104,20 @@
+     "zh-TW": "暫無日誌",
+     "es-ES": "Aún no hay registros"
+   },
++  "LogNoMatch": {
++    "en-US": "No matching log entries",
++    "zh-CN": "无匹配日志",
++    "ja-JP": "一致するログがありません",
++    "zh-TW": "無符合日誌",
++    "es-ES": "Sin registros coincidentes"
++  },
++  "ScrollToBottom": {
++    "en-US": "Latest",
++    "zh-CN": "回到底部",
++    "ja-JP": "最新へ",
++    "zh-TW": "回到底部",
++    "es-ES": "Último"
++  },
+   "PreviewRealtime": {
+     "en-US": "Realtime",
+     "zh-CN": "实时",
+diff --git a/frontend/src/i18n/Scheduler.json b/frontend/src/i18n/Scheduler.json
+index 571fb74..1e59888 100644
+--- a/frontend/src/i18n/Scheduler.json
++++ b/frontend/src/i18n/Scheduler.json
+@@ -132,6 +132,104 @@
+     "zh-TW": "現在",
+     "es-ES": "ahora"
+   },
++  "LessThanMinute": {
++    "en-US": "<1m",
++    "zh-CN": "<1分钟",
++    "ja-JP": "<1分",
++    "zh-TW": "<1分鐘",
++    "es-ES": "<1m"
++  },
++  "CompactMinutes": {
++    "en-US": "{count}m",
++    "zh-CN": "{count}分",
++    "ja-JP": "{count}分",
++    "zh-TW": "{count}分",
++    "es-ES": "{count}m"
++  },
++  "CompactDays": {
++    "en-US": "{count}d",
++    "zh-CN": "{count}天",
++    "ja-JP": "{count}日",
++    "zh-TW": "{count}天",
++    "es-ES": "{count}d"
++  },
++  "InMinutes": {
++    "en-US": "{count}m",
++    "zh-CN": "{count}分钟后",
++    "ja-JP": "{count}分後",
++    "zh-TW": "{count}分鐘後",
++    "es-ES": "en {count}m"
++  },
++  "InHours": {
++    "en-US": "{count}h",
++    "zh-CN": "{count}小时后",
++    "ja-JP": "{count}時間後",
++    "zh-TW": "{count}小時後",
++    "es-ES": "en {count}h"
++  },
++  "InDays": {
++    "en-US": "{count}d",
++    "zh-CN": "{count}天后",
++    "ja-JP": "{count}日後",
++    "zh-TW": "{count}天後",
++    "es-ES": "en {count}d"
++  },
++  "QueueTitle": {
++    "en-US": "Task Queue",
++    "zh-CN": "任务队列",
++    "ja-JP": "タスクキュー",
++    "zh-TW": "任務佇列",
++    "es-ES": "Cola de tareas"
++  },
++  "RunningSection": {
++    "en-US": "Running",
++    "zh-CN": "正在运行",
++    "ja-JP": "実行中",
++    "zh-TW": "執行中",
++    "es-ES": "En ejecución"
++  },
++  "SearchTasks": {
++    "en-US": "Filter tasks...",
++    "zh-CN": "搜索任务名称...",
++    "ja-JP": "タスクを検索...",
++    "zh-TW": "搜尋任務名稱...",
++    "es-ES": "Buscar tareas..."
++  },
++  "FilterAll": {
++    "en-US": "All",
++    "zh-CN": "全部",
++    "ja-JP": "すべて",
++    "zh-TW": "全部",
++    "es-ES": "Todo"
++  },
++  "PendingSection": {
++    "en-US": "Due / Pending",
++    "zh-CN": "待执行队列",
++    "ja-JP": "実行待ち",
++    "zh-TW": "待執行佇列",
++    "es-ES": "Pendientes"
++  },
++  "WaitingSection": {
++    "en-US": "Scheduled Later",
++    "zh-CN": "定时等待",
++    "ja-JP": "待機予定",
++    "zh-TW": "定時等待",
++    "es-ES": "Programadas"
++  },
++  "NoTask": {
++    "en-US": "No Task",
++    "zh-CN": "无任务",
++    "ja-JP": "タスクなし",
++    "zh-TW": "無任務",
++    "es-ES": "Sin tarea"
++  },
++  "NoMatchingTasks": {
++    "en-US": "No matching tasks",
++    "zh-CN": "无匹配任务",
++    "ja-JP": "一致するタスクがありません",
++    "zh-TW": "無符合任務",
++    "es-ES": "Sin tareas coincidentes"
++  },
+   "Error": {
+     "en-US": "Error",
+     "zh-CN": "错误",
+@@ -146,6 +244,20 @@
+     "zh-TW": "等待中",
+     "es-ES": "Esperando"
+   },
++  "CollapseQueue": {
++    "en-US": "Collapse",
++    "zh-CN": "收起",
++    "ja-JP": "折りたたむ",
++    "zh-TW": "收合",
++    "es-ES": "Contraer"
++  },
++  "ExpandQueue": {
++    "en-US": "Show all",
++    "zh-CN": "展开全部",
++    "ja-JP": "すべて表示",
++    "zh-TW": "展開全部",
++    "es-ES": "Ver todo"
++  },
+   "PendingCount": {
+     "en-US": "{count} pending",
+     "zh-CN": "{count} 个队列中",
+@@ -160,12 +272,12 @@
+     "zh-TW": "{count} 個等待中",
+     "es-ES": "{count} en espera"
+   },
+-  "NoTask": {
+-    "en-US": "No Task",
+-    "zh-CN": "无任务",
+-    "ja-JP": "タスクなし",
+-    "zh-TW": "無任務",
+-    "es-ES": "Sin tarea"
++  "FullQueue": {
++    "en-US": "Full Queue",
++    "zh-CN": "完整队列",
++    "ja-JP": "全キュー",
++    "zh-TW": "完整佇列",
++    "es-ES": "Cola completa"
+   },
+   "KillKeepResume": {
+     "en-US": "Stop now",
+diff --git a/frontend/src/lib/components/arg/CardHeaderButton.svelte b/frontend/src/lib/components/arg/CardHeaderButton.svelte
+index a86b8ee..53e24b4 100644
+--- a/frontend/src/lib/components/arg/CardHeaderButton.svelte
++++ b/frontend/src/lib/components/arg/CardHeaderButton.svelte
+@@ -53,7 +53,7 @@
+     "gap-x-1 px-1.5 transition-opacity duration-200 hover:bg-transparent dark:hover:bg-transparent",
+     active
+       ? "pointer-events-auto text-primary opacity-100 hover:text-primary/80"
+-      : "pointer-events-none text-muted-foreground opacity-0 group-hover/card:pointer-events-auto group-hover/card:opacity-100",
++      : "card-header-hover-action pointer-events-none text-muted-foreground opacity-0 group-hover/card:pointer-events-auto group-hover/card:opacity-100",
+     className,
+   )}
+   aria-pressed={toggle ? active : undefined}
+@@ -67,3 +67,12 @@
+     <p>{label}</p>
+   </span>
+ </Button>
++
++<style>
++  @media (hover: none) {
++    :global(.card-header-hover-action) {
++      opacity: 0.7;
++      pointer-events: auto;
++    }
++  }
++</style>
+diff --git a/frontend/src/lib/components/aside/ConfigItem.svelte b/frontend/src/lib/components/aside/ConfigItem.svelte
+index 3f07627..630abe4 100644
+--- a/frontend/src/lib/components/aside/ConfigItem.svelte
++++ b/frontend/src/lib/components/aside/ConfigItem.svelte
+@@ -50,7 +50,7 @@
+ <button
+   class={cn(
+     "relative flex w-16 cursor-pointer flex-col items-center rounded-md py-1.5 transition-colors hover:bg-accent",
+-    active ? "text-primary" : "text-foreground/85 hover:text-primary",
++    active ? "bg-primary/10 font-medium text-primary ring-1 ring-primary/20" : "text-foreground/85 hover:text-primary",
+     className,
+   )}
+   onclick={handleClick}
+diff --git a/frontend/src/lib/components/dashboard/DashboardCard.svelte b/frontend/src/lib/components/dashboard/DashboardCard.svelte
+index ea502db..f2ac241 100644
+--- a/frontend/src/lib/components/dashboard/DashboardCard.svelte
++++ b/frontend/src/lib/components/dashboard/DashboardCard.svelte
+@@ -1,7 +1,12 @@
+ <script lang="ts">
++  import Search from "@lucide/svelte/icons/search";
++  import X from "@lucide/svelte/icons/x";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
+-  import type { ArgData } from "../arg/utils.svelte";
++  import { t } from "$lib/i18n";
++  import { cn } from "$lib/utils";
++  import { type ArgData, getArgName, i18nTextToOneLine } from "../arg/utils.svelte";
+   import DashboardItem from "./DashboardItem.svelte";
++  import { isMetricNoData } from "./dashboardUtils";
+ 
+   let {
+     items,
+@@ -9,62 +14,127 @@
+     class: className,
+   }: {
+     items: Record<string, Record<string, ArgData>>;
+-    /**
+-     * Pin the flash state of every item instead of letting it react to the
+-     * values: `true` keeps them highlighted, `false` keeps them plain
+-     * (undefined leaves each item flashing on its own value changes). The debug
+-     * page pins a whole card to show the highlight without an update.
+-     */
+     overrideFlash?: boolean;
+     class?: string;
+   } = $props();
+ 
+-  const itemList = $derived(Object.entries(items ?? {}));
+-</script>
++  let filterMode = $state<"all" | "updated">("all");
++  let showSearch = $state(false);
++  let searchQuery = $state("");
+ 
+-<!--
+-  The dashboard data is flat: `{item_name: {arg_name: ArgData}}`, one item per
+-  dashboard group. So every item is displayed directly in one flow: there is no
+-  group to expand and no collapsed height to hide items behind, and a card that
+-  is too short scrolls instead.
++  const itemList = $derived(Object.entries(items ?? {}));
++  const updatedCount = $derived(itemList.filter(([, data]) => !isMetricNoData(data)).length);
++  const normalizedQuery = $derived(searchQuery.trim().toLowerCase());
+ 
+-  The flow scrolls in a `ScrollArea`, which owns the scroll port (its viewport)
+-  and draws its scrollbar on top of the content. A scrollbar that takes part in
+-  the layout (plain `overflow-y-auto` on the grid itself) eats ~15px of the grid
+-  width on Windows, and that is the difference between the widest item fitting
+-  and losing its time tail.
++  const filteredItems = $derived.by(() => {
++    return itemList.filter(([key, data]) => {
++      if (filterMode === "updated" && isMetricNoData(data)) return false;
++      if (normalizedQuery) {
++        const info = (data._info ?? {}) as ArgData;
++        const name = i18nTextToOneLine(getArgName(info)).toLowerCase();
++        if (!name.includes(normalizedQuery) && !key.toLowerCase().includes(normalizedQuery)) {
++          return false;
++        }
++      }
++      return true;
++    });
++  });
++</script>
+ 
+-  Columns: `auto-fill` fits as many 8.75rem tracks into a row as the width
+-  allows, and the track minimum is capped at half of the row (minus half of the
+-  row gap, gap-x-1.5 = 0.375rem). So a row always holds at least two columns: a
+-  too narrow dashboard compresses the items instead of dropping down to one
+-  column. Tracks are `1fr` (they share the row equally), and `auto-fill` keeps
+-  the empty tracks, so a last row that is not full keeps the column width of
+-  the rows above, with the trailing slots left empty.
++<div data-slot="dashboard-card" class={cn("@container/dash flex flex-col overflow-hidden", className)}>
++  {#if itemList.length > 0}
++    <div
++      data-slot="dashboard-header"
++      class="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 px-3 py-2"
++    >
++      <div class="flex min-w-0 items-center gap-1.5">
++        <span class="truncate text-xs font-semibold text-foreground">{t.Dashboard.Title()}</span>
++        <span class="rounded bg-muted px-1.5 py-0.25 text-[11px] font-medium text-muted-foreground tabular-nums">
++          {updatedCount > 0 && updatedCount < itemList.length
++            ? `${updatedCount}/${itemList.length}`
++            : itemList.length}
++        </span>
++      </div>
+ 
+-  The track minimum stays at the width the tracks had before the items began
+-  carrying their own padding (see below): padding an item must cost the item,
+-  never a column, so a given dashboard width keeps the column count it had.
++      <div class="flex items-center gap-1.5 @max-[260px]/dash:hidden">
++        {#if showSearch}
++          <div class="relative flex items-center">
++            <Search class="pointer-events-none absolute left-2 h-3 w-3 text-muted-foreground" />
++            <input
++              type="text"
++              bind:value={searchQuery}
++              placeholder={t.Dashboard.SearchMetrics()}
++              class="h-6 w-28 rounded-md border border-input bg-background pr-6 pl-6 text-xs text-foreground outline-none focus:border-ring sm:w-36"
++            />
++            <button
++              type="button"
++              onclick={() => {
++                searchQuery = "";
++                showSearch = false;
++              }}
++              class="absolute right-1.5 cursor-pointer text-muted-foreground hover:text-foreground"
++              aria-label="Close search"
++            >
++              <X class="h-3 w-3" />
++            </button>
++          </div>
++        {:else}
++          <button
++            type="button"
++            onclick={() => (showSearch = true)}
++            title={t.Dashboard.SearchMetrics()}
++            aria-label={t.Dashboard.SearchMetrics()}
++            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
++          >
++            <Search class="h-3.5 w-3.5" />
++          </button>
++        {/if}
+ 
+-  The gaps and the padding of the card are small because an item carries a good
+-  part of the spacing itself: its highlight is a block of its own, and the
+-  padding inside it (DashboardItem) is what keeps the text away from the
+-  highlight edge. So the flow spends its space on the highlight rather than
+-  between the highlights.
++        <div class="flex items-center rounded-md border border-border/70 bg-muted/40 p-0.5 text-[11px]">
++          <button
++            type="button"
++            data-slot="dashboard-filter-all"
++            onclick={() => (filterMode = "all")}
++            class={cn(
++              "cursor-pointer rounded px-2 py-0.5 font-medium transition-colors",
++              filterMode === "all"
++                ? "bg-card text-foreground shadow-xs"
++                : "text-muted-foreground hover:text-foreground",
++            )}
++          >
++            {t.Dashboard.FilterAll()}
++          </button>
++          <button
++            type="button"
++            data-slot="dashboard-filter-updated"
++            onclick={() => (filterMode = "updated")}
++            class={cn(
++              "cursor-pointer rounded px-2 py-0.5 font-medium transition-colors",
++              filterMode === "updated"
++                ? "bg-card text-foreground shadow-xs"
++                : "text-muted-foreground hover:text-foreground",
++            )}
++          >
++            {t.Dashboard.FilterUpdated()}
++          </button>
++        </div>
++      </div>
++    </div>
++  {/if}
+ 
+-  Rows: `max-content`, never the default `auto`. An `auto` row is sized from the
+-  items' automatic minimum size, which is 0 here because an item clips its own
+-  overflow, and a card whose height is smaller than its content then shrinks the
+-  rows to fit instead of overflowing: the items get squashed and lose their
+-  second line. With `max-content` a row is always as tall as its item content,
+-  and a card that is too short overflows into the scroll port as expected.
+--->
+-<ScrollArea class={className}>
+-  <div
+-    class="grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(8.75rem,calc(50%-0.25rem)),1fr))] content-start gap-x-0.5 gap-y-0.5 p-3"
+-  >
+-    {#each itemList as [itemKey, data] (itemKey)}
+-      <DashboardItem {data} {overrideFlash} />
+-    {/each}
+-  </div>
+-</ScrollArea>
++  <ScrollArea class="min-h-0 flex-1">
++    {#if filteredItems.length > 0}
++      <div
++        class="grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(min(11rem,calc(50%-0.25rem)),1fr))] content-start gap-2 p-3"
++      >
++        {#each filteredItems as [itemKey, data] (itemKey)}
++          <DashboardItem {data} {overrideFlash} />
++        {/each}
++      </div>
++    {:else if itemList.length > 0}
++      <div class="flex h-24 items-center justify-center p-4 text-xs text-muted-foreground italic">
++        {t.Dashboard.EmptyFiltered()}
++      </div>
++    {/if}
++  </ScrollArea>
++</div>
+diff --git a/frontend/src/lib/components/dashboard/DashboardItem.svelte b/frontend/src/lib/components/dashboard/DashboardItem.svelte
+index 500bd8e..df72e1d 100644
+--- a/frontend/src/lib/components/dashboard/DashboardItem.svelte
++++ b/frontend/src/lib/components/dashboard/DashboardItem.svelte
+@@ -1,8 +1,10 @@
+ <script lang="ts">
+   import { untrack } from "svelte";
++  import { t } from "$lib/i18n";
+   import { cn } from "$lib/utils";
+   import { type ArgData, getArgName, i18nTextToOneLine } from "../arg/utils.svelte";
+   import ColorDot from "./ColorDot.svelte";
++  import { computeMetricProgress, isMetricNoData } from "./dashboardUtils";
+   import PrettyValue from "./PrettyValue.svelte";
+   import ReadableTime from "./ReadableTime.svelte";
+ 
+@@ -12,33 +14,24 @@
+     class: className,
+   }: {
+     data: Record<string, ArgData>;
+-    /**
+-     * Pin the flash state of the item: `true` keeps it highlighted, `false`
+-     * keeps it plain, whatever its values do. Left undefined, the item flashes
+-     * on its own when one of its values is updated. The debug page pins items
+-     * to show both states without waiting for an update.
+-     */
+     overrideFlash?: boolean;
+     class?: string;
+   } = $props();
+ 
++  const HEX_COLOR_RE = /^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{4}|[A-Fa-f0-9]{6}|[A-Fa-f0-9]{8})$/;
++
+   const info = $derived(data._info ?? {}) as ArgData;
+-  // The label of the item is one row, so a name of multiple lines is flattened
+   const displayName = $derived(i18nTextToOneLine(getArgName(info)));
++  const helpText = $derived(i18nTextToOneLine(info.help));
+   const time = $derived(data.Time?.value ?? "");
++  const rawColor = $derived(data._info?.dashboard_color ?? "#777777");
++  const safeColor = $derived(HEX_COLOR_RE.test(rawColor) ? rawColor : "#777777");
+ 
+-  // --- Flash on value change ---
++  const noData = $derived(isMetricNoData(data));
++  const progress = $derived(computeMetricProgress(data));
+ 
+-  // How long the item stays highlighted after one of its values changed. An
+-  // update that arrives while the item still flashes restarts that second, so
+-  // the highlight ends one second after the last update instead of blinking
+-  // off in the middle of a burst of them (trading terminal).
+   const FLASH_DURATION = 1000;
+ 
+-  // The values the item displays (see PrettyValue), as one comparable string:
+-  // every arg but the timestamp and the static `_info` metadata. The timestamp
+-  // is republished on every dashboard update, including the ones that carry no
+-  // new number, so it must never flash on its own.
+   const valueKey = $derived(
+     Object.entries(data)
+       .filter(([argName]) => argName !== "_info" && argName !== "Time")
+@@ -47,26 +40,12 @@
+   );
+ 
+   let valueFlash = $state(false);
+-  // The value the item is mounted with is its starting point, not a change: an
+-  // item that appears with the first snapshot of the dashboard flashes only
+-  // once a later update changes one of its values.
+   let lastValueKey = untrack(() => valueKey);
+-  // The record those values were read from (see the effect below).
+   let lastData = untrack(() => data);
+ 
+   $effect(() => {
+     const record = data;
+     const key = valueKey;
+-    // Switching to another config re-delivers the dashboard: the backend sends
+-    // the view of the new config and the websocket client puts it in place of
+-    // the view it held, so every record of the new view is a new object. An
+-    // update of the running config does the opposite, it patches one value of
+-    // the record in place (`set`) and leaves the record the very object it
+-    // was. A record that is not the object the item showed is therefore a view
+-    // delivered anew: its values were not updated under the item, they replace
+-    // what it displayed, which makes them a starting point like the values of
+-    // a mount, never a flash. A highlight that is still running belongs to the
+-    // values that just left the screen, so it ends with them.
+     if (record !== lastData) {
+       lastData = record;
+       lastValueKey = key;
+@@ -77,83 +56,100 @@
+       return;
+     }
+     lastValueKey = key;
+-    // A pinned item follows its caller, not its values.
+     if (untrack(() => overrideFlash) !== undefined) {
+       return;
+     }
+     valueFlash = true;
+     const timeout = setTimeout(() => (valueFlash = false), FLASH_DURATION);
+-    // Runs before the next value change and on destroy: the previous deadline
+-    // is dropped here, which is what makes only the last update count.
+     return () => clearTimeout(timeout);
+   });
+ 
+   const flashing = $derived(overrideFlash ?? valueFlash);
+ </script>
+ 
+-<!--
+-  The vertical padding is deliberately not symmetric: the value line keeps a
+-  24px line box for its 16px text, which leaves 7.5px of leading above the
+-  digits, while the 12px info line sits 2px above its 16px box bottom. With an
+-  even padding the highlight would show visibly more air over the value than
+-  under the name (measured 13.5px vs 8px); 4px over / 8px under balances the
+-  ink, and the item keeps its 54px height (the overview page budgets two whole
+-  items into its min-height).
+--->
+ <div
++  data-slot="dashboard-item"
+   class={cn(
+-    "flex min-w-0 items-stretch gap-2.5 overflow-hidden rounded-md px-2.5 pt-1 pb-2 transition-colors duration-200",
+-    flashing && "bg-primary text-primary-foreground",
++    "flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-lg border px-2.5 py-2 transition-colors duration-200",
++    flashing
++      ? "border-primary bg-primary text-primary-foreground shadow-sm"
++      : noData
++        ? "border-border/40 bg-muted/15 opacity-60 hover:opacity-95"
++        : "border-border/60 bg-muted/30 hover:border-border hover:bg-muted/50",
+     className,
+   )}
++  title={helpText ? `${displayName} — ${helpText}` : displayName}
+ >
+-  <div class="mt-2">
+-    <!-- The dot joins the highlight while the item flashes, when it takes the
+-         same color as the text (`bg-(--dot-color)`, the color of the config,
+-         yields to it in ColorDot) -->
+-    <ColorDot
+-      color={data._info?.dashboard_color ?? "#777"}
+-      class={cn("h-2 w-2 rounded-full transition-colors duration-200", flashing && "bg-primary-foreground")}
++  <!-- Top row: Color dot + metric label (left) + update time (right) -->
++  <div class="flex min-w-0 items-center justify-between gap-1.5">
++    <div class="flex min-w-0 items-center gap-1.5">
++      <ColorDot
++        color={rawColor}
++        class={cn("h-2 w-2 rounded-full transition-colors duration-200", flashing && "bg-primary-foreground")}
++      />
++      <span
++        class={cn(
++          "min-w-0 truncate text-xs font-medium transition-colors duration-200",
++          flashing ? "text-primary-foreground" : "text-foreground/85",
++        )}
++      >
++        {displayName}
++      </span>
++    </div>
++    <ReadableTime
++      {time}
++      class={cn(
++        "shrink-0 text-[11px] transition-colors duration-200",
++        flashing ? "text-primary-foreground/90" : "text-muted-foreground/80",
++      )}
+     />
+   </div>
+ 
+-  <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+-    <!-- Pretty Value -->
+-    <PrettyValue {data} mutedClass={flashing ? "text-primary-foreground" : undefined} />
+-
+-    <!-- Info -->
+-    <!-- Arg Name - Time -->
+-    <!--
+-      The name is the primary text, the time is the tail, and the line degrades
+-      in one direction only as the item gets narrower:
+-        "Oil - 3h ago" -> "Oil - 3..." -> "Oil" -> "O.."
+-      "O.. - ..." must never show up: an ellipsized name next to an ellipsized
+-      time spends the row on two pieces of text that both stop carrying
+-      information, while either of them alone still would.
++  <!-- Value row: Formatted value + optional percentage/remain badge -->
++  <div class="flex min-w-0 items-baseline justify-between gap-1.5">
++    <PrettyValue
++      {data}
++      class="min-w-0 flex-1 text-base leading-6"
++      mutedClass={flashing ? "text-primary-foreground" : undefined}
++    />
++    {#if progress !== null}
++      <span
++        data-slot="dashboard-item-badge"
++        class={cn(
++          "shrink-0 rounded px-1 py-0.25 text-[10px] font-medium tabular-nums transition-colors duration-200",
++          flashing
++            ? "bg-primary-foreground/20 text-primary-foreground"
++            : progress.capped && progress.kind !== "remain"
++              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
++              : "bg-muted text-muted-foreground",
++        )}
++      >
++        {#if progress.kind === "remain"}
++          {t.Dashboard.RemainLabel()}
++        {:else}
++          {Math.round(progress.percent)}%
++        {/if}
++      </span>
++    {/if}
++  </div>
+ 
+-      So the name does not yield at all (`max-w-full shrink-0`), it only gets
+-      clamped by the row, and the tail is the one that gives up room. Dropping
+-      the tail is all or nothing, never a bare separator left behind: the tail
+-      is worth showing from `basis-[2.5em]` (separator, one character and the
+-      ellipsis) up, and a flex line only takes the items whose hypothetical
+-      size fits, so a tail with less room than that wraps onto a second line,
+-      which `h-4` (the `text-xs` line-height) plus `overflow-hidden` clips
+-      away. Above that minimum the tail grows to the whole time and ellipsizes
+-      down to it, so the separator can only be seen together with the time.
+-    -->
++  <!-- Progress bar -->
++  {#if progress !== null}
+     <div
++      data-slot="dashboard-item-progress"
+       class={cn(
+-        "flex h-4 flex-wrap content-start items-center gap-0.5 overflow-hidden text-xs whitespace-nowrap transition-colors duration-200",
+-        flashing ? "text-primary-foreground" : "text-muted-foreground",
++        "h-1.5 w-full overflow-hidden rounded-full transition-colors duration-200",
++        flashing ? "bg-primary-foreground/25" : "bg-secondary",
+       )}
+     >
+-      <span class="max-w-full shrink-0 truncate" title={displayName}>
+-        {displayName}
+-      </span>
+-      <span class="max-w-max min-w-0 grow basis-[2.5em] truncate">
+-        <span class="opacity-50">-</span>
+-        <ReadableTime {time} class="inline" />
+-      </span>
++      <span
++        class={cn(
++          "block h-full rounded-full transition-all duration-300",
++          flashing ? "bg-primary-foreground" : "bg-(--bar-color)",
++        )}
++        style:--bar-color={safeColor}
++        style:width={`${progress.percent}%`}
++      ></span>
+     </div>
+-  </div>
++  {/if}
+ </div>
+diff --git a/frontend/src/lib/components/dashboard/DashboardItem.svelte.test.ts b/frontend/src/lib/components/dashboard/DashboardItem.svelte.test.ts
+index d087f56..bced29c 100644
+--- a/frontend/src/lib/components/dashboard/DashboardItem.svelte.test.ts
++++ b/frontend/src/lib/components/dashboard/DashboardItem.svelte.test.ts
+@@ -1,34 +1,13 @@
+ /**
+- * Tests for the flash of DashboardItem.svelte
+- *
+- * The item highlights for one second when one of the values it displays
+- * changes; an update that lands during that window restarts it, so the
+- * highlight always ends one second after the last update. Only an update of
+- * the record the item already shows does that: a record that is replaced by
+- * another one (a view delivered anew, e.g. switching config) is a starting
+- * point. That case needs the item re-rendered with the new record, so it is
+- * covered by the overview's Dashboard.svelte.test.ts, which drives the whole
+- * pipeline from the websocket message to the item. `overrideFlash` pins the
+- * state for a caller that wants it fixed (the debug page uses it to show the
+- * highlight).
+- *
+- * Props of a mounted component cannot be reassigned from the outside, so
+- * the tests mount the item over a `$state` object and mutate that object:
+- * svelte's deep proxy makes the mutation visible to the derived value and
+- * the effect that drive the flash, exactly like the websocket client
+- * feeding the dashboard topic at runtime. The runes are compiled by the
+- * svelte plugin, hence the `.svelte.test.ts` file name, which vitest still
+- * picks up as `*.test.ts` (and the i18n scan still ignores as a test).
++ * Tests for DashboardItem.svelte (flash behavior, progress bar, number formatting, no-data dimming)
+  */
+ import { mount, unmount } from "svelte";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import { flushEffects } from "$lib/test-utils/flush-effects";
+-import type { ArgData } from "../arg/utils.svelte";
++import { DEFAULT_TIME, type ArgData } from "../arg/utils.svelte";
+ import DashboardItem from "./DashboardItem.svelte";
+ 
+-// One dashboard group, of the `Total` type: the value line shows a value over
+-// its limit, which gives the item both a primary and a muted text.
+-function makeItem(value: number): Record<string, ArgData> {
++function makeItem(value: number, time = new Date().toISOString()): Record<string, ArgData> {
+   return {
+     _info: {
+       group: "Oil",
+@@ -41,16 +20,12 @@ function makeItem(value: number): Record<string, ArgData> {
+       value: "",
+     },
+     Value: { task: "Dashboard", group: "Oil", arg: "Value", dt: "input-int", value, ge: 0, le: 25000 },
+-    Time: { task: "Dashboard", group: "Oil", arg: "Time", dt: "datetime", value: "2020-01-01T00:00:00" },
++    Time: { task: "Dashboard", group: "Oil", arg: "Time", dt: "datetime", value: time },
+   };
+ }
+ 
+-// mount() is generic over the component's props/exports, so its return type
+-// cannot be spelled with ReturnType; the array only holds component handles
+-// for unmount.
+ let mounted: any[] = [];
+ 
+-/** Mounts an item over the given data and returns its root element. */
+ async function mountItem(data: Record<string, ArgData>, overrideFlash?: boolean) {
+   const target = document.createElement("div");
+   document.body.appendChild(target);
+@@ -59,17 +34,14 @@ async function mountItem(data: Record<string, ArgData>, overrideFlash?: boolean)
+   return { root: target.firstElementChild as HTMLElement };
+ }
+ 
+-/** True when the item carries the flash colors. */
+ function isFlashing(root: HTMLElement): boolean {
+   return root.classList.contains("bg-primary");
+ }
+ 
+-/** The muted half of the value line (`/ 25000`), which flashes with the text. */
+ function tail(root: HTMLElement): HTMLElement | null {
+   return root.querySelector<HTMLElement>('[class*="text-[0.8em]"]');
+ }
+ 
+-/** The color dot of the item. */
+ function dot(root: HTMLElement): HTMLElement | null {
+   return root.querySelector<HTMLElement>("div[style]");
+ }
+@@ -79,8 +51,6 @@ beforeEach(() => {
+ });
+ 
+ afterEach(() => {
+-  // Unmount every component the test mounted, even on assertion failure: a
+-  // leaked component keeps its effects (and its flash timer) alive.
+   for (const component of mounted) {
+     unmount(component);
+   }
+@@ -94,14 +64,10 @@ describe("TestDashboardItemFlash", () => {
+     const data = $state(makeItem(1234));
+     const { root } = await mountItem(data);
+ 
+-    // The first value of an item is its starting point, not a change
+-    expect(root.textContent).toContain("1234");
++    expect(root.textContent).toContain("1,234");
+     expect(isFlashing(root)).toBe(false);
+     expect(root.classList.contains("text-primary-foreground")).toBe(false);
+     expect(tail(root)?.classList.contains("text-muted-foreground")).toBe(true);
+-    // The color transition belongs to the steady state too: a class that only
+-    // arrives with the flash colors would animate the fade in, never the fade
+-    // out, which changes no property to begin with
+     expect(root.classList.contains("transition-colors")).toBe(true);
+     expect(tail(root)?.classList.contains("transition-colors")).toBe(true);
+   });
+@@ -116,7 +82,6 @@ describe("TestDashboardItemFlash", () => {
+     expect(root.classList.contains("text-primary-foreground")).toBe(true);
+     expect(tail(root)?.classList.contains("text-primary-foreground")).toBe(true);
+ 
+-    // ... and is back to plain one second later, not before
+     vi.advanceTimersByTime(999);
+     await flushEffects();
+     expect(isFlashing(root)).toBe(true);
+@@ -132,8 +97,6 @@ describe("TestDashboardItemFlash", () => {
+     const data = $state(makeItem(1234));
+     const { root } = await mountItem(data);
+ 
+-    // A dashboard update moves the value and the timestamp together; the
+-    // timestamp alone must never flash, and neither may the static metadata
+     data.Time.value = "2020-01-01T00:00:01";
+     await flushEffects();
+     expect(isFlashing(root)).toBe(false);
+@@ -151,15 +114,12 @@ describe("TestDashboardItemFlash", () => {
+     await flushEffects();
+     vi.advanceTimersByTime(600);
+ 
+-    // The second update lands while the item still flashes: the first
+-    // deadline (1000ms after the first change) must not end the flash
+     data.Value.value = 1236;
+     await flushEffects();
+     vi.advanceTimersByTime(600);
+     await flushEffects();
+     expect(isFlashing(root)).toBe(true);
+ 
+-    // The flash ends one second after the last update
+     vi.advanceTimersByTime(400);
+     await flushEffects();
+     expect(isFlashing(root)).toBe(false);
+@@ -169,7 +129,6 @@ describe("TestDashboardItemFlash", () => {
+     const data = $state(makeItem(1234));
+     const { root } = await mountItem(data);
+ 
+-    // Updates every 400ms, i.e. always within the flash of the previous one
+     for (let i = 0; i < 10; i++) {
+       data.Value.value = 1235 + i;
+       await flushEffects();
+@@ -185,7 +144,6 @@ describe("TestDashboardItemFlash", () => {
+     expect(isFlashing(lit.root)).toBe(true);
+     expect(tail(lit.root)?.classList.contains("text-primary-foreground")).toBe(true);
+ 
+-    // A pinned plain item stays plain, its values do not flash it
+     const plain = $state(makeItem(1234));
+     const plainRoot = (await mountItem(plain, false)).root;
+     plain.Value.value = 1235;
+@@ -196,16 +154,26 @@ describe("TestDashboardItemFlash", () => {
+   it("gives the dot the color of the config, and the flash foreground while it flashes", async () => {
+     const data = $state(makeItem(1234));
+     const { root } = await mountItem(data);
+-    // The config color travels in a custom property the dot paints with, so a
+-    // color class can take over from it
+     expect(dot(root)?.getAttribute("style")).toBe("--dot-color: #7f7f7f;");
+     expect(dot(root)?.classList.contains("bg-(--dot-color)")).toBe(true);
+     expect(dot(root)?.classList.contains("bg-primary-foreground")).toBe(false);
+ 
+     data.Value.value = 1235;
+     await flushEffects();
+-    // The flash class replaces the config color (tailwind-merge)
+     expect(dot(root)?.classList.contains("bg-primary-foreground")).toBe(true);
+     expect(dot(root)?.classList.contains("bg-(--dot-color)")).toBe(false);
+   });
++
++  it("renders a progress bar and percentage badge for Total metrics, and dims no-data metrics", async () => {
++    const live = $state(makeItem(12500));
++    const { root: liveRoot } = await mountItem(live);
++    expect(liveRoot.querySelector('[data-slot="dashboard-item-badge"]')?.textContent?.trim()).toBe("50%");
++    const bar = liveRoot.querySelector<HTMLElement>('[data-slot="dashboard-item-progress"] > span');
++    expect(bar?.style.width).toBe("50%");
++    expect(liveRoot.classList.contains("opacity-60")).toBe(false);
++
++    const stale = $state(makeItem(0, DEFAULT_TIME));
++    const { root: staleRoot } = await mountItem(stale);
++    expect(staleRoot.classList.contains("opacity-60")).toBe(true);
++  });
+ });
+diff --git a/frontend/src/lib/components/dashboard/PrettyValue.svelte b/frontend/src/lib/components/dashboard/PrettyValue.svelte
+index 63b95cd..ea40f0e 100644
+--- a/frontend/src/lib/components/dashboard/PrettyValue.svelte
++++ b/frontend/src/lib/components/dashboard/PrettyValue.svelte
+@@ -1,6 +1,7 @@
+ <script lang="ts">
+   import { cn } from "$lib/utils";
+   import type { ArgData } from "../arg/utils.svelte";
++  import { formatMetricNumber } from "./dashboardUtils";
+ 
+   let {
+     data,
+@@ -10,42 +11,17 @@
+   }: {
+     data: Record<string, ArgData>;
+     variant?: "default" | "primary";
+-    /**
+-     * Color of the secondary half of the value line (`/ total`, `> eta`). The
+-     * dashboard item turns it into the flash foreground color while the item
+-     * is highlighted; on its own the value line keeps the muted text color.
+-     */
+     mutedClass?: string;
+     class?: string;
+   } = $props();
+ 
+   const dashboardType = $derived(data._info?.dashboard ?? "");
+ 
+-  /**
+-   * Denominator of the value line, never a guessed number.
+-   *
+-   * A pair whose value is unknown is unknown as a whole, so it reads
+-   * "NaN / NaN": showing the total next to a missing value would suggest the
+-   * item knows how far it got. A missing denominator alone reads "value / NaN".
+-   *
+-   * @param val Numerator of the pair
+-   * @param denom Denominator of the pair
+-   * @returns The denominator to render
+-   */
+   function pairDenominator(val: unknown, denom: unknown): unknown {
+     if (val === undefined || val === null) return "NaN";
+     return denom ?? "NaN";
+   }
+ 
+-  /**
+-   * Progress as a percentage, never a guessed number.
+-   *
+-   * A missing value reads "NaN" instead of 0.00%, which would claim the
+-   * progress is empty. A real value is shown within 0-100.
+-   *
+-   * @param val Progress value
+-   * @returns Formatted percentage without the sign
+-   */
+   const formattedProgress = (val: any) => {
+     const num = typeof val === "number" ? val : parseFloat(val);
+     if (isNaN(num)) return "NaN";
+@@ -54,66 +30,53 @@
+ </script>
+ 
+ {#snippet valueTotal(val: string | number | undefined, denom: string | number | undefined)}
+-  <span class={cn("max-w-full shrink-0 truncate font-medium", variant === "primary" && "font-bold")}>
+-    {val ?? "NaN"}
++  {@const rawDenom = pairDenominator(val, denom)}
++  {@const valText = formatMetricNumber(val)}
++  {@const denomText = rawDenom === "NaN" ? "NaN" : formatMetricNumber(rawDenom as any)}
++  <span
++    class={cn("max-w-full shrink-0 truncate font-semibold tabular-nums", variant === "primary" && "font-bold")}
++    title={val !== undefined && val !== null ? `${val} / ${rawDenom}` : undefined}
++  >
++    {valText}
+   </span>
+-  <!--
+-    The value line degrades like the item info line (see DashboardItem):
+-      "1234 / 14000" -> "1234 / 1..." -> "1234" -> "123..."
+-    The value is the primary text and does not yield (`max-w-full shrink-0`),
+-    the denominator is the tail and gives up its room first. The tail goes as a
+-    whole, it is never left behind as a bare separator: `basis-[2.5em]` is the
+-    width it is worth showing from (separator, one character and the ellipsis),
+-    so a shorter tail wraps onto the clipped second line instead of rendering
+-    "…". "12.. / ..." must never show up: both halves would carry no
+-    information while either of them alone still would.
+-  -->
+   <span
+-    class={cn("max-w-max min-w-0 grow basis-[2.5em] truncate text-[0.8em] transition-colors duration-200", mutedClass)}
++    class={cn(
++      "max-w-max min-w-0 grow basis-[2.5em] truncate text-[0.8em] tabular-nums transition-colors duration-200",
++      mutedClass,
++    )}
+   >
+-    / {pairDenominator(val, denom)}
++    / {denomText}
+   </span>
+ {/snippet}
+ 
+-<!--
+-  One line high: the value row is a fixed `h-6`, and `overflow-hidden` clips the
+-  second flex line that the tail wraps onto when it runs out of room (see the
+-  tail snippet above). The text itself never wraps, every span truncates.
+--->
+ <div
+   class={cn(
+-    "relative flex h-6 min-w-0 flex-row flex-wrap content-start items-baseline gap-1 overflow-hidden",
++    "relative flex h-6 min-w-0 flex-row flex-wrap content-start items-baseline gap-1 overflow-hidden tabular-nums",
+     className,
+   )}
+ >
+   {#if dashboardType === "Amount"}
+-    <!-- 8654 -->
+-    <span class={cn("truncate font-medium", variant === "primary" && "font-bold")}>
+-      {data.Value?.value ?? "NaN"}
++    <span
++      class={cn("truncate font-semibold tabular-nums", variant === "primary" && "font-bold")}
++      title={data.Value?.value !== undefined && data.Value?.value !== null ? String(data.Value.value) : undefined}
++    >
++      {formatMetricNumber(data.Value?.value)}
+     </span>
+   {:else if dashboardType === "Total" || dashboardType === "Remain"}
+-    <!-- 8000 / 14000 -->
+     {@render valueTotal(data.Value?.value, data.Value?.le)}
+-  {:else if dashboardType === "DynamicTotal"}
+-    <!-- 8000 / 14000 -->
+-    {@render valueTotal(data.Value?.value, data.Total?.value)}
+-  {:else if dashboardType === "SoftTotal"}
+-    <!-- 8000 / 23145, the value may exceed the total. Neither half is guessed:
+-         an item without a value reads "NaN / NaN". -->
++  {:else if dashboardType === "DynamicTotal" || dashboardType === "SoftTotal"}
+     {@render valueTotal(data.Value?.value, data.Total?.value)}
+   {:else if dashboardType === "Progress"}
+-    <!-- 86.54% -->
+-    <span class={cn("truncate font-medium", variant === "primary" && "font-bold")}>
++    <span class={cn("truncate font-semibold tabular-nums", variant === "primary" && "font-bold")}>
+       {formattedProgress(data.Value?.value)}%
+     </span>
+   {:else if dashboardType === "Planner"}
+-    <!-- 86.54% >2.3d -->
+-    <span class={cn("max-w-full shrink-0 truncate font-medium", variant === "primary" && "font-bold")}>
++    <span class={cn("max-w-full shrink-0 truncate font-semibold tabular-nums", variant === "primary" && "font-bold")}>
+       {formattedProgress(data.Progress?.value)}%
+     </span>
+     <span
+       class={cn(
+-        "max-w-max min-w-0 grow basis-[2.5em] truncate text-[0.8em] transition-colors duration-200",
++        "max-w-max min-w-0 grow basis-[2.5em] truncate text-[0.8em] tabular-nums transition-colors duration-200",
+         mutedClass,
+       )}
+     >
+diff --git a/frontend/src/lib/components/dashboard/PrettyValue.svelte.test.ts b/frontend/src/lib/components/dashboard/PrettyValue.svelte.test.ts
+index de86290..1069e49 100644
+--- a/frontend/src/lib/components/dashboard/PrettyValue.svelte.test.ts
++++ b/frontend/src/lib/components/dashboard/PrettyValue.svelte.test.ts
+@@ -1,11 +1,5 @@
+ /**
+  * Tests for the Progress, Planner and SoftTotal value forms of PrettyValue.svelte.
+- *
+- * Progress renders a percentage; Planner renders a percentage followed by the
+- * ETA; SoftTotal renders the value over the dynamic soft total, which the value
+- * may pass, and never guesses a missing half ("NaN / NaN"). They are dashboard
+- * types provided by the backend (DashboardProgress, DashboardPlanner and
+- * DashboardSoftTotal).
+  */
+ import { mount, unmount } from "svelte";
+ import { afterEach, describe, expect, it } from "vitest";
+@@ -15,7 +9,6 @@ import PrettyValue from "./PrettyValue.svelte";
+ 
+ let mounted: any[] = [];
+ 
+-/** Mounts PrettyValue over the given dashboard group and returns its target. */
+ async function mountValue(data: Record<string, ArgData>) {
+   const target = document.createElement("div");
+   document.body.appendChild(target);
+@@ -77,22 +70,21 @@ afterEach(() => {
+ });
+ 
+ describe("TestPrettyValueSoftTotal", () => {
+-  it("renders the soft total as the denominator, not the hard total", async () => {
++  it("renders the soft total as the denominator with clean thousand separators", async () => {
+     const target = await mountValue(softTotalData(12345, 23145));
+-    expect(target.textContent).toContain("12345");
+-    expect(target.textContent).toContain("/ 23145");
+-    expect(target.textContent).not.toContain("25000");
++    expect(target.textContent).toContain("12,345");
++    expect(target.textContent).toContain("/ 23,145");
++    expect(target.textContent).not.toContain("25,000");
++    expect(target.querySelector("[title]")?.getAttribute("title")).toBe("12345 / 23145");
+   });
+ 
+   it("keeps a value that passed the soft total", async () => {
+     const target = await mountValue(softTotalData(24000, 23145));
+-    expect(target.textContent).toContain("24000");
+-    expect(target.textContent).toContain("/ 23145");
++    expect(target.textContent).toContain("24,000");
++    expect(target.textContent).toContain("/ 23,145");
+   });
+ 
+   it("renders NaN for both halves when the value is missing", async () => {
+-    // Nothing is guessed: a pair without a value is unknown as a whole, even
+-    // though the total row was delivered
+     const data = softTotalData(12345, 23145);
+     delete data.Value;
+     const target = await mountValue(data);
+@@ -112,7 +104,7 @@ describe("TestPrettyValueSoftTotal", () => {
+     const data = softTotalData(12345, 0);
+     delete data.Total;
+     const target = await mountValue(data);
+-    expect(target.textContent.replace(/\s+/g, " ")).toContain("12345 / NaN");
++    expect(target.textContent.replace(/\s+/g, " ")).toContain("12,345 / NaN");
+   });
+ });
+ 
+@@ -128,7 +120,6 @@ describe("TestPrettyValueProgress", () => {
+   });
+ 
+   it("renders NaN when the progress value is missing", async () => {
+-    // 0.00% would claim the progress is empty instead of unknown
+     const data = progressData(45.67);
+     delete data.Value;
+     const target = await mountValue(data);
+diff --git a/frontend/src/lib/components/dashboard/ReadableTime.svelte b/frontend/src/lib/components/dashboard/ReadableTime.svelte
+index 29068e7..40a87c5 100644
+--- a/frontend/src/lib/components/dashboard/ReadableTime.svelte
++++ b/frontend/src/lib/components/dashboard/ReadableTime.svelte
+@@ -3,6 +3,7 @@
+   import { globalClock } from "$lib/use/clock.svelte";
+   import { cn } from "$lib/utils";
+   import { DEFAULT_TIME_MS } from "../arg/utils.svelte";
++  import { formatMetricExactTime } from "./dashboardUtils";
+   import { readableTime as relativeTime } from "./readableTime";
+ 
+   let { time, class: className }: { time: string; class?: string } = $props();
+@@ -10,9 +11,6 @@
+   // Subscribe to global clock updates (1s interval)
+   globalClock.use();
+ 
+-  /**
+-   * Convert "2023-08-29 12:30:53" to "3 Minutes Ago"
+-   */
+   function readableTime(before: string): string {
+     if (!before) {
+       return t.Dashboard.NoData();
+@@ -20,19 +18,15 @@
+ 
+     let ti: Date;
+     try {
+-      // Handling "YYYY-MM-DD HH:mm:ss" which Date.parse might not handle everywhere,
+-      // but typically browsers handle "YYYY-MM-DDTHH:mm:ss" well.
+-      // Python fromisoformat is quite flexible.
+       const normalized = before.replace(" ", "T");
+       ti = new Date(normalized);
+       if (isNaN(ti.getTime())) {
+         return t.Dashboard.TimeError();
+       }
+-    } catch (e) {
++    } catch {
+       return t.Dashboard.TimeError();
+     }
+ 
+-    // Check against DEFAULT_TIME
+     if (ti.getTime() === DEFAULT_TIME_MS) {
+       return t.Dashboard.NoData();
+     }
+@@ -40,10 +34,10 @@
+     return relativeTime(ti, globalClock.now);
+   }
+ 
+-  // Re-calculate the relative time string whenever time prop or clock.now changes
+   const displayTime = $derived(readableTime(time));
++  const exactTime = $derived(formatMetricExactTime(time));
+ </script>
+ 
+-<span class={cn("inline-block whitespace-nowrap", className)}>
++<span class={cn("inline-block whitespace-nowrap tabular-nums", className)} title={exactTime || displayTime}>
+   {displayTime}
+ </span>
+diff --git a/frontend/src/lib/components/dashboard/dashboardUtils.test.ts b/frontend/src/lib/components/dashboard/dashboardUtils.test.ts
+new file mode 100644
+index 0000000..c72cb0d
+--- /dev/null
++++ b/frontend/src/lib/components/dashboard/dashboardUtils.test.ts
+@@ -0,0 +1,74 @@
++import { describe, expect, it } from "vitest";
++import { DEFAULT_TIME, type ArgData } from "../arg/utils.svelte";
++import { computeMetricProgress, formatMetricExactTime, formatMetricNumber, isMetricNoData } from "./dashboardUtils";
++
++function makeArg(value: unknown, extra: Partial<ArgData> = {}): ArgData {
++  return {
++    task: "Dashboard",
++    group: "Test",
++    arg: "Value",
++    dt: "input-int",
++    value,
++    ...extra,
++  };
++}
++
++describe("TestDashboardUtils", () => {
++  it("formats numbers with clean thousand separators and preserves NaN", () => {
++    expect(formatMetricNumber(0)).toBe("0");
++    expect(formatMetricNumber(999)).toBe("999");
++    expect(formatMetricNumber(9766)).toBe("9,766");
++    expect(formatMetricNumber(900000)).toBe("900,000");
++    expect(formatMetricNumber(undefined)).toBe("NaN");
++    expect(formatMetricNumber(null)).toBe("NaN");
++  });
++
++  it("computes progress for Total, Remain, DynamicTotal, Progress, and Planner", () => {
++    const total = computeMetricProgress({
++      _info: makeArg("", { arg: "_info", dashboard: "Total" }),
++      Value: makeArg(240, { le: 300 }),
++    });
++    expect(total).toEqual({ percent: 80, ratio: 0.8, capped: false, kind: "total" });
++
++    const remain = computeMetricProgress({
++      _info: makeArg("", { arg: "_info", dashboard: "Remain" }),
++      Value: makeArg(2, { le: 3 }),
++    });
++    expect(remain?.kind).toBe("remain");
++    expect(remain?.percent).toBeCloseTo(66.666, 2);
++
++    const dynamic = computeMetricProgress({
++      _info: makeArg("", { arg: "_info", dashboard: "DynamicTotal" }),
++      Value: makeArg(4, { arg: "Value" }),
++      Total: makeArg(4, { arg: "Total" }),
++    });
++    expect(dynamic).toEqual({ percent: 100, ratio: 1, capped: true, kind: "total" });
++
++    const progress = computeMetricProgress({
++      _info: makeArg("", { arg: "_info", dashboard: "Progress" }),
++      Value: makeArg(72.45),
++    });
++    expect(progress).toEqual({ percent: 72.45, ratio: 0.7245, capped: false, kind: "progress" });
++
++    const amount = computeMetricProgress({
++      _info: makeArg("", { arg: "_info", dashboard: "Amount" }),
++      Value: makeArg(1234),
++    });
++    expect(amount).toBeNull();
++  });
++
++  it("detects uninitialized sentinel timestamps as no-data", () => {
++    expect(
++      isMetricNoData({
++        Time: makeArg(DEFAULT_TIME, { arg: "Time", dt: "datetime" }),
++      }),
++    ).toBe(true);
++    expect(
++      isMetricNoData({
++        Time: makeArg(new Date().toISOString(), { arg: "Time", dt: "datetime" }),
++      }),
++    ).toBe(false);
++    expect(formatMetricExactTime(DEFAULT_TIME)).toBe("");
++    expect(formatMetricExactTime("2026-12-04T08:15:30")).toMatch(/^2026-12-04 08:15:30$/);
++  });
++});
+diff --git a/frontend/src/lib/components/dashboard/dashboardUtils.ts b/frontend/src/lib/components/dashboard/dashboardUtils.ts
+new file mode 100644
+index 0000000..3f03c94
+--- /dev/null
++++ b/frontend/src/lib/components/dashboard/dashboardUtils.ts
+@@ -0,0 +1,111 @@
++import { type ArgData, DEFAULT_TIME_MS } from "../arg/utils.svelte";
++
++const NUMBER_FORMAT = new Intl.NumberFormat("en-US", {
++  maximumFractionDigits: 2,
++});
++
++const pad2 = (n: number): string => String(n).padStart(2, "0");
++
++export type MetricProgress = {
++  percent: number;
++  ratio: number;
++  capped: boolean;
++  kind: "total" | "remain" | "progress" | "planner";
++};
++
++/**
++ * Format a numeric dashboard value with clean thousand separators.
++ * Returns "NaN" when missing or non-numeric.
++ */
++export function formatMetricNumber(val: unknown): string {
++  if (val === undefined || val === null || val === "") {
++    return "NaN";
++  }
++  const num = typeof val === "number" ? val : Number(val);
++  if (!Number.isFinite(num)) {
++    return "NaN";
++  }
++  return NUMBER_FORMAT.format(num);
++}
++
++/**
++ * Compute normalized progress metadata for dashboard cards that have a target or percentage.
++ */
++export function computeMetricProgress(data: Record<string, ArgData>): MetricProgress | null {
++  const dashboardType = data._info?.dashboard ?? "";
++
++  if (dashboardType === "Total" || dashboardType === "Remain") {
++    const val = Number(data.Value?.value);
++    const max = Number(data.Value?.le);
++    if (!Number.isFinite(val) || !Number.isFinite(max) || max <= 0) return null;
++    const ratio = val / max;
++    const percent = Math.min(100, Math.max(0, ratio * 100));
++    return {
++      percent,
++      ratio,
++      capped: val >= max,
++      kind: dashboardType === "Remain" ? "remain" : "total",
++    };
++  }
++
++  if (dashboardType === "DynamicTotal" || dashboardType === "SoftTotal") {
++    const val = Number(data.Value?.value);
++    const max = Number(data.Total?.value);
++    if (!Number.isFinite(val) || !Number.isFinite(max) || max <= 0) return null;
++    const ratio = val / max;
++    const percent = Math.min(100, Math.max(0, ratio * 100));
++    return {
++      percent,
++      ratio,
++      capped: val >= max,
++      kind: "total",
++    };
++  }
++
++  if (dashboardType === "Progress") {
++    const val = Number(data.Value?.value);
++    if (!Number.isFinite(val)) return null;
++    const percent = Math.min(100, Math.max(0, val));
++    return {
++      percent,
++      ratio: val / 100,
++      capped: percent >= 100,
++      kind: "progress",
++    };
++  }
++
++  if (dashboardType === "Planner") {
++    const val = Number(data.Progress?.value);
++    if (!Number.isFinite(val)) return null;
++    const percent = Math.min(100, Math.max(0, val));
++    return {
++      percent,
++      ratio: val / 100,
++      capped: percent >= 100,
++      kind: "planner",
++    };
++  }
++
++  return null;
++}
++
++/**
++ * True when a dashboard record has never been populated (missing or sentinel 2020 timestamp).
++ */
++export function isMetricNoData(data: Record<string, ArgData>): boolean {
++  const raw = data.Time?.value;
++  if (!raw) return true;
++  const ms = new Date(String(raw).replace(" ", "T")).getTime();
++  return !Number.isFinite(ms) || ms === DEFAULT_TIME_MS;
++}
++
++/**
++ * Format an exact local datetime string for metric hover tooltips, or empty when no data.
++ */
++export function formatMetricExactTime(raw: unknown): string {
++  if (!raw) return "";
++  const date = new Date(String(raw).replace(" ", "T"));
++  const ms = date.getTime();
++  if (!Number.isFinite(ms) || ms === DEFAULT_TIME_MS) return "";
++  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
++}
+diff --git a/frontend/src/lib/components/scheduler/NextRun.svelte b/frontend/src/lib/components/scheduler/NextRun.svelte
+index 4d941c1..ea9613e 100644
+--- a/frontend/src/lib/components/scheduler/NextRun.svelte
++++ b/frontend/src/lib/components/scheduler/NextRun.svelte
+@@ -1,5 +1,7 @@
+ <script lang="ts">
+   import { t } from "$lib/i18n";
++  import { cn } from "$lib/utils";
++  import { formatCompactNextRun, formatNextRunDetails } from "./queueUtils";
+ 
+   type $Props = {
+     // timestamp in seconds or ISO string
+@@ -12,29 +14,28 @@
+   $effect(() => {
+     const interval = setInterval(() => {
+       now = Date.now();
+-    }, 60000); // update every 60s
++    }, 30000);
+     return () => clearInterval(interval);
+   });
+ 
+-  const displayTime = $derived.by(() => {
+-    const target = typeof timestamp === "number" ? timestamp * 1000 : new Date(timestamp).getTime();
+-    const diff = target - now;
+-    const dayInMs = 24 * 60 * 60 * 1000;
++  const displayTime = $derived(
++    formatCompactNextRun(timestamp, now, {
++      now: t.Scheduler.Now(),
++      lessThanMin: t.Scheduler.LessThanMinute(),
++      compactMinutes: (count) => t.Scheduler.CompactMinutes({ count }),
++      compactDays: (count) => t.Scheduler.CompactDays({ count }),
++    }),
++  );
+ 
+-    if (diff <= 0) {
+-      return t.Scheduler.Now();
+-    } else if (diff <= dayInMs) {
+-      // within 24h, display as hh:mm
+-      const date = new Date(target);
+-      return date.toLocaleTimeString([], {
+-        hour: "2-digit",
+-        minute: "2-digit",
+-        hour12: false,
+-      });
+-    } else {
+-      return ">24h";
+-    }
+-  });
++  const details = $derived(
++    formatNextRunDetails(timestamp, now, {
++      now: t.Scheduler.Now(),
++      lessThanMin: t.Scheduler.LessThanMinute(),
++      inMinutes: (count) => t.Scheduler.InMinutes({ count }),
++      inHours: (count) => t.Scheduler.InHours({ count }),
++      inDays: (count) => t.Scheduler.InDays({ count }),
++    }),
++  );
+ </script>
+ 
+-<span class={className}>{displayTime}</span>
++<span class={cn("tabular-nums", className)} title={details.tooltip}>{displayTime}</span>
+diff --git a/frontend/src/lib/components/scheduler/QueueDialog.svelte b/frontend/src/lib/components/scheduler/QueueDialog.svelte
+new file mode 100644
+index 0000000..2a0d83b
+--- /dev/null
++++ b/frontend/src/lib/components/scheduler/QueueDialog.svelte
+@@ -0,0 +1,254 @@
++<script lang="ts">
++  import CircleDotDashed from "@lucide/svelte/icons/circle-dot-dashed";
++  import Hourglass from "@lucide/svelte/icons/hourglass";
++  import Search from "@lucide/svelte/icons/search";
++  import X from "@lucide/svelte/icons/x";
++  import ConfigState from "$lib/components/aside/ConfigState.svelte";
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import { Badge } from "$lib/components/ui/badge";
++  import { Button } from "$lib/components/ui/button";
++  import { Dialog, DialogContent, DialogHeader, DialogTitle } from "$lib/components/ui/dialog";
++  import { Input } from "$lib/components/ui/input";
++  import { t } from "$lib/i18n";
++  import { cn } from "$lib/utils";
++  import { belowDragBand } from "$lib/window/dragRegion.svelte";
++  import { formatNextRunDetails } from "./queueUtils";
++  import type { TaskItem } from "./types";
++
++  type Props = {
++    open?: boolean;
++    config_name: string;
++    workerState: WORKER_STATE;
++    statusText: string;
++    isRunning: boolean;
++    spinTaskIcon: boolean;
++    taskRunning?: string;
++    taskPending: TaskItem[];
++    taskWaiting: TaskItem[];
++  };
++
++  let {
++    open = $bindable(false),
++    config_name,
++    workerState,
++    statusText,
++    isRunning,
++    spinTaskIcon,
++    taskRunning,
++    taskPending,
++    taskWaiting,
++  }: Props = $props();
++
++  let searchQuery = $state("");
++  let filterTab = $state<"all" | "pending" | "waiting">("all");
++  let now = $state(Date.now());
++
++  $effect(() => {
++    if (!open) return;
++    now = Date.now();
++    const timer = setInterval(() => {
++      now = Date.now();
++    }, 30000);
++    return () => clearInterval(timer);
++  });
++
++  const normalizedQuery = $derived(searchQuery.trim().toLowerCase());
++
++  const basePending = $derived(taskPending.filter((item) => !(isRunning && item.TaskName === taskRunning)));
++
++  const filteredPending = $derived.by(() => {
++    if (!normalizedQuery) return basePending;
++    return basePending.filter((item) => item.TaskName.toLowerCase().includes(normalizedQuery));
++  });
++
++  const filteredWaiting = $derived.by(() => {
++    if (!normalizedQuery) return taskWaiting;
++    return taskWaiting.filter((item) => item.TaskName.toLowerCase().includes(normalizedQuery));
++  });
++
++  const showPendingSection = $derived(filterTab === "all" || filterTab === "pending");
++  const showWaitingSection = $derived(filterTab === "all" || filterTab === "waiting");
++  const totalCount = $derived(basePending.length + taskWaiting.length);
++  const band = $derived(belowDragBand());
++
++  function getDetails(ts: number | string) {
++    return formatNextRunDetails(ts, now, {
++      now: t.Scheduler.Now(),
++      lessThanMin: t.Scheduler.LessThanMinute(),
++      inMinutes: (count) => t.Scheduler.InMinutes({ count }),
++      inHours: (count) => t.Scheduler.InHours({ count }),
++      inDays: (count) => t.Scheduler.InDays({ count }),
++    });
++  }
++</script>
++
++<Dialog bind:open>
++  <DialogContent
++    data-slot="queue-dialog"
++    class="flex flex-col gap-3 sm:max-w-3xl"
++    style="top: {band.top}; max-height: {band.maxHeight};"
++  >
++    <DialogHeader class="gap-2 pr-6">
++      <div class="flex flex-wrap items-center gap-2">
++        <DialogTitle class="text-lg font-semibold">
++          {config_name} · {t.Scheduler.QueueTitle()}
++        </DialogTitle>
++        <Badge variant={workerState === "error" ? "destructive" : isRunning ? "default" : "secondary"}>
++          {statusText}
++        </Badge>
++        <span class="text-xs text-muted-foreground tabular-nums">({totalCount})</span>
++      </div>
++
++      {#if isRunning && taskRunning}
++        <div
++          class="flex items-center justify-between gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-sm"
++        >
++          <div class="flex min-w-0 items-center gap-2">
++            <ConfigState {workerState} displayIdle={true} iconClass="h-4 w-4" class="shrink-0" />
++            <span class="text-xs font-medium text-primary">{t.Scheduler.RunningSection()}:</span>
++            <span class="truncate font-semibold text-foreground" title={taskRunning}>{taskRunning}</span>
++          </div>
++          <Badge variant="default" class="shrink-0">{t.Scheduler.Now()}</Badge>
++        </div>
++      {/if}
++
++      <div class="flex flex-wrap items-center gap-2 pt-1">
++        <div class="relative min-w-44 flex-1">
++          <Search class="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
++          <Input
++            bind:value={searchQuery}
++            placeholder={t.Scheduler.SearchTasks()}
++            class="h-8 pr-7 pl-8 text-xs"
++          />
++          {#if searchQuery}
++            <button
++              type="button"
++              onclick={() => (searchQuery = "")}
++              class="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground"
++              aria-label="Clear search"
++            >
++              <X class="h-3.5 w-3.5" />
++            </button>
++          {/if}
++        </div>
++        <div class="flex items-center gap-1 rounded-md border bg-muted/40 p-0.5">
++          <Button
++            size="xs"
++            variant={filterTab === "all" ? "default" : "ghost"}
++            class="h-7 px-2.5 text-xs"
++            onclick={() => (filterTab = "all")}
++          >
++            {t.Scheduler.FilterAll()} ({totalCount})
++          </Button>
++          <Button
++            size="xs"
++            variant={filterTab === "pending" ? "default" : "ghost"}
++            class="h-7 px-2.5 text-xs"
++            onclick={() => (filterTab = "pending")}
++          >
++            {t.Scheduler.PendingSection()} ({basePending.length})
++          </Button>
++          <Button
++            size="xs"
++            variant={filterTab === "waiting" ? "default" : "ghost"}
++            class="h-7 px-2.5 text-xs"
++            onclick={() => (filterTab = "waiting")}
++          >
++            {t.Scheduler.WaitingSection()} ({taskWaiting.length})
++          </Button>
++        </div>
++      </div>
++    </DialogHeader>
++
++    <div class="min-h-0 flex-1 overflow-y-auto pr-1">
++      {#if totalCount === 0 && !(isRunning && taskRunning)}
++        <div class="flex h-32 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
++          {t.Scheduler.NoTask()}
++        </div>
++      {:else if (showPendingSection && filteredPending.length === 0) && (showWaitingSection && filteredWaiting.length === 0) && !(isRunning && (!normalizedQuery || taskRunning?.toLowerCase().includes(normalizedQuery)))}
++        <div class="flex h-32 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
++          {t.Scheduler.NoMatchingTasks()}
++        </div>
++      {:else}
++        <div class={cn("grid gap-4", filterTab === "all" ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1")}>
++          {#if showPendingSection}
++            <section class="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/20 p-3">
++              <div class="flex items-center justify-between">
++                <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground">
++                  <CircleDotDashed class={cn("h-3.5 w-3.5 text-primary", spinTaskIcon && "animate-spin")} />
++                  <span>{t.Scheduler.PendingSection()}</span>
++                </div>
++                <Badge variant="secondary" class="tabular-nums">{filteredPending.length}</Badge>
++              </div>
++              {#if filteredPending.length === 0}
++                <p class="py-4 text-center text-xs text-muted-foreground">
++                  {normalizedQuery ? t.Scheduler.NoMatchingTasks() : t.Scheduler.NoTask()}
++                </p>
++              {:else}
++                <div class="flex flex-col gap-1">
++                  {#each filteredPending as item, index (`pending-${index}-${item.TaskName}`)}
++                    {@const info = getDetails(item.NextRun)}
++                    <div
++                      class="flex items-center justify-between gap-2 rounded-md border border-border/50 bg-card px-2.5 py-1.5 text-xs"
++                    >
++                      <div class="flex min-w-0 items-center gap-2">
++                        <span class="w-5 shrink-0 text-[11px] text-muted-foreground tabular-nums">#{index + 1}</span>
++                        <span class="font-medium text-foreground wrap-break-word">{item.TaskName}</span>
++                      </div>
++                      <span
++                        class={cn(
++                          "shrink-0 rounded px-1.5 py-0.5 text-[11px] tabular-nums",
++                          info.isDue
++                            ? "bg-primary/12 font-medium text-primary"
++                            : "bg-muted text-muted-foreground",
++                        )}
++                        title={info.tooltip}
++                      >
++                        {info.relative}
++                      </span>
++                    </div>
++                  {/each}
++                </div>
++              {/if}
++            </section>
++          {/if}
++
++          {#if showWaitingSection}
++            <section class="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/20 p-3">
++              <div class="flex items-center justify-between">
++                <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground">
++                  <Hourglass class="h-3.5 w-3.5 text-muted-foreground" />
++                  <span>{t.Scheduler.WaitingSection()}</span>
++                </div>
++                <Badge variant="secondary" class="tabular-nums">{filteredWaiting.length}</Badge>
++              </div>
++              {#if filteredWaiting.length === 0}
++                <p class="py-4 text-center text-xs text-muted-foreground">
++                  {normalizedQuery ? t.Scheduler.NoMatchingTasks() : t.Scheduler.NoTask()}
++                </p>
++              {:else}
++                <div class="flex flex-col gap-1">
++                  {#each filteredWaiting as item, index (`waiting-${index}-${item.TaskName}`)}
++                    {@const info = getDetails(item.NextRun)}
++                    <div
++                      class="flex items-center justify-between gap-2 rounded-md border border-border/50 bg-card px-2.5 py-1.5 text-xs"
++                    >
++                      <div class="flex min-w-0 items-center gap-2">
++                        <span class="w-5 shrink-0 text-[11px] text-muted-foreground tabular-nums">#{index + 1}</span>
++                        <span class="font-medium text-foreground wrap-break-word">{item.TaskName}</span>
++                      </div>
++                      <div class="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums" title={info.tooltip}>
++                        <span class="text-muted-foreground">{info.clock}</span>
++                        <span class="rounded bg-muted px-1.5 py-0.5 font-medium text-foreground/85">{info.relative}</span>
++                      </div>
++                    </div>
++                  {/each}
++                </div>
++              {/if}
++            </section>
++          {/if}
++        </div>
++      {/if}
++    </div>
++  </DialogContent>
++</Dialog>
+diff --git a/frontend/src/lib/components/scheduler/Scheduler.svelte b/frontend/src/lib/components/scheduler/Scheduler.svelte
+index fa231af..57a1da1 100644
+--- a/frontend/src/lib/components/scheduler/Scheduler.svelte
++++ b/frontend/src/lib/components/scheduler/Scheduler.svelte
+@@ -1,6 +1,9 @@
+ <script lang="ts">
++  import ChevronDown from "@lucide/svelte/icons/chevron-down";
++  import ChevronUp from "@lucide/svelte/icons/chevron-up";
+   import CircleDotDashed from "@lucide/svelte/icons/circle-dot-dashed";
+   import Hourglass from "@lucide/svelte/icons/hourglass";
++  import Maximize2 from "@lucide/svelte/icons/maximize-2";
+   import ConfigState from "$lib/components/aside/ConfigState.svelte";
+   import { useWorkerState } from "$lib/components/aside/state.svelte";
+   import type { RestartTopicLike, WORKER_STATE } from "$lib/components/aside/types";
+@@ -15,16 +18,11 @@
+   import ConfigName from "./ConfigName.svelte";
+   import FitText from "./FitText.svelte";
+   import NextRun from "./NextRun.svelte";
++  import QueueDialog from "./QueueDialog.svelte";
+   import type { RestartPhase, TaskItem } from "./types";
+ 
+   /**
+    * Where the scheduler is rendered.
+-   *
+-   * `sidebar` is the fixed nav column of the desktop layout: the card keeps the
+-   * width of that column and nothing floats over it. `sheet` is the drawer the
+-   * mobile layout opens: the card takes the whole column, and the drawer's close
+-   * button floats over the top right corner of the title row, so the row keeps
+-   * that corner clear.
+    */
+   export type SchedulerMode = "sidebar" | "sheet";
+ 
+@@ -44,6 +42,8 @@
+     onOverviewClick?: () => void;
+     /** Layout of the column that holds the card, `sidebar` when omitted */
+     mode?: SchedulerMode;
++    /** Optional external handler to open a shared full-queue modal */
++    onOpenFullQueue?: () => void;
+     class?: string;
+   };
+   let {
+@@ -55,10 +55,13 @@
+     restartPhase: restartPhaseOverride,
+     onOverviewClick,
+     mode = "sidebar",
++    onOpenFullQueue,
+     class: className,
+   }: $props = $props();
+ 
+   const isSheet = $derived(mode === "sheet");
++  let queueExpanded = $state(false);
++  let queueDialogOpen = $state(false);
+ 
+   // The label of the worker state, as the status at the right of the title row
+   const statusText = $derived.by(() => {
+@@ -76,49 +79,48 @@
+     if (workerState === "resuming") return t.Scheduler.Resuming();
+     return workerState;
+   });
+-  // Status sizes, largest first: the label steps down to text-xs when it does
+-  // not fit the reserve at text-sm
++
++  const statusColorClass = $derived.by(() => {
++    if (workerState === "error" || workerState === "disconnected") return "text-destructive";
++    if (workerState === "scheduler-stopping" || workerState === "scheduler-waiting") {
++      return "text-amber-600 dark:text-amber-400";
++    }
++    if (workerState === "idle") return "text-muted-foreground";
++    return "text-primary";
++  });
++
+   const STATUS_SIZES = [
+     { probe: "text-sm", display: "text-sm" },
+     { probe: "text-xs", display: "text-xs" },
+   ];
+ 
+   const displayState = useWorkerState(() => workerState);
+-  const isRunning = $derived(taskRunning && displayState.value !== "idle");
+-  // The circle icon of the task rows spins while a task runs; the pending half
+-  // of the summary row follows the same rule (its waiting half never spins)
++  const isRunning = $derived(Boolean(taskRunning && displayState.value !== "idle"));
+   const spinTaskIcon = $derived(isRunning && displayState.value !== "error");
+ 
+-  // Restart topic: a non-empty phase means a graceful backend restart is in
+-  // progress ('done' is pushed right before the topic is cleared)
+   const restartClient = useTopic<RestartTopicLike>("Restart");
+   const restartPhase = $derived(
+     restartPhaseOverride === undefined ? (restartClient.data?.phase ?? null) : restartPhaseOverride,
+   );
+   const isBackendRestarting = $derived(restartPhase !== null && restartPhase !== "done");
+-  // 'shutting-down' = the resume list is frozen and the backend is about to
+-  // exit: a config recorded for the resume cannot cancel it any more (the
+-  // backend refuses, the config resumes after the restart)
+   const isResumeFrozen = $derived(restartPhase === "shutting-down");
+ 
+-  // Show 3 tasks, or 2 if a task is running (the running task is filtered out
+-  // of the queue lists, it is never shown as a next task). Each row keeps the
+-  // list it came from: a due (pending) row spins its circle, a later (waiting)
+-  // row shows the static hourglass.
+-  let nextTasksToShow = $derived.by(() => {
+-    let rows = [
+-      ...taskPending.map((task) => ({ task, waiting: false })),
++  const filteredPending = $derived(
++    isRunning ? taskPending.filter((task) => task.TaskName !== taskRunning) : taskPending,
++  );
++
++  // Collapsed preview shows up to 4 visible task slots (running + 3 next, or 4 next when idle)
++  const nextTasksToShow = $derived.by(() => {
++    const rows = [
++      ...filteredPending.map((task) => ({ task, waiting: false })),
+       ...taskWaiting.map((task) => ({ task, waiting: true })),
+     ];
+-    if (isRunning) {
+-      rows = rows.filter((row) => row.task.TaskName !== taskRunning);
+-    }
+-    const limit = 3 - (isRunning ? 1 : 0);
++    const limit = 4 - (isRunning ? 1 : 0);
+     return rows.slice(0, limit);
+   });
+ 
+-  // Summary of the whole task table: the task rows only show the head of the
+-  // queue, the summary carries the totals of both lists (a zero side is dropped)
++  const totalQueueCount = $derived(taskPending.length + taskWaiting.length);
++  const hiddenCount = $derived(Math.max(0, filteredPending.length + taskWaiting.length - nextTasksToShow.length));
+   const hasTaskSummary = $derived(taskPending.length > 0 || taskWaiting.length > 0);
+ 
+   let showNoTask = $state(false);
+@@ -168,27 +170,34 @@
+   }
+   function handleKill(e: Event) {
+     e.stopPropagation();
+-    // during a graceful restart wait the default kill also cancels the resume
+     killRpc.call("kill", { config: config_name });
+   }
+   function handleKillKeepResume(e: Event) {
+     e.stopPropagation();
+-    // force stop now, the worker is still resumed after the backend restart
+     killKeepResumeRpc.call("kill", { config: config_name, restart_resume: true });
+   }
+   function handleCancelResume(e: Event) {
+     e.stopPropagation();
+-    // "restarting" / "resuming" entry: stop = cancel the auto-resume
+     killRpc.call("kill", { config: config_name });
+   }
++  function toggleQueueExpand(e: Event) {
++    e.stopPropagation();
++    queueExpanded = !queueExpanded;
++  }
++  function openFullQueue(e: Event) {
++    e.stopPropagation();
++    if (onOpenFullQueue) {
++      onOpenFullQueue();
++    } else {
++      queueDialogOpen = true;
++    }
++  }
+ </script>
+ 
+ <div
+   data-slot="scheduler"
+   class={cn(
+     "relative flex flex-col border-muted-foreground/35 px-3 pb-3",
+-    // The sidebar column has a width of its own; a drawer hands the card the
+-    // whole column and expects it to fill it
+     isSheet ? "max-w-none" : "max-w-60",
+     className,
+   )}
+@@ -198,139 +207,186 @@
+   tabindex="0"
+ >
+   <!-- Title -->
+-  <!-- Keep h-12 aligned with AppHeader bottom (h-12 = 48px) -->
+-  <!-- minor padding-left for visual compensation of title -->
+-  <!-- In a drawer the close button floats over the right end of this row: it
+-       is 32px wide and sits `right` from the edge of the sheet, while the row
+-       already ends 12px inside it (the card's px-3). The reserve is what keeps
+-       a gap between the right-aligned state and the button:
+-       gap = padding-right + 12 - 32 - right.
+-       A wide drawer (right-2.5, 10px) keeps 4px (34 + 12 - 32 - 10); a narrow
+-       one moves the button to 4px from the edge and closes the gap to 0
+-       (24 + 12 - 32 - 4), so the reserve drops from 34px to 24px and the row
+-       hands the config name 10px more. The breakpoint is the sheet's own width
+-       (the sheet is the container `sheet`). -->
+   <div class={cn("flex h-12 items-center gap-1 pl-0.25", isSheet && "pr-8.5 @max-[360px]/sheet:pr-6")}>
+-    <!-- Config Name: takes whatever the state leaves, so a wider column shows
+-         more of the name (it is truncated, never wrapped past two lines) -->
+     <ConfigName text={config_name} class="min-w-0 flex-1" />
+-    <!-- Worker Status: a fixed reserve, not the leftover, so the states of
+-         different lengths line up on the right instead of moving the name. The
+-         reserve is the width this text had while the name was fixed at 120px:
+-         a 240px card, minus its two 12px paddings (216), minus the 1px pl-0.25
+-         and the 4px gap of this row, minus those 120px, i.e. 90px.
+-         The text steps down to text-xs when the label does not fit at text-sm
+-         (the same mechanism the config name uses), so no label has to be cut:
+-         "Desconectado" is 90px at text-sm and 77px at text-xs. A label that
+-         still does not fit at text-xs wraps at its spaces into a second line,
+-         and one that would need a third line ends in an ellipsis, so the 48px
+-         title row can never grow.
+-         A narrow sheet hands 10px of the reserve to the config name. The
+-         smaller box is where the step down pays off: at 80px "Desconectado"
+-         and "Disconnected" fit on one line at text-xs, while every label of
+-         every locale stays within two lines. The breakpoint is the sheet's own
+-         width (the sheet is the container `sheet`). -->
+-    <div
+-      class={cn(
+-        "w-22.5 shrink-0 text-right @max-[360px]/sheet:w-20",
+-        workerState === "error" ? "text-destructive" : "text-primary",
+-      )}
+-    >
++    <div class={cn("w-22.5 shrink-0 text-right @max-[360px]/sheet:w-20", statusColorClass)}>
+       <FitText text={statusText} sizes={STATUS_SIZES} textClass="font-semibold" />
+     </div>
+   </div>
+ 
+-  <hr class="mb-1" />
++  <hr class="mb-1.5" />
+ 
+-  <!-- Task list: always 4 rows tall (up to 3 tasks + the summary row in the
+-       last one), so the card height never follows the queue content. A row is
+-       one text-xs line (1rem) and the empty rows of a short queue keep their
+-       track. No bottom padding: the last row ends the block.
+-       grid-cols-1 makes the single column minmax(0, 1fr): without the zero
+-       minimum the column is sized by the min-content width of its rows, and a
+-       task name is one unbreakable line (truncate sets white-space: nowrap), so
+-       a long name would widen the whole row past the card. -->
+-  <div class="mb-1 grid grid-cols-1 grid-rows-[repeat(4,1rem)] gap-0.5 pt-0.5 text-sm">
+-    {#if taskRunning || nextTasksToShow.length > 0}
+-      <!-- Task running -->
++  <!-- Task queue section -->
++  <div data-slot="scheduler-queue" class="mb-2 flex flex-col gap-1 text-sm">
++    {#if taskRunning || nextTasksToShow.length > 0 || hasTaskSummary}
++      <!-- Running task highlight -->
+       {#if isRunning}
+-        <div class="flex items-center gap-1">
+-          <ConfigState {workerState} displayIdle={true} iconClass="h-3 w-3" class="shrink-0" />
+-          <!-- min-w-0 on a truncating flex item: without it the item keeps its
+-               min-content width (the whole name, as it is one line) and is
+-               clipped at that width instead of at the row, so no ellipsis -->
+-          <span class="min-w-0 flex-1 truncate text-xs">{taskRunning}</span>
+-          <span class="min-w-8 shrink-0 text-right text-xs">{t.Scheduler.Now()}</span>
++        <div
++          data-slot="scheduler-running-row"
++          class="flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/8 px-1.5 py-1"
++          title={taskRunning}
++        >
++          <ConfigState {workerState} displayIdle={true} iconClass="h-3.5 w-3.5" class="shrink-0" />
++          <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{taskRunning}</span>
++          <span class="shrink-0 rounded bg-primary/15 px-1 py-0.25 text-[10px] font-semibold text-primary">
++            {t.Scheduler.Now()}
++          </span>
+         </div>
+       {/if}
+-      <!-- Task next: the icon tells due (pending, circle) from later (waiting,
+-           hourglass); a due row spins while a task runs, the waiting rows and
+-           the hourglass never spin. The hourglass is a solid glyph (the circles
+-           are dashed): /70 compensates its heavier look -->
+-      {#each nextTasksToShow as row}
+-        <div class="flex items-center gap-1 text-muted-foreground">
+-          {#if row.waiting}
+-            <Hourglass class="h-3 w-3 shrink-0 text-muted-foreground/70" strokeWidth="2" />
+-          {:else}
+-            <CircleDotDashed
+-              class={cn("h-3 w-3 shrink-0 text-muted-foreground", spinTaskIcon ? "animate-spin" : "")}
+-              strokeWidth="2"
+-            />
+-          {/if}
+-          <span class="min-w-0 flex-1 truncate text-xs">{row.task.TaskName}</span>
+-          <!-- now, hh:mm, >24h -->
+-          <NextRun timestamp={row.task.NextRun} class="min-w-8 shrink-0 text-right text-xs" />
+-        </div>
+-      {/each}
+-      <!-- Summary row: pending (due) and waiting (scheduled) halves of the
+-           whole task table, laid out in one line with a gap, left aligned. A
+-           zero half is dropped and the other keeps its place; the pending
+-           icon spins with the task rows, the hourglass never does. -->
+-      {#if hasTaskSummary}
+-        <div class="row-start-4 flex items-center gap-2 text-muted-foreground">
+-          {#if taskPending.length > 0}
+-            <div class="flex min-w-0 items-center gap-1">
+-              <CircleDotDashed class={cn("h-3 w-3 shrink-0", spinTaskIcon ? "animate-spin" : "")} strokeWidth="2" />
+-              <span class="min-w-0 truncate text-xs">{t.Scheduler.PendingCount({ count: taskPending.length })}</span>
++
++      {#if queueExpanded}
++        <!-- Full inline scrollable queue -->
++        <div
++          data-slot="scheduler-expanded-list"
++          class="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-border/60 bg-muted/25 p-1.5"
++        >
++          {#if filteredPending.length > 0}
++            <div class="flex items-center justify-between px-1 pt-0.5 text-[10px] font-semibold text-muted-foreground">
++              <span>{t.Scheduler.PendingSection()}</span>
++              <span class="tabular-nums">{filteredPending.length}</span>
+             </div>
++            {#each filteredPending as task, i (`exp-p-${i}-${task.TaskName}`)}
++              <div class="flex items-start gap-1.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-muted/60">
++                <CircleDotDashed
++                  class={cn("mt-0.5 h-3 w-3 shrink-0 text-primary/80", spinTaskIcon && "animate-spin")}
++                  strokeWidth="2"
++                />
++                <span class="min-w-0 flex-1 text-xs leading-4 text-foreground/90 wrap-break-word" title={task.TaskName}>
++                  {task.TaskName}
++                </span>
++                <NextRun timestamp={task.NextRun} class="shrink-0 text-right text-[11px] leading-4 text-muted-foreground" />
++              </div>
++            {/each}
+           {/if}
++
+           {#if taskWaiting.length > 0}
+-            <div class="flex min-w-0 items-center gap-1">
+-              <Hourglass class="h-3 w-3 shrink-0 text-muted-foreground/70" strokeWidth="2" />
+-              <span class="min-w-0 truncate text-xs">{t.Scheduler.WaitingCount({ count: taskWaiting.length })}</span>
++            <div
++              class={cn(
++                "flex items-center justify-between px-1 text-[10px] font-semibold text-muted-foreground",
++                filteredPending.length > 0 && "mt-1 border-t border-border/50 pt-1.5",
++              )}
++            >
++              <span>{t.Scheduler.WaitingSection()}</span>
++              <span class="tabular-nums">{taskWaiting.length}</span>
+             </div>
++            {#each taskWaiting as task, i (`exp-w-${i}-${task.TaskName}`)}
++              <div class="flex items-start gap-1.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-muted/60">
++                <Hourglass class="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground/70" strokeWidth="2" />
++                <span class="min-w-0 flex-1 text-xs leading-4 wrap-break-word" title={task.TaskName}>
++                  {task.TaskName}
++                </span>
++                <NextRun timestamp={task.NextRun} class="shrink-0 text-right text-[11px] leading-4" />
++              </div>
++            {/each}
+           {/if}
+         </div>
++      {:else}
++        <!-- Compact queue preview -->
++        <div data-slot="scheduler-task-list" class="grid grid-cols-1 gap-0.5 pt-0.5">
++          {#each nextTasksToShow as row}
++            <div class="flex h-4.5 items-center gap-1.5 px-1 text-muted-foreground" title={row.task.TaskName}>
++              {#if row.waiting}
++                <Hourglass class="h-3 w-3 shrink-0 text-muted-foreground/70" strokeWidth="2" />
++              {:else}
++                <CircleDotDashed
++                  class={cn("h-3 w-3 shrink-0 text-muted-foreground", spinTaskIcon ? "animate-spin" : "")}
++                  strokeWidth="2"
++                />
++              {/if}
++              <span class="min-w-0 flex-1 truncate text-xs">{row.task.TaskName}</span>
++              <NextRun timestamp={row.task.NextRun} class="min-w-8 shrink-0 text-right text-xs" />
++            </div>
++          {/each}
++        </div>
++      {/if}
++
++      <!-- Summary & Queue Controls Footer -->
++      {#if hasTaskSummary}
++        <div
++          data-slot="scheduler-summary"
++          class="mt-0.5 flex items-center justify-between gap-1 rounded-md bg-muted/45 px-1.5 py-1 text-muted-foreground"
++        >
++          <button
++            type="button"
++            data-slot="scheduler-expand-btn"
++            onclick={toggleQueueExpand}
++            title={queueExpanded ? t.Scheduler.CollapseQueue() : t.Scheduler.ExpandQueue()}
++            class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left transition-colors hover:text-foreground"
++          >
++            {#if taskPending.length > 0}
++              <div data-slot="summary-pending" class="flex min-w-0 items-center gap-1">
++                <CircleDotDashed
++                  class={cn("h-3 w-3 shrink-0", spinTaskIcon ? "animate-spin text-primary" : "")}
++                  strokeWidth="2"
++                />
++                <span class="min-w-0 truncate text-[11px] font-medium tabular-nums">
++                  {t.Scheduler.PendingCount({ count: taskPending.length })}
++                </span>
++              </div>
++            {/if}
++            {#if taskWaiting.length > 0}
++              <div data-slot="summary-waiting" class="flex min-w-0 items-center gap-1">
++                <Hourglass class="h-3 w-3 shrink-0 text-muted-foreground/70" strokeWidth="2" />
++                <span class="min-w-0 truncate text-[11px] tabular-nums">
++                  {t.Scheduler.WaitingCount({ count: taskWaiting.length })}
++                </span>
++              </div>
++            {/if}
++          </button>
++
++          <div class="flex shrink-0 items-center gap-0.5">
++            {#if hiddenCount > 0 || queueExpanded}
++              <button
++                type="button"
++                data-slot="scheduler-expand-icon"
++                onclick={toggleQueueExpand}
++                title={queueExpanded ? t.Scheduler.CollapseQueue() : t.Scheduler.ExpandQueue()}
++                aria-label={queueExpanded ? t.Scheduler.CollapseQueue() : t.Scheduler.ExpandQueue()}
++                class="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
++              >
++                {#if queueExpanded}
++                  <ChevronUp class="h-3.5 w-3.5" />
++                {:else}
++                  <ChevronDown class="h-3.5 w-3.5" />
++                {/if}
++              </button>
++            {/if}
++            {#if totalQueueCount > 0}
++              <button
++                type="button"
++                data-slot="scheduler-full-queue-btn"
++                onclick={openFullQueue}
++                title={t.Scheduler.FullQueue()}
++                aria-label={t.Scheduler.FullQueue()}
++                class="flex h-5 w-5 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-background hover:text-primary"
++              >
++                <Maximize2 class="h-3 w-3" />
++              </button>
++            {/if}
++          </div>
++        </div>
+       {/if}
+     {:else if showNoTask}
+-      <div class="flex items-center justify-center gap-1 text-muted-foreground">
++      <div class="flex h-16 items-center justify-center gap-1 text-muted-foreground">
+         <span class="shrink-0 text-xs">{t.Scheduler.NoTask()}</span>
+       </div>
+     {/if}
+   </div>
+ 
+-  <!-- Buttons: fixed h-7 row so the card height does not follow the button
+-       sizes (the filled pill is h-6, the outlined pill and the icon buttons
+-       are h-7) -->
+-  <div class="flex h-7 items-center gap-1">
++  <!-- Buttons: fixed h-7 row -->
++  <div data-slot="scheduler-actions" class="flex h-7 items-center gap-1">
+     {#if displayState.value === "idle" || displayState.value === "error"}
+-      <!-- idle, show one start button-->
+       <ActionStart onclick={handleStart} title={t.Scheduler.Start()} />
+     {:else if displayState.value === "starting"}
+       <ActionStart disabled title={t.Scheduler.Start()} />
+     {:else if displayState.value === "running" || displayState.value === "scheduler-waiting"}
+-      <!-- running: kill (flex-1) + scheduler stop (right) -->
+       <ActionKill onclick={handleKill} title={t.Scheduler.Kill()} class="flex-1" />
+       <ActionSchedulerStop onclick={handleSchedulerStop} title={t.Scheduler.SchedulerStop()} />
+     {:else if displayState.value === "scheduler-stopping"}
+       {#if isBackendRestarting}
+-        <!-- backend graceful restart: the wide button force-stops and keeps the
+-             auto-resume, the round X stops without resuming (the default kill
+-             cancels the pending resume) -->
+         <ActionKill onclick={handleKillKeepResume} title={t.Scheduler.KillKeepResume()} class="flex-1" />
+         <ActionCancelResume onclick={handleKill} title={t.Scheduler.KillNoResume()} />
+       {:else}
+-        <!-- scheduler-stopping: kill (flex-1) + scheduler continue (right) -->
+         <ActionKill disabled={isStoppingDebouncing} onclick={handleKill} title={t.Scheduler.Kill()} class="flex-1" />
+         <ActionSchedulerContinue
+           disabled={isStoppingDebouncing}
+@@ -339,20 +395,28 @@
+         />
+       {/if}
+     {:else if displayState.value === "restarting" || displayState.value === "updating"}
+-      <!-- restarting / updating: the backend will resume it, start is disabled;
+-           the round button cancels the auto-resume (disabled once the resume
+-           list is frozen: 'shutting-down' is beyond the point of no return) -->
+       <ActionStart disabled title={t.Scheduler.Start()} class="flex-1" />
+       <ActionCancelResume onclick={handleCancelResume} disabled={isResumeFrozen} title={t.Scheduler.CancelResume()} />
+     {:else if displayState.value === "resuming"}
+-      <!-- queued for auto-resume: start is refused (it starts by itself soon),
+-           a stop cancels the resume -->
+       <ActionStart disabled title={t.Scheduler.Start()} class="flex-1" />
+       <ActionCancelResume onclick={handleCancelResume} title={t.Scheduler.CancelResume()} />
+     {:else if displayState.value === "killing" || displayState.value === "force-killing" || displayState.value === "disconnected"}
+-      <!-- killing: kill (flex-1) + scheduler stop (right) -->
+       <ActionKill disabled title={t.Scheduler.Kill()} class="flex-1" />
+       <ActionSchedulerStop disabled title={t.Scheduler.SchedulerStop()} />
+     {/if}
+   </div>
+ </div>
++
++{#if !onOpenFullQueue}
++  <QueueDialog
++    bind:open={queueDialogOpen}
++    {config_name}
++    {workerState}
++    {statusText}
++    {isRunning}
++    {spinTaskIcon}
++    {taskRunning}
++    {taskPending}
++    {taskWaiting}
++  />
++{/if}
+diff --git a/frontend/src/lib/components/scheduler/Scheduler.test.ts b/frontend/src/lib/components/scheduler/Scheduler.test.ts
+index b7d236e..f9decc0 100644
+--- a/frontend/src/lib/components/scheduler/Scheduler.test.ts
++++ b/frontend/src/lib/components/scheduler/Scheduler.test.ts
+@@ -1,11 +1,5 @@
+ /**
+  * Tests for the scheduler card (Scheduler.svelte)
+- *
+- * The worker state picks the button row of the card and, for a worker that is
+- * stopping or parked for a graceful backend restart, the Restart topic phase
+- * picks the variant within that row. The tests drive the phase through the
+- * prop the dev page overrides; the prop-less mounts cover the production path
+- * (the phase comes from the topic then).
+  */
+ import { mount, unmount } from "svelte";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+@@ -19,21 +13,14 @@ import type { RestartPhase, TaskItem } from "./types";
+ 
+ vi.stubGlobal("WebSocket", FakeWebSocket);
+ 
+-// mount() is generic over the component's props/exports, so its return type
+-// cannot be spelled with ReturnType; the array only holds component handles
+-// for unmount.
+ let mounted: any[] = [];
+ 
+-/**
+- * Mounts the card; an undefined phase reads the Restart topic like production.
+- * The queue lists are the only source of the task rows and of the summary
+- * counts, an empty queue renders the no-task placeholder instead.
+- */
+ async function mountScheduler(
+   workerState: WORKER_STATE,
+   restartPhase?: RestartPhase | null,
+   queue?: { pending?: TaskItem[]; waiting?: TaskItem[] },
+   taskRunning?: string,
++  onOverviewClick?: () => void,
+ ) {
+   const target = document.createElement("div");
+   document.body.appendChild(target);
+@@ -46,6 +33,7 @@ async function mountScheduler(
+       taskRunning,
+       taskPending: queue?.pending ?? [],
+       taskWaiting: queue?.waiting ?? [],
++      onOverviewClick,
+     },
+   });
+   mounted.push(component);
+@@ -53,63 +41,59 @@ async function mountScheduler(
+   return target;
+ }
+ 
+-/** `count` due tasks of a queue fixture */
+ function pendingTasks(count: number): TaskItem[] {
+   const base = Math.floor(Date.now() / 1000);
+   return Array.from({ length: count }, (_, i) => ({ TaskName: `Pending${i + 1}`, NextRun: base }));
+ }
+ 
+-/** `count` tasks scheduled later of a queue fixture */
+ function waitingTasks(count: number): TaskItem[] {
+   const base = Math.floor(Date.now() / 1000) + 3600;
+   return Array.from({ length: count }, (_, i) => ({ TaskName: `Waiting${i + 1}`, NextRun: base + 3600 * i }));
+ }
+ 
+-/** Buttons of the card in render order (an icon-only button has no text) */
++/** Action buttons of the card in render order (an icon-only button has no text) */
+ function buttons(target: HTMLElement) {
+-  return Array.from(target.querySelectorAll("button"));
++  return Array.from(target.querySelectorAll('[data-slot="scheduler-actions"] button')) as HTMLButtonElement[];
+ }
+ 
+-/** Labels of the buttons, icon-only ones keep an empty label */
+ function labels(target: HTMLElement) {
+   return buttons(target).map((button) => button.textContent?.trim() ?? "");
+ }
+ 
+-/** True when the button renders the lucide icon of that name */
+ function hasIcon(button: HTMLElement, name: string) {
+   return button.querySelector(`svg.lucide-${name}`) !== null;
+ }
+ 
+-/**
+- * Task rows of the card in render order: the running row first, then the next
+- * rows (the no-task placeholder comes through as a row without an icon)
+- */
+ function taskRows(target: HTMLElement) {
+-  const list = [...target.querySelectorAll("div")].find((el) => el.classList.contains("grid-rows-[repeat(4,1rem)]"));
+-  if (!list) return [];
+-  return [...list.children]
+-    .filter((row) => !row.classList.contains("row-start-4"))
+-    .map((row) => {
++  const rows: { text: string; icon: string; spin: boolean }[] = [];
++  const runningRow = target.querySelector('[data-slot="scheduler-running-row"]');
++  if (runningRow) {
++    const svg = runningRow.querySelector("svg");
++    const icon = [...(svg?.classList ?? [])].find((name) => name.startsWith("lucide-") && name !== "lucide-icon");
++    const spin =
++      (svg?.classList.contains("animate-spin") ?? false) ||
++      (svg?.parentElement?.classList.contains("animate-spin") ?? false);
++    rows.push({ text: runningRow.querySelector("span")?.textContent?.trim() ?? "", icon: icon ?? "", spin });
++  }
++  const list = target.querySelector('[data-slot="scheduler-task-list"]');
++  if (list) {
++    for (const row of list.children) {
+       const svg = row.querySelector("svg");
+       const icon = [...(svg?.classList ?? [])].find((name) => name.startsWith("lucide-") && name !== "lucide-icon");
+-      // a wrapper (ConfigState) may carry the spin class instead of the svg
+       const spin =
+         (svg?.classList.contains("animate-spin") ?? false) ||
+         (svg?.parentElement?.classList.contains("animate-spin") ?? false);
+-      return { text: row.querySelector("span")?.textContent?.trim() ?? "", icon: icon ?? "", spin };
+-    });
++      rows.push({ text: row.querySelector("span")?.textContent?.trim() ?? "", icon: icon ?? "", spin });
++    }
++  }
++  return rows;
+ }
+ 
+-/**
+- * Cells of the queue summary row in render order -- pending (left) then waiting
+- * (right); an empty array when the card renders no summary row
+- */
+ function summaryCells(target: HTMLElement) {
+-  const row = [...target.querySelectorAll("div")].find((el) => el.classList.contains("row-start-4"));
++  const row = target.querySelector('[data-slot="scheduler-summary"]');
+   if (!row) return [];
+-  return [...row.querySelectorAll(":scope > div")].map((cell) => {
++  return [...row.querySelectorAll('[data-slot^="summary-"]')].map((cell) => {
+     const svg = cell.querySelector("svg");
+-    // lucide renders "lucide-icon lucide lucide-<name> ...": skip the generic ones
+     const icon = [...(svg?.classList ?? [])].find((name) => name.startsWith("lucide-") && name !== "lucide-icon");
+     return {
+       text: cell.textContent?.trim() ?? "",
+@@ -119,15 +103,10 @@ function summaryCells(target: HTMLElement) {
+   });
+ }
+ 
+-/**
+- * True when the button is a bits-ui tooltip trigger (it marks one with a
+- * `data-tooltip-trigger` attribute, also while the tooltip is closed)
+- */
+ function hasTooltip(button: HTMLElement) {
+   return button.hasAttribute("data-tooltip-trigger");
+ }
+ 
+-/** Args of the kill rpcs the last socket sent, in order */
+ function killCalls() {
+   const ws = FakeWebSocket.last;
+   if (!ws) return [];
+@@ -138,16 +117,12 @@ function killCalls() {
+ }
+ 
+ beforeEach(() => {
+-  // The mounted card subscribes the topics: fake timers keep a pending
+-  // reconnect of the shared websocket client from firing into the next test.
+   vi.useFakeTimers();
+   FakeWebSocket.reset();
+   vi.clearAllMocks();
+ });
+ 
+ afterEach(() => {
+-  // Unmount every component the test mounted, even on assertion failure: a
+-  // leaked component keeps its effects (the topic subscriptions) alive.
+   for (const component of mounted) {
+     unmount(component);
+   }
+@@ -159,8 +134,6 @@ afterEach(() => {
+ 
+ describe("TestSchedulerStopButtons", () => {
+   it("renders the graceful actions and the cancel as circle icons", async () => {
+-    // The round buttons are the lucide circle-* icons themselves (no frame of
+-    // their own); the cross is lucide's own circle-x, never a rotated plus
+     const running = await mountScheduler("running", null);
+     expect(hasIcon(buttons(running)[1], "circle-pause")).toBe(true);
+ 
+@@ -180,8 +153,6 @@ describe("TestSchedulerStopButtons", () => {
+     expect(labels(target)).toEqual([t.Scheduler.Kill(), ""]);
+     expect(hasIcon(continueRunning, "circle-play")).toBe(true);
+ 
+-    // Both buttons are debounced for a second after the worker entered the
+-    // state, so a double click cannot send a second command
+     expect(kill.disabled).toBe(true);
+     expect(continueRunning.disabled).toBe(true);
+     vi.advanceTimersByTime(1000);
+@@ -191,17 +162,11 @@ describe("TestSchedulerStopButtons", () => {
+   });
+ 
+   it("swaps in the restart variants during a restart", async () => {
+-    // Both phases of the graceful stop (the workers are still stopping during
+-    // 'shutting-down') and a leftover stopping worker while the new backend
+-    // resumes keep the restart variants: a stop now still has a resume intent
+-    // to keep or to cancel. The row keeps the shape of the other states: one
+-    // wide button and one round X.
+     for (const phase of ["stopping", "shutting-down", "resuming"] as const) {
+       const target = await mountScheduler("scheduler-stopping", phase);
+       const [keepResume, noResume] = buttons(target);
+       expect(labels(target)).toEqual([t.Scheduler.KillKeepResume(), ""]);
+       expect(hasIcon(noResume, "circle-x")).toBe(true);
+-      // a stopping worker is not in the frozen resume list: both are live
+       expect(keepResume.disabled).toBe(false);
+       expect(noResume.disabled).toBe(false);
+     }
+@@ -213,10 +178,8 @@ describe("TestSchedulerStopButtons", () => {
+     await flushEffects();
+ 
+     const [keepResume, noResume] = buttons(target);
+-    // the wide button force-stops and keeps the auto-resume
+     keepResume.click();
+     await flushEffects();
+-    // the round X stops without resuming: the default kill cancels it
+     noResume.click();
+     await flushEffects();
+ 
+@@ -224,8 +187,6 @@ describe("TestSchedulerStopButtons", () => {
+   });
+ 
+   it("goes back to the plain stop once the restart is done", async () => {
+-    // 'done' is transient (pushed right before the topic is cleared) and does
+-    // not count as a restart in progress
+     const target = await mountScheduler("scheduler-stopping", "done");
+     expect(labels(target)).toEqual([t.Scheduler.Kill(), ""]);
+     expect(hasIcon(buttons(target)[1], "circle-play")).toBe(true);
+@@ -243,8 +204,6 @@ describe("TestSchedulerCancelResume", () => {
+   });
+ 
+   it("refuses the cancel once the resume list is frozen (F4)", async () => {
+-    // 'shutting-down' is the point of no return: the resume file is written
+-    // from the frozen list, the backend refuses a cancel from there on
+     const target = await mountScheduler("restarting", "shutting-down");
+     const [start, cancel] = buttons(target);
+     expect(start.disabled).toBe(true);
+@@ -253,8 +212,6 @@ describe("TestSchedulerCancelResume", () => {
+   });
+ 
+   it("cancels a queued resume of the new backend", async () => {
+-    // 'resuming' has no process yet, a stop always cancels the queue entry
+-    // (the frozen list of the previous restart does not apply to it)
+     const target = await mountScheduler("resuming", "shutting-down");
+     const [start, cancel] = buttons(target);
+     expect(start.disabled).toBe(true);
+@@ -300,33 +257,22 @@ describe("TestSchedulerTaskSummary", () => {
+     const target = await mountScheduler("running", null, undefined, "Pending1");
+     expect(summaryCells(target)).toEqual([]);
+   });
+-
+-  it("reserves the height of 4 rows, the summary in the last one", async () => {
+-    // The block keeps its 4 row tracks (3 tasks + the summary row) whether the
+-    // queue is full or short, so the card height never follows the content; the
+-    // summary is pinned to the last track, so nothing renders below it.
+-    const target = await mountScheduler("running", null, { pending: pendingTasks(4), waiting: waitingTasks(3) });
+-    const list = [...target.querySelectorAll("div")].find((el) => el.classList.contains("grid-rows-[repeat(4,1rem)]"));
+-    expect(list).toBeDefined();
+-    const summaryRow = [...(list?.children ?? [])].find((el) => el.classList.contains("row-start-4"));
+-    expect(summaryRow).toBeDefined();
+-  });
+ });
+ 
+ describe("TestSchedulerTaskRowIcons", () => {
+   it("keeps the circle on due rows and the static hourglass on later rows", async () => {
+-    // Running: the running row (ConfigState circle) plus at most 2 next rows,
+-    // so the second due task and the first waiting task are listed
++    // Running: the running row plus at most 3 next rows
+     const target = await mountScheduler(
+       "running",
+       null,
+-      { pending: pendingTasks(2), waiting: waitingTasks(2) },
++      { pending: pendingTasks(2), waiting: waitingTasks(3) },
+       "Pending1",
+     );
+     expect(taskRows(target)).toEqual([
+       { text: "Pending1", icon: "lucide-circle-play", spin: true },
+       { text: "Pending2", icon: "lucide-circle-dot-dashed", spin: true },
+       { text: "Waiting1", icon: "lucide-hourglass", spin: false },
++      { text: "Waiting2", icon: "lucide-hourglass", spin: false },
+     ]);
+   });
+ 
+@@ -340,11 +286,57 @@ describe("TestSchedulerTaskRowIcons", () => {
+   });
+ });
+ 
++describe("TestSchedulerExpandAndFullQueue", () => {
++  it("expands inline to reveal all pending and waiting tasks without navigating", async () => {
++    const onOverview = vi.fn();
++    const target = await mountScheduler(
++      "running",
++      null,
++      { pending: pendingTasks(12), waiting: waitingTasks(8) },
++      "Pending1",
++      onOverview,
++    );
++
++    expect(target.querySelector('[data-slot="scheduler-expanded-list"]')).toBeNull();
++    const expandBtn = target.querySelector<HTMLButtonElement>('[data-slot="scheduler-expand-btn"]')!;
++    expandBtn.click();
++    await flushEffects();
++
++    const expanded = target.querySelector('[data-slot="scheduler-expanded-list"]')!;
++    expect(expanded).not.toBeNull();
++    expect(expanded.textContent).toContain("Pending12");
++    expect(expanded.textContent).toContain("Waiting8");
++    expect(onOverview).not.toHaveBeenCalled();
++
++    expandBtn.click();
++    await flushEffects();
++    expect(target.querySelector('[data-slot="scheduler-expanded-list"]')).toBeNull();
++  });
++
++  it("opens the full queue dialog when clicking the full-queue button", async () => {
++    const onOverview = vi.fn();
++    const target = await mountScheduler(
++      "running",
++      null,
++      { pending: pendingTasks(15), waiting: waitingTasks(10) },
++      "Pending1",
++      onOverview,
++    );
++
++    const openDialogBtn = target.querySelector<HTMLButtonElement>('[data-slot="scheduler-full-queue-btn"]')!;
++    openDialogBtn.click();
++    await flushEffects();
++
++    const dialog = document.body.querySelector('[data-slot="queue-dialog"]');
++    expect(dialog).not.toBeNull();
++    expect(dialog?.textContent).toContain("Pending15");
++    expect(dialog?.textContent).toContain("Waiting10");
++    expect(onOverview).not.toHaveBeenCalled();
++  });
++});
++
+ describe("TestSchedulerTooltips", () => {
+   it("keeps the tooltip on the icon-only buttons only", async () => {
+-    // A button that shows its own name as its label needs no tooltip repeating
+-    // it; an icon-only button has no other place for its name, so its tooltip
+-    // is the name.
+     const running = await mountScheduler("running", null);
+     const [kill, schedulerStop] = buttons(running);
+     expect(hasTooltip(kill)).toBe(false);
+@@ -366,7 +358,6 @@ describe("TestSchedulerRestartTopic", () => {
+     const ws = FakeWebSocket.last!;
+     ws.serverOpen();
+ 
+-    // no restart in progress: the plain stop
+     expect(labels(target)).toEqual([t.Scheduler.Kill(), ""]);
+ 
+     ws.serverMessage(JSON.stringify({ t: "Restart", o: "full", v: { phase: "stopping" } }));
+@@ -374,7 +365,6 @@ describe("TestSchedulerRestartTopic", () => {
+     expect(labels(target)).toEqual([t.Scheduler.KillKeepResume(), ""]);
+     expect(hasIcon(buttons(target)[1], "circle-x")).toBe(true);
+ 
+-    // the queue was processed: the topic holds 'done' until it is cleared
+     ws.serverMessage(JSON.stringify({ t: "Restart", o: "full", v: { phase: "done" } }));
+     await flushEffects();
+     expect(labels(target)).toEqual([t.Scheduler.Kill(), ""]);
+diff --git a/frontend/src/lib/components/scheduler/index.ts b/frontend/src/lib/components/scheduler/index.ts
+index 6a6ccb8..fc073a3 100644
+--- a/frontend/src/lib/components/scheduler/index.ts
++++ b/frontend/src/lib/components/scheduler/index.ts
+@@ -3,7 +3,8 @@ import ActionSchedulerContinue from "./ActionSchedulerContinue.svelte";
+ import ActionSchedulerStop from "./ActionSchedulerStop.svelte";
+ import ActionStart from "./ActionStart.svelte";
+ import NextRun from "./NextRun.svelte";
++import QueueDialog from "./QueueDialog.svelte";
+ import Scheduler from "./Scheduler.svelte";
+ 
+ export * from "./types";
+-export { ActionKill, ActionSchedulerContinue, ActionSchedulerStop, ActionStart, NextRun, Scheduler };
++export { ActionKill, ActionSchedulerContinue, ActionSchedulerStop, ActionStart, NextRun, QueueDialog, Scheduler };
+diff --git a/frontend/src/lib/components/scheduler/queueUtils.test.ts b/frontend/src/lib/components/scheduler/queueUtils.test.ts
+new file mode 100644
+index 0000000..6821611
+--- /dev/null
++++ b/frontend/src/lib/components/scheduler/queueUtils.test.ts
+@@ -0,0 +1,56 @@
++import { describe, expect, it } from "vitest";
++import { formatCompactNextRun, formatExactDateTime, formatNextRunDetails, parseTimestampMs } from "./queueUtils";
++
++const compactLabels = {
++  now: "now",
++  lessThanMin: "<1m",
++  compactMinutes: (count: number) => `${count}m`,
++  compactDays: (count: number) => `${count}d`,
++};
++
++const fullLabels = {
++  now: "now",
++  lessThanMin: "<1m",
++  inMinutes: (count: number) => `${count}m`,
++  inHours: (count: number) => `${count}h`,
++  inDays: (count: number) => `${count}d`,
++};
++
++describe("TestQueueUtils", () => {
++  it("parses epoch seconds and ISO strings", () => {
++    expect(parseTimestampMs(1700000000)).toBe(1700000000 * 1000);
++    expect(parseTimestampMs("2026-12-04T08:00:00Z")).toBe(Date.UTC(2026, 11, 4, 8, 0, 0));
++    expect(parseTimestampMs("")).toBeNull();
++  });
++
++  it("formats compact next-run across due, sub-minute, sub-hour, within 24h, and multi-day", () => {
++    const now = new Date(2026, 11, 4, 10, 0, 0).getTime();
++    const sec = Math.floor(now / 1000);
++
++    expect(formatCompactNextRun(sec - 5, now, compactLabels)).toBe("now");
++    expect(formatCompactNextRun(sec + 30, now, compactLabels)).toBe("<1m");
++    expect(formatCompactNextRun(sec + 25 * 60, now, compactLabels)).toBe("25m");
++    expect(formatCompactNextRun(sec + 3 * 3600, now, compactLabels)).toBe("13:00");
++    expect(formatCompactNextRun(sec + 52 * 3600, now, compactLabels)).toBe("2d");
++  });
++
++  it("formats full details with exact tooltip and relative countdown", () => {
++    const now = new Date(2026, 11, 4, 10, 0, 0).getTime();
++    const targetSameDay = new Date(2026, 11, 4, 14, 30, 0).getTime();
++    const targetNextWeek = new Date(2026, 11, 7, 4, 0, 0).getTime();
++
++    const sameDay = formatNextRunDetails(targetSameDay / 1000, now, fullLabels);
++    expect(sameDay.isDue).toBe(false);
++    expect(sameDay.clock).toBe("14:30");
++    expect(sameDay.relative).toBe("4h");
++    expect(sameDay.tooltip).toBe(`${formatExactDateTime(targetSameDay)} (4h)`);
++
++    const multiDay = formatNextRunDetails(targetNextWeek / 1000, now, fullLabels);
++    expect(multiDay.clock).toBe("12-07 04:00");
++    expect(multiDay.relative).toBe("2d");
++
++    const due = formatNextRunDetails(now / 1000, now, fullLabels);
++    expect(due.isDue).toBe(true);
++    expect(due.relative).toBe("now");
++  });
++});
+diff --git a/frontend/src/lib/components/scheduler/queueUtils.ts b/frontend/src/lib/components/scheduler/queueUtils.ts
+new file mode 100644
+index 0000000..d7d4feb
+--- /dev/null
++++ b/frontend/src/lib/components/scheduler/queueUtils.ts
+@@ -0,0 +1,142 @@
++export type CompactNextRunLabels = {
++  now: string;
++  lessThanMin: string;
++  compactMinutes: (count: number) => string;
++  compactDays: (count: number) => string;
++};
++
++export type FullNextRunLabels = {
++  now: string;
++  lessThanMin: string;
++  inMinutes: (count: number) => string;
++  inHours: (count: number) => string;
++  inDays: (count: number) => string;
++};
++
++const pad2 = (n: number): string => String(n).padStart(2, "0");
++
++/**
++ * Parse a backend NextRun timestamp (epoch seconds or ISO string) into milliseconds.
++ */
++export function parseTimestampMs(timestamp: number | string): number | null {
++  if (typeof timestamp === "number") {
++    return Number.isFinite(timestamp) ? timestamp * 1000 : null;
++  }
++  if (!timestamp) return null;
++  const ms = new Date(timestamp).getTime();
++  return Number.isFinite(ms) ? ms : null;
++}
++
++/**
++ * Format an exact local datetime string (`YYYY-MM-DD HH:MM:SS`) for tooltips.
++ */
++export function formatExactDateTime(ms: number): string {
++  const date = new Date(ms);
++  const y = date.getFullYear();
++  const mo = pad2(date.getMonth() + 1);
++  const d = pad2(date.getDate());
++  const h = pad2(date.getHours());
++  const mi = pad2(date.getMinutes());
++  const s = pad2(date.getSeconds());
++  return `${y}-${mo}-${d} ${h}:${mi}:${s}`;
++}
++
++/**
++ * Format clock time: `HH:MM` on the same local calendar day, `MM-DD HH:MM` otherwise.
++ */
++export function formatScheduleClock(ms: number, now: number): string {
++  const target = new Date(ms);
++  const current = new Date(now);
++  const hhmm = `${pad2(target.getHours())}:${pad2(target.getMinutes())}`;
++  const sameDay =
++    target.getFullYear() === current.getFullYear() &&
++    target.getMonth() === current.getMonth() &&
++    target.getDate() === current.getDate();
++  if (sameDay) {
++    return hhmm;
++  }
++  return `${pad2(target.getMonth() + 1)}-${pad2(target.getDate())} ${hhmm}`;
++}
++
++/**
++ * Compact timestamp label for narrow sidebar queue rows.
++ */
++export function formatCompactNextRun(
++  timestamp: number | string,
++  now: number,
++  labels: CompactNextRunLabels,
++): string {
++  const target = parseTimestampMs(timestamp);
++  if (target === null) return "";
++  const diff = target - now;
++  const minInMs = 60 * 1000;
++  const hourInMs = 60 * minInMs;
++  const dayInMs = 24 * hourInMs;
++
++  if (diff <= 0) {
++    return labels.now;
++  }
++  if (diff < minInMs) {
++    return labels.lessThanMin;
++  }
++  if (diff < hourInMs) {
++    return labels.compactMinutes(Math.max(1, Math.floor(diff / minInMs)));
++  }
++  if (diff <= dayInMs) {
++    const date = new Date(target);
++    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
++  }
++  return labels.compactDays(Math.max(1, Math.floor(diff / dayInMs)));
++}
++
++/**
++ * Rich next-run details for expanded queue views and hover tooltips.
++ */
++export function formatNextRunDetails(
++  timestamp: number | string,
++  now: number,
++  labels: FullNextRunLabels,
++): {
++  isDue: boolean;
++  clock: string;
++  relative: string;
++  tooltip: string;
++} {
++  const target = parseTimestampMs(timestamp);
++  if (target === null) {
++    return { isDue: false, clock: "", relative: "", tooltip: "" };
++  }
++  const diff = target - now;
++  const minInMs = 60 * 1000;
++  const hourInMs = 60 * minInMs;
++  const dayInMs = 24 * hourInMs;
++  const exact = formatExactDateTime(target);
++  const clock = formatScheduleClock(target, now);
++
++  if (diff <= 0) {
++    return {
++      isDue: true,
++      clock,
++      relative: labels.now,
++      tooltip: `${exact} (${labels.now})`,
++    };
++  }
++
++  let relative: string;
++  if (diff < minInMs) {
++    relative = labels.lessThanMin;
++  } else if (diff < hourInMs) {
++    relative = labels.inMinutes(Math.max(1, Math.floor(diff / minInMs)));
++  } else if (diff < dayInMs) {
++    relative = labels.inHours(Math.max(1, Math.floor(diff / hourInMs)));
++  } else {
++    relative = labels.inDays(Math.max(1, Math.floor(diff / dayInMs)));
++  }
++
++  return {
++    isDue: false,
++    clock,
++    relative,
++    tooltip: `${exact} (${relative})`,
++  };
++}
+diff --git a/frontend/src/lib/components/ui/theme/theme-toggle.svelte b/frontend/src/lib/components/ui/theme/theme-toggle.svelte
+index 8a35d5c..171ad86 100644
+--- a/frontend/src/lib/components/ui/theme/theme-toggle.svelte
++++ b/frontend/src/lib/components/ui/theme/theme-toggle.svelte
+@@ -4,7 +4,7 @@
+   import MonitorIcon from "@lucide/svelte/icons/monitor";
+   import Check from "@lucide/svelte/icons/check";
+ 
+-  import { userPrefersMode } from "mode-watcher";
++  import { mode, userPrefersMode } from "mode-watcher";
+   import Button from "$lib/components/ui/button/button.svelte";
+   import * as Popover from "$lib/components/ui/popover";
+   import { t } from "$lib/i18n";
+@@ -44,7 +44,11 @@
+     )}
+     aria-label={t.Theme.SelectTheme()}
+   >
+-    <SunIcon class="h-4 w-4" strokeWidth={1.5} />
++    {#if mode.current === "dark"}
++      <MoonIcon class="h-4 w-4" strokeWidth={1.5} />
++    {:else}
++      <SunIcon class="h-4 w-4" strokeWidth={1.5} />
++    {/if}
+   </Popover.Trigger>
+ 
+   <Popover.Content class="w-48 p-1" align="end">
+diff --git a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+index 89340b0..2d9c47b 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/+layout.svelte
+@@ -2,8 +2,9 @@
+   import { onDestroy, untrack } from "svelte";
+   import { goto } from "$app/navigation";
+   import type { ConfigTopicLike, WORKER_STATE } from "$lib/components/aside/types";
+-  import { Scheduler, type TaskQueueData, type TaskQueueI18n, type TaskRunningData } from "$lib/components/scheduler";
++  import { QueueDialog, Scheduler, type TaskQueueData, type TaskQueueI18n, type TaskRunningData } from "$lib/components/scheduler";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
++  import { t } from "$lib/i18n";
+   import { NavContext, type NavLayout } from "$lib/slotcontext.svelte";
+   import { useTopic } from "$lib/ws";
+   import { configOverviewPath, firstConfig } from "$private/entry";
+@@ -109,6 +110,24 @@
+   const taskWaiting = $derived(
+     (taskQueueClient.data?.waiting || []).map((task) => ({ ...task, TaskName: getTaskName(task.TaskName) })),
+   );
++
++  const isRunning = $derived(Boolean(taskRunning && workerState !== "idle"));
++  const spinTaskIcon = $derived(isRunning && workerState !== "error");
++  const queueStatusText = $derived.by(() => {
++    if (workerState === "idle") return t.Scheduler.Idle();
++    if (workerState === "starting") return t.Scheduler.Starting();
++    if (workerState === "running") return t.Scheduler.Running();
++    if (workerState === "disconnected") return t.Scheduler.Disconnected();
++    if (workerState === "error") return t.Scheduler.Error();
++    if (workerState === "scheduler-stopping") return t.Scheduler.SchedulerStopping();
++    if (workerState === "scheduler-waiting") return t.Scheduler.SchedulerWaiting();
++    if (workerState === "killing") return t.Scheduler.Killing();
++    if (workerState === "force-killing") return t.Scheduler.ForceKilling();
++    if (workerState === "restarting") return t.Scheduler.Restarting();
++    if (workerState === "updating") return t.Scheduler.Updating();
++    if (workerState === "resuming") return t.Scheduler.Resuming();
++    return workerState;
++  });
+ </script>
+ 
+ {#snippet nav(layout: NavLayout)}
+@@ -122,12 +141,25 @@
+       {taskPending}
+       {taskWaiting}
+       {onOverviewClick}
++      onOpenFullQueue={() => ui.openQueueDialog()}
+     />
+     <div class="mx-3 border-t border-border"></div>
+     <ScrollArea class="min-h-0 w-full flex-1" bind:viewportRef={navViewport}>
+-      <ConfigNav {onCardClick} {onOverviewClick} {onDeviceClick} viewport={navViewport} />
++      <ConfigNav {config_name} {onCardClick} {onOverviewClick} {onDeviceClick} viewport={navViewport} />
+     </ScrollArea>
+   </div>
+ {/snippet}
+ 
+ {@render children()}
++
++<QueueDialog
++  bind:open={ui.queue_dialog_open}
++  {config_name}
++  {workerState}
++  statusText={queueStatusText}
++  {isRunning}
++  {spinTaskIcon}
++  {taskRunning}
++  {taskPending}
++  {taskWaiting}
++/>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+index e5affb6..9dc41a0 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+@@ -1,4 +1,6 @@
+ <script lang="ts">
++  import Search from "@lucide/svelte/icons/search";
++  import X from "@lucide/svelte/icons/x";
+   import { untrack } from "svelte";
+   import {
+     type CardData,
+@@ -24,6 +26,7 @@
+   import { uiState as ui } from "./state.svelte";
+ 
+   type $props = {
++    config_name?: string;
+     onCardClick?: (nav_name: string, card_name: string) => void;
+     onOverviewClick?: () => void;
+     onDeviceClick?: () => void;
+@@ -32,7 +35,7 @@
+   };
+ 
+   // Assign props to reactive variables, providing default empty functions for callbacks.
+-  let { onCardClick, onOverviewClick, onDeviceClick, viewport, class: className }: $props = $props();
++  let { config_name = "", onCardClick, onOverviewClick, onDeviceClick, viewport, class: className }: $props = $props();
+ 
+   // --- WebSocket & RPC Setup ---
+   // ConfigNav topic data: {nav_name: {card_name: {i18n, scheduler?}}}
+@@ -182,11 +185,36 @@
+     // is flattened here; the navigation below shows the lines one under the other
+     return i18nTextToOneLine(navData?.[ui.nav_name]?._info?.i18n) || ui.nav_name;
+   });
++  const activeConfigName = $derived(config_name);
++
++  let navFilter = $state("");
++  const normalizedNavFilter = $derived(navFilter.trim().toLowerCase());
++  const filteredNavItems = $derived.by(() => {
++    if (!normalizedNavFilter) return navItems;
++    return navItems
++      .map((nav) => {
++        const navMatch = i18nTextToOneLine(nav.name).toLowerCase().includes(normalizedNavFilter);
++        if (navMatch) return nav;
++        const matchingCards = nav.cards.filter((card) =>
++          i18nTextToOneLine(card.name).toLowerCase().includes(normalizedNavFilter),
++        );
++        if (matchingCards.length === 0) return null;
++        return { ...nav, cards: matchingCards };
++      })
++      .filter((item): item is NavItem => item !== null);
++  });
+   HeaderContext.use(header);
+ </script>
+ 
+ {#snippet header()}
+-  <h1 class="w-full flex-1 text-center text-lg">{displayHeader}</h1>
++  <h1 class="flex w-full min-w-0 flex-1 items-center justify-center gap-1.5 text-lg">
++    {#if activeConfigName}
++      <span class="hidden max-w-36 truncate rounded bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground sm:inline-block">
++        {activeConfigName}
++      </span>
++    {/if}
++    <span class="truncate">{displayHeader}</span>
++  </h1>
+ {/snippet}
+ 
+ <nav class={cn("w-full", className)} aria-label="Configuration Navigation">
+@@ -207,40 +235,91 @@
+   </div>
+ 
+   {#if navItems.length}
+-    <!-- 
++    <div class="px-2 pt-1.5 pb-1">
++      <div class="relative flex items-center">
++        <Search class="pointer-events-none absolute left-2 h-3 w-3 text-muted-foreground" />
++        <input
++          type="text"
++          data-slot="nav-filter-input"
++          bind:value={navFilter}
++          placeholder={t.Overview.FilterNavPlaceholder()}
++          class="h-7 w-full rounded-md border border-border/70 bg-muted/35 pr-6 pl-6 text-xs text-foreground placeholder:text-muted-foreground/75 outline-none focus:border-ring focus:bg-background"
++        />
++        {#if navFilter}
++          <button
++            type="button"
++            onclick={() => (navFilter = "")}
++            class="absolute right-1.5 cursor-pointer text-muted-foreground hover:text-foreground"
++            aria-label="Clear nav filter"
++          >
++            <X class="h-3 w-3" />
++          </button>
++        {/if}
++      </div>
++    </div>
++
++    {#if normalizedNavFilter}
++      {#if filteredNavItems.length === 0}
++        <div class="px-3 py-4 text-center text-xs text-muted-foreground italic">
++          {t.Overview.NavNoMatch()}
++        </div>
++      {:else}
++        <div data-slot="nav-filtered-results" class="flex flex-col gap-1 py-1">
++          {#each filteredNavItems as nav (nav.key)}
++            <div class="px-3 pt-1 text-[11px] font-semibold text-muted-foreground">
++              {i18nTextToOneLine(nav.name)}
++            </div>
++            <div class="flex flex-col">
++              {#each nav.cards as card (card.key)}
++                {@const active = card.key === ui.card_indicate && nav.key === ui.nav_name}
++                <NavButton
++                  name={card.name}
++                  {active}
++                  scheduler={card.scheduler}
++                  onclick={() => handleCardClick(nav.key, card.key)}
++                  ondblclick={() => ui.triggerFlash(card.key)}
++                />
++              {/each}
++            </div>
++          {/each}
++        </div>
++      {/if}
++    {:else}
++      <!-- 
+           Accordion's value is bound to our internal `nav_name` state.
+           When a user clicks a trigger, `nav_name` is updated.
+         -->
+-    <SidebarAccordion type="single" bind:value={ui.opened_nav}>
+-      {#each navItems as nav (nav.key)}
+-        <div bind:this={itemElements[nav.key]}>
+-          <SidebarAccordionItem value={nav.key}>
+-            <SidebarAccordionTrigger>
+-              <!-- A nav name may have several lines, one row each -->
+-              <div class="flex min-w-0 flex-1 flex-col" data-slot="sidebar-label">
+-                {#each i18nTextToLines(nav.name) as line}
+-                  <div>{line}</div>
+-                {/each}
+-              </div>
+-            </SidebarAccordionTrigger>
+-            <SidebarAccordionContent class="border-y bg-accent">
+-              <div class="flex flex-col">
+-                {#each nav.cards as card (card.key)}
+-                  {@const active = card.key === ui.card_indicate && nav.key === ui.nav_name}
+-                  <NavButton
+-                    name={card.name}
+-                    {active}
+-                    scheduler={card.scheduler}
+-                    onclick={() => handleCardClick(nav.key, card.key)}
+-                    ondblclick={() => ui.triggerFlash(card.key)}
+-                  />
+-                {/each}
+-              </div>
+-            </SidebarAccordionContent>
+-          </SidebarAccordionItem>
+-        </div>
+-      {/each}
+-    </SidebarAccordion>
++      <SidebarAccordion type="single" bind:value={ui.opened_nav}>
++        {#each navItems as nav (nav.key)}
++          <div bind:this={itemElements[nav.key]}>
++            <SidebarAccordionItem value={nav.key}>
++              <SidebarAccordionTrigger>
++                <!-- A nav name may have several lines, one row each -->
++                <div class="flex min-w-0 flex-1 flex-col" data-slot="sidebar-label">
++                  {#each i18nTextToLines(nav.name) as line}
++                    <div>{line}</div>
++                  {/each}
++                </div>
++              </SidebarAccordionTrigger>
++              <SidebarAccordionContent class="border-y bg-accent">
++                <div class="flex flex-col">
++                  {#each nav.cards as card (card.key)}
++                    {@const active = card.key === ui.card_indicate && nav.key === ui.nav_name}
++                    <NavButton
++                      name={card.name}
++                      {active}
++                      scheduler={card.scheduler}
++                      onclick={() => handleCardClick(nav.key, card.key)}
++                      ondblclick={() => ui.triggerFlash(card.key)}
++                    />
++                  {/each}
++                </div>
++              </SidebarAccordionContent>
++            </SidebarAccordionItem>
++          </div>
++        {/each}
++      </SidebarAccordion>
++    {/if}
+   {:else}
+     <!--
+       Empty navigation: the config's mod has no navigation data (or the
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte.test.ts
+index 1f3b897..50b4180 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte.test.ts
+@@ -190,3 +190,31 @@ describe("TestConfigNavMultilineName", () => {
+     expect(target.textContent).not.toContain("Task one");
+   });
+ });
++
++describe("TestConfigNavQuickFilter", () => {
++  it("filters nav sections and cards directly by keyword", async () => {
++    const target = await mountNav();
++    FakeWebSocket.last!.serverMessage(
++      JSON.stringify({
++        t: "ConfigNav",
++        o: "full",
++        v: {
++          combat: { _info: { i18n: "Commissions" }, d1: { i18n: "Daily Commissions" } },
++          home: { _info: { i18n: "Homestead" }, h1: { i18n: "Cooking pot" } },
++        },
++      }),
++    );
++    await flushEffects();
++
++    const input = target.querySelector<HTMLInputElement>('[data-slot="nav-filter-input"]')!;
++    expect(input).not.toBeNull();
++    input.value = "cooking";
++    input.dispatchEvent(new Event("input", { bubbles: true }));
++    await flushEffects();
++
++    const filtered = target.querySelector('[data-slot="nav-filtered-results"]')!;
++    expect(filtered.textContent).toContain("Homestead");
++    expect(filtered.textContent).toContain("Cooking pot");
++    expect(filtered.textContent).not.toContain("Commissions");
++  });
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/NavButton.svelte b/frontend/src/routes/(private)/config/[config_name]/NavButton.svelte
+index 1916bb3..2f6ae26 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/NavButton.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/NavButton.svelte
+@@ -3,6 +3,7 @@
+   import SafeBold from "$lib/components/aside/SafeBold.svelte";
+   import { SidebarRowIndicator, sidebarRowClass } from "$lib/components/sidebar-accordion";
+   import { Button } from "$lib/components/ui/button";
++  import { t } from "$lib/i18n";
+   import { cn } from "$lib/utils.js";
+ 
+   let {
+@@ -75,6 +76,7 @@
+         // filled disc of 2px radius, the remaining 1px inside the border is the gap
+         scheduler && "border-primary bg-[radial-gradient(circle,var(--primary)_0_2.5px,transparent_2.5px)]",
+       )}
++      title={scheduler ? t.Overview.TaskEnabledTip() : t.Overview.TaskDisabledTip()}
+       aria-hidden="true"
+     ></span>
+   {/if}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
+index d14e0a5..acc97ec 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/+page.svelte
+@@ -3,141 +3,64 @@
+   import { cn } from "$lib/utils";
+   import Dashboard from "./Dashboard.svelte";
+   import Log from "./Log.svelte";
++  import OverviewQueueBar from "./OverviewQueueBar.svelte";
+   import Preview from "./Preview.svelte";
+-  import Progress from "./Progress.svelte";
+ 
+   let { data } = $props();
+   const config_name = $derived(data.config_name);
+ 
+   const containerSize = $state({ width: 0, height: 0 });
+   const isLandscape = $derived(containerSize.width / containerSize.height >= 1.2);
++  // Narrow mobile stack: when a portrait container is < 500px wide (phones),
++  // stacking Preview, Dashboard, and Log vertically gives each full width
++  // instead of squeezing Preview + Dashboard into ~180px side-by-side columns.
++  const isNarrowMobile = $derived(containerSize.width > 0 && containerSize.width < 500 && !isLandscape);
+ 
+-  // The box the cards are stacked in, measured on the stack itself. Its content
+-  // box is the height the cards actually have: the browser already took the
+-  // page padding off, so the padding never appears in the numbers below, and
+-  // chrome added around the page follows the budget without an edit here.
+   const stackSize = $state({ width: 0, height: 0 });
+ 
+-  // Tailwind spacing unit: 1 = 0.25rem = 4px (the `--spacing` default)
+   const SPACING = 4;
+-
+-  // Spacing follows the size of the page, not the orientation of the layout.
+-  // The page turns landscape exactly when it gets shorter, so tying the roomy
+-  // spacing to the orientation would grow the padding on a shrinking page.
+-  // The roomy p-4 / gap-4 needs room in both directions: the page box is at
+-  // least 640px on each axis (the `sm` breakpoint); below that on either one
+-  // the page is compact (p-2.5 / gap-2.5) and the space goes to the cards.
+   const ROOMY_MIN_WIDTH = 640;
+   const ROOMY_MIN_HEIGHT = 640;
+   const isCompact = $derived(containerSize.width < ROOMY_MIN_WIDTH || containerSize.height < ROOMY_MIN_HEIGHT);
+ 
+-  // Sizes inside the landscape column, in the step counts of the Tailwind
+-  // classes the markup applies. These are the only numbers the height budget
+-  // needs, so each one names the class it mirrors:
+-  // - min-h-35: the preview and the dashboard each keep this minimum. The
+-  //   preview is the page's content, so it is the last thing to give height
+-  //   up, and the floor is enough to show a frame rather than a strip
+-  // - h-20: the progress bar
+-  // - gap-2.5: between the preview and the progress bar
+-  // - gap-4 (gap-2.5 on a compact page): between the blocks of the column
+   const CARD_MIN_HEIGHT = 35 * SPACING;
+-  const PROGRESS_HEIGHT = 20 * SPACING;
+-  const PREVIEW_PROGRESS_GAP = 2.5 * SPACING;
+   const BLOCK_GAP = $derived((isCompact ? 2.5 : 4) * SPACING);
+ 
+-  /** Height the landscape column has, as the stack reports it */
+   const columnHeight = $derived(stackSize.height);
+ 
+-  // Landscape only: the cards are dropped in order of importance once the
+-  // column cannot hold them at their minimum heights -- the progress bar (a
+-  // placeholder, its height is worth more to the cards below) first, then the
+-  // dashboard. A hidden card leaves the layout and hands its height to the
+-  // cards that remain, so the preview grows through both stages. The decision
+-  // reads the measured height only: it must not follow the cards it hides, or
+-  // hiding one would make room, show it again, and the page would oscillate.
+-  // APC: no progress is reported, the empty box is dropped where its height goes to the
+-  // dashboard; the portrait layout keeps it as the filler under the preview
+-  const hideProgress = $derived(isLandscape);
+-  // The preview keeps the whole column once the dashboard no longer fits
++  // APC reports no progress data, so the empty Progress placeholder card is omitted
++  // in both landscape and portrait layouts, handing its space to Preview/Dashboard.
+   const hideDashboard = $derived(isLandscape && columnHeight < CARD_MIN_HEIGHT * 2 + BLOCK_GAP);
+ </script>
+ 
+-<!-- A wrapper div to listen container size that does not affect by dynamic padding -->
+-<div class="h-full w-full" use:elementSize={containerSize}>
+-  <!-- ========================================================================
+-       Landscape (width/height >= 1.2) -- left-right split, equal half width
+-
+-       +--------------------+---------------+
+-       | Preview            |  Log          |
+-       | Progress           |               |
+-       | Dashboard          |               |
+-       +--------------------+---------------+
+-
+-       Constraints, in the order the height is given up when the window gets
+-       short:
+-       - Preview: aspect-video (16/9), flex-shrink: 1, min-h-35
+-         -> shrinks down to that minimum, image object-contain for letterboxing
+-       - Progress: height: 80px (h-20), flex-shrink: 0
+-         -> fixed height, never shrinks; hidden once the column cannot hold the
+-            preview minimum, the progress bar and the dashboard minimum plus
+-            the gaps between them, so its height goes to the preview and the
+-            dashboard
+-       - Dashboard: flex: 1 0 0%, min-h-35
+-         -> fills remaining height; never shorter than two whole dashboard
+-            items (item 54px + row gap 8px + padding 24px), so a squeezed
+-            window shows whole items instead of a sliver at the card edge
+-       - When even the preview minimum and the dashboard minimum no longer
+-         fit, the dashboard is hidden as well: the preview takes the whole
+-         column and stretches the frame over it (object-fill), because the
+-         frame ratio no longer matches the box
+-
+-       ========================================================================
+-       Portrait (width/height < 1.2) -- top-bottom split
+-
+-       +------------------+----------------+
+-       | Preview          |  Dashboard     |
+-       | Progress         |                |
+-       +------------------+----------------+
+-       | Log                               |
+-       +-----------------------------------+
+-
+-       Constraints:
+-       - Preview: aspect-video (16/9), flex-shrink: 1
+-         -> shrinks when space tight, image object-contain for letterboxing
+-       - Progress: flex: 1 0 0%, min-h-15
+-         -> fills remaining after Preview; when min-height is hit, left-col shrinks -> Preview squeezed
+-       - Dashboard: flex: 1 -- equal half top-row width
+-       - Log: flex: 1 -- bottom half
+-
+-       Spacing: the page padding and the gap between the blocks follow the size
+-       of the page, not the arrangement, so a smaller page is never padded more
+-       than a larger one: p-4 / gap-4 while the page box is at least 640px in
+-       both directions, p-2.5 / gap-2.5 below that on either one.
+-
+-       Height budget: the cards are dropped by the height of the stack below,
+-       measured on the stack itself, so the page padding never enters the
+-       numbers (the browser already took it off the content box).
+-  -->
++<div
++  class={cn("h-full w-full", isNarrowMobile && "overflow-y-auto")}
++  use:elementSize={containerSize}
++>
+   <div
+-    class={cn("flex h-full w-full", isLandscape ? "flex-row" : "flex-col", isCompact ? "gap-2.5 p-2.5" : "gap-4 p-4")}
++    class={cn(
++      "flex w-full",
++      isNarrowMobile ? "min-h-full flex-col" : "h-full",
++      !isNarrowMobile && (isLandscape ? "flex-row" : "flex-col"),
++      isCompact ? "gap-2.5 p-2.5" : "gap-4 p-4",
++    )}
+     use:elementSize={stackSize}
+   >
+-    <!--
+-      Wraps Preview+Progress (left-col) and Dashboard.
+-      Landscape: flex-col -> left-col above, Dashboard below (fills remaining).
+-      Portrait:  flex-row -> left-col left, Dashboard right (equal half width).
+-    -->
++    <!-- Preview + Dashboard wrapper -->
+     <div
+-      class={cn("flex min-h-0 min-w-0 flex-1", isLandscape ? "flex-col" : "flex-row", isCompact ? "gap-2.5" : "gap-4")}
++      class={cn(
++        "flex min-h-0 min-w-0",
++        isNarrowMobile ? "flex-col" : cn("flex-1", isLandscape ? "flex-col" : "flex-row"),
++        isCompact ? "gap-2.5" : "gap-4",
++      )}
+     >
+-      <!-- Preview + Progress column -->
+-      <div class={cn("flex min-h-0 min-w-0 flex-col gap-2.5", !isLandscape || hideDashboard ? "flex-1" : "")}>
+-        <!--
+-          Preview: aspect-video down to its minimum height while a card is
+-          stacked under it in landscape; fills the column when the dashboard is
+-          hidden. min-h-35 is the CARD_MIN_HEIGHT step count of the height
+-          budget above.
+-        -->
++      <!-- Preview column -->
++      <div
++        class={cn(
++          "flex min-h-0 min-w-0 flex-col gap-2.5",
++          !isNarrowMobile && (!isLandscape || hideDashboard) ? "flex-1" : "",
++        )}
++      >
+         <div
+           class={cn(
+             "w-full",
+@@ -147,26 +70,31 @@
+         >
+           <Preview {config_name} class="h-full w-full" stretch={hideDashboard} />
+         </div>
+-        {#if !hideProgress}
+-          <div class={cn("w-full shrink-0", isLandscape ? "h-20" : "min-h-15 flex-1")}>
+-            <Progress class="h-full w-full" />
+-          </div>
+-        {/if}
+       </div>
+-      <!--
+-        Dashboard:
+-        Landscape: flex:1 0 0% (fills remaining height in column, won't shrink below min-height)
+-        Portrait:  flex:1 (equal half width in row)
+-      -->
++
++      <!-- Dashboard -->
+       {#if !hideDashboard}
+-        <div class={cn("min-h-0 min-w-0", isLandscape ? "min-h-35 shrink-0 grow basis-0" : "flex-1")}>
++        <div
++          class={cn(
++            "min-h-0 min-w-0",
++            isNarrowMobile
++              ? "h-80 shrink-0"
++              : isLandscape
++                ? "min-h-35 shrink-0 grow basis-0"
++                : "flex-1",
++          )}
++        >
+           <Dashboard class="h-full w-full" />
+         </div>
+       {/if}
+     </div>
+-    <!-- Log: always flex-1 alongside the middle wrapper -->
+-    <div class="min-h-0 min-w-0 flex-1">
++
++    <!-- Log -->
++    <div class={cn("min-h-0 min-w-0", isNarrowMobile ? "h-80 shrink-0" : "flex-1")}>
+       <Log class="h-full w-full" />
+     </div>
++
++    <!-- Mobile quick status & queue bar (rendered at top visually on < md via order-first) -->
++    <OverviewQueueBar {config_name} class="order-first shrink-0 md:hidden" />
+   </div>
+ </div>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
+index d2127f4..765073c 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/Dashboard.svelte.test.ts
+@@ -1,21 +1,9 @@
+ /**
+- * Tests for the flash of the overview dashboard when the connection switches to
+- * another config.
+- *
+- * The Dashboard topic is re-delivered wholesale when the config changes: the
+- * backend rebuilds the view of the new config and the client replaces the whole
+- * tree with it (`o: "full"`), while an update of the running config arrives as
+- * a keyed `o: "set"` patch of the tree the client already holds. Only such a
+- * patch carries values that were updated under the item; a full carries the
+- * values of something else, so switching config must not light up the dashboard.
+- *
+- * The test drives the real pipeline: the singleton ws client `useTopic` uses,
+- * fed by FakeWebSocket exactly like the backend feeds it, with the overview
+- * Dashboard mounted the way the overview page mounts it.
++ * Tests for the flash and filtering of the overview dashboard.
+  */
+ import { mount, unmount } from "svelte";
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+-import type { ArgData } from "$lib/components/arg/utils.svelte";
++import { DEFAULT_TIME, type ArgData } from "$lib/components/arg/utils.svelte";
+ import { FakeWebSocket } from "$lib/test-utils/fake-websocket";
+ import { flushEffects } from "$lib/test-utils/flush-effects";
+ import { websocketClient } from "$lib/ws";
+@@ -24,8 +12,6 @@ import Dashboard from "./Dashboard.svelte";
+ 
+ vi.stubGlobal("WebSocket", FakeWebSocket);
+ 
+-// The card scrolls its items in a bits-ui ScrollArea, which measures its
+-// viewport with a ResizeObserver; jsdom has none.
+ vi.stubGlobal(
+   "ResizeObserver",
+   class {
+@@ -35,20 +21,12 @@ vi.stubGlobal(
+   },
+ );
+ 
+-/** One dashboard group of the topic view (`{arg_name: ArgData}`). */
+ type GroupData = Record<string, ArgData>;
+-/** One card of the topic view (`{group_name: GroupData}`). */
+ type CardData = Record<string, GroupData>;
+-/** The dashboard topic view (`{card_name: CardData}`). */
+ type ViewData = Record<string, CardData>;
+ 
+-/** The card the backend groups the dashboard items of the Dashboard task under. */
+ const CARD = "card-Dashboard-Oil";
+ 
+-/**
+- * A dashboard view as the Dashboard topic carries it: an amount over its limit
+- * (Oil) and a plain amount (Gems), the two forms the value line has.
+- */
+ function makeView(oil: number, gems: number, time: string): ViewData {
+   return {
+     [CARD]: {
+@@ -84,24 +62,18 @@ function makeView(oil: number, gems: number, time: string): ViewData {
+   };
+ }
+ 
+-/** Delivers a whole dashboard view (config switch / first snapshot). */
+ function deliverFull(view: ViewData) {
+   FakeWebSocket.last!.serverMessage(JSON.stringify({ t: "Dashboard", o: "full", v: view }));
+ }
+ 
+-/** Delivers one value of the running config, as a config save does. */
+ function deliverValue(group: string, arg: string, value: unknown) {
+   FakeWebSocket.last!.serverMessage(
+     JSON.stringify({ t: "Dashboard", o: "set", k: [CARD, group, arg, "value"], v: value }),
+   );
+ }
+ 
+-// mount() is generic over the component's props/exports, so its return type
+-// cannot be spelled with ReturnType; the array only holds component handles
+-// for unmount.
+ let mounted: any[] = [];
+ 
+-/** Mounts the overview dashboard on an open connection and returns its target. */
+ async function mountDashboard(): Promise<HTMLElement> {
+   const target = document.createElement("div");
+   document.body.appendChild(target);
+@@ -112,13 +84,11 @@ async function mountDashboard(): Promise<HTMLElement> {
+   return target;
+ }
+ 
+-/** The item roots of the card, in display order. */
+ function items(target: HTMLElement): HTMLElement[] {
+   const grid = target.querySelector("div.grid");
+   return grid ? ([...grid.children] as HTMLElement[]) : [];
+ }
+ 
+-/** The items that carry the flash colors. */
+ function flashing(target: HTMLElement): HTMLElement[] {
+   return items(target).filter((item) => item.classList.contains("bg-primary"));
+ }
+@@ -127,9 +97,6 @@ beforeEach(() => {
+   vi.useFakeTimers();
+   FakeWebSocket.reset();
+   routeState.public = false;
+-  // Fresh session per test (see LangSelector.test.ts): the singleton client
+-  // keeps its connection generation, and a stale one would make the next
+-  // serverOpen look like a reconnect.
+   websocketClient.disconnect();
+   websocketClient.connectionGeneration = 0;
+ });
+@@ -151,16 +118,13 @@ describe("TestDashboardConfigSwitch", () => {
+     deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
+     await flushEffects();
+     expect(items(target)).toHaveLength(2);
+-    expect(items(target)[0].textContent).toContain("1234");
++    expect(items(target)[0].textContent).toContain("1,234");
+     expect(flashing(target)).toHaveLength(0);
+ 
+-    // The user switches to another config: the whole view is replaced by the
+-    // one of the new config. None of these values was updated under the items
+-    // (they are the values the other config has), so nothing may light up.
+     deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
+     await flushEffects();
+     expect(items(target)).toHaveLength(2);
+-    expect(items(target)[0].textContent).toContain("8000");
++    expect(items(target)[0].textContent).toContain("8,000");
+     expect(flashing(target)).toHaveLength(0);
+   });
+ 
+@@ -173,10 +137,9 @@ describe("TestDashboardConfigSwitch", () => {
+     await flushEffects();
+ 
+     expect(flashing(target)).toHaveLength(1);
+-    expect(flashing(target)[0].textContent).toContain("1235");
++    expect(flashing(target)[0].textContent).toContain("1,235");
+     expect(flashing(target)[0].textContent).toContain("Oil");
+ 
+-    // ... and the flash still ends one second after the update
+     vi.advanceTimersByTime(1000);
+     await flushEffects();
+     expect(flashing(target)).toHaveLength(0);
+@@ -191,12 +154,10 @@ describe("TestDashboardConfigSwitch", () => {
+     await flushEffects();
+     expect(flashing(target)).toHaveLength(0);
+ 
+-    // The item took the values of the new config as its starting point, not as
+-    // a reason to stop reacting: the next value of that config flashes again.
+     deliverValue("Oil", "Value", 8001);
+     await flushEffects();
+     expect(flashing(target)).toHaveLength(1);
+-    expect(flashing(target)[0].textContent).toContain("8001");
++    expect(flashing(target)[0].textContent).toContain("8,001");
+   });
+ 
+   it("ends the flash of the item with the view it belongs to", async () => {
+@@ -204,21 +165,31 @@ describe("TestDashboardConfigSwitch", () => {
+     deliverFull(makeView(1234, 42, "2020-01-01T00:00:00"));
+     await flushEffects();
+ 
+-    // An update of the displayed config lights the item up ...
+     deliverValue("Oil", "Value", 1235);
+     await flushEffects();
+     expect(flashing(target)).toHaveLength(1);
+     vi.advanceTimersByTime(400);
+ 
+-    // ... and the switch to another config takes the highlight with it: it is
+-    // about values that just left the screen, not about the ones that arrived.
+     deliverFull(makeView(8000, 900, "2020-01-02T00:00:00"));
+     await flushEffects();
+     expect(flashing(target)).toHaveLength(0);
+ 
+-    // The second the update started does not resurface on the new values
+     vi.advanceTimersByTime(1000);
+     await flushEffects();
+     expect(flashing(target)).toHaveLength(0);
+   });
++
++  it("filters out uninitialized metrics when switching to Updated", async () => {
++    const target = await mountDashboard();
++    const view = makeView(1234, 42, "2026-12-04T08:00:00Z");
++    view[CARD].Gems.Time.value = DEFAULT_TIME;
++    deliverFull(view);
++    await flushEffects();
++
++    expect(items(target)).toHaveLength(2);
++    target.querySelector<HTMLButtonElement>('[data-slot="dashboard-filter-updated"]')!.click();
++    await flushEffects();
++    expect(items(target)).toHaveLength(1);
++    expect(items(target)[0].textContent).toContain("Oil");
++  });
+ });
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogData.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogData.svelte
+index 694a95a..c2f01b7 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogData.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogData.svelte
+@@ -3,14 +3,19 @@
+   import { cn } from "$lib/utils";
+   import type { LogDataProps } from "./types";
+ 
+-  let { t: timestamp, l: level, m: message, e: exception, r: raw }: LogDataProps = $props();
++  let {
++    t: timestamp,
++    l: level,
++    m: message,
++    e: exception,
++    r: raw,
++    wrapRaw = false,
++  }: LogDataProps & { wrapRaw?: boolean } = $props();
+ 
+-  // Format timestamp to local time
+   const ms = $derived(timestamp * 1000);
+   const formattedShortTime = $derived(shortTime(ms));
+   const formattedFullTime = $derived(fullTime(ms));
+ 
+-  // Get level color classes
+   const levelClass = $derived.by(() => {
+     switch (level) {
+       case "DEBUG":
+@@ -18,11 +23,11 @@
+       case "INFO":
+         return "text-foreground";
+       case "WARNING":
+-        return "bg-yellow-500/15 hover:bg-yellow-500/30 text-yellow-700 dark:text-yellow-400";
++        return "border-l-2 border-amber-500/80 bg-yellow-500/12 hover:bg-yellow-500/25 text-yellow-800 dark:text-yellow-300";
+       case "ERROR":
+-        return "bg-red-500/15 hover:bg-red-500/30 text-red-700 dark:text-red-400";
++        return "border-l-2 border-destructive bg-red-500/12 hover:bg-red-500/25 text-red-700 dark:text-red-300";
+       case "CRITICAL":
+-        return "bg-red-500/15 hover:bg-red-500/30 font-bold text-red-700 dark:text-red-400";
++        return "border-l-2 border-destructive bg-red-500/18 hover:bg-red-500/30 font-bold text-red-700 dark:text-red-300";
+       default:
+         return "";
+     }
+@@ -41,19 +46,13 @@
+ <div
+   class={cn(
+     "hover:bg-muted/50 hover:shadow-[inset_0_1px_0_0_currentColor,inset_0_-1px_0_0_currentColor] hover:shadow-muted-foreground/15",
+-    // Breathing room around the text comes from the line height (`text-xs` is
+-    // 1rem, a row is 1.125rem here), not from vertical padding. Padding adds the
+-    // same 2px to an entry of any line count, which walks every entry off the
+-    // row grid the log viewer fits its viewport to; the line height keeps every
+-    // entry a whole number of rows (see LogDisplay.svelte).
+-    "block max-w-[calc(100cqw)] min-w-[calc(100cqw)] px-1 font-mono text-xs leading-[1.125rem]",
++    "block max-w-[calc(100cqw)] min-w-[calc(100cqw)] px-1.5 font-mono text-xs leading-[1.125rem]",
+     levelClass,
+   )}
+ >
+   {#if raw}
+-    <pre class="whitespace-pre">{message}</pre>
++    <pre class={cn("m-0", wrapRaw ? "break-all whitespace-pre-wrap" : "whitespace-pre")}>{message}</pre>
+   {:else}
+-    <!-- Hanging indent calculation: (Time: 12ch=86.7px) + (Separator visual: 1ch=7.225px) + (Gap: 2 * 0.25rem = 8px) = 101.925px = 6.37rem -->
+     <pre class="m-0 pl-[6.37rem] -indent-[6.37rem] break-all whitespace-pre-wrap"><span
+         class={cn("inline", timeClass)}
+         title={formattedFullTime}>{formattedShortTime}</span
+@@ -63,6 +62,7 @@
+   {/if}
+ </div>
+ {#if exception}
+-  <!-- Same row as an entry: the same leading, and the default pre margin removed -->
+-  <pre class="m-0 w-fit px-1 font-mono text-xs leading-[1.125rem] whitespace-pre">{exception}</pre>
++  <pre
++    class="m-0 border-l-2 border-destructive/45 bg-destructive/5 px-2 font-mono text-xs leading-[1.125rem] break-words whitespace-pre-wrap text-destructive dark:text-red-300"
++  >{exception}</pre>
+ {/if}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+index 172ebe0..a8bb52b 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte
+@@ -1,8 +1,15 @@
+ <script lang="ts">
+   import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
++  import Check from "@lucide/svelte/icons/check";
++  import Copy from "@lucide/svelte/icons/copy";
++  import Search from "@lucide/svelte/icons/search";
++  import WrapText from "@lucide/svelte/icons/wrap-text";
++  import X from "@lucide/svelte/icons/x";
++  import { toast } from "svelte-sonner";
+   import Button from "$lib/components/ui/button/button.svelte";
+   import { ScrollArea } from "$lib/components/ui/scroll-area";
+   import { t } from "$lib/i18n";
++  import { fullTime } from "$lib/use/clock.svelte";
+   import { cn } from "$lib/utils";
+   import LogData from "./LogData.svelte";
+   import type { LogDataProps } from "./types";
+@@ -17,51 +24,54 @@
+   let lineProbe: HTMLPreElement | null = $state(null);
+   let isInitial = $state(true);
+ 
+-  /** Gap kept between the log and the card's top and bottom edges, in px */
+-  const EDGE_GAP = 10;
++  let levelFilter = $state<"all" | "warn" | "error">("all");
++  let searchQuery = $state("");
++  let showSearch = $state(false);
++  let wrapRaw = $state(false);
++  let autoFollow = $state(true);
++  let copied = $state(false);
+ 
+-  /** Whether the card was fitted to whole lines at least once */
++  const EDGE_GAP = 10;
+   let fitted = false;
++  let programmaticScroll = false;
++
++  const allLogs = $derived(logData ?? []);
++  const normalizedQuery = $derived(searchQuery.trim().toLowerCase());
++
++  const warnCount = $derived(allLogs.filter((item) => item.l === "WARNING").length);
++  const errorCount = $derived(allLogs.filter((item) => item.l === "ERROR" || item.l === "CRITICAL").length);
++
++  const filteredLogs = $derived.by(() => {
++    return allLogs.filter((item) => {
++      if (levelFilter === "warn" && item.l !== "WARNING" && item.l !== "ERROR" && item.l !== "CRITICAL") {
++        return false;
++      }
++      if (levelFilter === "error" && item.l !== "ERROR" && item.l !== "CRITICAL") {
++        return false;
++      }
++      if (normalizedQuery) {
++        const msg = item.m?.toLowerCase() ?? "";
++        const exc = item.e?.toLowerCase() ?? "";
++        if (!msg.includes(normalizedQuery) && !exc.includes(normalizedQuery)) {
++          return false;
++        }
++      }
++      return true;
++    });
++  });
++
++  const isEmpty = $derived(allLogs.length === 0);
++  const isFilteredEmpty = $derived(!isEmpty && filteredLogs.length === 0);
+ 
+-  /** Whether the log holds no entries, so the card shows the hint */
+-  const isEmpty = $derived(!logData || logData.length === 0);
+-
+-  /**
+-   * Scroll to the end of the log.
+-   *
+-   * An offset past the end is clamped to the end, so this reaches the newest
+-   * entry without reading the layout: a batch of a thousand entries would
+-   * otherwise force the layout early, in the middle of the update.
+-   *
+-   * Args:
+-   *     view (HTMLDivElement): The scroll area viewport
+-   */
+   function scrollToEnd(view: HTMLDivElement) {
++    programmaticScroll = true;
+     view.scrollTop = Number.MAX_SAFE_INTEGER;
+     view.scrollLeft = 0;
++    requestAnimationFrame(() => {
++      programmaticScroll = false;
++    });
+   }
+ 
+-  /**
+-   * Fit the scrolling area to a whole number of log lines.
+-   *
+-   * The log is read from the bottom, and every entry is a whole number of line
+-   * boxes tall with no padding of its own (see LogData.svelte), so a viewport of
+-   * a whole number of lines puts both of its edges on a line boundary: the
+-   * bottom edge ends the last line and the top edge starts one, instead of
+-   * cutting the glyphs off a line.
+-   *
+-   * The card is rarely a whole number of lines tall, so the rest of the last
+-   * line is split between the two edge gaps. The gaps stay even at any card
+-   * height, and the leftover pixels are part of the gap rather than content, so
+-   * the newest entry stays the last thing the log can reach.
+-   *
+-   * The empty hint is not part of the scrolling area (see the markup), so it
+-   * never enters this geometry: with no entries to align there is nothing to
+-   * fit, and the gaps it leaves are blank space.
+-   *
+-   * Called on a card resize and on a change of the line height, not on a new
+-   * entry: a new entry changes the content, never the geometry.
+-   */
+   function fitLines() {
+     const card = logCard;
+     const probe = lineProbe;
+@@ -72,8 +82,6 @@
+     if (!(pitch > 0)) {
+       return;
+     }
+-    // The card's own height does not depend on the gaps it carries, so it is the
+-    // one stable reference for the fit
+     const bounds = getComputedStyle(card);
+     const borders = (parseFloat(bounds.borderTopWidth) || 0) + (parseFloat(bounds.borderBottomWidth) || 0);
+     const room = card.getBoundingClientRect().height - borders - 2 * EDGE_GAP;
+@@ -91,34 +99,33 @@
+     fitted = true;
+   }
+ 
+-  // auto scroll on data changes
+   let scrollRAF: number | null = null;
+-  function scrollToBottom() {
++  function scrollToBottom(force = false) {
+     scrollRAF = null;
+     if (!logContainer) {
+       return;
+     }
+     if (!fitted) {
+-      // The first batch can arrive before the resize observer reports the card
+       fitLines();
+     }
+-    scrollToEnd(logContainer);
+-    if (isInitial && logData && logData.length > 0) {
++    if (force) {
++      autoFollow = true;
++    }
++    if (force || autoFollow) {
++      scrollToEnd(logContainer);
++    }
++    if (isInitial && allLogs.length > 0) {
+       isInitial = false;
+     }
+   }
++
+   $effect(() => {
+-    // tracking the length of logs
+-    const length = logData?.length ?? 0;
++    const length = filteredLogs.length;
+     if (logContainer && scrollRAF === null && length > 0) {
+-      scrollRAF = requestAnimationFrame(scrollToBottom);
++      scrollRAF = requestAnimationFrame(() => scrollToBottom(false));
+     }
+   });
+-  // The layout resizes the card (a window resize, a card shown or hidden next to
+-  // it) and a font change resizes the line, and both move the geometry. Watching
+-  // the card's border box and the line probe covers exactly those two cases: the
+-  // gaps live in the card's padding, so fitting them does not resize the border
+-  // box and the observer settles instead of looping.
++
+   $effect(() => {
+     const card = logCard;
+     const probe = lineProbe;
+@@ -128,67 +135,229 @@
+     }
+     const observer = new ResizeObserver(() => {
+       fitLines();
+-      // A narrower card re-wraps the messages, so the pixel offset of the old
+-      // position means nothing any more; the log follows the newest entry, which
+-      // is also where a resize leaves it
+-      scrollToEnd(view);
++      if (autoFollow) {
++        scrollToEnd(view);
++      }
+     });
+     observer.observe(card, { box: "border-box" });
+     observer.observe(probe);
+     return () => observer.disconnect();
+   });
++
++  $effect(() => {
++    const view = logContainer;
++    if (!view) return;
++    const handleScroll = () => {
++      if (programmaticScroll || !fitted) return;
++      const distFromBottom = view.scrollHeight - view.scrollTop - view.clientHeight;
++      autoFollow = distFromBottom <= 24;
++    };
++    view.addEventListener("scroll", handleScroll, { passive: true });
++    return () => view.removeEventListener("scroll", handleScroll);
++  });
++
++  async function copyVisibleLogs() {
++    if (filteredLogs.length === 0) return;
++    const text = filteredLogs
++      .map((item) => {
++        const prefix = item.r ? "" : `${fullTime(item.t * 1000)} | ${item.l} | `;
++        const exc = item.e ? `\n${item.e}` : "";
++        return `${prefix}${item.m}${exc}`;
++      })
++      .join("\n");
++    try {
++      await navigator.clipboard?.writeText(text);
++      copied = true;
++      toast.success(t.Overview.LogsCopied(), { duration: 1500 });
++      setTimeout(() => {
++        copied = false;
++      }, 1500);
++    } catch {
++      // ignore clipboard permission failure in headless/restricted context
++    }
++  }
+ </script>
+ 
+ <div
+-  bind:this={logCard}
+-  data-slot="log-card"
+-  class={cn("neushadow group @container relative h-full max-h-screen w-full rounded-lg bg-card px-2.5", className)}
++  data-slot="log-wrapper"
++  class={cn("neushadow group flex h-full max-h-screen w-full flex-col overflow-hidden rounded-lg bg-card", className)}
+ >
+-  <!--
+-    One row of the log typography, out of the flow and invisible: its height is
+-    one row of the log, measured on the spot. It has to carry the same classes as
+-    an entry (see LogData.svelte) or the two disagree by a fraction of a row. The
+-    row is measured rather than computed: a computed line-height is reported in
+-    whole pixels while the box the layout produces can be a fraction less, and a
+-    fraction per row adds up to a cut line over a thousand entries. The probe
+-    does not depend on the entries either -- the log may be empty, and its first
+-    message may wrap.
+-  -->
+-  <pre
+-    bind:this={lineProbe}
+-    data-slot="log-line-probe"
+-    aria-hidden="true"
+-    class="pointer-events-none invisible absolute top-0 left-0 font-mono text-xs leading-[1.125rem]">|</pre>
+-  <ScrollArea class="h-full w-full" orientation="both" bind:viewportRef={logContainer}>
+-    <!--
+-      No vertical padding: an entry has to stay a whole number of line boxes
+-      tall for the log to land on the line grid (see fitLines).
+-    -->
+-    <div data-slot="log-content" class={cn("flex flex-col", isInitial && logData && logData.length > 0 && "invisible")}>
+-      {#each logData ?? [] as log (log)}
+-        <LogData {...log} />
+-      {/each}
++  <!-- Compact Log Toolbar -->
++  <div
++    data-slot="log-toolbar"
++    class="flex flex-wrap items-center justify-between gap-1.5 border-b border-border/50 px-3 py-1.5"
++  >
++    <div class="flex min-w-0 flex-wrap items-center gap-1.5">
++      <span class="text-xs font-semibold text-foreground">{t.Overview.LogsTitle()}</span>
++      <span class="rounded bg-muted px-1.5 py-0.25 text-[11px] text-muted-foreground tabular-nums">
++        {filteredLogs.length === allLogs.length ? allLogs.length : `${filteredLogs.length}/${allLogs.length}`}
++      </span>
++
++      <div class="flex items-center rounded-md border border-border/70 bg-muted/40 p-0.5 text-[11px]">
++        <button
++          type="button"
++          data-slot="log-filter-all"
++          onclick={() => (levelFilter = "all")}
++          class={cn(
++            "cursor-pointer rounded px-1.5 py-0.5 font-medium transition-colors",
++            levelFilter === "all" ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
++          )}
++        >
++          {t.Overview.LogFilterAll()}
++        </button>
++        <button
++          type="button"
++          data-slot="log-filter-warn"
++          onclick={() => (levelFilter = "warn")}
++          class={cn(
++            "flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors",
++            levelFilter === "warn"
++              ? "bg-card text-amber-700 shadow-xs dark:text-amber-300"
++              : "text-muted-foreground hover:text-foreground",
++          )}
++        >
++          <span>{t.Overview.LogFilterWarn()}</span>
++          {#if warnCount > 0}
++            <span class="rounded bg-amber-500/15 px-1 text-[10px] text-amber-700 tabular-nums dark:text-amber-300">
++              {warnCount}
++            </span>
++          {/if}
++        </button>
++        <button
++          type="button"
++          data-slot="log-filter-error"
++          onclick={() => (levelFilter = "error")}
++          class={cn(
++            "flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-colors",
++            levelFilter === "error"
++              ? "bg-card text-destructive shadow-xs"
++              : "text-muted-foreground hover:text-foreground",
++          )}
++        >
++          <span>{t.Overview.LogFilterError()}</span>
++          {#if errorCount > 0}
++            <span class="rounded bg-destructive/15 px-1 text-[10px] text-destructive tabular-nums">
++              {errorCount}
++            </span>
++          {/if}
++        </button>
++      </div>
+     </div>
+-  </ScrollArea>
+-  <!--
+-    The empty hint is an overlay of the card, not a row of the log: it carries
+-    no line boxes, so it stays out of the geometry fitLines aligns and out of
+-    the scroll content. One spacing step below the card's top edge (top-4, the
+-    offset the scroll-to-bottom button sits on) puts it where the first entry's
+-    text would begin, a little under the edge gap the fitted log uses, so it
+-    does not hug the card edge while the card resizes around it.
+-  -->
+-  {#if isEmpty}
+-    <div data-slot="log-empty" class="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
+-      <span class="text-sm text-muted-foreground italic">{t.Overview.LogEmpty()}</span>
++
++    <div class="flex items-center gap-1">
++      {#if showSearch}
++        <div class="relative flex items-center">
++          <Search class="pointer-events-none absolute left-2 h-3 w-3 text-muted-foreground" />
++          <input
++            type="text"
++            data-slot="log-search-input"
++            bind:value={searchQuery}
++            placeholder={t.Overview.SearchLogs()}
++            class="h-6 w-28 rounded-md border border-input bg-background pr-6 pl-6 text-xs text-foreground outline-none focus:border-ring sm:w-36"
++          />
++          <button
++            type="button"
++            onclick={() => {
++              searchQuery = "";
++              showSearch = false;
++            }}
++            class="absolute right-1.5 cursor-pointer text-muted-foreground hover:text-foreground"
++            aria-label="Clear log filter"
++          >
++            <X class="h-3 w-3" />
++          </button>
++        </div>
++      {:else}
++        <button
++          type="button"
++          data-slot="log-search-toggle"
++          onclick={() => (showSearch = true)}
++          title={t.Overview.SearchLogs()}
++          aria-label={t.Overview.SearchLogs()}
++          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
++        >
++          <Search class="h-3.5 w-3.5" />
++        </button>
++      {/if}
++
++      <button
++        type="button"
++        data-slot="log-wrap-toggle"
++        onclick={() => (wrapRaw = !wrapRaw)}
++        aria-pressed={wrapRaw}
++        title={t.Overview.WrapLines()}
++        aria-label={t.Overview.WrapLines()}
++        class={cn(
++          "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md transition-colors",
++          wrapRaw ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
++        )}
++      >
++        <WrapText class="h-3.5 w-3.5" />
++      </button>
++
++      <button
++        type="button"
++        data-slot="log-copy-btn"
++        onclick={copyVisibleLogs}
++        disabled={filteredLogs.length === 0}
++        title={t.Overview.CopyLogs()}
++        aria-label={t.Overview.CopyLogs()}
++        class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
++      >
++        {#if copied}
++          <Check class="h-3.5 w-3.5 text-emerald-500" />
++        {:else}
++          <Copy class="h-3.5 w-3.5" />
++        {/if}
++      </button>
+     </div>
+-  {/if}
+-  <Button
+-    onclick={scrollToBottom}
+-    class="absolute top-4 right-4 z-10 bg-card opacity-0 transition-opacity group-hover:opacity-100"
+-    size="icon-sm"
+-    variant="outline"
+-  >
+-    <ArrowDownToLine />
+-  </Button>
++  </div>
++
++  <!-- Line-fitted log viewport -->
++  <div bind:this={logCard} data-slot="log-card" class="@container relative min-h-0 flex-1 px-2.5">
++    <pre
++      bind:this={lineProbe}
++      data-slot="log-line-probe"
++      aria-hidden="true"
++      class="pointer-events-none invisible absolute top-0 left-0 font-mono text-xs leading-[1.125rem]">|</pre>
++    <ScrollArea class="h-full w-full" orientation="both" bind:viewportRef={logContainer}>
++      <div data-slot="log-content" class={cn("flex flex-col", isInitial && allLogs.length > 0 && "invisible")}>
++        {#each filteredLogs as log (log)}
++          <LogData {...log} {wrapRaw} />
++        {/each}
++      </div>
++    </ScrollArea>
++
++    {#if isEmpty}
++      <div data-slot="log-empty" class="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
++        <span class="text-sm text-muted-foreground italic">{t.Overview.LogEmpty()}</span>
++      </div>
++    {:else if isFilteredEmpty}
++      <div data-slot="log-filtered-empty" class="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
++        <span class="text-sm text-muted-foreground italic">{t.Overview.LogNoMatch()}</span>
++      </div>
++    {/if}
++
++    {#if !autoFollow}
++      <Button
++        onclick={() => scrollToBottom(true)}
++        class="absolute right-4 bottom-3 z-10 h-7 gap-1 rounded-full bg-popover/95 px-2.5 text-xs text-primary shadow-md backdrop-blur-sm"
++        size="sm"
++        variant="outline"
++      >
++        <ArrowDownToLine class="h-3.5 w-3.5" />
++        <span>{t.Overview.ScrollToBottom()}</span>
++      </Button>
++    {:else}
++      <Button
++        onclick={() => scrollToBottom(true)}
++        class="absolute top-3 right-4 z-10 bg-card opacity-0 transition-opacity group-hover:opacity-100"
++        size="icon-sm"
++        variant="outline"
++        title={t.Overview.ScrollToBottom()}
++      >
++        <ArrowDownToLine />
++      </Button>
++    {/if}
++  </div>
+ </div>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+index 8d75918..50f52db 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/LogDisplay.svelte.test.ts
+@@ -381,3 +381,52 @@ describe("TestLogEmptyState", () => {
+     expect(emptyHint(target)).not.toBeNull();
+   });
+ });
++
++describe("TestLogFilteringAndWrap", () => {
++  it("filters logs by severity level and search query, and toggles raw line wrapping", async () => {
++    const data = $state<LogDataProps[]>([
++      { t: 1000, l: "INFO", m: "Task Dungeon started" },
++      { t: 1001, l: "WARNING", m: "Low stamina warning" },
++      { t: 1002, l: "ERROR", m: "OCR mismatch error" },
++      { t: 1003, l: "RAW", m: "raw_payload_line", r: 1 },
++    ]);
++    const target = document.createElement("div");
++    document.body.appendChild(target);
++    mounted.push(mount(LogDisplay, { target, props: { data } }));
++    fakeLayout(target, { height: CARD_HEIGHT, lines: 4 });
++    await settle();
++
++    const content = () => target.querySelector('[data-slot="log-content"]')!;
++    expect(content().textContent).toContain("Task Dungeon started");
++    expect(content().textContent).toContain("Low stamina warning");
++
++    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-warn"]')!.click();
++    await flushEffects();
++    expect(content().textContent).not.toContain("Task Dungeon started");
++    expect(content().textContent).toContain("Low stamina warning");
++    expect(content().textContent).toContain("OCR mismatch error");
++
++    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-error"]')!.click();
++    await flushEffects();
++    expect(content().textContent).not.toContain("Low stamina warning");
++    expect(content().textContent).toContain("OCR mismatch error");
++
++    target.querySelector<HTMLButtonElement>('[data-slot="log-filter-all"]')!.click();
++    await flushEffects();
++    target.querySelector<HTMLButtonElement>('[data-slot="log-search-toggle"]')!.click();
++    await flushEffects();
++    const input = target.querySelector<HTMLInputElement>('[data-slot="log-search-input"]')!;
++    input.value = "raw_payload";
++    input.dispatchEvent(new Event("input", { bubbles: true }));
++    await flushEffects();
++    expect(content().textContent).toContain("raw_payload_line");
++    expect(content().textContent).not.toContain("Task Dungeon started");
++
++    const wrapBtn = target.querySelector<HTMLButtonElement>('[data-slot="log-wrap-toggle"]')!;
++    expect(wrapBtn.getAttribute("aria-pressed")).toBe("false");
++    wrapBtn.click();
++    await flushEffects();
++    expect(wrapBtn.getAttribute("aria-pressed")).toBe("true");
++    expect(content().querySelector("pre")?.classList.contains("whitespace-pre-wrap")).toBe(true);
++  });
++});
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/OverviewQueueBar.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/OverviewQueueBar.svelte
+new file mode 100644
+index 0000000..769cef6
+--- /dev/null
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/OverviewQueueBar.svelte
+@@ -0,0 +1,130 @@
++<script lang="ts">
++  import CircleDotDashed from "@lucide/svelte/icons/circle-dot-dashed";
++  import Hourglass from "@lucide/svelte/icons/hourglass";
++  import ListOrdered from "@lucide/svelte/icons/list-ordered";
++  import Play from "@lucide/svelte/icons/play";
++  import Square from "@lucide/svelte/icons/square";
++  import ConfigState from "$lib/components/aside/ConfigState.svelte";
++  import { useWorkerState } from "$lib/components/aside/state.svelte";
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import type { TaskQueueData, TaskQueueI18n, TaskRunningData } from "$lib/components/scheduler";
++  import { Button } from "$lib/components/ui/button";
++  import { t } from "$lib/i18n";
++  import { cn } from "$lib/utils";
++  import { useTopic } from "$lib/ws";
++  import { uiState } from "../state.svelte";
++
++  type Props = {
++    config_name: string;
++    class?: string;
++  };
++  let { config_name, class: className }: Props = $props();
++
++  const workerClient = useTopic<Record<string, WORKER_STATE> | undefined>("Worker");
++  const taskQueueClient = useTopic<TaskQueueData>("TaskQueue");
++  const taskQueueI18nClient = useTopic<TaskQueueI18n>("TaskQueueI18n");
++  const taskRunningClient = useTopic<TaskRunningData>("TaskRunning");
++
++  const startRpc = workerClient.rpc();
++  const killRpc = workerClient.rpc();
++
++  const workerState = $derived(workerClient.data?.[config_name] || "idle");
++  const displayState = useWorkerState(() => workerState);
++  const isRunning = $derived(
++    displayState.value === "running" ||
++      displayState.value === "scheduler-waiting" ||
++      displayState.value === "scheduler-stopping",
++  );
++  const isStopped = $derived(displayState.value === "idle" || displayState.value === "error");
++
++  function getTaskName(task: string | null | undefined) {
++    if (!task) return "";
++    return taskQueueI18nClient.data?.[task] || task;
++  }
++
++  const runningName = $derived(getTaskName(taskRunningClient.data));
++  const pendingCount = $derived(taskQueueClient.data?.pending?.length ?? 0);
++  const waitingCount = $derived(taskQueueClient.data?.waiting?.length ?? 0);
++
++  const statusText = $derived.by(() => {
++    if (workerState === "idle") return t.Scheduler.Idle();
++    if (workerState === "starting") return t.Scheduler.Starting();
++    if (workerState === "running") return t.Scheduler.Running();
++    if (workerState === "disconnected") return t.Scheduler.Disconnected();
++    if (workerState === "error") return t.Scheduler.Error();
++    if (workerState === "scheduler-stopping") return t.Scheduler.SchedulerStopping();
++    if (workerState === "scheduler-waiting") return t.Scheduler.SchedulerWaiting();
++    if (workerState === "killing") return t.Scheduler.Killing();
++    if (workerState === "force-killing") return t.Scheduler.ForceKilling();
++    if (workerState === "restarting") return t.Scheduler.Restarting();
++    if (workerState === "updating") return t.Scheduler.Updating();
++    if (workerState === "resuming") return t.Scheduler.Resuming();
++    return workerState;
++  });
++</script>
++
++<div
++  data-slot="overview-mobile-bar"
++  class={cn(
++    "neushadow flex flex-wrap items-center justify-between gap-2 rounded-lg bg-card px-3 py-2",
++    className,
++  )}
++>
++  <div class="flex min-w-0 flex-1 items-center gap-2">
++    <ConfigState {workerState} displayIdle={true} iconClass="h-4 w-4" class="shrink-0" />
++    <div class="flex min-w-0 flex-col">
++      <span class="truncate text-xs font-semibold text-foreground">
++        {isRunning && runningName ? runningName : config_name}
++      </span>
++      <span
++        class={cn(
++          "text-[11px]",
++          workerState === "error" ? "text-destructive" : isRunning ? "text-primary" : "text-muted-foreground",
++        )}
++      >
++        {statusText}
++      </span>
++    </div>
++  </div>
++
++  <div class="flex shrink-0 items-center gap-1.5">
++    <button
++      type="button"
++      onclick={() => uiState.openQueueDialog()}
++      class="flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-muted/45 px-2.5 text-[11px] font-medium text-foreground/85 transition-colors hover:bg-muted"
++      title={t.Scheduler.FullQueue()}
++    >
++      <ListOrdered class="h-3.5 w-3.5 text-primary" />
++      <span class="flex items-center gap-1 tabular-nums">
++        <CircleDotDashed class="h-3 w-3 text-muted-foreground" />
++        {pendingCount}
++      </span>
++      <span class="text-muted-foreground/60">/</span>
++      <span class="flex items-center gap-1 tabular-nums">
++        <Hourglass class="h-3 w-3 text-muted-foreground" />
++        {waitingCount}
++      </span>
++    </button>
++
++    {#if isStopped}
++      <Button
++        size="xs"
++        class="h-7 gap-1 rounded-full px-3 text-xs"
++        onclick={() => startRpc.call("start", { config: config_name })}
++      >
++        <Play class="h-3 w-3 fill-current" />
++        {t.Scheduler.Start()}
++      </Button>
++    {:else if isRunning}
++      <Button
++        size="xs"
++        variant="outline"
++        class="h-7 gap-1 rounded-full border-primary/50 px-3 text-xs text-primary"
++        onclick={() => killRpc.call("kill", { config: config_name })}
++      >
++        <Square class="h-3 w-3 fill-current" />
++        {t.Scheduler.Kill()}
++      </Button>
++    {/if}
++  </div>
++</div>
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/PreviewDisplay.svelte b/frontend/src/routes/(private)/config/[config_name]/overview/PreviewDisplay.svelte
+index d68e3ad..3a171e3 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/PreviewDisplay.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/PreviewDisplay.svelte
+@@ -206,13 +206,13 @@
+     {/if}
+   {/if}
+ 
+-  <!-- Preview Mode Selector: Top Right as Popover (hidden by default, show on hover) -->
++  <!-- Preview Mode Selector: Top Right as Popover -->
+   <Popover.Root bind:open={popoverOpen}>
+     <Popover.Trigger
+       class={cn(
+-        "absolute top-3 right-3 z-20 flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-sm",
++        "absolute top-3 right-3 z-20 flex h-8 w-8 items-center justify-center rounded-full border bg-popover/85 backdrop-blur-sm",
+         "ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none",
+-        "opacity-0 transition-opacity group-hover:opacity-100 group-focus:opacity-100",
++        "opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100",
+         previewMode === "disable"
+           ? "border-muted-foreground text-muted-foreground"
+           : previewMode === "realtime"
+diff --git a/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts b/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts
+index 191700a..bf29714 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/overview/page.svelte.test.ts
+@@ -233,11 +233,11 @@ describe("TestOverviewLandscapeStages", () => {
+     expect(frameCanvas(target).classList.contains("object-contain")).toBe(false);
+   });
+ 
+-  it("keeps the portrait arrangement unchanged", async () => {
++  it("drops the empty progress card in portrait layout as well (APC)", async () => {
+     const target = await mountPage();
+     await resizePage(target, 800, 1000);
+ 
+-    expect(hasProgress(target)).toBe(true);
++    expect(hasProgress(target)).toBe(false);
+     expect(hasDashboard(target)).toBe(true);
+     expect(previewBox(target).classList.contains("aspect-video")).toBe(true);
+     expect(frameCanvas(target).classList.contains("object-contain")).toBe(true);
+diff --git a/frontend/src/routes/(private)/config/[config_name]/state.svelte.ts b/frontend/src/routes/(private)/config/[config_name]/state.svelte.ts
+index bfd5de4..b460ea2 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/state.svelte.ts
++++ b/frontend/src/routes/(private)/config/[config_name]/state.svelte.ts
+@@ -26,6 +26,7 @@ class UIState {
+   // <0: nav switch (scroll to top immediately, unique negative value each time)
+   // >0: switching to another card within same nav (smooth scroll)
+   scroll_trigger: number = $state(0);
++  queue_dialog_open: boolean = $state(false);
+ 
+   get isOverview() {
+     return !this.opened_nav;
+@@ -95,6 +96,12 @@ class UIState {
+       this.flash_trigger += 1;
+     });
+   }
++
++  openQueueDialog() {
++    untrack(() => {
++      this.queue_dialog_open = true;
++    });
++  }
+ }
+ 
+ export const uiState = new UIState();
+diff --git a/frontend/src/routes/(private)/dev/debug/dashboardgroup/page.svelte.test.ts b/frontend/src/routes/(private)/dev/debug/dashboardgroup/page.svelte.test.ts
+index 388b0d2..a2fa66e 100644
+--- a/frontend/src/routes/(private)/dev/debug/dashboardgroup/page.svelte.test.ts
++++ b/frontend/src/routes/(private)/dev/debug/dashboardgroup/page.svelte.test.ts
+@@ -110,7 +110,7 @@ describe("TestDashboardGroupPageSave", () => {
+ 
+     // The mock card carries the saved value, the dialog is closed
+     expect(dialog()).toBeNull();
+-    expect(target.textContent).toContain("4321");
++    expect(target.textContent).toContain("4,321");
+   });
+ 
+   it("adds no toast of its own for a save", async () => {
