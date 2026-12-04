@@ -83,6 +83,40 @@ class TestUnstaffed:
         assert not main.ui_page_appear(page_home_hatch)
 
 
+class TestSelected:
+    """
+    Which egg of the grid the egg card shows: its nest lost the look of an egg not selected (HATCH_EGG) and the
+    card's title is one of the eggs of its label. The select loop taps until this holds (style review #9).
+    """
+
+    def options_by_column(self, main, tmp_path):
+        main._hatch_codex = codex(tmp_path)
+        return {button.nest[:2]: (button, eggs) for _, button, eggs in main.hatch_egg_options()}
+
+    @image('home/hatch_unstaffed_free_egg.webp')
+    def test_fourth_selected(self, main: HomeHatchTask, tmp_path):
+        options = self.options_by_column(main, tmp_path)
+        # the 4th egg of the first row (rim at x 630) is selected, the 1st is not
+        assert main.hatch_selected_is(*options[(630, 194)])
+        assert not main.hatch_selected_is(*options[(376, 194)])
+
+    @image('home/hatch_unstaffed.webp')
+    def test_first_selected(self, main: HomeHatchTask, tmp_path):
+        options = self.options_by_column(main, tmp_path)
+        assert main.hatch_selected_is(*options[(376, 194)])
+        assert not main.hatch_selected_is(*options[(461, 194)])
+        # the first egg of the second row, the same kind, is not either
+        assert not main.hatch_selected_is(*options[(376, 293)])
+
+    @image('codex/hatch_panel_dawn.webp')
+    def test_dark_egg(self, main: HomeHatchTask, tmp_path):
+        # a 曦光之蛋 never has the look of HATCH_EGG: the title tells it, the card shows a 普通的恩赞奇波蛋
+        main._hatch_codex = codex(tmp_path)
+        dawn = next((button, eggs) for _, button, eggs in main.hatch_egg_options()
+                    if [e.cn for e in eggs] == ['曦光之蛋'])
+        assert not main.hatch_selected_is(*dawn)
+
+
 class TestDawnEgg:
     @image('codex/hatch_panel_dawn.webp')
     def test_free_eggs(self, main: HomeHatchTask, tmp_path):

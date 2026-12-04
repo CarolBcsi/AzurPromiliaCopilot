@@ -5,8 +5,8 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
 from assets.home.hatch.asset import (
-    HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE, HATCH_COLLECT, HATCH_IDLE, HATCH_NEST, HATCH_READY,
-    HATCH_SLOTTED, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
+    HATCH_CARD_SHORT, HATCH_CARDS_CHECK, HATCH_CARDS_USE, HATCH_COLLECT, HATCH_EGG, HATCH_IDLE, HATCH_NEST,
+    HATCH_READY, HATCH_SLOTTED, HATCH_START, HATCH_TILE, SHOWCASE_CLOSE)
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Ocr
@@ -33,8 +33,6 @@ OCR_SHOWCASE_NAME = Ocr((128, 64, 330, 100), name='OCR_SHOWCASE_NAME')
 HATCH_ROWS = 4
 # Rank of an egg whose label cannot be read: after every egg that can
 UNKNOWN_EGG = (9,)
-# The interval of a tap on an egg of the grid, whichever egg it is
-HATCH_EGG_TAP = ClickButton((0, 0, 1, 1), name='HATCH_EGG')
 # The pill over the nest of an egg in the queue of a hatchery: green 孵化中 (the one hatching, a hatchery hatches
 # one egg at a time) and orange 队列中 (waiting). Their colours: the text is too thin to match as a template, a
 # sub-pixel shift of the pill drops it to 0.74 (live)
@@ -96,9 +94,6 @@ class HomeHatch(HomeBuildingList):
     _hatch_codex = None
     # Work types by need, from the labour file of HomeLabour (tasks/codex/plan.labour_order)
     _hatch_labour = None
-    # Eggs of the grid found not startable in this visit (their nest areas), and the egg tapped last
-    _hatch_busy = ()
-    _hatch_tapped = None
 
     def hatch_codex(self):
         """
@@ -165,6 +160,10 @@ class HomeHatch(HomeBuildingList):
             x1, y1 = tile.area[:2]
             if y1 + 86 > BUILDING_LIST[3]:
                 # ribbon cut by the end of the view, the tile is whole after the next drag
+                continue
+            if y1 - 96 < BUILDING_LIST[1]:
+                # its NO.x is above the view: the list went down past it, it was whole in the view before
+                # (production 12-03: read as NO.0, NO.11 visited twice)
                 continue
             state = Ocr((x1 - 10, y1 + 56, x1 + 85, y1 + 86), name='OCR_HATCH_STATE').ocr_single_line(
                 self.device.image)
@@ -322,11 +321,15 @@ class HomeHatch(HomeBuildingList):
             out.append(nest)
         return out
 
-    def hatch_egg_options(self):
+    def hatch_egg_options(self, skip=()):
         """
+        Args:
+            skip (iterable[tuple]): Nest areas of eggs found in a slot of another hatchery in this visit
+
         Returns:
             list[tuple[tuple, ClickButton, list[KiboEgg]]]: (rank, the egg to tap, the eggs it can be) of the
-                eggs in no slot, the best first
+                eggs in no slot of this hatchery, the best first. An egg in a slot of another hatchery looks free
+                here, it shows no 开始孵化 once selected
 
         Pages:
             in: page_home_hatch
@@ -334,7 +337,7 @@ class HomeHatch(HomeBuildingList):
         record, order = self.hatch_codex(), self.hatch_labour()
         out = []
         for nest in self.hatch_free_eggs():
-            if tuple(nest.area) in self._hatch_busy:
+            if tuple(nest.area) in skip:
                 continue
             x1, y1, x2, y2 = nest.area
             center = (x1 + x2) // 2
@@ -416,10 +419,103 @@ class HomeHatch(HomeBuildingList):
         record, order = self.hatch_codex(), self.hatch_labour()
         return min((egg_rank(egg, record, order) for egg in eggs), default=UNKNOWN_EGG), eggs
 
+    def hatch_selected_is(self, button, eggs):
+        """
+        If the egg card at the right shows the egg of a button of the grid: its nest lost the look of an egg that is
+        not selected (HATCH_EGG, a selected egg is drawn brighter; a dark 曦光之蛋 never has that look) and the title
+        of the card is one of the eggs its label can be.
+
+        Args:
+            button (ClickButton): The egg, from hatch_egg_options()
+            eggs (list[KiboEgg]): The eggs its label can be, [] if not read
+
+        Pages:
+            in: page_home_hatch
+        """
+        x1, y1 = button.nest[:2]
+        for result in self.match_multi(HATCH_EGG, search=None):
+            ex, ey = result.area[:2]
+            # the template sits 8 px right of the rim and 11 px above it
+            if abs(ex - x1 - 8) <= 12 and abs(ey - y1 + 11) <= 12:
+                return False
+        title = egg_candidates(OCR_EGG_TITLE.ocr_single_line(self.device.image))
+        return not eggs or any(egg in eggs for egg in title)
+
+    def hatch_select(self, option):
+        """
+        Tap an egg until the egg card shows it.
+
+        Args:
+            option (tuple): (rank, button, eggs) of hatch_egg_options()
+
+        Returns:
+            bool: If it can be started (开始孵化). False if it is in a slot of another hatchery, or the card did
+                not show it
+
+        Pages:
+            in: page_home_hatch
+            out: page_home_hatch
+        """
+        rank, button, eggs = option
+        name = eggs[0].cn if eggs else 'an unreadable egg'
+        for _ in self.loop(skip_first=False, timeout=8):
+            if self.hatch_selected_is(button, eggs):
+                break
+            if self.click_interval(button, interval=2):
+                logger.info(f'Hatch select: {name} {rank}')
+        else:
+            logger.warning(f'Hatch: {name} at {button.nest} is not selected')
+            return False
+        # 开始孵化 follows the selection; an egg of another hatchery's queue shows 取消孵化
+        for _ in self.loop(skip_first=False, timeout=(1.5, 4)):
+            if self.appear(HATCH_START):
+                return True
+        logger.info(f'Hatch: {name} at {button.nest} is in a slot')
+        return False
+
+    def hatch_start(self):
+        """
+        Start the selected egg: its card first when the default card is used up (当前选择的星结卡不足), 开始孵化,
+        the dialog of the cost. A tap on another egg meanwhile would void the start (live), there is none here.
+
+        Returns:
+            bool: If a row went from 空闲中 to the egg. False if no card can be spared (hatch_cards_out)
+
+        Pages:
+            in: page_home_hatch, the egg selected
+            out: page_home_hatch
+        """
+        idle = self.hatch_idle_rows()
+        started = False
+        for _ in self.loop(skip_first=False, timeout=30):
+            if self.handle_hatch_popup():
+                continue
+            # the card chooser covers the panel, its check does not match under it (live)
+            if self.appear(HATCH_CARDS_CHECK):
+                if not self.hatch_card_choose():
+                    return False
+                continue
+            if not self.on_page(page_home_hatch):
+                continue
+            if self.hatch_idle_rows() < idle:
+                return True
+            if self.appear(HATCH_CARD_SHORT):
+                self.click_interval(HATCH_CARD_SWAP, interval=3)
+                continue
+            if self.appear_then_click(HATCH_START, interval=3):
+                if not started:
+                    started = True
+                    eggs = self.hatch_selected()[1]
+                    logger.info(f'Hatch start: {eggs[0].cn if eggs else "an unreadable egg"}')
+                continue
+        logger.warning('Hatch: the egg did not start')
+        return False
+
     def hatch_incubate(self):
         """
-        Start an egg in each free slot, the best one first (tasks/codex/plan.egg_rank): eggs of species the codex
-        lacks, then of species with a strong labour score, random eggs last.
+        Start an egg in each free row, the best one first (tasks/codex/plan.egg_rank): eggs of species the codex
+        lacks, then of species with a strong labour score, random eggs last (SRC-style: select, then start, each a
+        loop of its own).
 
         Returns:
             int: Eggs started
@@ -430,66 +526,29 @@ class HomeHatch(HomeBuildingList):
         """
         logger.hr('Hatch incubate', level=2)
         started = 0
-        idle_last = -1
-        self._hatch_busy = set()
-        self._hatch_tapped = None
-        for _ in self.loop(skip_first=False):
-            if self.handle_hatch_popup():
-                continue
-            # the card chooser covers the panel, its check does not match under it (live)
-            if self.appear(HATCH_CARDS_CHECK):
-                if not self.hatch_card_choose():
-                    break
-                continue
-            if not self.on_page(page_home_hatch):
-                continue
+        # eggs found in a slot of another hatchery in this visit
+        busy = set()
+        for _ in range(HATCH_ROWS):
             if self.hatch_cards_out:
                 break
+            self.device.screenshot()
             idle = self.hatch_idle_rows()
-            if idle != idle_last:
-                if 0 <= idle < idle_last:
-                    started += idle_last - idle
-                logger.attr('HatchIdle', idle)
-                idle_last = idle
+            logger.attr('HatchIdle', idle)
             if not idle:
                 break
-            options = self.hatch_egg_options()
-            if self.appear(HATCH_START):
-                # the panel selects an egg by itself, it is started only if no other egg in no slot is better
-                rank, eggs = self.hatch_selected()
-                if not options or rank <= options[0][0]:
-                    if self.appear(HATCH_CARD_SHORT):
-                        # 当前选择的星结卡不足: choose the card of this egg first
-                        timer = self.get_interval_timer(HATCH_CARD_SWAP, interval=3)
-                        if timer.reached():
-                            self.device.click(HATCH_CARD_SWAP)
-                            timer.reset()
-                        continue
-                    self._hatch_tapped = None
-                    if self.appear_then_click(HATCH_START, interval=3):
-                        logger.info(f'Hatch start: {eggs[0].cn if eggs else "an unreadable egg"}')
-                        # the dialog of the cost comes a second later; an egg tapped meanwhile voids the start (live)
-                        self.interval_reset(HATCH_EGG_TAP, interval=3)
-                    continue
-            tapped = self._hatch_tapped
-            if tapped is not None and not self.appear(HATCH_START) and self.get_interval_timer(
-                    HATCH_EGG_TAP, interval=3).reached():
-                # the egg tapped last shows no 开始孵化: it hatches or has hatched in a slot, whatever the grid shows
-                logger.info(f'Hatch: the egg at {tapped} is in a slot')
-                self._hatch_busy.add(tapped)
-                self._hatch_tapped = None
-                continue
-            if not options:
+            option = None
+            for candidate in self.hatch_egg_options(skip=busy):
+                if self.hatch_select(candidate):
+                    option = candidate
+                    break
+                busy.add(candidate[1].nest)
+            if option is None:
                 logger.info('No egg left to start')
                 self.hatch_eggs_out = True
                 break
-            rank, egg, eggs = options[0]
-            timer = self.get_interval_timer(HATCH_EGG_TAP, interval=3)
-            if timer.reached():
-                logger.info(f'Hatch select: {eggs[0].cn if eggs else "an unreadable egg"} {rank}')
-                self.device.click(egg)
-                self._hatch_tapped = egg.nest
-                timer.reset()
+            if not self.hatch_start():
+                break
+            started += 1
         return started
 
     def hatch_record(self):
@@ -509,7 +568,7 @@ class HomeHatch(HomeBuildingList):
     def hatchery_visit(self, tile):
         """
         Returns:
-            tuple[int, int, int]: Kibo taken, eggs in no slot, rows in use
+            tuple[int, int, int]: Kibo taken, eggs of the grid (in a slot or not), rows in use
 
         Pages:
             in: page_home_building
@@ -519,7 +578,10 @@ class HomeHatch(HomeBuildingList):
         taken = self.hatch_collect()
         if self.config.HomeHatch.Incubate and not self.hatch_cards_out:
             self.hatch_incubate()
-        eggs, busy = self.hatch_record()
+        self.hatch_record()
+        self.device.screenshot()
+        eggs = len(self.match_multi(HATCH_NEST, search=None))
+        busy = HATCH_ROWS - self.hatch_idle_rows()
         self.ui_goto(page_home_building)
         return taken, eggs, busy
 
@@ -543,6 +605,7 @@ class HomeHatch(HomeBuildingList):
         taken = 0
         eggs = None
         busy = rows = 0
+        visits = 0
         # a hatchery stays in view across a drag of the list, it is visited once
         visited = set()
         for _ in range(12):
@@ -560,13 +623,18 @@ class HomeHatch(HomeBuildingList):
                     taken += got
                     busy += used
                     rows += HATCH_ROWS
+                    visits += 1
                     visited.add(number)
             if not self.building_scroll(down=True):
                 break
 
         logger.attr('HatchTaken', taken)
         if eggs is not None:
+            # the grid shows every egg, those in a row of any hatchery too: the free ones are the rest. None is
+            # free when no egg could be started, the hatcheries not visited after that hold no free egg either
+            free = 0 if self.hatch_eggs_out else max(eggs - busy, 0)
+            logger.attr('HatchFreeEggs', f'{free} of {eggs}, {busy} in {visits} hatcheries')
             with self.config.batch_set():
-                self.config.HomeEgg.set(eggs)
+                self.config.HomeEgg.set(free)
                 self.config.HomeHatching.set(busy, rows)
         return taken
