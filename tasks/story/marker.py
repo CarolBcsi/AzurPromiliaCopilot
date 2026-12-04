@@ -189,3 +189,33 @@ def quest_marker(image, quest_type=1):
         return None
     similarity, point = best
     return QuestMarker(point=point, distance=marker_distance(image, point), similarity=similarity)
+
+
+# The quest tracker's area on the HUD (tasks/story/tracker.py OCR_TRACKER)
+TRACKER_AREA = (40, 215, 430, 480)
+# Around a marker's star: the star and the distance under it
+MARKER_BOX = (-42, -32, 48, 66)
+
+
+def tracker_image(image):
+    """
+    The screenshot with the main quest's marker blanked where it lies over the quest tracker: its distance would be
+    read into a line (live 12-04: 寻找莉莉30m).
+
+    Args:
+        image (np.ndarray): Screenshot, RGB
+
+    Returns:
+        np.ndarray: The same image, or a copy with the marker black
+    """
+    marker = quest_marker(image)
+    if marker is None:
+        return image
+    x, y = marker.point
+    x1, y1, x2, y2 = TRACKER_AREA
+    if not (x1 - 50 <= x <= x2 + 50 and y1 - 70 <= y <= y2 + 30):
+        return image
+    dx1, dy1, dx2, dy2 = MARKER_BOX
+    image = image.copy()
+    image[max(int(y + dy1), 0):int(y + dy2), max(int(x + dx1), 0):int(x + dx2)] = 0
+    return image

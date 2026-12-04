@@ -46,7 +46,7 @@ from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
-from tasks.story.marker import quest_marker
+from tasks.story.marker import quest_marker, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
 from tasks.story.progress import story_done, story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
@@ -59,6 +59,10 @@ STORY_ACT_TIMEOUT = 180
 STORY_SETTLE = 4
 # Metres from the target that count as there: the rows of the quest show within a few metres (talk 3 m)
 STORY_ARRIVE = 2.5
+# No row at the target: steps towards its marker within this range, of this many seconds, at most this many times
+STORY_NUDGE_RANGE = 4
+STORY_NUDGE_SECONDS = 0.35
+STORY_NUDGES = 2
 # Texts of the HUD rows that mean nothing to tap, task_target btnDesc
 NO_BUTTON = ('', '-')
 # Forms of objectives StoryQuest leaves: a 星识等级 gate. Mini-games and game-status checks (净化…的苏亚化) are tried
@@ -228,7 +232,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 if self.ui_additional():
                     continue
                 continue
-            entries = tracker_entries(self.device.image, OCR_TRACKER.detect_and_ocr(self.device.image))
+            image = tracker_image(self.device.image)
+            entries = tracker_entries(image, OCR_TRACKER.detect_and_ocr(image))
             state = None
             # The gold entry of 星之旅谣 first; a story part inside a dungeon may be drawn in another colour
             for entry in sorted(entries, key=lambda e: not e.is_main_colour):
@@ -442,6 +447,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         """
         logger.hr(f'Story act {state}', level=3)
         acted = False
+        nudges = 0
         settle = Timer(STORY_SETTLE, count=4)
         timeout = Timer(STORY_ACT_TIMEOUT).start()
         for _ in self.loop(skip_first=skip_first_screenshot):
@@ -481,10 +487,32 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 if self.click_interval(row, interval=3):
                     acted = True
                 continue
+            if not acted and nudges < STORY_NUDGES and self.story_nudge():
+                # Next to the target and no row: an interaction shows only towards it (live 12-04: 进入庄园 at
+                # the manor door after a step to it), face it and look again
+                nudges += 1
+                settle.clear()
+                continue
             settle.start()
             if settle.reached():
                 break
         return acted
+
+    def story_nudge(self):
+        """
+        Step towards the quest's marker when it is right there, to face it.
+
+        Returns:
+            bool: If stepped
+        """
+        marker = quest_marker(self.device.image)
+        if marker is None or marker.distance is None or marker.distance > STORY_NUDGE_RANGE:
+            return False
+        logger.info(f'Story: face the target, {marker}')
+        joystick = self.joystick
+        joystick.camera = 0.
+        joystick.hold(marker.bearing, STORY_NUDGE_SECONDS)
+        return True
 
     """
     The run
@@ -566,6 +594,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         self.device.screenshot()
         marker = quest_marker(self.device.image) if self.is_in_main() else None
         if marker is not None and marker.distance > MARKER_FAR and form != 'fight':
+            # The step may be done on approach and the next one shows the same line (寻找莉莉 x3): read again, the
+            # marker's distance picks the step, whose place the walk then plans to (a marker walk has no way
+            # round walls: live 12-04 it stalled on a wall 41 m from 莉莉)
+            new = self.story_tracker()
+            if new is not None and not new.same(state):
+                logger.info(f'Story step moved on to {new}')
+                return
             logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
             self.story_walk_marker(state)
         self.story_act(state, fight=form == 'fight')

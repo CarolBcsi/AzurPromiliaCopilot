@@ -226,8 +226,10 @@ class QuestState:
         Returns:
             bool: If two reads are the same step
         """
-        return other is not None and self.quest == other.quest and self.target == other.target \
-            and normalize(self.text) == normalize(other.text)
+        if other is None or self.quest != other.quest or self.target != other.target:
+            return False
+        # The same target: the same step, whatever the OCR dropped from the line (找莉莉 / 寻找莉莉, live 12-04)
+        return self.target is not None or normalize(self.text) == normalize(other.text)
 
 
 def is_story(quest):
