@@ -1,3 +1,5 @@
+import math
+
 import pytest
 from alasio.testing.screenshot import image
 
@@ -79,3 +81,47 @@ def test_held_ellipse():
     near = QuestMarker(point=(1054, 314), distance=5)
     assert near.held and near.side == 'right' and near.bearing == pytest.approx(90, abs=5)
     assert QuestMarker(point=(445, 321), distance=784).bearing == pytest.approx(-12, abs=2)
+
+
+class TestMinimapStar:
+    @image('story/manor_hall.webp')
+    def test_in_reach(self, main: StoryQuest):
+        # Inside 弗利斯领主家 the target 17 m off: its star within the minimap's rim, in its yellow glow
+        from tasks.story.marker import minimap_stars
+        stars = minimap_stars(main.device.image)
+        assert len(stars) == 1
+        assert stars[0].point == pytest.approx((101, 101), abs=2)
+        assert not stars[0].held
+
+    @image('story/tracker_bright.webp')
+    def test_held(self, main: StoryQuest):
+        # 60 m off in 弗利斯城: held at the rim, its direction only
+        from tasks.story.marker import minimap_stars
+        stars = minimap_stars(main.device.image)
+        assert [s.held for s in stars] == [True]
+        assert stars[0].point == pytest.approx((175, 81), abs=2)
+
+    @image('story/marker_four.webp')
+    def test_several(self, main: StoryQuest):
+        from tasks.story.marker import minimap_stars
+        assert len(minimap_stars(main.device.image)) >= 2
+
+    @image('base/world_day.webp')
+    def test_world(self, main: StoryQuest):
+        # Whatever the minimap shows here, no star at its centre (the player's arrow)
+        from tasks.map.resource.const import MINIMAP_CENTER
+        from tasks.story.marker import minimap_stars
+        for star in minimap_stars(main.device.image):
+            assert math.dist(star.point, MINIMAP_CENTER) >= 10
+
+
+def test_star_world():
+    # A star 12 px right of the player on a minimap of 1.206 px/m: 10 m east
+    from tasks.map.minimap.minimap import MinimapTracker
+    from tasks.story.marker import MinimapStar, star_world
+    tracker = MinimapTracker()
+    tracker.set_plane(101000, position=(200., 700.))
+    tracker.position = (200., 700.)
+    star = MinimapStar(point=(145, 114), similarity=1., held=False)
+    x, z = star_world(tracker, star)
+    assert math.dist((x, z), (200., 700.)) == pytest.approx(math.hypot(*star.offset) / tracker.map.px_per_m, abs=0.1)

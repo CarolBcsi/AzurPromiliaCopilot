@@ -12,6 +12,7 @@ dungeon, a target placed by the server) and to follow an NPC that walks ahead.
 """
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -19,6 +20,7 @@ import numpy as np
 from alasio.ext import env
 
 from module.ocr.ocr import Digit
+from tasks.map.resource.const import MINIMAP_CENTER, MINIMAP_CENTER_OFFSET, MINIMAP_RADIUS
 from tasks.story.keywords import QuestType
 
 # Where the HUD draws its own buttons: the minimap, the icons of the quest tracker (the marker may pass over the
@@ -235,6 +237,92 @@ def quest_marker(image, quest_type=1):
     if not markers:
         return None
     return min(markers, key=lambda m: (m.distance <= 0, m.distance, -m.similarity))
+
+
+"""
+The quest's star on the minimap: the same star, small, at the target's place on the minimap, held at the minimap's rim
+(MINIMAP_STAR_HELD px from its centre) when the target is farther than the minimap shows. The minimap is the map
+image at its own scale (the tracker matches it 1:1), so a star within the rim is the target's world position: an NPC
+followed through the streets of 弗利斯城 (its HUD marker says only how far).
+"""
+MINIMAP_STAR_FILE = 'assets/story/marker/MINIMAP_STAR.png'
+# Matched on the lowest channel: the star is white on every ground (the yellow sand of 新芽山谷, its own yellow glow
+# in range): 0.74-1.0 on 9 captures of 12-03 / 12-04
+MINIMAP_STAR_SIMILARITY = 0.65
+# Distance from the minimap centre of a star held at the rim (52-54 px on the captures), and the arrow of the player
+# left out at the centre
+MINIMAP_STAR_HELD = 48
+MINIMAP_STAR_ARROW = 10
+
+
+@dataclass
+class MinimapStar:
+    # Centre of the star on the screen
+    point: tuple
+    similarity: float
+    # Held at the rim: the target farther than the minimap shows, its direction only
+    held: bool
+
+    @property
+    def offset(self):
+        """
+        Returns:
+            tuple[float, float]: Screen pixels from the player on the minimap to the star
+        """
+        (cx, cy), (dx, dy) = MINIMAP_CENTER, MINIMAP_CENTER_OFFSET
+        return self.point[0] + 0.5 - (cx + 0.5 + dx), self.point[1] + 0.5 - (cy + 0.5 + dy)
+
+
+@lru_cache(maxsize=1)
+def minimap_star_template():
+    data = cv2.imread(f'{env.PROJECT_ROOT}/{MINIMAP_STAR_FILE}')
+    if data is None:
+        raise FileNotFoundError(MINIMAP_STAR_FILE)
+    return data.min(axis=2).astype(np.float32)
+
+
+def minimap_stars(image):
+    """
+    Args:
+        image (np.ndarray): Screenshot of the world HUD, RGB
+
+    Returns:
+        list[MinimapStar]: The quest's stars on the minimap, best match first
+    """
+    template = minimap_star_template()
+    half = template.shape[0] // 2
+    (cx, cy), r = MINIMAP_CENTER, MINIMAP_RADIUS - 2
+    crop = image[cy - r:cy + r, cx - r:cx + r].min(axis=2).astype(np.float32)
+    result = cv2.matchTemplate(crop, template, cv2.TM_CCOEFF_NORMED)
+    result[~np.isfinite(result)] = 0
+    out = []
+    for _ in range(6):
+        _, similarity, _, loc = cv2.minMaxLoc(result)
+        if similarity < MINIMAP_STAR_SIMILARITY:
+            break
+        cv2.circle(result, loc, half, -1., -1)
+        x, y = loc[0] + half + cx - r, loc[1] + half + cy - r
+        distance = math.hypot(x - cx, y - cy)
+        if distance < MINIMAP_STAR_ARROW:
+            continue
+        out.append(MinimapStar(point=(x, y), similarity=float(similarity), held=distance >= MINIMAP_STAR_HELD))
+    return out
+
+
+def star_world(tracker, star):
+    """
+    Args:
+        tracker (MinimapTracker): With a fix
+        star (MinimapStar): Not held
+
+    Returns:
+        tuple[float, float] | None: World (x, z) of the star's target, None without a fix
+    """
+    if tracker.position is None or tracker.map is None:
+        return None
+    u, v = tracker.map.world_to_image(*tracker.position)
+    du, dv = star.offset
+    return tracker.map.image_to_world(u + du, v + dv)
 
 
 # The quest tracker's area on the HUD (tasks/story/tracker.py OCR_TRACKER)
