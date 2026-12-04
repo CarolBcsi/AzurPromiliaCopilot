@@ -284,7 +284,7 @@ class TestKits:
         # 涂山小玉's ultimate gives her 「与君结缘」 for 10 s, during which holding attack makes her empowered attacks:
         # attack held until shortly before the state ends, then taps again
         main.control_state_hold = True
-        game = FakeGame(main, clock, monkeypatch, {1: 101010}, ultimate=True)
+        FakeGame(main, clock, monkeypatch, {1: 101010}, ultimate=True)
         start = clock.now
         timeline = []
         while clock.now - start < 14:
@@ -310,8 +310,16 @@ class TestKits:
         assert 'hold' not in actions[skill + 7:]
 
     @image('combat/hud_xiaoyu.webp')
+    def test_main_by_elements(self, main: Combat, clock, monkeypatch):
+        # 塑流圜影VII: wood and ice enemies, wind -25 % and +25 %, lightning 0 and -25 %: 涂山小玉 stays the main one
+        main.combat_enemy_elements = lambda: (4, 5)
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(40)
+        assert game.fielded[:4] == [1, 2, 3, 1]
+
+    @image('combat/hud_xiaoyu.webp')
     def test_main_by_element(self, main: Combat, clock, monkeypatch):
-        # A boss of wood (塑流圜影VII's 菜鸡): wind -25 %, lightning neutral, so 末音 keeps the field and 涂山小玉 visits
+        # Wood alone: wind -25 %, lightning neutral, so 末音 keeps the field and 涂山小玉 visits
         main.combat_enemy_elements = lambda: (4,)
         game = FakeGame(main, clock, monkeypatch, TRIO)
         game.run(40)

@@ -951,8 +951,11 @@ class CombatController:
 
     def control_main(self, dealers):
         """
-        The damage dealer kept on the field: the best element against the boss of the fight (Element.restraint, the
-        boss first in combat_enemy_elements()), else the first of the team in slot order.
+        The damage dealer kept on the field: the best element against the enemies of the stage (Element.restraint
+        summed over combat_enemy_elements(), each element once), the first of the team in slot order when equal or
+        not known. Against the boss alone it was worse: 塑流圜影VII 12-04 with 末音 kept for its wood boss (lightning
+        0, wind -25 %), the first wave (ice and wood) took 143 s against 105-120 s with 涂山小玉, the boss lost HP
+        slower too; summed, VII keeps 涂山小玉 (wood -25 %, ice +25 %).
 
         Args:
             dealers (list[int]): Slots of the damage dealers that may come, in slot order
@@ -968,16 +971,17 @@ class CombatController:
         def score(slot):
             element = self._control_members[slot].profile.element
             try:
-                return Element.find(element).against(enemies[0])
+                attack = Element.find(element)
             except Exception:
                 return 0
+            return sum(attack.against(enemy) for enemy in set(enemies))
 
         # max() keeps the first of equal scores: slot order
         main = max(dealers, key=score)
         if self._control_main_logged != main:
             self._control_main_logged = main
             names = ', '.join(f'{self._control_members[s].name} {score(s):+d}' for s in dealers)
-            logger.info(f'Main damage dealer against element {enemies[0]}: '
+            logger.info(f'Main damage dealer against elements {enemies}: '
                         f'{self._control_members[main].name} ({names})')
         return main
 
