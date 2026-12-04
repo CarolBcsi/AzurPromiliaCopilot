@@ -127,6 +127,10 @@ class MapControl(NavState):
     # plus RECKON_DRIFT of the metres reckoned
     RECKON_RELOCATE = 20.
     RECKON_MAX = 30.
+    # Seconds since the last fix after which it is too old to reckon from: the loop stalled with the joystick held
+    # (bench 12-04 23:14, a loaded host: 22 s without a frame, 98 m run past the waypoint, then 90 m "reckoned" at
+    # once and the walk lost); the big map tells where she is instead
+    RECKON_STALE = 3.
     # Every RECKON_BEACON metres reckoned, nav_beacon_fix() (a tracked node on the world HUD) resets the reckoning
     RECKON_BEACON = 8.
     RECKON_RADIUS = 3.
@@ -664,8 +668,18 @@ class MapControl(NavState):
                 # Fog of war, or the minimap unreadable: go on by dead reckoning, from the last fix, or from where the
                 # walk was told the character is (a landing: on a map never visited the minimap is all black)
                 if reckon is None:
-                    if controller.last_position is not None:
-                        reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    start = controller.last_position
+                    if start is not None and now - controller.last_time > self.RECKON_STALE:
+                        joystick.release()
+                        logger.warning(f'Goto {waypoint}: last fix {now - controller.last_time:.0f}s old, relocate')
+                        start = self.nav_relocate()
+                        if start is None:
+                            return ['lost']
+                        self._nav_count('relocate_stale')
+                        controller.last_position, controller.last_time = start, time.time()
+                        now = time.time()
+                    if start is not None:
+                        reckon = DeadReckoning(start, controller.last_time)
                     else:
                         reckon = DeadReckoning(self.minimap.position, now)
                     logger.info(f'No fix of the minimap, dead reckoning from '

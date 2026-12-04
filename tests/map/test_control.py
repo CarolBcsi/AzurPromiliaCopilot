@@ -457,6 +457,64 @@ class TestDash:
         assert main._nav_dash_due(Waypoint((-175., -689.8)), (-215., -620.5), run=True, reckoned=False, since=5.)
 
 
+class TestStaleFix:
+    @image('map/control/hud_on_foot.webp')
+    def test_stalled_loop_relocates(self, main: MapControl):
+        """
+        A fix, then 25 s without a frame (bench 12-04 23:14 on a loaded host: the joystick held all along, 98 m past
+        the waypoint): the fix is too old to reckon from, the big map is asked; no answer, lost
+        """
+        import time
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def dash(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Result:
+            local = False
+            camera = None
+            rotation = None
+
+            def __init__(self, position):
+                self.position = position
+
+        frames = []
+
+        class Tracker(FakeTracker):
+            def update(self, image, now=None, rotation=True):
+                return Result((0., 0.) if len(frames) <= 1 else None)
+
+            def reckon(self, position, radius, now=None):
+                pass
+
+        start = time.time()
+
+        def screenshot():
+            frames.append(1)
+            return start if len(frames) <= 1 else start + 25.
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.map_screenshot = screenshot
+        main.is_in_main = lambda: True
+        main.device.stuck_record_clear = main.device.click_record_clear = lambda: None
+        asked = []
+        main.nav_relocate = lambda: asked.append(1)
+        assert main._goto(Waypoint((0., 60.)), end=True) == ['lost']
+        assert asked == [1]
+
+
 class TestReckonedStill:
     @image('map/control/hud_on_foot.webp')
     def test_relocated_at_the_same_spot_is_stuck(self, main: MapControl):
