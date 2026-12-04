@@ -15,7 +15,7 @@ from tasks.map.route.walk import WalkPath
 
 def plan_of(points):
     """A nav_plan() that plans points(start, end), a way on the mesh"""
-    return lambda a, b, plane=None, radius=0.: WalkPath(points(a, b), 'mesh')
+    return lambda a, b, plane=None, radius=0., heights=None: WalkPath(points(a, b), 'mesh')
 
 
 def crosses(p, q, a, b):
@@ -143,7 +143,7 @@ class TestGotoAround:
     def test_no_way_is_not_walked(self, main: MapControl):
         # Neither the mesh nor the grid has a way: no blind line, the caller chooses another start
         walker = Walker(main, (-220., -612.))
-        main.nav_plan = lambda a, b, plane=None, radius=0.: WalkPath([], 'no_route', 'test')
+        main.nav_plan = lambda a, b, plane=None, radius=0., heights=None: WalkPath([], 'no_route', 'test')
         assert main.goto(Waypoint((-220., -580.))) == ['unreachable']
         assert walker.visited == [] and main.nav_stats.get('unreachable') == 1
 
@@ -153,7 +153,7 @@ class TestGotoAround:
         walker = Walker(main, (-220., -612.))
         radii = []
 
-        def nav_plan(a, b, plane=None, radius=0.):
+        def nav_plan(a, b, plane=None, radius=0., heights=None):
             radii.append(radius)
             return WalkPath([(-221., -600.), (-221.5, -583.)], 'mesh')
 
@@ -446,6 +446,35 @@ class TestDash:
         assert not main._nav_dash_due(Waypoint((-480., -362.)), (-460., -363.), run=True, reckoned=False, since=5.)
         # The open road south of 狼嚎平原: dash
         assert main._nav_dash_due(Waypoint((-175., -689.8)), (-215., -620.5), run=True, reckoned=False, since=5.)
+
+
+class TestHeight:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_heights_of_a_plan(self, main: MapControl):
+        # A waypoint without a height plans in 2D; with one, her height where known within 8 m of where it was set
+        assert main.nav_heights((0., 0.), Waypoint((0., 30.))) is None
+        assert main.nav_heights((0., 0.), Waypoint((0., 30.), height=208.66)) == (None, 208.66)
+        main.nav_height_set(296.7, (1., 1.))
+        assert main.nav_heights((0., 0.), Waypoint((0., 30.), height=208.66)) == (296.7, 208.66)
+        assert main.nav_heights((0., 20.), Waypoint((0., 30.), height=208.66)) == (None, 208.66)
+
+
+class TestLayerUnreachable:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_way_to_the_layer(self, main: MapControl):
+        # A waypoint of known height on a layer the mesh has no way to: not walked, the caller has a way of its own
+        walker = Walker(main, (-220., -612.))
+        layers = []
+
+        def nav_reaches(start, end, plane=None, metres=None, heights=None):
+            layers.append(heights)
+            return False
+
+        main.nav_reaches = nav_reaches
+        assert main.goto(Waypoint((-220., -580.), height=208.66)) == ['unreachable']
+        assert walker.visited == [] and layers == [(None, 208.66)]
+        # Without a height: walked as before
+        assert main.goto(Waypoint((-220., -580.))) == ['arrive']
 
 
 class TestReckonedStill:
