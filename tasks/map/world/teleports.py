@@ -72,7 +72,7 @@ class TeleportRecord:
         now = time.time() if now is None else now
         ids = {t.id for t in locked}
         if activated is not None:
-            self.activated = {t.id for t in activated} - ids
+            self.activated = (self.activated | {t.id for t in activated}) - ids
         else:
             self.activated -= ids
         self.locked = {

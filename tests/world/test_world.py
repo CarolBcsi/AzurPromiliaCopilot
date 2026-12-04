@@ -558,3 +558,6 @@ def test_teleport_record(tmp_path):
     reloaded.update({wolf, far}, {fog}, now=after_reset)
     assert wolf.id not in reloaded.activated
     assert wolf in reloaded.teleports(now=after_reset + 60)
+    # Partial caller updating with only newly activated node preserves previously activated nodes
+    reloaded.update(set(), {far}, now=after_reset + 60)
+    assert reloaded.activated_teleports() == {fog, far}
