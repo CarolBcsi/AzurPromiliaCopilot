@@ -196,6 +196,30 @@ def marker_distance(image, point):
     return Digit(box, name='OCR_MARKER_DISTANCE').ocr_single_line(image)
 
 
+def quest_markers(image, quest_type=1):
+    """
+    Args:
+        image (np.ndarray): Screenshot of the world HUD, RGB
+        quest_type (int): QuestType of the tracked quest, 1 for 星之旅谣
+
+    Returns:
+        list[QuestMarker]: The markers on this frame, one per target of the step (在客厅中四处走走 0/4 shows four)
+    """
+    icon = MarkerIcon.of(quest_type)
+    out = []
+    for blob in gold_blobs(image):
+        similarity, point = icon.match(image, blob)
+        if similarity < MARKER_SIMILARITY:
+            continue
+        # one star may come out of two blobs of its glow
+        if any(math.dist(point, m.point) < 20 for m in out):
+            continue
+        out.append(QuestMarker(point=point, distance=0, similarity=similarity))
+    for marker in out:
+        marker.distance = marker_distance(image, marker.point)
+    return out
+
+
 def quest_marker(image, quest_type=1):
     """
     Args:
@@ -203,18 +227,13 @@ def quest_marker(image, quest_type=1):
         quest_type (int): QuestType of the tracked quest, 1 for 星之旅谣
 
     Returns:
-        QuestMarker | None: The marker on this frame, None if not on screen
+        QuestMarker | None: The marker on this frame, the nearest of several (a distance unread counts as far);
+            None if none is on screen
     """
-    icon = MarkerIcon.of(quest_type)
-    best = None
-    for blob in gold_blobs(image):
-        similarity, point = icon.match(image, blob)
-        if similarity >= MARKER_SIMILARITY and (best is None or similarity > best[0]):
-            best = (similarity, point)
-    if best is None:
+    markers = quest_markers(image, quest_type)
+    if not markers:
         return None
-    similarity, point = best
-    return QuestMarker(point=point, distance=marker_distance(image, point), similarity=similarity)
+    return min(markers, key=lambda m: (m.distance <= 0, m.distance, -m.similarity))
 
 
 # The quest tracker's area on the HUD (tasks/story/tracker.py OCR_TRACKER)

@@ -1,7 +1,7 @@
 import pytest
 from alasio.testing.screenshot import image
 
-from tasks.story.marker import QuestMarker, quest_marker
+from tasks.story.marker import QuestMarker, quest_marker, quest_markers
 from tasks.story.story import StoryQuest
 
 
@@ -32,6 +32,12 @@ class TestMarker:
         assert marker.held
         assert marker.side == 'right'
         assert 105 < marker.bearing < 130
+
+    @image('story/marker_four.webp')
+    def test_four_targets(self, main: StoryQuest):
+        # 在客厅中四处走走 0/4 inside 弗利斯领主家 (live 12-04): a star per target, the nearest is walked to first
+        assert sorted(m.distance for m in quest_markers(main.device.image)) == [14, 25, 40, 45]
+        assert quest_marker(main.device.image).distance == 14
 
     @image('base/world_night.webp')
     def test_journey_marker(self, main: StoryQuest):
