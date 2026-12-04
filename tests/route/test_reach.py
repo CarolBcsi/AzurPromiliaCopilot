@@ -117,8 +117,8 @@ def test_plan_never_walks_blind():
     assert (found.points, found.status, found.ok) == ([], 'no_route', False)
     found = grid.plan((5., 20.), (25., 30.))
     assert found.status == 'straight' and found.points == [(25., 30.)]
-    # path() keeps the old fallback until its callers use plan()
-    assert grid.path((5., 20.), (75., 20.)) == [(75., 20.)]
+    # path() is plan()'s points: nothing where no way is known
+    assert grid.path((5., 20.), (75., 20.)) == []
 
 
 def test_choose_start():
