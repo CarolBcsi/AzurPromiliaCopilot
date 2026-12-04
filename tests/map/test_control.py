@@ -132,6 +132,8 @@ class TestGotoAround:
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_stuck_riding_goes_on_foot(self, main: MapControl):
+        # A ride of 100 m: riding from 50 m as before the dash on foot
+        main.MOUNT_DISTANCE = 50.
         wall = ((-226., -560.), (-214., -560.))
         walker = Walker(main, (-220., -640.), walls=[wall])
         assert main.goto(Waypoint((-220., -540.))) == ['arrive']
@@ -192,6 +194,13 @@ class TestMount:
     def test_short_walk_on_foot(self, main: MapControl):
         walker = Walker(main, (-220., -612.))
         assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+        assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_mid_walk_on_foot(self, main: MapControl):
+        # 120 m: on foot with the dash is faster than riding up to MOUNT_DISTANCE (bench 12-04)
+        walker = Walker(main, (-220., -612.))
+        assert main.goto(Waypoint((-220., -492.))) == ['arrive']
         assert walker.mounts == []
 
     @image('map/minimap/landing_wolf_icons.webp')
@@ -619,6 +628,7 @@ class TestLinks:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_riding_gets_off_before_a_link(self, main: MapControl):
         from tasks.map.route.navmesh import LinkPoint
+        main.MOUNT_DISTANCE = 50.
         walker = Walker(main, (-220., -700.))
         takeoff, landing = LinkPoint(-220., -600., 'gap', 0.4), (-220., -598.)
         main.nav_plan = plan_of(lambda a, b: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)])

@@ -49,10 +49,12 @@ class MountMotion(MotionModel):
 class MapControl(NavState):
     # Seconds between two screenshots while walking, the loop is about 0.3 s with ADB screenshots
     GOTO_SCREENSHOT_INTERVAL = 0.1
-    # Ride when the walk left is at least this long, get off this far from the end. Most rides stall 50-80 m in
-    # and go on on foot, still the walks of 50-150 m arrived more often riding: nav soak 11 of 27 riding from
-    # 50 m, 6 of 25 on foot (the same tours with riding from 150 m on), 31-43 against 25 m per minute walking
-    MOUNT_DISTANCE = 50.
+    # Ride when the walk left is at least this long, get off this far from the end. On foot with the dash a walk
+    # is faster up to here: bench 12-04, the same 41 walks, 161.8 against 116.3 m per walking minute riding from
+    # 50 m (50-80 m: 161 against 95-101, 80-120 m: 188 against 127-141; mounting, dismounting and refused rides
+    # cost more than the mount gains), 40 against 39 arrived. Longer legs are not on the bench, riding stays for them
+    # (before the dash: riding from 50 m arrived more often than on foot, 11 of 27 against 6 of 25)
+    MOUNT_DISTANCE = 150.
     DISMOUNT_DISTANCE = 10.
     # Seconds to wait for the mount to show up or to go away, and for the button to show at all
     MOUNT_TIMEOUT = 5.
