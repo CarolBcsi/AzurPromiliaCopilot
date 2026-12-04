@@ -147,3 +147,7 @@ class StrollCity(a.DashboardProgress):
 
 class StrollVillage(a.DashboardProgress):
     pass
+
+
+class StrollSpecialKibo(a.DashboardAmount):
+    pass

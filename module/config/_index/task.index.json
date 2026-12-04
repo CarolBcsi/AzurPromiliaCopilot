@@ -117,7 +117,8 @@
       "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
-      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -268,7 +269,8 @@
       "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
-      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

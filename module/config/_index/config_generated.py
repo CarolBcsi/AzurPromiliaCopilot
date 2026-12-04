@@ -214,3 +214,4 @@ class ConfigGenerated(AlasioConfigBase):
     StrollValley: "dashboard.StrollValley"
     StrollCity: "dashboard.StrollCity"
     StrollVillage: "dashboard.StrollVillage"
+    StrollSpecialKibo: "dashboard.StrollSpecialKibo"

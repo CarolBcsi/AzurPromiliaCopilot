@@ -10,7 +10,9 @@ import pytest
 import tasks.stroll.stroll as stroll_module
 from module.config.config import Config
 from module.config.config_file import ConfigFile
-from tasks.map.keywords import MapPlane, Teleport
+from tasks.map.bigmap.markers import Marker
+from tasks.map.keywords import MapMarkerType, MapPlane, Teleport
+from tasks.stroll.census import Census
 from tasks.stroll.progress import DONE, FIRST, StrollProgress
 from tasks.stroll.stroll import Stroll
 from tests.sim import SimDevice
@@ -54,6 +56,7 @@ class FakeStroll(Stroll):
 
     def setup(self, folder, activated=ACTIVATED, locked_at_teleport=(), stuck=(), interrupt_leg=None):
         self.__dict__['stroll_progress'] = StrollProgress(ConfigFile('test', 'stroll', folder=str(folder)))
+        self.__dict__['stroll_census'] = Census(ConfigFile('test', 'census', folder=str(folder)))
         self.__dict__['minimap'] = FakeMinimap()
         self.__dict__['joystick'] = FakeJoystick(self)
         self.config.task_switched = lambda: False
@@ -72,7 +75,21 @@ class FakeStroll(Stroll):
         self.teleports = []
         self.walks = []
         self.teleport_locked = set()
+        # Markers the big map shows, planes it was scanned on
+        self.markers = []
+        self.scanned = []
+        self.captures = []
         return self
+
+    def bigmap_scan(self, plane, kinds=None):
+        self.scanned.append(plane.id)
+        return list(self.markers)
+
+    def bigmap_goto(self, position, area=None, drags=8, prior=None):
+        return 640., 360.
+
+    def stroll_capture(self, name):
+        self.captures.append(name)
 
     # The world
     def teleport_activated(self, teleport):
@@ -289,3 +306,72 @@ def test_activated_meanwhile(fake):
     # Read twice at the start (locked, read again), then again after the round
     assert main.checks.count(2000001) >= 3
     assert progress.share(VILLAGE.id, 100., True) > 0.99
+
+
+def kibo(kind, position):
+    return Marker(kind=MapMarkerType.instances[kind], point=(640, 360), position=position)
+
+
+def test_special_kibo(fake):
+    # A special kibo and a rare one near the village landing, a wild egg, an elite: the two kibo recorded when the map
+    # starts, captured once, counted on the dashboard
+    landing = Teleport.instances[2000001].landing
+    special = (landing[0] + 20., landing[1])
+    main = fake()
+    main.markers = [kibo(99, special), kibo(97, (landing[0], landing[1] + 200.)), kibo(91, (landing[0] - 50., 0.)),
+                    kibo(11, (landing[0] - 80., 0.))]
+    main.run()
+    census = main.stroll_census
+    assert main.scanned == [VILLAGE.id]
+    rows = census.rows(VILLAGE.id, 'special_kibo')
+    assert len(rows) == 1 and rows[0][1:3] == pytest.approx(special, abs=0.1)
+    assert len(census.rows(VILLAGE.id, 'rare_kibo')) == 1
+    assert len(census.rows(VILLAGE.id)) == 2
+    # Captured on the big map when found, on the HUD when the sweep passed it
+    captures = [c.split('_', 3)[-1] for c in main.captures]
+    assert captures[:2] == ['special_kibo', 'rare_kibo'] and captures.count('special_kibo_met') == 1
+    assert main.config.StrollSpecialKibo.Value == 2
+
+    # Next to it a fight is not fought: native auto battle does not stop the walk, the walk flees
+    fought = []
+    main.field_fight = lambda: fought.append(1) or 'win'
+    main.is_auto_fighting = lambda: True
+    main.hp_ratio = lambda: 0.9
+    main.stroll_plane_id = VILLAGE.id
+    main.map_init(VILLAGE, (special[0] + 30., special[1]))
+    assert main.is_world_combat() is False
+    assert main.handle_walk_combat() is True
+    main.hp_ratio = lambda: 0.2
+    assert main.handle_walk_combat() is False
+    assert fought == []
+    # Away from it, or before the sweep, the fight goes on as usual
+    main.map_init(VILLAGE, (special[0] + 60., special[1]))
+    assert main.is_world_combat() is True
+    assert main.handle_walk_combat() is True and fought == [1]
+    main.stroll_plane_id = 0
+    main.map_init(VILLAGE, special)
+    assert main.is_world_combat() is True
+
+
+def test_special_kibo_rescan(fake):
+    # The big map is looked at again during a long map, a kibo placed meanwhile is recorded
+    main = fake()
+    main.KIBO_RESCAN = 0
+    landing = Teleport.instances[2000001].landing
+    main.markers = []
+    legs = []
+    walk = main.stroll_leg
+
+    def stroll_leg(plane, leg):
+        legs.append(leg)
+        if len(legs) == 2:
+            main.markers = [kibo(92, (landing[0] + 10., landing[1]))]
+        return walk(plane, leg)
+
+    main.stroll_leg = stroll_leg
+    main.run()
+    assert len(main.scanned) == len(legs) + 1
+    # Seen at every look after it was placed, recorded and captured once
+    assert len(main.stroll_census.rows(VILLAGE.id, 'special_kibo')) == 1
+    assert [c for c in main.captures if not c.endswith('_met')] == [main.captures[0]]
+    assert main.config.StrollSpecialKibo.Value == 1
