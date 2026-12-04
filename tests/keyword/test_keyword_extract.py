@@ -128,6 +128,14 @@ def make_projection(folder):
     data.update(grow_projection())
     data.update(abyss_projection())
     data.update(combat_projection())
+    # A door of 弗利斯城邦 that leads to 新芽山谷, a point a quest moves the player to
+    data['scene_doors'] = [{'id': '101:600877', 'scene': 101, 'plane': 101000, 'object': 600877,
+                            'position': [188.045, 267.164, 622.635], 'region': 101001, 'interact': 8,
+                            'action': zh('传送'), 'name': zh('传送点'), 'appear': '2004#25', 'disappear': None,
+                            'landing': {'id': 10045, 'scene': 100, 'plane': 100000, 'type': 2,
+                                        'position': [-89.28, 238.382, -966.04], 'rotation': [0, 0, 0]}}]
+    data['scene_points'] = [{'id': '1013904', 'name': {}, 'scene': 263, 'plane': 263000, 'type': 2,
+                             'position': [119.9, 17.86, 86.32], 'rotation': [0.0, 1000.0, 0.0]}]
     # A skill battle icon among the exported textures
     data['map_textures'].append({'asset_path': 'Assets/Arts/UI/Icon/SkillIcon/a_battle.png', 'kind': 'skill_icon',
                                  'status': 'exported', 'file': 'map_textures/csd.webp', 'sha256': 'ef' * 32,
@@ -444,6 +452,12 @@ def test_generation_idempotent(tmp_path):
     combat_index = json.loads(files['assets/combat/icons/index.json'])
     assert combat_index['icons']['UI/Icon/SkillIcon/a_battle.png']['used_by'] == ['CombatSkill_10100312']
     assert 'assets/combat/icons/efefefefefefefef.webp' in files
+    # Doors between scenes, named after where they lead; the points quests move the player to
+    door = files['tasks/map/keywords/door.py']
+    assert 'SceneDoor_1010600877 = ' in door and "cn='新芽山谷'" in door and "action='传送'" in door
+    assert 'landing=(-89.28, -966.04)' in door and "appear='2004#25'" in door and 'disappear' not in door
+    point = files['tasks/map/keywords/point.py']
+    assert 'plane_id=263000' in point and 'position=(119.9, 86.32)' in point and 'yaw=10' in point
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
