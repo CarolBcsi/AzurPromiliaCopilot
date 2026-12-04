@@ -397,7 +397,7 @@ class CombatController:
             self._control_file = open(path, 'w', newline='', encoding='utf-8')
             self._control_writer = csv.writer(self._control_file)
             self._control_writer.writerow(['t', 'gap', 'clock', 'wave', 'damage', 'bars', 'top', 'hp', 'combo',
-                                           'ult', 'kibo', 'action', 'slot', 'hero', 'skill', 'plan'])
+                                           'ult', 'kibo', 'action', 'slot', 'hero', 'skill', 'plan', 'ult_fill'])
         except OSError as e:
             logger.warning(f'No record of the fight: {e}')
             self._control_file = self._control_writer = None
@@ -480,10 +480,17 @@ class CombatController:
                 self._control_damage = None
         return self._control_damage
 
-    def is_ultimate_ready(self):
+    def control_ultimate_fill(self):
+        """
+        Returns:
+            float: How full the ultimate ring of the member on the field is, 0 to 1 (its energy)
+        """
         from tasks.combat.field import ring_fill
         center, radius = ULTIMATE_RING
-        return ring_fill(self.device.image, center, radius) > 0.9
+        return ring_fill(self.device.image, center, radius)
+
+    def is_ultimate_ready(self):
+        return self.control_ultimate_fill() > 0.9
 
     """
     Inputs
@@ -1010,6 +1017,8 @@ class CombatController:
         damage = self.control_damage()
         hp = self.hp_ratio() if self.is_hp_bar() else None
         combo = self.is_combo()
+        # The energy of the member on the field, recorded: members come back with their ultimate charged
+        ultimate_fill = self.control_ultimate_fill() if hp is not None else None
         ultimate = self.is_ultimate_ready()
         kibo = self.is_kibo_ready()
         top = max((bar.w for bar in bars if bar.y < 80), default=0)
@@ -1091,5 +1100,6 @@ class CombatController:
                              clock, f'{wave[0]}/{wave[1]}' if wave else '', damage, len(bars), top,
                              None if hp is None else round(hp, 2), int(combo), int(ultimate), int(kibo), action,
                              self._control_slot, member.hero if member is not None else '',
-                             '' if reading is None else round(reading, 2), '' if plan is None else plan])
+                             '' if reading is None else round(reading, 2), '' if plan is None else plan,
+                             '' if ultimate_fill is None else round(ultimate_fill, 2)])
         return action
