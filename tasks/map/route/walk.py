@@ -53,6 +53,12 @@ SNAP_M = 6.
 # a whole triangle with a bush in it; the grid answers those
 MESH_DETOUR = 1.5
 MESH_DETOUR_M = 10.
+# An obstacle the mesh does not know on its way (a bush, an ore, a stuck spot) is walked round on the walk grid from
+# this many metres of the way before it to this many after it; the detour is kept while it is at most
+# OBSTACLE_DETOUR times that part of the way plus OBSTACLE_DETOUR_M, else the mesh is asked without the triangles
+OBSTACLE_SPAN_M = 6.
+OBSTACLE_DETOUR = 2.
+OBSTACLE_DETOUR_M = 20.
 # Via points closer than this to the one before are left out where the line past them is not blocked and costs at
 # most VIA_MIN_M more: the walk steers by straight segments, a few metres of zigzag along a wall do not help it
 VIA_MIN_M = 4.
@@ -319,8 +325,9 @@ class WalkGrid:
 
     def mesh_route(self, a, b, radius=0., heights=None, rounds=6):
         """
-        mesh_path() with the mesh's NavRoute: where its way goes over an obstacle the mesh does not know, the
-        triangles there are left out and the mesh is asked again, `rounds` times at most.
+        mesh_path() with the mesh's NavRoute. Where its way goes over an obstacle the mesh does not know, the walk
+        grid goes round it on that part of the way (reason 'grid detour'); where it cannot, the triangles there
+        are left out and the mesh is asked again, `rounds` times at most.
 
         Returns:
             NavRoute: None if the plane has no mesh
@@ -345,11 +352,72 @@ class WalkGrid:
                 here = point
             if not hits:
                 return found
+            detour = self.obstacle_detour(a, via, obstacles)
+            if detour is not None:
+                return NavRoute(detour, 'mesh', 'grid detour')
             more = {mesh.locate(p, metres=0.) for p in hits} - {-1} - blocked
             if not more:
                 return NavRoute([], 'no_route', 'obstacles')
             blocked |= more
         return NavRoute([], 'no_route', 'obstacles')
+
+    def obstacle_detour(self, a, via, obstacles):
+        """
+        The mesh's way with the walk grid's way round each part of it over obstacles the mesh does not know: from
+        OBSTACLE_SPAN_M before the first crossing of a part to OBSTACLE_SPAN_M after its last one (crossings closer
+        than twice that go round together). Leaving out a whole triangle for one bush next to the goal cut the
+        goal off (弗利斯城邦, the manor front, 12-04).
+
+        Args:
+            a: (x, z) start
+            via: Points of the mesh's way, ending at its end
+            obstacles: mesh_obstacles()
+
+        Returns:
+            list[tuple]: Points ending where via ends, None if a part has no way round on the grid or one much longer
+                than the way it replaces
+        """
+        points = [a] + list(via)
+        ends = {a, points[-1]}
+        stations, crossings = [0.], []
+        for here, point in zip(points, points[1:]):
+            crossings += [stations[-1] + math.dist(here, p) for p in self._crossings(here, point, obstacles, ends)]
+            stations.append(stations[-1] + math.dist(here, point))
+        total = stations[-1]
+        parts = []
+        for s in sorted(crossings):
+            if parts and s - parts[-1][1] <= 2 * OBSTACLE_SPAN_M:
+                parts[-1][1] = s
+            else:
+                parts.append([s, s])
+
+        def at(s):
+            k = min(max(int(np.searchsorted(stations, s, side='right')) - 1, 0), len(points) - 2)
+            length = stations[k + 1] - stations[k]
+            t = (s - stations[k]) / length if length > 0 else 0.
+            return (points[k][0] + (points[k + 1][0] - points[k][0]) * t,
+                    points[k][1] + (points[k + 1][1] - points[k][1]) * t)
+
+        out, done = [], 0.
+        for first, last in parts:
+            enter, leave = max(first - OBSTACLE_SPAN_M, done), min(last + OBSTACLE_SPAN_M, total)
+            out += [p for p, s in zip(points[1:], stations[1:]) if done < s < enter]
+            start, end = (at(enter) if enter > done else (out[-1] if out else a)), at(leave)
+            if enter > done:
+                out.append(start)
+            if leave >= total:
+                end = points[-1]
+            cells = self.astar(start, end)
+            if cells is None:
+                return None
+            way = self.simplify(start, end, cells)
+            length = sum(math.dist(p, q) for p, q in zip([start] + way, way))
+            if length > (leave - enter) * OBSTACLE_DETOUR + OBSTACLE_DETOUR_M:
+                return None
+            out += way
+            done = leave
+        out += [p for p, s in zip(points[1:], stations[1:]) if s > done]
+        return [(float(x), float(z)) for x, z in out]
 
     """
     Paths on the navigation mesh
