@@ -167,6 +167,11 @@ class Gather(World, GatherInteract):
             logger.warning(f'Gather: {MapPlane.find(plane).cn} is not reachable yet')
             self.gather_unreachable.add(plane)
             return None
+        gates = self.nav_gates_closed(plane)
+        if gates:
+            available = [t for t in available if not any(g.covers(*t.position) for g in gates)]
+            if not available:
+                return None
         # The walk grid with the obstacles stuck walks found: plans keep clear of the known traps
         plan = plan_route(available, self.world_teleports(plane), walk=self.nav_walk(plane), plane=plane)
         plan.legs.sort(key=lambda leg: leg_value(leg, record), reverse=True)
