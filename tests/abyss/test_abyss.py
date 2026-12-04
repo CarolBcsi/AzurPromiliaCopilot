@@ -192,28 +192,23 @@ class TestAbyssLater:
 
 
 class TestAbyssIndoors:
-    @image('abyss/indoor_scene.webp')
-    def test_indoors(self, main: Abyss):
-        # After production's fight of VII (12-04 14:52), where the story had stopped: indoors, the minimap draws no
-        # map (the quest star 26 m away on grey), the big map does not open
-        assert main.is_minimap_blank()
-
-    @image('map/minimap/fog_all.webp')
-    def test_fog(self, main: Abyss):
-        # A map all fog is dark too, but blue: the world
-        assert not main.is_minimap_blank()
-
-    @image('map/minimap/home.webp')
-    def test_home(self, main: Abyss):
-        assert not main.is_minimap_blank()
-
-    @image('map/minimap/village_running.webp')
-    def test_village(self, main: Abyss):
-        assert not main.is_minimap_blank()
-
-    @image('map/minimap/night.webp')
-    def test_night(self, main: Abyss):
-        assert not main.is_minimap_blank()
+    def test_end_outdoors(self, monkeypatch):
+        # Indoors at the end (the frames are World's tests): out through World.world_leave_indoors(); outdoors: stay
+        import numpy as np
+        from alasio.testing.screenshot_device import ScreenshotDevice
+        from module.config.config import Config
+        from tasks.map.world.world import World
+        calls = []
+        monkeypatch.setattr(World, 'ui_goto_main', lambda self: None)
+        monkeypatch.setattr(World, 'world_leave_indoors',
+                            lambda self, plane=None, position=None: calls.append('out') or True)
+        abyss = Abyss(config=Config('template', task='Abyss'),
+                      device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        abyss.device.screenshot = lambda: abyss.device.image
+        for indoors, moved in ((True, True), (False, False)):
+            monkeypatch.setattr(World, 'is_indoors', lambda self, indoors=indoors: indoors)
+            assert abyss.abyss_end_outdoors() is moved
+        assert calls == ['out']
 
 
 class TestAbyssResultTime:
