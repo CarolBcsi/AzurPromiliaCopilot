@@ -5,7 +5,8 @@ from assets.grow.level.asset import CELL_MINUS, LEVEL_CAPPED, LEVEL_UP_POPUP
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_MINUS, SOUL_PICKER_CHECK
 from tasks.base.page import (
     page_character, page_kibo, page_level, page_menu, page_soul, page_soul_picker, page_soul_replace)
-from tasks.grow.character import OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, leading_number
+from tasks.grow.character import (
+    OCR_CHAR_EXP, OCR_CHAR_LEVEL, OCR_PLAYER_LEVEL, POPUP_BLANK, Stats, leading_number)
 from tasks.grow.content import stage_of, unlock_player_level
 from tasks.grow.grow import Grow
 from tasks.grow.keywords import ExpItem, GrowLine
@@ -33,6 +34,15 @@ class TestCharacterPage:
         assert OCR_CHAR_EXP.ocr_single_line(main.device.image) == (2046, 1954, 4000)
         # "23⁄乌尔", the slash after the level is not a digit
         assert main.character_kibo_level() == 23
+
+    @image('grow/character_member.webp')
+    def test_stats_member(self, main: Grow):
+        # 末音 Lv49 with her gear: 2913 / 696 / 116 (the 装备 summary had 2443+512 at Lv50)
+        assert main.character_stats_read() == Stats(hp=2913, atk=696, defence=116)
+
+    @image('grow/character_avatar.webp')
+    def test_stats_avatar(self, main: Grow):
+        assert main.character_stats_read() == Stats(hp=2611, atk=359, defence=80)
 
     @image('base/menu.webp')
     def test_player_level(self, main: Grow):
@@ -248,24 +258,10 @@ class TestGear:
     @image('grow/gear_tab.webp')
     def test_gear_tab(self, main: Grow):
         from assets.grow.character.asset import EQUIP_TAB_ON
-        from assets.grow.gear.asset import GEAR_DETAIL, GEAR_ONE_KEY
+        from assets.grow.gear.asset import GEAR_ONE_KEY
         assert main.ui_get_current_page() == page_character
         assert main.appear(EQUIP_TAB_ON)
-        assert main.appear(GEAR_ONE_KEY) and main.appear(GEAR_DETAIL)
-
-    @image('grow/gear_detail.webp')
-    def test_stats(self, main: Grow):
-        from assets.grow.gear.asset import GEAR_DETAIL_CHECK
-        from tasks.grow.gear import OCR_STATS, parse_stat
-        assert main.appear(GEAR_DETAIL_CHECK)
-        # 末音 before 一键装备: 2443+512, 492+213, 93+25
-        assert [parse_stat(ocr.ocr_single_line(main.device.image)) for ocr in OCR_STATS.values()] == [2955, 705, 118]
-
-    def test_parse_stat(self):
-        from tasks.grow.gear import parse_stat
-        assert parse_stat('2131+1488') == 3619
-        assert parse_stat('85') == 85
-        assert parse_stat('') == 0
+        assert main.appear(GEAR_ONE_KEY)
 
     @image('grow/gear_replace.webp')
     def test_replace(self, main: Grow):

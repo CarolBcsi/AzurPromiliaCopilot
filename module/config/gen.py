@@ -52,7 +52,8 @@ class Generator(IndexGenerator):
     @args_yaml_postprocess('combat')
     def combat_options(cls, data):
         from tasks.weekly.keywords import WeeklyBoss
-        data = deep_set(data, keys='Dungeon.args.Stage.option', value=[d.name for d in _daily_dungeons()])
+        # auto: the stage the growth plan needs most (tasks/planner/farm.py)
+        data = deep_set(data, keys='Dungeon.args.Stage.option', value=['auto'] + [d.name for d in _daily_dungeons()])
         data = deep_set(data, keys='Dungeon.args.FallbackStage.option',
                         value=['next', 'none'] + [d.name for d in _daily_dungeons()])
         # The tabs of the weekly tasks of the battle pass: 3 武备获取, 1 基础材料
@@ -73,6 +74,8 @@ class Generator(IndexGenerator):
     def combat_i18n(cls, data):
         from tasks.weekly.keywords import WeeklyBoss
         for lang in LANGS:
+            data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', 'auto'],
+                            value='自动（按养成规划）' if lang == 'zh-CN' else 'Auto (by the growth plan)')
             for d in _daily_dungeons():
                 label = f'{d.tab_keyword.text(lang)} - {d.text(lang)}'
                 data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', d.name], value=label)
@@ -182,6 +185,25 @@ class Generator(IndexGenerator):
             for name, texts in SHOP_FILTER_I18N.items():
                 for lang, text in zip(LANGS, texts):
                     data = deep_set(data, keys=[group, 'Filter', lang, 'option_i18n', name], value=text)
+        return data
+
+    @args_yaml_postprocess('grow')
+    def grow_options(cls, data):
+        from tasks.planner.model import PLANNER_SLOTS, character_options
+        for group in PLANNER_SLOTS:
+            data = deep_set(data, keys=f'{group}.args.Character.option', value=character_options())
+        return data
+
+    @i18n_json_postprocess('grow')
+    def grow_i18n(cls, data):
+        from tasks.combat.keywords import CharacterKit
+        from tasks.planner.model import PLANNER_SLOTS, SLOT_I18N, character_options
+        for group in PLANNER_SLOTS:
+            for name in character_options():
+                for lang, text in zip(LANGS, SLOT_I18N.get(name, ('', ''))):
+                    if name not in SLOT_I18N:
+                        text = CharacterKit.find(name).text(lang)
+                    data = deep_set(data, keys=[group, 'Character', lang, 'option_i18n', name], value=text)
         return data
 
     @args_yaml_postprocess('kibo')

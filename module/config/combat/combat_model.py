@@ -9,7 +9,7 @@ import typing_extensions as e
 # ``` python -m module.config.gen ```
 
 LITERAL_Dungeon_Stage = t.Literal[
-    'DailyDungeon_101', 'DailyDungeon_102', 'DailyDungeon_103', 'DailyDungeon_201', 'DailyDungeon_203',
+    'auto', 'DailyDungeon_101', 'DailyDungeon_102', 'DailyDungeon_103', 'DailyDungeon_201', 'DailyDungeon_203',
     'DailyDungeon_205', 'DailyDungeon_202', 'DailyDungeon_204', 'DailyDungeon_206', 'DailyDungeon_207',
     'DailyDungeon_301', 'DailyDungeon_302', 'DailyDungeon_305', 'DailyDungeon_306', 'DailyDungeon_310',
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
@@ -35,7 +35,7 @@ LITERAL_Dungeon_WeeklyMainQuest = t.Literal[
 
 
 class Dungeon(a.GroupBase):
-    Stage: LITERAL_Dungeon_Stage = 'DailyDungeon_101'
+    Stage: LITERAL_Dungeon_Stage = 'auto'
     Difficulty: LITERAL_Dungeon_Difficulty = 'highest'
     StaminaReserve: e.Annotated[int, m.Meta(ge=0, le=300)] = 0
     MaxRuns: e.Annotated[int, m.Meta(ge=0, le=99)] = 0

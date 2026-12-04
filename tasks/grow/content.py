@@ -73,7 +73,9 @@ def content_level(config, player_level):
             return None
 
     if config.cross_get('Dungeon', 'Scheduler', 'Enable', False):
-        dungeon = find(DailyDungeon, config.cross_get('Dungeon', 'Dungeon', 'Stage', ''))
+        stage = config.cross_get('Dungeon', 'Dungeon', 'Stage', '')
+        # auto farms the stages of 基础材料 (the growth plan's experience, 尤尼, 灵粹), they share their levels
+        dungeon = find(DailyDungeon, 'DailyDungeon_102' if stage == 'auto' else stage)
         if dungeon is not None:
             difficulty = config.cross_get('Dungeon', 'Dungeon', 'Difficulty', 'highest')
             add(dungeon.cn, stage_of(dungeon.stages, difficulty, player_level))
