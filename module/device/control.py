@@ -360,7 +360,7 @@ class Control(Connection):
             click_timer.reset()
             self.click(button, control_check=False)
 
-    def input_text(self, text, name='INPUT_TEXT'):
+    def input_text(self, text, name='INPUT_TEXT', clear=True):
         """
         Type into the input box of Android that the game opened over itself, replacing what it holds,
         then ENTER gives the text to the game and closes the box
@@ -370,11 +370,15 @@ class Control(Connection):
         Args:
             text (str): Digits and ASCII letters, a quantity or a code
             name (str): Name in the click record
+            clear (bool): Delete what the box holds first. False for a number field of the game: its box opens
+                with the number selected, the digits typed replace it; deleted, the field puts back its least (1)
+                and the digits go after it ("1" + "43" clamped to 100, live 2026-12-04 at the cooking pot)
         """
         self.handle_control_check(name)
         logger.info(f'Input text: {text}')
-        # The box holds what the field had, maybe selected: from its end, delete it all
-        self.adb_shell(['input', 'keyevent', str(KEYCODE_MOVE_END)] + [str(KEYCODE_DEL)] * 40)
+        if clear:
+            # The box holds what the field had, maybe selected: from its end, delete it all
+            self.adb_shell(['input', 'keyevent', str(KEYCODE_MOVE_END)] + [str(KEYCODE_DEL)] * 40)
         self.adb_shell(['input', 'text', text])
         self.adb_shell(['input', 'keyevent', str(KEYCODE_ENTER)])
 

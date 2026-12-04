@@ -102,7 +102,7 @@ class SimDevice(ScreenshotDevice):
         self.records_removed.append(str(button))
         return 1
 
-    def input_text(self, text, name='INPUT_TEXT'):
+    def input_text(self, text, name='INPUT_TEXT', clear=True):
         self.texts.append(text)
 
     def is_ime_shown(self):

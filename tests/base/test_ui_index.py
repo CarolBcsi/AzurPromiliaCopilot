@@ -102,7 +102,7 @@ class Field(SimDevice):
     def is_ime_shown(self):
         return self.ime
 
-    def input_text(self, text, name='INPUT_TEXT'):
+    def input_text(self, text, name='INPUT_TEXT', clear=True):
         super().input_text(text, name)
         self.value = min(int(text), self.high)
         self.ime = False
@@ -189,7 +189,7 @@ class TestPotionQuantity:
 class StuckField(Field):
     """A number field whose input box takes the digits but stays open after ENTER, until BACK"""
 
-    def input_text(self, text, name='INPUT_TEXT'):
+    def input_text(self, text, name='INPUT_TEXT', clear=True):
         SimDevice.input_text(self, text, name)
         self.value = min(int(text), self.high)
 

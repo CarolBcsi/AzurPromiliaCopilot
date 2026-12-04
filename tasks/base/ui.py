@@ -267,8 +267,8 @@ class UI(PopupHandler):
     def ui_input_number(self, number, button, letter, skip_first_screenshot=True):
         """
         Type a number into a number field, for a quantity too large for + / - (SRC has none; ALAS
-        module/device/input.py:11 input_text). A tap on the field opens the input box of Android over the game,
-        the digits replace what it holds, ENTER closes it and the field shows the number.
+        module/device/input.py:11 input_text). A tap on the field opens the input box of Android over the game
+        with the number selected, the digits replace it, ENTER closes it and the field shows the number.
 
         Args:
             number (int):
@@ -293,7 +293,8 @@ class UI(PopupHandler):
         for _ in self.loop(skip_first=skip_first_screenshot):
             if self.device.is_ime_shown():
                 if not sent:
-                    self.device.input_text(str(number))
+                    # the box opens with the number of the field selected, the digits replace it
+                    self.device.input_text(str(number), clear=False)
                     sent = True
                     typed += 1
                     # The field shows the number once the box is closed

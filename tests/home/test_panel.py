@@ -71,7 +71,7 @@ class SimCard(SimDevice):
     def is_ime_shown(self):
         return self.ime
 
-    def input_text(self, text, name='INPUT_TEXT'):
+    def input_text(self, text, name='INPUT_TEXT', clear=True):
         super().input_text(text, name)
         self.quantity = int(text) if int(text) in self.frames else self.quantity
         self.ime = False
