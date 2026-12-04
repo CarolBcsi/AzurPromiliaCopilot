@@ -74,13 +74,12 @@ FOLLOW_WAIT = 90
 FOLLOW_NEAR = 4
 FOLLOW_LEG = 30
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
-# at 2 m, live 12-04), seconds at most, degrees the camera turns to bring a target out of view into it, seconds
-# without the distance falling that count as a stall, stalls before giving up
+# at 2 m, live 12-04), seconds at most, seconds without the distance falling that count as a stall, stalls before
+# giving up
 MARKER_ARRIVE = 1
 # A marker farther than this after the walk to the data's point: the target is on there
 MARKER_FAR = 10
 MARKER_TIMEOUT = 150
-MARKER_TURN = 70
 MARKER_STALL = 4
 MARKER_STALLS = 3
 
@@ -719,9 +718,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 if marker.distance and marker.distance <= arrive:
                     return True
                 if marker.side:
-                    # Behind the camera: turn it towards the target, the joystick follows the view
+                    # Out of view, behind too: turn the camera towards the target (a drag turns at most 90 degrees,
+                    # the next frame turns on), the joystick follows the view
                     joystick.release()
-                    joystick.camera_turn(MARKER_TURN if marker.side == 'right' else -MARKER_TURN)
+                    joystick.camera_turn(marker.bearing)
                     continue
                 # Screen angles: the joystick pushes relative to the view
                 joystick.camera = 0.

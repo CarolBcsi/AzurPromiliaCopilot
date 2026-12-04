@@ -1,7 +1,8 @@
 """
 The marker of the tracked main quest on the world HUD: the glowing gold star of 星之旅谣 (QuestType 1 map icon, drawn at
-about 0.6 of the sprite) where the target is on screen, with the distance below it ("784m"). A target behind the camera
-is drawn at the edge of the view with an arrow beside the star pointing out (">" at x ~1052 on the right).
+about 0.6 of the sprite) where the target is on screen, with the distance below it ("784m"). A target out of view
+is held on an ellipse round the view with a chevron beside the star pointing out: at x ~1052 on the right, low at the
+middle when it is behind (live 12-04: walking at a star at (669, 560) took the distance from 86 m to 122 m).
 
     marker = quest_marker(self.device.image)      # QuestMarker((442, 318), 784m) or None
     marker.bearing                                # degrees right of the screen centre, the way to steer
@@ -36,10 +37,15 @@ DISTANCE_WHITE = 215
 # Horizontal field of view of the world camera, degrees [estimate, as the chest indicator]
 CAMERA_FOV = 70.
 SCREEN_CENTRE_X = 640
-# A star this close to the edge of its area is clamped there, the target out of view on that side: x ~1052 on the right
-# (captures of 12-03), the left edge as far from the centre
-EDGE_RIGHT = 1040
-EDGE_LEFT = 235
+# The ellipse an out-of-view star is held on: centre and half axes, fitted to the held stars of 12-03 / 12-04
+# ((1052, 297..344) on the right, (1005, 434) right and behind, (800, 542) .. (669, 560) behind, all within 1 %)
+HELD_CENTRE = (640, 326)
+HELD_AXES = (412, 235)
+# A star counts as held within this band of the ellipse, below this height (stars of far targets up a slope are drawn
+# high on the view near it, (404, 148)) and farther than this (a near target on the ground ahead is drawn low)
+HELD_BAND = (0.95, 1.05)
+HELD_TOP = 208
+HELD_NEAR = 10
 
 
 @dataclass
@@ -50,30 +56,45 @@ class QuestMarker:
     distance: int
     similarity: float = 0.
 
+    def _held(self):
+        """
+        Returns:
+            tuple[float, float]: The star on the held ellipse: (right, up) of its centre, 1 at the ellipse
+        """
+        (cx, cy), (a, b) = HELD_CENTRE, HELD_AXES
+        return (self.point[0] - cx) / a, (cy - self.point[1]) / b
+
+    @property
+    def held(self):
+        """
+        Returns:
+            bool: If the star is held on the ellipse round the view, the target out of view
+        """
+        if self.point[1] < HELD_TOP or 0 < self.distance <= HELD_NEAR:
+            return False
+        low, high = HELD_BAND
+        return low <= math.hypot(*self._held()) <= high
+
     @property
     def side(self):
         """
         Returns:
-            str: 'right' / 'left' if the star is held at the edge of the view (the target is out of view), else ''
+            str: 'right' / 'left' if the star is held (the target is out of view, behind counts too), else ''
         """
-        if self.point[0] >= EDGE_RIGHT:
-            return 'right'
-        if self.point[0] <= EDGE_LEFT:
-            return 'left'
-        return ''
+        if not self.held:
+            return ''
+        return 'right' if self.point[0] >= HELD_CENTRE[0] else 'left'
 
     @property
     def bearing(self):
         """
         Returns:
-            float: Degrees from the screen centre to the target, positive to the right; 90 when it is out of view
-                on the right, -90 on the left
+            float: Degrees from the view to the target, positive to the right: the star's angle on the screen, or
+                where it is held on the ellipse (90 on the right, 180 behind, -90 on the left)
         """
-        side = self.side
-        if side == 'right':
-            return 90.
-        if side == 'left':
-            return -90.
+        if self.held:
+            right, up = self._held()
+            return math.degrees(math.atan2(right, up))
         focal = SCREEN_CENTRE_X / math.tan(math.radians(CAMERA_FOV / 2))
         return math.degrees(math.atan2(self.point[0] - SCREEN_CENTRE_X, focal))
 

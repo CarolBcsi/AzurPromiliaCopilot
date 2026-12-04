@@ -1,7 +1,7 @@
 import pytest
 from alasio.testing.screenshot import image
 
-from tasks.story.marker import quest_marker
+from tasks.story.marker import QuestMarker, quest_marker
 from tasks.story.story import StoryQuest
 
 
@@ -17,19 +17,21 @@ class TestMarker:
 
     @image('story/marker_right.webp')
     def test_out_of_view(self, main: StoryQuest):
-        # The target behind on the right: the star held at the right edge with an arrow, 687 m
+        # The target out of view on the right: the star held at the right edge with a chevron, 687 m
         marker = quest_marker(main.device.image)
         assert marker.distance == 687
+        assert marker.held
         assert marker.side == 'right'
-        assert marker.bearing == 90
+        assert marker.bearing == pytest.approx(90, abs=8)
 
     @image('story/marker_low.webp')
-    def test_over_skills(self, main: StoryQuest):
-        # Low on the right, next to the skill cluster, 809 m
+    def test_held_behind_right(self, main: StoryQuest):
+        # Low on the right next to the skill cluster with a chevron, 809 m: held on the ellipse, right and behind
         marker = quest_marker(main.device.image)
         assert marker.distance == 809
-        assert marker.side == ''
-        assert marker.bearing > 15
+        assert marker.held
+        assert marker.side == 'right'
+        assert 105 < marker.bearing < 130
 
     @image('base/world_night.webp')
     def test_journey_marker(self, main: StoryQuest):
@@ -52,3 +54,16 @@ class TestMarker:
         assert marker.point == pytest.approx((273, 294), abs=4)
         assert marker.side == '', 'on screen, not held at an edge'
         assert -25 < marker.bearing < -18
+
+
+def test_held_ellipse():
+    # Stars of the live walk of 12-04 that took the distance from 86 m to 122 m: held low in the middle, behind
+    for point, bearing in (((800, 542), 157), ((725, 556), 168), ((669, 560), 176)):
+        marker = QuestMarker(point=point, distance=100)
+        assert marker.held, point
+        assert marker.bearing == pytest.approx(bearing, abs=4), point
+    # On the view: ahead, up a slope, near on the ground ahead
+    assert not QuestMarker(point=(445, 321), distance=784).held
+    assert not QuestMarker(point=(404, 148), distance=300).held
+    assert not QuestMarker(point=(700, 550), distance=3).held
+    assert QuestMarker(point=(445, 321), distance=784).bearing == pytest.approx(-12, abs=2)
