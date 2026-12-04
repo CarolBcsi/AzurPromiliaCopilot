@@ -122,6 +122,16 @@ def main():
         # What earlier runs remembered changes the plans: a fresh run starts from the walk grid alone
         self._learned_file = lambda plane: ConfigFile('fresh', f'walk_{plane}', folder=out)
         self._blocked_file = lambda plane: ConfigFile('fresh', f'nav_{plane}', folder=out)
+    # Indoors (no map on the minimap, the big map does not open) every teleport would fail: out through the homestead
+    # first, as World does (12-04 14:55: a probe tapped the big map for an hour from indoors)
+    self.ui_goto_main()
+    self.device.screenshot()
+    start_indoors = self.is_indoors()
+    if start_indoors:
+        logger.info('Soak: indoors at the start, out through the homestead')
+        if not self.world_leave_indoors(args.plane):
+            logger.error('Soak: indoors and no way out, stop')
+            return
 
     teleports = [t for t in Teleport.instances.values()
                  if t.arrival_plane_id == args.plane and t.landing and not t.is_gate]
@@ -355,7 +365,7 @@ def main():
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
         bench=os.path.basename(args.bench) if args.bench else None, fresh=args.fresh, chain=args.chain,
-        mount=not args.no_mount and not args.baseline, dash=not args.no_dash,
+        mount=not args.no_mount and not args.baseline, dash=not args.no_dash, start_indoors=start_indoors,
         dashes=sum(w['stats'].get('dash', 0) for w in walk_entries),
         arrived_within_3_5=sum(1 for w in arrived if w['error'] is not None and w['error'] <= 3.5),
         minutes=round(elapsed / 60, 1), tours=tours,
