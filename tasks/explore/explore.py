@@ -34,8 +34,9 @@ from tasks.map.route.walk import load_walk
 EXPLORE_PLANES = (100000, 101000)
 # Kinds of teleports activated by going there
 EXPLORE_KINDS = ('star_node', 'simple_node')
-# Metres of walk (on and off the roads) from an activated landing to a node that is tried
-EXPLORE_WALK = 700.
+# Metres of walk (on and off the roads) from an activated landing to a node that is tried: with the walk of the
+# mesh (dash, detours, layers) a node 871 m away is walked to (花林幽境·简易节点 from 迷迹森林, out of reach at 700)
+EXPLORE_WALK = 1000.
 # The same on a map all fog, where the walk homes on the marker of the node: the first 星脉节点 of 弗利斯城邦 is 817 m
 # from its landing on the navmesh grid (弗利斯城·星脉节点), every other one farther
 EXPLORE_FOG_WALK = 1000.
