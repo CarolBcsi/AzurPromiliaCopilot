@@ -23,6 +23,7 @@ from assets.combat.state.asset import (
 from module.base.button import ClickButton
 from tasks.base.page import Page
 from tasks.combat.enemy import enemy_bars
+from tasks.combat.controller import CombatController
 from tasks.combat.field import FIGHT_LOCKON, FieldCombat
 from tasks.combat.stamina import CombatStamina
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
@@ -42,7 +43,7 @@ MANUAL_AFTER = 3
 MANUAL_SEEK = 6
 
 
-class Combat(FieldCombat, CombatStamina):
+class Combat(FieldCombat, CombatStamina, CombatController):
     """
     One stage of the commissions, from its catalog (the page with 单人挑战) to its
     catalog again, as many times as wanted and affordable:
@@ -74,6 +75,11 @@ class Combat(FieldCombat, CombatStamina):
     combat_leave_at_chest = True
     # Why a fight is taken by hand when its HUD shows no auto toggle
     combat_manual_reason = 'No auto battle on this stage, it was never cleared: fight by hand'
+    # False for stages known to have no auto battle: the fight by hand starts at once, without 3 s looking for the
+    # toggle (日渡尘影)
+    combat_auto_exists = None
+    # The fight by hand at the speed of the screen (tasks/combat/controller.py), False for the old step
+    combat_control = True
 
     """
     Hooks, overridden by stages with another currency or another catalog
@@ -212,6 +218,16 @@ class Combat(FieldCombat, CombatStamina):
         self.combat_manual = None
         no_toggle = Timer(MANUAL_AFTER, count=3)
         win = True
+        try:
+            win = self._combat_execute_loop(skip_first_screenshot, stuck_timer, fight_timeout, no_toggle)
+        finally:
+            if self.combat_manual and self.combat_control:
+                self.control_end()
+        self.device.screenshot_interval_set()
+        return win
+
+    def _combat_execute_loop(self, skip_first_screenshot, stuck_timer, fight_timeout, no_toggle):
+        win = True
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
             end = self.combat_execute_end()
@@ -235,7 +251,11 @@ class Combat(FieldCombat, CombatStamina):
                     win = False
                     break
                 if self.combat_manual is None:
-                    if self.appear(COMBAT_AUTO_ON) or self.appear(COMBAT_AUTO_OFF):
+                    if self.combat_auto_exists is False:
+                        logger.info(self.combat_manual_reason)
+                        self.combat_manual = True
+                        self.combat_manual_reset()
+                    elif self.appear(COMBAT_AUTO_ON) or self.appear(COMBAT_AUTO_OFF):
                         self.combat_manual = False
                     else:
                         no_toggle.start()
@@ -252,7 +272,10 @@ class Combat(FieldCombat, CombatStamina):
                         self.combat_leave()
                         win = 'cleared'
                         break
-                    self.combat_manual_step()
+                    if self.combat_control:
+                        self.combat_control_step()
+                    else:
+                        self.combat_manual_step()
                     continue
                 if self.handle_combat_auto():
                     continue
@@ -273,11 +296,11 @@ class Combat(FieldCombat, CombatStamina):
                 continue
             if self.handle_combat_popup():
                 continue
-            # Loading screens and skill cut-ins have no HUD, just wait
+            # Loading screens and skill cut-ins have no HUD, just wait. A held attack is lifted until the HUD is back
+            if self.combat_manual and self.combat_control:
+                self.control_release()
             if self.handle_auto_collect_popup():
                 continue
-
-        self.device.screenshot_interval_set()
         return win
 
     def handle_combat_popup(self):
@@ -329,6 +352,37 @@ class Combat(FieldCombat, CombatStamina):
         self._manual_locked = False
         self._manual_seek = Timer(MANUAL_SEEK).start()
         self._manual_holds = 0
+        if self.combat_control:
+            self.control_reset()
+
+    def combat_control_step(self):
+        """
+        One look of the fight by hand with the controller (tasks/combat/controller.py): the walk to 前往调查 and the
+        search for the next wave as in combat_manual_step(), the fight one input a look.
+
+        Pages:
+            in: dungeon HUD
+        """
+        bars = enemy_bars(self.device.image)
+        if not bars and self.is_combat_approach():
+            self.control_step(bars, approach=True)
+            return
+        if bars or self.is_combo():
+            self._manual_seek.reset()
+            self._manual_holds = 0
+            self.control_step(bars)
+            return
+        self._manual_locked = False
+        if self._manual_seek.reached() and self._manual_holds < len(WALK_SPIRAL):
+            dx, dy, duration = WALK_SPIRAL[self._manual_holds]
+            self._manual_holds += 1
+            logger.info(f'Nothing to fight in sight, walk ({dx}, {dy}) for {duration}s')
+            self.control_release()
+            self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
+            self._manual_seek.reset()
+            return
+        # Enemies hidden by the camera or the HUD: the attacks reach what is close
+        self.control_step(bars)
 
     def combat_manual_step(self):
         """

@@ -440,6 +440,8 @@ class TestManualFight:
         assert main.appear(COMBAT_APPROACH)
         held = []
         main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
+        # The step before the controller (combat_control off)
+        main.combat_control = False
         main.combat_manual_reset()
         main.combat_manual_step()
         assert held and held[0][0] == 0 and held[0][1] < 0
@@ -453,6 +455,7 @@ class TestManualFight:
         main.field_tap = lambda button: taps.append(str(button))
         main.field_attack = lambda taps=3: attacks.append(taps)
         main.joystick_hold = lambda dx, dy, duration=2.0: None
+        main.combat_control = False
         main.combat_manual_reset()
         main.combat_manual_step()
         assert 'FIGHT_LOCKON' in taps
@@ -470,6 +473,7 @@ class TestManualFight:
         main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
         main.field_tap = lambda button: None
         main.field_attack = lambda taps=3: attacks.append(taps)
+        main.combat_control = False
         main.combat_progress_reset()
         main.combat_manual_reset()
         main._manual_seek = type('Due', (), {'reached': lambda self: True, 'reset': lambda self: None})()

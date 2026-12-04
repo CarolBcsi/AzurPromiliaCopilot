@@ -138,7 +138,8 @@ class TestAbyssCleared:
     def test_result(self, main: Abyss):
         # BATTLE RESULTS, TRIAL COMPLETED, S, TIME 0:12, the three goals with gold stars, 返回 / 下一关
         assert main.combat_execute_end() is True
-        assert main.handle_combat_result()
+        assert main.handle_combat_result() and main.handle_combat_result()
+        assert main.abyss_result_time == 12
         assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'
 
     @image('abyss/hud_start.webp')
@@ -213,3 +214,15 @@ class TestAbyssIndoors:
     @image('map/minimap/night.webp')
     def test_night(self, main: Abyss):
         assert not main.is_minimap_blank()
+
+
+class TestAbyssResultTime:
+    @image('abyss/result_won2.webp')
+    def test_result_time(self, main: Abyss):
+        # TIME: 0:24 on BATTLE RESULTS of II, read twice the same before 返回
+        assert main.handle_combat_result()
+        assert main.abyss_result_time is None
+        assert not main.device.clicks
+        assert main.handle_combat_result()
+        assert main.abyss_result_time == 24
+        assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'
