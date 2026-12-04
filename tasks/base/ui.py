@@ -357,6 +357,8 @@ class UI(PopupHandler):
             return True
         if self.handle_story_skip():
             return True
+        if self.handle_guide_card():
+            return True
         if self.handle_duel_leftover():
             return True
 

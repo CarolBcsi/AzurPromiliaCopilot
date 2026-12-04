@@ -18,6 +18,31 @@ GET_REWARD = Asset(
         ),
     )
 )
+# 请点击左右箭头翻页，阅读完成后即可关闭, the hint under a guide card (a mini-game's rules, shown on the way by an area)
+GUIDE_CARD_CHECK = Asset(
+    path=_path_, name='GUIDE_CARD_CHECK',
+    search=(480, 660, 800, 705),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(502, 673, 783, 692), color=(105, 121, 133)
+            # source='~l4_03_card_last.webp'
+        ),
+    )
+)
+# 关闭 of a guide card, shown on its last page
+GUIDE_CARD_CLOSE = Asset(
+    path=_path_, name='GUIDE_CARD_CLOSE',
+    search=(600, 600, 680, 660),
+    button=(502, 608, 772, 652),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(622, 619, 659, 641), color=(96, 102, 102)
+            # source='~l4_03_card_last.webp'
+        ),
+    )
+)
 # 确定 of the input box of Android over the game (the number keyboard): a box left open is closed with BACK
 IME_CHECK = Asset(
     path=_path_, name='IME_CHECK',
