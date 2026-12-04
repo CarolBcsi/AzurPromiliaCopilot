@@ -1,0 +1,15526 @@
+from .classes import CombatSkill, SkillLevel
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m dev_tools.keyword_extract --data <AzurPromiliaData projection> ```
+# Data: client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092
+# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915
+
+# 鸢回影
+CombatSkill_10100301 = CombatSkill(
+    id=10100301,
+    name='CombatSkill_10100301',
+    cn='鸢回影',
+    en='',
+    jp='鳶回影',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='380%|15%|15%|15%|48%|45%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='418%|17%|17%|17%|53%|50%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='456%|18%|18%|18%|58%|54%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='494%|20%|20%|20%|62%|59%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='532%|21%|21%|21%|67%|63%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='570%|23%|23%|23%|72%|68%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='608%|24%|24%|24%|77%|72%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='646%|26%|26%|26%|82%|77%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='684%|27%|27%|27%|86%|81%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='722%|29%|29%|29%|91%|86%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='760%|30%|30%|30%|96%|90%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='798%|32%|32%|32%|101%|95%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n\n【重击】蓄力'
+                '可对敌方造成两段重击。第一段重击造成4次{1}攻击力的<color=#d25556>火属性伤害</color>；第二段重击造成6次'
+                '{2}攻击力的<color=#d25556>火属性伤害</color>，在星鸣技施放后首次施放，可获得1枚<img name="tex_icon_ski'
+                'lldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>；每段重击命中被赋予「焰火」效果的'
+                '敌方时，引爆造成5次{3}攻击力的<color=#d25556>火属性伤害</color>；每次引爆时，获得1层「灼灼」效果，全队'
+                '超限强度提高8%，持续24秒，至多可叠加2层。\n\n【闪击】造成{4}攻击力的<color=#d25556>火属性伤害</color>'
+                '。\n\n【跃击】造成{5}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n\n【重击】蓄力'
+                '可对敌方造成两段重击。第一段重击造成4次{1}攻击力的<color=#d25556>火属性伤害</color>；第二段重击造成6次'
+                '{2}攻击力的<color=#d25556>火属性伤害</color>，在星鸣技施放后首次施放，可获得1枚<img name="tex_icon_ski'
+                'lldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>；每段重击命中被赋予「焰火」效果的'
+                '敌方时，引爆造成5次{3}攻击力的<color=#d25556>火属性伤害</color>；每次引爆时，获得1层「灼灼」效果，全队'
+                '超限强度提高8%，持续24秒，至多可叠加2层。\n\n【闪击】造成{4}攻击力的<color=#d25556>火属性伤害</color>'
+                '。\n\n【跃击】造成{5}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n\n【重击】蓄力'
+                '可对敌方造成两段重击。第一段重击造成4次{1}攻击力的<color=#d25556>火属性伤害</color>；第二段重击造成6次'
+                '{2}攻击力的<color=#d25556>火属性伤害</color>，在星鸣技施放后首次施放，可获得1枚<img name="tex_icon_ski'
+                'lldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>；每段重击命中被赋予「焰火」效果的'
+                '敌方时，引爆造成5次{3}攻击力的<color=#d25556>火属性伤害</color>；每次引爆时，获得1层「灼灼」效果，全队'
+                '超限强度提高8%，持续24秒，至多可叠加2层。\n\n【闪击】造成{4}攻击力的<color=#d25556>火属性伤害</color>'
+                '。\n\n【跃击】造成{5}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n\n【重击】蓄力'
+                '可对敌方造成两段重击。第一段重击造成4次{1}攻击力的<color=#d25556>火属性伤害</color>；第二段重击造成6次'
+                '{2}攻击力的<color=#d25556>火属性伤害</color>，在星鸣技施放后首次施放，可获得1枚<img name="tex_icon_ski'
+                'lldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>；每段重击命中被赋予「焰火」效果的'
+                '敌方时，引爆造成5次{3}攻击力的<color=#d25556>火属性伤害</color>；每次引爆时，获得1层「灼灼」效果，全队'
+                '超限强度提高8%，持续24秒，至多可叠加2层。\n\n【闪击】造成{4}攻击力的<color=#d25556>火属性伤害</color>'
+                '。\n\n【跃击】造成{5}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n\n【重击】蓄力'
+                '可对敌方造成两段重击。第一段重击造成4次{1}攻击力的<color=#d25556>火属性伤害</color>；第二段重击造成6次'
+                '{2}攻击力的<color=#d25556>火属性伤害</color>，在星鸣技施放后首次施放，可获得1枚<img name="tex_icon_ski'
+                'lldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>；每段重击命中被赋予「焰火」效果的'
+                '敌方时，引爆造成5次{3}攻击力的<color=#d25556>火属性伤害</color>；每次引爆时，获得1层「灼灼」效果，全队'
+                '超限强度提高8%，持续24秒，至多可叠加2层。\n\n【闪击】造成{4}攻击力的<color=#d25556>火属性伤害</color>'
+                '。\n\n【跃击】造成{5}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n\n【重击】蓄力'
+                '可对敌方造成两段重击。第一段重击造成4次{1}攻击力的<color=#d25556>火属性伤害</color>；第二段重击造成6次'
+                '{2}攻击力的<color=#d25556>火属性伤害</color>，在星鸣技施放后首次施放，可获得1枚<img name="tex_icon_ski'
+                'lldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>；每段重击命中被赋予「焰火」效果的'
+                '敌方时，引爆造成5次{3}攻击力的<color=#d25556>火属性伤害</color>；每次引爆时，获得1层「灼灼」效果，全队'
+                '超限强度提高8%，持续24秒，至多可叠加2层。\n\n【闪击】造成{4}攻击力的<color=#d25556>火属性伤害</color>'
+                '。\n\n【跃击】造成{5}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_10100310 = CombatSkill(
+    id=10100310,
+    name='CombatSkill_10100310',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=10100301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10100311 = CombatSkill(
+    id=10100311,
+    name='CombatSkill_10100311',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=4,
+    element=1,
+    parent=10100301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 花照夜
+CombatSkill_10100312 = CombatSkill(
+    id=10100312,
+    name='CombatSkill_10100312',
+    cn='花照夜',
+    en='',
+    jp='花照る夜',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_03.png',
+    icon_file='assets/combat/icons/b15e9630adf9939a.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='105%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='116%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='126%|48%', text_level=1),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='137%|52%', text_level=5),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='147%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='158%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='168%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='179%|68%', text_level=7),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='189%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='200%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='210%|80%', text_level=12),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='221%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】腾空抛出烟花弹，期间可移动，造成{0}攻击力的<color=#d25556>火属性伤害</color>，寒悠悠下次施放'
+                '第二段重击可获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color>'
+                '</link>。烟花弹命中敌方时，赋予敌方「焰火」效果，持续10秒。获得1枚<img name="tex_icon_skilldesc_fire" '
+                '/><link=explain#3><color=#d25556>火印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】腾空抛出烟花弹，期间可移动，造成{0}攻击力的<color=#d25556>火属性伤害</color>，寒悠悠下次施放'
+                '第二段重击可获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color>'
+                '</link>。烟花弹命中敌方时，赋予敌方「焰火」效果，持续10秒。获得1枚<img name="tex_icon_skilldesc_fire" '
+                '/><link=explain#3><color=#d25556>火印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】腾空抛出烟花弹，期间可移动，造成{0}攻击力的<color=#d25556>火属性伤害</color>，寒悠悠下次施放'
+                '第二段重击可获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color>'
+                '</link>。烟花弹命中敌方时，赋予敌方「焰火」效果，持续10秒。获得1枚<img name="tex_icon_skilldesc_fire" '
+                '/><link=explain#3><color=#d25556>火印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】腾空抛出烟花弹，期间可移动，造成{0}攻击力的<color=#d25556>火属性伤害</color>，寒悠悠下次施放'
+                '第二段重击可获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color>'
+                '</link>。烟花弹命中敌方时，赋予敌方「焰火」效果，持续10秒。获得1枚<img name="tex_icon_skilldesc_fire" '
+                '/><link=explain#3><color=#d25556>火印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】腾空抛出烟花弹，期间可移动，造成{0}攻击力的<color=#d25556>火属性伤害</color>，寒悠悠下次施放'
+                '第二段重击可获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color>'
+                '</link>。烟花弹命中敌方时，赋予敌方「焰火」效果，持续10秒。获得1枚<img name="tex_icon_skilldesc_fire" '
+                '/><link=explain#3><color=#d25556>火印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 沐星雨
+CombatSkill_10100313 = CombatSkill(
+    id=10100313,
+    name='CombatSkill_10100313',
+    cn='沐星雨',
+    en='',
+    jp='沐星雨',
+    skill_type=1,
+    display_type=2,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_01.png',
+    icon_file='assets/combat/icons/64bdb7d5f93efa7f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='390%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='429%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='468%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='507%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='546%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='585%', text_level=4),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='624%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='663%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='702%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='741%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='780%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='819%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成七段{0}攻击力的<color=#d25556>火属性伤害</color>，获得2层「灼灼」效果。命中敌方后'
+                '，至多获得3枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link'
+                '>。\n施放星决技后，全队超限强度提高24%，持续15秒。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成七段{0}攻击力的<color=#d25556>火属性伤害</color>，获得2层「灼灼」效果。命中敌方后'
+                '，至多获得3枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link'
+                '>。\n施放星决技后，全队超限强度提高24%，持续15秒。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成七段{0}攻击力的<color=#d25556>火属性伤害</color>，获得2层「灼灼」效果。命中敌方后'
+                '，至多获得3枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link'
+                '>。\n施放星决技后，全队超限强度提高24%，持续15秒。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对敌方造成七段{0}攻击力的<color=#d25556>火属性伤害</color>，获得2层「灼灼」效果。命中敌方后'
+                '，至多获得3枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link'
+                '>。\n施放星决技后，全队超限强度提高24%，持续15秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成七段{0}攻击力的<color=#d25556>火属性伤害</color>，获得2层「灼灼」效果。命中敌方后'
+                '，至多获得3枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link'
+                '>。\n施放星决技后，全队超限强度提高24%，持续15秒。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成七段{0}攻击力的<color=#d25556>火属性伤害</color>，获得2层「灼灼」效果。命中敌方后'
+                '，至多获得3枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link'
+                '>。\n施放星决技后，全队超限强度提高24%，持续15秒。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10100314 = CombatSkill(
+    id=10100314,
+    name='CombatSkill_10100314',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10100315 = CombatSkill(
+    id=10100315,
+    name='CombatSkill_10100315',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10100316 = CombatSkill(
+    id=10100316,
+    name='CombatSkill_10100316',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 缚风烟
+CombatSkill_10100322 = CombatSkill(
+    id=10100322,
+    name='CombatSkill_10100322',
+    cn='缚风烟',
+    en='',
+    jp='風縛の煙',
+    skill_type=1,
+    display_type=5,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_04.png',
+    icon_file='assets/combat/icons/bfd975b69a0e442a.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='130%|90%|60%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='143%|99%|66%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='156%|108%|72%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='169%|117%|78%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='182%|126%|84%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='195%|135%|90%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='208%|144%|96%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='221%|153%|102%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='234%|162%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='247%|171%|114%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='260%|180%|120%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='273%|189%|126%', text_level=10),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n聚拢敌方，造成{0}攻击力的<color=#74bc74>木属性伤害</color>。命中敌方后，获得1'
+                '枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【极'
+                '限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，'
+                '造成{2}攻击力的<color=#d25556>火属性伤害</color>。\n施放后，获得1层「灼灼」效果，全队超限强度提高8%，'
+                '持续24秒，至多可叠加2层。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星携技】离场时触发。\n聚拢敌方，造成{0}攻击力的<color=#74bc74>木属性伤害</color>。命中敌方后，获得1'
+                '枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【极'
+                '限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，'
+                '造成{2}攻击力的<color=#d25556>火属性伤害</color>。\n施放后，获得1层「灼灼」效果，全队超限强度提高8%，'
+                '持续24秒，至多可叠加2层。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星携技】离场时触发。\n聚拢敌方，造成{0}攻击力的<color=#74bc74>木属性伤害</color>。命中敌方后，获得1'
+                '枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【极'
+                '限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，'
+                '造成{2}攻击力的<color=#d25556>火属性伤害</color>。\n施放后，获得1层「灼灼」效果，全队超限强度提高8%，'
+                '持续24秒，至多可叠加2层。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n聚拢敌方，造成{0}攻击力的<color=#74bc74>木属性伤害</color>。命中敌方后，获得1'
+                '枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【极'
+                '限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，'
+                '造成{2}攻击力的<color=#d25556>火属性伤害</color>。\n施放后，获得1层「灼灼」效果，全队超限强度提高8%，'
+                '持续24秒，至多可叠加2层。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】离场时触发。\n聚拢敌方，造成{0}攻击力的<color=#74bc74>木属性伤害</color>。命中敌方后，获得1'
+                '枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【极'
+                '限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，'
+                '造成{2}攻击力的<color=#d25556>火属性伤害</color>。\n施放后，获得1层「灼灼」效果，全队超限强度提高8%，'
+                '持续24秒，至多可叠加2层。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n聚拢敌方，造成{0}攻击力的<color=#74bc74>木属性伤害</color>。命中敌方后，获得1'
+                '枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【极'
+                '限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，'
+                '造成{2}攻击力的<color=#d25556>火属性伤害</color>。\n施放后，获得1层「灼灼」效果，全队超限强度提高8%，'
+                '持续24秒，至多可叠加2层。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】离场时触发。\n聚拢敌方，造成{0}攻击力的<color=#74bc74>木属性伤害</color>。命中敌方后，获得1'
+                '枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【极'
+                '限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，'
+                '造成{2}攻击力的<color=#d25556>火属性伤害</color>。\n施放后，获得1层「灼灼」效果，全队超限强度提高8%，'
+                '持续24秒，至多可叠加2层。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10100324 = CombatSkill(
+    id=10100324,
+    name='CombatSkill_10100324',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10100325 = CombatSkill(
+    id=10100325,
+    name='CombatSkill_10100325',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100322,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10100326 = CombatSkill(
+    id=10100326,
+    name='CombatSkill_10100326',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100312,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10100327 = CombatSkill(
+    id=10100327,
+    name='CombatSkill_10100327',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100322,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 备用技能8
+CombatSkill_10100348 = CombatSkill(
+    id=10100348,
+    name='CombatSkill_10100348',
+    cn='备用技能8',
+    en='',
+    jp='予備スキル8',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 芃式截拳
+CombatSkill_10100701 = CombatSkill(
+    id=10100701,
+    name='CombatSkill_10100701',
+    cn='芃式截拳',
+    en='',
+    jp='ポン流截拳',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_00.png',
+    icon_file='assets/combat/icons/d77905d83a432f1c.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='367%|60%|170%|30%|50%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='404%|66%|187%|33%|55%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='440%|72%|204%|36%|60%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='477%|78%|221%|39%|65%', text_level=6),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='514%|84%|238%|42%|70%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='551%|90%|255%|45%|75%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='587%|96%|272%|48%|80%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='624%|102%|289%|51%|85%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='661%|108%|306%|54%|90%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='697%|114%|323%|57%|95%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='734%|120%|340%|60%|100%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='771%|126%|357%|63%|105%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n普攻第一段命中'
+                '后会自动追击，触发普攻第二段。\n普攻第四段时，可连按攻击键，使之成为持续多段伤害，普攻伤害随攻击次数提'
+                '高。在普攻第四段过程中长按攻击键，可施放派生重击。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害'
+                '</color>。\n由普攻第四段长按攻击键派生重击时，韧性效果提升1级，造成{2}攻击力的<color=#d25556>火属性伤'
+                '害</color>。强化下一次星鸣技。全队恢复2点星决蓄能。\n命中敌方时，星鸣技冷却时间减少1秒。\n\n【闪击】造'
+                '成{3}攻击力的<color=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</'
+                'color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n普攻第一段命中'
+                '后会自动追击，触发普攻第二段。\n普攻第四段时，可连按攻击键，使之成为持续多段伤害，普攻伤害随攻击次数提'
+                '高。在普攻第四段过程中长按攻击键，可施放派生重击。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害'
+                '</color>。\n由普攻第四段长按攻击键派生重击时，韧性效果提升1级，造成{2}攻击力的<color=#d25556>火属性伤'
+                '害</color>。强化下一次星鸣技。全队恢复2点星决蓄能。\n命中敌方时，星鸣技冷却时间减少1秒。\n\n【闪击】造'
+                '成{3}攻击力的<color=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</'
+                'color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n普攻第一段命中'
+                '后会自动追击，触发普攻第二段。\n普攻第四段时，可连按攻击键，使之成为持续多段伤害，普攻伤害随攻击次数提'
+                '高。在普攻第四段过程中长按攻击键，可施放派生重击。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害'
+                '</color>。\n由普攻第四段长按攻击键派生重击时，韧性效果提升1级，造成{2}攻击力的<color=#d25556>火属性伤'
+                '害</color>。强化下一次星鸣技。全队恢复2点星决蓄能。\n命中敌方时，星鸣技冷却时间减少1秒。\n\n【闪击】造'
+                '成{3}攻击力的<color=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</'
+                'color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n普攻第一段命中'
+                '后会自动追击，触发普攻第二段。\n普攻第四段时，可连按攻击键，使之成为持续多段伤害，普攻伤害随攻击次数提'
+                '高。在普攻第四段过程中长按攻击键，可施放派生重击。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害'
+                '</color>。\n由普攻第四段长按攻击键派生重击时，韧性效果提升1级，造成{2}攻击力的<color=#d25556>火属性伤'
+                '害</color>。强化下一次星鸣技。全队恢复2点星决蓄能。\n命中敌方时，星鸣技冷却时间减少1秒。\n\n【闪击】造'
+                '成{3}攻击力的<color=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</'
+                'color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n普攻第一段命中'
+                '后会自动追击，触发普攻第二段。\n普攻第四段时，可连按攻击键，使之成为持续多段伤害，普攻伤害随攻击次数提'
+                '高。在普攻第四段过程中长按攻击键，可施放派生重击。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害'
+                '</color>。\n由普攻第四段长按攻击键派生重击时，韧性效果提升1级，造成{2}攻击力的<color=#d25556>火属性伤'
+                '害</color>。强化下一次星鸣技。全队恢复2点星决蓄能。\n命中敌方时，星鸣技冷却时间减少1秒。\n\n【闪击】造'
+                '成{3}攻击力的<color=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</'
+                'color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_10100710 = CombatSkill(
+    id=10100710,
+    name='CombatSkill_10100710',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=10100701,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_00.png',
+    icon_file='assets/combat/icons/d77905d83a432f1c.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='86%', text_level=0),),
+    descriptions=(),
+)
+# 下落攻击
+CombatSkill_10100711 = CombatSkill(
+    id=10100711,
+    name='CombatSkill_10100711',
+    cn='下落攻击',
+    en='',
+    jp='落下攻撃',
+    skill_type=1,
+    display_type=4,
+    element=1,
+    parent=10100701,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_00.png',
+    icon_file='assets/combat/icons/d77905d83a432f1c.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 蛟龙戏珠
+CombatSkill_10100712 = CombatSkill(
+    id=10100712,
+    name='CombatSkill_10100712',
+    cn='蛟龙戏珠',
+    en='',
+    jp='蛟龍戯珠',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_03.png',
+    icon_file='assets/combat/icons/1b3030ac7b2631e0.webp',
+    cool_down=20000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=20000, sp_cost=0, value='165%|40%', text_level=4),
+        SkillLevel(level=2, cool_down=20000, sp_cost=0, value='182%|44%', text_level=4),
+        SkillLevel(level=3, cool_down=20000, sp_cost=0, value='198%|48%', text_level=4),
+        SkillLevel(level=4, cool_down=20000, sp_cost=0, value='215%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=20000, sp_cost=0, value='231%|56%', text_level=4),
+        SkillLevel(level=6, cool_down=20000, sp_cost=0, value='248%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=20000, sp_cost=0, value='264%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=20000, sp_cost=0, value='281%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=20000, sp_cost=0, value='297%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=20000, sp_cost=0, value='314%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=20000, sp_cost=0, value='330%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=20000, sp_cost=0, value='347%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n施放派生重击后，可强化星鸣技，获得2'
+                '枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，使全队'
+                '火属性伤害和地属性伤害提高10%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击'
+                '力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n施放派生重击后，可强化星鸣技，获得2'
+                '枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，使全队'
+                '火属性伤害和地属性伤害提高10%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击'
+                '力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n施放派生重击后，可强化星鸣技，获得2'
+                '枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，使全队'
+                '火属性伤害和地属性伤害提高10%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击'
+                '力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n施放派生重击后，可强化星鸣技，获得2'
+                '枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，使全队'
+                '火属性伤害和地属性伤害提高10%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击'
+                '力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n施放派生重击后，可强化星鸣技，获得2'
+                '枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，使全队'
+                '火属性伤害和地属性伤害提高10%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击'
+                '力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n施放派生重击后，可强化星鸣技，获得2'
+                '枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，使全队'
+                '火属性伤害和地属性伤害提高10%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击'
+                '力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n施放派生重击后，可强化星鸣技，获得2'
+                '枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，使全队'
+                '火属性伤害和地属性伤害提高10%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击'
+                '力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 猛虎扑食
+CombatSkill_10100713 = CombatSkill(
+    id=10100713,
+    name='CombatSkill_10100713',
+    cn='猛虎扑食',
+    en='',
+    jp='猛虎撲食',
+    skill_type=1,
+    display_type=2,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_01.png',
+    icon_file='assets/combat/icons/1baab686994b220e.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='750%', text_level=4),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='825%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='900%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='975%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1050%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1125%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1200%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1275%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1350%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='1425%', text_level=12),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='1500%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='1575%', text_level=12),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，获得3枚<img name="tex_ic'
+                'on_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队<color=#d25556>火属性'
+                '伤害</color>与<color=#d58a6c>地属性伤害</color>提高20%，持续24秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，获得3枚<img name="tex_ic'
+                'on_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队<color=#d25556>火属性'
+                '伤害</color>与<color=#d58a6c>地属性伤害</color>提高20%，持续24秒。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，获得3枚<img name="tex_ic'
+                'on_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队<color=#d25556>火属性'
+                '伤害</color>与<color=#d58a6c>地属性伤害</color>提高20%，持续24秒。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，获得3枚<img name="tex_ic'
+                'on_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队<color=#d25556>火属性'
+                '伤害</color>与<color=#d58a6c>地属性伤害</color>提高20%，持续24秒。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10100714 = CombatSkill(
+    id=10100714,
+    name='CombatSkill_10100714',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10100715 = CombatSkill(
+    id=10100715,
+    name='CombatSkill_10100715',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100701,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_00.png',
+    icon_file='assets/combat/icons/d77905d83a432f1c.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10100716 = CombatSkill(
+    id=10100716,
+    name='CombatSkill_10100716',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_00.png',
+    icon_file='assets/combat/icons/d77905d83a432f1c.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 来打我啊！
+CombatSkill_10100722 = CombatSkill(
+    id=10100722,
+    name='CombatSkill_10100722',
+    cn='来打我啊！',
+    en='',
+    jp='かかってこい！',
+    skill_type=1,
+    display_type=5,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_04.png',
+    icon_file='assets/combat/icons/8e856408835d287a.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='120%|75%|60%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='132%|83%|66%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='144%|90%|72%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='156%|98%|78%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='168%|105%|84%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='180%|113%|90%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='192%|120%|96%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='204%|128%|102%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='216%|135%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='228%|143%|114%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='240%|150%|120%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='252%|158%|126%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{2}攻击力的'
+                '<color=#d25556>火属性伤害</color>。此时施放普攻，直接进入普攻第三段。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{2}攻击力的'
+                '<color=#d25556>火属性伤害</color>。此时施放普攻，直接进入普攻第三段。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{2}攻击力的'
+                '<color=#d25556>火属性伤害</color>。此时施放普攻，直接进入普攻第三段。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{2}攻击力的'
+                '<color=#d25556>火属性伤害</color>。此时施放普攻，直接进入普攻第三段。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10100724 = CombatSkill(
+    id=10100724,
+    name='CombatSkill_10100724',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10100725 = CombatSkill(
+    id=10100725,
+    name='CombatSkill_10100725',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100722,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101007_00.png',
+    icon_file='assets/combat/icons/d77905d83a432f1c.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10100726 = CombatSkill(
+    id=10100726,
+    name='CombatSkill_10100726',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100712,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10100727 = CombatSkill(
+    id=10100727,
+    name='CombatSkill_10100727',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100722,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 被动
+CombatSkill_10100748 = CombatSkill(
+    id=10100748,
+    name='CombatSkill_10100748',
+    cn='被动',
+    en='',
+    jp='パッシブ',
+    skill_type=1,
+    display_type=3,
+    element=1,
+    parent=10100701,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 佩式拳掌
+CombatSkill_10100801 = CombatSkill(
+    id=10100801,
+    name='CombatSkill_10100801',
+    cn='佩式拳掌',
+    en='',
+    jp='ペイ式拳掌',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_00.png',
+    icon_file='assets/combat/icons/f3e65a6723a8937f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='322%|60%|875%|570%|20%|55%|65%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='354%|66%|963%|627%|20%|61%|72%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='386%|72%|1050%|684%|20%|66%|78%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='419%|78%|1138%|741%|20%|72%|85%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='451%|84%|1225%|798%|20%|77%|91%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='483%|90%|1313%|855%|20%|83%|98%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='515%|96%|1400%|912%|20%|88%|104%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='547%|102%|1488%|969%|20%|94%|111%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='580%|108%|1575%|1026%|20%|99%|117%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='612%|114%|1663%|1083%|20%|105%|124%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='644%|120%|1750%|1140%|20%|110%|130%', text_level=9),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='676%|126%|1838%|1197%|20%|116%|137%', text_level=9),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌'
+                '方造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n若拥有「阴阳聚气」效果，长按攻击键直至出现闪光后'
+                '松开，重击将变为至多四段的强化重击，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>与{3}攻击力'
+                '的<color=#cfb55d>光属性伤害</color>。攻击过程中自身韧性效果提升1级。\n拥有2枚及以上<img name="tex_icon'
+                '_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>或2枚及以上<img name="tex_icon'
+                '_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，<color=#d58a6c>地属性伤害<'
+                '/color>提高{4}。\n强化重击不打断连段计数。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌'
+                '方造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n若拥有「阴阳聚气」效果，长按攻击键直至出现闪光后'
+                '松开，重击将变为至多四段的强化重击，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>与{3}攻击力'
+                '的<color=#cfb55d>光属性伤害</color>。攻击过程中自身韧性效果提升1级。\n拥有2枚及以上<img name="tex_icon'
+                '_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>或2枚及以上<img name="tex_icon'
+                '_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，<color=#d58a6c>地属性伤害<'
+                '/color>提高{4}。\n强化重击不打断连段计数。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌'
+                '方造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n若拥有「阴阳聚气」效果，长按攻击键直至出现闪光后'
+                '松开，重击将变为至多四段的强化重击，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>与{3}攻击力'
+                '的<color=#cfb55d>光属性伤害</color>。攻击过程中自身韧性效果提升1级。\n拥有2枚及以上<img name="tex_icon'
+                '_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>或2枚及以上<img name="tex_icon'
+                '_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，<color=#d58a6c>地属性伤害<'
+                '/color>提高{4}。\n强化重击不打断连段计数。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌'
+                '方造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n若拥有「阴阳聚气」效果，长按攻击键直至出现闪光后'
+                '松开，重击将变为至多四段的强化重击，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>与{3}攻击力'
+                '的<color=#cfb55d>光属性伤害</color>。攻击过程中自身韧性效果提升1级。\n拥有2枚及以上<img name="tex_icon'
+                '_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>或2枚及以上<img name="tex_icon'
+                '_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，<color=#d58a6c>地属性伤害<'
+                '/color>提高{4}。\n强化重击不打断连段计数。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌'
+                '方造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n若拥有「阴阳聚气」效果，长按攻击键直至出现闪光后'
+                '松开，重击将变为至多四段的强化重击，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>与{3}攻击力'
+                '的<color=#cfb55d>光属性伤害</color>。攻击过程中自身韧性效果提升1级。\n拥有2枚及以上<img name="tex_icon'
+                '_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>或2枚及以上<img name="tex_icon'
+                '_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，<color=#d58a6c>地属性伤害<'
+                '/color>提高{4}。\n强化重击不打断连段计数。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌'
+                '方造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n若拥有「阴阳聚气」效果，长按攻击键直至出现闪光后'
+                '松开，重击将变为至多四段的强化重击，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>与{3}攻击力'
+                '的<color=#cfb55d>光属性伤害</color>。攻击过程中自身韧性效果提升1级。\n拥有2枚及以上<img name="tex_icon'
+                '_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>或2枚及以上<img name="tex_icon'
+                '_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，<color=#d58a6c>地属性伤害<'
+                '/color>提高{4}。\n强化重击不打断连段计数。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 重击
+CombatSkill_10100810 = CombatSkill(
+    id=10100810,
+    name='CombatSkill_10100810',
+    cn='重击',
+    en='',
+    jp='チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100801,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_00.png',
+    icon_file='assets/combat/icons/f3e65a6723a8937f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2|23',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 下落攻击
+CombatSkill_10100811 = CombatSkill(
+    id=10100811,
+    name='CombatSkill_10100811',
+    cn='下落攻击',
+    en='',
+    jp='落下攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100801,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_00.png',
+    icon_file='assets/combat/icons/f3e65a6723a8937f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 聚阴纳阳
+CombatSkill_10100812 = CombatSkill(
+    id=10100812,
+    name='CombatSkill_10100812',
+    cn='聚阴纳阳',
+    en='',
+    jp='陰陽巡気',
+    skill_type=1,
+    display_type=1,
+    element=3,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_03.png',
+    icon_file='assets/combat/icons/10cbc86c796873b7.webp',
+    cool_down=12000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=12000, sp_cost=0, value='180%|180%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=12000, sp_cost=0, value='198%|198%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=12000, sp_cost=0, value='216%|216%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=12000, sp_cost=0, value='234%|234%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=12000, sp_cost=0, value='252%|252%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=12000, sp_cost=0, value='270%|270%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=12000, sp_cost=0, value='288%|288%|64%', text_level=8),
+        SkillLevel(level=8, cool_down=12000, sp_cost=0, value='306%|306%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=12000, sp_cost=0, value='324%|324%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=12000, sp_cost=0, value='342%|342%|76%', text_level=8),
+        SkillLevel(level=11, cool_down=12000, sp_cost=0, value='360%|360%|80%', text_level=12),
+        SkillLevel(level=12, cool_down=12000, sp_cost=0, value='378%|378%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】聚拢敌方，对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb'
+                '55d>光属性伤害</color>。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>'
+                '地印记</color></link>。\n施放星鸣技后，获得「阴阳聚气」效果，重击变为强化重击，持续15秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】聚拢敌方，对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb'
+                '55d>光属性伤害</color>。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>'
+                '地印记</color></link>。\n施放星鸣技后，获得「阴阳聚气」效果，重击变为强化重击，持续15秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】聚拢敌方，对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb'
+                '55d>光属性伤害</color>。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>'
+                '地印记</color></link>。\n施放星鸣技后，获得「阴阳聚气」效果，重击变为强化重击，持续15秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】聚拢敌方，对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb'
+                '55d>光属性伤害</color>。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>'
+                '地印记</color></link>。\n施放星鸣技后，获得「阴阳聚气」效果，重击变为强化重击，持续15秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】聚拢敌方，对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb'
+                '55d>光属性伤害</color>。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>'
+                '地印记</color></link>。\n施放星鸣技后，获得「阴阳聚气」效果，重击变为强化重击，持续15秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 佩佩元气弹
+CombatSkill_10100813 = CombatSkill(
+    id=10100813,
+    name='CombatSkill_10100813',
+    cn='佩佩元气弹',
+    en='',
+    jp='ペイペイ大気弾',
+    skill_type=1,
+    display_type=2,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_01.png',
+    icon_file='assets/combat/icons/f3a70e4431f75a98.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='950%|375%|30%', text_level=3),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1045%|413%|30%', text_level=3),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1140%|450%|30%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1235%|488%|30%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1330%|525%|30%', text_level=3),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1425%|563%|30%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1520%|600%|30%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1615%|638%|30%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1710%|675%|30%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='1805%|713%|30%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='1900%|750%|30%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='1995%|788%|30%', text_level=12),
+    ),
+    descriptions=(
+        (
+            3,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb55d>光属性伤害'
+                '</color>，并获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color'
+                '></link>。\n拥有2枚及以上<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记<'
+                '/color></link>或2枚及以上<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记<'
+                '/color></link>时，<color=#d58a6c>地属性伤害</color>提高{2}。\n施放星决技后，获得「阴阳聚气」效果，重击'
+                '变为强化重击，持续15秒。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb55d>光属性伤害'
+                '</color>，并获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color'
+                '></link>。\n拥有2枚及以上<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记<'
+                '/color></link>或2枚及以上<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记<'
+                '/color></link>时，<color=#d58a6c>地属性伤害</color>提高{2}。\n施放星决技后，获得「阴阳聚气」效果，重击'
+                '变为强化重击，持续15秒。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb55d>光属性伤害'
+                '</color>，并获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color'
+                '></link>。\n拥有2枚及以上<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记<'
+                '/color></link>或2枚及以上<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记<'
+                '/color></link>时，<color=#d58a6c>地属性伤害</color>提高{2}。\n施放星决技后，获得「阴阳聚气」效果，重击'
+                '变为强化重击，持续15秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb55d>光属性伤害'
+                '</color>，并获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color'
+                '></link>。\n拥有2枚及以上<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记<'
+                '/color></link>或2枚及以上<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记<'
+                '/color></link>时，<color=#d58a6c>地属性伤害</color>提高{2}。\n施放星决技后，获得「阴阳聚气」效果，重击'
+                '变为强化重击，持续15秒。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>与{1}攻击力的<color=#cfb55d>光属性伤害'
+                '</color>，并获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color'
+                '></link>。\n拥有2枚及以上<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记<'
+                '/color></link>或2枚及以上<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记<'
+                '/color></link>时，<color=#d58a6c>地属性伤害</color>提高{2}。\n施放星决技后，获得「阴阳聚气」效果，重击'
+                '变为强化重击，持续15秒。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10100814 = CombatSkill(
+    id=10100814,
+    name='CombatSkill_10100814',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10100815 = CombatSkill(
+    id=10100815,
+    name='CombatSkill_10100815',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100801,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_00.png',
+    icon_file='assets/combat/icons/f3e65a6723a8937f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物
+CombatSkill_10100816 = CombatSkill(
+    id=10100816,
+    name='CombatSkill_10100816',
+    cn='指挥宠物',
+    en='',
+    jp='キボの指揮',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_00.png',
+    icon_file='assets/combat/icons/f3e65a6723a8937f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 侠佩掌
+CombatSkill_10100821 = CombatSkill(
+    id=10100821,
+    name='CombatSkill_10100821',
+    cn='侠佩掌',
+    en='',
+    jp='侠佩掌',
+    skill_type=1,
+    display_type=5,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_04.png',
+    icon_file='assets/combat/icons/177e84e2e355d5f4.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='250%|130%|120%', text_level=4),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='275%|143%|132%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='300%|156%|144%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='325%|169%|156%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='350%|182%|168%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='375%|195%|180%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='400%|208%|192%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='425%|221%|204%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='450%|234%|216%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='475%|247%|228%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='500%|260%|240%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='525%|273%|252%', text_level=11),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【精准防御】格挡敌方本次攻击，并可反击，对敌方造成{2}攻'
+                '击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【精准防御】格挡敌方本次攻击，并可反击，对敌方造成{2}攻'
+                '击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【精准防御】格挡敌方本次攻击，并可反击，对敌方造成{2}攻'
+                '击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。获得1枚<img name="tex_'
+                'icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n\n【极限反击】造成{1}'
+                '攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【精准防御】格挡敌方本次攻击，并可反击，对敌方造成{2}攻'
+                '击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10100824 = CombatSkill(
+    id=10100824,
+    name='CombatSkill_10100824',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10100825 = CombatSkill(
+    id=10100825,
+    name='CombatSkill_10100825',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100821,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_00.png',
+    icon_file='assets/combat/icons/f3e65a6723a8937f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10100826 = CombatSkill(
+    id=10100826,
+    name='CombatSkill_10100826',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100812,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101008_00.png',
+    icon_file='assets/combat/icons/f3e65a6723a8937f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 格挡
+CombatSkill_10100827 = CombatSkill(
+    id=10100827,
+    name='CombatSkill_10100827',
+    cn='格挡',
+    en='',
+    jp='ブロック',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10100821,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限闪避
+CombatSkill_10100848 = CombatSkill(
+    id=10100848,
+    name='CombatSkill_10100848',
+    cn='极限闪避',
+    en='',
+    jp='ジャスト回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 画扇春
+CombatSkill_10101001 = CombatSkill(
+    id=10101001,
+    name='CombatSkill_10101001',
+    cn='画扇春',
+    en='',
+    jp='春呼ぶ宝扇',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_00.png',
+    icon_file='assets/combat/icons/7794fc68318e9c1d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='358%|380%|145%|135%|160%|216%|39%|62%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='394%|418%|160%|149%|176%|238%|43%|68%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='430%|456%|174%|162%|192%|259%|47%|74%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='465%|494%|189%|176%|208%|281%|51%|81%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='501%|532%|203%|189%|224%|302%|55%|87%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='537%|570%|218%|203%|240%|324%|59%|93%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='573%|608%|232%|216%|256%|346%|62%|99%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='609%|646%|247%|230%|272%|367%|66%|105%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='644%|684%|261%|243%|288%|389%|70%|112%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='680%|722%|276%|257%|304%|410%|74%|118%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='716%|760%|290%|270%|320%|432%|78%|124%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='752%|798%|305%|284%|336%|454%|82%|130%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。普攻第五段命中敌方时'
+                '，获得1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。'
+                '\n拥有「与君结缘」效果时，普攻变为三段攻击，对敌方造成{1}攻击力的<color=#d2915d>风属性伤害</color>。攻'
+                '击时，自身韧性效果提升1级。\n\n【重击】对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>。每击命'
+                '中敌方时，获得5点「缘结值」。「缘结值」满100点后，自身获得「与君结缘」效果，持续10秒。该效果下，重击变'
+                '为强化重击，且不再获得「缘结值」。获得2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color='
+                '#d2915d>风印记</color></link>。保持长按攻击键可自动连续施放重击。\n施放强化重击时，对敌方造成{3}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。\n在普攻最后一段、星鸣技后长按攻击键，可派生特殊重击，造成{4}攻击'
+                '力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1>'
+                '<color=#d2915d>风印记</color></link>造成1次超限伤害。命中敌方时，至多获得40点「缘结值」。可派生普攻第'
+                '三段。\n切换主控角色时不打断该技能施放。\n若拥有「与君结缘」效果，在普攻最后一段、星鸣技、星决技后按攻'
+                '击键或长按攻击键，均可派生强化特殊重击，造成{5}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<im'
+                'g name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤害'
+                '。攻击时，自身韧性效果提升1级。切换主控角色时不打断该技能施放。保持长按攻击键可自动施放普攻连段且派生'
+                '强化特殊重击。\n\n【闪击】造成{6}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{7}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。普攻第五段命中敌方时'
+                '，获得1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。'
+                '\n拥有「与君结缘」效果时，普攻变为三段攻击，对敌方造成{1}攻击力的<color=#d2915d>风属性伤害</color>。攻'
+                '击时，自身韧性效果提升1级。\n\n【重击】对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>。每击命'
+                '中敌方时，获得5点「缘结值」。「缘结值」满100点后，自身获得「与君结缘」效果，持续10秒。该效果下，重击变'
+                '为强化重击，且不再获得「缘结值」。获得2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color='
+                '#d2915d>风印记</color></link>。保持长按攻击键可自动连续施放重击。\n施放强化重击时，对敌方造成{3}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。\n在普攻最后一段、星鸣技后长按攻击键，可派生特殊重击，造成{4}攻击'
+                '力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1>'
+                '<color=#d2915d>风印记</color></link>造成1次超限伤害。命中敌方时，至多获得40点「缘结值」。可派生普攻第'
+                '三段。\n切换主控角色时不打断该技能施放。\n若拥有「与君结缘」效果，在普攻最后一段、星鸣技、星决技后按攻'
+                '击键或长按攻击键，均可派生强化特殊重击，造成{5}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<im'
+                'g name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤害'
+                '。攻击时，自身韧性效果提升1级。切换主控角色时不打断该技能施放。保持长按攻击键可自动施放普攻连段且派生'
+                '强化特殊重击。\n\n【闪击】造成{6}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{7}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。普攻第五段命中敌方时'
+                '，获得1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。'
+                '\n拥有「与君结缘」效果时，普攻变为三段攻击，对敌方造成{1}攻击力的<color=#d2915d>风属性伤害</color>。攻'
+                '击时，自身韧性效果提升1级。\n\n【重击】对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>。每击命'
+                '中敌方时，获得5点「缘结值」。「缘结值」满100点后，自身获得「与君结缘」效果，持续10秒。该效果下，重击变'
+                '为强化重击，且不再获得「缘结值」。获得2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color='
+                '#d2915d>风印记</color></link>。保持长按攻击键可自动连续施放重击。\n施放强化重击时，对敌方造成{3}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。\n在普攻最后一段、星鸣技后长按攻击键，可派生特殊重击，造成{4}攻击'
+                '力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1>'
+                '<color=#d2915d>风印记</color></link>造成1次超限伤害。命中敌方时，至多获得40点「缘结值」。可派生普攻第'
+                '三段。\n切换主控角色时不打断该技能施放。\n若拥有「与君结缘」效果，在普攻最后一段、星鸣技、星决技后按攻'
+                '击键或长按攻击键，均可派生强化特殊重击，造成{5}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<im'
+                'g name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤害'
+                '。攻击时，自身韧性效果提升1级。切换主控角色时不打断该技能施放。保持长按攻击键可自动施放普攻连段且派生'
+                '强化特殊重击。\n\n【闪击】造成{6}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{7}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。普攻第五段命中敌方时'
+                '，获得1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。'
+                '\n拥有「与君结缘」效果时，普攻变为三段攻击，对敌方造成{1}攻击力的<color=#d2915d>风属性伤害</color>。攻'
+                '击时，自身韧性效果提升1级。\n\n【重击】对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>。每击命'
+                '中敌方时，获得5点「缘结值」。「缘结值」满100点后，自身获得「与君结缘」效果，持续10秒。该效果下，重击变'
+                '为强化重击，且不再获得「缘结值」。获得2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color='
+                '#d2915d>风印记</color></link>。保持长按攻击键可自动连续施放重击。\n施放强化重击时，对敌方造成{3}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。\n在普攻最后一段、星鸣技后长按攻击键，可派生特殊重击，造成{4}攻击'
+                '力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1>'
+                '<color=#d2915d>风印记</color></link>造成1次超限伤害。命中敌方时，至多获得40点「缘结值」。可派生普攻第'
+                '三段。\n切换主控角色时不打断该技能施放。\n若拥有「与君结缘」效果，在普攻最后一段、星鸣技、星决技后按攻'
+                '击键或长按攻击键，均可派生强化特殊重击，造成{5}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<im'
+                'g name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤害'
+                '。攻击时，自身韧性效果提升1级。切换主控角色时不打断该技能施放。保持长按攻击键可自动施放普攻连段且派生'
+                '强化特殊重击。\n\n【闪击】造成{6}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{7}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。普攻第五段命中敌方时'
+                '，获得1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。'
+                '\n拥有「与君结缘」效果时，普攻变为三段攻击，对敌方造成{1}攻击力的<color=#d2915d>风属性伤害</color>。攻'
+                '击时，自身韧性效果提升1级。\n\n【重击】对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>。每击命'
+                '中敌方时，获得5点「缘结值」。「缘结值」满100点后，自身获得「与君结缘」效果，持续10秒。该效果下，重击变'
+                '为强化重击，且不再获得「缘结值」。获得2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color='
+                '#d2915d>风印记</color></link>。保持长按攻击键可自动连续施放重击。\n施放强化重击时，对敌方造成{3}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。\n在普攻最后一段、星鸣技后长按攻击键，可派生特殊重击，造成{4}攻击'
+                '力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1>'
+                '<color=#d2915d>风印记</color></link>造成1次超限伤害。命中敌方时，至多获得40点「缘结值」。可派生普攻第'
+                '三段。\n切换主控角色时不打断该技能施放。\n若拥有「与君结缘」效果，在普攻最后一段、星鸣技、星决技后按攻'
+                '击键或长按攻击键，均可派生强化特殊重击，造成{5}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<im'
+                'g name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤害'
+                '。攻击时，自身韧性效果提升1级。切换主控角色时不打断该技能施放。保持长按攻击键可自动施放普攻连段且派生'
+                '强化特殊重击。\n\n【闪击】造成{6}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{7}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。普攻第五段命中敌方时'
+                '，获得1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。'
+                '\n拥有「与君结缘」效果时，普攻变为三段攻击，对敌方造成{1}攻击力的<color=#d2915d>风属性伤害</color>。攻'
+                '击时，自身韧性效果提升1级。\n\n【重击】对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>。每击命'
+                '中敌方时，获得5点「缘结值」。「缘结值」满100点后，自身获得「与君结缘」效果，持续10秒。该效果下，重击变'
+                '为强化重击，且不再获得「缘结值」。获得2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color='
+                '#d2915d>风印记</color></link>。保持长按攻击键可自动连续施放重击。\n施放强化重击时，对敌方造成{3}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。\n在普攻最后一段、星鸣技后长按攻击键，可派生特殊重击，造成{4}攻击'
+                '力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wind" /><link=explain#1>'
+                '<color=#d2915d>风印记</color></link>造成1次超限伤害。命中敌方时，至多获得40点「缘结值」。可派生普攻第'
+                '三段。\n切换主控角色时不打断该技能施放。\n若拥有「与君结缘」效果，在普攻最后一段、星鸣技、星决技后按攻'
+                '击键或长按攻击键，均可派生强化特殊重击，造成{5}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<im'
+                'g name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤害'
+                '。攻击时，自身韧性效果提升1级。切换主控角色时不打断该技能施放。保持长按攻击键可自动施放普攻连段且派生'
+                '强化特殊重击。\n\n【闪击】造成{6}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{7}攻击力'
+                '的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_10101010 = CombatSkill(
+    id=10101010,
+    name='CombatSkill_10101010',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=10101001,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_00.png',
+    icon_file='assets/combat/icons/7794fc68318e9c1d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='86%', text_level=0),),
+    descriptions=(),
+)
+# 下落攻击
+CombatSkill_10101011 = CombatSkill(
+    id=10101011,
+    name='CombatSkill_10101011',
+    cn='下落攻击',
+    en='',
+    jp='落下攻撃',
+    skill_type=1,
+    display_type=4,
+    element=1,
+    parent=10101001,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_00.png',
+    icon_file='assets/combat/icons/7794fc68318e9c1d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 落花影
+CombatSkill_10101012 = CombatSkill(
+    id=10101012,
+    name='CombatSkill_10101012',
+    cn='落花影',
+    en='',
+    jp='千重の花影',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_03.png',
+    icon_file='assets/combat/icons/94a1017c88940c8a.webp',
+    cool_down=16000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=16000, sp_cost=0, value='300%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=16000, sp_cost=0, value='330%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=16000, sp_cost=0, value='360%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=16000, sp_cost=0, value='390%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=16000, sp_cost=0, value='420%|56%', text_level=6),
+        SkillLevel(level=6, cool_down=16000, sp_cost=0, value='450%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=16000, sp_cost=0, value='480%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=16000, sp_cost=0, value='510%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=16000, sp_cost=0, value='540%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=16000, sp_cost=0, value='570%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=16000, sp_cost=0, value='600%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=16000, sp_cost=0, value='630%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，造成1次超限伤害。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，造成1次超限伤害。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，造成1次超限伤害。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，造成1次超限伤害。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，造成1次超限伤害。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，造成1次超限伤害。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗1枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，造成1次超限伤害。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 世间缘
+CombatSkill_10101013 = CombatSkill(
+    id=10101013,
+    name='CombatSkill_10101013',
+    cn='世间缘',
+    en='',
+    jp='俗世の縁',
+    skill_type=1,
+    display_type=2,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_01.png',
+    icon_file='assets/combat/icons/5b2d4eaec9aceef1.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='760%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='836%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='912%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='988%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1064%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1140%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1216%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1292%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1368%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='1444%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='1520%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='1596%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，可消耗至多3枚<img name="tex_icon_ski'
+                'lldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多3枚<img name="tex_icon_skilld'
+                'esc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>，每消耗1枚印记造成1次该印记对应属性'
+                '的超限伤害。\n施放星决技后，自身立刻获得「与君结缘」效果。若拥有该效果，则刷新效果持续时间。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10101014 = CombatSkill(
+    id=10101014,
+    name='CombatSkill_10101014',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10101015 = CombatSkill(
+    id=10101015,
+    name='CombatSkill_10101015',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101001,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_00.png',
+    icon_file='assets/combat/icons/7794fc68318e9c1d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10101016 = CombatSkill(
+    id=10101016,
+    name='CombatSkill_10101016',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_00.png',
+    icon_file='assets/combat/icons/7794fc68318e9c1d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 驭仙风
+CombatSkill_10101021 = CombatSkill(
+    id=10101021,
+    name='CombatSkill_10101021',
+    cn='驭仙风',
+    en='',
+    jp='仙風御さん',
+    skill_type=1,
+    display_type=5,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_04.png',
+    icon_file='assets/combat/icons/105e932993bf3f4e.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='200%|168%|156%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='220%|185%|172%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='240%|202%|187%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='260%|218%|203%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='280%|235%|218%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='300%|252%|234%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='320%|269%|250%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='340%|286%|265%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='360%|302%|281%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='380%|319%|296%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='400%|336%|312%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='420%|353%|328%', text_level=10),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
+                'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
+                '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
+                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
+                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
+                'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
+                '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
+                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
+                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
+                'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
+                '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
+                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
+                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
+                'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
+                '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
+                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
+                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，可消耗1枚<'
+                'img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>造成1次超限伤'
+                '害。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。每击命中敌方，获得4点「缘结值」'
+                '。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{2}攻击力的<color=#d2915d>风属性伤害</color>。命中敌'
+                '方时，至多获得40点「缘结值」。可派生普攻第三段。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10101024 = CombatSkill(
+    id=10101024,
+    name='CombatSkill_10101024',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10101025 = CombatSkill(
+    id=10101025,
+    name='CombatSkill_10101025',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101021,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101010_00.png',
+    icon_file='assets/combat/icons/7794fc68318e9c1d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10101026 = CombatSkill(
+    id=10101026,
+    name='CombatSkill_10101026',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101012,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10101027 = CombatSkill(
+    id=10101027,
+    name='CombatSkill_10101027',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101021,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 被动
+CombatSkill_10101048 = CombatSkill(
+    id=10101048,
+    name='CombatSkill_10101048',
+    cn='被动',
+    en='',
+    jp='パッシブ',
+    skill_type=1,
+    display_type=3,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 湮魂
+CombatSkill_10101401 = CombatSkill(
+    id=10101401,
+    name='CombatSkill_10101401',
+    cn='湮魂',
+    en='',
+    jp='湮魂',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_00.png',
+    icon_file='assets/combat/icons/f73f9d46ccff261b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='209%|60%|33%|50%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='230%|66%|36%|55%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='251%|72%|40%|60%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='272%|78%|43%|65%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='293%|84%|46%|70%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='314%|90%|50%|75%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='334%|96%|53%|80%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='355%|102%|56%|85%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='376%|108%|59%|90%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='397%|114%|63%|95%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='418%|120%|66%|100%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='439%|126%|69%|105%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【重击】召唤'
+                '魂影及魄影攻击敌方，并造成{1}<color=#69c0bd>冰属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#69c'
+                '0bd>冰属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【重击】召唤'
+                '魂影及魄影攻击敌方，并造成{1}<color=#69c0bd>冰属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#69c'
+                '0bd>冰属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【重击】召唤'
+                '魂影及魄影攻击敌方，并造成{1}<color=#69c0bd>冰属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#69c'
+                '0bd>冰属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【重击】召唤'
+                '魂影及魄影攻击敌方，并造成{1}<color=#69c0bd>冰属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#69c'
+                '0bd>冰属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【重击】召唤'
+                '魂影及魄影攻击敌方，并造成{1}<color=#69c0bd>冰属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#69c'
+                '0bd>冰属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【重击】召唤'
+                '魂影及魄影攻击敌方，并造成{1}<color=#69c0bd>冰属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#69c'
+                '0bd>冰属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【重击】召唤'
+                '魂影及魄影攻击敌方，并造成{1}<color=#69c0bd>冰属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#69c'
+                '0bd>冰属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_10101410 = CombatSkill(
+    id=10101410,
+    name='CombatSkill_10101410',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=10101401,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_00.png',
+    icon_file='assets/combat/icons/f73f9d46ccff261b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='86%', text_level=0),),
+    descriptions=(),
+)
+# 下落攻击
+CombatSkill_10101411 = CombatSkill(
+    id=10101411,
+    name='CombatSkill_10101411',
+    cn='下落攻击',
+    en='',
+    jp='落下攻撃',
+    skill_type=1,
+    display_type=4,
+    element=1,
+    parent=10101401,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_00.png',
+    icon_file='assets/combat/icons/f73f9d46ccff261b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 幽寒柩
+CombatSkill_10101412 = CombatSkill(
+    id=10101412,
+    name='CombatSkill_10101412',
+    cn='幽寒柩',
+    en='',
+    jp='幽寒柩',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_03.png',
+    icon_file='assets/combat/icons/8d8d23899b4ab774.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='135%|18%|36%|81%|20%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='149%|20%|40%|89%|22%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='162%|22%|43%|97%|24%|48%', text_level=1),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='176%|23%|47%|105%|26%|52%', text_level=1),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='189%|25%|50%|113%|28%|56%', text_level=1),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='203%|27%|54%|122%|30%|60%', text_level=9),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='216%|29%|58%|130%|32%|64%', text_level=9),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='230%|31%|61%|138%|34%|68%', text_level=9),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='243%|32%|65%|146%|36%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='257%|34%|68%|154%|38%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='270%|36%|72%|162%|40%|80%', text_level=10),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='284%|38%|76%|170%|42%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
+                'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
+                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
+                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
+                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
+                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
+                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
+                'color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
+                'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
+                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
+                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
+                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
+                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
+                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
+                'color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
+                'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
+                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
+                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
+                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
+                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
+                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
+                'color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】召唤木棺初始型，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，施放时获得1枚<img name="te'
+                'x_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></link>，木棺在场18秒。每3秒攻击'
+                '附近敌方。\n自身施放普攻第四段、星携技、星鸣技后，木棺提升1级；施放星决技后，木棺提升2级。\n木棺初始型'
+                '：每3秒召唤3道魄影攻击附近敌方；造成{1}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第二型：每3秒'
+                '召唤6道魄影攻击附近敌方；造成{2}攻击力的<color=#7d5bbc>暗属性伤害</color>；\n木棺第三型：每3秒召唤3道'
+                '魂影，造成{3}攻击力的<color=#7d5bbc>暗属性伤害</color> ，伴随冲击攻击敌方，造成{4}攻击力的<color=#69c0'
+                'bd>冰属性伤害</color> 。每两次施放冲击，获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><c'
+                'olor=#69c0bd>冰印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{5}攻击力的<'
+                'color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 深窟幽兰
+CombatSkill_10101413 = CombatSkill(
+    id=10101413,
+    name='CombatSkill_10101413',
+    cn='深窟幽兰',
+    en='',
+    jp='深窟の幽蘭',
+    skill_type=1,
+    display_type=2,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_01.png',
+    icon_file='assets/combat/icons/970b796ebc480066.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='164%|150%|15%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='180%|165%|17%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='197%|180%|18%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='213%|195%|20%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='230%|210%|21%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='246%|225%|23%', text_level=4),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='262%|240%|24%', text_level=9),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='279%|255%|26%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='295%|270%|27%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='312%|285%|29%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='328%|300%|30%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='344%|315%|32%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
+                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
+                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
+                '害提高{2}，持续24秒。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
+                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
+                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
+                '害提高{2}，持续24秒。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
+                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
+                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
+                '害提高{2}，持续24秒。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#7d5bbc>暗属性伤害</color>。\n施放星决技后，木棺提升2级，并造成{'
+                '1}攻击力的<color=#69c0bd>冰属性伤害</color>。如场上已有木棺，则改为使木棺提升2级。\n施放星决技后，获得'
+                '2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，全队伤'
+                '害提高{2}，持续24秒。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10101414 = CombatSkill(
+    id=10101414,
+    name='CombatSkill_10101414',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10101415 = CombatSkill(
+    id=10101415,
+    name='CombatSkill_10101415',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101401,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_00.png',
+    icon_file='assets/combat/icons/f73f9d46ccff261b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10101416 = CombatSkill(
+    id=10101416,
+    name='CombatSkill_10101416',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_00.png',
+    icon_file='assets/combat/icons/f73f9d46ccff261b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 护影箓
+CombatSkill_10101422 = CombatSkill(
+    id=10101422,
+    name='CombatSkill_10101422',
+    cn='护影箓',
+    en='',
+    jp='護影の札',
+    skill_type=1,
+    display_type=5,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_04.png',
+    icon_file='assets/combat/icons/b8dc48af3b9a6580.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='81%|42%|60%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='89%|46%|66%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='97%|50%|72%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='105%|55%|78%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='113%|59%|84%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='122%|63%|90%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='130%|67%|96%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='138%|71%|102%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='146%|76%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='154%|80%|114%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='162%|84%|120%', text_level=9),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='170%|88%|126%', text_level=9),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n召唤魂影攻击敌方，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，并冰冻被命'
+                '中敌方1秒，使敌方无法行动。获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>'
+                '冰印记</color></link>。\n\n【极限反击】造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【精准防'
+                '御】格挡敌方本次伤害，并可反击，造成{2}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n召唤魂影攻击敌方，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，并冰冻被命'
+                '中敌方1秒，使敌方无法行动。获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>'
+                '冰印记</color></link>。\n\n【极限反击】造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【精准防'
+                '御】格挡敌方本次伤害，并可反击，造成{2}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】离场时触发。\n召唤魂影攻击敌方，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，并冰冻被命'
+                '中敌方1秒，使敌方无法行动。获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>'
+                '冰印记</color></link>。\n\n【极限反击】造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【精准防'
+                '御】格挡敌方本次伤害，并可反击，造成{2}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n召唤魂影攻击敌方，造成{0}攻击力的<color=#69c0bd>冰属性伤害</color>，并冰冻被命'
+                '中敌方1秒，使敌方无法行动。获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>'
+                '冰印记</color></link>。\n\n【极限反击】造成{1}攻击力的<color=#69c0bd>冰属性伤害</color>。\n\n【精准防'
+                '御】格挡敌方本次伤害，并可反击，造成{2}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10101424 = CombatSkill(
+    id=10101424,
+    name='CombatSkill_10101424',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10101425 = CombatSkill(
+    id=10101425,
+    name='CombatSkill_10101425',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101422,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101014_00.png',
+    icon_file='assets/combat/icons/f73f9d46ccff261b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10101426 = CombatSkill(
+    id=10101426,
+    name='CombatSkill_10101426',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101412,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10101427 = CombatSkill(
+    id=10101427,
+    name='CombatSkill_10101427',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10101422,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 被动
+CombatSkill_10101448 = CombatSkill(
+    id=10101448,
+    name='CombatSkill_10101448',
+    cn='被动',
+    en='',
+    jp='パッシブ',
+    skill_type=1,
+    display_type=3,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 皇家枪术
+CombatSkill_10200101 = CombatSkill(
+    id=10200101,
+    name='CombatSkill_10200101',
+    cn='皇家枪术',
+    en='',
+    jp='皇家の槍術',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_00.png',
+    icon_file='assets/combat/icons/bae17a3141f2fb90.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='245%|60%|20%|40%', text_level=4),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='270%|66%|22%|44%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='294%|72%|24%|48%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='319%|78%|26%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='343%|84%|28%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='368%|90%|30%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='392%|96%|32%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='417%|102%|34%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='441%|108%|36%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='466%|114%|38%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='490%|120%|40%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='515%|126%|42%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【重击】造成'
+                '{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#d2915d>风属性伤害</co'
+                'lor>。\n\n【跃击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【重击】造成'
+                '{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#d2915d>风属性伤害</co'
+                'lor>。\n\n【跃击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【重击】造成'
+                '{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#d2915d>风属性伤害</co'
+                'lor>。\n\n【跃击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【重击】造成'
+                '{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#d2915d>风属性伤害</co'
+                'lor>。\n\n【跃击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【重击】造成'
+                '{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#d2915d>风属性伤害</co'
+                'lor>。\n\n【跃击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【重击】造成'
+                '{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#d2915d>风属性伤害</co'
+                'lor>。\n\n【跃击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【重击】造成'
+                '{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{2}攻击力的<color=#d2915d>风属性伤害</co'
+                'lor>。\n\n【跃击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 重击
+CombatSkill_10200110 = CombatSkill(
+    id=10200110,
+    name='CombatSkill_10200110',
+    cn='重击',
+    en='',
+    jp='チャージ攻撃',
+    skill_type=1,
+    display_type=1,
+    element=4,
+    parent=10200101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_00.png',
+    icon_file='assets/combat/icons/bae17a3141f2fb90.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=7000, sp_cost=0, value='138%', text_level=0),),
+    descriptions=(),
+)
+# 生活技能
+CombatSkill_10200111 = CombatSkill(
+    id=10200111,
+    name='CombatSkill_10200111',
+    cn='生活技能',
+    en='',
+    jp='生活スキル',
+    skill_type=1,
+    display_type=4,
+    element=4,
+    parent=10200101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_00.png',
+    icon_file='assets/combat/icons/bae17a3141f2fb90.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 不屈之心
+CombatSkill_10200112 = CombatSkill(
+    id=10200112,
+    name='CombatSkill_10200112',
+    cn='不屈之心',
+    en='',
+    jp='不屈の心',
+    skill_type=1,
+    display_type=1,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_03.png',
+    icon_file='assets/combat/icons/f1484101dda0c62b.webp',
+    cool_down=18000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=18000, sp_cost=0, value='200%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=18000, sp_cost=0, value='220%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=18000, sp_cost=0, value='240%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=18000, sp_cost=0, value='260%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=18000, sp_cost=0, value='280%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=18000, sp_cost=0, value='300%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=18000, sp_cost=0, value='320%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=18000, sp_cost=0, value='340%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=18000, sp_cost=0, value='360%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=18000, sp_cost=0, value='380%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=18000, sp_cost=0, value='400%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=18000, sp_cost=0, value='420%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_wind"'
+                ' /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星鸣技后，获得「意志」效果，持续24秒，'
+                '切换主控角色时，可以继承「意志」效果。\n施放星鸣技命中敌人后，使全队风属性伤害提高20%，持续24秒。\n切'
+                '换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 绝境高墙
+CombatSkill_10200113 = CombatSkill(
+    id=10200113,
+    name='CombatSkill_10200113',
+    cn='绝境高墙',
+    en='',
+    jp='絶境の高壁',
+    skill_type=1,
+    display_type=2,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_01.png',
+    icon_file='assets/combat/icons/5db15d9b26316012.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='400%', text_level=3),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='440%', text_level=3),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='480%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='520%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='560%', text_level=3),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='600%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='640%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='680%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='720%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='760%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='800%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='840%', text_level=12),
+    ),
+    descriptions=(
+        (
+            3,
+            (
+                '【星决技】发起连续攻击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，至多获得3枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星决技后'
+                '，获得「意志」效果，持续24秒，切换主控角色时，可以继承「意志」效果。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】发起连续攻击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，至多获得3枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星决技后'
+                '，获得「意志」效果，持续24秒，切换主控角色时，可以继承「意志」效果。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】发起连续攻击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，至多获得3枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星决技后'
+                '，获得「意志」效果，持续24秒，切换主控角色时，可以继承「意志」效果。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】发起连续攻击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方后，至多获得3枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n施放星决技后'
+                '，获得「意志」效果，持续24秒，切换主控角色时，可以继承「意志」效果。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10200114 = CombatSkill(
+    id=10200114,
+    name='CombatSkill_10200114',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10200115 = CombatSkill(
+    id=10200115,
+    name='CombatSkill_10200115',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10200101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_00.png',
+    icon_file='assets/combat/icons/bae17a3141f2fb90.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_10200116 = CombatSkill(
+    id=10200116,
+    name='CombatSkill_10200116',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_00.png',
+    icon_file='assets/combat/icons/bae17a3141f2fb90.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 骑士加护
+CombatSkill_10200122 = CombatSkill(
+    id=10200122,
+    name='CombatSkill_10200122',
+    cn='骑士加护',
+    en='',
+    jp='騎士の加護',
+    skill_type=1,
+    display_type=5,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_04.png',
+    icon_file='assets/combat/icons/0436e26075ffba83.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='19%|75%|110%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='20%|83%|121%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='21%|90%|132%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='22%|98%|143%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='23%|105%|154%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='24%|113%|165%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='25%|120%|176%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='26%|128%|187%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='27%|135%|198%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='28%|143%|209%', text_level=8),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='29%|150%|220%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='30%|158%|231%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n为全队赋予「守护」效果，持续6秒。在该效果下，接下来受到的伤害将降低{0}。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击'
+                '。命中后造成{2}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星携技】离场时触发。\n为全队赋予「守护」效果，持续6秒。在该效果下，接下来受到的伤害将降低{0}。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击'
+                '。命中后造成{2}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星携技】离场时触发。\n为全队赋予「守护」效果，持续6秒。在该效果下，接下来受到的伤害将降低{0}。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击'
+                '。命中后造成{2}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】离场时触发。\n为全队赋予「守护」效果，持续6秒。在该效果下，接下来受到的伤害将降低{0}。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击'
+                '。命中后造成{2}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n为全队赋予「守护」效果，持续6秒。在该效果下，接下来受到的伤害将降低{0}。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击'
+                '。命中后造成{2}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】离场时触发。\n为全队赋予「守护」效果，持续6秒。在该效果下，接下来受到的伤害将降低{0}。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击'
+                '。命中后造成{2}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】离场时触发。\n为全队赋予「守护」效果，持续6秒。在该效果下，接下来受到的伤害将降低{0}。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击'
+                '。命中后造成{2}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10200124 = CombatSkill(
+    id=10200124,
+    name='CombatSkill_10200124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10200125 = CombatSkill(
+    id=10200125,
+    name='CombatSkill_10200125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10200122,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_102001_00.png',
+    icon_file='assets/combat/icons/bae17a3141f2fb90.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10200126 = CombatSkill(
+    id=10200126,
+    name='CombatSkill_10200126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10200112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10200127 = CombatSkill(
+    id=10200127,
+    name='CombatSkill_10200127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10200122,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 被动
+CombatSkill_10200148 = CombatSkill(
+    id=10200148,
+    name='CombatSkill_10200148',
+    cn='被动',
+    en='',
+    jp='パッシブ',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10200101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 灵感的火花
+CombatSkill_10300201 = CombatSkill(
+    id=10300201,
+    name='CombatSkill_10300201',
+    cn='灵感的火花',
+    en='',
+    jp='インスピレーション',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_00.png',
+    icon_file='assets/combat/icons/f2bcaec405e1184b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='90%|920%|39%|62%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='99%|1012%|43%|68%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='108%|1104%|47%|74%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='117%|1196%|51%|81%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='126%|1288%|55%|87%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='135%|1380%|59%|93%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='144%|1472%|62%|99%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='153%|1564%|66%|105%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='162%|1656%|70%|112%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='171%|1748%|74%|118%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='180%|1840%|78%|124%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='189%|1932%|82%|130%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n有弹药时，普攻'
+                '第三段后，普攻连段将变为强化普攻连段；每次强化普攻消耗1发弹药，至多12连段，造成{1}攻击力的<color=#d255'
+                '56>火属性伤害</color>。施放时获得1层「红温」效果。保持长按攻击键可自动连续施放强化普攻。\n\n【重击】补'
+                '充1发弹药，获得1层「红温」效果。重击后4秒内普攻，派生强化普攻连段。\n施放重击后，获得1枚<img name="tex'
+                '_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，10秒内不可重复通过该技能'
+                '获得<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【'
+                '闪击】造成{2}攻击力的<color=#d25556>火属性伤害</color>。如有弹药，且处于强化普攻连段，一定时间内的闪击'
+                '不会打断强化普攻连段。\n\n【跃击】造成{3}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n有弹药时，普攻'
+                '第三段后，普攻连段将变为强化普攻连段；每次强化普攻消耗1发弹药，至多12连段，造成{1}攻击力的<color=#d255'
+                '56>火属性伤害</color>。施放时获得1层「红温」效果。保持长按攻击键可自动连续施放强化普攻。\n\n【重击】补'
+                '充1发弹药，获得1层「红温」效果。重击后4秒内普攻，派生强化普攻连段。\n施放重击后，获得1枚<img name="tex'
+                '_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，10秒内不可重复通过该技能'
+                '获得<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【'
+                '闪击】造成{2}攻击力的<color=#d25556>火属性伤害</color>。如有弹药，且处于强化普攻连段，一定时间内的闪击'
+                '不会打断强化普攻连段。\n\n【跃击】造成{3}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n有弹药时，普攻'
+                '第三段后，普攻连段将变为强化普攻连段；每次强化普攻消耗1发弹药，至多12连段，造成{1}攻击力的<color=#d255'
+                '56>火属性伤害</color>。施放时获得1层「红温」效果。保持长按攻击键可自动连续施放强化普攻。\n\n【重击】补'
+                '充1发弹药，获得1层「红温」效果。重击后4秒内普攻，派生强化普攻连段。\n施放重击后，获得1枚<img name="tex'
+                '_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，10秒内不可重复通过该技能'
+                '获得<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【'
+                '闪击】造成{2}攻击力的<color=#d25556>火属性伤害</color>。如有弹药，且处于强化普攻连段，一定时间内的闪击'
+                '不会打断强化普攻连段。\n\n【跃击】造成{3}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n有弹药时，普攻'
+                '第三段后，普攻连段将变为强化普攻连段；每次强化普攻消耗1发弹药，至多12连段，造成{1}攻击力的<color=#d255'
+                '56>火属性伤害</color>。施放时获得1层「红温」效果。保持长按攻击键可自动连续施放强化普攻。\n\n【重击】补'
+                '充1发弹药，获得1层「红温」效果。重击后4秒内普攻，派生强化普攻连段。\n施放重击后，获得1枚<img name="tex'
+                '_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，10秒内不可重复通过该技能'
+                '获得<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【'
+                '闪击】造成{2}攻击力的<color=#d25556>火属性伤害</color>。如有弹药，且处于强化普攻连段，一定时间内的闪击'
+                '不会打断强化普攻连段。\n\n【跃击】造成{3}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。\n有弹药时，普攻'
+                '第三段后，普攻连段将变为强化普攻连段；每次强化普攻消耗1发弹药，至多12连段，造成{1}攻击力的<color=#d255'
+                '56>火属性伤害</color>。施放时获得1层「红温」效果。保持长按攻击键可自动连续施放强化普攻。\n\n【重击】补'
+                '充1发弹药，获得1层「红温」效果。重击后4秒内普攻，派生强化普攻连段。\n施放重击后，获得1枚<img name="tex'
+                '_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，10秒内不可重复通过该技能'
+                '获得<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n\n【'
+                '闪击】造成{2}攻击力的<color=#d25556>火属性伤害</color>。如有弹药，且处于强化普攻连段，一定时间内的闪击'
+                '不会打断强化普攻连段。\n\n【跃击】造成{3}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_10300210 = CombatSkill(
+    id=10300210,
+    name='CombatSkill_10300210',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10300201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_00.png',
+    icon_file='assets/combat/icons/f2bcaec405e1184b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10300211 = CombatSkill(
+    id=10300211,
+    name='CombatSkill_10300211',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10300201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_00.png',
+    icon_file='assets/combat/icons/f2bcaec405e1184b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 艺术的舞曲
+CombatSkill_10300212 = CombatSkill(
+    id=10300212,
+    name='CombatSkill_10300212',
+    cn='艺术的舞曲',
+    en='',
+    jp='芸術の舞曲',
+    skill_type=1,
+    display_type=1,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_03.png',
+    icon_file='assets/combat/icons/74bd0b785c2a3ef5.webp',
+    cool_down=16000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=16000, sp_cost=0, value='143%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=16000, sp_cost=0, value='157%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=16000, sp_cost=0, value='172%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=16000, sp_cost=0, value='186%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=16000, sp_cost=0, value='200%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=16000, sp_cost=0, value='215%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=16000, sp_cost=0, value='229%|64%', text_level=6),
+        SkillLevel(level=8, cool_down=16000, sp_cost=0, value='243%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=16000, sp_cost=0, value='257%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=16000, sp_cost=0, value='272%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=16000, sp_cost=0, value='286%|80%', text_level=12),
+        SkillLevel(level=12, cool_down=16000, sp_cost=0, value='300%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>。可消耗1枚<img name="tex_icon_skillde'
+                'sc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，造成1次超限伤害。如有弹药，施放普攻，'
+                '派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 封印，解除！
+CombatSkill_10300213 = CombatSkill(
+    id=10300213,
+    name='CombatSkill_10300213',
+    cn='封印，解除！',
+    en='',
+    jp='封印解除！',
+    skill_type=1,
+    display_type=2,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_01.png',
+    icon_file='assets/combat/icons/311ba7985a65295b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='1212%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1333%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1454%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1576%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1697%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1818%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1939%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='2060%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='2182%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2303%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='2424%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='2545%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】射击敌方，方向可控。造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="tex_ic'
+                'on_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，每消耗1枚印记造成1次该印记'
+                '对应属性的超限伤害。施放星决技时，获得6层「红温」效果。星决技每消耗1枚印记，5秒内进入无限弹药状态，至'
+                '多10秒。星决技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】射击敌方，方向可控。造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="tex_ic'
+                'on_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，每消耗1枚印记造成1次该印记'
+                '对应属性的超限伤害。施放星决技时，获得6层「红温」效果。星决技每消耗1枚印记，5秒内进入无限弹药状态，至'
+                '多10秒。星决技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】射击敌方，方向可控。造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="tex_ic'
+                'on_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，每消耗1枚印记造成1次该印记'
+                '对应属性的超限伤害。施放星决技时，获得6层「红温」效果。星决技每消耗1枚印记，5秒内进入无限弹药状态，至'
+                '多10秒。星决技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】射击敌方，方向可控。造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="tex_ic'
+                'on_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，每消耗1枚印记造成1次该印记'
+                '对应属性的超限伤害。施放星决技时，获得6层「红温」效果。星决技每消耗1枚印记，5秒内进入无限弹药状态，至'
+                '多10秒。星决技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星决技】射击敌方，方向可控。造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="tex_ic'
+                'on_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，每消耗1枚印记造成1次该印记'
+                '对应属性的超限伤害。施放星决技时，获得6层「红温」效果。星决技每消耗1枚印记，5秒内进入无限弹药状态，至'
+                '多10秒。星决技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】射击敌方，方向可控。造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="tex_ic'
+                'on_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>，每消耗1枚印记造成1次该印记'
+                '对应属性的超限伤害。施放星决技时，获得6层「红温」效果。星决技每消耗1枚印记，5秒内进入无限弹药状态，至'
+                '多10秒。星决技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。'
+            ),
+        ),
+    ),
+)
+# 闪避
+CombatSkill_10300214 = CombatSkill(
+    id=10300214,
+    name='CombatSkill_10300214',
+    cn='闪避',
+    en='',
+    jp='回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10300215 = CombatSkill(
+    id=10300215,
+    name='CombatSkill_10300215',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=10300201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_00.png',
+    icon_file='assets/combat/icons/f2bcaec405e1184b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10300216 = CombatSkill(
+    id=10300216,
+    name='CombatSkill_10300216',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_00.png',
+    icon_file='assets/combat/icons/f2bcaec405e1184b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 一瞬的灼热
+CombatSkill_10300221 = CombatSkill(
+    id=10300221,
+    name='CombatSkill_10300221',
+    cn='一瞬的灼热',
+    en='',
+    jp='刹那の灼熱',
+    skill_type=1,
+    display_type=5,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_04.png',
+    icon_file='assets/combat/icons/18138e1cda63a7b4.webp',
+    cool_down=16000,
+    cool_down_count=0,
+    cool_down_count_default=3,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='240%|105%|105%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='264%|116%|116%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='288%|126%|126%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='312%|137%|137%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='336%|147%|147%', text_level=3),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='360%|158%|158%', text_level=8),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='384%|168%|168%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='408%|179%|179%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='432%|189%|189%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='456%|200%|200%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='480%|210%|210%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='504%|221%|221%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。星'
+                '携技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n\n【极限反击】造'
+                '成{1}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，补充1发弹药。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，命中敌方时，补充1发弹药。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。星'
+                '携技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n\n【极限反击】造'
+                '成{1}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，补充1发弹药。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，命中敌方时，补充1发弹药。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。星'
+                '携技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n\n【极限反击】造'
+                '成{1}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，补充1发弹药。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，命中敌方时，补充1发弹药。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。星'
+                '携技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n\n【极限反击】造'
+                '成{1}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，补充1发弹药。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，命中敌方时，补充1发弹药。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。星'
+                '携技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n\n【极限反击】造'
+                '成{1}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，补充1发弹药。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，命中敌方时，补充1发弹药。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。星'
+                '携技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n\n【极限反击】造'
+                '成{1}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，补充1发弹药。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，命中敌方时，补充1发弹药。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>，可消耗1枚<img name="te'
+                'x_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。星'
+                '携技后施放普攻，如有弹药，可派生强化普攻连段。保持长按攻击键可自动连续施放强化普攻。\n\n【极限反击】造'
+                '成{1}攻击力的<color=#d25556>火属性伤害</color>。命中敌方时，补充1发弹药。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，命中敌方时，补充1发弹药。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10300224 = CombatSkill(
+    id=10300224,
+    name='CombatSkill_10300224',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10300225 = CombatSkill(
+    id=10300225,
+    name='CombatSkill_10300225',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=10300221,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10300226 = CombatSkill(
+    id=10300226,
+    name='CombatSkill_10300226',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10300212,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_103002_00.png',
+    icon_file='assets/combat/icons/f2bcaec405e1184b.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10300227 = CombatSkill(
+    id=10300227,
+    name='CombatSkill_10300227',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10300221,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 格挡
+CombatSkill_10300248 = CombatSkill(
+    id=10300248,
+    name='CombatSkill_10300248',
+    cn='格挡',
+    en='',
+    jp='ブロック',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 疾风之箭
+CombatSkill_10700101 = CombatSkill(
+    id=10700101,
+    name='CombatSkill_10700101',
+    cn='疾风之箭',
+    en='',
+    jp='疾風の矢',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107001_00.png',
+    icon_file='assets/combat/icons/6bbf7b68a3b26c4a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='111%|32%|12%|48%|80%|25%|54%|45%', text_level=5),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='122%|35%|13.2%|52.8%|88%|28%|59%|50%', text_level=5),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='133%|38%|14.4%|57.6%|96%|30%|65%|54%', text_level=5),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='144%|42%|15.6%|62.4%|104%|33%|70%|59%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='155%|45%|16.8%|67.2%|112%|35%|76%|63%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='167%|48%|18%|72%|120%|38%|81%|68%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='178%|51%|19.2%|76.8%|128%|40%|86%|72%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='189%|54%|20.4%|81.6%|136%|43%|92%|77%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='200%|58%|21.6%|86.4%|144%|45%|97%|81%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='211%|61%|22.8%|91.2%|152%|48%|103%|86%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='222%|64%|24%|96%|160%|50%|108%|90%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='233%|67%|25.2%|100.8%|168%|53%|113%|95%', text_level=11),
+    ),
+    descriptions=(
+        (
+            5,
+            (
+                '【普攻】至多三段多段攻击，造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。每次命中敌方时，自身获'
+                '得1层「风语」效果。\n普攻期间，同时按攻击键与移动键可派生1次可移动的攻击，造成{1}攻击力的<color=#d2915'
+                'd>风属性伤害</color>。 \n「露米」会持续自动攻击西芙莉雅的目标，每次共造成西芙莉雅{2}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。 \n\n【重击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。拥有「风息」效'
+                '果，每次命中敌方时，可叠加1层「绽放」效果。\n拥有4层「绽放」效果后，命中敌方时额外触发1次范围伤害，造'
+                '成{4}攻击力的<color=#74bc74>木属性伤害</color>，并结束「绽放」效果。可消耗1枚<img name="tex_icon_skill'
+                'desc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_wo'
+                'od" /><link=explain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害。\n「露米」响应重'
+                '击发动特殊攻击，共造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{6}攻击力的<color='
+                '#d2915d>风属性伤害</color>。每次命中敌方时，获得1层「风语」效果。\n\n【跃击】造成{7}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多三段多段攻击，造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。每次命中敌方时，自身获'
+                '得1层「风语」效果。\n普攻期间，同时按攻击键与移动键可派生1次可移动的攻击，造成{1}攻击力的<color=#d2915'
+                'd>风属性伤害</color>。 \n「露米」会持续自动攻击西芙莉雅的目标，每次共造成西芙莉雅{2}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。 \n\n【重击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。拥有「风息」效'
+                '果，每次命中敌方时，可叠加1层「绽放」效果。\n拥有4层「绽放」效果后，命中敌方时额外触发1次范围伤害，造'
+                '成{4}攻击力的<color=#74bc74>木属性伤害</color>，并结束「绽放」效果。可消耗1枚<img name="tex_icon_skill'
+                'desc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_wo'
+                'od" /><link=explain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害。\n「露米」响应重'
+                '击发动特殊攻击，共造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{6}攻击力的<color='
+                '#d2915d>风属性伤害</color>。每次命中敌方时，获得1层「风语」效果。\n\n【跃击】造成{7}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多三段多段攻击，造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。每次命中敌方时，自身获'
+                '得1层「风语」效果。\n普攻期间，同时按攻击键与移动键可派生1次可移动的攻击，造成{1}攻击力的<color=#d2915'
+                'd>风属性伤害</color>。 \n「露米」会持续自动攻击西芙莉雅的目标，每次共造成西芙莉雅{2}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。 \n\n【重击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。拥有「风息」效'
+                '果，每次命中敌方时，可叠加1层「绽放」效果。\n拥有4层「绽放」效果后，命中敌方时额外触发1次范围伤害，造'
+                '成{4}攻击力的<color=#74bc74>木属性伤害</color>，并结束「绽放」效果。可消耗1枚<img name="tex_icon_skill'
+                'desc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_wo'
+                'od" /><link=explain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害。\n「露米」响应重'
+                '击发动特殊攻击，共造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{6}攻击力的<color='
+                '#d2915d>风属性伤害</color>。每次命中敌方时，获得1层「风语」效果。\n\n【跃击】造成{7}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多三段多段攻击，造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。每次命中敌方时，自身获'
+                '得1层「风语」效果。\n普攻期间，同时按攻击键与移动键可派生1次可移动的攻击，造成{1}攻击力的<color=#d2915'
+                'd>风属性伤害</color>。 \n「露米」会持续自动攻击西芙莉雅的目标，每次共造成西芙莉雅{2}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。 \n\n【重击】造成{3}攻击力的<color=#d2915d>风属性伤害</color>。拥有「风息」效'
+                '果，每次命中敌方时，可叠加1层「绽放」效果。\n拥有4层「绽放」效果后，命中敌方时额外触发1次范围伤害，造'
+                '成{4}攻击力的<color=#74bc74>木属性伤害</color>，并结束「绽放」效果。可消耗1枚<img name="tex_icon_skill'
+                'desc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_wo'
+                'od" /><link=explain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害。\n「露米」响应重'
+                '击发动特殊攻击，共造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】造成{6}攻击力的<color='
+                '#d2915d>风属性伤害</color>。每次命中敌方时，获得1层「风语」效果。\n\n【跃击】造成{7}攻击力的<color=#d2'
+                '915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 精灵弓术
+CombatSkill_10700110 = CombatSkill(
+    id=10700110,
+    name='CombatSkill_10700110',
+    cn='精灵弓术',
+    en='',
+    jp='エルフ弓術',
+    skill_type=1,
+    display_type=1,
+    element=6,
+    parent=10700101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='216%|10层|2点', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10700111 = CombatSkill(
+    id=10700111,
+    name='CombatSkill_10700111',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=4,
+    element=6,
+    parent=10700101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 穿流之舞
+CombatSkill_10700112 = CombatSkill(
+    id=10700112,
+    name='CombatSkill_10700112',
+    cn='穿流之舞',
+    en='',
+    jp='穿流の舞',
+    skill_type=1,
+    display_type=1,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107001_03.png',
+    icon_file='assets/combat/icons/a4db7dff8e458c01.webp',
+    cool_down=3000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=3000, sp_cost=0, value='80%|75%|120%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=3000, sp_cost=0, value='88%|83%|132%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=3000, sp_cost=0, value='96%|90%|144%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=3000, sp_cost=0, value='104%|98%|156%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=3000, sp_cost=0, value='112%|105%|168%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=3000, sp_cost=0, value='120%|113%|180%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=3000, sp_cost=0, value='128%|120%|192%|64%', text_level=5),
+        SkillLevel(level=8, cool_down=3000, sp_cost=0, value='136%|128%|204%|68%', text_level=9),
+        SkillLevel(level=9, cool_down=3000, sp_cost=0, value='144%|135%|216%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=3000, sp_cost=0, value='152%|143%|228%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=3000, sp_cost=0, value='160%|150%|240%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=3000, sp_cost=0, value='168%|158%|252%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】施放时，按方向键可移动一段距离。若前方有可攻击目标，则触发后续攻击，对敌方造成{0}攻击力的<co'
+                'lor=#74bc74>木属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害</color>。触发后续攻击后，该技能冷'
+                '却时间增加到18秒。第一击命中时，可消耗1枚<img name="tex_icon_skilldesc_wood" /><link=explain#5><color='
+                '#74bc74>木印记</color></link>造成1次超限伤害。\n「露米」响应星鸣技发动特殊攻击，造成{2}攻击力的<color='
+                '#d2915d>风属性伤害</color>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{3}攻击力的<color=#d'
+                '2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】施放时，按方向键可移动一段距离。若前方有可攻击目标，则触发后续攻击，对敌方造成{0}攻击力的<co'
+                'lor=#74bc74>木属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害</color>。触发后续攻击后，该技能冷'
+                '却时间增加到18秒。第一击命中时，可消耗1枚<img name="tex_icon_skilldesc_wood" /><link=explain#5><color='
+                '#74bc74>木印记</color></link>造成1次超限伤害。\n「露米」响应星鸣技发动特殊攻击，造成{2}攻击力的<color='
+                '#d2915d>风属性伤害</color>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{3}攻击力的<color=#d'
+                '2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】施放时，按方向键可移动一段距离。若前方有可攻击目标，则触发后续攻击，对敌方造成{0}攻击力的<co'
+                'lor=#74bc74>木属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害</color>。触发后续攻击后，该技能冷'
+                '却时间增加到18秒。第一击命中时，可消耗1枚<img name="tex_icon_skilldesc_wood" /><link=explain#5><color='
+                '#74bc74>木印记</color></link>造成1次超限伤害。\n「露米」响应星鸣技发动特殊攻击，造成{2}攻击力的<color='
+                '#d2915d>风属性伤害</color>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{3}攻击力的<color=#d'
+                '2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】施放时，按方向键可移动一段距离。若前方有可攻击目标，则触发后续攻击，对敌方造成{0}攻击力的<co'
+                'lor=#74bc74>木属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害</color>。触发后续攻击后，该技能冷'
+                '却时间增加到18秒。第一击命中时，可消耗1枚<img name="tex_icon_skilldesc_wood" /><link=explain#5><color='
+                '#74bc74>木印记</color></link>造成1次超限伤害。\n「露米」响应星鸣技发动特殊攻击，造成{2}攻击力的<color='
+                '#d2915d>风属性伤害</color>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{3}攻击力的<color=#d'
+                '2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】施放时，按方向键可移动一段距离。若前方有可攻击目标，则触发后续攻击，对敌方造成{0}攻击力的<co'
+                'lor=#74bc74>木属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害</color>。触发后续攻击后，该技能冷'
+                '却时间增加到18秒。第一击命中时，可消耗1枚<img name="tex_icon_skilldesc_wood" /><link=explain#5><color='
+                '#74bc74>木印记</color></link>造成1次超限伤害。\n「露米」响应星鸣技发动特殊攻击，造成{2}攻击力的<color='
+                '#d2915d>风属性伤害</color>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{3}攻击力的<color=#d'
+                '2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】施放时，按方向键可移动一段距离。若前方有可攻击目标，则触发后续攻击，对敌方造成{0}攻击力的<co'
+                'lor=#74bc74>木属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害</color>。触发后续攻击后，该技能冷'
+                '却时间增加到18秒。第一击命中时，可消耗1枚<img name="tex_icon_skilldesc_wood" /><link=explain#5><color='
+                '#74bc74>木印记</color></link>造成1次超限伤害。\n「露米」响应星鸣技发动特殊攻击，造成{2}攻击力的<color='
+                '#d2915d>风属性伤害</color>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{3}攻击力的<color=#d'
+                '2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】施放时，按方向键可移动一段距离。若前方有可攻击目标，则触发后续攻击，对敌方造成{0}攻击力的<co'
+                'lor=#74bc74>木属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害</color>。触发后续攻击后，该技能冷'
+                '却时间增加到18秒。第一击命中时，可消耗1枚<img name="tex_icon_skilldesc_wood" /><link=explain#5><color='
+                '#74bc74>木印记</color></link>造成1次超限伤害。\n「露米」响应星鸣技发动特殊攻击，造成{2}攻击力的<color='
+                '#d2915d>风属性伤害</color>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{3}攻击力的<color=#d'
+                '2915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 烈风回旋曲
+CombatSkill_10700113 = CombatSkill(
+    id=10700113,
+    name='CombatSkill_10700113',
+    cn='烈风回旋曲',
+    en='',
+    jp='烈風のロンド',
+    skill_type=1,
+    display_type=2,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107001_01.png',
+    icon_file='assets/combat/icons/f8b537984d13dd0e.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='200%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='220%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='240%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='260%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='280%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='300%', text_level=4),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='320%', text_level=4),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='340%', text_level=4),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='360%', text_level=12),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='380%', text_level=12),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='400%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='420%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，可消耗至多2枚<img name="'
+                'tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多2枚<img name="tex'
+                '_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，至多触发2次超限伤害，每'
+                '次消耗单属性的全部印记，造成该属性的超限伤害。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，可消耗至多2枚<img name="'
+                'tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多2枚<img name="tex'
+                '_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，至多触发2次超限伤害，每'
+                '次消耗单属性的全部印记，造成该属性的超限伤害。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，可消耗至多2枚<img name="'
+                'tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多2枚<img name="tex'
+                '_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，至多触发2次超限伤害，每'
+                '次消耗单属性的全部印记，造成该属性的超限伤害。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>。命中敌方时，可消耗至多2枚<img name="'
+                'tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>与至多2枚<img name="tex'
+                '_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，至多触发2次超限伤害，每'
+                '次消耗单属性的全部印记，造成该属性的超限伤害。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10700114 = CombatSkill(
+    id=10700114,
+    name='CombatSkill_10700114',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=10700101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10700115 = CombatSkill(
+    id=10700115,
+    name='CombatSkill_10700115',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=10700101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 - 【指挥宠物】动作
+CombatSkill_10700116 = CombatSkill(
+    id=10700116,
+    name='CombatSkill_10700116',
+    cn='Skill5 - 【指挥宠物】动作',
+    en='',
+    jp='Skill5 - 【キボの指揮】アクション',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 余音之痕
+CombatSkill_10700121 = CombatSkill(
+    id=10700121,
+    name='CombatSkill_10700121',
+    cn='余音之痕',
+    en='',
+    jp='消えない余韻',
+    skill_type=1,
+    display_type=5,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107001_07.png',
+    icon_file='assets/combat/icons/eabebae8ad243df6.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='15%|20%|25%|8%|60%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='16.5%|22%|28%|8.8%|66%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='18%|24%|30%|9.6%|72%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='19.5%|26%|33%|10.4%|78%', text_level=2),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='21%|28%|35%|11.2%|84%', text_level=7),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='22.5%|30%|38%|12%|90%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='24%|32%|40%|12.8%|96%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='25.5%|34%|43%|13.6%|102%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='27%|36%|45%|14.4%|108%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='28.5%|38%|48%|15.2%|114%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='30%|40%|50%|16%|120%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='31.5%|42%|53%|16.8%|126%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n箭矢命中敌方，造成{0}攻击力的<color=#d2915d>风属性伤害</color>；\n箭矢命中地面'
+                '，造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n施放后获得1枚<img name="tex_icon_skilldesc_wood"'
+                ' /><link=explain#5><color=#74bc74>木印记</color></link>。\n\n【极限反击】造成{2}攻击力的<color=#74bc74'
+                '>木属性伤害</color>；射出箭矢，造成{3}攻击力的<color=#d2915d>风属性伤害</color>。箭矢命中敌方时，获得1'
+                '层「风语」效果。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{4}攻击力的<color=#d2915d>风属性伤害</'
+                'color>。\n拥有「风息」效果，每次命中敌方时，可叠加1层「绽放」效果。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星携技】入场时触发。\n箭矢命中敌方，造成{0}攻击力的<color=#d2915d>风属性伤害</color>；\n箭矢命中地面'
+                '，造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n施放后获得1枚<img name="tex_icon_skilldesc_wood"'
+                ' /><link=explain#5><color=#74bc74>木印记</color></link>。\n\n【极限反击】造成{2}攻击力的<color=#74bc74'
+                '>木属性伤害</color>；射出箭矢，造成{3}攻击力的<color=#d2915d>风属性伤害</color>。箭矢命中敌方时，获得1'
+                '层「风语」效果。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{4}攻击力的<color=#d2915d>风属性伤害</'
+                'color>。\n拥有「风息」效果，每次命中敌方时，可叠加1层「绽放」效果。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n箭矢命中敌方，造成{0}攻击力的<color=#d2915d>风属性伤害</color>；\n箭矢命中地面'
+                '，造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n施放后获得1枚<img name="tex_icon_skilldesc_wood"'
+                ' /><link=explain#5><color=#74bc74>木印记</color></link>。\n\n【极限反击】造成{2}攻击力的<color=#74bc74'
+                '>木属性伤害</color>；射出箭矢，造成{3}攻击力的<color=#d2915d>风属性伤害</color>。箭矢命中敌方时，获得1'
+                '层「风语」效果。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{4}攻击力的<color=#d2915d>风属性伤害</'
+                'color>。\n拥有「风息」效果，每次命中敌方时，可叠加1层「绽放」效果。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】入场时触发。\n箭矢命中敌方，造成{0}攻击力的<color=#d2915d>风属性伤害</color>；\n箭矢命中地面'
+                '，造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n施放后获得1枚<img name="tex_icon_skilldesc_wood"'
+                ' /><link=explain#5><color=#74bc74>木印记</color></link>。\n\n【极限反击】造成{2}攻击力的<color=#74bc74'
+                '>木属性伤害</color>；射出箭矢，造成{3}攻击力的<color=#d2915d>风属性伤害</color>。箭矢命中敌方时，获得1'
+                '层「风语」效果。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{4}攻击力的<color=#d2915d>风属性伤害</'
+                'color>。\n拥有「风息」效果，每次命中敌方时，可叠加1层「绽放」效果。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】入场时触发。\n箭矢命中敌方，造成{0}攻击力的<color=#d2915d>风属性伤害</color>；\n箭矢命中地面'
+                '，造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n施放后获得1枚<img name="tex_icon_skilldesc_wood"'
+                ' /><link=explain#5><color=#74bc74>木印记</color></link>。\n\n【极限反击】造成{2}攻击力的<color=#74bc74'
+                '>木属性伤害</color>；射出箭矢，造成{3}攻击力的<color=#d2915d>风属性伤害</color>。箭矢命中敌方时，获得1'
+                '层「风语」效果。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{4}攻击力的<color=#d2915d>风属性伤害</'
+                'color>。\n拥有「风息」效果，每次命中敌方时，可叠加1层「绽放」效果。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】入场时触发。\n箭矢命中敌方，造成{0}攻击力的<color=#d2915d>风属性伤害</color>；\n箭矢命中地面'
+                '，造成{1}攻击力的<color=#d2915d>风属性伤害</color>。\n施放后获得1枚<img name="tex_icon_skilldesc_wood"'
+                ' /><link=explain#5><color=#74bc74>木印记</color></link>。\n\n【极限反击】造成{2}攻击力的<color=#74bc74'
+                '>木属性伤害</color>；射出箭矢，造成{3}攻击力的<color=#d2915d>风属性伤害</color>。箭矢命中敌方时，获得1'
+                '层「风语」效果。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{4}攻击力的<color=#d2915d>风属性伤害</'
+                'color>。\n拥有「风息」效果，每次命中敌方时，可叠加1层「绽放」效果。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10700124 = CombatSkill(
+    id=10700124,
+    name='CombatSkill_10700124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10700125 = CombatSkill(
+    id=10700125,
+    name='CombatSkill_10700125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=10700121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10700126 = CombatSkill(
+    id=10700126,
+    name='CombatSkill_10700126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=10700112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107001_00.png',
+    icon_file='assets/combat/icons/6bbf7b68a3b26c4a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10700127 = CombatSkill(
+    id=10700127,
+    name='CombatSkill_10700127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=10700121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 备用技能8
+CombatSkill_10700148 = CombatSkill(
+    id=10700148,
+    name='CombatSkill_10700148',
+    cn='备用技能8',
+    en='',
+    jp='予備スキル8',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=10700101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 轻语
+CombatSkill_10700201 = CombatSkill(
+    id=10700201,
+    name='CombatSkill_10700201',
+    cn='轻语',
+    en='',
+    jp='風の囁き',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107002_00.png',
+    icon_file='assets/combat/icons/e699bf2f10f72c98.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='355%|10%|105%|30%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='391%|11%|116%|33%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='426%|12%|126%|36%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='462%|13%|137%|39%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='497%|14%|147%|42%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='533%|15%|158%|45%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='568%|16%|168%|48%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='604%|17%|179%|51%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='639%|18%|189%|54%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='675%|19%|200%|57%|76%', text_level=8),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='710%|20%|210%|60%|80%', text_level=8),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='746%|21%|221%|63%|84%', text_level=8),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#74bc74>木属性伤害</color>。普攻第一段结束后'
+                '，自身浮空。浮空时可移动。普攻第三段命中敌方后，敌方位置生成至多同时存在6个的「蝶生之种」。拾取后，治'
+                '疗全队，为全队恢复米砂生命值上限3%的生命值，持续15秒。普攻第四段命中敌方时，赋予敌方「荆棘」效果，使敌'
+                '方防御力降低{1}，持续24秒。\n\n【重击】对敌方造成{2}攻击力的<color=#74bc74>木属性伤害</color>，向自身'
+                '聚拢敌方与生成物。赋予被命中的敌方「荆棘」效果。\n\n【闪击】对敌方造成{3}攻击力的<color=#74bc74>木属性'
+                '伤害</color>。\n\n【跃击】对敌方造成{4}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#74bc74>木属性伤害</color>。普攻第一段结束后'
+                '，自身浮空。浮空时可移动。普攻第三段命中敌方后，敌方位置生成至多同时存在6个的「蝶生之种」。拾取后，治'
+                '疗全队，为全队恢复米砂生命值上限3%的生命值，持续15秒。普攻第四段命中敌方时，赋予敌方「荆棘」效果，使敌'
+                '方防御力降低{1}，持续24秒。\n\n【重击】对敌方造成{2}攻击力的<color=#74bc74>木属性伤害</color>，向自身'
+                '聚拢敌方与生成物。赋予被命中的敌方「荆棘」效果。\n\n【闪击】对敌方造成{3}攻击力的<color=#74bc74>木属性'
+                '伤害</color>。\n\n【跃击】对敌方造成{4}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#74bc74>木属性伤害</color>。普攻第一段结束后'
+                '，自身浮空。浮空时可移动。普攻第三段命中敌方后，敌方位置生成至多同时存在6个的「蝶生之种」。拾取后，治'
+                '疗全队，为全队恢复米砂生命值上限3%的生命值，持续15秒。普攻第四段命中敌方时，赋予敌方「荆棘」效果，使敌'
+                '方防御力降低{1}，持续24秒。\n\n【重击】对敌方造成{2}攻击力的<color=#74bc74>木属性伤害</color>，向自身'
+                '聚拢敌方与生成物。赋予被命中的敌方「荆棘」效果。\n\n【闪击】对敌方造成{3}攻击力的<color=#74bc74>木属性'
+                '伤害</color>。\n\n【跃击】对敌方造成{4}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#74bc74>木属性伤害</color>。普攻第一段结束后'
+                '，自身浮空。浮空时可移动。普攻第三段命中敌方后，敌方位置生成至多同时存在6个的「蝶生之种」。拾取后，治'
+                '疗全队，为全队恢复米砂生命值上限3%的生命值，持续15秒。普攻第四段命中敌方时，赋予敌方「荆棘」效果，使敌'
+                '方防御力降低{1}，持续24秒。\n\n【重击】对敌方造成{2}攻击力的<color=#74bc74>木属性伤害</color>，向自身'
+                '聚拢敌方与生成物。赋予被命中的敌方「荆棘」效果。\n\n【闪击】对敌方造成{3}攻击力的<color=#74bc74>木属性'
+                '伤害</color>。\n\n【跃击】对敌方造成{4}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#74bc74>木属性伤害</color>。普攻第一段结束后'
+                '，自身浮空。浮空时可移动。普攻第三段命中敌方后，敌方位置生成至多同时存在6个的「蝶生之种」。拾取后，治'
+                '疗全队，为全队恢复米砂生命值上限3%的生命值，持续15秒。普攻第四段命中敌方时，赋予敌方「荆棘」效果，使敌'
+                '方防御力降低{1}，持续24秒。\n\n【重击】对敌方造成{2}攻击力的<color=#74bc74>木属性伤害</color>，向自身'
+                '聚拢敌方与生成物。赋予被命中的敌方「荆棘」效果。\n\n【闪击】对敌方造成{3}攻击力的<color=#74bc74>木属性'
+                '伤害</color>。\n\n【跃击】对敌方造成{4}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#74bc74>木属性伤害</color>。普攻第一段结束后'
+                '，自身浮空。浮空时可移动。普攻第三段命中敌方后，敌方位置生成至多同时存在6个的「蝶生之种」。拾取后，治'
+                '疗全队，为全队恢复米砂生命值上限3%的生命值，持续15秒。普攻第四段命中敌方时，赋予敌方「荆棘」效果，使敌'
+                '方防御力降低{1}，持续24秒。\n\n【重击】对敌方造成{2}攻击力的<color=#74bc74>木属性伤害</color>，向自身'
+                '聚拢敌方与生成物。赋予被命中的敌方「荆棘」效果。\n\n【闪击】对敌方造成{3}攻击力的<color=#74bc74>木属性'
+                '伤害</color>。\n\n【跃击】对敌方造成{4}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 生花
+CombatSkill_10700210 = CombatSkill(
+    id=10700210,
+    name='CombatSkill_10700210',
+    cn='生花',
+    en='',
+    jp='生花',
+    skill_type=1,
+    display_type=1,
+    element=5,
+    parent=10700201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=100,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10700211 = CombatSkill(
+    id=10700211,
+    name='CombatSkill_10700211',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=4,
+    element=5,
+    parent=10700201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107002_00.png',
+    icon_file='assets/combat/icons/e699bf2f10f72c98.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 浮茵
+CombatSkill_10700212 = CombatSkill(
+    id=10700212,
+    name='CombatSkill_10700212',
+    cn='浮茵',
+    en='',
+    jp='疾る若葉',
+    skill_type=1,
+    display_type=1,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107002_03.png',
+    icon_file='assets/combat/icons/2b536fff62b3b977.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='360%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='396%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='432%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='468%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='504%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='540%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='576%|64%', text_level=8),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='612%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='648%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='684%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='720%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='756%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】自身浮空，浮空时可移动。对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>。获得1枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n命中敌方后，'
+                '敌方位置生成4个「灵木之种」（至多同时存在6个）。拾取后，全队恢复1点星决蓄能。\n切换主控角色时不打断该'
+                '技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】自身浮空，浮空时可移动。对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>。获得1枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n命中敌方后，'
+                '敌方位置生成4个「灵木之种」（至多同时存在6个）。拾取后，全队恢复1点星决蓄能。\n切换主控角色时不打断该'
+                '技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】自身浮空，浮空时可移动。对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>。获得1枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n命中敌方后，'
+                '敌方位置生成4个「灵木之种」（至多同时存在6个）。拾取后，全队恢复1点星决蓄能。\n切换主控角色时不打断该'
+                '技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】自身浮空，浮空时可移动。对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>。获得1枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n命中敌方后，'
+                '敌方位置生成4个「灵木之种」（至多同时存在6个）。拾取后，全队恢复1点星决蓄能。\n切换主控角色时不打断该'
+                '技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】自身浮空，浮空时可移动。对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>。获得1枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n命中敌方后，'
+                '敌方位置生成4个「灵木之种」（至多同时存在6个）。拾取后，全队恢复1点星决蓄能。\n切换主控角色时不打断该'
+                '技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】自身浮空，浮空时可移动。对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>。获得1枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n命中敌方后，'
+                '敌方位置生成4个「灵木之种」（至多同时存在6个）。拾取后，全队恢复1点星决蓄能。\n切换主控角色时不打断该'
+                '技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】自身浮空，浮空时可移动。对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>。获得1枚<img '
+                'name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n命中敌方后，'
+                '敌方位置生成4个「灵木之种」（至多同时存在6个）。拾取后，全队恢复1点星决蓄能。\n切换主控角色时不打断该'
+                '技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 森之祈愿
+CombatSkill_10700213 = CombatSkill(
+    id=10700213,
+    name='CombatSkill_10700213',
+    cn='森之祈愿',
+    en='',
+    jp='翠緑の祈り',
+    skill_type=1,
+    display_type=2,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107002_01.png',
+    icon_file='assets/combat/icons/8a554bbf6cf75f3c.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='625%|6%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='688%|6.6%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='750%|7.2%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='813%|7.8%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='875%|8.4%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='938%|9%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1000%|9.6%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1063%|10.2%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1125%|10.8%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='1188%|11.4%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='1250%|12%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='1313%|12.6%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#74bc74>木属性伤害</color>，治疗全队至多5次，每次恢复米砂生命值'
+                '上限{1}的生命值。\n施放星决技后，生成各3个「蝶生之种」与「灵木之种」。不计入上限。\n获得1枚<img name="'
+                'tex_icon_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>与1枚<img name="tex_ico'
+                'n_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。\n可消耗1枚<img name="tex_ic'
+                'on_skilldesc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>或1枚<img name="tex_icon_skil'
+                'ldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，造成1次对应属性的超限伤害，使全队'
+                '风属性伤害和木属性伤害提高16%，米砂每有1000点基础生命值上限，此增益额外提高1%，上限不超过32%，持续24秒'
+                '。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10700214 = CombatSkill(
+    id=10700214,
+    name='CombatSkill_10700214',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10700215 = CombatSkill(
+    id=10700215,
+    name='CombatSkill_10700215',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=10700201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10700216 = CombatSkill(
+    id=10700216,
+    name='CombatSkill_10700216',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 林隙留影
+CombatSkill_10700222 = CombatSkill(
+    id=10700222,
+    name='CombatSkill_10700222',
+    cn='林隙留影',
+    en='',
+    jp='森の残影',
+    skill_type=1,
+    display_type=5,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107002_04.png',
+    icon_file='assets/combat/icons/f869bb71c90d01c1.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='2%|60%|95%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='2.2%|66%|105%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='2.4%|72%|114%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='2.6%|78%|124%', text_level=2),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='2.8%|84%|133%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='3%|90%|143%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='3.2%|96%|152%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='3.4%|102%|162%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='3.6%|108%|171%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='3.8%|114%|181%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='4%|120%|190%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='4.2%|126%|200%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星携技】离场时触发。\n治疗全队4次，每次恢复米砂生命值上限{0}的生命值。\n\n【极限反击】对敌方造成{1}'
+                '攻击力的<color=#74bc74>木属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击。对敌方造成{2}攻'
+                '击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】离场时触发。\n治疗全队4次，每次恢复米砂生命值上限{0}的生命值。\n\n【极限反击】对敌方造成{1}'
+                '攻击力的<color=#74bc74>木属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击。对敌方造成{2}攻'
+                '击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】离场时触发。\n治疗全队4次，每次恢复米砂生命值上限{0}的生命值。\n\n【极限反击】对敌方造成{1}'
+                '攻击力的<color=#74bc74>木属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击。对敌方造成{2}攻'
+                '击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n治疗全队4次，每次恢复米砂生命值上限{0}的生命值。\n\n【极限反击】对敌方造成{1}'
+                '攻击力的<color=#74bc74>木属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击。对敌方造成{2}攻'
+                '击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】离场时触发。\n治疗全队4次，每次恢复米砂生命值上限{0}的生命值。\n\n【极限反击】对敌方造成{1}'
+                '攻击力的<color=#74bc74>木属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击。对敌方造成{2}攻'
+                '击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】离场时触发。\n治疗全队4次，每次恢复米砂生命值上限{0}的生命值。\n\n【极限反击】对敌方造成{1}'
+                '攻击力的<color=#74bc74>木属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击。对敌方造成{2}攻'
+                '击力的<color=#74bc74>木属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10700224 = CombatSkill(
+    id=10700224,
+    name='CombatSkill_10700224',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='5%|139%|220%|%', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10700225 = CombatSkill(
+    id=10700225,
+    name='CombatSkill_10700225',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=10700222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='5%|151%|240%|%', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10700226 = CombatSkill(
+    id=10700226,
+    name='CombatSkill_10700226',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=10700212,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107002_00.png',
+    icon_file='assets/combat/icons/e699bf2f10f72c98.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='15',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='5%|164%|260%|%', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10700227 = CombatSkill(
+    id=10700227,
+    name='CombatSkill_10700227',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=5,
+    parent=10700222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='6%|176%|280%|%', text_level=0),),
+    descriptions=(),
+)
+# 备用技能8
+CombatSkill_10700248 = CombatSkill(
+    id=10700248,
+    name='CombatSkill_10700248',
+    cn='备用技能8',
+    en='',
+    jp='予備スキル8',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=10700201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 阿比快打
+CombatSkill_10700301 = CombatSkill(
+    id=10700301,
+    name='CombatSkill_10700301',
+    cn='阿比快打',
+    en='',
+    jp='アビィラッシュ',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_00.png',
+    icon_file='assets/combat/icons/0bcee7edea5d8aa2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='269%|120%|160%|120%|180%|320%|50%|60%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='296%|132%|176%|132%|198%|352%|55%|66%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='323%|144%|192%|144%|216%|384%|60%|72%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='350%|156%|208%|156%|234%|416%|65%|78%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='377%|168%|224%|168%|252%|448%|70%|84%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='404%|180%|240%|180%|270%|480%|75%|90%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='430%|192%|256%|192%|288%|512%|80%|96%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='457%|204%|272%|204%|306%|544%|85%|102%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='484%|216%|288%|216%|324%|576%|90%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='511%|228%|304%|228%|342%|608%|95%|114%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='538%|240%|320%|240%|360%|640%|100%|120%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='565%|252%|336%|252%|378%|672%|105%|126%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第二段后长'
+                '按攻击键，可派生重击第二型。\n普攻第三/四段后长按攻击键，可派生重击第三型。\n\n【重击】造成{1}攻击力的'
+                '<color=#02a0e9>水属性伤害</color>。\n普攻第二/三/四段后长按攻击键，重击变为派生重击。\n重击第二型：由'
+                '普攻第二段后重击派生。聚拢敌方，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。\n'
+                '重击第三型：普攻第三/四段后重击派生。蓄力时自身韧性效果提升1级，对敌方造成三段伤害，每段造成{3}/{4}/{5'
+                '}攻击力的<color=#02a0e9>水属性伤害</color>，最后一段可消耗2枚<img name="tex_icon_skilldesc_water" /><l'
+                'ink=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_wood" /><link=exp'
+                'lain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤害。每消'
+                '耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持'
+                '续至敌方架势槽恢复为止。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第二段后长'
+                '按攻击键，可派生重击第二型。\n普攻第三/四段后长按攻击键，可派生重击第三型。\n\n【重击】造成{1}攻击力的'
+                '<color=#02a0e9>水属性伤害</color>。\n普攻第二/三/四段后长按攻击键，重击变为派生重击。\n重击第二型：由'
+                '普攻第二段后重击派生。聚拢敌方，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。\n'
+                '重击第三型：普攻第三/四段后重击派生。蓄力时自身韧性效果提升1级，对敌方造成三段伤害，每段造成{3}/{4}/{5'
+                '}攻击力的<color=#02a0e9>水属性伤害</color>，最后一段可消耗2枚<img name="tex_icon_skilldesc_water" /><l'
+                'ink=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_wood" /><link=exp'
+                'lain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤害。每消'
+                '耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持'
+                '续至敌方架势槽恢复为止。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第二段后长'
+                '按攻击键，可派生重击第二型。\n普攻第三/四段后长按攻击键，可派生重击第三型。\n\n【重击】造成{1}攻击力的'
+                '<color=#02a0e9>水属性伤害</color>。\n普攻第二/三/四段后长按攻击键，重击变为派生重击。\n重击第二型：由'
+                '普攻第二段后重击派生。聚拢敌方，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。\n'
+                '重击第三型：普攻第三/四段后重击派生。蓄力时自身韧性效果提升1级，对敌方造成三段伤害，每段造成{3}/{4}/{5'
+                '}攻击力的<color=#02a0e9>水属性伤害</color>，最后一段可消耗2枚<img name="tex_icon_skilldesc_water" /><l'
+                'ink=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_wood" /><link=exp'
+                'lain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤害。每消'
+                '耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持'
+                '续至敌方架势槽恢复为止。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第二段后长'
+                '按攻击键，可派生重击第二型。\n普攻第三/四段后长按攻击键，可派生重击第三型。\n\n【重击】造成{1}攻击力的'
+                '<color=#02a0e9>水属性伤害</color>。\n普攻第二/三/四段后长按攻击键，重击变为派生重击。\n重击第二型：由'
+                '普攻第二段后重击派生。聚拢敌方，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。\n'
+                '重击第三型：普攻第三/四段后重击派生。蓄力时自身韧性效果提升1级，对敌方造成三段伤害，每段造成{3}/{4}/{5'
+                '}攻击力的<color=#02a0e9>水属性伤害</color>，最后一段可消耗2枚<img name="tex_icon_skilldesc_water" /><l'
+                'ink=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_wood" /><link=exp'
+                'lain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤害。每消'
+                '耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持'
+                '续至敌方架势槽恢复为止。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第二段后长'
+                '按攻击键，可派生重击第二型。\n普攻第三/四段后长按攻击键，可派生重击第三型。\n\n【重击】造成{1}攻击力的'
+                '<color=#02a0e9>水属性伤害</color>。\n普攻第二/三/四段后长按攻击键，重击变为派生重击。\n重击第二型：由'
+                '普攻第二段后重击派生。聚拢敌方，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。\n'
+                '重击第三型：普攻第三/四段后重击派生。蓄力时自身韧性效果提升1级，对敌方造成三段伤害，每段造成{3}/{4}/{5'
+                '}攻击力的<color=#02a0e9>水属性伤害</color>，最后一段可消耗2枚<img name="tex_icon_skilldesc_water" /><l'
+                'ink=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_wood" /><link=exp'
+                'lain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤害。每消'
+                '耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持'
+                '续至敌方架势槽恢复为止。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第二段后长'
+                '按攻击键，可派生重击第二型。\n普攻第三/四段后长按攻击键，可派生重击第三型。\n\n【重击】造成{1}攻击力的'
+                '<color=#02a0e9>水属性伤害</color>。\n普攻第二/三/四段后长按攻击键，重击变为派生重击。\n重击第二型：由'
+                '普攻第二段后重击派生。聚拢敌方，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。\n'
+                '重击第三型：普攻第三/四段后重击派生。蓄力时自身韧性效果提升1级，对敌方造成三段伤害，每段造成{3}/{4}/{5'
+                '}攻击力的<color=#02a0e9>水属性伤害</color>，最后一段可消耗2枚<img name="tex_icon_skilldesc_water" /><l'
+                'ink=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_wood" /><link=exp'
+                'lain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤害。每消'
+                '耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持'
+                '续至敌方架势槽恢复为止。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第二段后长'
+                '按攻击键，可派生重击第二型。\n普攻第三/四段后长按攻击键，可派生重击第三型。\n\n【重击】造成{1}攻击力的'
+                '<color=#02a0e9>水属性伤害</color>。\n普攻第二/三/四段后长按攻击键，重击变为派生重击。\n重击第二型：由'
+                '普攻第二段后重击派生。聚拢敌方，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。\n'
+                '重击第三型：普攻第三/四段后重击派生。蓄力时自身韧性效果提升1级，对敌方造成三段伤害，每段造成{3}/{4}/{5'
+                '}攻击力的<color=#02a0e9>水属性伤害</color>，最后一段可消耗2枚<img name="tex_icon_skilldesc_water" /><l'
+                'ink=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skilldesc_wood" /><link=exp'
+                'lain#5><color=#74bc74>木印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤害。每消'
+                '耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持'
+                '续至敌方架势槽恢复为止。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 精灵弓术
+CombatSkill_10700310 = CombatSkill(
+    id=10700310,
+    name='CombatSkill_10700310',
+    cn='精灵弓术',
+    en='',
+    jp='エルフ弓術',
+    skill_type=1,
+    display_type=1,
+    element=2,
+    parent=10700301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_00.png',
+    icon_file='assets/combat/icons/0bcee7edea5d8aa2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10700311 = CombatSkill(
+    id=10700311,
+    name='CombatSkill_10700311',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=4,
+    element=2,
+    parent=10700301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_00.png',
+    icon_file='assets/combat/icons/0bcee7edea5d8aa2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 阿比突击
+CombatSkill_10700312 = CombatSkill(
+    id=10700312,
+    name='CombatSkill_10700312',
+    cn='阿比突击',
+    en='',
+    jp='アビィダッシュ',
+    skill_type=1,
+    display_type=1,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_03.png',
+    icon_file='assets/combat/icons/815516e5ed908cf2.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='180%|900%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='198%|990%', text_level=2),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='216%|1080%', text_level=2),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='234%|1170%', text_level=4),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='252%|1260%', text_level=5),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='270%|1350%', text_level=6),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='288%|1440%', text_level=6),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='306%|1530%', text_level=9),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='324%|1620%', text_level=9),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='342%|1710%', text_level=10),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='360%|1800%', text_level=11),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='378%|1890%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。获得2枚<img name="tex_icon_skilldesc'
+                '_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，所有攻击全部命中时，恢复5点星决蓄能。'
+                '\n施放星鸣技后一定时间内重击，可派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成'
+                '{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 饿龙吐息
+CombatSkill_10700313 = CombatSkill(
+    id=10700313,
+    name='CombatSkill_10700313',
+    cn='饿龙吐息',
+    en='',
+    jp='餓竜のブレス',
+    skill_type=1,
+    display_type=2,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_01.png',
+    icon_file='assets/combat/icons/fe2ca7cdff56a59f.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='1170%|15%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1287%|17%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1404%|18%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1521%|20%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1638%|21%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1755%|23%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1872%|24%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1989%|26%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='2106%|27%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2223%|29%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='2340%|30%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='2457%|32%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或至多2枚<img name="tex_icon_skill'
+                'desc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，每次消耗单属性的全部印记，造成1次对'
+                '应属性超限伤害，并对敌方架势槽造成大量伤害。命中敌方时，使敌方受到伤害提高{1}，持续20秒。每消耗1枚印记'
+                '，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方'
+                '架势槽恢复为止。\n施放星决技时，可小范围移动。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或至多2枚<img name="tex_icon_skill'
+                'desc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，每次消耗单属性的全部印记，造成1次对'
+                '应属性超限伤害，并对敌方架势槽造成大量伤害。命中敌方时，使敌方受到伤害提高{1}，持续20秒。每消耗1枚印记'
+                '，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方'
+                '架势槽恢复为止。\n施放星决技时，可小范围移动。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或至多2枚<img name="tex_icon_skill'
+                'desc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，每次消耗单属性的全部印记，造成1次对'
+                '应属性超限伤害，并对敌方架势槽造成大量伤害。命中敌方时，使敌方受到伤害提高{1}，持续20秒。每消耗1枚印记'
+                '，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方'
+                '架势槽恢复为止。\n施放星决技时，可小范围移动。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或至多2枚<img name="tex_icon_skill'
+                'desc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，每次消耗单属性的全部印记，造成1次对'
+                '应属性超限伤害，并对敌方架势槽造成大量伤害。命中敌方时，使敌方受到伤害提高{1}，持续20秒。每消耗1枚印记'
+                '，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方'
+                '架势槽恢复为止。\n施放星决技时，可小范围移动。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或至多2枚<img name="tex_icon_skill'
+                'desc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，每次消耗单属性的全部印记，造成1次对'
+                '应属性超限伤害，并对敌方架势槽造成大量伤害。命中敌方时，使敌方受到伤害提高{1}，持续20秒。每消耗1枚印记'
+                '，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方'
+                '架势槽恢复为止。\n施放星决技时，可小范围移动。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或至多2枚<img name="tex_icon_skill'
+                'desc_wood" /><link=explain#5><color=#74bc74>木印记</color></link>，每次消耗单属性的全部印记，造成1次对'
+                '应属性超限伤害，并对敌方架势槽造成大量伤害。命中敌方时，使敌方受到伤害提高{1}，持续20秒。每消耗1枚印记'
+                '，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方'
+                '架势槽恢复为止。\n施放星决技时，可小范围移动。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10700314 = CombatSkill(
+    id=10700314,
+    name='CombatSkill_10700314',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10700315 = CombatSkill(
+    id=10700315,
+    name='CombatSkill_10700315',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10700301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_00.png',
+    icon_file='assets/combat/icons/0bcee7edea5d8aa2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 - 【指挥宠物】动作
+CombatSkill_10700316 = CombatSkill(
+    id=10700316,
+    name='CombatSkill_10700316',
+    cn='Skill5 - 【指挥宠物】动作',
+    en='',
+    jp='Skill5 - 【キボの指揮】アクション',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_00.png',
+    icon_file='assets/combat/icons/0bcee7edea5d8aa2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 阿比咆哮
+CombatSkill_10700321 = CombatSkill(
+    id=10700321,
+    name='CombatSkill_10700321',
+    cn='阿比咆哮',
+    en='',
+    jp='アビィの咆哮',
+    skill_type=1,
+    display_type=5,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_07.png',
+    icon_file='assets/combat/icons/92f61ab9b7245908.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='125%|55%|120%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='138%|61%|132%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='150%|66%|144%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='163%|72%|156%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='175%|77%|168%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='188%|83%|180%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='200%|88%|192%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='213%|94%|204%', text_level=10),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='225%|99%|216%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='238%|105%|228%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='250%|110%|240%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='263%|116%|252%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，此时长按攻击键，可派生'
+                '特殊重击第三型。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【完美招架】格挡'
+                '敌方本次攻击，并可反击，对敌方造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。此时'
+                '长按攻击键，可派生特殊重击第三型。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，此时长按攻击键，可派生'
+                '特殊重击第三型。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【完美招架】格挡'
+                '敌方本次攻击，并可反击，对敌方造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。此时'
+                '长按攻击键，可派生特殊重击第三型。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，此时长按攻击键，可派生'
+                '特殊重击第三型。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【完美招架】格挡'
+                '敌方本次攻击，并可反击，对敌方造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。此时'
+                '长按攻击键，可派生特殊重击第三型。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，此时长按攻击键，可派生'
+                '特殊重击第三型。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【完美招架】格挡'
+                '敌方本次攻击，并可反击，对敌方造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。此时'
+                '长按攻击键，可派生特殊重击第三型。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，此时长按攻击键，可派生'
+                '特殊重击第三型。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【完美招架】格挡'
+                '敌方本次攻击，并可反击，对敌方造成{2}攻击力的<color=#02a0e9>水属性伤害</color>，恢复3点星决蓄能。此时'
+                '长按攻击键，可派生特殊重击第三型。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10700324 = CombatSkill(
+    id=10700324,
+    name='CombatSkill_10700324',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10700325 = CombatSkill(
+    id=10700325,
+    name='CombatSkill_10700325',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10700321,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_107003_00.png',
+    icon_file='assets/combat/icons/0bcee7edea5d8aa2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10700326 = CombatSkill(
+    id=10700326,
+    name='CombatSkill_10700326',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10700312,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10700327 = CombatSkill(
+    id=10700327,
+    name='CombatSkill_10700327',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10700321,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 备用技能8
+CombatSkill_10700348 = CombatSkill(
+    id=10700348,
+    name='CombatSkill_10700348',
+    cn='备用技能8',
+    en='',
+    jp='予備スキル8',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10700301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 狼行焰影
+CombatSkill_10800101 = CombatSkill(
+    id=10800101,
+    name='CombatSkill_10800101',
+    cn='狼行焰影',
+    en='',
+    jp='火狼の疾駆',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108001_00.png',
+    icon_file='assets/combat/icons/e67131274dd4e777.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='334%|140%|360%|30%|45%', text_level=4),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='367%|154%|396%|33%|50%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='401%|168%|432%|36%|54%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='434%|182%|468%|39%|59%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='468%|196%|504%|42%|63%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='501%|210%|540%|45%|68%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='534%|224%|576%|48%|72%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='568%|238%|612%|51%|77%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='601%|252%|648%|54%|81%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='635%|266%|684%|57%|86%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='668%|280%|720%|60%|90%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='701%|294%|756%|63%|95%', text_level=12),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。第五段攻击命中敌'
+                '方时，可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></li'
+                'nk>，造成1次超限伤害，同时获得「炽腾」效果，持续15秒。该效果持续期间长按攻击键，可触发1次派生重击，并'
+                '结束效果。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n「炽腾」效果持续期间长按攻击'
+                '键，可触发1次派生重击，并结束该效果。\n进入派生重击后保持长按攻击键，可增加持续时长与攻击段数，派生重'
+                '击过程中每击均会治疗自身，恢复等同于自身攻击力2%的生命值，并对敌方造成{2}攻击力的<color=#d25556>火属性'
+                '伤害</color>。可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>，造成1次超限伤害。\n施放派生重击过程中，自身韧性效果提升1级。\n\n【闪击】造成{3}攻击力的<c'
+                'olor=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。第五段攻击命中敌'
+                '方时，可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></li'
+                'nk>，造成1次超限伤害，同时获得「炽腾」效果，持续15秒。该效果持续期间长按攻击键，可触发1次派生重击，并'
+                '结束效果。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n「炽腾」效果持续期间长按攻击'
+                '键，可触发1次派生重击，并结束该效果。\n进入派生重击后保持长按攻击键，可增加持续时长与攻击段数，派生重'
+                '击过程中每击均会治疗自身，恢复等同于自身攻击力2%的生命值，并对敌方造成{2}攻击力的<color=#d25556>火属性'
+                '伤害</color>。可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>，造成1次超限伤害。\n施放派生重击过程中，自身韧性效果提升1级。\n\n【闪击】造成{3}攻击力的<c'
+                'olor=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。第五段攻击命中敌'
+                '方时，可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></li'
+                'nk>，造成1次超限伤害，同时获得「炽腾」效果，持续15秒。该效果持续期间长按攻击键，可触发1次派生重击，并'
+                '结束效果。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n「炽腾」效果持续期间长按攻击'
+                '键，可触发1次派生重击，并结束该效果。\n进入派生重击后保持长按攻击键，可增加持续时长与攻击段数，派生重'
+                '击过程中每击均会治疗自身，恢复等同于自身攻击力2%的生命值，并对敌方造成{2}攻击力的<color=#d25556>火属性'
+                '伤害</color>。可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>，造成1次超限伤害。\n施放派生重击过程中，自身韧性效果提升1级。\n\n【闪击】造成{3}攻击力的<c'
+                'olor=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。第五段攻击命中敌'
+                '方时，可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></li'
+                'nk>，造成1次超限伤害，同时获得「炽腾」效果，持续15秒。该效果持续期间长按攻击键，可触发1次派生重击，并'
+                '结束效果。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n「炽腾」效果持续期间长按攻击'
+                '键，可触发1次派生重击，并结束该效果。\n进入派生重击后保持长按攻击键，可增加持续时长与攻击段数，派生重'
+                '击过程中每击均会治疗自身，恢复等同于自身攻击力2%的生命值，并对敌方造成{2}攻击力的<color=#d25556>火属性'
+                '伤害</color>。可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>，造成1次超限伤害。\n施放派生重击过程中，自身韧性效果提升1级。\n\n【闪击】造成{3}攻击力的<c'
+                'olor=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。第五段攻击命中敌'
+                '方时，可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></li'
+                'nk>，造成1次超限伤害，同时获得「炽腾」效果，持续15秒。该效果持续期间长按攻击键，可触发1次派生重击，并'
+                '结束效果。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n「炽腾」效果持续期间长按攻击'
+                '键，可触发1次派生重击，并结束该效果。\n进入派生重击后保持长按攻击键，可增加持续时长与攻击段数，派生重'
+                '击过程中每击均会治疗自身，恢复等同于自身攻击力2%的生命值，并对敌方造成{2}攻击力的<color=#d25556>火属性'
+                '伤害</color>。可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>，造成1次超限伤害。\n施放派生重击过程中，自身韧性效果提升1级。\n\n【闪击】造成{3}攻击力的<c'
+                'olor=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>。第五段攻击命中敌'
+                '方时，可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></li'
+                'nk>，造成1次超限伤害，同时获得「炽腾」效果，持续15秒。该效果持续期间长按攻击键，可触发1次派生重击，并'
+                '结束效果。\n\n【重击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n「炽腾」效果持续期间长按攻击'
+                '键，可触发1次派生重击，并结束该效果。\n进入派生重击后保持长按攻击键，可增加持续时长与攻击段数，派生重'
+                '击过程中每击均会治疗自身，恢复等同于自身攻击力2%的生命值，并对敌方造成{2}攻击力的<color=#d25556>火属性'
+                '伤害</color>。可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>，造成1次超限伤害。\n施放派生重击过程中，自身韧性效果提升1级。\n\n【闪击】造成{3}攻击力的<c'
+                'olor=#d25556>火属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#d25556>火属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_10800110 = CombatSkill(
+    id=10800110,
+    name='CombatSkill_10800110',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=10800101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='86%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10800111 = CombatSkill(
+    id=10800111,
+    name='CombatSkill_10800111',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=4,
+    element=1,
+    parent=10800101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 跃空行枪
+CombatSkill_10800112 = CombatSkill(
+    id=10800112,
+    name='CombatSkill_10800112',
+    cn='跃空行枪',
+    en='',
+    jp='奔る槍閃',
+    skill_type=1,
+    display_type=1,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108001_03.png',
+    icon_file='assets/combat/icons/0331ad17eee6a2c4.webp',
+    cool_down=16000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=16000, sp_cost=0, value='144%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=16000, sp_cost=0, value='158%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=16000, sp_cost=0, value='173%|48%', text_level=2),
+        SkillLevel(level=4, cool_down=16000, sp_cost=0, value='187%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=16000, sp_cost=0, value='202%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=16000, sp_cost=0, value='216%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=16000, sp_cost=0, value='230%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=16000, sp_cost=0, value='245%|68%', text_level=7),
+        SkillLevel(level=9, cool_down=16000, sp_cost=0, value='259%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=16000, sp_cost=0, value='274%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=16000, sp_cost=0, value='288%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=16000, sp_cost=0, value='302%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】命中敌方时，获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印'
+                '记</color></link>，并对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>。\n施放星鸣技后，获得'
+                '「炽腾」效果。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d25556>火属性伤'
+                '害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】命中敌方时，获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印'
+                '记</color></link>，并对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>。\n施放星鸣技后，获得'
+                '「炽腾」效果。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d25556>火属性伤'
+                '害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】命中敌方时，获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印'
+                '记</color></link>，并对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>。\n施放星鸣技后，获得'
+                '「炽腾」效果。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d25556>火属性伤'
+                '害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】命中敌方时，获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印'
+                '记</color></link>，并对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>。\n施放星鸣技后，获得'
+                '「炽腾」效果。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d25556>火属性伤'
+                '害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】命中敌方时，获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印'
+                '记</color></link>，并对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>。\n施放星鸣技后，获得'
+                '「炽腾」效果。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d25556>火属性伤'
+                '害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】命中敌方时，获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印'
+                '记</color></link>，并对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>。\n施放星鸣技后，获得'
+                '「炽腾」效果。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d25556>火属性伤'
+                '害</color>。'
+            ),
+        ),
+    ),
+)
+# 灼焰烈舞
+CombatSkill_10800113 = CombatSkill(
+    id=10800113,
+    name='CombatSkill_10800113',
+    cn='灼焰烈舞',
+    en='',
+    jp='灼熱の炎舞',
+    skill_type=1,
+    display_type=2,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108001_01.png',
+    icon_file='assets/combat/icons/ba7bf971f6fcb1b8.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='50%|160%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='55%|176%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='60%|192%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='65%|208%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='70%|224%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='75%|240%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='80%|256%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='85%|272%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='90%|288%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='95%|304%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='100%|320%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='105%|336%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<color=#d2915d>风属性伤害'
+                '</color>，可消耗至多2枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</co'
+                'lor></link>与至多2枚<img name="tex_icon_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color'
+                '></link>，至多触发2次超限伤害，每次消耗单属性的全部印记，造成该属性的超限伤害。施放星决技后，自身超限'
+                '强度提高20%并获得「炽腾」效果，持续15秒。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10800114 = CombatSkill(
+    id=10800114,
+    name='CombatSkill_10800114',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10800115 = CombatSkill(
+    id=10800115,
+    name='CombatSkill_10800115',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10800101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10800116 = CombatSkill(
+    id=10800116,
+    name='CombatSkill_10800116',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 奔野之狼
+CombatSkill_10800121 = CombatSkill(
+    id=10800121,
+    name='CombatSkill_10800121',
+    cn='奔野之狼',
+    en='',
+    jp='荒野の狼',
+    skill_type=1,
+    display_type=5,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108001_04.png',
+    icon_file='assets/combat/icons/492f5bd199b3f0cb.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='144%|122%|90%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='158%|134%|99%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='173%|146%|108%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='187%|159%|117%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='202%|171%|126%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='216%|183%|135%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='230%|195%|144%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='245%|207%|153%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='259%|220%|162%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='274%|232%|171%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='288%|244%|180%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='302%|256%|189%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+                '获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n'
+                '\n【极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可'
+                '反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+                '获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n'
+                '\n【极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可'
+                '反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+                '获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n'
+                '\n【极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可'
+                '反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+                '获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n'
+                '\n【极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可'
+                '反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+                '获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n'
+                '\n【极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可'
+                '反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的多段<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+                '获得1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</color></link>。\n'
+                '\n【极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可'
+                '反击，造成{2}攻击力的<color=#d25556>火属性伤害</color>，获得「炽腾」效果。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10800124 = CombatSkill(
+    id=10800124,
+    name='CombatSkill_10800124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10800125 = CombatSkill(
+    id=10800125,
+    name='CombatSkill_10800125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10800121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10800126 = CombatSkill(
+    id=10800126,
+    name='CombatSkill_10800126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10800112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108001_00.png',
+    icon_file='assets/combat/icons/e67131274dd4e777.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10800127 = CombatSkill(
+    id=10800127,
+    name='CombatSkill_10800127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=10800121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 入场动作
+CombatSkill_10800148 = CombatSkill(
+    id=10800148,
+    name='CombatSkill_10800148',
+    cn='入场动作',
+    en='',
+    jp='登場アクション',
+    skill_type=1,
+    display_type=0,
+    element=1,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 涟漪之舞
+CombatSkill_10800201 = CombatSkill(
+    id=10800201,
+    name='CombatSkill_10800201',
+    cn='涟漪之舞',
+    en='',
+    jp='さざなみの舞',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_00.png',
+    icon_file='assets/combat/icons/1eb0f4a639bcaca9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='142%|10%|25%|130%|240%|30%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='156%|11%|28%|143%|264%|33%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='170%|12%|30%|156%|288%|36%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='185%|13%|33%|169%|312%|39%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='199%|14%|35%|182%|336%|42%|56%', text_level=3),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='213%|15%|38%|195%|360%|45%|60%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='227%|16%|40%|208%|384%|48%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='241%|17%|43%|221%|408%|51%|68%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='256%|18%|45%|234%|432%|54%|72%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='270%|19%|48%|247%|456%|57%|76%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='284%|20%|50%|260%|480%|60%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='298%|21%|53%|273%|504%|63%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第三段后长'
+                '按攻击键，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身获得1枚<img name="tex_icon_skillde'
+                'sc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并赋予敌方「流水之灵」效果：降低敌方'
+                '防御力{1}，持续24秒。\n\n【重击】对敌方造成<color=#02a0e9>水属性伤害</color>，至多可三段蓄力，蓄力及攻'
+                '击过程中自身韧性效果提升1级。\n蓄力段数达到一段时，三段攻击对敌方造成至多{2}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n蓄力段数达到二段时，四段攻击对敌方造成至多{3}攻击力的<color=#02a0e9>水属性伤害</co'
+                'lor>。\n蓄力段数达到三段时，九段攻击对敌方造成至多{4}攻击力的<color=#02a0e9>水属性伤害</color>。第五段'
+                '命中敌方时，自身获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</c'
+                'olor></link>，并赋予敌方「流水之灵」效果。\n【闪击】造成{5}攻击力的<color=#02a0e9>水属性伤害</color>。'
+                '\n\n【跃击】造成{6}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第三段后长'
+                '按攻击键，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身获得1枚<img name="tex_icon_skillde'
+                'sc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并赋予敌方「流水之灵」效果：降低敌方'
+                '防御力{1}，持续24秒。\n\n【重击】对敌方造成<color=#02a0e9>水属性伤害</color>，至多可三段蓄力，蓄力及攻'
+                '击过程中自身韧性效果提升1级。\n蓄力段数达到一段时，三段攻击对敌方造成至多{2}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n蓄力段数达到二段时，四段攻击对敌方造成至多{3}攻击力的<color=#02a0e9>水属性伤害</co'
+                'lor>。\n蓄力段数达到三段时，九段攻击对敌方造成至多{4}攻击力的<color=#02a0e9>水属性伤害</color>。第五段'
+                '命中敌方时，自身获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</c'
+                'olor></link>，并赋予敌方「流水之灵」效果。\n【闪击】造成{5}攻击力的<color=#02a0e9>水属性伤害</color>。'
+                '\n\n【跃击】造成{6}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第三段后长'
+                '按攻击键，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身获得1枚<img name="tex_icon_skillde'
+                'sc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并赋予敌方「流水之灵」效果：降低敌方'
+                '防御力{1}，持续24秒。\n\n【重击】对敌方造成<color=#02a0e9>水属性伤害</color>，至多可三段蓄力，蓄力及攻'
+                '击过程中自身韧性效果提升1级。\n蓄力段数达到一段时，三段攻击对敌方造成至多{2}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n蓄力段数达到二段时，四段攻击对敌方造成至多{3}攻击力的<color=#02a0e9>水属性伤害</co'
+                'lor>。\n蓄力段数达到三段时，九段攻击对敌方造成至多{4}攻击力的<color=#02a0e9>水属性伤害</color>。第五段'
+                '命中敌方时，自身获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</c'
+                'olor></link>，并赋予敌方「流水之灵」效果。\n【闪击】造成{5}攻击力的<color=#02a0e9>水属性伤害</color>。'
+                '\n\n【跃击】造成{6}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第三段后长'
+                '按攻击键，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身获得1枚<img name="tex_icon_skillde'
+                'sc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并赋予敌方「流水之灵」效果：降低敌方'
+                '防御力{1}，持续24秒。\n\n【重击】对敌方造成<color=#02a0e9>水属性伤害</color>，至多可三段蓄力，蓄力及攻'
+                '击过程中自身韧性效果提升1级。\n蓄力段数达到一段时，三段攻击对敌方造成至多{2}攻击力的<color=#02a0e9>水'
+                '属性伤害</color>。\n蓄力段数达到二段时，四段攻击对敌方造成至多{3}攻击力的<color=#02a0e9>水属性伤害</co'
+                'lor>。\n蓄力段数达到三段时，九段攻击对敌方造成至多{4}攻击力的<color=#02a0e9>水属性伤害</color>。第五段'
+                '命中敌方时，自身获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</c'
+                'olor></link>，并赋予敌方「流水之灵」效果。\n【闪击】造成{5}攻击力的<color=#02a0e9>水属性伤害</color>。'
+                '\n\n【跃击】造成{6}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 水柱
+CombatSkill_10800210 = CombatSkill(
+    id=10800210,
+    name='CombatSkill_10800210',
+    cn='水柱',
+    en='',
+    jp='水柱',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10800201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_00.png',
+    icon_file='assets/combat/icons/1eb0f4a639bcaca9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 下落攻击
+CombatSkill_10800211 = CombatSkill(
+    id=10800211,
+    name='CombatSkill_10800211',
+    cn='下落攻击',
+    en='',
+    jp='落下攻撃',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10800201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_00.png',
+    icon_file='assets/combat/icons/1eb0f4a639bcaca9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 洑流之源
+CombatSkill_10800212 = CombatSkill(
+    id=10800212,
+    name='CombatSkill_10800212',
+    cn='洑流之源',
+    en='',
+    jp='秘流の源',
+    skill_type=1,
+    display_type=1,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_04.png',
+    icon_file='assets/combat/icons/1e8f993330bdb658.webp',
+    cool_down=24000,
+    cool_down_count=2,
+    cool_down_count_default=2,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='160%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='176%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='192%|48%', text_level=4),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='208%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='224%|56%', text_level=4),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='240%|60%', text_level=7),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='256%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='272%|68%', text_level=7),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='288%|72%', text_level=7),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='304%|76%', text_level=12),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='320%|80%', text_level=12),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='336%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】召唤「智慧之灵」，并撞击敌方，造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，持续10秒。\n'
+                '施放星鸣技后一段时间内，长按攻击键派生重击，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身'
+                '获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并'
+                '赋予敌方「流水之灵」效果。\n「智慧之灵」在场时，全队暴击率提高10%，璐璐卡每有1600点基础生命值上限，此'
+                '增益额外提高1%，上限不超过20%，持续24秒。\n星鸣技可充能2次，场上至多同时存在2只「智慧之灵」。\n切换主'
+                '控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】召唤「智慧之灵」，并撞击敌方，造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，持续10秒。\n'
+                '施放星鸣技后一段时间内，长按攻击键派生重击，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身'
+                '获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并'
+                '赋予敌方「流水之灵」效果。\n「智慧之灵」在场时，全队暴击率提高10%，璐璐卡每有1600点基础生命值上限，此'
+                '增益额外提高1%，上限不超过20%，持续24秒。\n星鸣技可充能2次，场上至多同时存在2只「智慧之灵」。\n切换主'
+                '控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】召唤「智慧之灵」，并撞击敌方，造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，持续10秒。\n'
+                '施放星鸣技后一段时间内，长按攻击键派生重击，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身'
+                '获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并'
+                '赋予敌方「流水之灵」效果。\n「智慧之灵」在场时，全队暴击率提高10%，璐璐卡每有1600点基础生命值上限，此'
+                '增益额外提高1%，上限不超过20%，持续24秒。\n星鸣技可充能2次，场上至多同时存在2只「智慧之灵」。\n切换主'
+                '控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】召唤「智慧之灵」，并撞击敌方，造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，持续10秒。\n'
+                '施放星鸣技后一段时间内，长按攻击键派生重击，可加快重击蓄力速度。蓄力段数达到二段，攻击命中敌方时，自身'
+                '获得1枚<img name="tex_icon_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>，并'
+                '赋予敌方「流水之灵」效果。\n「智慧之灵」在场时，全队暴击率提高10%，璐璐卡每有1600点基础生命值上限，此'
+                '增益额外提高1%，上限不超过20%，持续24秒。\n星鸣技可充能2次，场上至多同时存在2只「智慧之灵」。\n切换主'
+                '控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 万灵的誓约
+CombatSkill_10800213 = CombatSkill(
+    id=10800213,
+    name='CombatSkill_10800213',
+    cn='万灵的誓约',
+    en='',
+    jp='万霊の誓約',
+    skill_type=1,
+    display_type=2,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_01.png',
+    icon_file='assets/combat/icons/11e2247d1fa5d2d6.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='150%|10%|170%|28%|35%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='165%|11%|187%|31%|39%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='180%|12%|204%|34%|42%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='195%|13%|221%|36%|46%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='210%|14%|238%|39%|49%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='225%|15%|255%|42%|53%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='240%|16%|272%|45%|56%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='255%|17%|289%|48%|60%|68%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='270%|18%|306%|50%|63%|72%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='285%|19%|323%|53%|67%|76%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='300%|20%|340%|56%|70%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='315%|21%|357%|59%|74%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wat'
+                'er" /><link=explain#2><color=#02a0e9>水印记</color></link>或1枚<img name="tex_icon_skilldesc_ice" /><l'
+                'ink=explain#6><color=#69c0bd>冰印记</color></link>，造成1次对应属性超限伤害，并使全队暴击率提高{1}，持'
+                '续24秒。同时召唤「勇气之灵」协助作战，造成<color=#69c0bd>冰属性伤害</color>，持续40秒。\n「勇气之灵」'
+                '的生命值等同于璐璐卡生命值上限的200%，防御力、攻击力、暴击率、暴击伤害等同于璐璐卡对应数值上限，「勇气'
+                '之灵」上场后持续嘲讽敌方。\n降临：召唤入场时，对前方大范围造成{2}攻击力的<color=#69c0bd>冰属性伤害</co'
+                'lor>，并获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></lin'
+                'k>；\n啃咬：造成至多{3}攻击力的<color=#69c0bd>冰属性伤害</color>；\n撕裂：造成至多{4}攻击力的<color=#6'
+                '9c0bd>冰属性伤害</color>；\n冰锥：造成至多{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wat'
+                'er" /><link=explain#2><color=#02a0e9>水印记</color></link>或1枚<img name="tex_icon_skilldesc_ice" /><l'
+                'ink=explain#6><color=#69c0bd>冰印记</color></link>，造成1次对应属性超限伤害，并使全队暴击率提高{1}，持'
+                '续24秒。同时召唤「勇气之灵」协助作战，造成<color=#69c0bd>冰属性伤害</color>，持续40秒。\n「勇气之灵」'
+                '的生命值等同于璐璐卡生命值上限的200%，防御力、攻击力、暴击率、暴击伤害等同于璐璐卡对应数值上限，「勇气'
+                '之灵」上场后持续嘲讽敌方。\n降临：召唤入场时，对前方大范围造成{2}攻击力的<color=#69c0bd>冰属性伤害</co'
+                'lor>，并获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></lin'
+                'k>；\n啃咬：造成至多{3}攻击力的<color=#69c0bd>冰属性伤害</color>；\n撕裂：造成至多{4}攻击力的<color=#6'
+                '9c0bd>冰属性伤害</color>；\n冰锥：造成至多{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wat'
+                'er" /><link=explain#2><color=#02a0e9>水印记</color></link>或1枚<img name="tex_icon_skilldesc_ice" /><l'
+                'ink=explain#6><color=#69c0bd>冰印记</color></link>，造成1次对应属性超限伤害，并使全队暴击率提高{1}，持'
+                '续24秒。同时召唤「勇气之灵」协助作战，造成<color=#69c0bd>冰属性伤害</color>，持续40秒。\n「勇气之灵」'
+                '的生命值等同于璐璐卡生命值上限的200%，防御力、攻击力、暴击率、暴击伤害等同于璐璐卡对应数值上限，「勇气'
+                '之灵」上场后持续嘲讽敌方。\n降临：召唤入场时，对前方大范围造成{2}攻击力的<color=#69c0bd>冰属性伤害</co'
+                'lor>，并获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></lin'
+                'k>；\n啃咬：造成至多{3}攻击力的<color=#69c0bd>冰属性伤害</color>；\n撕裂：造成至多{4}攻击力的<color=#6'
+                '9c0bd>冰属性伤害</color>；\n冰锥：造成至多{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wat'
+                'er" /><link=explain#2><color=#02a0e9>水印记</color></link>或1枚<img name="tex_icon_skilldesc_ice" /><l'
+                'ink=explain#6><color=#69c0bd>冰印记</color></link>，造成1次对应属性超限伤害，并使全队暴击率提高{1}，持'
+                '续24秒。同时召唤「勇气之灵」协助作战，造成<color=#69c0bd>冰属性伤害</color>，持续40秒。\n「勇气之灵」'
+                '的生命值等同于璐璐卡生命值上限的200%，防御力、攻击力、暴击率、暴击伤害等同于璐璐卡对应数值上限，「勇气'
+                '之灵」上场后持续嘲讽敌方。\n降临：召唤入场时，对前方大范围造成{2}攻击力的<color=#69c0bd>冰属性伤害</co'
+                'lor>，并获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></lin'
+                'k>；\n啃咬：造成至多{3}攻击力的<color=#69c0bd>冰属性伤害</color>；\n撕裂：造成至多{4}攻击力的<color=#6'
+                '9c0bd>冰属性伤害</color>；\n冰锥：造成至多{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wat'
+                'er" /><link=explain#2><color=#02a0e9>水印记</color></link>或1枚<img name="tex_icon_skilldesc_ice" /><l'
+                'ink=explain#6><color=#69c0bd>冰印记</color></link>，造成1次对应属性超限伤害，并使全队暴击率提高{1}，持'
+                '续24秒。同时召唤「勇气之灵」协助作战，造成<color=#69c0bd>冰属性伤害</color>，持续40秒。\n「勇气之灵」'
+                '的生命值等同于璐璐卡生命值上限的200%，防御力、攻击力、暴击率、暴击伤害等同于璐璐卡对应数值上限，「勇气'
+                '之灵」上场后持续嘲讽敌方。\n降临：召唤入场时，对前方大范围造成{2}攻击力的<color=#69c0bd>冰属性伤害</co'
+                'lor>，并获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></lin'
+                'k>；\n啃咬：造成至多{3}攻击力的<color=#69c0bd>冰属性伤害</color>；\n撕裂：造成至多{4}攻击力的<color=#6'
+                '9c0bd>冰属性伤害</color>；\n冰锥：造成至多{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>，可消耗1枚<img name="tex_icon_skilldesc_wat'
+                'er" /><link=explain#2><color=#02a0e9>水印记</color></link>或1枚<img name="tex_icon_skilldesc_ice" /><l'
+                'ink=explain#6><color=#69c0bd>冰印记</color></link>，造成1次对应属性超限伤害，并使全队暴击率提高{1}，持'
+                '续24秒。同时召唤「勇气之灵」协助作战，造成<color=#69c0bd>冰属性伤害</color>，持续40秒。\n「勇气之灵」'
+                '的生命值等同于璐璐卡生命值上限的200%，防御力、攻击力、暴击率、暴击伤害等同于璐璐卡对应数值上限，「勇气'
+                '之灵」上场后持续嘲讽敌方。\n降临：召唤入场时，对前方大范围造成{2}攻击力的<color=#69c0bd>冰属性伤害</co'
+                'lor>，并获得1枚<img name="tex_icon_skilldesc_ice" /><link=explain#6><color=#69c0bd>冰印记</color></lin'
+                'k>；\n啃咬：造成至多{3}攻击力的<color=#69c0bd>冰属性伤害</color>；\n撕裂：造成至多{4}攻击力的<color=#6'
+                '9c0bd>冰属性伤害</color>；\n冰锥：造成至多{5}攻击力的<color=#69c0bd>冰属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10800214 = CombatSkill(
+    id=10800214,
+    name='CombatSkill_10800214',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10800215 = CombatSkill(
+    id=10800215,
+    name='CombatSkill_10800215',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10800201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_00.png',
+    icon_file='assets/combat/icons/1eb0f4a639bcaca9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_10800216 = CombatSkill(
+    id=10800216,
+    name='CombatSkill_10800216',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_00.png',
+    icon_file='assets/combat/icons/1eb0f4a639bcaca9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 幽浪之声
+CombatSkill_10800222 = CombatSkill(
+    id=10800222,
+    name='CombatSkill_10800222',
+    cn='幽浪之声',
+    en='',
+    jp='幽浪の囁き',
+    skill_type=1,
+    display_type=5,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_03.png',
+    icon_file='assets/combat/icons/eadc0f157dcac15d.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='55%|70%', text_level=4),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='61%|77%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='66%|84%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='72%|91%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='77%|98%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='83%|105%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='88%|112%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='94%|119%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='99%|126%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='105%|133%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='110%|140%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='116%|147%', text_level=12),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【星携技】离场时触发。\n召唤「活力之灵」，持续12秒，每2秒治疗范围内全队1次，恢复其璐璐卡生命值上限3%的'
+                '生命值。\n\n【极限反击】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n召唤「活力之灵」，持续12秒，每2秒治疗范围内全队1次，恢复其璐璐卡生命值上限3%的'
+                '生命值。\n\n【极限反击】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】离场时触发。\n召唤「活力之灵」，持续12秒，每2秒治疗范围内全队1次，恢复其璐璐卡生命值上限3%的'
+                '生命值。\n\n【极限反击】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】离场时触发。\n召唤「活力之灵」，持续12秒，每2秒治疗范围内全队1次，恢复其璐璐卡生命值上限3%的'
+                '生命值。\n\n【极限反击】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n召唤「活力之灵」，持续12秒，每2秒治疗范围内全队1次，恢复其璐璐卡生命值上限3%的'
+                '生命值。\n\n【极限反击】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】离场时触发。\n召唤「活力之灵」，持续12秒，每2秒治疗范围内全队1次，恢复其璐璐卡生命值上限3%的'
+                '生命值。\n\n【极限反击】造成{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n\n【精准防御】格挡敌方本次'
+                '伤害，并可反击，造成{1}攻击力的<color=#02a0e9>水属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10800224 = CombatSkill(
+    id=10800224,
+    name='CombatSkill_10800224',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10800225 = CombatSkill(
+    id=10800225,
+    name='CombatSkill_10800225',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10800222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108002_00.png',
+    icon_file='assets/combat/icons/1eb0f4a639bcaca9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10800226 = CombatSkill(
+    id=10800226,
+    name='CombatSkill_10800226',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10800212,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10800227 = CombatSkill(
+    id=10800227,
+    name='CombatSkill_10800227',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10800222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 备用技能
+CombatSkill_10800248 = CombatSkill(
+    id=10800248,
+    name='CombatSkill_10800248',
+    cn='备用技能',
+    en='',
+    jp='予備スキル',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=10800201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_00.png',
+    icon_file='assets/combat/icons/e7e1b9c4f2796be8.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# 破空箭
+CombatSkill_10800301 = CombatSkill(
+    id=10800301,
+    name='CombatSkill_10800301',
+    cn='破空箭',
+    en='',
+    jp='破空の矢',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_00.png',
+    icon_file='assets/combat/icons/b264debfd090a387.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='170%|25%|20%|8%|140%|8%|24%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='187%|28%|22%|8.8%|154%|8.8%|26%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='204%|30%|24%|9.6%|168%|9.6%|29%|48%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='221%|33%|26%|10.4%|182%|10.4%|31%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='238%|35%|28%|11.2%|196%|11.2%|34%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='255%|38%|30%|12%|210%|12%|36%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='272%|40%|32%|12.8%|224%|12.8%|38%|64%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='289%|43%|34%|13.6%|238%|13.6%|41%|68%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='306%|45%|36%|14.4%|252%|14.4%|43%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='323%|48%|38%|15.2%|266%|15.2%|46%|76%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='340%|50%|40%|16%|280%|16%|48%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='357%|53%|42%|16.8%|294%|16.8%|50%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【普攻】至多三段多段攻击，分别射出2/3/4支箭矢，造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+                '\n\n【重击】对敌方造成<color=#6f75d4>雷属性伤害</color>。至多可三段蓄力。\n蓄力段数达到一段时，造成{1}'
+                '攻击力的<color=#6f75d4>雷属性伤害</color>。\n蓄力段数达到二段时，造成{2}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。命中敌方后生成弱闪电球，持续2秒。每次放电将对范围内敌方造成{3}攻击力的<color=#6f75d4>雷'
+                '属性伤害</color>，放电6次。\n蓄力段数达到三段时，造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>。赋'
+                '予被命中的敌方1层「追猎」效果：受到的<color=#6f75d4>雷属性伤害</color>提高6%，持续24秒，至多可叠加3层'
+                '。命中敌方后生成闪电球，持续2秒。闪电球每次放电将对范围内敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害<'
+                '/color>，至多放电12次。\n拥有「蓄电」效果，施放重击蓄力第三段时，获得1枚<img name="tex_icon_skilldesc_'
+                'thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，并额外射出2支直线箭矢，箭矢命中敌方时'
+                '均赋予其1层「追猎」效果并生成闪电球，施放满蓄力重击后移除「蓄电」效果。\n\n【闪击】造成{6}攻击力的<col'
+                'or=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【普攻】至多三段多段攻击，分别射出2/3/4支箭矢，造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+                '\n\n【重击】对敌方造成<color=#6f75d4>雷属性伤害</color>。至多可三段蓄力。\n蓄力段数达到一段时，造成{1}'
+                '攻击力的<color=#6f75d4>雷属性伤害</color>。\n蓄力段数达到二段时，造成{2}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。命中敌方后生成弱闪电球，持续2秒。每次放电将对范围内敌方造成{3}攻击力的<color=#6f75d4>雷'
+                '属性伤害</color>，放电6次。\n蓄力段数达到三段时，造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>。赋'
+                '予被命中的敌方1层「追猎」效果：受到的<color=#6f75d4>雷属性伤害</color>提高6%，持续24秒，至多可叠加3层'
+                '。命中敌方后生成闪电球，持续2秒。闪电球每次放电将对范围内敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害<'
+                '/color>，至多放电12次。\n拥有「蓄电」效果，施放重击蓄力第三段时，获得1枚<img name="tex_icon_skilldesc_'
+                'thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，并额外射出2支直线箭矢，箭矢命中敌方时'
+                '均赋予其1层「追猎」效果并生成闪电球，施放满蓄力重击后移除「蓄电」效果。\n\n【闪击】造成{6}攻击力的<col'
+                'or=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多三段多段攻击，分别射出2/3/4支箭矢，造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+                '\n\n【重击】对敌方造成<color=#6f75d4>雷属性伤害</color>。至多可三段蓄力。\n蓄力段数达到一段时，造成{1}'
+                '攻击力的<color=#6f75d4>雷属性伤害</color>。\n蓄力段数达到二段时，造成{2}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。命中敌方后生成弱闪电球，持续2秒。每次放电将对范围内敌方造成{3}攻击力的<color=#6f75d4>雷'
+                '属性伤害</color>，放电6次。\n蓄力段数达到三段时，造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>。赋'
+                '予被命中的敌方1层「追猎」效果：受到的<color=#6f75d4>雷属性伤害</color>提高6%，持续24秒，至多可叠加3层'
+                '。命中敌方后生成闪电球，持续2秒。闪电球每次放电将对范围内敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害<'
+                '/color>，至多放电12次。\n拥有「蓄电」效果，施放重击蓄力第三段时，获得1枚<img name="tex_icon_skilldesc_'
+                'thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，并额外射出2支直线箭矢，箭矢命中敌方时'
+                '均赋予其1层「追猎」效果并生成闪电球，施放满蓄力重击后移除「蓄电」效果。\n\n【闪击】造成{6}攻击力的<col'
+                'or=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多三段多段攻击，分别射出2/3/4支箭矢，造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+                '\n\n【重击】对敌方造成<color=#6f75d4>雷属性伤害</color>。至多可三段蓄力。\n蓄力段数达到一段时，造成{1}'
+                '攻击力的<color=#6f75d4>雷属性伤害</color>。\n蓄力段数达到二段时，造成{2}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。命中敌方后生成弱闪电球，持续2秒。每次放电将对范围内敌方造成{3}攻击力的<color=#6f75d4>雷'
+                '属性伤害</color>，放电6次。\n蓄力段数达到三段时，造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>。赋'
+                '予被命中的敌方1层「追猎」效果：受到的<color=#6f75d4>雷属性伤害</color>提高6%，持续24秒，至多可叠加3层'
+                '。命中敌方后生成闪电球，持续2秒。闪电球每次放电将对范围内敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害<'
+                '/color>，至多放电12次。\n拥有「蓄电」效果，施放重击蓄力第三段时，获得1枚<img name="tex_icon_skilldesc_'
+                'thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，并额外射出2支直线箭矢，箭矢命中敌方时'
+                '均赋予其1层「追猎」效果并生成闪电球，施放满蓄力重击后移除「蓄电」效果。\n\n【闪击】造成{6}攻击力的<col'
+                'or=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多三段多段攻击，分别射出2/3/4支箭矢，造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+                '\n\n【重击】对敌方造成<color=#6f75d4>雷属性伤害</color>。至多可三段蓄力。\n蓄力段数达到一段时，造成{1}'
+                '攻击力的<color=#6f75d4>雷属性伤害</color>。\n蓄力段数达到二段时，造成{2}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。命中敌方后生成弱闪电球，持续2秒。每次放电将对范围内敌方造成{3}攻击力的<color=#6f75d4>雷'
+                '属性伤害</color>，放电6次。\n蓄力段数达到三段时，造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>。赋'
+                '予被命中的敌方1层「追猎」效果：受到的<color=#6f75d4>雷属性伤害</color>提高6%，持续24秒，至多可叠加3层'
+                '。命中敌方后生成闪电球，持续2秒。闪电球每次放电将对范围内敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害<'
+                '/color>，至多放电12次。\n拥有「蓄电」效果，施放重击蓄力第三段时，获得1枚<img name="tex_icon_skilldesc_'
+                'thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，并额外射出2支直线箭矢，箭矢命中敌方时'
+                '均赋予其1层「追猎」效果并生成闪电球，施放满蓄力重击后移除「蓄电」效果。\n\n【闪击】造成{6}攻击力的<col'
+                'or=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 重击
+CombatSkill_10800310 = CombatSkill(
+    id=10800310,
+    name='CombatSkill_10800310',
+    cn='重击',
+    en='',
+    jp='チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_00.png',
+    icon_file='assets/combat/icons/b264debfd090a387.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10800311 = CombatSkill(
+    id=10800311,
+    name='CombatSkill_10800311',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_00.png',
+    icon_file='assets/combat/icons/b264debfd090a387.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 迅风箭
+CombatSkill_10800312 = CombatSkill(
+    id=10800312,
+    name='CombatSkill_10800312',
+    cn='迅风箭',
+    en='',
+    jp='迅風の矢',
+    skill_type=1,
+    display_type=1,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_03.png',
+    icon_file='assets/combat/icons/05c63a8ec116ff6e.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='210%|40%', text_level=5),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='231%|44%', text_level=5),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='252%|48%', text_level=5),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='273%|52%', text_level=5),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='294%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='315%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='336%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='357%|68%', text_level=7),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='378%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='399%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='420%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='441%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            5,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_thund'
+                'er" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n获得「蓄电」效果，持续24秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_thund'
+                'er" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n获得「蓄电」效果，持续24秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_thund'
+                'er" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n获得「蓄电」效果，持续24秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_thund'
+                'er" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n获得「蓄电」效果，持续24秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_thund'
+                'er" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n获得「蓄电」效果，持续24秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，获得1枚<img name="tex_icon_skilldesc_thund'
+                'er" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n获得「蓄电」效果，持续24秒。\n切换主控角'
+                '色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 雷电强袭
+CombatSkill_10800313 = CombatSkill(
+    id=10800313,
+    name='CombatSkill_10800313',
+    cn='雷电强袭',
+    en='',
+    jp='雷電の強撃',
+    skill_type=1,
+    display_type=2,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_01.png',
+    icon_file='assets/combat/icons/8037a7939b669c7e.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='340%|15%', text_level=4),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='374%|17%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='408%|18%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='442%|20%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='476%|21%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='510%|23%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='544%|24%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='578%|26%', text_level=6),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='612%|27%', text_level=11),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='646%|29%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='680%|30%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='714%|32%', text_level=11),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【星决技】大范围落雷造成多段{0}攻击力的<color=#6f75d4>雷属性伤害</color>。射出闪电箭矢，至多在敌方目标'
+                '间弹射18次，每次造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n命中敌方时，获得3枚<img name="tex_'
+                'icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n施放星决技后，自身<c'
+                'olor=#6f75d4>雷属性伤害</color>提高20%，持续24秒，切换主控角色时可继承该效果。自身获得「蓄电」效果，持'
+                '续24秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】大范围落雷造成多段{0}攻击力的<color=#6f75d4>雷属性伤害</color>。射出闪电箭矢，至多在敌方目标'
+                '间弹射18次，每次造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n命中敌方时，获得3枚<img name="tex_'
+                'icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n施放星决技后，自身<c'
+                'olor=#6f75d4>雷属性伤害</color>提高20%，持续24秒，切换主控角色时可继承该效果。自身获得「蓄电」效果，持'
+                '续24秒。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】大范围落雷造成多段{0}攻击力的<color=#6f75d4>雷属性伤害</color>。射出闪电箭矢，至多在敌方目标'
+                '间弹射18次，每次造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n命中敌方时，获得3枚<img name="tex_'
+                'icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n施放星决技后，自身<c'
+                'olor=#6f75d4>雷属性伤害</color>提高20%，持续24秒，切换主控角色时可继承该效果。自身获得「蓄电」效果，持'
+                '续24秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】大范围落雷造成多段{0}攻击力的<color=#6f75d4>雷属性伤害</color>。射出闪电箭矢，至多在敌方目标'
+                '间弹射18次，每次造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n命中敌方时，获得3枚<img name="tex_'
+                'icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>。\n施放星决技后，自身<c'
+                'olor=#6f75d4>雷属性伤害</color>提高20%，持续24秒，切换主控角色时可继承该效果。自身获得「蓄电」效果，持'
+                '续24秒。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10800314 = CombatSkill(
+    id=10800314,
+    name='CombatSkill_10800314',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10800315 = CombatSkill(
+    id=10800315,
+    name='CombatSkill_10800315',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_00.png',
+    icon_file='assets/combat/icons/b264debfd090a387.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_10800316 = CombatSkill(
+    id=10800316,
+    name='CombatSkill_10800316',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_00.png',
+    icon_file='assets/combat/icons/b264debfd090a387.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 唤雷箭
+CombatSkill_10800322 = CombatSkill(
+    id=10800322,
+    name='CombatSkill_10800322',
+    cn='唤雷箭',
+    en='',
+    jp='招雷の矢',
+    skill_type=1,
+    display_type=5,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_04.png',
+    icon_file='assets/combat/icons/ed76e1afe666cace.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='5%|75%|131%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='5.5%|83%|144%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='6%|90%|157%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='6.5%|98%|170%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='7%|105%|183%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='7.5%|113%|197%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='8%|120%|210%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='8.5%|128%|223%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='9%|135%|236%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='9.5%|143%|249%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='10%|150%|262%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='10.5%|158%|275%', text_level=10),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n至多造成11击伤害，每击命中敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>'
+                '。获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>'
+                '。\n\n【极限反击】对直线范围内敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【精准防御】格'
+                '挡敌方本次伤害，并可反击。格挡成功后，射出1支箭矢，并生成闪电球，持续2秒。共造成{2}攻击力的<color=#6f7'
+                '5d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星携技】离场时触发。\n至多造成11击伤害，每击命中敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>'
+                '。获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>'
+                '。\n\n【极限反击】对直线范围内敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【精准防御】格'
+                '挡敌方本次伤害，并可反击。格挡成功后，射出1支箭矢，并生成闪电球，持续2秒。共造成{2}攻击力的<color=#6f7'
+                '5d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】离场时触发。\n至多造成11击伤害，每击命中敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>'
+                '。获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>'
+                '。\n\n【极限反击】对直线范围内敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【精准防御】格'
+                '挡敌方本次伤害，并可反击。格挡成功后，射出1支箭矢，并生成闪电球，持续2秒。共造成{2}攻击力的<color=#6f7'
+                '5d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n至多造成11击伤害，每击命中敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>'
+                '。获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>'
+                '。\n\n【极限反击】对直线范围内敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【精准防御】格'
+                '挡敌方本次伤害，并可反击。格挡成功后，射出1支箭矢，并生成闪电球，持续2秒。共造成{2}攻击力的<color=#6f7'
+                '5d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】离场时触发。\n至多造成11击伤害，每击命中敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>'
+                '。获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>'
+                '。\n\n【极限反击】对直线范围内敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【精准防御】格'
+                '挡敌方本次伤害，并可反击。格挡成功后，射出1支箭矢，并生成闪电球，持续2秒。共造成{2}攻击力的<color=#6f7'
+                '5d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n至多造成11击伤害，每击命中敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>'
+                '。获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>'
+                '。\n\n【极限反击】对直线范围内敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【精准防御】格'
+                '挡敌方本次伤害，并可反击。格挡成功后，射出1支箭矢，并生成闪电球，持续2秒。共造成{2}攻击力的<color=#6f7'
+                '5d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】离场时触发。\n至多造成11击伤害，每击命中敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>'
+                '。获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>'
+                '。\n\n【极限反击】对直线范围内敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【精准防御】格'
+                '挡敌方本次伤害，并可反击。格挡成功后，射出1支箭矢，并生成闪电球，持续2秒。共造成{2}攻击力的<color=#6f7'
+                '5d4>雷属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10800324 = CombatSkill(
+    id=10800324,
+    name='CombatSkill_10800324',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10800325 = CombatSkill(
+    id=10800325,
+    name='CombatSkill_10800325',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800322,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108003_00.png',
+    icon_file='assets/combat/icons/b264debfd090a387.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10800326 = CombatSkill(
+    id=10800326,
+    name='CombatSkill_10800326',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800312,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10800327 = CombatSkill(
+    id=10800327,
+    name='CombatSkill_10800327',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800322,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 重击满蓄力
+CombatSkill_10800348 = CombatSkill(
+    id=10800348,
+    name='CombatSkill_10800348',
+    cn='重击满蓄力',
+    en='',
+    jp='チャージ攻撃（フルチャージ）',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 坚盾乱打
+CombatSkill_10800501 = CombatSkill(
+    id=10800501,
+    name='CombatSkill_10800501',
+    cn='坚盾乱打',
+    en='',
+    jp='堅盾乱打',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_00.png',
+    icon_file='assets/combat/icons/8abe938aa787ad4d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='107%|40%|94%|18%|40%', text_level=5),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='118%|44%|103%|20%|44%', text_level=5),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='128%|48%|113%|22%|48%', text_level=5),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='139%|52%|122%|23%|52%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='150%|56%|132%|25%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='161%|60%|141%|27%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='171%|64%|150%|29%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='182%|68%|160%|31%|68%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='193%|72%|169%|32%|72%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='203%|76%|179%|34%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='214%|80%|188%|36%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='225%|84%|197%|38%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            5,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<colo'
+                'r=#d58a6c>地属性伤害</color>。\n\n【重击】长按攻击键，可进入防御姿态，期间受到的伤害减少95%，自身韧性'
+                '效果提升2级。\n防御姿态下，长按攻击键超过3秒或者自身被命中1次后，松开攻击键会触发反击，对敌方造成{2}攻'
+                '击力的<color=#d25556>火属性伤害</color>，并获得自身防御力200%的护盾，持续24秒。切换主控角色时，可继承'
+                '该护盾。\n与卡塔露精准防御获得的护盾相同，可互相刷新。\n反击时，处于无敌状态，切换主控角色时不打断该技'
+                '能施放。\n\n【闪击】造成{3}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{4}攻击力的<colo'
+                'r=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<colo'
+                'r=#d58a6c>地属性伤害</color>。\n\n【重击】长按攻击键，可进入防御姿态，期间受到的伤害减少95%，自身韧性'
+                '效果提升2级。\n防御姿态下，长按攻击键超过3秒或者自身被命中1次后，松开攻击键会触发反击，对敌方造成{2}攻'
+                '击力的<color=#d25556>火属性伤害</color>，并获得自身防御力200%的护盾，持续24秒。切换主控角色时，可继承'
+                '该护盾。\n与卡塔露精准防御获得的护盾相同，可互相刷新。\n反击时，处于无敌状态，切换主控角色时不打断该技'
+                '能施放。\n\n【闪击】造成{3}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{4}攻击力的<colo'
+                'r=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<colo'
+                'r=#d58a6c>地属性伤害</color>。\n\n【重击】长按攻击键，可进入防御姿态，期间受到的伤害减少95%，自身韧性'
+                '效果提升2级。\n防御姿态下，长按攻击键超过3秒或者自身被命中1次后，松开攻击键会触发反击，对敌方造成{2}攻'
+                '击力的<color=#d25556>火属性伤害</color>，并获得自身防御力200%的护盾，持续24秒。切换主控角色时，可继承'
+                '该护盾。\n与卡塔露精准防御获得的护盾相同，可互相刷新。\n反击时，处于无敌状态，切换主控角色时不打断该技'
+                '能施放。\n\n【闪击】造成{3}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{4}攻击力的<colo'
+                'r=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<colo'
+                'r=#d58a6c>地属性伤害</color>。\n\n【重击】长按攻击键，可进入防御姿态，期间受到的伤害减少95%，自身韧性'
+                '效果提升2级。\n防御姿态下，长按攻击键超过3秒或者自身被命中1次后，松开攻击键会触发反击，对敌方造成{2}攻'
+                '击力的<color=#d25556>火属性伤害</color>，并获得自身防御力200%的护盾，持续24秒。切换主控角色时，可继承'
+                '该护盾。\n与卡塔露精准防御获得的护盾相同，可互相刷新。\n反击时，处于无敌状态，切换主控角色时不打断该技'
+                '能施放。\n\n【闪击】造成{3}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{4}攻击力的<colo'
+                'r=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<colo'
+                'r=#d58a6c>地属性伤害</color>。\n\n【重击】长按攻击键，可进入防御姿态，期间受到的伤害减少95%，自身韧性'
+                '效果提升2级。\n防御姿态下，长按攻击键超过3秒或者自身被命中1次后，松开攻击键会触发反击，对敌方造成{2}攻'
+                '击力的<color=#d25556>火属性伤害</color>，并获得自身防御力200%的护盾，持续24秒。切换主控角色时，可继承'
+                '该护盾。\n与卡塔露精准防御获得的护盾相同，可互相刷新。\n反击时，处于无敌状态，切换主控角色时不打断该技'
+                '能施放。\n\n【闪击】造成{3}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{4}攻击力的<colo'
+                'r=#d25556>火属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#d25556>火属性伤害</color>与{1}攻击力的<colo'
+                'r=#d58a6c>地属性伤害</color>。\n\n【重击】长按攻击键，可进入防御姿态，期间受到的伤害减少95%，自身韧性'
+                '效果提升2级。\n防御姿态下，长按攻击键超过3秒或者自身被命中1次后，松开攻击键会触发反击，对敌方造成{2}攻'
+                '击力的<color=#d25556>火属性伤害</color>，并获得自身防御力200%的护盾，持续24秒。切换主控角色时，可继承'
+                '该护盾。\n与卡塔露精准防御获得的护盾相同，可互相刷新。\n反击时，处于无敌状态，切换主控角色时不打断该技'
+                '能施放。\n\n【闪击】造成{3}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{4}攻击力的<colo'
+                'r=#d25556>火属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 重击
+CombatSkill_10800510 = CombatSkill(
+    id=10800510,
+    name='CombatSkill_10800510',
+    cn='重击',
+    en='',
+    jp='チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800501,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_00.png',
+    icon_file='assets/combat/icons/8abe938aa787ad4d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='86%', text_level=0),),
+    descriptions=(),
+)
+# 下落攻击
+CombatSkill_10800511 = CombatSkill(
+    id=10800511,
+    name='CombatSkill_10800511',
+    cn='下落攻击',
+    en='',
+    jp='落下攻撃',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800501,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_00.png',
+    icon_file='assets/combat/icons/8abe938aa787ad4d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 掩身冲锋
+CombatSkill_10800512 = CombatSkill(
+    id=10800512,
+    name='CombatSkill_10800512',
+    cn='掩身冲锋',
+    en='',
+    jp='隠れ身の猛攻',
+    skill_type=1,
+    display_type=1,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_03.png',
+    icon_file='assets/combat/icons/e15d9600a613e646.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='325%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='358%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='390%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='423%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='455%|56%', text_level=3),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='488%|60%', text_level=7),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='520%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='553%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='585%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='618%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='650%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='683%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。\n若拥有重击，精准防御或星决技获得的'
+                '护盾，则最后一击可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</'
+                'color></link>或1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color>'
+                '</link>，造成1次对应属性超限伤害，使敌方受到的伤害提高10%，持续24秒。\n施放星鸣技后，获得1枚<img name='
+                '"tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星鸣技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。\n若拥有重击，精准防御或星决技获得的'
+                '护盾，则最后一击可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</'
+                'color></link>或1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color>'
+                '</link>，造成1次对应属性超限伤害，使敌方受到的伤害提高10%，持续24秒。\n施放星鸣技后，获得1枚<img name='
+                '"tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。\n若拥有重击，精准防御或星决技获得的'
+                '护盾，则最后一击可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</'
+                'color></link>或1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color>'
+                '</link>，造成1次对应属性超限伤害，使敌方受到的伤害提高10%，持续24秒。\n施放星鸣技后，获得1枚<img name='
+                '"tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。\n若拥有重击，精准防御或星决技获得的'
+                '护盾，则最后一击可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</'
+                'color></link>或1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color>'
+                '</link>，造成1次对应属性超限伤害，使敌方受到的伤害提高10%，持续24秒。\n施放星鸣技后，获得1枚<img name='
+                '"tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。\n若拥有重击，精准防御或星决技获得的'
+                '护盾，则最后一击可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</'
+                'color></link>或1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color>'
+                '</link>，造成1次对应属性超限伤害，使敌方受到的伤害提高10%，持续24秒。\n施放星鸣技后，获得1枚<img name='
+                '"tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。\n若拥有重击，精准防御或星决技获得的'
+                '护盾，则最后一击可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</'
+                'color></link>或1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color>'
+                '</link>，造成1次对应属性超限伤害，使敌方受到的伤害提高10%，持续24秒。\n施放星鸣技后，获得1枚<img name='
+                '"tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。\n若拥有重击，精准防御或星决技获得的'
+                '护盾，则最后一击可消耗1枚<img name="tex_icon_skilldesc_fire" /><link=explain#3><color=#d25556>火印记</'
+                'color></link>或1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color>'
+                '</link>，造成1次对应属性超限伤害，使敌方受到的伤害提高10%，持续24秒。\n施放星鸣技后，获得1枚<img name='
+                '"tex_icon_skilldesc_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>。\n切换主控角色时不'
+                '打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 弯角的意志
+CombatSkill_10800513 = CombatSkill(
+    id=10800513,
+    name='CombatSkill_10800513',
+    cn='弯角的意志',
+    en='',
+    jp='角曲がりの意志',
+    skill_type=1,
+    display_type=2,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_01.png',
+    icon_file='assets/combat/icons/4548838c9d513744.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='550%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='605%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='660%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='715%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='770%', text_level=3),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='825%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='880%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='935%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='990%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='1045%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='1100%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='1155%', text_level=11),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星决技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>，获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，并获得自身防御力400%的护盾，持续24秒。'
+                '切换主控角色时，可继承该护盾。\n可与其他护盾并存。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>，获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，并获得自身防御力400%的护盾，持续24秒。'
+                '切换主控角色时，可继承该护盾。\n可与其他护盾并存。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>，获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，并获得自身防御力400%的护盾，持续24秒。'
+                '切换主控角色时，可继承该护盾。\n可与其他护盾并存。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>，获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，并获得自身防御力400%的护盾，持续24秒。'
+                '切换主控角色时，可继承该护盾。\n可与其他护盾并存。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>，获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，并获得自身防御力400%的护盾，持续24秒。'
+                '切换主控角色时，可继承该护盾。\n可与其他护盾并存。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>，获得1枚<img name="tex_icon_skilldesc'
+                '_earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，并获得自身防御力400%的护盾，持续24秒。'
+                '切换主控角色时，可继承该护盾。\n可与其他护盾并存。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10800514 = CombatSkill(
+    id=10800514,
+    name='CombatSkill_10800514',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10800515 = CombatSkill(
+    id=10800515,
+    name='CombatSkill_10800515',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800501,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_00.png',
+    icon_file='assets/combat/icons/8abe938aa787ad4d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_10800516 = CombatSkill(
+    id=10800516,
+    name='CombatSkill_10800516',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_00.png',
+    icon_file='assets/combat/icons/8abe938aa787ad4d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 不屈者
+CombatSkill_10800522 = CombatSkill(
+    id=10800522,
+    name='CombatSkill_10800522',
+    cn='不屈者',
+    en='',
+    jp='不屈の信念',
+    skill_type=1,
+    display_type=5,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_04.png',
+    icon_file='assets/combat/icons/311d486e1782bd01.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='150%|86%|150%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='165%|95%|165%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='180%|103%|180%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='195%|112%|195%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='210%|120%|210%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='225%|129%|225%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='240%|138%|240%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='255%|146%|255%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='270%|155%|270%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='285%|163%|285%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='300%|172%|300%', text_level=9),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='315%|181%|315%', text_level=9),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。若拥有重击，精准防御或'
+                '星决技获得的护盾，主控角色获得卡塔露防御力20%的攻击力，持续24秒。切换主控角色时，可继承该效果。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击'
+                '，造成{2}攻击力的<color=#d25556>火属性伤害</color>，并获得自身基础防御力200%的护盾，持续24秒。切换主控'
+                '角色时，可继承该护盾。\n与卡塔露重击获得的护盾相同，可互相刷新。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。若拥有重击，精准防御或'
+                '星决技获得的护盾，主控角色获得卡塔露防御力20%的攻击力，持续24秒。切换主控角色时，可继承该效果。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击'
+                '，造成{2}攻击力的<color=#d25556>火属性伤害</color>，并获得自身基础防御力200%的护盾，持续24秒。切换主控'
+                '角色时，可继承该护盾。\n与卡塔露重击获得的护盾相同，可互相刷新。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。若拥有重击，精准防御或'
+                '星决技获得的护盾，主控角色获得卡塔露防御力20%的攻击力，持续24秒。切换主控角色时，可继承该效果。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击'
+                '，造成{2}攻击力的<color=#d25556>火属性伤害</color>，并获得自身基础防御力200%的护盾，持续24秒。切换主控'
+                '角色时，可继承该护盾。\n与卡塔露重击获得的护盾相同，可互相刷新。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。若拥有重击，精准防御或'
+                '星决技获得的护盾，主控角色获得卡塔露防御力20%的攻击力，持续24秒。切换主控角色时，可继承该效果。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击'
+                '，造成{2}攻击力的<color=#d25556>火属性伤害</color>，并获得自身基础防御力200%的护盾，持续24秒。切换主控'
+                '角色时，可继承该护盾。\n与卡塔露重击获得的护盾相同，可互相刷新。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}防御力的<color=#d58a6c>地属性伤害</color>。若拥有重击，精准防御或'
+                '星决技获得的护盾，主控角色获得卡塔露防御力20%的攻击力，持续24秒。切换主控角色时，可继承该效果。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d25556>火属性伤害</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击'
+                '，造成{2}攻击力的<color=#d25556>火属性伤害</color>，并获得自身基础防御力200%的护盾，持续24秒。切换主控'
+                '角色时，可继承该护盾。\n与卡塔露重击获得的护盾相同，可互相刷新。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10800524 = CombatSkill(
+    id=10800524,
+    name='CombatSkill_10800524',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10800525 = CombatSkill(
+    id=10800525,
+    name='CombatSkill_10800525',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800522,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_108005_00.png',
+    icon_file='assets/combat/icons/8abe938aa787ad4d.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10800526 = CombatSkill(
+    id=10800526,
+    name='CombatSkill_10800526',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800512,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10800527 = CombatSkill(
+    id=10800527,
+    name='CombatSkill_10800527',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10800522,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 备用技能
+CombatSkill_10800548 = CombatSkill(
+    id=10800548,
+    name='CombatSkill_10800548',
+    cn='备用技能',
+    en='',
+    jp='予備スキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 哈库茵剑舞
+CombatSkill_10900101 = CombatSkill(
+    id=10900101,
+    name='CombatSkill_10900101',
+    cn='哈库茵剑舞',
+    en='',
+    jp='ハクオン剣舞',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='363%|203%|189%|40%|68%', text_level=3),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='399%|223%|208%|44%|75%', text_level=3),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='436%|244%|227%|48%|82%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='472%|264%|246%|52%|88%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='508%|284%|265%|56%|95%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='545%|305%|284%|60%|102%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='581%|325%|302%|64%|109%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='617%|345%|321%|68%|116%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='653%|365%|340%|72%|122%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='690%|386%|359%|76%|129%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='726%|406%|378%|80%|136%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='762%|426%|397%|84%|143%', text_level=12),
+    ),
+    descriptions=(
+        (
+            3,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>与至多{1}攻击力的<'
+                'color=#d2915d>风属性伤害</color>。\n拥有「璀璨」效果时，第四段攻击命中后，可消耗1枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次超限伤害。第五段攻击'
+                '命中后，获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color><'
+                '/link>。\n\n【重击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。拥有<img name="tex_icon_skilldes'
+                'c_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>时，每击额外恢复1点星决蓄能。\n\n【闪'
+                '击】造成{3}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>与至多{1}攻击力的<'
+                'color=#d2915d>风属性伤害</color>。\n拥有「璀璨」效果时，第四段攻击命中后，可消耗1枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次超限伤害。第五段攻击'
+                '命中后，获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color><'
+                '/link>。\n\n【重击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。拥有<img name="tex_icon_skilldes'
+                'c_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>时，每击额外恢复1点星决蓄能。\n\n【闪'
+                '击】造成{3}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>与至多{1}攻击力的<'
+                'color=#d2915d>风属性伤害</color>。\n拥有「璀璨」效果时，第四段攻击命中后，可消耗1枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次超限伤害。第五段攻击'
+                '命中后，获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color><'
+                '/link>。\n\n【重击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。拥有<img name="tex_icon_skilldes'
+                'c_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>时，每击额外恢复1点星决蓄能。\n\n【闪'
+                '击】造成{3}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>与至多{1}攻击力的<'
+                'color=#d2915d>风属性伤害</color>。\n拥有「璀璨」效果时，第四段攻击命中后，可消耗1枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次超限伤害。第五段攻击'
+                '命中后，获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color><'
+                '/link>。\n\n【重击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。拥有<img name="tex_icon_skilldes'
+                'c_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>时，每击额外恢复1点星决蓄能。\n\n【闪'
+                '击】造成{3}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>与至多{1}攻击力的<'
+                'color=#d2915d>风属性伤害</color>。\n拥有「璀璨」效果时，第四段攻击命中后，可消耗1枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次超限伤害。第五段攻击'
+                '命中后，获得1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color><'
+                '/link>。\n\n【重击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。拥有<img name="tex_icon_skilldes'
+                'c_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>时，每击额外恢复1点星决蓄能。\n\n【闪'
+                '击】造成{3}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#6f75d4>雷属性'
+                '伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 哈库茵剑舞
+CombatSkill_10900110 = CombatSkill(
+    id=10900110,
+    name='CombatSkill_10900110',
+    cn='哈库茵剑舞',
+    en='',
+    jp='ハクオン剣舞',
+    skill_type=1,
+    display_type=1,
+    element=4,
+    parent=10900101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# 生活技能
+CombatSkill_10900111 = CombatSkill(
+    id=10900111,
+    name='CombatSkill_10900111',
+    cn='生活技能',
+    en='',
+    jp='生活スキル',
+    skill_type=1,
+    display_type=4,
+    element=4,
+    parent=10900101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 涌雷动之跃
+CombatSkill_10900112 = CombatSkill(
+    id=10900112,
+    name='CombatSkill_10900112',
+    cn='涌雷动之跃',
+    en='',
+    jp='躍動せし雷轟',
+    skill_type=1,
+    display_type=1,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_03.png',
+    icon_file='assets/combat/icons/69f07ac0a377e2df.webp',
+    cool_down=15000,
+    cool_down_count=2,
+    cool_down_count_default=2,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=15000, sp_cost=0, value='144%|126%|40%', text_level=2),
+        SkillLevel(level=2, cool_down=15000, sp_cost=0, value='158%|139%|44%', text_level=2),
+        SkillLevel(level=3, cool_down=15000, sp_cost=0, value='173%|151%|48%', text_level=2),
+        SkillLevel(level=4, cool_down=15000, sp_cost=0, value='187%|164%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=15000, sp_cost=0, value='202%|176%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=15000, sp_cost=0, value='216%|189%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=15000, sp_cost=0, value='230%|202%|64%', text_level=5),
+        SkillLevel(level=8, cool_down=15000, sp_cost=0, value='245%|214%|68%', text_level=10),
+        SkillLevel(level=9, cool_down=15000, sp_cost=0, value='259%|227%|72%', text_level=10),
+        SkillLevel(level=10, cool_down=15000, sp_cost=0, value='274%|239%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=15000, sp_cost=0, value='288%|252%|80%', text_level=10),
+        SkillLevel(level=12, cool_down=15000, sp_cost=0, value='302%|265%|84%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】星鸣技可充能2次。对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放过程中，再次'
+                '按攻击键可派生追击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命'
+                '中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</col'
+                'or></link>，造成1次超限伤害。\n追击后可派生普攻第四段。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】星鸣技可充能2次。对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放过程中，再次'
+                '按攻击键可派生追击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命'
+                '中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</col'
+                'or></link>，造成1次超限伤害。\n追击后可派生普攻第四段。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】星鸣技可充能2次。对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放过程中，再次'
+                '按攻击键可派生追击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命'
+                '中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</col'
+                'or></link>，造成1次超限伤害。\n追击后可派生普攻第四段。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】星鸣技可充能2次。对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放过程中，再次'
+                '按攻击键可派生追击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命'
+                '中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</col'
+                'or></link>，造成1次超限伤害。\n追击后可派生普攻第四段。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】星鸣技可充能2次。对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放过程中，再次'
+                '按攻击键可派生追击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命'
+                '中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</col'
+                'or></link>，造成1次超限伤害。\n追击后可派生普攻第四段。\n切换主控角色时不打断该技能施放。\n\n【星结合'
+                '击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 绽华章之舞
+CombatSkill_10900113 = CombatSkill(
+    id=10900113,
+    name='CombatSkill_10900113',
+    cn='绽华章之舞',
+    en='',
+    jp='華麗なる剣舞楽章',
+    skill_type=1,
+    display_type=2,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_01.png',
+    icon_file='assets/combat/icons/0f7725987bcb4870.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='684%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='752%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='821%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='889%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='958%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1026%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1094%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1163%', text_level=6),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1231%', text_level=6),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='1300%', text_level=6),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='1368%', text_level=6),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='1436%', text_level=6),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon'
+                '_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与至多2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>，至多触发2次超限伤害，每次消耗'
+                '单属性的全部印记，造成该属性的超限伤害。施放星决技后，立刻刷新星鸣技冷却时间。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_10900114 = CombatSkill(
+    id=10900114,
+    name='CombatSkill_10900114',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10900115 = CombatSkill(
+    id=10900115,
+    name='CombatSkill_10900115',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10900101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_10900116 = CombatSkill(
+    id=10900116,
+    name='CombatSkill_10900116',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 凝飓风之旋
+CombatSkill_10900121 = CombatSkill(
+    id=10900121,
+    name='CombatSkill_10900121',
+    cn='凝飓风之旋',
+    en='',
+    jp='烈風旋',
+    skill_type=1,
+    display_type=5,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_07.png',
+    icon_file='assets/combat/icons/d9ab010bb62ec7e8.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='180%|126%|69%|70%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='198%|139%|76%|77%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='216%|151%|83%|84%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='234%|164%|90%|91%', text_level=1),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='252%|176%|97%|98%', text_level=7),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='270%|189%|104%|105%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='288%|202%|110%|112%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='306%|214%|117%|119%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='324%|227%|124%|126%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='342%|239%|131%|133%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='360%|252%|138%|140%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='378%|265%|145%|147%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
+                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
+                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
+                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
+                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
+                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
+                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
+                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
+                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
+                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
+                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
+                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
+                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
+                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
+                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
+                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
+                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
+                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
+                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
+                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
+                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
+                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
+                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
+                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
+                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。\n施放星携技后普攻，可派生追'
+                '击，造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，并获得「璀璨」效果，持续8秒。命中敌方后，可消耗1'
+                '枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>造成1次'
+                '超限伤害。\n追击后可派生普攻第四段。\n\n【极限反击】造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，'
+                '并获得「璀璨」效果，持续8秒。\n\n【完美招架】格挡敌方本次攻击，并可反击，造成{3}攻击力的<color=#6f75d4'
+                '>雷属性伤害</color>。拥有「璀璨」效果时，命中敌方后，可消耗1枚<img name="tex_icon_skilldesc_thunder" /'
+                '><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次超限伤害。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10900124 = CombatSkill(
+    id=10900124,
+    name='CombatSkill_10900124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10900125 = CombatSkill(
+    id=10900125,
+    name='CombatSkill_10900125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10900121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10900126 = CombatSkill(
+    id=10900126,
+    name='CombatSkill_10900126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10900112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109001_00.png',
+    icon_file='assets/combat/icons/0ad451a066c6edd2.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10900127 = CombatSkill(
+    id=10900127,
+    name='CombatSkill_10900127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=4,
+    parent=10900121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 被动
+CombatSkill_10900148 = CombatSkill(
+    id=10900148,
+    name='CombatSkill_10900148',
+    cn='被动',
+    en='',
+    jp='パッシブ',
+    skill_type=1,
+    display_type=3,
+    element=4,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 流水贯石
+CombatSkill_10900201 = CombatSkill(
+    id=10900201,
+    name='CombatSkill_10900201',
+    cn='流水贯石',
+    en='',
+    jp='流水穿',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109002_00.png',
+    icon_file='assets/combat/icons/84a416d4b73e48f8.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='441%|50%|50%|350%|300%|51%|60%', text_level=5),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='485%|55%|55%|385%|330%|56.1%|66%', text_level=5),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='529%|60%|60%|420%|360%|61.2%|72%', text_level=5),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='573%|65%|65%|455%|390%|66.3%|78%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='617%|70%|70%|490%|420%|71.4%|84%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='662%|75%|75%|525%|450%|76.5%|90%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='706%|80%|80%|560%|480%|81.6%|96%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='750%|85%|85%|595%|510%|86.7%|102%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='794%|90%|90%|630%|540%|91.8%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='838%|95%|95%|665%|570%|96.9%|114%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='882%|100%|100%|700%|600%|102%|120%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='926%|105%|105%|735%|630%|107.1%|126%', text_level=10),
+    ),
+    descriptions=(
+        (
+            5,
+            (
+                '【普攻】至多六段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第六段使自'
+                '身获得「勇毅」效果，持续8秒。命中敌方后，可获得1枚<img name="tex_icon_skilldesc_water" /><link=explain'
+                '#2><color=#02a0e9>水印记</color></link>。\n拥有「勇毅」效果时，自身韧性效果提升。\n\n【重击】蓄力后全'
+                '力突刺，对敌方造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n蓄力冲刺结束，造成{2}攻击力的<color='
+                '#cfb55d>光属性伤害</color>。\n拥有「勇毅」效果时，满蓄力突刺改为重击第二型，投枪造成{3}攻击力的<color='
+                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n施放星鸣技或星决技后8秒内，拥有2枚<img name="tex_ico'
+                'n_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}。技能结束后施放'
+                '普攻，可直接施放普攻第五段。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力的<color=#02a0e'
+                '9>水属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多六段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第六段使自'
+                '身获得「勇毅」效果，持续8秒。命中敌方后，可获得1枚<img name="tex_icon_skilldesc_water" /><link=explain'
+                '#2><color=#02a0e9>水印记</color></link>。\n拥有「勇毅」效果时，自身韧性效果提升。\n\n【重击】蓄力后全'
+                '力突刺，对敌方造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n蓄力冲刺结束，造成{2}攻击力的<color='
+                '#cfb55d>光属性伤害</color>。\n拥有「勇毅」效果时，满蓄力突刺改为重击第二型，投枪造成{3}攻击力的<color='
+                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n施放星鸣技或星决技后8秒内，拥有2枚<img name="tex_ico'
+                'n_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}。技能结束后施放'
+                '普攻，可直接施放普攻第五段。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力的<color=#02a0e'
+                '9>水属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多六段多段攻击，对敌方造成至多{0}攻击力的<color=#02a0e9>水属性伤害</color>。\n普攻第六段使自'
+                '身获得「勇毅」效果，持续8秒。命中敌方后，可获得1枚<img name="tex_icon_skilldesc_water" /><link=explain'
+                '#2><color=#02a0e9>水印记</color></link>。\n拥有「勇毅」效果时，自身韧性效果提升。\n\n【重击】蓄力后全'
+                '力突刺，对敌方造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n蓄力冲刺结束，造成{2}攻击力的<color='
+                '#cfb55d>光属性伤害</color>。\n拥有「勇毅」效果时，满蓄力突刺改为重击第二型，投枪造成{3}攻击力的<color='
+                '#cfb55d>光属性伤害</color>，并移除「勇毅」效果。\n施放星鸣技或星决技后8秒内，拥有2枚<img name="tex_ico'
+                'n_skilldesc_water" /><link=explain#2><color=#02a0e9>水印记</color></link>或2枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>时，投枪伤害提高{4}。技能结束后施放'
+                '普攻，可直接施放普攻第五段。\n切换主控角色时不打断该技能施放。\n\n【闪击】造成{5}攻击力的<color=#02a0e'
+                '9>水属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_10900210 = CombatSkill(
+    id=10900210,
+    name='CombatSkill_10900210',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10900201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_10900211 = CombatSkill(
+    id=10900211,
+    name='CombatSkill_10900211',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10900201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 旋光
+CombatSkill_10900212 = CombatSkill(
+    id=10900212,
+    name='CombatSkill_10900212',
+    cn='旋光',
+    en='',
+    jp='旋光',
+    skill_type=1,
+    display_type=1,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109002_03.png',
+    icon_file='assets/combat/icons/7f44d73a06039e3e.webp',
+    cool_down=16000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=16000, sp_cost=0, value='460%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=16000, sp_cost=0, value='506%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=16000, sp_cost=0, value='552%|48%', text_level=4),
+        SkillLevel(level=4, cool_down=16000, sp_cost=0, value='598%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=16000, sp_cost=0, value='644%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=16000, sp_cost=0, value='690%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=16000, sp_cost=0, value='736%|64%', text_level=5),
+        SkillLevel(level=8, cool_down=16000, sp_cost=0, value='782%|68%', text_level=10),
+        SkillLevel(level=9, cool_down=16000, sp_cost=0, value='828%|72%', text_level=10),
+        SkillLevel(level=10, cool_down=16000, sp_cost=0, value='874%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=16000, sp_cost=0, value='920%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=16000, sp_cost=0, value='966%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，将敌方拉至近身。\n自身获得「勇毅」效果，持'
+                '续8秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</col'
+                'or>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，将敌方拉至近身。\n自身获得「勇毅」效果，持'
+                '续8秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</col'
+                'or>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，将敌方拉至近身。\n自身获得「勇毅」效果，持'
+                '续8秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</col'
+                'or>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，将敌方拉至近身。\n自身获得「勇毅」效果，持'
+                '续8秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</col'
+                'or>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，将敌方拉至近身。\n自身获得「勇毅」效果，持'
+                '续8秒。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</col'
+                'or>。'
+            ),
+        ),
+    ),
+)
+# 恒世之枪
+CombatSkill_10900213 = CombatSkill(
+    id=10900213,
+    name='CombatSkill_10900213',
+    cn='恒世之枪',
+    en='',
+    jp='永世の槍',
+    skill_type=1,
+    display_type=2,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109002_01.png',
+    icon_file='assets/combat/icons/52087735e4f8caac.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='1540%|657%', text_level=4),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1588%|707%', text_level=4),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1733%|772%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1877%|836%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='2022%|900%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='2166%|965%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='2310%|1029%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='2455%|1093%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='2599%|1157%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2744%|1222%', text_level=8),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='2888%|1286%', text_level=8),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='3032%|1350%', text_level=8),
+    ),
+    descriptions=(
+        (
+            4,
+            (
+                '【星决技】造成总伤害为{0}攻击力的<color=#cfb55d>光属性伤害</color>。命中敌方时，获得1枚<img name="tex_'
+                'icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n自身获得「勇毅」效果，'
+                '持续8秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】造成总伤害为{0}攻击力的<color=#cfb55d>光属性伤害</color>。命中敌方时，获得1枚<img name="tex_'
+                'icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n自身获得「勇毅」效果，'
+                '持续8秒。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】造成总伤害为{0}攻击力的<color=#cfb55d>光属性伤害</color>。命中敌方时，获得1枚<img name="tex_'
+                'icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n自身获得「勇毅」效果，'
+                '持续8秒。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】造成总伤害为{0}攻击力的<color=#cfb55d>光属性伤害</color>。命中敌方时，获得1枚<img name="tex_'
+                'icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n自身获得「勇毅」效果，'
+                '持续8秒。'
+            ),
+        ),
+    ),
+)
+# 闪避
+CombatSkill_10900214 = CombatSkill(
+    id=10900214,
+    name='CombatSkill_10900214',
+    cn='闪避',
+    en='',
+    jp='回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_10900215 = CombatSkill(
+    id=10900215,
+    name='CombatSkill_10900215',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=10900201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_10900216 = CombatSkill(
+    id=10900216,
+    name='CombatSkill_10900216',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 踏波
+CombatSkill_10900221 = CombatSkill(
+    id=10900221,
+    name='CombatSkill_10900221',
+    cn='踏波',
+    en='',
+    jp='踏波',
+    skill_type=1,
+    display_type=5,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109002_07.png',
+    icon_file='assets/combat/icons/5f9746e999887fcc.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=3,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='260%|87%|110%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='286%|96%|121%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='312%|104%|132%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='338%|113%|143%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='364%|122%|154%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='390%|131%|165%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='416%|139%|176%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='442%|148%|187%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='468%|157%|198%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='494%|165%|209%', text_level=7),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='520%|174%|220%', text_level=7),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='546%|183%|231%', text_level=7),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n蓄力后全力突刺并发动投枪，对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</colo'
+                'r>。一定时间内按攻击键，可直接施放普攻第五段。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害'
+                '</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>'
+                '。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】入场时触发。\n蓄力后全力突刺并发动投枪，对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</colo'
+                'r>。一定时间内按攻击键，可直接施放普攻第五段。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害'
+                '</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>'
+                '。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】入场时触发。\n蓄力后全力突刺并发动投枪，对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</colo'
+                'r>。一定时间内按攻击键，可直接施放普攻第五段。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害'
+                '</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>'
+                '。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n蓄力后全力突刺并发动投枪，对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</colo'
+                'r>。一定时间内按攻击键，可直接施放普攻第五段。\n\n【极限反击】造成{1}攻击力的<color=#02a0e9>水属性伤害'
+                '</color>。\n\n【精准防御】格挡本次敌方伤害，并可反击，造成{2}攻击力的<color=#02a0e9>水属性伤害</color>'
+                '。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_10900224 = CombatSkill(
+    id=10900224,
+    name='CombatSkill_10900224',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_10900225 = CombatSkill(
+    id=10900225,
+    name='CombatSkill_10900225',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=10900221,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_10900226 = CombatSkill(
+    id=10900226,
+    name='CombatSkill_10900226',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10900212,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_109002_00.png',
+    icon_file='assets/combat/icons/84a416d4b73e48f8.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_10900227 = CombatSkill(
+    id=10900227,
+    name='CombatSkill_10900227',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=10900221,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 格挡
+CombatSkill_10900248 = CombatSkill(
+    id=10900248,
+    name='CombatSkill_10900248',
+    cn='格挡',
+    en='',
+    jp='ブロック',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 疾风投羽
+CombatSkill_11100101 = CombatSkill(
+    id=11100101,
+    name='CombatSkill_11100101',
+    cn='疾风投羽',
+    en='',
+    jp='疾風の羽槍',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_111001_00.png',
+    icon_file='assets/combat/icons/9cbc994c9b3ed3bf.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='263%|105%|150%|180%|100%|51%|60%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='289%|116%|165%|198%|110%|56%|66%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='316%|126%|180%|216%|120%|61%|72%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='342%|137%|195%|234%|130%|66%|78%', text_level=2),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='368%|147%|210%|252%|140%|71%|84%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='395%|158%|225%|270%|150%|77%|90%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='421%|168%|240%|288%|160%|82%|96%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='447%|179%|255%|306%|170%|87%|102%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='473%|189%|270%|324%|180%|92%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='500%|200%|285%|342%|190%|97%|114%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='526%|210%|300%|360%|200%|102%|120%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='552%|221%|315%|378%|210%|107%|126%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n发起攻击后，在'
+                '恰当的时机按攻击键，可触发追击，至多可连续触发3次。\n三段追击分别对敌方造成{1}/{2}/{3}攻击力的<color=#'
+                'd2915d>风属性伤害</color>，追击第二段或第三段命中敌方时，可消耗1枚<img name="tex_icon_skilldesc_wind" '
+                '/><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_thunder" /><l'
+                'ink=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤'
+                '害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠'
+                '加6层，持续至敌方架势槽恢复为止。\n施放追击期间，自身韧性效果提高。\n施放追击第三段期间，切换主控角色'
+                '时不打断该技能施放。\n\n【重击】造成6次总计{4}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】'
+                '造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d2915d>风属性伤害'
+                '</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n发起攻击后，在'
+                '恰当的时机按攻击键，可触发追击，至多可连续触发3次。\n三段追击分别对敌方造成{1}/{2}/{3}攻击力的<color=#'
+                'd2915d>风属性伤害</color>，追击第二段或第三段命中敌方时，可消耗1枚<img name="tex_icon_skilldesc_wind" '
+                '/><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_thunder" /><l'
+                'ink=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤'
+                '害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠'
+                '加6层，持续至敌方架势槽恢复为止。\n施放追击期间，自身韧性效果提高。\n施放追击第三段期间，切换主控角色'
+                '时不打断该技能施放。\n\n【重击】造成6次总计{4}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】'
+                '造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d2915d>风属性伤害'
+                '</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n发起攻击后，在'
+                '恰当的时机按攻击键，可触发追击，至多可连续触发3次。\n三段追击分别对敌方造成{1}/{2}/{3}攻击力的<color=#'
+                'd2915d>风属性伤害</color>，追击第二段或第三段命中敌方时，可消耗1枚<img name="tex_icon_skilldesc_wind" '
+                '/><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_thunder" /><l'
+                'ink=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤'
+                '害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠'
+                '加6层，持续至敌方架势槽恢复为止。\n施放追击期间，自身韧性效果提高。\n施放追击第三段期间，切换主控角色'
+                '时不打断该技能施放。\n\n【重击】造成6次总计{4}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】'
+                '造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d2915d>风属性伤害'
+                '</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n发起攻击后，在'
+                '恰当的时机按攻击键，可触发追击，至多可连续触发3次。\n三段追击分别对敌方造成{1}/{2}/{3}攻击力的<color=#'
+                'd2915d>风属性伤害</color>，追击第二段或第三段命中敌方时，可消耗1枚<img name="tex_icon_skilldesc_wind" '
+                '/><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_thunder" /><l'
+                'ink=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤'
+                '害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠'
+                '加6层，持续至敌方架势槽恢复为止。\n施放追击期间，自身韧性效果提高。\n施放追击第三段期间，切换主控角色'
+                '时不打断该技能施放。\n\n【重击】造成6次总计{4}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】'
+                '造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d2915d>风属性伤害'
+                '</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n发起攻击后，在'
+                '恰当的时机按攻击键，可触发追击，至多可连续触发3次。\n三段追击分别对敌方造成{1}/{2}/{3}攻击力的<color=#'
+                'd2915d>风属性伤害</color>，追击第二段或第三段命中敌方时，可消耗1枚<img name="tex_icon_skilldesc_wind" '
+                '/><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_thunder" /><l'
+                'ink=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤'
+                '害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠'
+                '加6层，持续至敌方架势槽恢复为止。\n施放追击期间，自身韧性效果提高。\n施放追击第三段期间，切换主控角色'
+                '时不打断该技能施放。\n\n【重击】造成6次总计{4}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】'
+                '造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d2915d>风属性伤害'
+                '</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#d2915d>风属性伤害</color>。\n发起攻击后，在'
+                '恰当的时机按攻击键，可触发追击，至多可连续触发3次。\n三段追击分别对敌方造成{1}/{2}/{3}攻击力的<color=#'
+                'd2915d>风属性伤害</color>，追击第二段或第三段命中敌方时，可消耗1枚<img name="tex_icon_skilldesc_wind" '
+                '/><link=explain#1><color=#d2915d>风印记</color></link>或1枚<img name="tex_icon_skilldesc_thunder" /><l'
+                'ink=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方架势槽造成大量伤'
+                '害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠'
+                '加6层，持续至敌方架势槽恢复为止。\n施放追击期间，自身韧性效果提高。\n施放追击第三段期间，切换主控角色'
+                '时不打断该技能施放。\n\n【重击】造成6次总计{4}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【闪击】'
+                '造成{5}攻击力的<color=#d2915d>风属性伤害</color>。\n\n【跃击】造成{6}攻击力的<color=#d2915d>风属性伤害'
+                '</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_11100110 = CombatSkill(
+    id=11100110,
+    name='CombatSkill_11100110',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=1,
+    element=6,
+    parent=11100101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='86%', text_level=0),),
+    descriptions=(),
+)
+# 下落攻击
+CombatSkill_11100111 = CombatSkill(
+    id=11100111,
+    name='CombatSkill_11100111',
+    cn='下落攻击',
+    en='',
+    jp='落下攻撃',
+    skill_type=1,
+    display_type=4,
+    element=6,
+    parent=11100101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 斩彻裂空
+CombatSkill_11100112 = CombatSkill(
+    id=11100112,
+    name='CombatSkill_11100112',
+    cn='斩彻裂空',
+    en='',
+    jp='裂空の刃',
+    skill_type=1,
+    display_type=1,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_111001_03.png',
+    icon_file='assets/combat/icons/f42f27a65e76db75.webp',
+    cool_down=18000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=18000, sp_cost=0, value='225%|900%', text_level=1),
+        SkillLevel(level=2, cool_down=18000, sp_cost=0, value='248%|990%', text_level=1),
+        SkillLevel(level=3, cool_down=18000, sp_cost=0, value='270%|1080%', text_level=3),
+        SkillLevel(level=4, cool_down=18000, sp_cost=0, value='293%|1170%', text_level=3),
+        SkillLevel(level=5, cool_down=18000, sp_cost=0, value='315%|1260%', text_level=6),
+        SkillLevel(level=6, cool_down=18000, sp_cost=0, value='338%|1350%', text_level=6),
+        SkillLevel(level=7, cool_down=18000, sp_cost=0, value='360%|1440%', text_level=6),
+        SkillLevel(level=8, cool_down=18000, sp_cost=0, value='383%|1530%', text_level=9),
+        SkillLevel(level=9, cool_down=18000, sp_cost=0, value='405%|1620%', text_level=9),
+        SkillLevel(level=10, cool_down=18000, sp_cost=0, value='428%|1710%', text_level=10),
+        SkillLevel(level=11, cool_down=18000, sp_cost=0, value='450%|1800%', text_level=11),
+        SkillLevel(level=12, cool_down=18000, sp_cost=0, value='473%|1890%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得2枚<img name="tex_icon_skilldesc'
+                '_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。命中后2秒内连按攻击键，必定触发追击，至'
+                '多可连续触发3次。命中后，赋予敌方「烙印」效果，当敌方架势被破坏时，使敌方受到的伤害提高15%，持续15秒。'
+                '\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得2枚<img name="tex_icon_skilldesc'
+                '_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。命中后2秒内连按攻击键，必定触发追击，至'
+                '多可连续触发3次。命中后，赋予敌方「烙印」效果，当敌方架势被破坏时，使敌方受到的伤害提高15%，持续15秒。'
+                '\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得2枚<img name="tex_icon_skilldesc'
+                '_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。命中后2秒内连按攻击键，必定触发追击，至'
+                '多可连续触发3次。命中后，赋予敌方「烙印」效果，当敌方架势被破坏时，使敌方受到的伤害提高15%，持续15秒。'
+                '\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得2枚<img name="tex_icon_skilldesc'
+                '_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。命中后2秒内连按攻击键，必定触发追击，至'
+                '多可连续触发3次。命中后，赋予敌方「烙印」效果，当敌方架势被破坏时，使敌方受到的伤害提高15%，持续15秒。'
+                '\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得2枚<img name="tex_icon_skilldesc'
+                '_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。命中后2秒内连按攻击键，必定触发追击，至'
+                '多可连续触发3次。命中后，赋予敌方「烙印」效果，当敌方架势被破坏时，使敌方受到的伤害提高15%，持续15秒。'
+                '\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得2枚<img name="tex_icon_skilldesc'
+                '_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。命中后2秒内连按攻击键，必定触发追击，至'
+                '多可连续触发3次。命中后，赋予敌方「烙印」效果，当敌方架势被破坏时，使敌方受到的伤害提高15%，持续15秒。'
+                '\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#d2915d>风属性伤害</color>，获得2枚<img name="tex_icon_skilldesc'
+                '_wind" /><link=explain#1><color=#d2915d>风印记</color></link>。命中后2秒内连按攻击键，必定触发追击，至'
+                '多可连续触发3次。命中后，赋予敌方「烙印」效果，当敌方架势被破坏时，使敌方受到的伤害提高15%，持续15秒。'
+                '\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<color=#d2915d>风属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 风暴再临
+CombatSkill_11100113 = CombatSkill(
+    id=11100113,
+    name='CombatSkill_11100113',
+    cn='风暴再临',
+    en='',
+    jp='再臨する嵐',
+    skill_type=1,
+    display_type=2,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_111001_01.png',
+    icon_file='assets/combat/icons/5d55bf881eeabfc7.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='1110%|20%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1221%|22%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1332%|24%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1443%|26%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1554%|28%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1665%|30%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1776%|32%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1887%|34%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1998%|36%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2109%|38%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='2220%|40%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='2331%|42%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】投下长枪，造成总计{0}攻击力的<color=#d2915d>风属性伤害</color>。可消耗2枚<img name="tex_icon'
+                '_skilldesc_wind" /><link=explain#1><color=#d2915d>风印记</color></link>或2枚<img name="tex_icon_skilld'
+                'esc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>，造成1次对应属性超限伤害，并对敌方'
+                '架势槽造成大量伤害，使自身架势破坏效率提高{1}，持续15秒。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：'
+                '使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_11100114 = CombatSkill(
+    id=11100114,
+    name='CombatSkill_11100114',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_11100115 = CombatSkill(
+    id=11100115,
+    name='CombatSkill_11100115',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=11100101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_11100116 = CombatSkill(
+    id=11100116,
+    name='CombatSkill_11100116',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 追猎之翼
+CombatSkill_11100121 = CombatSkill(
+    id=11100121,
+    name='CombatSkill_11100121',
+    cn='追猎之翼',
+    en='',
+    jp='追猟の翼',
+    skill_type=1,
+    display_type=5,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_111001_07.png',
+    icon_file='assets/combat/icons/a9986639503cf23f.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='185%|109%|92%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='204%|120%|101%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='222%|131%|110%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='241%|142%|120%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='259%|153%|129%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='278%|164%|138%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='296%|174%|147%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='315%|185%|156%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='333%|196%|166%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='352%|207%|175%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='370%|218%|184%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='389%|229%|193%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
+                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
+                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
+                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
+                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
+                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
+                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
+                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
+                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
+                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
+                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
+                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
+                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
+                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
+                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
+                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
+                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
+                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
+                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星携技】入场时触发。\n发起追击，造成{0}攻击力的<color=#d2915d>风属性伤害</color>。\n命中敌方后，在恰'
+                '当的时机按攻击键，可触发追击，至多可连续触发3次。\n\n【极限反击】造成{1}攻击力的<color=#d2915d>风属性'
+                '伤害</color>。\n\n【完美招架】反击命中敌方后，对敌方造成{2}攻击力的<color=#d2915d>风属性伤害</color>，'
+                '在恰当的时机按攻击键，可触发追击，至多可连续触发3次。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_11100124 = CombatSkill(
+    id=11100124,
+    name='CombatSkill_11100124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_11100125 = CombatSkill(
+    id=11100125,
+    name='CombatSkill_11100125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=11100121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_11100126 = CombatSkill(
+    id=11100126,
+    name='CombatSkill_11100126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=11100112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_111001_00.png',
+    icon_file='assets/combat/icons/9cbc994c9b3ed3bf.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_11100127 = CombatSkill(
+    id=11100127,
+    name='CombatSkill_11100127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=11100121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 备用技能8
+CombatSkill_11100148 = CombatSkill(
+    id=11100148,
+    name='CombatSkill_11100148',
+    cn='备用技能8',
+    en='',
+    jp='予備スキル8',
+    skill_type=1,
+    display_type=0,
+    element=6,
+    parent=11100101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 女仆的清扫
+CombatSkill_11200101 = CombatSkill(
+    id=11200101,
+    name='CombatSkill_11200101',
+    cn='女仆的清扫',
+    en='',
+    jp='メイドの掃除',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112001_00.png',
+    icon_file='assets/combat/icons/de211a9b7aa62d94.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='381%|61%|195%|48%|290%|60%|54%|68%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='419%|67%|215%|53%|319%|66%|59%|75%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='457%|73%|234%|58%|348%|72%|65%|82%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='495%|79%|254%|62%|377%|78%|70%|88%', text_level=2),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='533%|85%|273%|67%|406%|84%|76%|95%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='572%|92%|293%|72%|435%|90%|81%|102%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='610%|98%|312%|77%|464%|96%|86%|109%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='648%|104%|332%|82%|493%|102%|92%|116%', text_level=9),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='686%|110%|351%|86%|522%|108%|97%|122%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='724%|116%|371%|91%|551%|114%|103%|129%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='762%|122%|390%|96%|580%|120%|108%|136%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='800%|128%|410%|101%|609%|126%|113%|143%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。普攻第二/三段可'
+                '派生重击第二型，普攻第四/五段可派生重击第三型。\n\n【重击】正常施放时无法蓄力，对敌方造成{1}攻击力的<c'
+                'olor=#6f75d4>雷属性伤害</color>。\n在普攻第二/三/四/五段时施放重击，派生特殊重击。\n重击第二型：由普攻'
+                '第二/三段派生。蓄力对敌方造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，满蓄力重击可消耗1枚<img nam'
+                'e="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或1枚<img name="t'
+                'ex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，造成1次对应属性超限伤'
+                '害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的'
+                '非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。可提前结束蓄力对敌方造成{3}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。蓄力过程中，自身韧性效果提升1级。满蓄命中敌方后，获得「怪力」效果，使全队'
+                '架势破坏效率提高30%，持续12秒。自身韧性效果提升，持续12秒。\n切换主控角色时不打断该技能施放。\n重击第'
+                '三型：由普攻第四/五段派生。可蓄力对敌方造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>，可提前结束蓄'
+                '力对敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害</color>。蓄力过程中可自由转向，自身韧性效果提升1级。'
+                '满蓄力重击可消耗至多2枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记<'
+                '/color></link>或至多2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</co'
+                'lor></link>，每消耗1枚印记造成1次该印记对应属性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。满蓄命中敌方后，获得「怪力」效果，使全队架势破坏效率提高30%，持续12秒。\n切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻'
+                '击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。普攻第二/三段可'
+                '派生重击第二型，普攻第四/五段可派生重击第三型。\n\n【重击】正常施放时无法蓄力，对敌方造成{1}攻击力的<c'
+                'olor=#6f75d4>雷属性伤害</color>。\n在普攻第二/三/四/五段时施放重击，派生特殊重击。\n重击第二型：由普攻'
+                '第二/三段派生。蓄力对敌方造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，满蓄力重击可消耗1枚<img nam'
+                'e="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或1枚<img name="t'
+                'ex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，造成1次对应属性超限伤'
+                '害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的'
+                '非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。可提前结束蓄力对敌方造成{3}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。蓄力过程中，自身韧性效果提升1级。满蓄命中敌方后，获得「怪力」效果，使全队'
+                '架势破坏效率提高30%，持续12秒。自身韧性效果提升，持续12秒。\n切换主控角色时不打断该技能施放。\n重击第'
+                '三型：由普攻第四/五段派生。可蓄力对敌方造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>，可提前结束蓄'
+                '力对敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害</color>。蓄力过程中可自由转向，自身韧性效果提升1级。'
+                '满蓄力重击可消耗至多2枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记<'
+                '/color></link>或至多2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</co'
+                'lor></link>，每消耗1枚印记造成1次该印记对应属性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。满蓄命中敌方后，获得「怪力」效果，使全队架势破坏效率提高30%，持续12秒。\n切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻'
+                '击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。普攻第二/三段可'
+                '派生重击第二型，普攻第四/五段可派生重击第三型。\n\n【重击】正常施放时无法蓄力，对敌方造成{1}攻击力的<c'
+                'olor=#6f75d4>雷属性伤害</color>。\n在普攻第二/三/四/五段时施放重击，派生特殊重击。\n重击第二型：由普攻'
+                '第二/三段派生。蓄力对敌方造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，满蓄力重击可消耗1枚<img nam'
+                'e="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或1枚<img name="t'
+                'ex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，造成1次对应属性超限伤'
+                '害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的'
+                '非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。可提前结束蓄力对敌方造成{3}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。蓄力过程中，自身韧性效果提升1级。满蓄命中敌方后，获得「怪力」效果，使全队'
+                '架势破坏效率提高30%，持续12秒。自身韧性效果提升，持续12秒。\n切换主控角色时不打断该技能施放。\n重击第'
+                '三型：由普攻第四/五段派生。可蓄力对敌方造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>，可提前结束蓄'
+                '力对敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害</color>。蓄力过程中可自由转向，自身韧性效果提升1级。'
+                '满蓄力重击可消耗至多2枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记<'
+                '/color></link>或至多2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</co'
+                'lor></link>，每消耗1枚印记造成1次该印记对应属性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。满蓄命中敌方后，获得「怪力」效果，使全队架势破坏效率提高30%，持续12秒。\n切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻'
+                '击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。普攻第二/三段可'
+                '派生重击第二型，普攻第四/五段可派生重击第三型。\n\n【重击】正常施放时无法蓄力，对敌方造成{1}攻击力的<c'
+                'olor=#6f75d4>雷属性伤害</color>。\n在普攻第二/三/四/五段时施放重击，派生特殊重击。\n重击第二型：由普攻'
+                '第二/三段派生。蓄力对敌方造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，满蓄力重击可消耗1枚<img nam'
+                'e="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或1枚<img name="t'
+                'ex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，造成1次对应属性超限伤'
+                '害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的'
+                '非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。可提前结束蓄力对敌方造成{3}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。蓄力过程中，自身韧性效果提升1级。满蓄命中敌方后，获得「怪力」效果，使全队'
+                '架势破坏效率提高30%，持续12秒。自身韧性效果提升，持续12秒。\n切换主控角色时不打断该技能施放。\n重击第'
+                '三型：由普攻第四/五段派生。可蓄力对敌方造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>，可提前结束蓄'
+                '力对敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害</color>。蓄力过程中可自由转向，自身韧性效果提升1级。'
+                '满蓄力重击可消耗至多2枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记<'
+                '/color></link>或至多2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</co'
+                'lor></link>，每消耗1枚印记造成1次该印记对应属性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。满蓄命中敌方后，获得「怪力」效果，使全队架势破坏效率提高30%，持续12秒。\n切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻'
+                '击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。普攻第二/三段可'
+                '派生重击第二型，普攻第四/五段可派生重击第三型。\n\n【重击】正常施放时无法蓄力，对敌方造成{1}攻击力的<c'
+                'olor=#6f75d4>雷属性伤害</color>。\n在普攻第二/三/四/五段时施放重击，派生特殊重击。\n重击第二型：由普攻'
+                '第二/三段派生。蓄力对敌方造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，满蓄力重击可消耗1枚<img nam'
+                'e="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或1枚<img name="t'
+                'ex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，造成1次对应属性超限伤'
+                '害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的'
+                '非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。可提前结束蓄力对敌方造成{3}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。蓄力过程中，自身韧性效果提升1级。满蓄命中敌方后，获得「怪力」效果，使全队'
+                '架势破坏效率提高30%，持续12秒。自身韧性效果提升，持续12秒。\n切换主控角色时不打断该技能施放。\n重击第'
+                '三型：由普攻第四/五段派生。可蓄力对敌方造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>，可提前结束蓄'
+                '力对敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害</color>。蓄力过程中可自由转向，自身韧性效果提升1级。'
+                '满蓄力重击可消耗至多2枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记<'
+                '/color></link>或至多2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</co'
+                'lor></link>，每消耗1枚印记造成1次该印记对应属性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。满蓄命中敌方后，获得「怪力」效果，使全队架势破坏效率提高30%，持续12秒。\n切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻'
+                '击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#6f75d4>雷属性伤害</color>。普攻第二/三段可'
+                '派生重击第二型，普攻第四/五段可派生重击第三型。\n\n【重击】正常施放时无法蓄力，对敌方造成{1}攻击力的<c'
+                'olor=#6f75d4>雷属性伤害</color>。\n在普攻第二/三/四/五段时施放重击，派生特殊重击。\n重击第二型：由普攻'
+                '第二/三段派生。蓄力对敌方造成{2}攻击力的<color=#6f75d4>雷属性伤害</color>，满蓄力重击可消耗1枚<img nam'
+                'e="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或1枚<img name="t'
+                'ex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，造成1次对应属性超限伤'
+                '害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的'
+                '非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。可提前结束蓄力对敌方造成{3}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。蓄力过程中，自身韧性效果提升1级。满蓄命中敌方后，获得「怪力」效果，使全队'
+                '架势破坏效率提高30%，持续12秒。自身韧性效果提升，持续12秒。\n切换主控角色时不打断该技能施放。\n重击第'
+                '三型：由普攻第四/五段派生。可蓄力对敌方造成{4}攻击力的<color=#6f75d4>雷属性伤害</color>，可提前结束蓄'
+                '力对敌方造成{5}攻击力的<color=#6f75d4>雷属性伤害</color>。蓄力过程中可自由转向，自身韧性效果提升1级。'
+                '满蓄力重击可消耗至多2枚<img name="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记<'
+                '/color></link>或至多2枚<img name="tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</co'
+                'lor></link>，每消耗1枚印记造成1次该印记对应属性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。满蓄命中敌方后，获得「怪力」效果，使全队架势破坏效率提高30%，持续12秒。\n切换主控角色时'
+                '不打断该技能施放。\n\n【闪击】造成{6}攻击力的<color=#6f75d4>雷属性伤害</color>。\n\n【跃击】造成{7}攻'
+                '击力的<color=#6f75d4>雷属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_11200110 = CombatSkill(
+    id=11200110,
+    name='CombatSkill_11200110',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=11200101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=6000, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_11200111 = CombatSkill(
+    id=11200111,
+    name='CombatSkill_11200111',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=11200101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 女仆的问候礼
+CombatSkill_11200112 = CombatSkill(
+    id=11200112,
+    name='CombatSkill_11200112',
+    cn='女仆的问候礼',
+    en='',
+    jp='メイドの挨拶',
+    skill_type=1,
+    display_type=1,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112001_03.png',
+    icon_file='assets/combat/icons/4694a7529eacbb88.webp',
+    cool_down=16000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=16000, sp_cost=0, value='310%|900%', text_level=3),
+        SkillLevel(level=2, cool_down=16000, sp_cost=0, value='341%|990%', text_level=3),
+        SkillLevel(level=3, cool_down=16000, sp_cost=0, value='372%|1080%', text_level=3),
+        SkillLevel(level=4, cool_down=16000, sp_cost=0, value='403%|1170%', text_level=3),
+        SkillLevel(level=5, cool_down=16000, sp_cost=0, value='434%|1260%', text_level=3),
+        SkillLevel(level=6, cool_down=16000, sp_cost=0, value='465%|1350%', text_level=7),
+        SkillLevel(level=7, cool_down=16000, sp_cost=0, value='496%|1440%', text_level=7),
+        SkillLevel(level=8, cool_down=16000, sp_cost=0, value='527%|1530%', text_level=7),
+        SkillLevel(level=9, cool_down=16000, sp_cost=0, value='558%|1620%', text_level=7),
+        SkillLevel(level=10, cool_down=16000, sp_cost=0, value='589%|1710%', text_level=11),
+        SkillLevel(level=11, cool_down=16000, sp_cost=0, value='620%|1800%', text_level=11),
+        SkillLevel(level=12, cool_down=16000, sp_cost=0, value='651%|1890%', text_level=11),
+    ),
+    descriptions=(
+        (
+            3,
+            (
+                '【星鸣技】向前突进，对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>；命中敌方后，获得1枚<img na'
+                'me="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="'
+                'tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>。\n星鸣技后施放重击，'
+                '派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#6f75d4>'
+                '雷属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】向前突进，对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>；命中敌方后，获得1枚<img na'
+                'me="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="'
+                'tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>。\n星鸣技后施放重击，'
+                '派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#6f75d4>'
+                '雷属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】向前突进，对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>；命中敌方后，获得1枚<img na'
+                'me="tex_icon_skilldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>与1枚<img name="'
+                'tex_icon_skilldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>。\n星鸣技后施放重击，'
+                '派生重击第二型。\n切换主控角色时不打断该技能施放。\n\n【星结合击】对敌方造成{1}攻击力的<color=#6f75d4>'
+                '雷属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 女仆的逐客令
+CombatSkill_11200113 = CombatSkill(
+    id=11200113,
+    name='CombatSkill_11200113',
+    cn='女仆的逐客令',
+    en='',
+    jp='メイドのお見送り',
+    skill_type=1,
+    display_type=2,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112001_01.png',
+    icon_file='assets/combat/icons/9e0944bc2df27545.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='1060%|15%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='1166%|17%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='1272%|18%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='1378%|20%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='1484%|21%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1590%|23%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1696%|24%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1802%|26%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1908%|27%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='2014%|29%', text_level=8),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='2120%|30%', text_level=8),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='2226%|32%', text_level=8),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或至多2枚<img name="tex_icon_ski'
+                'lldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，每消耗1枚印记造成1次该印记对应属'
+                '性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏'
+                '期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。\n星决技后施放重击，派生重击第三'
+                '型。\n星决技命中敌方后，如12秒内破坏敌方架势，则全队攻击力提高{1}，持续15秒。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或至多2枚<img name="tex_icon_ski'
+                'lldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，每消耗1枚印记造成1次该印记对应属'
+                '性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏'
+                '期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。\n星决技后施放重击，派生重击第三'
+                '型。\n星决技命中敌方后，如12秒内破坏敌方架势，则全队攻击力提高{1}，持续15秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或至多2枚<img name="tex_icon_ski'
+                'lldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，每消耗1枚印记造成1次该印记对应属'
+                '性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏'
+                '期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。\n星决技后施放重击，派生重击第三'
+                '型。\n星决技命中敌方后，如12秒内破坏敌方架势，则全队攻击力提高{1}，持续15秒。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或至多2枚<img name="tex_icon_ski'
+                'lldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，每消耗1枚印记造成1次该印记对应属'
+                '性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏'
+                '期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。\n星决技后施放重击，派生重击第三'
+                '型。\n星决技命中敌方后，如12秒内破坏敌方架势，则全队攻击力提高{1}，持续15秒。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或至多2枚<img name="tex_icon_ski'
+                'lldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，每消耗1枚印记造成1次该印记对应属'
+                '性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏'
+                '期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。\n星决技后施放重击，派生重击第三'
+                '型。\n星决技命中敌方后，如12秒内破坏敌方架势，则全队攻击力提高{1}，持续15秒。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>，可消耗至多2枚<img name="tex_icon_ski'
+                'lldesc_thunder" /><link=explain#7><color=#6f75d4>雷印记</color></link>或至多2枚<img name="tex_icon_ski'
+                'lldesc_dark" /><link=explain#9><color=#7d5bbc>暗印记</color></link>，每消耗1枚印记造成1次该印记对应属'
+                '性的超限伤害，并对敌方架势槽造成大量伤害。每消耗1枚印记，赋予敌方1层「趁胜追击」效果：使敌方架势被破坏'
+                '期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架势槽恢复为止。\n星决技后施放重击，派生重击第三'
+                '型。\n星决技命中敌方后，如12秒内破坏敌方架势，则全队攻击力提高{1}，持续15秒。'
+            ),
+        ),
+    ),
+)
+# 闪避
+CombatSkill_11200114 = CombatSkill(
+    id=11200114,
+    name='CombatSkill_11200114',
+    cn='闪避',
+    en='',
+    jp='回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_11200115 = CombatSkill(
+    id=11200115,
+    name='CombatSkill_11200115',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_11200116 = CombatSkill(
+    id=11200116,
+    name='CombatSkill_11200116',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 女仆的心得
+CombatSkill_11200121 = CombatSkill(
+    id=11200121,
+    name='CombatSkill_11200121',
+    cn='女仆的心得',
+    en='',
+    jp='メイドの心得',
+    skill_type=1,
+    display_type=5,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112001_04.png',
+    icon_file='assets/combat/icons/a766a062959ca7b1.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='258%|64%|204%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='284%|70%|224%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='310%|77%|245%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='335%|83%|265%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='361%|90%|286%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='387%|96%|306%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='413%|102%|326%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='439%|109%|347%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='464%|115%|367%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='490%|122%|388%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='516%|128%|408%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='542%|134%|428%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。长按攻击键，可派生重击'
+                '第二型。\n\n【极限反击】对敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，长按攻击键，可派生重击'
+                '第二型。一定时间内按攻击键，可派生普攻第二段。\n\n【完美招架】反击成功后，对敌方造成{2}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。此时施放重击，可派生重击第三型。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。长按攻击键，可派生重击'
+                '第二型。\n\n【极限反击】对敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，长按攻击键，可派生重击'
+                '第二型。一定时间内按攻击键，可派生普攻第二段。\n\n【完美招架】反击成功后，对敌方造成{2}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。此时施放重击，可派生重击第三型。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。长按攻击键，可派生重击'
+                '第二型。\n\n【极限反击】对敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，长按攻击键，可派生重击'
+                '第二型。一定时间内按攻击键，可派生普攻第二段。\n\n【完美招架】反击成功后，对敌方造成{2}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。此时施放重击，可派生重击第三型。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。长按攻击键，可派生重击'
+                '第二型。\n\n【极限反击】对敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，长按攻击键，可派生重击'
+                '第二型。一定时间内按攻击键，可派生普攻第二段。\n\n【完美招架】反击成功后，对敌方造成{2}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。此时施放重击，可派生重击第三型。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】入场时触发。\n对敌方造成{0}攻击力的<color=#6f75d4>雷属性伤害</color>。长按攻击键，可派生重击'
+                '第二型。\n\n【极限反击】对敌方造成{1}攻击力的<color=#6f75d4>雷属性伤害</color>，长按攻击键，可派生重击'
+                '第二型。一定时间内按攻击键，可派生普攻第二段。\n\n【完美招架】反击成功后，对敌方造成{2}攻击力的<color='
+                '#6f75d4>雷属性伤害</color>。此时施放重击，可派生重击第三型。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_11200124 = CombatSkill(
+    id=11200124,
+    name='CombatSkill_11200124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_11200125 = CombatSkill(
+    id=11200125,
+    name='CombatSkill_11200125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_11200126 = CombatSkill(
+    id=11200126,
+    name='CombatSkill_11200126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=11200112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112001_00.png',
+    icon_file='assets/combat/icons/de211a9b7aa62d94.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_11200127 = CombatSkill(
+    id=11200127,
+    name='CombatSkill_11200127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=2,
+    parent=11200121,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 格挡
+CombatSkill_11200148 = CombatSkill(
+    id=11200148,
+    name='CombatSkill_11200148',
+    cn='格挡',
+    en='',
+    jp='ブロック',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 慈爱的惩戒
+CombatSkill_11200201 = CombatSkill(
+    id=11200201,
+    name='CombatSkill_11200201',
+    cn='慈爱的惩戒',
+    en='',
+    jp='愛ある懲罰',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112002_00.png',
+    icon_file='assets/combat/icons/dca75ad0cb1d22a0.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='139%|66%|224%|18%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='153%|73%|246%|20%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='167%|79%|269%|22%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='181%|86%|291%|23%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='195%|92%|314%|25%|56%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='209%|99%|336%|27%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='222%|106%|358%|29%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='236%|112%|381%|31%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='250%|119%|403%|32%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='264%|125%|426%|34%|76%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='278%|132%|448%|36%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='292%|139%|470%|38%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>，普攻第三段命中敌'
+                '方时，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【重击】对敌方造成{1}攻击力的<color=#cfb55d>光属'
+                '性伤害</color>。\n施放普攻第三段后长按攻击键并保持，派生重击第二型：多段攻击，命中敌方造成{2}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【闪击】造成{3}攻击'
+                '力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>，普攻第三段命中敌'
+                '方时，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【重击】对敌方造成{1}攻击力的<color=#cfb55d>光属'
+                '性伤害</color>。\n施放普攻第三段后长按攻击键并保持，派生重击第二型：多段攻击，命中敌方造成{2}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【闪击】造成{3}攻击'
+                '力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>，普攻第三段命中敌'
+                '方时，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【重击】对敌方造成{1}攻击力的<color=#cfb55d>光属'
+                '性伤害</color>。\n施放普攻第三段后长按攻击键并保持，派生重击第二型：多段攻击，命中敌方造成{2}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【闪击】造成{3}攻击'
+                '力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>，普攻第三段命中敌'
+                '方时，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【重击】对敌方造成{1}攻击力的<color=#cfb55d>光属'
+                '性伤害</color>。\n施放普攻第三段后长按攻击键并保持，派生重击第二型：多段攻击，命中敌方造成{2}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【闪击】造成{3}攻击'
+                '力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>，普攻第三段命中敌'
+                '方时，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【重击】对敌方造成{1}攻击力的<color=#cfb55d>光属'
+                '性伤害</color>。\n施放普攻第三段后长按攻击键并保持，派生重击第二型：多段攻击，命中敌方造成{2}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【闪击】造成{3}攻击'
+                '力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多三段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>，普攻第三段命中敌'
+                '方时，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【重击】对敌方造成{1}攻击力的<color=#cfb55d>光属'
+                '性伤害</color>。\n施放普攻第三段后长按攻击键并保持，派生重击第二型：多段攻击，命中敌方造成{2}攻击力的<'
+                'color=#cfb55d>光属性伤害</color>，治疗全队，恢复艾妮丝生命值上限0.3%的生命值。\n\n【闪击】造成{3}攻击'
+                '力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{4}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_11200210 = CombatSkill(
+    id=11200210,
+    name='CombatSkill_11200210',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=6000, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_11200211 = CombatSkill(
+    id=11200211,
+    name='CombatSkill_11200211',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 不许捣乱哦
+CombatSkill_11200212 = CombatSkill(
+    id=11200212,
+    name='CombatSkill_11200212',
+    cn='不许捣乱哦',
+    en='',
+    jp='邪魔しちゃメッ！',
+    skill_type=1,
+    display_type=1,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112002_03.png',
+    icon_file='assets/combat/icons/88db668b1f209a3f.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='136%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='150%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='163%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='177%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='190%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='204%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='218%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='231%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='245%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='258%|76%', text_level=11),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='272%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='286%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】追击敌方，命中后，造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。施放星鸣技后，治疗全队，'
+                '为全队恢复艾妮丝生命值上限6%的生命值。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。全队攻击力提高8%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n'
+                '【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星鸣技】追击敌方，命中后，造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。施放星鸣技后，治疗全队，'
+                '为全队恢复艾妮丝生命值上限6%的生命值。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。全队攻击力提高8%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n'
+                '【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】追击敌方，命中后，造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。施放星鸣技后，治疗全队，'
+                '为全队恢复艾妮丝生命值上限6%的生命值。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。全队攻击力提高8%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n'
+                '【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】追击敌方，命中后，造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。施放星鸣技后，治疗全队，'
+                '为全队恢复艾妮丝生命值上限6%的生命值。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。全队攻击力提高8%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n'
+                '【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】追击敌方，命中后，造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。施放星鸣技后，治疗全队，'
+                '为全队恢复艾妮丝生命值上限6%的生命值。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。全队攻击力提高8%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n'
+                '【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】追击敌方，命中后，造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。施放星鸣技后，治疗全队，'
+                '为全队恢复艾妮丝生命值上限6%的生命值。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。全队攻击力提高8%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n'
+                '【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】追击敌方，命中后，造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。施放星鸣技后，治疗全队，'
+                '为全队恢复艾妮丝生命值上限6%的生命值。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。全队攻击力提高8%，持续24秒。\n切换主控角色时不打断该技能施放。\n\n'
+                '【星结合击】造成{1}攻击力的<color=#cfb55d>光属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 治疗时间到
+CombatSkill_11200213 = CombatSkill(
+    id=11200213,
+    name='CombatSkill_11200213',
+    cn='治疗时间到',
+    en='',
+    jp='治療の時間',
+    skill_type=1,
+    display_type=2,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112002_01.png',
+    icon_file='assets/combat/icons/ef3e925435f8d312.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='280%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='308%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='336%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='364%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='392%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='420%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='448%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='476%', text_level=6),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='504%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='532%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='560%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='588%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。每2秒治疗全队，为全队恢复艾妮丝生命'
+                '值上限2%的生命值，持续20秒。每次获得艾妮丝治疗时，全队恢复1点星决蓄能。消耗1枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>或1枚<img name="tex_icon_skilldesc_'
+                'earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队重击伤害提高15%，持续24秒。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。每2秒治疗全队，为全队恢复艾妮丝生命'
+                '值上限2%的生命值，持续20秒。每次获得艾妮丝治疗时，全队恢复1点星决蓄能。消耗1枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>或1枚<img name="tex_icon_skilldesc_'
+                'earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队重击伤害提高15%，持续24秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。每2秒治疗全队，为全队恢复艾妮丝生命'
+                '值上限2%的生命值，持续20秒。每次获得艾妮丝治疗时，全队恢复1点星决蓄能。消耗1枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>或1枚<img name="tex_icon_skilldesc_'
+                'earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队重击伤害提高15%，持续24秒。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。每2秒治疗全队，为全队恢复艾妮丝生命'
+                '值上限2%的生命值，持续20秒。每次获得艾妮丝治疗时，全队恢复1点星决蓄能。消耗1枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>或1枚<img name="tex_icon_skilldesc_'
+                'earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队重击伤害提高15%，持续24秒。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。每2秒治疗全队，为全队恢复艾妮丝生命'
+                '值上限2%的生命值，持续20秒。每次获得艾妮丝治疗时，全队恢复1点星决蓄能。消耗1枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>或1枚<img name="tex_icon_skilldesc_'
+                'earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队重击伤害提高15%，持续24秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>。每2秒治疗全队，为全队恢复艾妮丝生命'
+                '值上限2%的生命值，持续20秒。每次获得艾妮丝治疗时，全队恢复1点星决蓄能。消耗1枚<img name="tex_icon_skil'
+                'ldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>或1枚<img name="tex_icon_skilldesc_'
+                'earth" /><link=explain#4><color=#d58a6c>地印记</color></link>，全队重击伤害提高15%，持续24秒。'
+            ),
+        ),
+    ),
+)
+# 闪避
+CombatSkill_11200214 = CombatSkill(
+    id=11200214,
+    name='CombatSkill_11200214',
+    cn='闪避',
+    en='',
+    jp='回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_11200215 = CombatSkill(
+    id=11200215,
+    name='CombatSkill_11200215',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_11200216 = CombatSkill(
+    id=11200216,
+    name='CombatSkill_11200216',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 后勤保障
+CombatSkill_11200222 = CombatSkill(
+    id=11200222,
+    name='CombatSkill_11200222',
+    cn='后勤保障',
+    en='',
+    jp='後方支援',
+    skill_type=1,
+    display_type=5,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112002_04.png',
+    icon_file='assets/combat/icons/3511578ca774d0f0.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='45%|64%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='50%|70%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='54%|77%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='59%|83%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='63%|90%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='68%|96%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='72%|102%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='77%|109%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='81%|115%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='86%|122%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='90%|128%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='95%|134%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n使主控角色攻击力提高8%，持续24秒。\n\n【极限反击】造成{0}攻击力的<color=#cfb55'
+                'd>光属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{1}攻击力的<color=#cfb55d>光属性'
+                '伤害</color>。长按攻击键并保持，派生重击第二型。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】离场时触发。\n使主控角色攻击力提高8%，持续24秒。\n\n【极限反击】造成{0}攻击力的<color=#cfb55'
+                'd>光属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{1}攻击力的<color=#cfb55d>光属性'
+                '伤害</color>。长按攻击键并保持，派生重击第二型。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】离场时触发。\n使主控角色攻击力提高8%，持续24秒。\n\n【极限反击】造成{0}攻击力的<color=#cfb55'
+                'd>光属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{1}攻击力的<color=#cfb55d>光属性'
+                '伤害</color>。长按攻击键并保持，派生重击第二型。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】离场时触发。\n使主控角色攻击力提高8%，持续24秒。\n\n【极限反击】造成{0}攻击力的<color=#cfb55'
+                'd>光属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{1}攻击力的<color=#cfb55d>光属性'
+                '伤害</color>。长按攻击键并保持，派生重击第二型。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】离场时触发。\n使主控角色攻击力提高8%，持续24秒。\n\n【极限反击】造成{0}攻击力的<color=#cfb55'
+                'd>光属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{1}攻击力的<color=#cfb55d>光属性'
+                '伤害</color>。长按攻击键并保持，派生重击第二型。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】离场时触发。\n使主控角色攻击力提高8%，持续24秒。\n\n【极限反击】造成{0}攻击力的<color=#cfb55'
+                'd>光属性伤害</color>。\n\n【精准防御】格挡敌方本次伤害，并可反击，造成{1}攻击力的<color=#cfb55d>光属性'
+                '伤害</color>。长按攻击键并保持，派生重击第二型。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_11200224 = CombatSkill(
+    id=11200224,
+    name='CombatSkill_11200224',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_11200225 = CombatSkill(
+    id=11200225,
+    name='CombatSkill_11200225',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_11200226 = CombatSkill(
+    id=11200226,
+    name='CombatSkill_11200226',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200212,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_112002_00.png',
+    icon_file='assets/combat/icons/dca75ad0cb1d22a0.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_11200227 = CombatSkill(
+    id=11200227,
+    name='CombatSkill_11200227',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=11200222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 格挡
+CombatSkill_11200248 = CombatSkill(
+    id=11200248,
+    name='CombatSkill_11200248',
+    cn='格挡',
+    en='',
+    jp='ブロック',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 跃动之星
+CombatSkill_19900101 = CombatSkill(
+    id=19900101,
+    name='CombatSkill_19900101',
+    cn='跃动之星',
+    en='',
+    jp='躍動する星',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_00.png',
+    icon_file='assets/combat/icons/e7e1b9c4f2796be8.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='202%|40%|126%|15%|15%|45%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='222%|44%|139%|17%|17%|50%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='242%|48%|151%|18%|18%|54%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='263%|52%|164%|20%|20%|59%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='283%|56%|176%|21%|21%|63%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='303%|60%|189%|23%|23%|68%', text_level=7),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='323%|64%|202%|24%|24%|72%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='343%|68%|214%|26%|26%|77%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='364%|72%|227%|27%|27%|81%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='384%|76%|239%|29%|29%|86%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='404%|80%|252%|30%|30%|90%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='424%|84%|265%|32%|32%|95%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_19900110 = CombatSkill(
+    id=19900110,
+    name='CombatSkill_19900110',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_19900111 = CombatSkill(
+    id=19900111,
+    name='CombatSkill_19900111',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=4,
+    element=10,
+    parent=19900101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 明耀之光
+CombatSkill_19900112 = CombatSkill(
+    id=19900112,
+    name='CombatSkill_19900112',
+    cn='明耀之光',
+    en='',
+    jp='明耀たる光',
+    skill_type=1,
+    display_type=1,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_03.png',
+    icon_file='assets/combat/icons/516db79deae87446.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='135%|15%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='149%|17%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='162%|18%|48%', text_level=4),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='176%|20%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='189%|21%|56%', text_level=4),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='203%|23%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='216%|24%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='230%|26%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='243%|27%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='257%|29%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='270%|30%|80%', text_level=11),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='284%|32%|84%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 终将归于星海
+CombatSkill_19900113 = CombatSkill(
+    id=19900113,
+    name='CombatSkill_19900113',
+    cn='终将归于星海',
+    en='',
+    jp='遥かなる星の導き',
+    skill_type=1,
+    display_type=2,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_01.png',
+    icon_file='assets/combat/icons/f33bf8e761fbcc72.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='390%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='429%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='468%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='507%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='546%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='585%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='624%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='663%', text_level=5),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='702%', text_level=11),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='741%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='780%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='819%', text_level=12),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_19900114 = CombatSkill(
+    id=19900114,
+    name='CombatSkill_19900114',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 冲刺攻击
+CombatSkill_19900115 = CombatSkill(
+    id=19900115,
+    name='CombatSkill_19900115',
+    cn='冲刺攻击',
+    en='',
+    jp='ダッシュ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_19900116 = CombatSkill(
+    id=19900116,
+    name='CombatSkill_19900116',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 星辉之环
+CombatSkill_19900122 = CombatSkill(
+    id=19900122,
+    name='CombatSkill_19900122',
+    cn='星辉之环',
+    en='',
+    jp='星輝の環',
+    skill_type=1,
+    display_type=5,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_04.png',
+    icon_file='assets/combat/icons/39522dc590470d12.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='5%|60%|80%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='5.5%|66%|88%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='6%|72%|96%', text_level=4),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='6.5%|78%|104%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='7%|84%|112%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='7.5%|90%|120%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='8%|96%|128%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='8.5%|102%|136%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='9%|108%|144%', text_level=10),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='9.5%|114%|152%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='10%|120%|160%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='10.5%|126%|168%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_19900124 = CombatSkill(
+    id=19900124,
+    name='CombatSkill_19900124',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_19900125 = CombatSkill(
+    id=19900125,
+    name='CombatSkill_19900125',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900122,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_19900126 = CombatSkill(
+    id=19900126,
+    name='CombatSkill_19900126',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900112,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_01.png',
+    icon_file='assets/combat/icons/f33bf8e761fbcc72.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_19900127 = CombatSkill(
+    id=19900127,
+    name='CombatSkill_19900127',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900122,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 入场动作
+CombatSkill_19900148 = CombatSkill(
+    id=19900148,
+    name='CombatSkill_19900148',
+    cn='入场动作',
+    en='',
+    jp='登場アクション',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900101,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 跃动之星
+CombatSkill_19900201 = CombatSkill(
+    id=19900201,
+    name='CombatSkill_19900201',
+    cn='跃动之星',
+    en='',
+    jp='躍動する星',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_00.png',
+    icon_file='assets/combat/icons/e7e1b9c4f2796be8.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='202%|40%|126%|15%|15%|45%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='222%|44%|139%|17%|17%|50%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='242%|48%|151%|18%|18%|54%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='263%|52%|164%|20%|20%|59%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='283%|56%|176%|21%|21%|63%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='303%|60%|189%|23%|23%|68%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='323%|64%|202%|24%|24%|72%', text_level=5),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='343%|68%|214%|26%|26%|77%', text_level=5),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='364%|72%|227%|27%|27%|81%', text_level=11),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='384%|76%|239%|29%|29%|86%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='404%|80%|252%|30%|30%|90%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='424%|84%|265%|32%|32%|95%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，对敌方造成至多{0}攻击力的<color=#83959d>无属性伤害</color>。\n\n【重击】蓄力'
+                '攻击，造成{1}攻击力的<color=#83959d>无属性伤害</color>。第四/五段普攻后长按攻击键，可派生重击，造成{2}'
+                '攻击力的<color=#83959d>无属性伤害</color>，全队获得「辉映」效果：防御穿透提高10%，持续24秒。\n派生重击'
+                '命中敌方后，可派生突刺，造成{3}攻击力的<color=#83959d>无属性伤害</color>。\n突刺后可派生普攻第三段。\n'
+                '\n【闪击】造成{4}攻击力的<color=#83959d>无属性伤害</color>。\n\n【跃击】造成{5}攻击力的<color=#83959d>'
+                '无属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# Skill2 - 重击
+CombatSkill_19900210 = CombatSkill(
+    id=19900210,
+    name='CombatSkill_19900210',
+    cn='Skill2 - 重击',
+    en='',
+    jp='Skill2 - チャージ攻撃',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# Skill6 -【下落攻击】
+CombatSkill_19900211 = CombatSkill(
+    id=19900211,
+    name='CombatSkill_19900211',
+    cn='Skill6 -【下落攻击】',
+    en='',
+    jp='Skill6 -【落下攻撃】',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 明耀之光
+CombatSkill_19900212 = CombatSkill(
+    id=19900212,
+    name='CombatSkill_19900212',
+    cn='明耀之光',
+    en='',
+    jp='明耀たる光',
+    skill_type=1,
+    display_type=1,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_03.png',
+    icon_file='assets/combat/icons/516db79deae87446.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='135%|15%|40%', text_level=3),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='149%|17%|44%', text_level=3),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='162%|18%|48%', text_level=3),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='176%|20%|52%', text_level=3),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='189%|21%|56%', text_level=6),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='203%|23%|60%', text_level=6),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='216%|24%|64%', text_level=7),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='230%|26%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='243%|27%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='257%|29%|76%', text_level=10),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='270%|30%|80%', text_level=10),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='284%|32%|84%', text_level=10),
+    ),
+    descriptions=(
+        (
+            3,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星鸣技】对敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。施放星鸣技后，全队获得「辉映」效果：'
+                '防御穿透提高10%，持续24秒。第一击命中敌方后，再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变'
+                '为随机其他属性印记。\n命中敌方后，可派生突刺，造成{1}攻击力的<color=#83959d>无属性伤害</color>。突刺后'
+                '可派生普攻第三段。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{2}攻击力的<color=#83959d>无属'
+                '性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 终将归于星海
+CombatSkill_19900213 = CombatSkill(
+    id=19900213,
+    name='CombatSkill_19900213',
+    cn='终将归于星海',
+    en='',
+    jp='遥かなる星の導き',
+    skill_type=1,
+    display_type=2,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_01.png',
+    icon_file='assets/combat/icons/f33bf8e761fbcc72.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='390%', text_level=6),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='429%', text_level=6),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='468%', text_level=6),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='507%', text_level=6),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='546%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='585%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='624%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='663%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='702%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='741%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='780%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='819%', text_level=12),
+    ),
+    descriptions=(
+        (
+            6,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对周围敌方造成{0}攻击力的<color=#83959d>无属性伤害</color>。最后一击命中敌方后，再次获得1枚'
+                '全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_19900214 = CombatSkill(
+    id=19900214,
+    name='CombatSkill_19900214',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_19900215 = CombatSkill(
+    id=19900215,
+    name='CombatSkill_19900215',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# Skill5 -【指挥宠物】
+CombatSkill_19900216 = CombatSkill(
+    id=19900216,
+    name='CombatSkill_19900216',
+    cn='Skill5 -【指挥宠物】',
+    en='',
+    jp='Skill5 -【キボの指揮】',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 星辉之环
+CombatSkill_19900222 = CombatSkill(
+    id=19900222,
+    name='CombatSkill_19900222',
+    cn='星辉之环',
+    en='',
+    jp='星輝の環',
+    skill_type=1,
+    display_type=5,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_04.png',
+    icon_file='assets/combat/icons/39522dc590470d12.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='5%|60%|80%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='5.5%|66%|88%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='6%|72%|96%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='6.5%|78%|104%', text_level=3),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='7%|84%|112%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='7.5%|90%|120%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='8%|96%|128%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='8.5%|102%|136%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='9%|108%|144%', text_level=7),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='9.5%|114%|152%', text_level=11),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='10%|120%|160%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='10.5%|126%|168%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】离场时触发。\n再次获得1枚全队上次获得的印记，若该属性印记已达上限，则变为随机其他属性印记。'
+                '友方全体攻击力提高{0}，持续24秒。\n\n【极限反击】造成{1}攻击力的<color=#83959d>无属性伤害</color>。\n'
+                '\n【完美招架】格挡敌方本次攻击，并可反击。对敌方造成{2}攻击力的<color=#83959d>无属性伤害</color>，全队'
+                '获得「辉映」效果：防御穿透提高10%，持续24秒。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_19900224 = CombatSkill(
+    id=19900224,
+    name='CombatSkill_19900224',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_19900225 = CombatSkill(
+    id=19900225,
+    name='CombatSkill_19900225',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_19900226 = CombatSkill(
+    id=19900226,
+    name='CombatSkill_19900226',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900212,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199001_00.png',
+    icon_file='assets/combat/icons/e7e1b9c4f2796be8.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_19900227 = CombatSkill(
+    id=19900227,
+    name='CombatSkill_19900227',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900222,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 入场动作
+CombatSkill_19900248 = CombatSkill(
+    id=19900248,
+    name='CombatSkill_19900248',
+    cn='入场动作',
+    en='',
+    jp='登場アクション',
+    skill_type=1,
+    display_type=0,
+    element=10,
+    parent=19900201,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 咻咻嘿咻
+CombatSkill_19900301 = CombatSkill(
+    id=19900301,
+    name='CombatSkill_19900301',
+    cn='咻咻嘿咻',
+    en='',
+    jp='シュッシュッ！',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199003_00.png',
+    icon_file='assets/combat/icons/052268beda0e64e9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='336%|75%|120%|195%|40%|55%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='370%|83%|132%|215%|44%|61%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='403%|90%|144%|234%|48%|66%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='437%|98%|156%|254%|52%|72%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='470%|105%|168%|273%|56%|77%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='504%|113%|180%|293%|60%|83%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='538%|120%|192%|312%|64%|88%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='571%|128%|204%|332%|68%|94%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='605%|135%|216%|351%|72%|99%', text_level=8),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='638%|143%|228%|371%|76%|105%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='672%|150%|240%|390%|80%|110%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='706%|158%|252%|410%|84%|116%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌方造成'
+                '<color=#d58a6c>地属性伤害</color>。蓄力过程中自身韧性效果提升1级，至多可三段蓄力。\n蓄力段数达到一段时'
+                '，造成总伤害{1}的<color=#d58a6c>地属性伤害</color>；\n蓄力段数达到二段时，造成总伤害{2}的<color=#d58a6'
+                'c>地属性伤害</color>；\n蓄力段数达到三段时，造成总伤害{3}的<color=#d58a6c>地属性伤害</color>。自身破韧'
+                '效果提升1级；\n蓄力段数达到三段时命中敌方，消耗1枚<img name="tex_icon_skilldesc_earth" /><link=explain'
+                '#4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次伤害架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n\n【闪击】造成{4}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌方造成'
+                '<color=#d58a6c>地属性伤害</color>。蓄力过程中自身韧性效果提升1级，至多可三段蓄力。\n蓄力段数达到一段时'
+                '，造成总伤害{1}的<color=#d58a6c>地属性伤害</color>；\n蓄力段数达到二段时，造成总伤害{2}的<color=#d58a6'
+                'c>地属性伤害</color>；\n蓄力段数达到三段时，造成总伤害{3}的<color=#d58a6c>地属性伤害</color>。自身破韧'
+                '效果提升1级；\n蓄力段数达到三段时命中敌方，消耗1枚<img name="tex_icon_skilldesc_earth" /><link=explain'
+                '#4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次伤害架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n\n【闪击】造成{4}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌方造成'
+                '<color=#d58a6c>地属性伤害</color>。蓄力过程中自身韧性效果提升1级，至多可三段蓄力。\n蓄力段数达到一段时'
+                '，造成总伤害{1}的<color=#d58a6c>地属性伤害</color>；\n蓄力段数达到二段时，造成总伤害{2}的<color=#d58a6'
+                'c>地属性伤害</color>；\n蓄力段数达到三段时，造成总伤害{3}的<color=#d58a6c>地属性伤害</color>。自身破韧'
+                '效果提升1级；\n蓄力段数达到三段时命中敌方，消耗1枚<img name="tex_icon_skilldesc_earth" /><link=explain'
+                '#4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次伤害架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n\n【闪击】造成{4}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌方造成'
+                '<color=#d58a6c>地属性伤害</color>。蓄力过程中自身韧性效果提升1级，至多可三段蓄力。\n蓄力段数达到一段时'
+                '，造成总伤害{1}的<color=#d58a6c>地属性伤害</color>；\n蓄力段数达到二段时，造成总伤害{2}的<color=#d58a6'
+                'c>地属性伤害</color>；\n蓄力段数达到三段时，造成总伤害{3}的<color=#d58a6c>地属性伤害</color>。自身破韧'
+                '效果提升1级；\n蓄力段数达到三段时命中敌方，消耗1枚<img name="tex_icon_skilldesc_earth" /><link=explain'
+                '#4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次伤害架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n\n【闪击】造成{4}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌方造成'
+                '<color=#d58a6c>地属性伤害</color>。蓄力过程中自身韧性效果提升1级，至多可三段蓄力。\n蓄力段数达到一段时'
+                '，造成总伤害{1}的<color=#d58a6c>地属性伤害</color>；\n蓄力段数达到二段时，造成总伤害{2}的<color=#d58a6'
+                'c>地属性伤害</color>；\n蓄力段数达到三段时，造成总伤害{3}的<color=#d58a6c>地属性伤害</color>。自身破韧'
+                '效果提升1级；\n蓄力段数达到三段时命中敌方，消耗1枚<img name="tex_icon_skilldesc_earth" /><link=explain'
+                '#4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次伤害架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n\n【闪击】造成{4}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌方造成'
+                '<color=#d58a6c>地属性伤害</color>。蓄力过程中自身韧性效果提升1级，至多可三段蓄力。\n蓄力段数达到一段时'
+                '，造成总伤害{1}的<color=#d58a6c>地属性伤害</color>；\n蓄力段数达到二段时，造成总伤害{2}的<color=#d58a6'
+                'c>地属性伤害</color>；\n蓄力段数达到三段时，造成总伤害{3}的<color=#d58a6c>地属性伤害</color>。自身破韧'
+                '效果提升1级；\n蓄力段数达到三段时命中敌方，消耗1枚<img name="tex_icon_skilldesc_earth" /><link=explain'
+                '#4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次伤害架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n\n【闪击】造成{4}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【普攻】至多五段多段攻击，造成至多{0}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【重击】对敌方造成'
+                '<color=#d58a6c>地属性伤害</color>。蓄力过程中自身韧性效果提升1级，至多可三段蓄力。\n蓄力段数达到一段时'
+                '，造成总伤害{1}的<color=#d58a6c>地属性伤害</color>；\n蓄力段数达到二段时，造成总伤害{2}的<color=#d58a6'
+                'c>地属性伤害</color>；\n蓄力段数达到三段时，造成总伤害{3}的<color=#d58a6c>地属性伤害</color>。自身破韧'
+                '效果提升1级；\n蓄力段数达到三段时命中敌方，消耗1枚<img name="tex_icon_skilldesc_earth" /><link=explain'
+                '#4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次伤害架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n\n【闪击】造成{4}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【跃击】造成{5}攻击力'
+                '的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 重砸
+CombatSkill_19900310 = CombatSkill(
+    id=19900310,
+    name='CombatSkill_19900310',
+    cn='重砸',
+    en='',
+    jp='ヘビースマッシュ',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=19900301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=7000, sp_cost=0, value='100%', text_level=0),),
+    descriptions=(),
+)
+# 生活技能
+CombatSkill_19900311 = CombatSkill(
+    id=19900311,
+    name='CombatSkill_19900311',
+    cn='生活技能',
+    en='',
+    jp='生活スキル',
+    skill_type=1,
+    display_type=4,
+    element=7,
+    parent=19900301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 轰隆隆锤
+CombatSkill_19900312 = CombatSkill(
+    id=19900312,
+    name='CombatSkill_19900312',
+    cn='轰隆隆锤',
+    en='',
+    jp='ヘビースマッシュ',
+    skill_type=1,
+    display_type=1,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199003_03.png',
+    icon_file='assets/combat/icons/c58a24a5535a2067.webp',
+    cool_down=16000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=16000, sp_cost=0, value='210%|600%', text_level=2),
+        SkillLevel(level=2, cool_down=16000, sp_cost=0, value='231%|660%', text_level=2),
+        SkillLevel(level=3, cool_down=16000, sp_cost=0, value='252%|720%', text_level=2),
+        SkillLevel(level=4, cool_down=16000, sp_cost=0, value='273%|780%', text_level=4),
+        SkillLevel(level=5, cool_down=16000, sp_cost=0, value='294%|840%', text_level=5),
+        SkillLevel(level=6, cool_down=16000, sp_cost=0, value='315%|900%', text_level=5),
+        SkillLevel(level=7, cool_down=16000, sp_cost=0, value='336%|960%', text_level=8),
+        SkillLevel(level=8, cool_down=16000, sp_cost=0, value='357%|1020%', text_level=8),
+        SkillLevel(level=9, cool_down=16000, sp_cost=0, value='378%|1080%', text_level=8),
+        SkillLevel(level=10, cool_down=16000, sp_cost=0, value='399%|1140%', text_level=8),
+        SkillLevel(level=11, cool_down=16000, sp_cost=0, value='420%|1200%', text_level=12),
+        SkillLevel(level=12, cool_down=16000, sp_cost=0, value='441%|1260%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星鸣技】施放该技能时可移动。对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>，施放后一段时'
+                '间内普攻，可派生重击第三段蓄力攻击。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><col'
+                'or=#d58a6c>地印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<co'
+                'lor=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】施放该技能时可移动。对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>，施放后一段时'
+                '间内普攻，可派生重击第三段蓄力攻击。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><col'
+                'or=#d58a6c>地印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<co'
+                'lor=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】施放该技能时可移动。对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>，施放后一段时'
+                '间内普攻，可派生重击第三段蓄力攻击。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><col'
+                'or=#d58a6c>地印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<co'
+                'lor=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】施放该技能时可移动。对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>，施放后一段时'
+                '间内普攻，可派生重击第三段蓄力攻击。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><col'
+                'or=#d58a6c>地印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<co'
+                'lor=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星鸣技】施放该技能时可移动。对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>，施放后一段时'
+                '间内普攻，可派生重击第三段蓄力攻击。获得1枚<img name="tex_icon_skilldesc_earth" /><link=explain#4><col'
+                'or=#d58a6c>地印记</color></link>。\n切换主控角色时不打断该技能施放。\n\n【星结合击】造成{1}攻击力的<co'
+                'lor=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 呼拉拉猛锤
+CombatSkill_19900313 = CombatSkill(
+    id=19900313,
+    name='CombatSkill_19900313',
+    cn='呼拉拉猛锤',
+    en='',
+    jp='ドンドンハンマー',
+    skill_type=1,
+    display_type=2,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199003_01.png',
+    icon_file='assets/combat/icons/71ffc25711fc7703.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='700%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='770%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='840%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='910%', text_level=6),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='980%', text_level=6),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='1050%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='1120%', text_level=6),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='1190%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='1260%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='1330%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='1400%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='1470%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>。\n施放后一段时间内按攻击键，可派'
+                '生重击第三段蓄力攻击。\n命中敌方时，可消耗至多3枚<img name="tex_icon_skilldesc_earth" /><link=explain#'
+                '4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次星决技架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n施放该技能时，可移动。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>。\n施放后一段时间内按攻击键，可派'
+                '生重击第三段蓄力攻击。\n命中敌方时，可消耗至多3枚<img name="tex_icon_skilldesc_earth" /><link=explain#'
+                '4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次星决技架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n施放该技能时，可移动。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>。\n施放后一段时间内按攻击键，可派'
+                '生重击第三段蓄力攻击。\n命中敌方时，可消耗至多3枚<img name="tex_icon_skilldesc_earth" /><link=explain#'
+                '4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次星决技架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n施放该技能时，可移动。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>。\n施放后一段时间内按攻击键，可派'
+                '生重击第三段蓄力攻击。\n命中敌方时，可消耗至多3枚<img name="tex_icon_skilldesc_earth" /><link=explain#'
+                '4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次星决技架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n施放该技能时，可移动。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>。\n施放后一段时间内按攻击键，可派'
+                '生重击第三段蓄力攻击。\n命中敌方时，可消耗至多3枚<img name="tex_icon_skilldesc_earth" /><link=explain#'
+                '4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次星决技架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n施放该技能时，可移动。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星决技】对敌方造成{0}攻击力的多段<color=#d58a6c>地属性伤害</color>。\n施放后一段时间内按攻击键，可派'
+                '生重击第三段蓄力攻击。\n命中敌方时，可消耗至多3枚<img name="tex_icon_skilldesc_earth" /><link=explain#'
+                '4><color=#d58a6c>地印记</color></link>造成1次超限伤害，并使本次星决技架势破坏效率提高。每消耗1枚印记，'
+                '赋予敌方1层「趁胜追击」效果：使敌方架势被破坏期间受到的非超限伤害提高10%，至多可叠加6层，持续至敌方架'
+                '势槽恢复为止。\n施放该技能时，可移动。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_19900314 = CombatSkill(
+    id=19900314,
+    name='CombatSkill_19900314',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='1080%', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_19900315 = CombatSkill(
+    id=19900315,
+    name='CombatSkill_19900315',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=19900301,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_19900316 = CombatSkill(
+    id=19900316,
+    name='CombatSkill_19900316',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 嘭咚锤
+CombatSkill_19900321 = CombatSkill(
+    id=19900321,
+    name='CombatSkill_19900321',
+    cn='嘭咚锤',
+    en='',
+    jp='ドッカンハンマー',
+    skill_type=1,
+    display_type=5,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199003_07.png',
+    icon_file='assets/combat/icons/c90201886720359a.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='22',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='115%|60%|71%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='127%|66%|78%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='138%|72%|85%', text_level=2),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='150%|78%|92%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='161%|84%|99%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='173%|90%|107%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='184%|96%|114%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='196%|102%|121%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='207%|108%|128%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='219%|114%|135%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='230%|120%|142%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='242%|126%|149%', text_level=10),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            2,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【星携技】入场时触发。\n造成{0}攻击力的<color=#d58a6c>地属性伤害</color>。自身破韧效果提升1级。\n\n【'
+                '极限反击】造成{1}攻击力的<color=#d58a6c>地属性伤害</color>。\n\n【完美招架】格挡敌方本次攻击，并可反击'
+                '，对敌方造成{2}攻击力的<color=#d58a6c>地属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_19900324 = CombatSkill(
+    id=19900324,
+    name='CombatSkill_19900324',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='1080%|%', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_19900325 = CombatSkill(
+    id=19900325,
+    name='CombatSkill_19900325',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=19900321,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_19900326 = CombatSkill(
+    id=19900326,
+    name='CombatSkill_19900326',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=19900312,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199003_00.png',
+    icon_file='assets/combat/icons/052268beda0e64e9.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_19900327 = CombatSkill(
+    id=19900327,
+    name='CombatSkill_19900327',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=19900321,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png',
+    icon_file='assets/combat/icons/fe2c157fb1bcfb42.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='19',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 入场动作
+CombatSkill_19900348 = CombatSkill(
+    id=19900348,
+    name='CombatSkill_19900348',
+    cn='入场动作',
+    en='',
+    jp='登場アクション',
+    skill_type=1,
+    display_type=0,
+    element=7,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 星喵舞步
+CombatSkill_19900801 = CombatSkill(
+    id=19900801,
+    name='CombatSkill_19900801',
+    cn='星喵舞步',
+    en='',
+    jp='キラミィのステップ',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199008_00.png',
+    icon_file='assets/combat/icons/cb4fc59b6b086ce5.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=2,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='1',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='186%|30%|40%|60%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='205%|33%|44%|66%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='223%|36%|48%|72%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='242%|39%|52%|78%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='260%|42%|56%|84%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='279%|45%|60%|90%', text_level=5),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='298%|48%|64%|96%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='316%|51%|68%|102%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='335%|54%|72%|108%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='353%|57%|76%|114%', text_level=10),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='372%|60%|80%|120%', text_level=10),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='391%|63%|84%|126%', text_level=10),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+        (
+            10,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+    ),
+)
+# 重砸
+CombatSkill_19900810 = CombatSkill(
+    id=19900810,
+    name='CombatSkill_19900810',
+    cn='重砸',
+    en='',
+    jp='ヘビースマッシュ',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=19900801,
+    icon='UI/Icon/SkillIcon/tex_hero_skill_common_earth_0.png',
+    icon_file='',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=250,
+    priority=7,
+    logic_type=0,
+    tag='2',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='100%', text_level=1),),
+    descriptions=(
+        (
+            1,
+            (
+                '【普攻】至多四段多段攻击，对敌方造成至多{0}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【重击】对敌'
+                '方造成至多{1}攻击力的<color=#cfb55d>光属性伤害</color>。\n施放重击时，获得「喵喵连击」效果，持续10秒。'
+                '\n若拥有该效果，每次命中敌方时，额外造成1次2%攻击力<color=#ad7d14>的真实伤害</color>。\n\n【闪击】造成'
+                '{2}攻击力的<color=#cfb55d>光属性伤害</color>。\n\n【跃击】造成{3}攻击力的<color=#cfb55d>光属性伤害</co'
+                'lor>。'
+            ),
+        ),
+    ),
+)
+# 生活技能
+CombatSkill_19900811 = CombatSkill(
+    id=19900811,
+    name='CombatSkill_19900811',
+    cn='生活技能',
+    en='',
+    jp='生活スキル',
+    skill_type=1,
+    display_type=4,
+    element=8,
+    parent=19900801,
+    icon='UI/Icon/SkillIcon/tex_hero_skill_common_earth_0.png',
+    icon_file='',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='9',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪亮旋风
+CombatSkill_19900812 = CombatSkill(
+    id=19900812,
+    name='CombatSkill_19900812',
+    cn='闪亮旋风',
+    en='',
+    jp='キラキラ旋風',
+    skill_type=1,
+    display_type=1,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199008_03.png',
+    icon_file='assets/combat/icons/2562b594a9034899.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='3',
+    levels=(
+        SkillLevel(level=1, cool_down=24000, sp_cost=0, value='245%|40%', text_level=1),
+        SkillLevel(level=2, cool_down=24000, sp_cost=0, value='270%|44%', text_level=1),
+        SkillLevel(level=3, cool_down=24000, sp_cost=0, value='294%|48%', text_level=4),
+        SkillLevel(level=4, cool_down=24000, sp_cost=0, value='319%|52%', text_level=4),
+        SkillLevel(level=5, cool_down=24000, sp_cost=0, value='343%|56%', text_level=5),
+        SkillLevel(level=6, cool_down=24000, sp_cost=0, value='368%|60%', text_level=5),
+        SkillLevel(level=7, cool_down=24000, sp_cost=0, value='392%|64%', text_level=8),
+        SkillLevel(level=8, cool_down=24000, sp_cost=0, value='417%|68%', text_level=8),
+        SkillLevel(level=9, cool_down=24000, sp_cost=0, value='441%|72%', text_level=8),
+        SkillLevel(level=10, cool_down=24000, sp_cost=0, value='466%|76%', text_level=8),
+        SkillLevel(level=11, cool_down=24000, sp_cost=0, value='490%|80%', text_level=8),
+        SkillLevel(level=12, cool_down=24000, sp_cost=0, value='515%|84%', text_level=8),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星鸣技】全队攻击力提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。\n切换主控角色时不打断该技能施放。\n在「喵喵连击」效果期间施放星鸣'
+                '技，可在10秒内施放第二段攻击：对范围内敌方造成{0}攻击力的多段<color=#cfb55d>光属性伤害</color>，全队伤'
+                '害提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印'
+                '记</color></link>。\n切换主控角色时不打断星鸣技第二段攻击施放。\n\n【星结合击】造成{1}攻击力的<color=#'
+                'cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星鸣技】全队攻击力提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。\n切换主控角色时不打断该技能施放。\n在「喵喵连击」效果期间施放星鸣'
+                '技，可在10秒内施放第二段攻击：对范围内敌方造成{0}攻击力的多段<color=#cfb55d>光属性伤害</color>，全队伤'
+                '害提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印'
+                '记</color></link>。\n切换主控角色时不打断星鸣技第二段攻击施放。\n\n【星结合击】造成{1}攻击力的<color=#'
+                'cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星鸣技】全队攻击力提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。\n切换主控角色时不打断该技能施放。\n在「喵喵连击」效果期间施放星鸣'
+                '技，可在10秒内施放第二段攻击：对范围内敌方造成{0}攻击力的多段<color=#cfb55d>光属性伤害</color>，全队伤'
+                '害提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印'
+                '记</color></link>。\n切换主控角色时不打断星鸣技第二段攻击施放。\n\n【星结合击】造成{1}攻击力的<color=#'
+                'cfb55d>光属性伤害</color>。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星鸣技】全队攻击力提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><c'
+                'olor=#cfb55d>光印记</color></link>。\n切换主控角色时不打断该技能施放。\n在「喵喵连击」效果期间施放星鸣'
+                '技，可在10秒内施放第二段攻击：对范围内敌方造成{0}攻击力的多段<color=#cfb55d>光属性伤害</color>，全队伤'
+                '害提高5%，持续24秒。获得1枚<img name="tex_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印'
+                '记</color></link>。\n切换主控角色时不打断星鸣技第二段攻击施放。\n\n【星结合击】造成{1}攻击力的<color=#'
+                'cfb55d>光属性伤害</color>。'
+            ),
+        ),
+    ),
+)
+# 肉垫冲击
+CombatSkill_19900813 = CombatSkill(
+    id=19900813,
+    name='CombatSkill_19900813',
+    cn='肉垫冲击',
+    en='',
+    jp='肉球インパクト',
+    skill_type=1,
+    display_type=2,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199008_01.png',
+    icon_file='assets/combat/icons/48165074ab2c8182.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=100,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=11,
+    logic_type=0,
+    tag='4',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=100, value='280%|20%', text_level=2),
+        SkillLevel(level=2, cool_down=0, sp_cost=100, value='308%|20%', text_level=2),
+        SkillLevel(level=3, cool_down=0, sp_cost=100, value='336%|20%', text_level=3),
+        SkillLevel(level=4, cool_down=0, sp_cost=100, value='364%|20%', text_level=4),
+        SkillLevel(level=5, cool_down=0, sp_cost=100, value='392%|20%', text_level=4),
+        SkillLevel(level=6, cool_down=0, sp_cost=100, value='420%|20%', text_level=4),
+        SkillLevel(level=7, cool_down=0, sp_cost=100, value='448%|20%', text_level=8),
+        SkillLevel(level=8, cool_down=0, sp_cost=100, value='476%|20%', text_level=8),
+        SkillLevel(level=9, cool_down=0, sp_cost=100, value='504%|20%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=100, value='532%|20%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=100, value='560%|20%', text_level=12),
+        SkillLevel(level=12, cool_down=0, sp_cost=100, value='588%|20%', text_level=12),
+    ),
+    descriptions=(
+        (
+            2,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得2枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>与1枚<img name="tex_icon_skilldesc_woo'
+                'd" /><link=explain#5><color=#74bc74>木印记</color></link>。\n施放星决技后，创造法阵，持续10秒，每秒对'
+                '法阵内敌方造成1次{1}攻击力的<color=#cfb55d>光属性伤害</color>。同时，自身获得「喵喵连击」效果，持续10'
+                '秒。\n法阵内主控角色的超限强度提高6%，离开法阵后，此效果仍可持续10秒。'
+            ),
+        ),
+        (
+            3,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得2枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>与1枚<img name="tex_icon_skilldesc_woo'
+                'd" /><link=explain#5><color=#74bc74>木印记</color></link>。\n施放星决技后，创造法阵，持续10秒，每秒对'
+                '法阵内敌方造成1次{1}攻击力的<color=#cfb55d>光属性伤害</color>。同时，自身获得「喵喵连击」效果，持续10'
+                '秒。\n法阵内主控角色的超限强度提高6%，离开法阵后，此效果仍可持续10秒。'
+            ),
+        ),
+        (
+            4,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得2枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>与1枚<img name="tex_icon_skilldesc_woo'
+                'd" /><link=explain#5><color=#74bc74>木印记</color></link>。\n施放星决技后，创造法阵，持续10秒，每秒对'
+                '法阵内敌方造成1次{1}攻击力的<color=#cfb55d>光属性伤害</color>。同时，自身获得「喵喵连击」效果，持续10'
+                '秒。\n法阵内主控角色的超限强度提高6%，离开法阵后，此效果仍可持续10秒。'
+            ),
+        ),
+        (
+            8,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得2枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>与1枚<img name="tex_icon_skilldesc_woo'
+                'd" /><link=explain#5><color=#74bc74>木印记</color></link>。\n施放星决技后，创造法阵，持续10秒，每秒对'
+                '法阵内敌方造成1次{1}攻击力的<color=#cfb55d>光属性伤害</color>。同时，自身获得「喵喵连击」效果，持续10'
+                '秒。\n法阵内主控角色的超限强度提高6%，离开法阵后，此效果仍可持续10秒。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得2枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>与1枚<img name="tex_icon_skilldesc_woo'
+                'd" /><link=explain#5><color=#74bc74>木印记</color></link>。\n施放星决技后，创造法阵，持续10秒，每秒对'
+                '法阵内敌方造成1次{1}攻击力的<color=#cfb55d>光属性伤害</color>。同时，自身获得「喵喵连击」效果，持续10'
+                '秒。\n法阵内主控角色的超限强度提高6%，离开法阵后，此效果仍可持续10秒。'
+            ),
+        ),
+        (
+            12,
+            (
+                '【星决技】对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得2枚<img name="tex_icon_skillde'
+                'sc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>与1枚<img name="tex_icon_skilldesc_woo'
+                'd" /><link=explain#5><color=#74bc74>木印记</color></link>。\n施放星决技后，创造法阵，持续10秒，每秒对'
+                '法阵内敌方造成1次{1}攻击力的<color=#cfb55d>光属性伤害</color>。同时，自身获得「喵喵连击」效果，持续10'
+                '秒。\n法阵内主控角色的超限强度提高6%，离开法阵后，此效果仍可持续10秒。'
+            ),
+        ),
+    ),
+)
+# 前闪
+CombatSkill_19900814 = CombatSkill(
+    id=19900814,
+    name='CombatSkill_19900814',
+    cn='前闪',
+    en='',
+    jp='前方回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 闪A
+CombatSkill_19900815 = CombatSkill(
+    id=19900815,
+    name='CombatSkill_19900815',
+    cn='闪A',
+    en='',
+    jp='回避攻撃',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=19900801,
+    icon='UI/Icon/SkillIcon/tex_hero_skill_common_earth_2.png',
+    icon_file='',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='10',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 指挥宠物动作
+CombatSkill_19900816 = CombatSkill(
+    id=19900816,
+    name='CombatSkill_19900816',
+    cn='指挥宠物动作',
+    en='',
+    jp='キボの行動指揮',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_hero_skill_common_earth_2.png',
+    icon_file='',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='5',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 元气鼓舞
+CombatSkill_19900822 = CombatSkill(
+    id=19900822,
+    name='CombatSkill_19900822',
+    cn='元气鼓舞',
+    en='',
+    jp='元気鼓舞',
+    skill_type=1,
+    display_type=5,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199008_04.png',
+    icon_file='assets/combat/icons/2a2e50e5ec3b9ff3.webp',
+    cool_down=24000,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='8',
+    levels=(
+        SkillLevel(level=1, cool_down=0, sp_cost=0, value='50%|72%|90%', text_level=1),
+        SkillLevel(level=2, cool_down=0, sp_cost=0, value='55%|79%|99%', text_level=1),
+        SkillLevel(level=3, cool_down=0, sp_cost=0, value='60%|86%|108%', text_level=1),
+        SkillLevel(level=4, cool_down=0, sp_cost=0, value='65%|94%|117%', text_level=5),
+        SkillLevel(level=5, cool_down=0, sp_cost=0, value='70%|101%|126%', text_level=5),
+        SkillLevel(level=6, cool_down=0, sp_cost=0, value='75%|108%|135%', text_level=6),
+        SkillLevel(level=7, cool_down=0, sp_cost=0, value='80%|115%|144%', text_level=7),
+        SkillLevel(level=8, cool_down=0, sp_cost=0, value='85%|122%|153%', text_level=7),
+        SkillLevel(level=9, cool_down=0, sp_cost=0, value='90%|130%|162%', text_level=9),
+        SkillLevel(level=10, cool_down=0, sp_cost=0, value='95%|137%|171%', text_level=9),
+        SkillLevel(level=11, cool_down=0, sp_cost=0, value='100%|144%|180%', text_level=11),
+        SkillLevel(level=12, cool_down=0, sp_cost=0, value='105%|151%|189%', text_level=11),
+    ),
+    descriptions=(
+        (
+            1,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得1枚<img name="te'
+                'x_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n\n【极限反击】造成{1'
+                '}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。\n\n【完美招架】格挡敌方本'
+                '次攻击，并可反击，造成{2}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。'
+            ),
+        ),
+        (
+            5,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得1枚<img name="te'
+                'x_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n\n【极限反击】造成{1'
+                '}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。\n\n【完美招架】格挡敌方本'
+                '次攻击，并可反击，造成{2}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。'
+            ),
+        ),
+        (
+            6,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得1枚<img name="te'
+                'x_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n\n【极限反击】造成{1'
+                '}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。\n\n【完美招架】格挡敌方本'
+                '次攻击，并可反击，造成{2}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。'
+            ),
+        ),
+        (
+            7,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得1枚<img name="te'
+                'x_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n\n【极限反击】造成{1'
+                '}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。\n\n【完美招架】格挡敌方本'
+                '次攻击，并可反击，造成{2}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。'
+            ),
+        ),
+        (
+            9,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得1枚<img name="te'
+                'x_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n\n【极限反击】造成{1'
+                '}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。\n\n【完美招架】格挡敌方本'
+                '次攻击，并可反击，造成{2}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。'
+            ),
+        ),
+        (
+            11,
+            (
+                '【星携技】离场时触发。\n对敌方造成{0}攻击力的<color=#cfb55d>光属性伤害</color>，并获得1枚<img name="te'
+                'x_icon_skilldesc_light" /><link=explain#8><color=#cfb55d>光印记</color></link>。\n\n【极限反击】造成{1'
+                '}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。\n\n【完美招架】格挡敌方本'
+                '次攻击，并可反击，造成{2}攻击力的<color=#cfb55d>光属性伤害</color>，获得「喵喵连击」效果，持续10秒。'
+            ),
+        ),
+    ),
+)
+# 后闪
+CombatSkill_19900824 = CombatSkill(
+    id=19900824,
+    name='CombatSkill_19900824',
+    cn='后闪',
+    en='',
+    jp='後方回避',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_dash.png',
+    icon_file='assets/combat/icons/8bc996b285250a95.webp',
+    cool_down=1000,
+    cool_down_count=3,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=1200,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=5,
+    tag='6',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='1080%|%', text_level=0),),
+    descriptions=(),
+)
+# 极限反击
+CombatSkill_19900825 = CombatSkill(
+    id=19900825,
+    name='CombatSkill_19900825',
+    cn='极限反击',
+    en='',
+    jp='カウンター',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=19900822,
+    icon='UI/Icon/SkillIcon/tex_hero_skill_common_earth_2.png',
+    icon_file='',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=5,
+    logic_type=0,
+    tag='11',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 合击技能
+CombatSkill_19900826 = CombatSkill(
+    id=19900826,
+    name='CombatSkill_19900826',
+    cn='合击技能',
+    en='',
+    jp='協力攻撃スキル',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=19900812,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_199008_00.png',
+    icon_file='assets/combat/icons/cb4fc59b6b086ce5.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=9,
+    logic_type=0,
+    tag='17',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 反制技能
+CombatSkill_19900827 = CombatSkill(
+    id=19900827,
+    name='CombatSkill_19900827',
+    cn='反制技能',
+    en='',
+    jp='パリィスキル',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=19900822,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_justblock.png',
+    icon_file='assets/combat/icons/e6607d3854c4178a.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=1,
+    hold_trigger_time=10,
+    priority=9,
+    logic_type=0,
+    tag='18',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
+# 入场动作
+CombatSkill_19900848 = CombatSkill(
+    id=19900848,
+    name='CombatSkill_19900848',
+    cn='入场动作',
+    en='',
+    jp='登場アクション',
+    skill_type=1,
+    display_type=0,
+    element=8,
+    parent=0,
+    icon='UI/Icon/SkillIcon/tex_icon_skill_101003_00.png',
+    icon_file='assets/combat/icons/22da416501bb3c09.webp',
+    cool_down=0,
+    cool_down_count=0,
+    cool_down_count_default=0,
+    cool_down_default=0,
+    cool_down_hint=0,
+    sp_cost=0,
+    input_trigger_type=0,
+    hold_trigger_time=0,
+    priority=7,
+    logic_type=0,
+    tag='12',
+    levels=(SkillLevel(level=1, cool_down=0, sp_cost=0, value='', text_level=0),),
+    descriptions=(),
+)
