@@ -107,6 +107,27 @@ class TestRecord:
 
 class TestResolve:
     @image('base/world_day.webp')
+    def test_scene_goto_done(self, main: StoryQuest):
+        # 跟随小麦穗游览弗利斯城 is 10201514 (go to 弗利斯城邦: the quest moves her out of the manor), 10201515 (the
+        # follow) and 10201516: on 弗利斯城邦 already, the go-to is done (live 12-04: taken for the go-to, the follow
+        # was walked at as a fixed marker)
+        from tasks.map.keywords import MapPlane
+        from tasks.story.story import scene_goto
+        from tasks.story.tracker import same_text
+        quest = Quest.find(102015)
+        target = QuestTarget.find(10201514)
+        assert scene_goto(quest, target) == 101000
+        assert scene_goto(quest, QuestTarget.find(10201515)) == 0
+        read = QuestState(quest=quest, target=target, text='跟随小麦穗游览弗利斯城',
+                          candidates=same_text(quest, target))
+        main.story_progress = QuestState(quest=quest, target=QuestTarget.find(10201513))
+        main.world_position = lambda: (MapPlane.find(101000), (180., 625.))
+        assert main.story_resolve(read).target.id == 10201515
+        # Still inside the manor: the go-to is the open step
+        main.world_position = lambda: None
+        assert main.story_resolve(read).target.id == 10201514
+
+    @image('base/world_day.webp')
     def test_after_progress(self, main: StoryQuest, tmp_path, monkeypatch):
         # 前往庄园 is the line of 10201026 and 10201027; StoryQuest did 10201027 last: not back to 10201026
         from tasks.story.tracker import same_text

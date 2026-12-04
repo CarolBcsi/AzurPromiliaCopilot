@@ -121,6 +121,8 @@ STORY_SCENE_WAIT = 8
 STORY_SCENE_TAP = 4
 STORY_SCENE_TIMEOUT = 120
 STORY_SCENE_LINE = ClickButton((440, 560, 840, 640), name='STORY_SCENE_LINE')
+# Mean brightness below which the screen is a loading screen (black, the loading kibo in a corner): no taps
+STORY_SCENE_DARK = 12
 
 
 class StoryScene(Exception):
@@ -156,6 +158,21 @@ class StoryRun:
         if self.indoors:
             text += f', indoors={self.indoors}'
         return text + ')'
+
+
+def scene_goto(quest, target):
+    """
+    Args:
+        quest (Quest):
+        target (QuestTarget):
+
+    Returns:
+        int: The plane a go-to-a-place step (form 16400 with a scene) takes her to, 0 for other steps
+    """
+    objectives = step_objectives(quest, target.step_keyword, target)
+    if objectives and form_name(objectives[0].form) == 'goto' and objectives[0].scene_plane:
+        return objectives[0].scene_plane
+    return 0
 
 
 def row_matches(text, button):
@@ -263,6 +280,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 self._scene_timer.clear()
                 return True
             if self.ui_additional():
+                idle.reset()
+                continue
+            if self.device.image.mean() < STORY_SCENE_DARK:
+                # a loading screen between two places (the quest moving her out of 弗利斯领主家): it ends by itself
                 idle.reset()
                 continue
             if idle.reached():
@@ -377,6 +398,15 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 done = order.index(last.target.id)
                 later = [t for t in candidates if order.index(t.id) >= done]
                 candidates = later or candidates
+        if len(candidates) > 1 and any(scene_goto(state.quest, t) for t in candidates):
+            # 跟随小麦穗游览弗利斯城 is the line of 10201514 (go to 弗利斯城邦, the quest moves her out of the manor)
+            # and 10201515 (the follow): on that plane already, the go-to is done (live 12-04)
+            found = self.world_position()
+            if found is not None:
+                there = [t for t in candidates if scene_goto(state.quest, t) == found[0].id]
+                if there and len(there) < len(candidates):
+                    logger.info(f'Story line {state.text}: on {found[0].cn} already, {[t.name for t in there]} done')
+                    candidates = [t for t in candidates if t not in there]
         if len(candidates) > 1:
             marker = quest_marker(self.device.image)
             here = self.minimap.update(self.device.image).position if self.minimap.plane else None
@@ -747,8 +777,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.story_follow(state, objective)
             return
         goal = self.story_goal(objectives)
-        if goal is not None:
-            self.story_indoors = MapPlane.find(goal.plane) if load_walk(goal.plane) is None else None
+        self.story_indoors = MapPlane.find(goal.plane) if goal is not None and load_walk(goal.plane) is None else None
         if goal is not None and load_walk(goal.plane) is None:
             plane = MapPlane.find(goal.plane)
             # She is outside when the tracker says 前往弗利斯领主家 under the step or the minimap places her (production
