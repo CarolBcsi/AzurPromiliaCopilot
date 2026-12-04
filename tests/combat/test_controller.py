@@ -67,8 +67,8 @@ class TestControlStep:
         # The wave of Lv.45 wolves: one input a look, the first ones the skill, the lock, then attacks
         inputs = Inputs(main)
         main.combat_manual_reset()
-        actions = [main.control_step(__import__('tasks.combat.enemy', fromlist=['x']).enemy_bars(main.device.image))
-                   for _ in range(4)]
+        from tasks.combat.enemy import enemy_bars
+        actions = [main.control_step(enemy_bars(main.device.image)) for _ in range(4)]
         assert actions[0] in ('ultimate', 'kibo', 'skill')
         assert 'lockon' in actions
         assert actions[-1] in ('attack', 'skill', 'ultimate', 'kibo')
@@ -83,3 +83,4 @@ class TestControlStep:
         assert main.control_step([]) == 'ultimate'
         assert main.control_step([]) == 'kibo'
         assert main.control_step([]) not in ('ultimate', 'kibo')
+        assert [str(tap) for tap in inputs.taps[:2]] == ['FIGHT_ULTIMATE', 'FIGHT_KIBO']
