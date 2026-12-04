@@ -190,6 +190,11 @@ class PopupHandler(ModuleBase):
                 logger.info('Story skip: 剧情梗概')
                 self.device.click(result.button)
                 self.story_skip_timer.reset()
+                # A chapter skipped is progress: a scene of several chapters repeats SKIP and 跳过剧情 (live 12-04,
+                # 到达领主宅 took four, GameTooManyClickError between the two buttons); the callers' timeouts end
+                # a skip that does not take
+                self.device.click_record_remove(STORY_SKIP)
+                self.device.click_record_remove(result.button)
                 return True
         return False
 
