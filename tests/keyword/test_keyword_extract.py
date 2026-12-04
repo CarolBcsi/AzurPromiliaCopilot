@@ -77,7 +77,8 @@ def make_projection(folder):
                          'start': None, 'end': None, 'size': None, 'unlock': '2004|5'}],
         'home_field_types': [{'id': '1', 'name': zh('旱田'), 'building': 20161}],
         'home_recipes': [{'id': '306001', 'name': zh('尘石砖'), 'output': [ref('common_item', 400101, 1)],
-                          'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2}],
+                          'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2,
+                          'unlock': '11012#10024#1'}],
         'home_cooking': [{'id': '1051', 'name': zh('小份波波饼'),
                           'materials': [{'amount': '4', 'options': [{'id': '400101', 'quality': 1}]}],
                           'variants': [{'quality': 1, 'recipe': 'home_recipe:9102001',
@@ -545,6 +546,7 @@ def test_generation_idempotent(tmp_path):
     assert quest.index("code='1-1'") < quest.index("code='1-2'") and 'level=15' in quest and 'stamina=30' in quest
     # The homestead's places for kibo: a production building one of its first type, a gathering building one, the
     # farm one per job (耕作 sowing and harvest, 浇水 watering); the plots the fields allow
+    assert 'technology=1002401' in files['tasks/home/keywords/product.py']
     building = files['tasks/home/keywords/building.py']
     assert 'list_type=2' in building and 'labor_places=((2, 1),)' in building
     assert 'labor_places=((3, 1),)' in building and 'labor_places=((5, 2), (6, 1))' in building

@@ -83,6 +83,18 @@ def _work(work):
     return out
 
 
+def _unlock_fields(unlock, technologies):
+    """Parse unlock string into unlock / technology id / player_level fields."""
+    unlock = unlock or ''
+    fields = {'unlock': unlock}
+    parts = unlock.split('#')
+    if parts[0] == '11012' and len(parts) > 2:
+        fields['technology'] = technologies.get((_int(parts[1]), _int(parts[2])), 0)
+    elif parts[0] == '2004' and len(parts) > 1:
+        fields['player_level'] = _int(parts[1])
+    return fields
+
+
 def _snake(name):
     """TimeReduct -> time_reduct"""
     return ''.join(f'_{c.lower()}' if c.isupper() else c for c in name).lstrip('_')
@@ -655,6 +667,7 @@ class Generator:
             block.add('HomeBlock', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(block)
         # Production recipes
+        technologies = {(r['type'], r['level']): _int(r['id']) for r in self.data.load('home_technologies')}
         product = self.module('home', 'product', ['HomeProduct'])
         for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
             output = _refs(row['output'])
@@ -668,6 +681,7 @@ class Generator:
                           time=row['time_seconds'] or 0, tab=row['tab'], type=row['type'],
                           group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)),
                           choices=tuple(c for c in choices if c), limit=_int(row.get('queue_limit')))
+            kwargs.update(_unlock_fields(row.get('unlock'), technologies))
             product.add('HomeProduct', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(product)
         # Cooking
@@ -729,11 +743,13 @@ class Generator:
                           reward=self.use(_refs(row['reward'])))
             order.add('HomeOrder', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(order)
-        modules += self.gen_home_economy(items)
+        modules += self.gen_home_economy(items, technologies)
         self.finish('home', modules)
 
-    def gen_home_economy(self, items):
+    def gen_home_economy(self, items, technologies=None):
         """Home levels, kibo labour, talents, prices, the 栗栗花商店 goods, technologies, forging, ranch"""
+        if technologies is None:
+            technologies = {(r['type'], r['level']): _int(r['id']) for r in self.data.load('home_technologies')}
         modules = []
         level = self.module('home', 'level', ['HomeLevel'])
         rows = sorted(self.data.load('home_levels'), key=lambda r: r['level'])
@@ -823,7 +839,6 @@ class Generator:
         modules.append(forging)
         # The 工作台 makes buildings and decorations (output home_building:<level id>, tabs 301 and 303)
         group_of = {_int(r['id']): _int(r['group']) for r in self.data.load('home_buildings')}
-        technologies = {(r['type'], r['level']): _int(r['id']) for r in self.data.load('home_technologies')}
         recipe = self.module('home', 'building_recipe', ['HomeBuildingRecipe'])
         for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
             output = [o for o in row['output'] if o.get('table') == 'home_building']
@@ -833,16 +848,11 @@ class Generator:
             kwargs = self.kw(row, 'HomeBuildingRecipe', _int(row['id']))
             choices = tuple(self.use(_refs(options)) for _, options in sorted(
                 (row.get('material_choices') or {}).items(), key=lambda kv: _int(kv[0])))
-            unlock = row['unlock'] or ''
-            parts = unlock.split('#')
             kwargs.update(building=group_of[level], level=level, tab=row['tab'],
                           materials=self.use(_refs(row['materials'])),
                           choices=tuple(c for c in choices if c), time=row['time_seconds'] or 0,
-                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0, unlock=unlock)
-            if parts[0] == '11012' and len(parts) > 2:
-                kwargs['technology'] = technologies.get((_int(parts[1]), _int(parts[2])), 0)
-            elif parts[0] == '2004' and len(parts) > 1:
-                kwargs['player_level'] = _int(parts[1])
+                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0)
+            kwargs.update(_unlock_fields(row.get('unlock'), technologies))
             recipe.add('HomeBuildingRecipe', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(recipe)
         ranch = self.module('home', 'ranch', ['HomeRanchDrop'])
