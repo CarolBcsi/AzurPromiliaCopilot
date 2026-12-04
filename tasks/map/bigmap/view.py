@@ -706,10 +706,19 @@ class NodeIcon:
             raise FileNotFoundError(file)
         rgb = cv2.cvtColor(data[:, :, :3], cv2.COLOR_BGR2RGB)
         self.templates = []
+        self.masks = []
         for scale in self.SCALES:
             size = (round(rgb.shape[1] * scale), round(rgb.shape[0] * scale))
-            mask = (cv2.resize(data[:, :, 3], size, interpolation=cv2.INTER_AREA) >= 250).astype(np.uint8)
-            self.templates.append((cv2.resize(rgb, size, interpolation=cv2.INTER_AREA), cv2.merge([mask] * 3)))
+            alpha = (cv2.resize(data[:, :, 3], size, interpolation=cv2.INTER_AREA) >= 250).astype(np.uint8)
+            resized = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+            self.templates.append((resized, cv2.merge([alpha] * 3)))
+            r, g, b = (resized[..., k].astype(np.int16) for k in range(3))
+            opaque = alpha > 0
+            crystal = opaque & (b - r >= 50) & (b >= 150)
+            cmin = np.minimum(np.minimum(r, g), b)
+            cmax = np.maximum(np.maximum(r, g), b)
+            white = opaque & (cmin >= 180) & (cmax - cmin <= 45)
+            self.masks.append((crystal, white))
 
     @classmethod
     def get(cls, file):
@@ -720,7 +729,7 @@ class NodeIcon:
             cls._cache[file] = icon
             return icon
 
-    def find(self, image, point, radius=24):
+    def match(self, image, point, radius=24):
         """
         Args:
             image (np.ndarray): Screenshot, RGB
@@ -728,10 +737,11 @@ class NodeIcon:
             radius (int): Search radius, px
 
         Returns:
-            tuple[float, tuple[float, float]]: Similarity and the centre of the best match
+            tuple[float, tuple[float, float], int]: Similarity, centre of the best match, and template index
+                (-1 if none)
         """
-        best = (0., point)
-        for template, mask in self.templates:
+        best = (0., point, -1)
+        for idx, (template, mask) in enumerate(self.templates):
             h, w = template.shape[:2]
             x1, y1 = int(point[0] - w / 2 - radius), int(point[1] - h / 2 - radius)
             x2, y2 = x1 + w + 2 * radius, y1 + h + 2 * radius
@@ -743,5 +753,17 @@ class NodeIcon:
             result[~np.isfinite(result)] = 0
             _, similarity, _, loc = cv2.minMaxLoc(result)
             if similarity > best[0]:
-                best = (float(similarity), (ox + loc[0] + w / 2, oy + loc[1] + h / 2))
+                best = (float(similarity), (ox + loc[0] + w / 2, oy + loc[1] + h / 2), idx)
         return best
+
+    def find(self, image, point, radius=24):
+        """
+        Args:
+            image (np.ndarray): Screenshot, RGB
+            point (tuple[float, float]): Where the icon is expected, its centre
+            radius (int): Search radius, px
+
+        Returns:
+            tuple[float, tuple[float, float]]: Similarity and the centre of the best match
+        """
+        return self.match(image, point, radius=radius)[:2]

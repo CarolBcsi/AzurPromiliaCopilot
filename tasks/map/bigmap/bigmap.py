@@ -18,6 +18,7 @@ Other maps are chosen on the world map (世界地图).
 import numpy as np
 
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CANCEL, POPUP_CONFIRM
@@ -93,6 +94,13 @@ ZOOM_SCALE_MAX = 0.922
 ZOOM_SCALE_DEFAULT = 0.5438
 # A teleport not found on the map this many times in a row is taken as locked for the run
 TELEPORT_MISSES = 2
+# Visual classification thresholds on the matched node sprite's crystal (B - R, B) and white base luminance
+ICON_ACTIVATED_BR = 115
+ICON_ACTIVATED_B = 190
+ICON_ACTIVATED_WHITE = 180
+ICON_LOCKED_BR = 100
+ICON_LOCKED_B = 175
+ICON_LOCKED_WHITE = 170
 
 
 def is_teleport_title(text, teleport):
@@ -129,6 +137,59 @@ def is_icon_covered(image, view, point):
         if x1 - 8 <= point[0] <= x2 + 8 and y1 - 8 <= point[1] <= y2 + 8:
             return True
     return False
+
+
+def _teleport_icon_file(kind):
+    if isinstance(kind, Teleport):
+        return kind.icon_file
+    for teleport in Teleport.instances.values():
+        if teleport.kind == kind and teleport.icon_file:
+            return teleport.icon_file
+    return ''
+
+
+def classify_teleport_icon(image, point, kind):
+    """
+    Classify a teleport icon drawn on the big map as 'activated', 'locked', or None (not drawn / occluded /
+    ambiguous), without clicking it.
+
+    An activated node renders its sprite at full contrast (vivid cyan crystal on a bright white base); a locked
+    node renders desaturated and dimmed.
+
+    Args:
+        image (np.ndarray): Screenshot of page_bigmap, RGB
+        point (tuple[float, float]): Expected screen (x, y) of the icon
+        kind (str | Teleport): 'star_node', 'simple_node', or a Teleport instance
+
+    Returns:
+        str | None: 'activated', 'locked', or None
+    """
+    file = _teleport_icon_file(kind)
+    if not file:
+        return None
+    icon = NodeIcon.get(file)
+    similarity, centre, idx = icon.match(image, point)
+    if similarity < NodeIcon.SIMILARITY or idx < 0:
+        return None
+    template, _ = icon.templates[idx]
+    crystal, white = icon.masks[idx]
+    h, w = template.shape[:2]
+    x0, y0 = int(round(centre[0] - w / 2)), int(round(centre[1] - h / 2))
+    if x0 < 0 or y0 < 0 or x0 + w > image.shape[1] or y0 + h > image.shape[0]:
+        return None
+    patch = image[y0:y0 + h, x0:x0 + w]
+    if not crystal.any() or not white.any():
+        return None
+    r = patch[..., 0].astype(np.int16)
+    b = patch[..., 2].astype(np.int16)
+    br = float((b - r)[crystal].mean())
+    blue = float(b[crystal].mean())
+    base = float(patch[white].mean())
+    if br >= ICON_ACTIVATED_BR and blue >= ICON_ACTIVATED_B and base >= ICON_ACTIVATED_WHITE:
+        return 'activated'
+    if br <= ICON_LOCKED_BR and blue <= ICON_LOCKED_B and base <= ICON_LOCKED_WHITE:
+        return 'locked'
+    return None
 
 
 def nearest_teleport(plane, position, exclude=(), current=None):
@@ -182,6 +243,11 @@ class BigMap(UI):
     teleport_missing = {}
     # Teleports tracked (追踪) by teleport_track(), their icon on the map looks different then
     teleport_tracked = set()
+
+    @cached_property
+    def teleports_activated(self):
+        # Teleports confirmed activated in this run or loaded from TeleportRecord
+        return set()
 
     """
     Map and zoom
@@ -903,6 +969,7 @@ class BigMap(UI):
             return None
         if not plane_set:
             self.teleport_locked.add(teleport)
+            self.teleports_activated.discard(teleport)
             return False
         if self.bigmap_zoom_changed():
             # The map opens at its own zoom, dragging the knob back is not as exact
@@ -922,6 +989,7 @@ class BigMap(UI):
             self.teleport_missing[teleport] = misses
             if misses >= TELEPORT_MISSES:
                 self.teleport_locked.add(teleport)
+                self.teleports_activated.discard(teleport)
             return False
         unlocked = None
         for _ in self.loop(timeout=3):
@@ -931,9 +999,11 @@ class BigMap(UI):
         if not unlocked:
             logger.info(f'Teleport locked: {teleport.cn}')
             self.teleport_locked.add(teleport)
+            self.teleports_activated.discard(teleport)
             self.bigmap_detail_close()
             return False
         self.teleport_locked.discard(teleport)
+        self.teleports_activated.add(teleport)
         self.teleport_missing.pop(teleport, None)
         return True
 
@@ -1055,6 +1125,7 @@ class BigMap(UI):
                 if self.appear(BIGMAP_TELEPORT):
                     logger.info(f'Teleport track: {teleport.cn} is activated')
                     self.teleport_locked.discard(teleport)
+                    self.teleports_activated.add(teleport)
                     break
                 # 追踪 is inside 取消追踪: the tracked state first
                 tracked = self.appear(BIGMAP_UNTRACK)
