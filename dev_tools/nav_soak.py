@@ -71,6 +71,12 @@ def main():
                              '12-03 22:00)')
     parser.add_argument('--fresh', action='store_true',
                         help='nothing remembered by earlier runs (obstacles, walked cells), the run keeps its own')
+    parser.add_argument('--no-mount', action='store_true',
+                        help='every walk on foot (the dash on long legs)')
+    parser.add_argument('--no-dash', action='store_true',
+                        help='no dash on foot (before 12-04 18:00)')
+    parser.add_argument('--tours', default='',
+                        help='bench: these tours only, 1-based, e.g. 8,11')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -101,6 +107,10 @@ def main():
         NavSoak.NAV_GRID = False
         NavSoak.REPLAN_MAX = 0
         NavSoak.map_mount = False
+    if args.no_mount:
+        NavSoak.map_mount = False
+    if args.no_dash:
+        NavSoak.NAV_DASH = False
 
     rng = random.Random(args.seed)
     run = time.strftime('%Y%m%d_%H%M%S')
@@ -114,6 +124,16 @@ def main():
         # What earlier runs remembered changes the plans: a fresh run starts from the walk grid alone
         self._learned_file = lambda plane: ConfigFile('fresh', f'walk_{plane}', folder=out)
         self._blocked_file = lambda plane: ConfigFile('fresh', f'nav_{plane}', folder=out)
+    # Indoors (no map on the minimap, the big map does not open) every teleport would fail: out through the homestead
+    # first, as World does (12-04 14:55: a probe tapped the big map for an hour from indoors)
+    self.ui_goto_main()
+    self.device.screenshot()
+    start_indoors = self.is_indoors()
+    if start_indoors:
+        logger.info('Soak: indoors at the start, out through the homestead')
+        if not self.world_leave_indoors(args.plane):
+            logger.error('Soak: indoors and no way out, stop')
+            return
 
     teleports = [t for t in Teleport.instances.values()
                  if t.arrival_plane_id == args.plane and t.landing and not t.is_gate]
@@ -144,7 +164,10 @@ def main():
     if args.bench:
         with open(args.bench, encoding='utf-8') as f:
             bench = json.load(f)
-        for tour in bench['tours']:
+        only = {int(v) for v in args.tours.split(',')} if args.tours else None
+        for number, tour in enumerate(bench['tours'], start=1):
+            if only is not None and number not in only:
+                continue
             teleport = Teleport.find(tour['teleport'])
             if teleport not in teleports:
                 teleports.append(teleport)
@@ -347,6 +370,8 @@ def main():
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
         bench=os.path.basename(args.bench) if args.bench else None, fresh=args.fresh, chain=args.chain,
+        mount=not args.no_mount and not args.baseline, dash=not args.no_dash, start_indoors=start_indoors,
+        dashes=sum(w['stats'].get('dash', 0) for w in walk_entries),
         arrived_within_3_5=sum(1 for w in arrived if w['error'] is not None and w['error'] <= 3.5),
         minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
