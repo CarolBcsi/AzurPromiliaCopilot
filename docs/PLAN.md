@@ -32,6 +32,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | Weekly | 往厄残影：首领、难度、每周 3 次奖励 | ✓ 实机 |
 | Crisis | 危机讨伐：关卡、晶钥石 / 异辉晶钥石 | ✓ 实机 |
 | Dungeon | 日常委托：关卡 / 难度 / 次数 / 体力保留，出战角色，失败后降难度、换关卡，每周武备获取 / 基础材料 / 主线委托计划（主线委托重打 1-1，默认每周 5 次）；没通关过的关卡手动打到首通，退出后用自动战斗重打领宝箱 | ✓ 实机；主线委托领取结算的连刷由生产日志验证；手动首通 12-04 实机：银光闪闪 III、苍雷之卫 I、烈炎之佑 II、结晶萃取 III |
+| Abyss | 日渡尘影：塑流圜影逐关挑战（日渡尘影没有自动战斗，通关过的也没有，全部手动打），输一关当天停；首通奖励、星数奖励（奖励馈赠）、每天补星一次（最低的未满三星关卡）；同一关两次没有收获（输了或重打没多拿星）等队伍最低等级提升或两天后再试；关卡队伍为空时用预设编队 01 填上（不改预设）；不耗体力、不花秘虹晶、不买次数；恒溯圜影 / 汐变圜影要两支队伍，暂不打 | ✓ 实机 12-04：I-VI 手动通关（I-IV 三星，V / VI 两星），VII（Lv.70）5 分钟超时，16/21 星，首通 6 个、里程碑 3-15 已领，7 场体力 30 → 37 不耗体力；任务整跑：七关星数读对（和 16/21 对得上）、VII 等待、V 补星手动 207 秒仍两星、当天第二次只读不打（默认关闭） |
 | 体力药 | 凝萃原初水滴快过期或体力不足时使用、原初水滴体力不足时使用，保留数量与每日上限 | ✓ 实机 |
 | DailyQuest | 日常 / 周常活跃：逐条识别任务（对应游戏表 ID）、领取任务与活跃宝箱 | ✓ 实机 |
 | BattlePass | 普罗米利亚游记：任务经验与奖励一键领取、读取等级 | ✓ 实机 |
@@ -49,7 +50,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | Shop | 商店：资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）、闪亮奇珍；抽卡券最先，再按价值换限购商品（持续收入的货币先买周期限购），蛋最后；闪亮奇珍每周最多 5 万硬币（抽卡券除外），留 2 万 | ✓ 实机（12-03 五个商店各买一轮，余额与计划一致；12-04 无可买时空跑两次） |
 | SpecialExchange | 特殊兑换：夏露露村村长，精致的贝壳按价值换（星赐礼盒 > 装备 > 回响 > 灵粹 > 蛋，图鉴缺少的蛋优先），每周一 | 步行、打开、面板 ✓ 实机（第一轮）；新规则待实机（默认关闭） |
 
-任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
+任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。
 
 ## 里程碑

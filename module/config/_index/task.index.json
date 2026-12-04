@@ -75,6 +75,16 @@
     },
     "config": {"task": ["Crisis"], "group": []}
   },
+  "Abyss": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Abyss"},
+      "Abyss": {"file": "combat/combat_model.py", "cls": "Abyss", "task": "Abyss"},
+      "AbyssStars": {"file": "combat/combat_model.py", "cls": "AbyssStars", "task": "Abyss"},
+      "AbyssRetriesToday": {"file": "combat/combat_model.py", "cls": "AbyssRetriesToday", "task": "Abyss"},
+      "AbyssLossesToday": {"file": "combat/combat_model.py", "cls": "AbyssLossesToday", "task": "Abyss"}
+    },
+    "config": {"task": ["Abyss"], "group": []}
+  },
   "WorldFight": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},

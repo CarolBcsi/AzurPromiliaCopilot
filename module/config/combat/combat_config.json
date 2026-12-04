@@ -398,6 +398,66 @@
       }
     }
   },
+  "card-Abyss-Abyss": {
+    "_info": {"group": "Abyss", "arg": "_info", "card": "card-Abyss-Abyss"},
+    "Abyss": {
+      "Preset": {
+        "task": "Abyss",
+        "group": "Abyss",
+        "arg": "Preset",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3, 4]
+      },
+      "SecondPreset": {
+        "task": "Abyss",
+        "group": "Abyss",
+        "arg": "SecondPreset",
+        "dt": "select",
+        "value": 2,
+        "option": [1, 2, 3, 4]
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Abyss",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Abyss",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "AbyssStars": {
+      "_info": {"group": "AbyssStars", "arg": "_info", "dashboard": "Total", "dashboard_color": "#7aa6d8"},
+      "Time": {
+        "task": "Abyss",
+        "group": "AbyssStars",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Abyss",
+        "group": "AbyssStars",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 21
+      }
+    }
+  },
   "card-WorldFight-WorldFight": {
     "_info": {"group": "WorldFight", "arg": "_info", "card": "card-WorldFight-WorldFight"},
     "WorldFight": {

@@ -79,6 +79,13 @@
         "en-US": "Crisis"
       }
     },
+    "card-Abyss-Abyss": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "日渡尘影",
+        "en-US": "Sunset Echoes (日渡尘影)"
+      }
+    },
     "card-WorldFight-WorldFight": {
       "scheduler": true,
       "i18n": {

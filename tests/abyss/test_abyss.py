@@ -1,0 +1,190 @@
+import pytest
+from alasio.testing.screenshot import image
+from alasio.testing.screenshot_device import ScreenshotNotProvided
+
+from assets.abyss.page.asset import ABYSS_PRESET_CHECK, ABYSS_START
+from tasks.abyss.abyss import Abyss, card_numeral
+from tasks.abyss.keywords import AbyssMode, AbyssStage
+from tasks.base.page import (
+    page_abyss, page_abyss_prepare, page_abyss_rewards, page_abyss_stages, page_commission_star, page_crisis,
+)
+
+SULIU = AbyssMode.find(1)
+
+
+class TestAbyssPages:
+    @image('abyss/hub_star.webp')
+    def test_hub(self, main: Abyss):
+        # 星协集会: the 日渡尘影 card next to 危机讨伐, it reads 塑流圜影 0层 since the owner's story push
+        assert main.ui_get_current_page() == page_commission_star
+        assert not main.ui_page_appear(page_crisis)
+
+    @image('abyss/modes.webp')
+    def test_modes(self, main: Abyss):
+        # The mode page: 塑流圜影 0/21 open, 恒溯圜影 locked, 汐变圜影 0/21 locked with its reset timer
+        assert main.ui_get_current_page() == page_abyss
+        with pytest.raises(ScreenshotNotProvided):
+            main.abyss_mode_enter(SULIU)
+        click = main.device.clicks[-1]
+        # The label of 塑流圜影 at the bottom left
+        assert click.area[0] < 400 and click.area[1] > 450
+
+    @image('abyss/stages.webp')
+    def test_stages(self, main: Abyss):
+        # 塑流圜影 never cleared: I open, II-V locked (V cut at the right edge), 0/21 stars
+        assert main.ui_get_current_page() == page_abyss_stages
+        assert main.abyss_stars() == 0
+        cards = main.abyss_cards(SULIU)
+        assert sorted(cards) == [1, 2, 3, 4, 5]
+        assert cards[1].locked is False
+        assert cards[2].locked and cards[3].locked and cards[4].locked
+        assert cards[5].locked is None
+        # The card art of I, above its label
+        assert 230 < cards[1].button.area[0] < 300
+
+    @image('abyss/stages_end.webp')
+    def test_stages_end(self, main: Abyss):
+        # Dragged to the end: III-VII, all locked
+        cards = main.abyss_cards(SULIU)
+        assert sorted(cards) == [3, 4, 5, 6, 7]
+        assert all(card.locked for card in cards.values())
+
+    @image('abyss/stage_empty_team.webp')
+    def test_stage_panel(self, main: Abyss):
+        # 塑流圜影I: 星沙颂痕 迅岚, Lv.40 冰灵偶, three goals, the team of the stage empty
+        assert main.ui_get_current_page() == page_abyss_prepare
+        assert main.appear(ABYSS_START)
+        assert not main.appear(ABYSS_PRESET_CHECK)
+        with pytest.raises(ScreenshotNotProvided):
+            main.abyss_team_fill(preset=1)
+        # The team is empty: 预设编队 opens the presets
+        assert main.device.clicks[-1].name == 'ABYSS_PRESET'
+
+    @image('abyss/presets.webp')
+    def test_presets(self, main: Abyss):
+        # 预设编队 over the panel: 01 第一小队 (Lv.60 / 54 / 51), 02-04 empty
+        assert main.appear(ABYSS_PRESET_CHECK)
+        with pytest.raises(ScreenshotNotProvided):
+            main.abyss_team_fill(preset=1)
+        click = main.device.clicks[-1]
+        assert click.name == 'ABYSS_PRESET_1'
+        # The check mark at the top right of the row of 01
+        assert 480 < click.area[0] < 510 and 120 < click.area[1] < 145
+
+    @image('abyss/rewards.webp')
+    def test_rewards(self, main: Abyss):
+        # 奖励馈赠 of 塑流圜影: 获得3颗星星 (0/3) ... all 进行中
+        assert main.ui_get_current_page() == page_abyss_rewards
+
+    @image('abyss/modes_locked_toast.webp')
+    def test_locked_toast(self, main: Abyss):
+        # A tap on 恒溯圜影: 需要通关上一难度才能解锁, the mode page stays
+        assert main.ui_get_current_page() == page_abyss
+
+
+class TestAbyssData:
+    def test_numerals(self):
+        # OCR of the card labels (live 12-04): II comes as I, III as IⅢ
+        assert card_numeral('塑流圜影I', SULIU) == 1
+        assert card_numeral('塑流園影IV', SULIU) == 4
+        assert card_numeral('塑流圆影VI', SULIU) == 6
+        assert card_numeral('塑流圜影VII', SULIU) == 7
+        assert card_numeral('塑流園影IⅢ', SULIU) is None
+        assert card_numeral('塑流圜', SULIU) is None
+        assert card_numeral('恒溯圜影II', SULIU) is None
+        assert card_numeral('塑流圜影Ⅱ', SULIU) == 2
+
+    def test_stages(self):
+        # abbys_level and their dungeons: 塑流 one team Lv.40-70, 5 min; 恒溯 two teams Lv.60-80, 10 min
+        assert SULIU.cn == '塑流圜影' and SULIU.teams == 1
+        assert SULIU.milestones == (3, 6, 9, 12, 15, 18, 21)
+        levels = [AbyssStage.find(i).level for i in SULIU.stages]
+        assert levels == [40, 45, 50, 55, 60, 65, 70]
+        first = AbyssStage.find(SULIU.stages[0])
+        assert (first.index, first.time_limit, first.stamina) == (1, 300, 20)
+        assert first.stars == ('击败所有敌人', '无人倒地', '剩余时间大于3分钟')
+        hengsu = AbyssMode.find(2)
+        assert hengsu.teams == 2 and hengsu.unlock == '13111#10007'
+        assert [AbyssStage.find(i).level for i in hengsu.stages] == [60, 65, 68, 70, 72, 75, 80]
+
+
+class TestAbyssCleared:
+    @image('abyss/stages_cleared1.webp')
+    def test_stages_cleared(self, main: Abyss):
+        # 塑流圜影I won by hand in 12 s with all goals: 3 gold stars, its box gold with a red badge, II unlocked,
+        # 3/21 stars and the badge of 奖励馈赠
+        cards = main.abyss_cards(SULIU)
+        assert cards[1].stars == 3 and cards[1].box
+        assert cards[2].locked is False and cards[2].stars == 0 and not cards[2].box
+        assert cards[3].locked and cards[3].stars == 0
+        # V is cut at the right edge, its stars are on screen
+        assert cards[5].locked is None and cards[5].stars == 0
+        assert main.abyss_stars() == 3
+        with pytest.raises(ScreenshotNotProvided):
+            main.abyss_rewards_claim()
+        assert main.device.clicks[-1].name == 'ABYSS_STAGES_CHECK'
+
+    @image('abyss/stages.webp')
+    def test_no_rewards(self, main: Abyss):
+        assert main.abyss_rewards_claim() == 0
+        assert not any(card.box for card in main.abyss_cards(SULIU).values())
+
+    @image('abyss/rewards_ready.webp')
+    def test_rewards_ready(self, main: Abyss):
+        # 获得3颗星星 (3/3) 领取, the others 进行中
+        assert main.ui_get_current_page() == page_abyss_rewards
+
+    @image('abyss/result_won.webp')
+    def test_result(self, main: Abyss):
+        # BATTLE RESULTS, TRIAL COMPLETED, S, TIME 0:12, the three goals with gold stars, 返回 / 下一关
+        assert main.combat_execute_end() is True
+        assert main.handle_combat_result()
+        assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'
+
+    @image('abyss/hud_start.webp')
+    def test_hud(self, main: Abyss):
+        # 塑流圜影I 第1间: the door, 挑战目标, 前往调查 0/1; no auto toggle, no damage row
+        assert main.is_combat_executing()
+        assert main.is_combat_approach()
+        assert main.combat_execute_end() is None
+
+    @image('abyss/buff_popup.webp')
+    def test_buff_popup(self, main: Abyss):
+        # 星沙颂痕：迅岚 when the fight begins, 点击任意处关闭
+        assert not main.is_combat_executing()
+        assert main.handle_combat_popup()
+
+
+class TestAbyssResult2:
+    @image('abyss/result_won2.webp')
+    def test_result2(self, main: Abyss):
+        # 塑流圜影II won by hand in 24 s, another member's art behind TRIAL COMPLETED
+        assert main.combat_execute_end() is True
+
+
+class TestAbyssLater:
+    @image('abyss/defeat.webp')
+    def test_defeat(self, main: Abyss):
+        # 塑流圜影VII lost on its 5 min timer: DUEL DEFEAT, 退出挑战 / 重新挑战; the kibo duel has the same title
+        assert main.combat_execute_end() is False
+        with pytest.raises(ScreenshotNotProvided):
+            main.combat_defeat_exit(skip_first_screenshot=True)
+        assert main.device.clicks[-1].name == 'DEFEAT_EXIT'
+
+    @image('abyss/stages_two_stars.webp')
+    def test_two_stars(self, main: Abyss):
+        # After V: II-IV three stars, V two (no 剩余时间大于3分钟 in 161 s), VI open; claimed boxes show a check
+        cards = main.abyss_cards(SULIU)
+        assert {i: c.stars for i, c in cards.items()} == {2: 3, 3: 3, 4: 3, 5: 2, 6: 0}
+        assert not any(c.box for c in cards.values())
+        assert cards[6].locked is False
+        assert main.abyss_stars() == 14
+        assert not main.abyss_rewards_ready()
+
+    @image('abyss/stages_after_loss.webp')
+    def test_after_loss(self, main: Abyss):
+        # Back from DUEL DEFEAT of VII: III-VII, 16/21, VII open without stars
+        cards = main.abyss_cards(SULIU)
+        assert {i: c.stars for i, c in cards.items()} == {3: 3, 4: 3, 5: 2, 6: 2, 7: 0}
+        assert cards[7].locked is False
+        assert main.abyss_stars() == 16
