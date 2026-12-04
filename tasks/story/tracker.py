@@ -41,6 +41,8 @@ WINDOW_TODAY = re.compile(r'[(（]?\s*在\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*
 WINDOW_DAYS = re.compile(r'[(（]?\s*(\d+)\s*天后的\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*点' + GO_ON)
 # The yellow line of a target on another map, ui_task_main_goto 前往{0}
 GOTO_MAP = re.compile(r'^\W*前往(.+)$')
+# A line read cut short matches the targets its first characters start, this many at least
+PREFIX_MIN = 5
 # What a target of several parts has done, at the end of its line: "在客厅中四处走走 0/4", "(1/10)"
 COUNT = re.compile(r'[(（]?\s*(\d+)\s*/\s*(\d+)\s*[)）]?\s*$')
 # The white diamond before each target, x 85-91 whatever the entry; a wrapped line has none. Pixels brighter than
@@ -344,7 +346,30 @@ def match_target(quest, text):
         stripped = COUNT.sub('', text).strip()
         if stripped != text:
             target = QuestTarget.find_ocr(stripped, candidates=candidates)
+    if target is None:
+        target = match_prefix(text, candidates)
     return target
+
+
+def match_prefix(text, candidates):
+    """
+    A line cut short: the HUD marker drawn over its end is blanked before the OCR (跟随小麦穗游览弗利斯城 read as
+    跟随小麦穗游览克, live 12-04). The read, without up to two last characters, starts the text of the targets.
+
+    Returns:
+        QuestTarget | None: The first of them in play order if they all have one text
+    """
+    key = normalize(text)
+    for cut in range(0, 3):
+        part = key[:len(key) - cut] if cut else key
+        if len(part) < PREFIX_MIN:
+            break
+        found = [t for t in candidates if normalize(t.cn).startswith(part)]
+        if found and len({t.cn for t in found}) == 1:
+            return found[0]
+        if found:
+            break
+    return None
 
 
 def quest_state(entry, main=True):
@@ -367,11 +392,26 @@ def quest_state(entry, main=True):
                       candidates=same_text(quest, target))
 
 
+def in_play(quest, target):
+    """
+    Returns:
+        bool: If the target's step is a node of the quest's graph that the play reaches: not one that no node leads
+            to and that leads nowhere (10201516 of 欢迎来到弗利斯, the line of the follow, taken for the step live
+            12-04)
+    """
+    graph = quest.graph
+    if graph is None:
+        return True
+    node = graph.node_of_step(target.step)
+    return node is None or bool(node.prev or node.next) or node.id == graph.root
+
+
 def same_text(quest, target):
     """
     Returns:
-        tuple[QuestTarget, ...]: The targets of the quest with the text of `target`, in play order; () if none
+        tuple[QuestTarget, ...]: The targets of the quest with the text of `target` that the play reaches, in play
+            order; () if none
     """
     if target is None:
         return ()
-    return tuple(t for t in quest.target_keywords if t.cn == target.cn)
+    return tuple(t for t in quest.target_keywords if t.cn == target.cn and in_play(quest, t))

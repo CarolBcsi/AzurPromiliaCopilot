@@ -51,6 +51,19 @@ QUEST_GOTO_TARGET = Asset(
         ),
     )
 )
+# 前往 of the quest panel on the big map, which a tap on the HUD tracker opens; far from the target's map it asks 当前并未身处「X」，是否传送至附近?
+QUEST_PANEL_GOTO = Asset(
+    path=_path_, name='QUEST_PANEL_GOTO',
+    search=(1030, 620, 1120, 690),
+    button=(895, 632, 1254, 678),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1055, 644, 1094, 665), color=(112, 113, 114)
+            # source='~l4_05_tracker_tap.webp'
+        ),
+    )
+)
 # Tab 星之旅谣 of the quest log selected, its label in the dark pill. Not selected it is the round icon at x 398
 QUEST_TAB_MAIN = Asset(
     path=_path_, name='QUEST_TAB_MAIN',

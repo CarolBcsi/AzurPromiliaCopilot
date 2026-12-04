@@ -977,6 +977,8 @@ class Generator:
         modules.append(interaction)
         if os.path.exists(os.path.join(self.data.folder, 'world_gates.json')):
             modules.append(self.gen_gates())
+        if os.path.exists(os.path.join(self.data.folder, 'scene_doors.json')):
+            modules += self.gen_doors()
         self.finish('map', modules)
         self.gen_objects(planes)
 
@@ -1290,6 +1292,40 @@ class Generator:
             kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
             difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
         self.finish('grow', [module, soul, exp, difficulty])
+
+    def gen_doors(self):
+        """Doors between scenes (scene_doors) and the points quests and doors move the player to (scene_points)"""
+        planes = {_int(r['id']): r for r in self.data.load('world_planes')}
+        points = self.module('map', 'point', ['ScenePoint'])
+        for row in sorted(self.data.load('scene_points'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            pos, rot = row['position'] or [0, 0, 0], row['rotation'] or [0, 0, 0]
+            kwargs = self.kw(row, 'ScenePoint', ident)
+            kwargs.update(scene=row['scene'], plane_id=row['plane'] or 0,
+                          position=(_round(pos[0], 3), _round(pos[2], 3)), height=_round(pos[1], 3),
+                          yaw=_round(rot[1] / 100, 2) if len(rot) > 1 else 0, type=row['type'] or 0)
+            points.add('ScenePoint', kwargs['name'], comment=kwargs['cn'] or None, **kwargs)
+        doors = self.module('map', 'door', ['SceneDoor'])
+        for row in sorted(self.data.load('scene_doors'), key=lambda r: (r['scene'], r['object'])):
+            # Object ids are per scene: the scene keeps the keyword ids apart
+            ident = row['scene'] * 10_000_000 + row['object']
+            landing = row['landing']
+            arrival = planes.get(landing['plane'] or 0)
+            texts = self.data.texts(arrival) if arrival else {'cn': '', 'en': '', 'jp': ''}
+            pos, there = row['position'], landing['position']
+            kwargs = dict(id=ident, name=f'SceneDoor_{ident}', **texts, scene=row['scene'], plane_id=row['plane'] or 0,
+                          region_id=row['region'] or 0, position=(_round(pos[0], 3), _round(pos[2], 3)),
+                          height=_round(pos[1], 3), object=row['object'], action=_cn(row, 'action'),
+                          interact=row['interact'] or 0, target=landing['id'], arrival_scene=landing['scene'],
+                          arrival_plane_id=landing['plane'] or 0, landing=(_round(there[0], 3), _round(there[2], 3)),
+                          landing_height=_round(there[1], 3))
+            if row['appear']:
+                kwargs['appear'] = row['appear']
+            if row['disappear']:
+                kwargs['disappear'] = row['disappear']
+            comment = f'{row["scene"]} -> {landing["scene"]} {texts["cn"]}'.strip()
+            doors.add('SceneDoor', kwargs['name'], comment=comment, **kwargs)
+        return [points, doors]
 
     def gen_gates(self):
         """World gates: air walls, buff zones and weather with the conditions that place and remove them"""

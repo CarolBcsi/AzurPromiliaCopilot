@@ -34,7 +34,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
-from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET
+from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -48,7 +48,7 @@ from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
-from tasks.story.marker import quest_marker, tracker_image
+from tasks.story.marker import TRACKER_AREA, quest_marker, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
 from tasks.story.progress import story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, text_count, tracker_entries
@@ -75,6 +75,15 @@ BLOCKER_FORMS = ('level',)
 FOLLOW_WAIT = 90
 FOLLOW_NEAR = 4
 FOLLOW_LEG = 30
+# Following along the NPC's path: metres behind the point it is at, metres from there that count as there, metres
+# of disagreement between the marker's distance and a point's that still places the NPC there
+FOLLOW_BEHIND = 3
+FOLLOW_ARRIVE = 2.
+FOLLOW_SLACK = 2.
+# Metres a second an NPC walks at most, degrees off the view a held star is behind her, seconds of a whole follow
+FOLLOW_NPC_SPEED = 3.
+FOLLOW_BEHIND_BEARING = 120
+FOLLOW_TIMEOUT = 480
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
 # at 2 m, live 12-04), seconds at most, seconds without the distance falling that count as a stall, stalls before
 # giving up
@@ -88,6 +97,8 @@ MARKER_STALLS = 3
 MARKER_LOST_STEP = 0.6
 # Metres to the star within which a row of the step read in part ends the walk
 MARKER_ROW_NEAR = 5
+# Degrees of the camera turn that brings a star held over the quest tracker into the view
+MARKER_TURN_SMALL = 30
 # The row of a door or a staircase inside a house: 前往 moves her through (live 12-04: on the gallery of 弗利斯领主家
 # the hall was 24 m below, the walk at its star went nowhere while 前往 showed)
 DOOR_ROW = '前往'
@@ -96,8 +107,10 @@ DOOR_ROW = '前往'
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
 # The message of the dialog 提示
 OCR_POPUP_TEXT = Ocr((300, 316, 1000, 404), name='OCR_POPUP_TEXT')
-# Dialogs of a quest that are confirmed: the game's own free teleport near the target (words notice_task_goto)
-QUEST_DIALOGS = ('是否传送至目标附近',)
+# Dialogs of a quest that are confirmed: the game's own free teleport near the target (words notice_task_goto),
+# 是否传送至目标附近？, and 当前并未身处「弗利斯领主家」，是否传送至附近? of the quest panel's 前往 away from
+# the target's map (live 12-04)
+QUEST_DIALOGS = ('是否传送至目标附近', '是否传送至附近')
 # The counts under the item cards of the hand-in panel, "0/1"
 OCR_HANDIN_COUNTS = Ocr((830, 560, 1190, 606), name='OCR_HANDIN_COUNTS')
 COUNT = re.compile(r'(\d+)\s*/\s*(\d+)')
@@ -109,6 +122,8 @@ OCR_STORY_LINE = Ocr((240, 566, 1040, 602), name='OCR_STORY_LINE')
 GATE_WARNINGS = ('看起来很不妙', '不去那边')
 # Seconds between two reads of that line during a walk
 GATE_INTERVAL = 2
+# Seconds for the way in through the quest panel: the tap, the panel, the teleport and its loading
+STORY_ENTER_TIMEOUT = 40
 # A screen that is not the world HUD and that no popup handler takes, on a walk or at the target: a cutscene or a
 # dialogue whose SKIP does not show (live 12-04: the walk to 讨论下一步旅程 waited 60 s on one until GameStuckError).
 # After this many seconds it is played as a player does, a tap on its dialogue line every this many seconds, given
@@ -117,6 +132,8 @@ STORY_SCENE_WAIT = 8
 STORY_SCENE_TAP = 4
 STORY_SCENE_TIMEOUT = 120
 STORY_SCENE_LINE = ClickButton((440, 560, 840, 640), name='STORY_SCENE_LINE')
+# Mean brightness below which the screen is a loading screen (black, the loading kibo in a corner): no taps
+STORY_SCENE_DARK = 12
 
 
 class StoryScene(Exception):
@@ -152,6 +169,79 @@ class StoryRun:
         if self.indoors:
             text += f', indoors={self.indoors}'
         return text + ')'
+
+
+def path_densify(points, step=1.):
+    """
+    Args:
+        points (list[tuple[float, float]]): A path, (x, z)
+        step (float): Metres between two points out
+
+    Returns:
+        list[tuple[float, float]]: The path a point every `step` metres, its ends kept
+    """
+    if not points:
+        return []
+    out = [points[0]]
+    for a, b in zip(points, points[1:]):
+        length = math.dist(a, b)
+        count = int(length // step)
+        for k in range(1, count + 1):
+            t = k * step / length
+            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        if out[-1] != b:
+            out.append(b)
+    return out
+
+
+def follow_point(path, here, distance, start=0, slack=FOLLOW_SLACK):
+    """
+    Where an NPC that walks its path stands: it only goes forward, so the first point from where it was on whose
+    distance from the player is the marker's.
+
+    Args:
+        path (list[tuple[float, float]]): Its path, a point a metre
+        here (tuple[float, float]): The player
+        distance (float): Metres to the NPC on the HUD marker
+        start (int): Index it was at last
+        slack (float): Metres of disagreement that still place it there
+
+    Returns:
+        int: Index on the path, the best fit if none is within the slack
+    """
+    best, error_best = start, math.inf
+    for index in range(start, len(path)):
+        error = abs(math.dist(here, path[index]) - distance)
+        if error <= slack:
+            return index
+        if error < error_best:
+            best, error_best = index, error
+    return best
+
+
+def marker_over_tracker(marker):
+    """
+    Returns:
+        bool: If the star is drawn over the quest tracker of the HUD, its distance among the tracker's text
+    """
+    x1, y1, x2, y2 = TRACKER_AREA
+    x, y = marker.point
+    return x <= x2 + 40 and y1 - 40 <= y <= y2
+
+
+def scene_goto(quest, target):
+    """
+    Args:
+        quest (Quest):
+        target (QuestTarget):
+
+    Returns:
+        int: The plane a go-to-a-place step (form 16400 with a scene) takes her to, 0 for other steps
+    """
+    objectives = step_objectives(quest, target.step_keyword, target)
+    if objectives and form_name(objectives[0].form) == 'goto' and objectives[0].scene_plane:
+        return objectives[0].scene_plane
+    return 0
 
 
 def row_matches(text, button):
@@ -259,6 +349,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 self._scene_timer.clear()
                 return True
             if self.ui_additional():
+                idle.reset()
+                continue
+            if self.device.image.mean() < STORY_SCENE_DARK:
+                # a loading screen between two places (the quest moving her out of 弗利斯领主家): it ends by itself
                 idle.reset()
                 continue
             if idle.reached():
@@ -373,6 +467,15 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 done = order.index(last.target.id)
                 later = [t for t in candidates if order.index(t.id) >= done]
                 candidates = later or candidates
+        if len(candidates) > 1 and any(scene_goto(state.quest, t) for t in candidates):
+            # 跟随小麦穗游览弗利斯城 is the line of 10201514 (go to 弗利斯城邦, the quest moves her out of the manor)
+            # and 10201515 (the follow): on that plane already, the go-to is done (live 12-04)
+            found = self.world_position()
+            if found is not None:
+                there = [t for t in candidates if scene_goto(state.quest, t) == found[0].id]
+                if there and len(there) < len(candidates):
+                    logger.info(f'Story line {state.text}: on {found[0].cn} already, {[t.name for t in there]} done')
+                    candidates = [t for t in candidates if t not in there]
         if len(candidates) > 1:
             marker = quest_marker(self.device.image)
             here = self.minimap.update(self.device.image).position if self.minimap.plane else None
@@ -485,10 +588,60 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     self._row_part = True
         return None
 
+    def story_tracker_box(self, state):
+        """
+        Returns:
+            tuple | None: Area of the quest's name in the HUD tracker, None if it is not there
+        """
+        image = tracker_image(self.device.image)
+        for entry in tracker_entries(image, OCR_TRACKER.detect_and_ocr(image)):
+            read = quest_state(entry)
+            if read is not None and read.quest == state.quest and entry.box:
+                return entry.box
+        return None
+
+    def story_enter(self, state, skip_first_screenshot=True):
+        """
+        To the map of the step's target, from another one, as a player does (live 12-04): a tap on the quest in the
+        HUD tracker opens the big map on its target with the quest's panel, its 前往 asks 当前并未身处
+        「弗利斯领主家」，是否传送至附近? and 确认 teleports her there for free: into a house, near an NPC to follow.
+
+        Returns:
+            bool: If the world HUD came back after the teleport
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        logger.hr(f'Story enter {state.target.cn if state.target else state.text}', level=3)
+        teleported = False
+        timeout = Timer(STORY_ENTER_TIMEOUT).start()
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if timeout.reached():
+                break
+            if self.is_in_main():
+                if teleported:
+                    logger.info('Story enter: in')
+                    return True
+                box = self.story_tracker_box(state)
+                if box is not None:
+                    self.click_interval(ClickButton(box, name='STORY_TRACKER_QUEST'), interval=3)
+                continue
+            if self.handle_quest_popup():
+                teleported = True
+                continue
+            if self.appear_then_click(QUEST_PANEL_GOTO, interval=3):
+                continue
+            if self.ui_additional():
+                continue
+        logger.warning('Story enter: the quest panel did not take her in')
+        self.ui_goto_main()
+        return False
+
     def handle_quest_popup(self, interval=2):
         """
-        The dialog 提示 of a quest that APC answers: 是否传送至目标附近？ is confirmed, the game teleports near the
-        target for free. Any other 提示 is left to the caller.
+        The dialog 提示 of a quest that APC answers: 是否传送至目标附近？ / 是否传送至附近? is confirmed, the game
+        teleports near the target for free. Any other 提示 is left to the caller.
 
         Returns:
             bool: If clicked
@@ -694,15 +847,17 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.story_follow(state, objective)
             return
         goal = self.story_goal(objectives)
-        if goal is not None:
-            self.story_indoors = MapPlane.find(goal.plane) if load_walk(goal.plane) is None else None
-        if goal is not None and load_walk(goal.plane) is None and state.goto \
-                and MapPlane.find_ocr(state.goto) == MapPlane.find(goal.plane):
-            # 前往弗利斯领主家 under the step: the target is in there and she is outside (production 12-04, after the
-            # other tasks took her out); the way in (its door) is not in the data yet
-            logger.warning(f'Story step {state.target.cn} is inside {state.goto}, the character is outside')
-            self.story_blocker = 'outside'
-            return
+        self.story_indoors = MapPlane.find(goal.plane) if goal is not None and load_walk(goal.plane) is None else None
+        if goal is not None and load_walk(goal.plane) is None:
+            plane = MapPlane.find(goal.plane)
+            # She is outside when the tracker says 前往弗利斯领主家 under the step or the minimap places her (production
+            # 12-04: the other tasks had taken her out): in through the quest panel's teleport
+            outside = bool(state.goto) and MapPlane.find_ocr(state.goto) == plane
+            if outside or self.world_locate(timeout=2) is not None:
+                logger.info(f'Story step {state.target.cn} is inside {plane.cn}, the character is outside')
+                if not self.story_enter(state):
+                    self.story_blocker = 'outside'
+                    return
         if goal is not None and load_walk(goal.plane) is None:
             # A place without a world map (弗利斯领主家, inside a house): no minimap fix, no big map to ask (live
             # 12-04: the minimap was tapped 12 times for it); the HUD's marker shows the way there
@@ -763,14 +918,55 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             objective (QuestObjective):
         """
         logger.info(f'Story follow {state.target.cn}')
+        if state.goto:
+            # 前往<map> under the step: the NPC waits on another map (the other tasks took her away, live 12-04:
+            # 新芽山谷 under 跟随小麦穗游览弗利斯城); the quest panel's teleport puts her near it
+            logger.info(f'Story follow: the NPC is on {state.goto}')
+            if not self.story_enter(state):
+                self.story_blocker = 'follow'
+                return
         timer = Timer(FOLLOW_WAIT).start()
+        # the whole follow, the waits reset by progress included
+        limit = Timer(FOLLOW_TIMEOUT).start()
         pathed = False
-        while not timer.reached():
+        # The NPC's path in the data, a point a metre, how far along it the NPC was seen last and when
+        path = path_densify([xz(p) for p in objective.path_points]) \
+            if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
+        along, seen = 0, 0.
+        while not timer.reached() and not limit.reached():
             new = self.story_tracker()
             if new is None or (new.target is not None and not new.same(state)):
                 return
             self.device.screenshot()
             marker = quest_marker(self.device.image) if self.is_in_main() else None
+            if path and marker is not None and marker.distance > FOLLOW_NEAR:
+                # Where on its path the NPC is: the first point from the last one on that lies as far from her as
+                # the marker says; walk the walk grid's way (stairs, the levels of 弗利斯城: a straight walk at the
+                # star went into a corner, live 12-04) to a few metres behind it
+                # the big map when the minimap has no fix: after the quest panel's teleport its plane is the old
+                # map's (live 12-04: 新芽山谷 -> 弗利斯城邦, the follow fell back to a straight walk into a wall)
+                here = self.world_locate(timeout=2) or self.world_position()
+                if here is not None and here[0].id == objective.plane:
+                    now = time.time()
+                    if marker.held and abs(marker.bearing) > FOLLOW_BEHIND_BEARING:
+                        # Behind her: she went past it (live 12-04: run ahead of 小麦穗 to the end of her path),
+                        # back from where she is on the path
+                        mine = min(range(len(path)), key=lambda i: math.dist(path[i], here[1]))
+                        found = follow_point(path[mine::-1], here[1], marker.distance)
+                        npc = mine - found
+                    else:
+                        # It walks a few metres a second at most: not farther on than that since it was seen
+                        end = len(path) if not seen else along + int(FOLLOW_NPC_SPEED * (now - seen)) + 1
+                        npc = follow_point(path[:end], here[1], marker.distance, start=min(along, end - 1))
+                    if npc > along:
+                        timer.reset()
+                    along, seen = npc, now
+                    behind = path[max(along - FOLLOW_BEHIND, 0)]
+                    logger.info(f'Story follow: the NPC at {along} m of its path, {marker.distance} m off')
+                    self.world_goto(objective.plane, behind, threshold=FOLLOW_ARRIVE)
+                    if self.story_blocker:
+                        return
+                    continue
             if marker is None:
                 if pathed:
                     break
@@ -882,9 +1078,14 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 logger.attr('StoryMarker', marker)
                 if marker.distance and marker.distance <= arrive:
                     return True
+                if marker.held and marker_over_tracker(marker):
+                    # Held over the quest tracker: its distance is read into the tracker's text and back (0 m, 88 m,
+                    # live 12-04 following 小麦穗 into a corner). A small turn brings it into the view; a turn at its
+                    # bearing overshoots (86 degree drags took the star from the left edge to the right and back)
+                    joystick.release()
+                    joystick.camera_turn(-MARKER_TURN_SMALL if marker.side == 'left' else MARKER_TURN_SMALL)
+                    continue
                 # Screen angles: the joystick pushes relative to the view, at a held star too, to its side or back
-                # (turning the camera to it overshot: drags of 86 degrees took the star from the left edge to the
-                # right one and back for a minute, live 12-04)
                 joystick.camera = 0.
                 joystick.steer(marker.bearing, run=run or marker.distance > 15)
                 if marker.distance and (best is None or marker.distance < best - 1):
