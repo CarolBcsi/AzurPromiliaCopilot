@@ -16,7 +16,7 @@ import math
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat
+from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
@@ -47,7 +47,7 @@ def elite_options():
     return sorted([b for b in WorldBoss.all() if b.kind == 'elite'], key=lambda b: (b.plane_id, b.id))
 
 
-class WorldFight(FieldCombat, World, ActivityUI):
+class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
     # Elites start their fight within 3 m, a walk blocked closer than 12 m fights from there
     STOP_THRESHOLD = 3.
     STOP_BLOCKED = 12.

@@ -9,6 +9,7 @@ from tasks.combat.enemy import enemy_bars
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
 from tasks.kibo.plate import kibo_plates
+from tasks.stroll.census import special_kibo_near
 
 # The skill cluster, the same on the world HUD and the dungeon HUD
 FIGHT_ATTACK = (1023, 530)
@@ -40,6 +41,11 @@ KIBO_GUARD_HUD = (800, 320, 1280, 720)
 # A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
 KIBO_AWAY_RUN = 2.5
 KIBO_AWAY_TRIES = 3
+# A special kibo the big-map scans saw (tasks/stroll/census.py) is near within this many metres, and still counts this
+# long after it was last seen: 异色 sightings last a day (their letters go after 86400 s), a 珍迹 kibo stays until the
+# Monday / Thursday refresh
+SPECIAL_KIBO_METRES = 40.
+SPECIAL_KIBO_AGE = 86400
 # Leave the fight below this HP of the member on the field, running back this many seconds: out of the
 # battle field of a field elite (20 m, world_enemy_group battleRadius), which ends its fight
 FIELD_RETREAT_HP = 0.2
@@ -375,3 +381,21 @@ class FieldCombat(CombatState, CombatTeam):
             bool: True to walk on, False to end the walk ('combat')
         """
         return self.field_fight() in ('win', 'none', 'avoid')
+
+
+class FieldWorldGuard:
+    """
+    Mixin of the open-world tasks that fight (FieldCombat with World, before FieldCombat in the bases): a special kibo
+    the census of the big map saw near the minimap position counts as near, nothing is pressed there.
+    """
+
+    def field_special_kibo(self):
+        """
+        Returns:
+            tuple | None: (kind, x, z, last seen) of a special kibo within SPECIAL_KIBO_METRES, None if none known
+        """
+        plane, position = self.minimap.plane, self.minimap.position
+        if not plane or position is None:
+            return None
+        return special_kibo_near(self.config, plane, position, metres=SPECIAL_KIBO_METRES,
+                                 since=time.time() - SPECIAL_KIBO_AGE)

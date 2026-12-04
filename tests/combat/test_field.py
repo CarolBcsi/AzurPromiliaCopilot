@@ -224,3 +224,32 @@ class TestKiboFight:
         main.field_fight(timeout=4)
         kinds = [kind for kind, *_ in main.inputs]
         assert ('tap', 'FIGHT_LOCKON') in main.inputs and 'attack' in kinds
+
+
+class TestWorldGuard:
+    def test_census(self, monkeypatch):
+        # WorldFight asks the census of the big map for a special kibo within 40 m of its minimap fix, of the last day
+        import time
+        import tasks.combat.field as field_module
+        from tasks.combat.field import FieldWorldGuard
+
+        calls = []
+
+        def near(config, plane, position, metres=40., since=0):
+            calls.append((plane, position, metres, since))
+            return ('special_kibo', 310., -140., 1_800_000_000) if position == (305., -141.) else None
+
+        monkeypatch.setattr(field_module, 'special_kibo_near', near)
+        guard = FieldWorldGuard()
+        guard.config = 'template'
+        guard.minimap = type('Minimap', (), {'plane': 100000, 'position': (305., -141.)})()
+        assert guard.field_special_kibo()[0] == 'special_kibo'
+        plane, position, metres, since = calls[-1]
+        assert (plane, metres) == (100000, 40.)
+        assert abs(since - (time.time() - 86400)) < 5
+        # Far from it: nothing near
+        guard.minimap.position = (100., 100.)
+        assert guard.field_special_kibo() is None
+        # No fix of the minimap: the census cannot tell
+        guard.minimap.position = None
+        assert guard.field_special_kibo() is None
