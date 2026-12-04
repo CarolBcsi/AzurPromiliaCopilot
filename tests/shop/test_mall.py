@@ -146,6 +146,36 @@ class TestTradeFromEnd:
         assert sorted((g.id, n) for g, n in result) == sorted((g.id, n) for g, n in expected)
         assert sorted((g.id, n) for g, n in bought) == sorted((g.id, n) for g, n in expected)
 
+    def test_trade_drag_and_ocr_reduction(self, clock, monkeypatch):
+        from module.ocr.ocr import Ocr
+        device = CrisisGrid(clock, 'end')
+        main = MallShop(Config('template'), device=device)
+        single_calls = []
+        det_calls = []
+        orig_single = Ocr.ocr_single_line
+        orig_det = Ocr.detect_and_ocr
+
+        def wrap_single(ocr_self, img, direct_ocr=False):
+            single_calls.append(ocr_self.name)
+            return orig_single(ocr_self, img, direct_ocr=direct_ocr)
+
+        def wrap_det(ocr_self, img, direct_ocr=False):
+            det_calls.append(ocr_self.name)
+            return orig_det(ocr_self, img, direct_ocr=direct_ocr)
+
+        monkeypatch.setattr(Ocr, 'ocr_single_line', wrap_single)
+        monkeypatch.setattr(Ocr, 'detect_and_ocr', wrap_det)
+        monkeypatch.setattr(main, 'shop_buy', lambda grid, dialog, card, count, candidates: count)
+
+        result = main.shop_trade(MALL_GRID, MALL_DIALOG, Shop_502.goods, 692)
+        assert len(result) == 5
+        # Drags: 3 (drag_to_start: 1 back + 2 stays) + 3 (scan: 1 fwd + 2 stays) + 1 (find first item) = 7 drags
+        assert len(device.drags) <= 8
+        # Single-line OCRs: before optimization > 200; now only duplicate-name prices + occasional partial limit (<= 10)
+        assert len(single_calls) <= 10
+        # det_rec: 2 scan views + 1 find-after-drag (same-screenshot cache skips redundant det_rec!)
+        assert len(det_calls) <= 5
+
     def test_unseen_first(self):
         # what a full view buys first was not seen: 潜能训练补给 is missing from a read of the end only
         from tasks.shop.clerk import unseen_first

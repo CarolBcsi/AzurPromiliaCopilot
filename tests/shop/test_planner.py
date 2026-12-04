@@ -1,7 +1,9 @@
 from module.config.config_file import ConfigFile
 from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import Shop, ShopGoods
-from tasks.shop.planner import Offer, goods_class, parse_filter, plan_purchase
+from tasks.shop.planner import (
+    FILTER_DEFAULT, Offer, SHINY_FILTER_DEFAULT, filter_wanted, goods_class, parse_filter, plan_purchase
+)
 
 SHINY = (200022, 200023, 200024, 200025, 200026)
 
@@ -43,12 +45,16 @@ class TestClasses:
         assert parse_filter('gacha > runes\n> eggs > nonsense') == ['gacha', 'runes', 'eggs']
         # the value of a filter-order arg
         assert parse_filter(('runes', 'eggs', 'nonsense')) == ['runes', 'eggs']
+        # ALAS-style rich filter tokens: comments, unicode >, period, class-period, item names/IDs
+        dsl = '# priority\ngacha ＞ permanent > permanent-eggs > 斗士之果 > 2030103 > nonsense'
+        assert parse_filter(dsl) == ['gacha', 'permanent', 'eggs-permanent', '斗士之果', '2030103']
 
 
 class TestShiny:
     def test_week(self):
         # a fresh week at 星识 25: coins 389000, reserve 20000, 50000 a week for all but the tickets
-        plan = plan_purchase(offers(*SHINY), balance=389000, level=25, reserve=20000, budget=50000)
+        plan = plan_purchase(offers(*SHINY), balance=389000, level=25, reserve=20000, budget=50000,
+                             filter_text=SHINY_FILTER_DEFAULT)
         bought = dict(names(plan))
         # the three ticket tiers open at 星识 10 / 15 / 25, 72000 in all, outside the cap
         tickets = [(g.id, n) for g, n in plan if goods_class(g) == 'gacha']
@@ -57,14 +63,68 @@ class TestShiny:
         assert spent(plan, gacha=False) <= 50000
         for never in ('原初水滴', '家园扩建许可', '惊雷锐冠', '苗鸡玩偶', '炽烈图腾', '幻彩的星结卡'):
             assert never not in bought
-        # expensive repeat tiers stay: 追忆的丝绪 weekly at 4000 (its cheapest tier is 1000), 恩赞蛋 at 6000
+        # expensive weekly/monthly repeat tiers stay out
         ids = {g.id for g, _ in plan}
-        assert 2030311 not in ids and 2040305 not in ids and 2040306 not in ids
-        # steady income: the goods of the week come before the permanent ones
-        periods = [g.period for g, _ in plan if goods_class(g) != 'gacha']
-        assert periods[0] in ('daily', 'weekly', 'monthly')
-        first_permanent = periods.index('permanent')
-        assert all(p == 'permanent' for p in periods[first_permanent:])
+        assert not ids & {2030311, 2040305, 2040306, 2030407, 2040319, 2040408}
+        # permanent limited items clear before recurring weekly/monthly growth mats
+        non_gacha_periods = [g.period for g, _ in plan if goods_class(g) != 'gacha']
+        assert non_gacha_periods and all(p == 'permanent' for p in non_gacha_periods)
+        # cheapest runes permanent tier first
+        assert plan[3][0].id == 2030104
+
+    def test_permanent_before_recurring_mats(self):
+        # With large budget at lv 25, permanent items (runes, gear, 斗士之果, cheap permanent exp, 星彩蛋)
+        # ALL clear before monthly 潜能训练补给 and weekly 灵粹
+        plan = plan_purchase(offers(*SHINY), balance=600000, level=25, reserve=20000, budget=500000,
+                             filter_text=SHINY_FILTER_DEFAULT)
+        ordered_ids = [g.id for g, _ in plan]
+        for perm_id in (2030104, 2030203, 2030103, 2030112, 2040307, 2040201, 2040103, 2040202):
+            assert perm_id in ordered_ids
+        # Weekly materials and monthly kibo come AFTER all permanent items
+        first_periodic = next(i for i, (g, _) in enumerate(plan) if g.period in ('daily', 'weekly', 'monthly'))
+        assert all(g.period in ('daily', 'weekly', 'monthly') for g, _ in plan[first_periodic:])
+        assert ordered_ids.index(2040307) < ordered_ids.index(2030310)
+        assert ordered_ids.index(2040103) < ordered_ids.index(2030310)
+        assert ordered_ids.index(2040202) < ordered_ids.index(2030310)
+        assert ordered_ids.index(2040201) < ordered_ids.index(2030310)
+        # Weekly expensive repeat tiers stay excluded while cheaper permanent tiers remain in offers
+        assert not set(ordered_ids) & {2030311, 2040304, 2040305, 2040306, 2040301, 2040319}
+
+    def test_value_class_always_beats_period_without_permanent_token(self):
+        # Even under legacy FILTER_DEFAULT (no 'permanent' token), value class beats period:
+        # permanent runes/gear/kibo beat weekly materials/exp, and within kibo permanent 斗士之果 beats monthly 潜能
+        plan = plan_purchase(offers(*SHINY), balance=600000, level=25, reserve=20000, budget=500000,
+                             filter_text=FILTER_DEFAULT)
+        ordered_ids = [g.id for g, _ in plan]
+        assert ordered_ids.index(2030104) < ordered_ids.index(2030310)
+        assert ordered_ids.index(2030302) < ordered_ids.index(2030310)
+        assert ordered_ids.index(2040307) < ordered_ids.index(2040203) < ordered_ids.index(2030310)
+
+    def test_permanent_scoped_to_enabled_classes(self):
+        # 'permanent' does not pull in disabled classes like 'buildings' (图腾) or 'cards'
+        plan = plan_purchase(offers(*SHINY), balance=500000, level=25, filter_text='gacha > permanent > runes > kibo')
+        classes = {goods_class(g) for g, _ in plan}
+        assert classes == {'gacha', 'runes', 'kibo'}
+        # Adding '炽烈图腾' explicitly buys only that building plus gacha
+        plan2 = plan_purchase(offers(*SHINY), balance=500000, level=25, filter_text='炽烈图腾 > gacha')
+        assert [g.id for g, _ in plan2 if goods_class(g) != 'gacha'] == [2080302]
+
+    def test_alas_compound_and_safety_filters(self):
+        # Compound class-period + item-name priority; gacha always stays first
+        plan = plan_purchase(offers(*SHINY), balance=500000, level=25,
+                             filter_text='斗士之果 > eggs-permanent > runes-permanent')
+        non_gacha = [g.id for g, _ in plan if goods_class(g) != 'gacha']
+        assert non_gacha[0] == 2040307
+        assert non_gacha[1:4] == [2040103, 2040202, 2040303]
+        assert non_gacha[4:] == [2030104, 2030203, 2030103]
+        # Non-negotiable safety: even explicitly naming forbidden / unlimited items never buys them
+        unsafe = '原初水滴 > 家园扩建许可 > 轻盈的初次邂逅 > 幻彩的星结卡 > 星空奇蛋·载具 > 40101 > 502014'
+        plan_unsafe = plan_purchase(offers(*SHINY, 401, 502, 504), balance=999999, filter_text=unsafe)
+        assert [g for g, _ in plan_unsafe if goods_class(g) != 'gacha'] == []
+        assert all(g.limit > 0 for g, _ in plan_unsafe)
+        assert filter_wanted(Shop.find(504).goods, unsafe) == []
+        assert filter_wanted(Shop.find(401).goods, unsafe) == []
+        assert filter_wanted(Shop.find(502).goods, unsafe) == []
 
     def test_tickets_outside_cap(self):
         plan = plan_purchase(offers(200022), balance=389000, level=25, reserve=20000, budget=0)
@@ -89,6 +149,14 @@ class TestSpecialExchange:
         assert names(plan) == [('高级星赐启辉礼盒', 2), ('中级星赐启辉礼盒', 1), ('初级星赐启辉礼盒', 2)]
         assert spent(plan) <= 73
 
+    def test_full_value_order(self):
+        # runes > gear > kibo (weekly 回响) > materials > exp > eggs (weekly); never books/currency/unlimited
+        plan = plan_purchase(offers(130100), balance=99999, steady=False, level=25)
+        classes = [goods_class(g) for g, _ in plan]
+        assert [c for i, c in enumerate(classes) if i == 0 or classes[i - 1] != c] == [
+            'runes', 'gear', 'kibo', 'materials', 'exp', 'eggs']
+        assert all(g.limit > 0 for g, _ in plan)
+
     def test_eggs_by_codex(self):
         # eggs only: one egg of each missing species first, the codex has 小芽狐 and 小雪狼; the rest of the 400
         # buys a labour egg, 小芽狐 (耕作) before 小雪狼 (伐木)
@@ -101,8 +169,8 @@ class TestSpecialExchange:
         assert names(plan) == [('焰哞哞蛋', 1)]
 
 
-class TestCrisis:
-    def test_month(self):
+class TestAllShops:
+    def test_crisis_month(self):
         # 500 钥晶片: the weekly 潜能训练补给 first, eggs last
         plan = plan_purchase(offers(502), balance=500, level=25)
         assert plan[0][0].cn == '潜能训练补给*100' and plan[0][1] == 1
@@ -111,3 +179,21 @@ class TestCrisis:
         # locked above 星识 25: 无瑕的星结卡 (45), 冰鳞之蛋 (30), the second 潜能 good (40)
         ids = {g.id for g, _ in plan}
         assert not ids & {502008, 502017, 502016}
+
+    def test_dusk(self):
+        # 504 日渡尘影: runes (504002) > kibo (504003) > exp (504001); never vehicle (504005) or 尤尼 (504004)
+        plan = plan_purchase(offers(504), balance=9999, level=30)
+        assert [g.id for g, _ in plan] == [504002, 504003, 504001]
+
+    def test_star_track_401(self):
+        # 401 星辉重聚: runes > gear; never unlimited gacha tickets (40101..40103)
+        plan = plan_purchase(offers(401), balance=99999, level=25)
+        assert not {40101, 40102, 40103} & {g.id for g, _ in plan}
+        assert plan[0][0].id == 40114
+        assert plan[-1][0].id == 40115
+
+    def test_star_track_402(self):
+        # 402 星轨回归: gacha tickets first > runes > materials > exp; never 尤尼 (40209, 40210)
+        plan = plan_purchase(offers(402), balance=99999, level=25)
+        assert [g.id for g, _ in plan[:3]] == [40201, 40202, 40203]
+        assert [g.id for g, _ in plan[3:]] == [40204, 40205, 40206, 40207, 40208]
