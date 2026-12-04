@@ -9,6 +9,7 @@ The shop is an NPC in the homestead scene (plane 701001), not a page of the hub:
 part of this chore.
 """
 import math
+import re
 import time
 
 from alasio.base.timer import Timer
@@ -42,6 +43,7 @@ SHOP_LIST = DragList('SHOP_LIST', SHOP_GRID, drag_vector=(0.6, 0.7), drag_area=(
 # - of the panel; "本日限购: 5", what is left to buy today
 PACK_MINUS = ClickButton((888, 568, 930, 600), name='PACK_MINUS')
 OCR_PACK_LIMIT = Digit((1150, 437, 1238, 459), name='OCR_PACK_LIMIT')
+OCR_PACK_LIMIT_TEXT = Ocr((1150, 437, 1238, 459), name='OCR_PACK_LIMIT')
 
 SEED_SHOP = 200001
 SHOP_CURRENCY = ('currency', 103)
@@ -224,11 +226,11 @@ class HomeSeedShop(HomeScene):
         Pages:
             in: SEED_SHOP_CHECK
         """
-        # where the grid is, two drags down, two back up: the grid is short, a pack is in one of these views
-        for forward in (None, True, True, False, False):
-            if forward is not None:
-                SHOP_LIST.drag(self, forward=forward)
-            card = self.seed_shop_card(goods)
+        # down from where the grid is to its end, then back up; the drags start between two columns, so a drag that
+        # does not move the grid is its end (2026-12-04 09:36: two drags down did not reach 水灵瓜 in its third row)
+        for forward in (True, False):
+            card = SHOP_LIST.insight(self, find=lambda: self.seed_shop_card(goods), forward=forward,
+                                     skip_first_screenshot=False)
             if card is not None:
                 return card
         return None
@@ -300,8 +302,13 @@ class HomeSeedShop(HomeScene):
         for _ in self.loop(skip_first=False, timeout=4):
             if normalize(OCR_PACK_NAME.ocr_single_line(self.device.image)) != target:
                 continue
-            left = OCR_PACK_LIMIT.ocr_single_line(self.device.image)
-            if 0 < left < packs:
+            # "本日限购: 5"; none of it read keeps the plan
+            text = OCR_PACK_LIMIT_TEXT.ocr_single_line(self.device.image)
+            digits = re.sub(r'\D', '', text.split(':')[-1].split('：')[-1])
+            if not digits:
+                return packs
+            left = int(digits)
+            if left < packs:
                 logger.info(f'{goods.cn}: {left} left to buy today, {packs} planned')
                 return left
             return packs
@@ -326,6 +333,9 @@ class HomeSeedShop(HomeScene):
         self.device.click(card)
         self.get_interval_timer(card, interval=2).reset()
         packs = self.seed_shop_left(goods, packs)
+        if packs <= 0:
+            # bought out today, by another config or by hand
+            return 0, 0
         read = self.seed_shop_settle(goods, packs)
         if read is None:
             return packs, 0
