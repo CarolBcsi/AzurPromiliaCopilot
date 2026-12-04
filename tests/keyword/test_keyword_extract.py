@@ -40,7 +40,10 @@ def make_projection(folder):
         'daily_stages': [{'id': str(10100 + d), 'name': zh('银光闪闪'), 'family': '101', 'family_sort': 101,
                           'tab': '1', 'tab_name': zh('基础材料'), 'tab_sort': 30, 'difficulty': d,
                           'dungeon_id': '3580', 'recommended_level': 15, 'cost': [ref('currency', 3, 30)],
-                          'unlock': '2004#1', 'reward_preview': [ref('currency', 3, 1)]} for d in (2, 1)],
+                          'unlock': '2004#1',
+                          'reward_preview': [ref('currency', 3, d), {'type': 33, 'table': 'accessory_customed',
+                                                                     'id': '50017', 'amount': '-1'}]}
+                         for d in (2, 1)],
         'main_quest_chapters': [{'id': '1', 'label': zh('Chp.Ⅰ'), 'name': zh('萨满手札'), 'sort': 1, 'unlock': '2004#1',
                                  'stages': ['2', '1']}],
         'main_quest_stages': [{'id': str(i), 'code': f'1-{i}', 'name': zh(name), 'chapter': 1, 'sort': i,
@@ -52,7 +55,7 @@ def make_projection(folder):
                            'cost': [ref('currency', 3, 1)], 'reward_preview': [], 'unlock': ''}],
         'weekly_stages': [{'id': '101', 'name': zh('暗焰兽'), 'group': '1', 'difficulty': 1, 'recommended_level': 20,
                            'dungeon_id': '35750', 'sort': 101, 'cost': [ref('currency', 3, 40)], 'unlock': '',
-                           'reward_preview': []}],
+                           'reward_preview': [ref('common_item', 400101, 3)]}],
         'stamina': [{'key': 'currency:3', 'id': '3'}],
         'activity_quests': [{'id': '1', 'name': zh('每日登录'), 'tab': 'daily', 'target': 1, 'points': 20,
                              'jump': None, 'finish_condition': '12001#1'}],
@@ -128,6 +131,7 @@ def make_projection(folder):
     data.update(grow_projection())
     data.update(abyss_projection())
     data.update(combat_projection())
+    data.update(talent_projection())
     # The elements of the stages' enemies, the boss first
     data['stage_enemies'] = [{'id': '3580', 'elements': [3, 5], 'boss': 310024},
                              {'id': '3591', 'elements': [4], 'boss': None},
@@ -229,6 +233,30 @@ def combat_projection():
                       'kibo_restraint': {}}],
         'element_marks': [{'id': '3', 'name': zh('火印记'), 'element': 1, 'held': zh('提高攻击力'),
                            'spent': zh('造成火超限伤害'), 'color': 'd25556'}],
+    }
+
+
+def talent_projection():
+    """Minimal 星赐临阶 and gear datasets: a rank, a rune, a recipe, a box, a ring of two levels, a quality, a custom
+    gear row, the level-up gold constants"""
+    rune_item = 'common_item:400101'
+    return {
+        'talent_ranks': [{'id': '6', 'hero': 199001, 'rank': 6, 'runes': [29, 27, 37, 52, 52],
+                          'cost': [ref('currency', 3, 20000), ref('common_item', 400101, 1)], 'level': 70,
+                          'condition': '2009|2', 'attributes': '1#8', 'visible': True}],
+        'talent_runes': [{'id': '22', 'item': rune_item, 'name': zh('铁鬃统御·烁'), 'quality': 1, 'tier': '烁',
+                          'uni': 2000, 'cost': [ref('currency', 3, 20)], 'skill': [2, 1], 'attributes': '229#13',
+                          'type': 'SKILLGIFT', 'drop': False}],
+        'rune_recipes': [{'id': '400101', 'item': rune_item, 'name': zh('普通金麦'),
+                          'materials': [ref('common_item', 310001, 5)], 'condition': '13044#1#1'}],
+        'rune_boxes': [{'id': '310001', 'item': 'common_item:310001', 'name': zh('普通金麦种子'),
+                        'contents': [ref('common_item', 400101, 1)], 'use_type': 3}],
+        'gear': [{'id': '1250211', 'name': zh('卓行先锋之戒'), 'rarity': 2, 'slot': 5, 'set': None, 'position': 0,
+                  'element': None, 'levels': [{'level': 0, 'cost': [ref('currency', 3, 500)]},
+                                              {'level': 1, 'cost': []}]}],
+        'gear_qualities': [{'id': '1', 'name': zh('新手'), 'value': 6000}],
+        'gear_customs': [{'id': '50017', 'gear': 1250211}],
+        'grow_constants': [{'id': 'HERO_LEVELUP_GOLD', 'value': 2000}, {'id': 'PET_LEVELUP_GOLD', 'value': 0}],
     }
 
 
@@ -470,6 +498,18 @@ def test_generation_idempotent(tmp_path):
     assert 'enemy_elements=(9, 2)' in files['tasks/crisis/keywords/crisis.py']
     assert 'enemy_elements=(1,)' in files['tasks/weekly/keywords/weekly.py']
     assert 'enemy_elements=(5, 3)' in stage and 'boss=310086' in stage
+    # Stage drops per difficulty, the gear a claim gives one of; 星赐临阶, runes, gear and their costs
+    dungeon = files['tasks/dungeon/keywords/dungeon.py']
+    assert "rewards=(('currency', 3, 1),)" in dungeon and 'gear=(1250211,)' in dungeon
+    assert "rewards=(('common_item', 400101, 3),)" in files['tasks/weekly/keywords/weekly.py']
+    talent = files['tasks/grow/keywords/talent.py']
+    assert 'runes=(29, 27, 37, 52, 52)' in talent and 'level=70' in talent and "cn='星临者'" in talent
+    assert "tier='烁'" in talent and 'skill=(2, 1)' in talent and 'drop=False' in talent
+    assert "materials=(('common_item', 310001, 5),)" in talent and 'use_type=3' in talent
+    gear = files['tasks/grow/keywords/gear.py']
+    assert "cn='卓行先锋之戒'" in gear and "levels=((('currency', 3, 500),), ())" in gear and 'value=6000' in gear
+    line = files['tasks/grow/keywords/line.py']
+    assert 'gold_per_exp=0.2' in line and 'gold_per_exp=0,' in line
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
