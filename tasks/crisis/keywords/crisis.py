@@ -20,6 +20,7 @@ CrisisStage_20101 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 500)),
     unlock='2004#1',
+    enemy_elements=(7, 3),
 )
 # 紧急悬赏
 CrisisStage_30101 = CrisisStage(
@@ -36,6 +37,7 @@ CrisisStage_30101 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 500)),
     unlock='2004#1',
+    enemy_elements=(2, 8),
 )
 # 声音太吵了
 CrisisStage_10101 = CrisisStage(
@@ -52,6 +54,7 @@ CrisisStage_10101 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 20), ('currency', 2, 500)),
     unlock='2004#1',
+    enemy_elements=(5, 3, 2, 4),
 )
 # 危险的运输路线
 CrisisStage_10102 = CrisisStage(
@@ -68,6 +71,7 @@ CrisisStage_10102 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 20), ('currency', 2, 500)),
     unlock='2004#1',
+    enemy_elements=(3, 2, 8),
 )
 # 电光闪闪
 CrisisStage_20201 = CrisisStage(
@@ -84,6 +88,7 @@ CrisisStage_20201 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 600)),
     unlock='2004#15',
+    enemy_elements=(7, 3),
 )
 # 先把蝶群拨开
 CrisisStage_30201 = CrisisStage(
@@ -100,6 +105,7 @@ CrisisStage_30201 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 600)),
     unlock='2004#15',
+    enemy_elements=(2, 8),
 )
 # 管管奇波，救救草药
 CrisisStage_10201 = CrisisStage(
@@ -116,6 +122,7 @@ CrisisStage_10201 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 24), ('currency', 2, 600)),
     unlock='2004#15',
+    enemy_elements=(5, 3, 2, 4),
 )
 # 被阻截的路线
 CrisisStage_10202 = CrisisStage(
@@ -132,6 +139,7 @@ CrisisStage_10202 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 24), ('currency', 2, 600)),
     unlock='2004#15',
+    enemy_elements=(3, 2, 8),
 )
 # 雷鸣阵阵
 CrisisStage_20301 = CrisisStage(
@@ -148,6 +156,7 @@ CrisisStage_20301 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 56), ('currency', 2, 700)),
     unlock='2004#20',
+    enemy_elements=(7, 3),
 )
 # 逐风舞步
 CrisisStage_30301 = CrisisStage(
@@ -164,6 +173,7 @@ CrisisStage_30301 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 56), ('currency', 2, 700)),
     unlock='2004#20',
+    enemy_elements=(2, 8),
 )
 # 顺路帮个忙
 CrisisStage_10302 = CrisisStage(
@@ -180,6 +190,7 @@ CrisisStage_10302 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 28), ('currency', 2, 700)),
     unlock='2004#20',
+    enemy_elements=(5, 3, 2, 4),
 )
 # 我踩错地方了
 CrisisStage_10305 = CrisisStage(
@@ -196,6 +207,7 @@ CrisisStage_10305 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 28), ('currency', 2, 700)),
     unlock='2004#20',
+    enemy_elements=(3, 2, 8),
 )
 # 迷幻之舞
 CrisisStage_10301 = CrisisStage(
@@ -212,6 +224,7 @@ CrisisStage_10301 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 28), ('currency', 2, 700)),
     unlock='2004#20',
+    enemy_elements=(2, 8),
 )
 # 猪王争霸
 CrisisStage_10303 = CrisisStage(
@@ -228,6 +241,7 @@ CrisisStage_10303 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 28), ('currency', 2, 700)),
     unlock='2004#20',
+    enemy_elements=(7, 3),
 )
 # 好机会
 CrisisStage_10304 = CrisisStage(
@@ -244,6 +258,7 @@ CrisisStage_10304 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 28), ('currency', 2, 700)),
     unlock='2004#20',
+    enemy_elements=(9, 2, 8, 3),
 )
 # 猪猪别撞我呀
 CrisisStage_20401 = CrisisStage(
@@ -260,6 +275,7 @@ CrisisStage_20401 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 64), ('currency', 2, 800)),
     unlock='2004#30',
+    enemy_elements=(7, 3),
 )
 # 光线聚集
 CrisisStage_30401 = CrisisStage(
@@ -276,6 +292,7 @@ CrisisStage_30401 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 64), ('currency', 2, 800)),
     unlock='2004#30',
+    enemy_elements=(2, 8),
 )
 # 锤子啊！！！
 CrisisStage_10402 = CrisisStage(
@@ -292,6 +309,7 @@ CrisisStage_10402 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 32), ('currency', 2, 800)),
     unlock='2004#30',
+    enemy_elements=(5, 3, 2, 4),
 )
 # 想去那边
 CrisisStage_10405 = CrisisStage(
@@ -308,6 +326,7 @@ CrisisStage_10405 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 32), ('currency', 2, 800)),
     unlock='2004#30',
+    enemy_elements=(3, 2, 8),
 )
 # 新人的第一次
 CrisisStage_10401 = CrisisStage(
@@ -324,6 +343,7 @@ CrisisStage_10401 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 32), ('currency', 2, 800)),
     unlock='2004#30',
+    enemy_elements=(2, 8),
 )
 # 吓唬一下就好
 CrisisStage_10403 = CrisisStage(
@@ -340,6 +360,7 @@ CrisisStage_10403 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 32), ('currency', 2, 800)),
     unlock='2004#30',
+    enemy_elements=(7, 3),
 )
 # 抓住机会
 CrisisStage_10404 = CrisisStage(
@@ -356,6 +377,7 @@ CrisisStage_10404 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 32), ('currency', 2, 800)),
     unlock='2004#30',
+    enemy_elements=(9, 2, 8, 3),
 )
 # 其实是我先惹的
 CrisisStage_20501 = CrisisStage(
@@ -372,6 +394,7 @@ CrisisStage_20501 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 80), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(7, 3),
 )
 # 锤子啊！！！
 CrisisStage_30501 = CrisisStage(
@@ -388,6 +411,7 @@ CrisisStage_30501 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 80), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(2, 8),
 )
 # 像样的猎物
 CrisisStage_10501 = CrisisStage(
@@ -404,6 +428,7 @@ CrisisStage_10501 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(5, 3, 2, 4),
 )
 # 前段勘路
 CrisisStage_10502 = CrisisStage(
@@ -420,6 +445,7 @@ CrisisStage_10502 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(3, 2, 8),
 )
 #  ……能不能留几只
 CrisisStage_10503 = CrisisStage(
@@ -436,6 +462,7 @@ CrisisStage_10503 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(2, 8),
 )
 # 影响训练
 CrisisStage_10504 = CrisisStage(
@@ -452,6 +479,7 @@ CrisisStage_10504 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(9, 5, 1),
 )
 # 谁准你们乱跑
 CrisisStage_10505 = CrisisStage(
@@ -468,6 +496,7 @@ CrisisStage_10505 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(7, 3),
 )
 # 机会难得
 CrisisStage_10506 = CrisisStage(
@@ -484,6 +513,7 @@ CrisisStage_10506 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(9, 2, 8, 3),
 )
 # 太多光点
 CrisisStage_10507 = CrisisStage(
@@ -500,6 +530,7 @@ CrisisStage_10507 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(9, 1),
 )
 # 按照书上所说
 CrisisStage_10508 = CrisisStage(
@@ -516,6 +547,7 @@ CrisisStage_10508 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(9, 4, 3, 1),
 )
 # 我就是笑了它一下
 CrisisStage_10509 = CrisisStage(
@@ -532,6 +564,7 @@ CrisisStage_10509 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(6, 8, 1, 9, 2, 4),
 )
 # 安静处理
 CrisisStage_10510 = CrisisStage(
@@ -548,6 +581,7 @@ CrisisStage_10510 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 40), ('currency', 2, 1000)),
     unlock='2004#40',
+    enemy_elements=(4, 8, 1, 2, 6),
 )
 # 拿它们热身
 CrisisStage_20601 = CrisisStage(
@@ -564,6 +598,7 @@ CrisisStage_20601 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 96), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(7, 3),
 )
 # 已确认目标
 CrisisStage_30601 = CrisisStage(
@@ -580,6 +615,7 @@ CrisisStage_30601 = CrisisStage(
     cost=(('currency', 412, 1),),
     reward_preview=(('currency', 413, 96), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(2, 8),
 )
 # 外围清扫
 CrisisStage_10601 = CrisisStage(
@@ -596,6 +632,7 @@ CrisisStage_10601 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(5, 3, 2, 4),
 )
 # 顺便采点草
 CrisisStage_10602 = CrisisStage(
@@ -612,6 +649,7 @@ CrisisStage_10602 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(3, 2, 8),
 )
 # 拿蝶练手
 CrisisStage_10603 = CrisisStage(
@@ -628,6 +666,7 @@ CrisisStage_10603 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(2, 8),
 )
 # 太烫了，但我想吃
 CrisisStage_10604 = CrisisStage(
@@ -644,6 +683,7 @@ CrisisStage_10604 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(9, 5, 1),
 )
 # ……本来想捡海草
 CrisisStage_10605 = CrisisStage(
@@ -660,6 +700,7 @@ CrisisStage_10605 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(7, 3),
 )
 # 别怪我没拦着
 CrisisStage_10606 = CrisisStage(
@@ -676,6 +717,7 @@ CrisisStage_10606 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(9, 2, 8, 3),
 )
 # 暗焰兽太坏了
 CrisisStage_10607 = CrisisStage(
@@ -692,6 +734,7 @@ CrisisStage_10607 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(9, 1),
 )
 # 白费了阳光
 CrisisStage_10608 = CrisisStage(
@@ -708,6 +751,7 @@ CrisisStage_10608 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(9, 4, 3, 1),
 )
 # 卷土重来
 CrisisStage_10609 = CrisisStage(
@@ -724,6 +768,7 @@ CrisisStage_10609 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(6, 8, 1, 9, 2, 4),
 )
 # 别惊扰太多
 CrisisStage_10610 = CrisisStage(
@@ -740,4 +785,5 @@ CrisisStage_10610 = CrisisStage(
     cost=(('currency', 411, 1),),
     reward_preview=(('currency', 413, 48), ('currency', 2, 1200)),
     unlock='2004#50',
+    enemy_elements=(4, 8, 1, 2, 6),
 )

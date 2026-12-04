@@ -128,6 +128,11 @@ def make_projection(folder):
     data.update(grow_projection())
     data.update(abyss_projection())
     data.update(combat_projection())
+    # The elements of the stages' enemies, the boss first
+    data['stage_enemies'] = [{'id': '3580', 'elements': [3, 5], 'boss': 310024},
+                             {'id': '3591', 'elements': [4], 'boss': None},
+                             {'id': '3001', 'elements': [9, 2], 'boss': 400070},
+                             {'id': '35750', 'elements': [1], 'boss': 400106}]
     # A door of 弗利斯城邦 that leads to 新芽山谷, a point a quest moves the player to
     data['scene_doors'] = [{'id': '101:600877', 'scene': 101, 'plane': 101000, 'object': 600877,
                             'position': [188.045, 267.164, 622.635], 'region': 101001, 'interact': 8,
@@ -166,7 +171,8 @@ def grow_projection():
 def abyss_projection():
     """Minimal 日渡尘影 datasets: a fixed mode of two stages, the rotating mode, a rotation of a two-team stage"""
     room = {'dungeon': '34760', 'monster_level': 40, 'time_limit': 300, 'fail_condition': '2901#300||3009#1',
-            'need_power': 20, 'elements': [2], 'buff_group': None, 'buff_choices': []}
+            'need_power': 20, 'elements': [2], 'buff_group': None, 'buff_choices': [], 'enemy_elements': [5, 3],
+            'boss': 310086}
     tasks = [{'condition': '3006#99999', 'text': zh('击败所有敌人')},
              {'condition': '60007#0#1', 'text': zh('无人倒地')}]
     stage = {'id': '10001', 'name': zh('塑流圜影Ⅰ'), 'mode': 1, 'index': 1, 'rotation': None, 'teams': 1,
@@ -458,6 +464,12 @@ def test_generation_idempotent(tmp_path):
     assert 'landing=(-89.28, -966.04)' in door and "appear='2004#25'" in door and 'disappear' not in door
     point = files['tasks/map/keywords/point.py']
     assert 'plane_id=263000' in point and 'position=(119.9, 86.32)' in point and 'yaw=10' in point
+    # The elements of the stages' enemies, the boss first
+    assert 'enemy_elements=(3, 5)' in files['tasks/dungeon/keywords/dungeon.py']
+    assert 'enemy_elements=(4,)' in files['tasks/dungeon/keywords/main_quest.py']
+    assert 'enemy_elements=(9, 2)' in files['tasks/crisis/keywords/crisis.py']
+    assert 'enemy_elements=(1,)' in files['tasks/weekly/keywords/weekly.py']
+    assert 'enemy_elements=(5, 3)' in stage and 'boss=310086' in stage
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):

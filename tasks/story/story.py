@@ -48,7 +48,7 @@ from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
-from tasks.story.marker import TRACKER_AREA, quest_marker, tracker_image
+from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_world, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
 from tasks.story.progress import story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, text_count, tracker_entries
@@ -84,6 +84,10 @@ FOLLOW_SLACK = 2.
 FOLLOW_NPC_SPEED = 3.
 FOLLOW_BEHIND_BEARING = 120
 FOLLOW_TIMEOUT = 480
+# Metres an NPC placed by the minimap has to move between two looks to count as walking on, metres from it the walk
+# to it stops at (within its MoveStart#4 for sure)
+FOLLOW_MOVED = 2.
+FOLLOW_CLOSE = 2.5
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
 # at 2 m, live 12-04), seconds at most, seconds without the distance falling that count as a stall, stalls before
 # giving up
@@ -438,6 +442,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     return None
                 continue
             misses = 0
+            if state.target is None and not state.text:
+                # The step's line between two steps: the old one faded out, the next not in yet (live 12-04 at the
+                # end of the 小麦穗 follow, read twice and taken as a step not in the data)
+                last = None
+                continue
             if state.same(last):
                 state = self.story_resolve(state)
                 logger.attr('StoryTracker', state)
@@ -894,6 +903,17 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 return
             logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
             self.story_walk_marker(state)
+        elif marker is not None and marker.distance > STORY_NUDGE_RANGE and form != 'fight':
+            # A few metres on: the NPC stands near its place in the data, not on it (live 12-04: 小麦穗 7 m on at
+            # 游览中央广场, her row out of reach, the step ran its tries). Its star on the minimap places it, the walk
+            # grid's way gets there (a straight walk stalled at a railing, the NPC on the terrace below)
+            logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
+            target = self.story_minimap_target(goal.plane, marker) \
+                if goal is not None and load_walk(goal.plane) is not None else None
+            if target is not None:
+                self.world_goto(goal.plane, target, threshold=STORY_ARRIVE)
+            else:
+                self.story_walk_marker(state, arrive=STORY_ARRIVE)
         self.story_act(state, fight=form == 'fight')
 
     def story_target_goto(self, state):
@@ -933,12 +953,32 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         path = path_densify([xz(p) for p in objective.path_points]) \
             if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
         along, seen = 0, 0.
+        last_npc, closest = None, None
         while not timer.reached() and not limit.reached():
             new = self.story_tracker()
             if new is None or (new.target is not None and not new.same(state)):
                 return
             self.device.screenshot()
             marker = quest_marker(self.device.image) if self.is_in_main() else None
+            if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
+                # Closer to it is progress too: a long walk to it outlasts the wait (live 12-04: 97 s across
+                # 弗利斯城 to 小麦穗, 11 m from her when the wait ran out)
+                closest = marker.distance
+                timer.reset()
+            if marker is not None and marker.distance > FOLLOW_NEAR and objective.plane \
+                    and load_walk(objective.plane) is not None:
+                # Its star on the minimap is where it stands: walk the walk grid's way there (stairs, the levels of
+                # 弗利斯城), it walks on when she comes near
+                npc = self.story_minimap_target(objective.plane, marker)
+                if npc is not None:
+                    logger.info(f'Story follow: the NPC at ({npc[0]:.1f}, {npc[1]:.1f}), {marker.distance} m off')
+                    if last_npc is None or math.dist(npc, last_npc) > FOLLOW_MOVED:
+                        timer.reset()
+                    last_npc = npc
+                    self.world_goto(objective.plane, npc, threshold=FOLLOW_CLOSE)
+                    if self.story_blocker:
+                        return
+                    continue
             if path and marker is not None and marker.distance > FOLLOW_NEAR:
                 # Where on its path the NPC is: the first point from the last one on that lies as far from her as
                 # the marker says; walk the walk grid's way (stairs, the levels of 弗利斯城: a straight walk at the
@@ -982,16 +1022,41 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 if self.story_blocker:
                     return
                 continue
-            if marker.held or not marker.distance or marker.distance > FOLLOW_NEAR:
-                if self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG, run=True):
-                    timer.reset()
+            if not marker.distance or marker.distance > FOLLOW_NEAR:
+                self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG, run=True)
                 continue
-            # By its side: its row may start the walk (带驮驮龙回去), dialogues on the way; it walks on meanwhile
-            if self.story_act(state, nudge=False):
+            # By its side: its row may start the walk (带驮驮龙回去), dialogues on the way; it walks on meanwhile.
+            # Not walking on, a step towards it: it starts when the player is within its few metres (live 12-04:
+            # 小麦穗 stopped on the way to 冒险公会 with the player 4 m behind; 3 m off on the left, the follow walked
+            # to a marker it was at, again and again, until GameStuckError). Standing by it is no stuck screen
+            self.device.stuck_record_clear()
+            if self.story_act(state):
                 timer.reset()
         if not self.story_wait_step(state, FOLLOW_NEAR * 5):
             logger.warning(f'Story follow {state.target.cn}: the step does not move on')
             self.story_blocker = 'follow'
+
+    def story_minimap_target(self, plane, marker):
+        """
+        Where the step's target stands, from its star on the minimap (within the minimap's reach; the HUD marker
+        tells how far, which picks the star of several).
+
+        Args:
+            plane (int): The target's map, she has to be on it
+            marker (QuestMarker): The HUD marker of this frame
+
+        Returns:
+            tuple[float, float] | None: World (x, z), None if no star within the rim or no fix
+        """
+        here = self.world_locate(timeout=2) or self.world_position()
+        if here is None or here[0].id != plane:
+            return None
+        stars = [star for star in minimap_stars(self.device.image) if not star.held]
+        if not stars or self.minimap.map is None:
+            return None
+        px_per_m = self.minimap.map.px_per_m
+        star = min(stars, key=lambda st: abs(math.hypot(*st.offset) / px_per_m - marker.distance))
+        return star_world(self.minimap, star)
 
     def story_follow_path(self, objective):
         """
