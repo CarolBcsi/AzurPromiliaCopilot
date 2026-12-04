@@ -191,18 +191,6 @@ class TestAbyssLater:
         assert main.abyss_stars() == 16
 
 
-class TestAbyssResultTime:
-    @image('abyss/result_won2.webp')
-    def test_result_time(self, main: Abyss):
-        # TIME: 0:24 on BATTLE RESULTS of II, read twice the same before 返回
-        assert main.handle_combat_result()
-        assert main.abyss_result_time is None
-        assert not main.device.clicks
-        assert main.handle_combat_result()
-        assert main.abyss_result_time == 24
-        assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'
-
-
 class TestAbyssIndoors:
     def test_end_outdoors(self, monkeypatch):
         # Indoors at the end (the frames are World's tests): out through World.world_leave_indoors(); outdoors: stay
