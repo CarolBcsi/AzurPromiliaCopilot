@@ -701,7 +701,11 @@ class MapControl(NavState):
 
     def _nav_unlock(self):
         tap = getattr(self.joystick, 'tap', None)
-        (tap or self.device.click)(FIGHT_LOCKON)
+        if tap is not None:
+            x1, y1, x2, y2 = FIGHT_LOCKON.area
+            tap(((x1 + x2) // 2, (y1 + y2) // 2))
+        else:
+            self.device.click(FIGHT_LOCKON)
         self._nav_count('unlock_hijack')
 
     def _minimap_frozen(self, freeze_hist, now):

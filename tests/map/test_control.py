@@ -962,8 +962,9 @@ class TestRoadDecayAndRobustness:
             def release(self):
                 pass
 
-            def tap(self, button):
-                taps.append(button.name)
+            def tap(self, point):
+                x, y = point
+                taps.append((x, y))
 
         class Result:
             local = True
@@ -991,8 +992,11 @@ class TestRoadDecayAndRobustness:
         main.map_screenshot = lambda: clock.sleep(0.35) or (wall0 + (_t.perf_counter() - perf0))
         wall0, perf0 = _t.time(), _t.perf_counter()
         main.device.stuck_record_clear = main.device.click_record_clear = lambda: None
+        from tasks.map.control.control import FIGHT_LOCKON
         assert main._goto(Waypoint((0., 10.), threshold=1.5), end=True) == ['arrive']
-        assert 'FIGHT_LOCKON' in taps and main.nav_stats.get('unlock_hijack', 0) >= 1
+        x1, y1, x2, y2 = FIGHT_LOCKON.area
+        assert any(x1 <= x <= x2 and y1 <= y <= y2 for x, y in taps)
+        assert main.nav_stats.get('unlock_hijack', 0) >= 1
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_minimap_freeze_fallback_and_duplicate_guard(self, main: MapControl, clock):
