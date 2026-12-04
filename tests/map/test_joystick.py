@@ -93,6 +93,18 @@ def test_context_releases():
     assert commands(device.sent[-1]) == [('u', CONTACT_JOYSTICK)]
 
 
+def test_jump_and_dash_buttons():
+    # The client's icons: tex_icon_skill_jump at (1075, 402), tex_icon_skill_dash at (1030, 662)
+    from tasks.map.control.joystick import DASH_BUTTON, JUMP_BUTTON
+    device = FakeDevice()
+    joystick = Joystick(device)
+    joystick.jump()
+    joystick.dash()
+    taps = [tuple(commands(sent)[0][2:]) for sent in device.sent[-2:]]
+    assert JUMP_BUTTON == (1075, 402) and DASH_BUTTON == (1030, 662)
+    assert taps == [JUMP_BUTTON, DASH_BUTTON]
+
+
 def test_jump_and_camera_use_another_contact():
     device = FakeDevice()
     joystick = Joystick(device)

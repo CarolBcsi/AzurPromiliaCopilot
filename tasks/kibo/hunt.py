@@ -118,7 +118,8 @@ def route_metres(plane, a, b):
     walk = load_walk(plane)
     if walk is None:
         return math.hypot(b[0] - a[0], b[1] - a[1])
-    return walk.length(a, walk.path(a, b))
+    found = walk.plan(a, b)
+    return walk.length(a, found.points) if found.ok else math.inf
 
 
 class HuntPlanner:
