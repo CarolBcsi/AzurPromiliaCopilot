@@ -7,7 +7,7 @@ from assets.base.popup.asset import GET_REWARD, IME_CHECK, POPUP_CANCEL, POPUP_C
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.kiboduel.asset import DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE
 from assets.story.asset import (
-    STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION)
+    STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION, STORY_SUMMARY_CHECK)
 from module.base.base import ModuleBase
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
@@ -182,9 +182,11 @@ class PopupHandler(ModuleBase):
                 return True
             return False
         # Chapters with a synopsis (isSkip=2 in the story table, 575 of 3209 stories) answer SKIP with
-        # 剧情梗概 and the buttons 继续观看 / 跳过剧情. The card was not seen on Android yet,
-        # its button is found by its label.
-        if not self.story_skip_timer.reached() and self.story_summary_timer.reached():
+        # 剧情梗概 and the buttons 继续观看 / 跳过剧情, its button found by its label. The card is told by
+        # its title whenever it shows (live 12-04: it came up after the 5 s following SKIP, behind the first
+        # load of the OCR model, and stayed an unknown page), by the moment after SKIP too
+        if (self.appear(STORY_SUMMARY_CHECK) or not self.story_skip_timer.reached()) \
+                and self.story_summary_timer.reached():
             self.story_summary_timer.reset()
             for result in OCR_STORY_SUMMARY.matched_ocr(self.device.image, STORY_SUMMARY_SKIP):
                 logger.info('Story skip: 剧情梗概')
