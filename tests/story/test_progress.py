@@ -125,7 +125,8 @@ class TestResolve:
 class TestRunEnd:
     @image('base/world_day.webp')
     def test_left_indoors(self, main: StoryQuest):
-        # A run blocked inside 弗利斯领主家 says where it left her: the next World task takes her out (coordinator 12-04)
+        # A run blocked inside 弗利斯领主家 says where it left her: the next World task takes her out
+        # (coordinator 12-04)
         import time
         from tasks.map.keywords import MapPlane
         main.story_state = lambda: state(102015, 10201513)
@@ -141,3 +142,15 @@ class TestRunEnd:
         assert run.end == 'blocked'
         assert run.indoors == '弗利斯领主家'
         assert 'indoors=弗利斯领主家' in str(run)
+
+    @image('base/world_day.webp')
+    def test_inside_from_outside(self, main: StoryQuest):
+        # 回到大厅与伙伴们讨论一下 with 前往弗利斯领主家 under it: the target is inside, she is outside
+        # (production 12-04)
+        st = state(102015, 10201513)
+        st.goto = '弗利斯领主家'
+        walked = []
+        main.story_walk_marker = lambda *args, **kwargs: walked.append(1)
+        main.story_step(st)
+        assert main.story_blocker == 'outside'
+        assert not walked

@@ -695,6 +695,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         goal = self.story_goal(objectives)
         if goal is not None:
             self.story_indoors = MapPlane.find(goal.plane) if load_walk(goal.plane) is None else None
+        if goal is not None and load_walk(goal.plane) is None and state.goto \
+                and MapPlane.find_ocr(state.goto) == MapPlane.find(goal.plane):
+            # 前往弗利斯领主家 under the step: the target is in there and she is outside (production 12-04, after the
+            # other tasks took her out); the way in (its door) is not in the data yet
+            logger.warning(f'Story step {state.target.cn} is inside {state.goto}, the character is outside')
+            self.story_blocker = 'outside'
+            return
         if goal is not None and load_walk(goal.plane) is None:
             # A place without a world map (弗利斯领主家, inside a house): no minimap fix, no big map to ask (live
             # 12-04: the minimap was tapped 12 times for it); the HUD's marker shows the way there
