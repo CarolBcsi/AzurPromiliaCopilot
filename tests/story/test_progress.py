@@ -120,3 +120,24 @@ class TestResolve:
         # Before them: the first of the two
         main.story_progress = QuestState(quest=quest, target=QuestTarget.find(10201024))
         assert main.story_resolve(read).target.id == 10201026
+
+
+class TestRunEnd:
+    @image('base/world_day.webp')
+    def test_left_indoors(self, main: StoryQuest):
+        # A run blocked inside 弗利斯领主家 says where it left her: the next World task takes her out (coordinator 12-04)
+        import time
+        from tasks.map.keywords import MapPlane
+        main.story_state = lambda: state(102015, 10201513)
+
+        def step(st):
+            main.story_indoors = MapPlane.find(263000)
+            main.story_blocker = 'scene'
+
+        main.story_step = step
+        main.story_capture = lambda name: None
+        main.world_locate = lambda timeout=None: None
+        run = main.story_run(time.time() + 60)
+        assert run.end == 'blocked'
+        assert run.indoors == '弗利斯领主家'
+        assert 'indoors=弗利斯领主家' in str(run)
