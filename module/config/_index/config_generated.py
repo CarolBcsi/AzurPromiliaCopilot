@@ -36,6 +36,7 @@ class ConfigGenerated(AlasioConfigBase):
     """
     # ----- Alas -----
     Game: "alas.Game"
+    CloudGame: "alas.CloudGame"
 
     # ----- DataUpdate -----
     # Scheduler: "alasio.SchedulerEnableU04"

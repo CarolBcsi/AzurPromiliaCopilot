@@ -22,7 +22,8 @@
   },
   "Alas": {
     "group": {
-      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
+      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"}
     },
     "config": {"task": ["Alas"], "group": []}
   },
@@ -285,6 +286,10 @@
     "group": {},
     "config": {"task": [], "group": []}
   },
+  "CloudLogin": {
+    "group": {},
+    "config": {"task": [], "group": []}
+  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
@@ -292,6 +297,7 @@
       "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
+      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},

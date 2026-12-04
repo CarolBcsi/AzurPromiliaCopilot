@@ -28,6 +28,19 @@ class TestProfiles:
         p = character_profile(101010)
         assert (p.skill_cd, p.swap, p.hold_heavy, p.is_support) == (16., 'entry', True, False)
 
+    def test_ultimate_state(self):
+        # 涂山小玉: her ultimate gives 「与君结缘」 for 10 s, holding attack then makes her empowered attacks; a hold
+        # after her skill derives a special heavy attack
+        p = character_profile(101010)
+        assert (p.ultimate_state, p.state_seconds, p.state_inherited, p.state_hold) == ('与君结缘', 10., False, True)
+        assert p.skill_hold
+        # 莉莉: 「意志」 24 s, kept by the team after a switch
+        p = character_profile(102001)
+        assert (p.ultimate_state, p.state_seconds, p.state_inherited, p.state_hold) == ('意志', 24., True, False)
+        # 末音: no state, no hold
+        p = character_profile(109001)
+        assert (p.ultimate_state, p.state_hold, p.skill_hold) == ('', False, False)
+
     def test_unknown(self):
         p = character_profile(999999)
         assert p.supported == 'generic'
