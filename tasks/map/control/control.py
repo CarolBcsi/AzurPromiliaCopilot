@@ -115,6 +115,11 @@ class MapControl(NavState):
     RECKON_BEACON = 8.
     RECKON_RADIUS = 3.
     RECKON_DRIFT = 0.15
+    # Metres between two fixes of a reckoned walk (the big map, a tracked node) under which she made no way: the walk
+    # is stuck. Reckoning moves on while she pushes at what the minimap does not show (homeicons, 12-04 09:28 in the
+    # homestead: reckoned arrivals and the big map at the same spot five times, until GameTooManyClickError; every
+    # RECKON_RELOCATE metres of a longer walk would do the same)
+    RELOCATE_STILL = 1.5
     # Walk through the via points of the walk grid where the straight line is bad
     NAV_GRID = True
     # Use the roads and the object obstacles of the walk grid (off: the plain terrain classes, for comparisons)
@@ -583,6 +588,8 @@ class MapControl(NavState):
         dismounted = 0
         reckon = None
         reckon_relocate = self.RECKON_RELOCATE
+        # Where the last fix of the reckoning put her, RELOCATE_STILL
+        relocated = None
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -660,6 +667,9 @@ class MapControl(NavState):
                     reckon.time = time.time()
                     reckon_relocate = reckon.metres + self.RECKON_RELOCATE
                     if fixed is not None:
+                        if self._nav_relocated_still(waypoint, relocated, fixed):
+                            return ['stuck']
+                        relocated = fixed
                         logger.info(f'Reckoned ({position[0]:.1f}, {position[1]:.1f}), relocated '
                                     f'({fixed[0]:.1f}, {fixed[1]:.1f}): {distance(position, fixed):.1f}m off')
                         self._nav_count('relocate')
@@ -695,6 +705,9 @@ class MapControl(NavState):
                         logger.warning(f'Goto {waypoint}: arrived by dead reckoning, no fix to confirm it')
                         return ['lost']
                     if distance(fixed, waypoint.position) > controller.threshold:
+                        if self._nav_relocated_still(waypoint, relocated, fixed):
+                            return ['stuck']
+                        relocated = fixed
                         logger.info(f'Reckoned arrival, relocated ({fixed[0]:.1f}, {fixed[1]:.1f}): go on')
                         self._nav_count('relocate')
                         self.minimap.reckon(fixed, self.RECKON_RADIUS)
@@ -708,6 +721,19 @@ class MapControl(NavState):
                     joystick.release()
                 logger.info(f'Goto {waypoint}: {command.action}, at {position}')
                 return [command.action]
+
+    def _nav_relocated_still(self, waypoint, relocated, fixed):
+        """
+        Returns:
+            bool: If a fix of the reckoning found her where the one before did (RELOCATE_STILL): the walk is stuck
+        """
+        if relocated is None or distance(fixed, relocated) >= self.RELOCATE_STILL:
+            return False
+        logger.warning(f'Goto {waypoint}: relocated where the fix before was, ({fixed[0]:.1f}, {fixed[1]:.1f}), '
+                       f'she makes no way: stuck')
+        self._nav_count('relocate_still')
+        self.joystick.release()
+        return True
 
     def _walk_combat(self, state, now):
         """

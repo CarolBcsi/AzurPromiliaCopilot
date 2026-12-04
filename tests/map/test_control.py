@@ -412,6 +412,52 @@ class TestGridCells:
             assert x0 <= x < x0 + 4 and z0 - 4 < z <= z0
 
 
+class TestReckonedStill:
+    @image('map/control/hud_on_foot.webp')
+    def test_relocated_at_the_same_spot_is_stuck(self, main: MapControl):
+        """
+        No fix of the minimap, reckoning walks on, the big map finds her at the same spot every time (homeicons,
+        12-04 in the homestead: pinned among buildings until GameTooManyClickError): stuck at the second fix
+        """
+        import time
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Result:
+            position = None
+            local = False
+            camera = None
+            rotation = None
+
+        class Tracker(FakeTracker):
+            def update(self, image, now=None, rotation=True):
+                return Result()
+
+            def reckon(self, position, radius, now=None):
+                pass
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.map_screenshot = lambda: time.time()
+        main.is_in_main = lambda: True
+        main.device.stuck_record_clear = main.device.click_record_clear = lambda: None
+        main.RECKON_RELOCATE = 0.3
+        fixes = []
+        main.nav_relocate = lambda: fixes.append(1) or (0.4, 0.2)
+        assert main._goto(Waypoint((0., 60.)), end=True) == ['stuck']
+        assert len(fixes) == 2 and main.nav_stats.get('relocate_still') == 1
+
+
 class TestGates:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_closed_gates(self, main: MapControl):
