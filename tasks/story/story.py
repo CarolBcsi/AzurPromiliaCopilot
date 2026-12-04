@@ -100,6 +100,19 @@ OCR_STORY_LINE = Ocr((240, 566, 1040, 602), name='OCR_STORY_LINE')
 GATE_WARNINGS = ('看起来很不妙', '不去那边')
 # Seconds between two reads of that line during a walk
 GATE_INTERVAL = 2
+# A screen that is not the world HUD and that no popup handler takes, on a walk or at the target: a cutscene or a
+# dialogue whose SKIP does not show (live 12-04: the walk to 讨论下一步旅程 waited 60 s on one until GameStuckError).
+# After this many seconds it is played as a player does, a tap on its dialogue line every this many seconds, given
+# up after this long
+STORY_SCENE_WAIT = 8
+STORY_SCENE_TAP = 4
+STORY_SCENE_TIMEOUT = 120
+STORY_SCENE_LINE = ClickButton((440, 560, 840, 640), name='STORY_SCENE_LINE')
+
+
+class StoryScene(Exception):
+    """A scene that keeps the world HUD away did not end"""
+    pass
 
 
 class StoryGated(Exception):
@@ -183,6 +196,64 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         # The companion's line is read on the world HUD only
         return super().world_hud_interrupts() + [(self.is_story_gated, self.handle_story_gated)]
 
+    """
+    Scenes on the way
+    """
+
+    @cached_property
+    def _scene_timer(self):
+        # Since the world HUD went away
+        return Timer(STORY_SCENE_WAIT)
+
+    def is_story_scene(self):
+        """
+        Returns:
+            bool: If the world HUD has been away for STORY_SCENE_WAIT seconds: a scene the popups did not end
+        """
+        if self.is_in_main():
+            self._scene_timer.clear()
+            return False
+        if not self._scene_timer.started():
+            self._scene_timer.start()
+        return self._scene_timer.reached()
+
+    def handle_story_scene(self):
+        """
+        Play a scene that keeps the world HUD away: the popups (SKIP, 剧情梗概), else a tap on its dialogue line
+        every STORY_SCENE_TAP seconds, as a player advances one. One masked capture of it for the record.
+
+        Returns:
+            bool: True once the world HUD is back
+
+        Raises:
+            StoryScene: If it is not back within STORY_SCENE_TIMEOUT
+        """
+        logger.info('Story scene: the world HUD is away')
+        idle = Timer(STORY_SCENE_TAP).start()
+        kept = False
+        for _ in self.loop(timeout=STORY_SCENE_TIMEOUT):
+            if self.is_in_main():
+                self._scene_timer.clear()
+                return True
+            if self.ui_additional():
+                idle.reset()
+                continue
+            if idle.reached():
+                if not kept:
+                    self.story_capture('scene')
+                    kept = True
+                logger.info('Story scene: tap the line')
+                # one spot tapped on purpose until the timeout, not a click loop
+                self.device.click_record_remove(STORY_SCENE_LINE)
+                self.device.click(STORY_SCENE_LINE)
+                idle.reset()
+        logger.warning('Story scene: the world HUD did not come back')
+        raise StoryScene('handle_story_scene')
+
+    def world_interrupts(self):
+        # Checked on every frame of a walk, before the HUD
+        return super().world_interrupts() + [(self.is_story_scene, self.handle_story_scene)]
+
     def story_goto(self, plane, position, threshold):
         """
         World.world_goto, not into an area the story has not opened yet (a wall of WorldGate still up for where the
@@ -204,6 +275,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             logger.warning('Story walk: the companion says the area ahead is not open yet')
             self.story_capture('gated')
             self.story_blocker = 'gated'
+            return False
+        except StoryScene:
+            self.story_capture('scene_stuck')
+            self.story_blocker = 'scene'
             return False
 
     """
@@ -430,7 +505,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         self.appear_then_click(HANDIN_CLOSE, interval=interval)
         return True
 
-    def story_act(self, state, fight=False, skip_first_screenshot=True):
+    def story_act(self, state, fight=False, nudge=True, skip_first_screenshot=True):
         """
         At the target of a step: tap its row, play what follows (dialogues and cutscenes skipped by ui_additional,
         fights by FieldCombat), until the HUD stays quiet.
@@ -438,6 +513,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         Args:
             state (QuestState):
             fight (bool): The step is a fight: the enemies of the quest stand there, provoke them if they do not come
+            nudge (bool): Step towards a near marker when no row shows (not by an NPC that is followed)
 
         Returns:
             bool: If the row was tapped or a fight fought
@@ -464,6 +540,14 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     continue
                 if self.ui_additional():
                     continue
+                if self.is_story_scene():
+                    try:
+                        self.handle_story_scene()
+                    except StoryScene:
+                        self.story_capture('scene_stuck')
+                        self.story_blocker = 'scene'
+                        break
+                    acted = True
                 continue
             if self.is_world_combat():
                 settle.clear()
@@ -488,7 +572,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 if self.click_interval(row, interval=3):
                     acted = True
                 continue
-            if not acted and nudges < STORY_NUDGES and self.story_nudge():
+            if nudge and not acted and nudges < STORY_NUDGES and self.story_nudge():
                 # Next to the target and no row: an interaction shows only towards it (live 12-04: 进入庄园 at
                 # the manor door after a step to it), face it and look again
                 nudges += 1
@@ -617,10 +701,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
 
     def story_follow(self, state, objective):
         """
-        A follow step (跟随米蒂, 带驮驮龙回去): the NPC walks its path (its behaviour tree's world_path_node) only while
-        the player keeps up with it (live 12-04: walked ahead to the path's end, 驮驮龙 stayed 40 m behind and the
-        step did not move). Keep near it as a player does: walk to its marker on the HUD whenever it gets farther
-        than FOLLOW_NEAR, until the step moves on. Without a marker, walk the path, or to where it ends.
+        A follow step (跟随米蒂, 带驮驮龙回去, 前往领主宅邸): the NPC walks its path (its behaviour tree's
+        world_path_node) only while the player keeps up with it (live 12-04: walked ahead to the path's end alone,
+        驮驮龙 stayed 40 m behind and the step did not move; the same at 前往领主宅邸). Keep near it as a player does:
+        run to its marker on the HUD whenever it gets farther than FOLLOW_NEAR, stand by it while it walks on, until
+        the step moves on. Only without a marker, walk the path in the data once, or to where it ends.
 
         Args:
             state (QuestState):
@@ -628,29 +713,35 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         """
         logger.info(f'Story follow {state.target.cn}')
         timer = Timer(FOLLOW_WAIT).start()
-        walked = False
+        pathed = False
         while not timer.reached():
             new = self.story_tracker()
             if new is None or (new.target is not None and not new.same(state)):
                 return
-            if self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG):
-                # Near it: its row may start the walk (带驮驮龙回去), dialogues on the way
-                self.story_act(state)
-                timer.reset()
-                continue
-            if walked:
-                break
-            # No marker: the path in the data, or where it ends
-            walked = True
-            if objective.path_points and objective.plane:
-                self.story_follow_path(objective)
-            else:
-                goal = next_goal(state.quest, state.step)
-                if goal is None:
+            self.device.screenshot()
+            marker = quest_marker(self.device.image) if self.is_in_main() else None
+            if marker is None:
+                if pathed:
                     break
-                self.story_goto(goal.plane, goal.position, threshold=goal.radius)
-            if self.story_blocker:
-                return
+                # No marker: the path in the data, or where it ends
+                pathed = True
+                if objective.path_points and objective.plane:
+                    self.story_follow_path(objective)
+                else:
+                    goal = next_goal(state.quest, state.step)
+                    if goal is None:
+                        break
+                    self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+                if self.story_blocker:
+                    return
+                continue
+            if marker.held or not marker.distance or marker.distance > FOLLOW_NEAR:
+                if self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG, run=True):
+                    timer.reset()
+                continue
+            # By its side: its row may start the walk (带驮驮龙回去), dialogues on the way; it walks on meanwhile
+            if self.story_act(state, nudge=False):
+                timer.reset()
         if not self.story_wait_step(state, FOLLOW_NEAR * 5):
             logger.warning(f'Story follow {state.target.cn}: the step does not move on')
             self.story_blocker = 'follow'
@@ -674,7 +765,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         results = self.goto(*waypoints)
         return bool(results) and results[-1] == 'arrive'
 
-    def story_walk_marker(self, state, arrive=MARKER_ARRIVE, timeout=MARKER_TIMEOUT):
+    def story_walk_marker(self, state, arrive=MARKER_ARRIVE, timeout=MARKER_TIMEOUT, run=False):
         """
         Walk to the main quest's marker on the HUD, steering at it as a player does: for a target the data has no
         world position for (a step inside a story dungeon, a target only near the game's landing).
@@ -683,6 +774,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             state (QuestState):
             arrive (float): Metres to the marker that count as there
             timeout (float): Seconds
+            run (bool): Run all the way, else walk the last 15 m
 
         Returns:
             bool: If the marker came within `arrive` or the step's row showed; False if no marker is drawn, the walk
@@ -702,7 +794,15 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             for _ in self.loop(timeout=timeout):
                 if not self.is_in_main():
                     joystick.release()
-                    self.ui_additional()
+                    if self.ui_additional():
+                        continue
+                    if self.is_story_scene():
+                        try:
+                            self.handle_story_scene()
+                        except StoryScene:
+                            self.story_capture('scene_stuck')
+                            self.story_blocker = 'scene'
+                            return False
                     continue
                 if self.story_row(state) is not None:
                     logger.info('Story marker walk: the row of the step shows')
@@ -719,15 +819,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 logger.attr('StoryMarker', marker)
                 if marker.distance and marker.distance <= arrive:
                     return True
-                if marker.side:
-                    # Out of view, behind too: turn the camera towards the target (a drag turns at most 90 degrees,
-                    # the next frame turns on), the joystick follows the view
-                    joystick.release()
-                    joystick.camera_turn(marker.bearing)
-                    continue
-                # Screen angles: the joystick pushes relative to the view
+                # Screen angles: the joystick pushes relative to the view, at a held star too, to its side or back
+                # (turning the camera to it overshot: drags of 86 degrees took the star from the left edge to the
+                # right one and back for a minute, live 12-04)
                 joystick.camera = 0.
-                joystick.steer(marker.bearing, run=marker.distance > 15)
+                joystick.steer(marker.bearing, run=run or marker.distance > 15)
                 if marker.distance and (best is None or marker.distance < best - 1):
                     best = marker.distance
                     stall.reset()

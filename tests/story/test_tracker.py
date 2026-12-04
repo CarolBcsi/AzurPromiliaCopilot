@@ -240,3 +240,13 @@ class TestTrackerLive:
         assert quest_state(mains[0]).target == QuestTarget.find(10201023)
         assert entries[1].lines == ['法兰塔的请求']
         assert entries[1].goto == '新芽山谷'
+
+    @image('story/tracker_bright.webp')
+    def test_bright_pavement(self, main: StoryQuest):
+        # Over the white pavement of 弗利斯城 the name 欢迎来到弗利斯 has white left of it like a bullet (live 12-04:
+        # read as one line 前往领主宅邸米蒂的成人礼法兰塔的请求前往新芽山谷): the data tells names from targets
+        entries, mains = main_entry(main)
+        assert [e.name for e in entries] == ['欢迎来到弗利斯', '米蒂的成人礼']
+        assert quest_state(mains[0]).target == QuestTarget.find(10201506)
+        assert entries[1].lines == ['法兰塔的请求']
+        assert entries[1].goto == '新芽山谷'

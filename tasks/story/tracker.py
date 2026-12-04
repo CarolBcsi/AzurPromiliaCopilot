@@ -15,6 +15,7 @@ window words ui_taskcondition_* ("在10点到14点继续", "{0}天后的{1}点�
 """
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -142,6 +143,38 @@ class TrackerEntry:
     __repr__ = __str__
 
 
+@lru_cache(maxsize=1)
+def _quest_texts():
+    """
+    Returns:
+        tuple[frozenset, frozenset]: Normalised names of the quests, normalised texts of their targets
+    """
+    names = frozenset(normalize(q.cn) for q in Quest.instances.values() if q.cn)
+    targets = frozenset(normalize(t.cn) for t in QuestTarget.instances.values() if t.cn)
+    return names, targets
+
+
+def line_kind(text):
+    """
+    Args:
+        text (str): A line of the tracker as read
+
+    Returns:
+        str: 'name' if the line is the name of a quest and no target's text, 'target' the other way round, '' if
+            the data does not tell (a quest not in the data, a suffix, a misread)
+    """
+    names, targets = _quest_texts()
+    key = normalize(text)
+    stripped = normalize(re.sub(r'[(（]\d+/\d+[)）]$', '', parse_window(text)[0]))
+    name = key in names
+    target = key in targets or stripped in targets
+    if name and not target:
+        return 'name'
+    if target and not name:
+        return 'target'
+    return ''
+
+
 def tracker_entries(image, results):
     """
     Args:
@@ -156,15 +189,24 @@ def tracker_entries(image, results):
         text = result.ocr_text.strip()
         if not text:
             continue
-        # A target starts with its white bullet: a target, whatever is behind its text (live 12-04: a kibo's glowing
-        # blue spikes behind 带驮驮龙回去 made the line look coloured, a name)
-        bullet = has_bullet(image, result.box)
-        # 前往<map> under a target: the yellow line with a pin, its colour may not tell over a bright scene
+        # 前往<map> under a target: the yellow line with a pin, gold or at least without a bullet (it is a target's
+        # text too, 前往新芽山谷)
         matched = GOTO_MAP.match(text)
-        if not bullet and entries and entries[-1].lines and matched and MapPlane.find_ocr(matched.group(1)):
-            entries[-1].goto = matched.group(1)
-            continue
+        if entries and entries[-1].lines and matched and MapPlane.find_ocr(matched.group(1)):
+            colour = line_colour(image, result.box)
+            if (colour is not None and colour >= MAIN_COLOUR) or not has_bullet(image, result.box):
+                entries[-1].goto = matched.group(1)
+                continue
+        # The data tells a name from a target first: over the white pavement of 弗利斯城 the name 欢迎来到弗利斯 has
+        # white left of it like a bullet (live 12-04). Else a target starts with its white bullet, whatever is behind
+        # its text (live 12-04: a kibo's glowing blue spikes behind 带驮驮龙回去 made the line look coloured, a name)
+        kind = line_kind(text)
+        bullet = kind == 'target' or (kind != 'name' and has_bullet(image, result.box))
         colour = None if bullet else line_colour(image, result.box)
+        if kind == 'name' and colour is None:
+            # white over a bright scene: the colour of its type
+            colour = float(MAIN_COLOUR) if any(
+                is_story(q) for q in Quest.instances.values() if normalize(q.cn) == normalize(text)) else 0.
         if colour is not None:
             entries.append(TrackerEntry(name=text, colour=colour, box=result.box))
             continue

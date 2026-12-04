@@ -42,10 +42,12 @@ SCREEN_CENTRE_X = 640
 HELD_CENTRE = (640, 326)
 HELD_AXES = (412, 235)
 # A star counts as held within this band of the ellipse, below this height (stars of far targets up a slope are drawn
-# high on the view near it, (404, 148)) and farther than this (a near target on the ground ahead is drawn low)
+# high on the view near it, (404, 148)), and not when it is this near low in the middle (a target on the ground just
+# ahead is drawn there; a near one at a side edge is held, live 12-04: 5 m at (1054, 314) while following)
 HELD_BAND = (0.95, 1.05)
 HELD_TOP = 208
 HELD_NEAR = 10
+HELD_MIDDLE = 0.6
 
 
 @dataclass
@@ -70,10 +72,13 @@ class QuestMarker:
         Returns:
             bool: If the star is held on the ellipse round the view, the target out of view
         """
-        if self.point[1] < HELD_TOP or 0 < self.distance <= HELD_NEAR:
+        if self.point[1] < HELD_TOP:
+            return False
+        right, up = self._held()
+        if 0 < self.distance <= HELD_NEAR and abs(right) < HELD_MIDDLE:
             return False
         low, high = HELD_BAND
-        return low <= math.hypot(*self._held()) <= high
+        return low <= math.hypot(right, up) <= high
 
     @property
     def side(self):

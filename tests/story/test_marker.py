@@ -66,4 +66,7 @@ def test_held_ellipse():
     assert not QuestMarker(point=(445, 321), distance=784).held
     assert not QuestMarker(point=(404, 148), distance=300).held
     assert not QuestMarker(point=(700, 550), distance=3).held
+    # Near at a side edge while following an NPC (live 12-04): held, the bearing is its side
+    near = QuestMarker(point=(1054, 314), distance=5)
+    assert near.held and near.side == 'right' and near.bearing == pytest.approx(90, abs=5)
     assert QuestMarker(point=(445, 321), distance=784).bearing == pytest.approx(-12, abs=2)
