@@ -87,11 +87,12 @@ def test_detours():
     via = grid.path(a, b)
     assert grid.path_cost(a, via) < grid.line(a, b).cost
     assert all(grid.line(p, q).water < 5 for p, q in zip([a] + via, via))
-    # A closed target: the straight line is kept, the controller will find it blocked
+    # A closed target: no plan, and no blind line to walk either
     closed = synthetic_grid()
     closed.classes[0:10, 50:52] = BLOCKED
     closed._cost = None
-    assert closed.path((80., 100.), (120., 100.)) == [(120., 100.)]
+    assert closed.path((80., 100.), (120., 100.)) == []
+    assert closed.plan((80., 100.), (120., 100.))[1:] == ('no_route', 'grid')
 
 
 def test_vectorised_costs_match_lines():
@@ -377,7 +378,9 @@ def test_plan_real():
     plan = plan_route(copper, teleports)
     walk = load_walk(100000)
     landings = {t.landing for t in usable_teleports(100000, teleports)}
-    assert sorted(t.object_id for t in plan.targets) == sorted(t.object_id for t in copper)
+    # every target planned, or unresolved where neither the mesh nor the grid joins it to any landing
+    planned = [t.object_id for t in plan.targets] + [t.object_id for t in plan.unreachable]
+    assert sorted(planned) == sorted(t.object_id for t in copper) and len(plan.unreachable) <= 2
     for leg in plan.legs:
         assert leg.start in landings
         here = leg.start
@@ -398,4 +401,5 @@ def test_plan_real():
     # The big map shows only the activated teleports: with two of them every target still has a leg
     two = [Teleport.find('狼嚎平原·星脉节点'), Teleport.find('倚风林地·星脉节点')]
     plan = plan_route(copper, two)
-    assert len(plan.targets) == len(copper) and {leg.teleport.id for leg in plan.legs} <= {1000001, 1000002}
+    assert len(plan.targets) + len(plan.unreachable) == len(copper)
+    assert {leg.teleport.id for leg in plan.legs} <= {1000001, 1000002}
