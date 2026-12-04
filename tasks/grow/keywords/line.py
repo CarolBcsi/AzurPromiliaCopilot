@@ -117,6 +117,7 @@ GrowLine_1 = GrowLine(
         LevelStep(level=100, exp=30500, player_level=70),
     ),
     ranks=(),
+    gold_per_exp=0.2,
 )
 # 奇波
 GrowLine_2 = GrowLine(
@@ -230,6 +231,7 @@ GrowLine_2 = GrowLine(
         LevelStep(level=100, exp=0, player_level=70),
     ),
     ranks=(),
+    gold_per_exp=0,
 )
 # 灵子, rarity 2
 GrowLine_12 = GrowLine(
@@ -351,6 +353,7 @@ GrowLine_12 = GrowLine(
         RankStep(rank=6, level_cap=90, cost=(('currency', 2, 30000),), world_difficulty=0, player_level=70),
         RankStep(rank=7, level_cap=100, cost=(), world_difficulty=0, player_level=0),
     ),
+    gold_per_exp=0.2,
 )
 # 灵子, rarity 3
 GrowLine_13 = GrowLine(
@@ -472,6 +475,7 @@ GrowLine_13 = GrowLine(
         RankStep(rank=6, level_cap=90, cost=(('currency', 2, 30000),), world_difficulty=0, player_level=70),
         RankStep(rank=7, level_cap=100, cost=(), world_difficulty=0, player_level=0),
     ),
+    gold_per_exp=0.2,
 )
 # 灵子, rarity 4
 GrowLine_14 = GrowLine(
@@ -593,4 +597,5 @@ GrowLine_14 = GrowLine(
         RankStep(rank=6, level_cap=90, cost=(('currency', 2, 30000),), world_difficulty=0, player_level=70),
         RankStep(rank=7, level_cap=100, cost=(), world_difficulty=0, player_level=0),
     ),
+    gold_per_exp=0.2,
 )
