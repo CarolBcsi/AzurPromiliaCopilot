@@ -193,3 +193,28 @@ class TestShowcase:
 
     def test_egg_keywords(self):
         assert KiboEgg.find('火花雀蛋').pet == 500156
+
+
+class TestHiddenLabel:
+    """
+    A bubble over a tile of the building list hides its NO.x and its name (NO.18 on 12-04, read as NO.0 and visited
+    twice). The number is told by the tile's place: three columns, numbered row by row, a readable label of the view
+    gives the others.
+    """
+
+    @image('home/hatch_list_bubbles.webp')
+    def test_number_by_place(self, main: HomeHatchTask):
+        from module.base.button import ClickButton
+        tiles = {main.hatch_tile_number(tile): state for tile, state in main.hatch_tiles()}
+        assert tiles == {18: '空闲中'}
+        # the bubbles of goods over NO.16 (闪锡矿场) and NO.14 (纺车) hide their labels
+        assert main.hatch_tile_number(ClickButton((228, 547, 277, 596))) == 16
+        assert main.hatch_tile_number(ClickButton((517, 292, 566, 341))) == 14
+
+    @image('home/hatch_list_bubbles.webp')
+    def test_hatchery_label_hidden(self, main: HomeHatchTask):
+        # NO.18 itself under a bubble: its label painted over with the list's background
+        image = main.device.image
+        image[450:500, 745:835] = image[450:500, 1000:1090]
+        (tile, state), = main.hatch_tiles()
+        assert main.hatch_tile_number(tile) == 18

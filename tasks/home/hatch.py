@@ -31,6 +31,13 @@ OCR_EGG_TITLE = Ocr((862, 144, 1010, 172), name='OCR_EGG_TITLE')
 OCR_SHOWCASE_NAME = Ocr((128, 64, 330, 100), name='OCR_SHOWCASE_NAME')
 # Rows of the hatching queue of one hatchery
 HATCH_ROWS = 4
+# Tiles of the building list: three columns, numbered row by row; the NO.x labels 289 px and 255 px apart
+LIST_COLUMNS = 3
+LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
+# A NO.x label, NU.8 / N0.8 are misreads of it
+LABEL_NUMBER = re.compile(r'^N[OU0]\.?(\d+)$')
+# The queue rows of a hatchery, its fingerprint
+OCR_HATCH_QUEUE = Ocr((150, 370, 345, 645), name='OCR_HATCH_QUEUE')
 # Rank of an egg whose label cannot be read: after every egg that can
 UNKNOWN_EGG = (9,)
 # The pill over the nest of an egg in the queue of a hatchery: green 孵化中 (the one hatching, a hatchery hatches
@@ -147,7 +154,14 @@ class HomeHatch(HomeBuildingList):
         tiles = [ClickButton(result.area, name='HATCH_TILE')
                  for result in self.match_multi(HATCH_TILE, search=BUILDING_LIST)]
         target = normalize(HATCHERY.cn)
-        for result in self.building_names():
+        names = self.building_names()
+        # the NO.x labels of the view, for a hatchery whose own label is hidden
+        self.hatch_list_labels = []
+        for result in names:
+            found = LABEL_NUMBER.match(result.ocr_text.replace(' ', ''))
+            if found:
+                self.hatch_list_labels.append((int(found.group(1)), result.box[:2]))
+        for result in names:
             if not normalize(result.ocr_text).endswith(target):
                 continue
             # the building is drawn under its name
@@ -172,13 +186,35 @@ class HomeHatch(HomeBuildingList):
 
     def hatch_tile_number(self, tile):
         """
+        The number of a hatchery in the building list, NO.11 above its name. A label hidden under a bubble (NO.18 on
+        12-04: neither its NO.x nor its name read) is told by its place in the list: the tiles are numbered row by
+        row in three columns, a readable label of the view gives the others.
+
         Returns:
-            int: The number of a hatchery in the building list, NO.11 above its name, 0 if not readable
+            int: The number, 0 if neither its label nor any label of the view can be read
         """
         x1, y1 = tile.area[:2]
         text = Ocr((x1 - 62, y1 - 96, x1 + 24, y1 - 60), name='OCR_HATCH_NUMBER').ocr_single_line(self.device.image)
-        found = re.search(r'(\d+)', text)
-        return int(found.group(1)) if found else 0
+        # a NO.x, not a digit of the bubble over it
+        found = LABEL_NUMBER.match(text.replace(' ', ''))
+        if found:
+            return int(found.group(1))
+        # where the label of this tile would start
+        x, y = x1 - 52, y1 - 86
+        best = None
+        for number, (lx, ly) in getattr(self, 'hatch_list_labels', []):
+            col = round((x - lx) / LIST_COLUMN_DX)
+            row = round((y - ly) / LIST_ROW_DY)
+            column = (number - 1) % LIST_COLUMNS + col
+            if not 0 <= column < LIST_COLUMNS:
+                continue
+            guess = number + LIST_COLUMNS * row + col
+            if best is None or abs(row) < best[0]:
+                best = (abs(row), guess)
+        if best is None:
+            return 0
+        logger.info(f'Hatchery label hidden, NO.{best[1]} by its place in the list')
+        return best[1]
 
     def hatch_ready_rows(self):
         return len(self.match_multi(HATCH_READY, search=None))
@@ -565,10 +601,20 @@ class HomeHatch(HomeBuildingList):
         logger.attr('HatchBusy', f'{busy}/{HATCH_ROWS}')
         return eggs, busy
 
+    def hatch_queue_text(self):
+        """
+        Returns:
+            str: The texts of the queue rows without their digits (the countdown of the hatching egg moves), what
+                tells two hatcheries apart when their numbers are not known
+        """
+        texts = [re.sub(r'\d', '', normalize(r.ocr_text)) for r in OCR_HATCH_QUEUE.detect_and_ocr(self.device.image)]
+        return '|'.join(texts)
+
     def hatchery_visit(self, tile):
         """
         Returns:
-            tuple[int, int, int]: Kibo taken, eggs of the grid (in a slot or not), rows in use
+            tuple[int, int, int, str]: Kibo taken, eggs of the grid (in a slot or not), rows in use, the text of its
+                queue when it was left
 
         Pages:
             in: page_home_building
@@ -582,8 +628,9 @@ class HomeHatch(HomeBuildingList):
         self.device.screenshot()
         eggs = len(self.match_multi(HATCH_NEST, search=None))
         busy = HATCH_ROWS - self.hatch_idle_rows()
+        queue = self.hatch_queue_text()
         self.ui_goto(page_home_building)
-        return taken, eggs, busy
+        return taken, eggs, busy, queue
 
     def hatch(self):
         """
@@ -606,8 +653,11 @@ class HomeHatch(HomeBuildingList):
         eggs = None
         busy = rows = 0
         visits = 0
-        # a hatchery stays in view across a drag of the list, it is visited once
+        # a hatchery stays in view across a drag of the list, it is visited once (by its number, told by its place
+        # in the list when its label is hidden); the rows of its queue keep one without any number from being
+        # counted twice
         visited = set()
+        queues = set()
         for _ in range(12):
             for tile, state in self.hatch_tiles():
                 number = self.hatch_tile_number(tile)
@@ -619,12 +669,17 @@ class HomeHatch(HomeBuildingList):
                 fill = (incubate and ('空闲' in state or '工作' in state)
                         and not self.hatch_cards_out and not self.hatch_eggs_out)
                 if '待收取' in state or fill:
-                    got, eggs, used = self.hatchery_visit(tile)
+                    got, eggs, used, queue = self.hatchery_visit(tile)
                     taken += got
+                    if not number and queue in queues:
+                        # no number in its view, its queue is the one of a hatchery visited before: not counted twice
+                        logger.info('A hatchery visited before, by its queue')
+                        continue
                     busy += used
                     rows += HATCH_ROWS
                     visits += 1
                     visited.add(number)
+                    queues.add(queue)
             if not self.building_scroll(down=True):
                 break
 
