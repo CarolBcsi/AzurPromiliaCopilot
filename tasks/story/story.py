@@ -903,6 +903,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 return
             logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
             self.story_walk_marker(state)
+        elif marker is not None and marker.distance > STORY_NUDGE_RANGE and form != 'fight':
+            # A few metres on: the NPC stands near its place in the data, not on it (live 12-04: 小麦穗 7 m on at
+            # 游览中央广场, her row out of reach, the step ran its tries)
+            logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
+            self.story_walk_marker(state, arrive=STORY_ARRIVE)
         self.story_act(state, fight=form == 'fight')
 
     def story_target_goto(self, state):
