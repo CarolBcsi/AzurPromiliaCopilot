@@ -75,3 +75,15 @@ STORY_SKIP_QUESTION = Asset(
         ),
     )
 )
+# 剧情梗概, the title of the synopsis card a chapter shows after SKIP (继续观看 / 跳过剧情)
+STORY_SUMMARY_CHECK = Asset(
+    path=_path_, name='STORY_SUMMARY_CHECK',
+    search=(560, 170, 720, 240),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(586, 191, 694, 216), color=(96, 96, 97)
+            # source='~l3_02_unknown_after_skip.webp'
+        ),
+    )
+)

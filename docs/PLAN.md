@@ -39,6 +39,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | DataUpdate | 资源面板：秘虹晶、尤尼、体力、往厄残影次数、晶钥石 | ✓ 实机 |
 | DeviceCheck | 工具·设备检查：设备型号与安卓版本、分辨率（1280×720 横屏）、游戏包与版本、是否运行、截图速度（10 次取最快 8 次的平均，ALAS Benchmark 的评级）、APC 能否认出当前画面；只读，有问题时列出怎么改并记为失败 | ✓ 实机（12-04 从生产 GUI 的「工具」页启动：1280×720、游戏 1.0.1 在前台、截图 0.195 秒 Very Fast、认出当前页面，4 秒跑完全部通过） |
 | Stroll | 全图逛街（工具）：按导航网格和地区规划平行路线，骑行每 30 米集中一次（按钮发光确认），按实际扫描算覆盖，迷雾 / 到不了 / 剧情门（WorldGate）按原因列出；每段保存进度、断点续扫，没走到的点跳过、第二轮避开重规划，完成后自动关闭；路上的宝箱记入 census ；异色 / 珍迹奇波：大地图标记扫描（每张地图开始 + 每 30 分钟），普查记录、日志与截图，40 米内不战斗（census.special_kibo_near 给 WorldFight 用） | 离线覆盖：新芽山谷 99.97 %、弗利斯城邦 100 %、夏露露村 100 %（可达部分）；实机 12-04：集中骑行中连续扫描、子区域两轮、中断续扫、失败跳过、自动关闭 |
+| StoryQuest | 主线剧情：读任务追踪，按游戏的任务图前往并完成对话、跟随、多目标步骤，跳过剧情，室内跟任务标记走；做不了的步骤留截图停下；进度供寻路判断空气墙 | 开发中（默认关闭）；实机 22 步（见习骑士的邂逅 → 欢迎来到弗利斯 #13）；时间段 / 交付 / 料理 / 任务战斗 / 剧情副本待实机 |
 | WorldFight | 野外精英：先看每日 / 每周「击败或星结头目或特异体奇波」还差几只（危机讨伐的首领也算，通常已完成，此时不出门），需要时从已激活的传送点按路程打新芽山谷最近的精英；队伍都低血量时不打，不用复活道具；不打奇波：只还击、不主动挑衅，战斗旁有奇波名牌先跑开，特殊奇波（异色 / 星彩 / 珍迹）附近不做任何攻击操作 | 实机 12-03：4 次运行赢 1 次（步行卡住），重跑不做事；步行到达稳定后再默认开启（默认关闭） |
 | KiboCatch | 星结奇波：图鉴缺少的种类优先选点、传送步行、按奇波名牌找奇波并分步靠近、瞄准投掷，每次投掷记录结果（成功 / 命中未成功 / 未命中退卡） | 测试中，默认关闭：12-04 无人值守跑通 15 个点、看到 4 只、未投；累计 7 投 0 中 |
 | Gather | 采集：按道具 / 分类 / 订单缺口，道路规划，花草、木、矿、奇波蛋 | 实机部分成功，石缝崖边的点会学会跳过（默认关闭） |
@@ -50,7 +51,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | Shop | 商店：资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）、闪亮奇珍；抽卡券最先，再按价值换限购商品（持续收入的货币先买周期限购），蛋最后；闪亮奇珍每周最多 5 万硬币（抽卡券除外），留 2 万 | ✓ 实机（12-03 五个商店各买一轮，余额与计划一致；12-04 无可买时空跑两次） |
 | SpecialExchange | 特殊兑换：夏露露村村长，精致的贝壳按价值换（星赐礼盒 > 装备 > 回响 > 灵粹 > 蛋，图鉴缺少的蛋优先），每周一 | 步行、打开、面板 ✓ 实机（第一轮）；新规则待实机（默认关闭） |
 
-任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
+任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > StoryQuest > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。
 
 ## 里程碑

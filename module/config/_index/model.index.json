@@ -13,5 +13,6 @@
   "redeem/redeem_model.py": {},
   "reward/reward_model.py": {},
   "shop/shop_model.py": {},
+  "story/story_model.py": {},
   "tool/tool_model.py": {}
 }

@@ -1,7 +1,11 @@
+from alasio.base.image.imfile import image_load
+from alasio.ext import env
 from alasio.testing.screenshot import image
 
 from assets.story.asset import STORY_REMIND_OFF, STORY_REMIND_ON, STORY_SKIP_QUESTION
+from module.config.config import Config
 from tasks.base.ui import UI
+from tests.sim import SimDevice
 
 
 def clicks(main):
@@ -68,3 +72,24 @@ class TestNoStory:
         main.story_skip_timer.reset()
         assert not main.handle_story_skip()
         assert not main.device.clicks
+
+
+
+class SummaryCard(SimDevice):
+    """剧情梗概 until 跳过剧情 is taken"""
+
+    def render(self):
+        return image_load(f'{env.PROJECT_ROOT}/collection/story/summary_card.webp')
+
+
+def test_summary_card(clock):
+    # 剧情梗概 with 继续观看 / 跳过剧情, long after the SKIP that opened it (live 12-04: up behind the first load of the
+    # OCR model, an unknown page until GameStuckError): told by its title, 跳过剧情 taken, a chapter done
+    main = UI(Config('template'), device=SummaryCard(clock))
+    main.device.screenshot()
+    assert main.story_skip_timer.reached()
+    assert main.ui_additional()
+    assert [str(c) for c in main.device.clicks] == ['OCR_跳过剧情']
+    x1, y1, x2, y2 = main.device.clicks[-1].button
+    assert 742 <= x1 and x2 <= 1101 and 551 <= y1 and y2 <= 598
+    assert main.device.records_removed == ['STORY_SKIP', 'OCR_跳过剧情']

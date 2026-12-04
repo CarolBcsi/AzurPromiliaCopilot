@@ -6,6 +6,7 @@ import traceback
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.button import get_button
 from module.device.app_control import AppControl
 from module.device.control import Control
 from module.device.screenshot import Screenshot
@@ -109,13 +110,18 @@ class Device(Screenshot, Control, AppControl):
         """
         Remove a button from `click_record`
 
+        Args:
+            button (Asset | Button | ClickButton | str): As clicked, or the name in the record
+
         Returns:
             int: Number of button removed
         """
+        # The record keeps the name of the runtime button (click() takes get_button()), an Asset prints otherwise
+        name = button if isinstance(button, str) else str(get_button(button))
         removed = 0
         for _ in range(self.click_record.maxlen):
             try:
-                self.click_record.remove(str(button))
+                self.click_record.remove(name)
                 removed += 1
             except ValueError:
                 break
