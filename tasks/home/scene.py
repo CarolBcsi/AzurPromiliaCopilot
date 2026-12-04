@@ -249,10 +249,13 @@ class HomeScene(World, HomeUI):
 
     def field_step(self, direction):
         """
-        One step of about half a field, `direction` on the screen ('right', 'left', 'down', 'up'): a swipe of adb,
+        One step of about half a field, `direction` on the screen ('right', 'left', 'down', 'up'): a timed swipe,
         its duration is the length of the push.
         """
-        self.device.swipe_adb(FIELD_STEP_FROM, FIELD_STEPS[direction], FIELD_STEP_SECONDS)
+        if hasattr(self.device, 'swipe_timed'):
+            self.device.swipe_timed(FIELD_STEP_FROM, FIELD_STEPS[direction], FIELD_STEP_SECONDS)
+        else:
+            self.device.swipe_adb(FIELD_STEP_FROM, FIELD_STEPS[direction], FIELD_STEP_SECONDS)
 
     def field_select(self, good):
         """

@@ -169,6 +169,8 @@ class TouchBuilder:
         return self
 
     def send(self):
+        if hasattr(self.device, 'touch_send'):
+            return self.device.touch_send(builder=self)
         return self.device.maatouch_send(builder=self)
 
 
@@ -232,6 +234,13 @@ class Control(Connection):
     @cached_property
     def touch(self) -> TouchBuilder:
         return TouchBuilder(self)
+
+    def touch_send(self, builder: TouchBuilder):
+        return self.maatouch_send(builder=builder)
+
+    def swipe_timed(self, p1, p2, duration):
+        """Timed linear swipe (ADB `input swipe`, overridden on CloudWebDevice)."""
+        self.swipe_adb(p1, p2, duration)
 
     def maatouch_send(self, builder: TouchBuilder):
         content = ''.join(builder.commands).encode()

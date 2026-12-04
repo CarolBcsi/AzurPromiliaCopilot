@@ -28,7 +28,10 @@ def show_function_call():
     logger.info('Function calls:' + text)
 
 
-class Device(Screenshot, Control, AppControl):
+class StuckAndClickMixin:
+    """
+    Stuck-wait and repeated-click guards shared by Android ADB Device and CloudWebDevice.
+    """
     detect_record = set()
     click_record = collections.deque(maxlen=30)
     stuck_timer = Timer(60, count=60).start()
@@ -36,30 +39,9 @@ class Device(Screenshot, Control, AppControl):
     # Buttons the game legitimately keeps on screen for a long time (loading, combat)
     stuck_long_wait_list = ['LOGIN_LOADING', 'COMBAT_AUTO_ON', 'COMBAT_PAUSE', 'RESOURCE_DOWNLOADING']
 
-    def __init__(self, config):
-        super().__init__(config)
-        self.screenshot_interval_set()
-
-    def screenshot(self):
-        """
-        Returns:
-            np.ndarray:
-        """
-        self.stuck_record_check()
-        return super().screenshot()
-
-    def on_idle(self):
-        # Release the touch stream, the connection is rebuilt on next use
-        self.maatouch_release()
-        super().on_idle()
-
     def on_task_switch(self):
         self.stuck_record_clear()
         self.click_record_clear()
-
-    """
-    Stuck and click records
-    """
 
     def stuck_record_add(self, button):
         self.detect_record.add(str(button))
@@ -161,6 +143,34 @@ class Device(Screenshot, Control, AppControl):
         self.click_record_check = empty_function
         self.stuck_record_check = empty_function
 
+
+class Device(StuckAndClickMixin, Screenshot, Control, AppControl):
+    is_cloud_web = False
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.detect_record = set()
+        self.click_record = collections.deque(maxlen=30)
+        self.stuck_timer = Timer(60, count=60).start()
+        self.stuck_timer_long = Timer(300, count=300).start()
+        self.screenshot_interval_set()
+
+    def screenshot(self):
+        """
+        Returns:
+            np.ndarray:
+        """
+        self.stuck_record_check()
+        return super().screenshot()
+
+    def on_idle(self):
+        # Release the touch stream, the connection is rebuilt on next use
+        self.maatouch_release()
+        super().on_idle()
+
+    def reconnect(self):
+        self.adb_reconnect()
+
     def app_start(self):
         super().app_start()
         self.stuck_record_clear()
@@ -170,3 +180,15 @@ class Device(Screenshot, Control, AppControl):
         super().app_stop()
         self.stuck_record_clear()
         self.click_record_clear()
+
+
+def create_device(config):
+    """
+    Instantiate the configured device backend:
+    - `Game.Platform == 'cloud_web'` -> CloudWebDevice (browser CDP, no ADB required)
+    - `Game.Platform == 'android'` (default) -> Device (direct TCP ADB + MaaTouch)
+    """
+    if getattr(config, 'Game_Platform', 'android') == 'cloud_web':
+        from module.device.cloud_web import CloudWebDevice
+        return CloudWebDevice(config)
+    return Device(config)
