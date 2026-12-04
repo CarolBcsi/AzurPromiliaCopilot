@@ -2,3 +2,11 @@ DeviceCheck:
   tool: true
   displays:
     - [ { info: DeviceCheck } ]
+
+Stroll:
+  tool: true
+  groups:
+    Scheduler: Scheduler
+    Stroll:
+  displays:
+    - [ Stroll, Scheduler ]

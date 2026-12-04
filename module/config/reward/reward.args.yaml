@@ -11,3 +11,10 @@ Freebies:
 DailyQuest:
 
 BattlePass:
+  args:
+    # The 五星灵子 box of 游记 level 30 (进阶, 特别记忆礼盒): the 灵子 of the profession most of the team has
+    SoulChoice: true
+    # A box left without a choice, waiting in the bag
+    SoulBox:
+      hide: true
+      value: false

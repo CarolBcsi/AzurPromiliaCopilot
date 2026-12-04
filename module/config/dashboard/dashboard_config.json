@@ -653,6 +653,69 @@
         "value": 0,
         "ge": 0
       }
+    },
+    "StrollValley": {
+      "_info": {"group": "StrollValley", "arg": "_info", "dashboard": "Progress", "dashboard_color": "#6cc070"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "StrollValley",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "StrollValley",
+        "arg": "Value",
+        "i18ngroup": "DashboardProgress",
+        "dt": "input-float",
+        "value": 0.0,
+        "ge": 0,
+        "le": 100
+      }
+    },
+    "StrollCity": {
+      "_info": {"group": "StrollCity", "arg": "_info", "dashboard": "Progress", "dashboard_color": "#5fa8d3"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "StrollCity",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "StrollCity",
+        "arg": "Value",
+        "i18ngroup": "DashboardProgress",
+        "dt": "input-float",
+        "value": 0.0,
+        "ge": 0,
+        "le": 100
+      }
+    },
+    "StrollVillage": {
+      "_info": {"group": "StrollVillage", "arg": "_info", "dashboard": "Progress", "dashboard_color": "#d3a05f"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "StrollVillage",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "StrollVillage",
+        "arg": "Value",
+        "i18ngroup": "DashboardProgress",
+        "dt": "input-float",
+        "value": 0.0,
+        "ge": 0,
+        "le": 100
+      }
     }
   }
 }

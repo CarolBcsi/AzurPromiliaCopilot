@@ -117,6 +117,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.shop.special import SpecialExchange
         SpecialExchange(config=self.config, device=self.device).run()
 
+    def Stroll(self):
+        from tasks.stroll.stroll import Stroll
+        Stroll(config=self.config, device=self.device).run()
+
     def Weekly(self):
         from tasks.weekly.weekly import Weekly
         Weekly(config=self.config, device=self.device).run()

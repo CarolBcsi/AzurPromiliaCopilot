@@ -8,7 +8,7 @@ from assets.battle_pass.asset import (
 from module.ocr.ocr import Digit
 from module.ui.switch import Switch
 from tasks.base.page import page_battle_pass
-from tasks.base.ui import UI
+from tasks.battle_pass.soul import SOUL_BOX_LEVEL, SoulChoice
 from tasks.daily.activity import red_count
 
 BATTLE_PASS_TAB = Switch('BattlePassTab', is_selector=True)
@@ -26,7 +26,7 @@ OCR_LEVEL = Digit((78, 268, 122, 302), name='OCR_BATTLE_PASS_LEVEL')
 CLAIM_ALL_NOTICE = (1215, 540, 1245, 570)
 
 
-class BattlePass(UI):
+class BattlePass(SoulChoice):
     def handle_level_up(self):
         """
         Full screen popup 游记等级提升 after claiming enough experience, closed by clicking anywhere
@@ -71,6 +71,10 @@ class BattlePass(UI):
             if self.handle_reward():
                 confirm.clear()
                 continue
+            # The 五星灵子 box of level 30
+            if self.handle_soul_choice():
+                confirm.clear()
+                continue
             if not self.appear(BATTLE_PASS_CHECK):
                 confirm.clear()
                 continue
@@ -86,6 +90,19 @@ class BattlePass(UI):
             if confirm.reached():
                 break
         return claimed
+
+    def soul_box_coming(self):
+        """
+        Returns:
+            bool: If this claim crosses level 30 and brings the 灵子 box, whose choice needs the team
+
+        Pages:
+            in: page_battle_pass, tab reward
+        """
+        if not self.config.BattlePass.SoulChoice or not self.is_claim_all_available():
+            return False
+        level = self.battle_pass_level()
+        return level >= SOUL_BOX_LEVEL > self.config.BattlePassLevel.Value
 
     def battle_pass_level(self):
         level = OCR_LEVEL.ocr_single_line(self.device.image)
@@ -106,7 +123,14 @@ class BattlePass(UI):
 
         logger.hr('Battle pass rewards', level=2)
         BATTLE_PASS_TAB.set('reward', main=self)
+        if self.soul_box_coming():
+            logger.info('This claim brings the 灵子 box of level 30, read the team first')
+            self.team_professions_read()
+            self.ui_ensure(page_battle_pass)
+            BATTLE_PASS_TAB.set('reward', main=self)
         self.battle_pass_claim_all()
+        if self.config.BattlePass.SoulBox:
+            logger.warning('A 灵子 box of 游记 waits in the bag (背包 > 道具, 特别记忆礼盒)')
 
         level = self.battle_pass_level()
         logger.attr('BattlePassLevel', level)

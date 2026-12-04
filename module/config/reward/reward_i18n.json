@@ -103,6 +103,16 @@
         "name": "Battle Pass",
         "help": "Claims the experience of the battle pass tasks and the level rewards, and records the level. Never buys anything"
       }
+    },
+    "SoulChoice": {
+      "zh-CN": {
+        "name": "自选游记灵子",
+        "help": "游记30级的进阶奖励「特别记忆礼盒」可任选一张五星灵子：先读编队里队员的职业，选队伍中人数最多的职业对应的灵子。关闭后礼盒留在背包里，由你自己选"
+      },
+      "en-US": {
+        "name": "Choose the battle pass 灵子",
+        "help": "The 进阶 reward of battle pass level 30, 特别记忆礼盒, lets you pick one 5-star 灵子: the team's professions are read on 编队 and the 灵子 of the profession most members have is taken. Turned off, the box stays in the bag for you to choose"
+      }
     }
   }
 }
