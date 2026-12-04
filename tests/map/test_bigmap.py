@@ -493,3 +493,115 @@ class TestOutdoors:
         assert [c.name for c in device.clicks] == ['MAIN_GOTO_BIGMAP']
         # Opened again: at the opening zoom
         assert main.bigmap_scale is None
+
+
+class GotoMap(SimDevice):
+    """Big map that drags with the finger, stops at `max_oy` if set, and zooms out around the screen centre"""
+
+    def __init__(self, clock, centre=(0., -500.), scale=None, max_oy=None, zoom_ok=True):
+        from tasks.map.bigmap.view import SCREEN_CENTRE
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        self.frame = image_load(os.path.join(root, 'collection', 'map', 'bigmap', 'open.webp'))
+        self.scale = default_scale(VALLEY) if scale is None else scale
+        u, v = VALLEY.world_to_map(*centre)
+        self.origin = (SCREEN_CENTRE[0] - self.scale * u, SCREEN_CENTRE[1] - self.scale * v)
+        self.max_oy = self.origin[1] if max_oy is True else max_oy
+        self.zoom_ok = zoom_ok
+        self.zooms = []
+        super().__init__(clock)
+
+    def render(self):
+        return self.frame
+
+    def on_drag(self, p1, p2):
+        from tasks.map.bigmap.bigmap import DRAG_RATIO
+        dx = (p2[0] - p1[0]) * DRAG_RATIO
+        dy = (p2[1] - p1[1]) * DRAG_RATIO
+        ox = self.origin[0] + dx
+        oy = min(self.origin[1] + dy, self.max_oy) if self.max_oy is not None else self.origin[1] + dy
+        self.origin = BigmapView(VALLEY, self.scale, (ox, oy)).clamped().origin
+
+    def bind(self, main: BigMap):
+        from tasks.map.bigmap.bigmap import ZOOM_SCALE_DEFAULT, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN
+        from tasks.map.bigmap.view import SCREEN_CENTRE
+        main.plane = VALLEY
+        main.bigmap_locate = lambda prior=None, labels=True: BigmapView(
+            VALLEY, self.scale, self.origin, method='texture')
+
+        def zoom_set(percent):
+            self.zooms.append(percent)
+            if not self.zoom_ok:
+                return False
+            cx, cz = BigmapView(VALLEY, self.scale, self.origin, method='texture').centre
+            self.scale = (ZOOM_SCALE_MIN + (ZOOM_SCALE_MAX - ZOOM_SCALE_MIN) * percent / 100) * (
+                default_scale(VALLEY) / ZOOM_SCALE_DEFAULT)
+            u, v = VALLEY.world_to_map(cx, cz)
+            self.origin = BigmapView(
+                VALLEY, self.scale, (SCREEN_CENTRE[0] - self.scale * u, SCREEN_CENTRE[1] - self.scale * v)
+            ).clamped().origin
+            if self.max_oy is not None:
+                self.max_oy = self.origin[1]
+            main.bigmap_scale = self.scale
+            main.view = BigmapView(VALLEY, self.scale, self.origin, method='texture')
+            return True
+
+        main.bigmap_zoom_set = zoom_set
+        return main
+
+
+class TestGotoZoomOut:
+    def test_scroll_edge_zooms_out(self, clock):
+        # The map stops scrolling north at (0, -500): (0, -280) is off screen at 50% zoom, inside MAP_TAP_AREA at 15%
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT, MAP_TAP_AREA
+        device = GotoMap(clock, centre=(0., -500.), max_oy=True)
+        main = device.bind(BigMap(Config('template'), device=device))
+        point = main.bigmap_goto((0., -280.))
+        assert point is not None
+        x1, y1, x2, y2 = MAP_TAP_AREA
+        assert x1 <= point[0] <= x2 and y1 <= point[1] <= y2
+        assert device.zooms == [GOTO_ZOOM_OUT]
+        assert main.bigmap_scale == device.scale
+        assert distance(main.view.screen(0., -280.), point) < 1e-6
+
+    def test_drag_limit_zooms_out(self, clock):
+        # With drags=2, (0, -100) from (0, -650) is still off screen after 2 drags; zooming out resets count and
+        # finishes in one more drag
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT, MAP_TAP_AREA
+        device = GotoMap(clock, centre=(0., -650.))
+        main = device.bind(BigMap(Config('template'), device=device))
+        point = main.bigmap_goto((0., -100.), drags=2)
+        assert point is not None
+        x1, y1, x2, y2 = MAP_TAP_AREA
+        assert x1 <= point[0] <= x2 and y1 <= point[1] <= y2
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+    def test_unreachable_does_not_zoom_twice(self, clock):
+        # Even at 15% zoom (0, 400) stays off screen: bigmap_goto zooms out at most once and returns None
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT
+        device = GotoMap(clock, centre=(0., -500.), max_oy=True)
+        main = device.bind(BigMap(Config('template'), device=device))
+        assert main.bigmap_goto((0., 400.)) is None
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+        # Same when count >= drags is hit a second time after zooming out
+        device = GotoMap(clock, centre=(0., -650.))
+        main = device.bind(BigMap(Config('template'), device=device))
+        assert main.bigmap_goto((0., 400.), drags=1) is None
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+    def test_zoom_out_fails_and_already_at_min(self, clock):
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT, ZOOM_SCALE_MIN
+        device = GotoMap(clock, centre=(0., -500.), max_oy=True, zoom_ok=False)
+        main = device.bind(BigMap(Config('template'), device=device))
+        assert main.bigmap_goto((0., -280.)) is None
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+        device = GotoMap(clock, centre=(0., -500.), scale=ZOOM_SCALE_MIN, max_oy=True)
+        main = device.bind(BigMap(Config('template'), device=device))
+        main.bigmap_scale = ZOOM_SCALE_MIN
+        assert main.bigmap_goto((0., 400.)) is None
+        assert device.zooms == []
