@@ -42,6 +42,7 @@ from tasks.base.page import page_main
 from tasks.combat.field import FieldCombat
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
+from tasks.map.keywords import MapPlane
 from tasks.map.route.walk import load_walk
 from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
@@ -137,6 +138,8 @@ class StoryRun:
     blocked: dict = field(default_factory=dict)
     # Why the run ended: 'time', 'blocked', 'no_quest', 'unread'
     end: str = ''
+    # The place without a map the character is left in (弗利斯领主家), '' if outside
+    indoors: str = ''
     started: float = field(default_factory=time.time)
 
     def __str__(self):
@@ -146,6 +149,8 @@ class StoryRun:
             text += f', blocked={self.blocked}'
         if self.end:
             text += f', end={self.end}'
+        if self.indoors:
+            text += f', indoors={self.indoors}'
         return text + ')'
 
 
@@ -179,6 +184,16 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     _gate_timer = None
     # Where the main story stands, the step being done: what the walls of the world ask for
     story_progress = None
+    # The place without a map of the last step done in one (MapPlane), None after steps outside
+    story_indoors = None
+
+    @property
+    def WORLD_LEAVE_INDOORS(self):
+        """
+        World leaves a place without a map through the homestead when it needs a position (nav). Not for a step in
+        there: it walks to the quest's marker inside; a step outside leaves as every World task does.
+        """
+        return self.story_indoors is None
 
     """
     Walking: an area not opened yet
@@ -678,6 +693,15 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.story_follow(state, objective)
             return
         goal = self.story_goal(objectives)
+        if goal is not None:
+            self.story_indoors = MapPlane.find(goal.plane) if load_walk(goal.plane) is None else None
+        if goal is not None and load_walk(goal.plane) is None and state.goto \
+                and MapPlane.find_ocr(state.goto) == MapPlane.find(goal.plane):
+            # 前往弗利斯领主家 under the step: the target is in there and she is outside (production 12-04, after the
+            # other tasks took her out); the way in (its door) is not in the data yet
+            logger.warning(f'Story step {state.target.cn} is inside {state.goto}, the character is outside')
+            self.story_blocker = 'outside'
+            return
         if goal is not None and load_walk(goal.plane) is None:
             # A place without a world map (弗利斯领主家, inside a house): no minimap fix, no big map to ask (live
             # 12-04: the minimap was tapped 12 times for it); the HUD's marker shows the way there
@@ -1019,6 +1043,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 run.quests.append(state.quest.cn)
             logger.info(f'Story advanced: {state} -> {new}')
             state = new
+        if self.story_indoors is not None and self.world_locate(timeout=2) is None:
+            # No map there: the next World task takes her out first (nav's recovery), say where she was left
+            plane = self.story_indoors
+            run.indoors = plane.cn
+            target = f'{state.target.cn} ({state.target.id})' if state is not None and state.target else 'its step'
+            logger.warning(f'Story: the character is left indoors in {plane.cn} ({plane.id}) at {target}, '
+                           f'the next World task takes her out')
         logger.attr('StoryRun', run)
         return run
 
