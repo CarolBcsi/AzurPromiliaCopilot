@@ -4,3 +4,27 @@ Grow:
     Grow:
   displays:
     - [ Grow, Scheduler ]
+
+Planner:
+  groups:
+    Scheduler: SchedulerEnableU04
+    Planner:
+    PlannerCharacter1:
+    PlannerCharacter2:
+    PlannerCharacter3:
+    PlannerCharacter4:
+    PlanOverall:
+    PlanExp:
+    PlanUni:
+    PlanFruit:
+    PlanCharacter1:
+    PlanCharacter2:
+    PlanCharacter3:
+    PlanCharacter4:
+  displays:
+    - [ Planner, Scheduler, PlanOverall, PlanExp, PlanUni, PlanFruit ]
+    - [ PlanCharacter1, PlanCharacter2, PlanCharacter3, PlanCharacter4 ]
+    - PlannerCharacter1
+    - PlannerCharacter2
+    - PlannerCharacter3
+    - PlannerCharacter4

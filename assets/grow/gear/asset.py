@@ -6,27 +6,6 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/grow/gear'
 
-# Characters, tab 装备: 详情, opens the summary of the stats
-GEAR_DETAIL = Asset(
-    path=_path_, name='GEAR_DETAIL',
-    button=(870, 535, 1030, 567),
-    template=lambda: (
-        Template(
-            area=(924, 543, 976, 563), color=(80, 82, 84)
-            # source='~v28_moyin_before.webp'
-        ),
-    )
-)
-# The summary of 详情: its header 属性加成
-GEAR_DETAIL_CHECK = Asset(
-    path=_path_, name='GEAR_DETAIL_CHECK',
-    template=lambda: (
-        Template(
-            area=(228, 166, 306, 190), color=(127, 127, 127)
-            # source='~v29_moyin_detail.webp'
-        ),
-    )
-)
 # 装备强化, the level-up page of a piece of gear: the title
 GEAR_ENHANCE_CHECK = Asset(
     path=_path_, name='GEAR_ENHANCE_CHECK',
