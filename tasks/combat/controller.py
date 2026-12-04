@@ -340,21 +340,42 @@ class CombatController:
 
     _control_grabber = None
     _control_capture = None
+    # The enemy locked on to in this fight
+    _manual_locked = False
+    # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
+    # by the task once it selected its stage; () if not known (field fights)
+    combat_enemies = ()
 
-    def control_reset(self):
+    def combat_enemy_elements(self):
+        """
+        Returns:
+            tuple[int, ...]: Element ids of the enemies of this fight, the boss first; () if not known. The fight by
+                hand keeps the damage dealer with the best element against them on the field
+        """
+        return self.combat_enemies
+
+    def control_reset(self, keep_team=False):
         """
         A fight by hand starts: the screenshots come from a thread from now on
+
+        Args:
+            keep_team (bool): Keep the team learned in an earlier fight of this task (field fights: the team does not
+                change between them, a short fight would spend its first seconds visiting each slot again). The
+                members keep their skill cooldowns and ultimates, the slot on the field is read again
         """
         self.field_timers_reset()
         self._control_pending = {}
         self._control_rest = {}
-        self._control_team = TeamLearner()
-        self._control_size = 1
-        self._control_members = {}
+        if not keep_team or self._control_team is None:
+            self._control_team = TeamLearner()
+            self._control_size = 1
+            self._control_members = {}
+            self._control_seen = {}
+            self._control_generic = not self.control_kits
+            self._control_resolved = False
         self._control_slot = None
         self._control_slot_read = None
         self._control_arrived = time.time()
-        self._control_seen = {}
         self._control_who_next = 0.
         self._control_followup = 0.
         self._control_followup_hold = False
@@ -362,8 +383,6 @@ class CombatController:
         self._control_main_logged = None
         self._control_stay = 0.
         self._control_refused = {}
-        self._control_generic = not self.control_kits
-        self._control_resolved = False
         self._control_sides = [None, None]
         self._control_transit = 0.
         self._control_held = False

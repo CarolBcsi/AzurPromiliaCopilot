@@ -117,17 +117,13 @@ class TestFarBar:
     def test_top_bar_is_no_distance(self, main: FieldCombat):
         # An elite nearly beaten: its bar at the top is short, the elite is not far
         from tasks.combat.enemy import EnemyBar
-        from alasio.base.timer import Timer
         held = []
         main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
-        main.field_attack = lambda taps=3: None
-        main.field_tap = lambda button: None
-        main._field_skill = Timer(100).start()
-        main._field_ultimate = Timer(100).start()
-        main.field_manual([EnemyBar(566, 47, 40, 8)])
+        main.control_release = lambda: None
+        assert not main.field_far_walk([EnemyBar(566, 47, 40, 8)])
         assert held == []
         # A thin floating bar high on the screen: a mob far away, walk toward it
-        main.field_manual([EnemyBar(900, 200, 30, 2)])
+        assert main.field_far_walk([EnemyBar(900, 200, 30, 2)])
         assert len(held) == 1 and held[0][0] > 0
 
 
@@ -185,6 +181,14 @@ def field(clock, frame, special=None):
     main.field_attack = lambda taps=3: main.inputs.append(('attack', taps))
     main.field_tap = lambda button: main.inputs.append(('tap', str(button)))
     main.field_special_kibo = lambda: special
+    # The controller of the fight by hand: its taps recorded, no frame thread, no record file
+    main.control_tap = lambda button: main.inputs.append(
+        ('attack', 1) if isinstance(button, tuple) else ('tap', str(button)))
+    main.control_hold = lambda: main.inputs.append(('hold-attack',))
+    main.control_release = lambda: None
+    main._control_grab = lambda: None
+    main._control_ungrab = lambda: None
+    main._control_open_log = lambda: None
     return main
 
 

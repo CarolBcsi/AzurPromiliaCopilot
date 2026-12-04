@@ -348,3 +348,17 @@ class TestKits:
             assert all(b - a < 40 for a, b in zip(times, times[1:])), (slot, times)
         # Nobody left the field with a full ring: after each departure the energy of the one leaving was not full
         assert game.left_full == 0
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_team_kept_between_field_fights(self, main: Combat, clock, monkeypatch):
+        # Field fights of one task keep the team learned in the first one: no visits of each slot again
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(12)
+        assert main._control_resolved
+        members = dict(main._control_members)
+        main.control_reset(keep_team=True)
+        assert main._control_resolved and main._control_members == members
+        assert main._control_slot is None
+        # A fight of a new task starts from nothing
+        main.control_reset()
+        assert not main._control_resolved and not main._control_members
