@@ -15,6 +15,7 @@ What a character does with its kit (empowered holds, follow-ups, charges) comes 
 import csv
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -83,6 +84,78 @@ def parse_wave(text):
     return int(res.group(1)), int(res.group(2))
 
 
+class FrameGrabber:
+    """
+    The screenshots of the fight by hand, taken in a thread: the next one is taken while the last one is looked at and
+    answered, a look costs the longer of the two instead of their sum (adb screencap ~0.2 s on this device).
+
+        grabber = FrameGrabber(device.screenshot_method)
+        grabber.start()
+        device.screenshot_method = grabber.next     # device.screenshot() gets the newest frame not handed out yet
+        ...
+        grabber.stop()
+    """
+
+    def __init__(self, capture):
+        """
+        Args:
+            capture (callable): The real capture, returns an RGB image
+        """
+        self.capture = capture
+        self.lock = threading.Condition()
+        self.frame = None
+        self.seq = 0
+        self.taken = 0
+        self.error = None
+        self.running = False
+        self.thread = None
+
+    def start(self):
+        self.running = True
+        self.thread = threading.Thread(target=self._run, name='FrameGrabber', daemon=True)
+        self.thread.start()
+
+    def _run(self):
+        while self.running:
+            try:
+                image = self.capture()
+            except Exception as e:
+                with self.lock:
+                    self.error = e
+                    self.lock.notify_all()
+                return
+            with self.lock:
+                self.frame = image
+                self.seq += 1
+                self.lock.notify_all()
+
+    def next(self, timeout=5.):
+        """
+        Returns:
+            np.ndarray: The newest frame not handed out yet, waiting for it
+
+        Raises:
+            The error of the capture, TimeoutError if none comes
+        """
+        end = time.time() + timeout
+        with self.lock:
+            while self.seq == self.taken and self.error is None:
+                left = end - time.time()
+                if left <= 0:
+                    raise TimeoutError('No frame from the grabber')
+                self.lock.wait(left)
+            if self.error is not None:
+                raise self.error
+            self.taken = self.seq
+            return self.frame
+
+    def stop(self):
+        self.running = False
+        if self.thread is not None:
+            self.thread.join(timeout=2.)
+            self.thread = None
+
+
 @dataclass
 class Pending:
     """An action sent, waiting for the game to show that it took it"""
@@ -124,9 +197,12 @@ class CombatController:
     _control_wave = None
     _control_damage = None
 
+    _control_grabber = None
+    _control_capture = None
+
     def control_reset(self):
         """
-        A fight by hand starts
+        A fight by hand starts: the screenshots come from a thread from now on
         """
         self.field_timers_reset()
         self._control_pending = {}
@@ -134,9 +210,32 @@ class CombatController:
         self._control_held = False
         self._control_last = 0.
         self.control_reset_reads()
-        self.device.screenshot_interval_set(CONTROL_INTERVAL)
+        self._control_grab()
         self._control_open_log()
-        logger.info(f'Fight by hand: a look every {CONTROL_INTERVAL}s, attack by {self.control_attack}')
+        logger.info(f'Fight by hand: frames from a thread, attack by {self.control_attack}')
+
+    def _control_grab(self):
+        """
+        The screenshots of the fight from a FrameGrabber, no wait between two of them
+        """
+        if self._control_grabber is not None:
+            return
+        capture = self.device.screenshot_method
+        grabber = FrameGrabber(capture)
+        grabber.start()
+        self._control_capture = capture
+        self._control_grabber = grabber
+        self.device.screenshot_method = grabber.next
+        self.device.screenshot_interval_set(0)
+
+    def _control_ungrab(self):
+        grabber = self._control_grabber
+        if grabber is None:
+            return
+        grabber.stop()
+        self.device.screenshot_method = self._control_capture
+        self._control_grabber = None
+        self._control_capture = None
 
     def control_reset_reads(self):
         self._control_reads = {'timer': Timer(READ_TIMER), 'wave': Timer(READ_WAVE), 'damage': Timer(READ_DAMAGE)}
@@ -290,11 +389,12 @@ class CombatController:
 
     def control_end(self):
         """
-        The fight by hand is over: the finger lifted, the record closed and summed up
+        The fight by hand is over: the finger lifted, the screenshots taken as before, the record closed and summed up
         """
         try:
             self.control_release()
         finally:
+            self._control_ungrab()
             self._control_close_log()
             if self._control_record is not None:
                 logger.attr('FightByHand', self.control_summary())

@@ -49,6 +49,7 @@ class Inputs:
         main.joystick_hold = lambda dx, dy, duration=2.0: self.holds.append((dx, dy))
         main.device.screenshot_interval_set = lambda interval=None: None
         main.device.stuck_record_clear = lambda: None
+        main._control_grab = lambda: None
         main.device.click_record_remove = lambda button: None
         main.field_switch = lambda hp: False
 
@@ -84,3 +85,39 @@ class TestControlStep:
         assert main.control_step([]) == 'kibo'
         assert main.control_step([]) not in ('ultimate', 'kibo')
         assert [str(tap) for tap in inputs.taps[:2]] == ['FIGHT_ULTIMATE', 'FIGHT_KIBO']
+
+
+class TestFrameGrabber:
+    def test_frames(self):
+        # Frames come in order, each one once, the capture runs while the last one is used
+        import itertools
+        import time as _time
+        from tasks.combat.controller import FrameGrabber
+        counter = itertools.count()
+
+        def capture():
+            _time.sleep(0.01)
+            return next(counter)
+
+        grabber = FrameGrabber(capture)
+        grabber.start()
+        try:
+            frames = [grabber.next(timeout=2) for _ in range(5)]
+        finally:
+            grabber.stop()
+        assert frames == sorted(frames) and len(set(frames)) == 5
+
+    def test_error(self):
+        from tasks.combat.controller import FrameGrabber
+
+        def capture():
+            raise ConnectionError('adb gone')
+
+        grabber = FrameGrabber(capture)
+        grabber.start()
+        try:
+            import pytest
+            with pytest.raises(ConnectionError):
+                grabber.next(timeout=2)
+        finally:
+            grabber.stop()
