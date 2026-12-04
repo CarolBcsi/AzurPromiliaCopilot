@@ -6,8 +6,9 @@ import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from module.device.browser import read_session_meta
 from module.device.screenshot import SCREEN_SIZE
-from module.exception import RequestHumanTakeover
+from module.exception import GameNotRunningError, RequestHumanTakeover
 from tasks.base.page import Page
 from tasks.base.ui import UI
 
@@ -39,13 +40,17 @@ class DeviceCheck(UI):
     """
     A look at the device APC runs on, a tool like ALAS Benchmark: the device, the display, the game,
     the screenshot speed and whether APC knows the screen the game shows. It only reads, it never
-    touches the game.
+    touches the game (on CloudWeb it opens the stream briefly if needed and closes it afterwards).
     """
     # Screenshots timed, the average is taken over the best of them (ALAS Benchmark: 15 / 80%)
     SCREENSHOT_TOTAL = 10
     SCREENSHOT_BEST = 8
     # Slower than this, every task waits noticeably for the screen
     SCREENSHOT_SLOW = 0.5
+
+    @property
+    def _is_cloud_web(self) -> bool:
+        return bool(getattr(self.device, 'is_cloud_web', False))
 
     def getprop(self, name):
         return self.device.adb_shell(['getprop', name]).strip()
@@ -56,6 +61,23 @@ class DeviceCheck(UI):
             list[str]: Problems found
         """
         logger.hr('Device', level=2)
+        if self._is_cloud_web:
+            logger.attr('Platform', 'cloud_web (Web Cloud Game, no ADB required)')
+            logger.attr('Browser', self.device.browser_path)
+            logger.attr('ProfileDir', self.device.profile_dir)
+            meta = read_session_meta(self.config.config_name)
+            if meta.get('logged_in'):
+                logger.attr('CloudAccount', meta.get('uid_masked') or 'logged in')
+                if meta.get('unlimited_card'):
+                    logger.attr('UnlimitedCard', f'{meta.get("unlimited_days", 0)}d')
+                logger.attr(
+                    'CloudMinutes',
+                    f'free={meta.get("free_minutes", 0)}, paid={meta.get("paid_minutes", 0)}',
+                )
+            else:
+                logger.warning('No saved cloud login metadata found yet; verifying live session...')
+            return []
+
         logger.attr('Serial', self.device.serial)
         logger.attr('Model', f'{self.getprop("ro.product.manufacturer")} {self.getprop("ro.product.model")}')
         logger.attr('Android', f'{self.getprop("ro.build.version.release")} (SDK {self.device.sdk_ver})')
@@ -69,28 +91,30 @@ class DeviceCheck(UI):
         """
         logger.hr('Display', level=2)
         problems = []
-        output = self.device.adb_shell('wm size; wm density')
-        for line in output.splitlines():
-            line = line.strip()
-            if line:
-                logger.info(line)
-        logger.attr('Orientation', self.device.get_orientation())
+        if self._is_cloud_web:
+            logger.attr('TargetSize', f'{SCREEN_SIZE[0]}x{SCREEN_SIZE[1]} (safeArea=0,0,1,1)')
+        else:
+            output = self.device.adb_shell('wm size; wm density')
+            for line in output.splitlines():
+                line = line.strip()
+                if line:
+                    logger.info(line)
+            logger.attr('Orientation', self.device.get_orientation())
 
         try:
             image = self.device.screenshot()
-        except RequestHumanTakeover:
-            # check_screen_size() logged the size
-            problems.append(f'The resolution is not {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]}, '
-                            f'set the emulator to {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]} landscape')
+        except RequestHumanTakeover as e:
+            problems.append(str(e) or f'The resolution is not {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]}')
+            return problems
+        except GameNotRunningError as e:
+            problems.append(str(e))
             return problems
         height, width = image.shape[:2]
         if (width, height) != SCREEN_SIZE:
-            # Still portrait after the retry of the device
             problems.append(f'The screen is {width}x{height}, '
-                            f'set the emulator to {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]} landscape')
+                            f'expected {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]} landscape')
         if sum(cv2.mean(image)[:3]) < 1:
-            problems.append('The screenshot is pure black, the emulator may hide its screen from adb '
-                            '(try another render mode of the emulator) or the game is loading')
+            problems.append('The screenshot is pure black; the game may still be loading or hidden')
         return problems
 
     def check_game(self):
@@ -99,6 +123,17 @@ class DeviceCheck(UI):
             list[str]: Problems found
         """
         logger.hr('Game', level=2)
+        if self._is_cloud_web:
+            st = self.device.get_cloud_status()
+            logger.attr('Package', self.device.package)
+            logger.attr('VideoStream', f'{st.get("videoWidth", 0)}x{st.get("videoHeight", 0)}')
+            logger.attr('ConnectionState', st.get('connectionState'))
+            if st.get('hasVideo'):
+                logger.info('The cloud game video stream is active')
+            else:
+                return ['Cloud game stream is not active']
+            return []
+
         try:
             package = self.device.package
         except RequestHumanTakeover:
@@ -124,7 +159,10 @@ class DeviceCheck(UI):
             list[str]: Problems found
         """
         logger.hr('Screenshot', level=2)
-        logger.attr('ScreenshotMethod', self.config.Emulator.ScreenshotMethod)
+        if self._is_cloud_web:
+            logger.attr('ScreenshotMethod', 'CloudWeb (<video> canvas via CDP)')
+        else:
+            logger.attr('ScreenshotMethod', self.config.Emulator.ScreenshotMethod)
         costs = []
         for n in range(1, self.SCREENSHOT_TOTAL + 1):
             start = time.perf_counter()
@@ -137,7 +175,7 @@ class DeviceCheck(UI):
                                   f'best {self.SCREENSHOT_BEST} of {self.SCREENSHOT_TOTAL}')
         if average >= self.SCREENSHOT_SLOW:
             return [f'Screenshots are slow ({average:.3f}s), every task waits for the screen: '
-                    f'close other programs or give the emulator more CPU']
+                    f'close other programs or give the emulator/browser more CPU']
         return []
 
     def check_page(self):
@@ -179,11 +217,21 @@ class DeviceCheck(UI):
     def run(self):
         logger.hr('Device check', level=1)
         problems = []
-        problems += self.check_device()
-        problems += self.check_display()
-        problems += self.check_game()
-        problems += self.check_screenshot()
-        problems += self.check_page()
+        started_cloud = False
+        try:
+            problems += self.check_device()
+            if self._is_cloud_web and not self.device.app_is_running():
+                logger.info('Starting CloudWeb stream for device check...')
+                self.device.app_start()
+                started_cloud = True
+            problems += self.check_display()
+            problems += self.check_game()
+            if not problems:
+                problems += self.check_screenshot()
+                problems += self.check_page()
+        finally:
+            if started_cloud and getattr(self.config.CloudGame, 'IdleExit', True):
+                self.device.app_stop()
 
         logger.hr('Result', level=1)
         if problems:

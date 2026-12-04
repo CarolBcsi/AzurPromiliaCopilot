@@ -3,6 +3,11 @@ DeviceCheck:
   displays:
     - [ { info: DeviceCheck } ]
 
+CloudLogin:
+  tool: true
+  displays:
+    - [ { info: CloudLogin } ]
+
 Stroll:
   tool: true
   groups:

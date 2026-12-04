@@ -2,6 +2,14 @@
   "card-Alas-Game": {
     "_info": {"group": "Game", "arg": "_info", "card": "card-Alas-Game"},
     "Game": {
+      "Platform": {
+        "task": "Alas",
+        "group": "Game",
+        "arg": "Platform",
+        "dt": "select",
+        "value": "android",
+        "option": ["android", "cloud_web"]
+      },
       "PackageName": {
         "task": "Alas",
         "group": "Game",
@@ -9,6 +17,48 @@
         "dt": "select",
         "value": "auto",
         "option": ["auto", "com.manjuu.promilia"]
+      }
+    }
+  },
+  "card-Alas-CloudGame": {
+    "_info": {"group": "CloudGame", "arg": "_info", "card": "card-Alas-CloudGame"},
+    "CloudGame": {
+      "BrowserPath": {
+        "task": "Alas",
+        "group": "CloudGame",
+        "arg": "BrowserPath",
+        "dt": "input",
+        "value": "auto"
+      },
+      "Headless": {
+        "task": "Alas",
+        "group": "CloudGame",
+        "arg": "Headless",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Quality": {
+        "task": "Alas",
+        "group": "CloudGame",
+        "arg": "Quality",
+        "dt": "select",
+        "value": "raw",
+        "option": ["raw", "uhd", "hd", "sd"]
+      },
+      "Fps": {
+        "task": "Alas",
+        "group": "CloudGame",
+        "arg": "Fps",
+        "dt": "select",
+        "value": "30",
+        "option": ["30", "60"]
+      },
+      "IdleExit": {
+        "task": "Alas",
+        "group": "CloudGame",
+        "arg": "IdleExit",
+        "dt": "checkbox",
+        "value": true
       }
     }
   },

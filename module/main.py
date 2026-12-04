@@ -54,8 +54,13 @@ class Scheduler(TaskEntryGenerated):
 
     def create_device(self):
         from module.device.config import DeviceConfig
-        from module.device.device import Device
-        return Device(DeviceConfig.from_config(self.config))
+        from module.device.device import create_device
+        return create_device(DeviceConfig.from_config(self.config))
+
+    def CloudLogin(self):
+        """Run CloudLogin without instantiating the ADB/Cloud game device first."""
+        from tasks.tool.cloud_login import CloudLogin
+        CloudLogin(config=self.config).run()
 
     def _skip_first_tasks(self, pending_tasks, next_task):
         """
