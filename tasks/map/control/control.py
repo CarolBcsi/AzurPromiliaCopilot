@@ -29,6 +29,7 @@ from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
 from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, WalkPath, load_walk
+from tasks.story.progress import story_condition
 
 
 class MountMotion(MotionModel):
@@ -216,15 +217,25 @@ class MapControl(NavState):
     def _nav_count(self, key):
         self.nav_stats[key] = self.nav_stats.get(key, 0) + 1
 
+    @cached_property
+    def nav_story(self):
+        """
+        Returns:
+            callable: condition -> True / False / None as the main story answers it where StoryQuest saved it last
+                (config/<config>.story.json, tasks/story/progress.py), built once; StoryQuest drops it when it saves
+                a new step
+        """
+        return story_condition(self.config)
+
     def nav_condition(self, condition):
         """
         Whether the account meets a condition of the game, e.g. '12045#106019#4' (quest 106019 歧路分途, its graph
         node 4 done), for the world gates (WorldGate.appear / disappear).
 
         Returns:
-            bool | None: None if not known: no quest reader yet, a reader overrides this
+            bool | None: None if not known: StoryQuest never read the story, or a condition the story does not tell
         """
-        return None
+        return self.nav_story(condition)
 
     def nav_gates_closed(self, plane=None):
         """

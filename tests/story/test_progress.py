@@ -83,6 +83,27 @@ class TestRecord:
         assert done('12045#106019#4') is False
         assert done('2007#106015') is True
 
+    @image('base/world_day.webp')
+    def test_nav_condition(self, main: StoryQuest, tmp_path, monkeypatch):
+        # The walks' world gates answer from the saved story (MapControl.nav_condition), the new step once saved
+        from module.config import config_file
+        from tasks.story.progress import story_save
+        real = config_file.ConfigFile
+
+        def config_file_tmp(config, name, version=1, folder=None):
+            return real(config, name, version=version, folder=str(tmp_path))
+
+        monkeypatch.setattr(config_file, 'ConfigFile', config_file_tmp)
+        storm = WorldGate.instances[200943]
+        assert main.nav_condition('12045#106019#4') is None, 'never read: unknown'
+        assert storm in main.nav_gates_closed(100000)
+        story_save(main.config, state(106016, 1620))
+        main.story_tracker = lambda: state(102015, 10201503)
+        main.journal_main = lambda: None
+        assert main.story_state().quest.id == 102015
+        assert main.nav_condition('12045#106019#4') is True
+        assert storm not in main.nav_gates_closed(100000)
+
 
 class TestResolve:
     @image('base/world_day.webp')

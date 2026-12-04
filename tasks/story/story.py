@@ -29,6 +29,7 @@ from dataclasses import dataclass, field, replace
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
@@ -41,14 +42,13 @@ from tasks.base.page import page_main
 from tasks.combat.field import FieldCombat
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
-from tasks.map.keywords import closed_gates
 from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import quest_marker, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
-from tasks.story.progress import story_done, story_load, story_save
+from tasks.story.progress import story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
@@ -191,13 +191,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         Returns:
             bool: If arrived
         """
-        if self.story_progress is not None:
-            for gate in closed_gates(plane, story_done(self.story_progress)):
-                if gate.covers(*position):
-                    logger.warning(f'Story walk: ({position[0]:.1f}, {position[1]:.1f}) is behind {gate}, '
-                                   f'open at {gate.opens_at}')
-                    self.story_blocker = 'gated'
-                    return False
+        # The gates as the saved story answers them (MapControl.nav_condition)
+        gate = self.nav_gate_at(plane, position)
+        if gate is not None:
+            logger.warning(f'Story walk: ({position[0]:.1f}, {position[1]:.1f}) is behind {gate}, '
+                           f'open at {gate.opens_at}')
+            self.story_blocker = 'gated'
+            return False
         try:
             return self.world_goto(plane, position, threshold=threshold)
         except StoryGated:
@@ -312,6 +312,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 state = journal
         if state is not None and state.target is not None:
             story_save(self.config, state)
+            # the world gates of the walks answer from the new step
+            cached_property.pop(self, 'nav_story')
         return state
 
     """
