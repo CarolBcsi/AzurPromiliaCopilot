@@ -150,7 +150,12 @@ class MinimapTracker:
     # Share of the rim brighter than the disc inside it, when the scene outside is as bright as the rim: a white
     # rock or crystal right behind the minimap (nav soak: 2 walks lost for 12 s at 0.22 by the rule above, 1.0
     # by this one; pages without the minimap 0.33 at most, the HUD 0.83 and up)
+    # Rim radii and inside brightness
     RIM_INSIDE = 0.75
+    # Outer annulus for wall-freeze fallback when minimap localisation drops
+    FREEZE_RADIUS = (42, POSITION_RADIUS)
+    FREEZE_MIN_PIXELS = 400
+    FREEZE_MIN_STD = 8.
 
     def __init__(self, plane=None):
         self.plane = None
@@ -164,6 +169,7 @@ class MinimapTracker:
         self.result = MinimapResult()
         self._disc = circle_mask(self.RADIUS, self.ARROW_RADIUS)
         self._disc_count = int(self._disc.sum())
+        self._freeze_ring = circle_mask(self.RADIUS, self.FREEZE_RADIUS[0]).astype(bool)
         self._polar = polar_grid(self.RADIUS)
         self._arrow_templates = None
         self._rim = None
@@ -678,6 +684,19 @@ class MinimapTracker:
             return False
         return True
 
+    def freeze_sample(self, image):
+        """Outer minimap annulus luma & valid mask for wall-freeze check when localisation drops."""
+        if image is None or not self.minimap_visible(image):
+            return None
+        crop = np.ascontiguousarray(self.get_minimap(image))
+        luma = crop.astype(np.float32) @ np.array([0.299, 0.587, 0.114], np.float32)
+        valid = self._freeze_ring & (~glyph_mask(crop).astype(bool)) & (~fog_mask(crop).astype(bool))
+        vals = luma[self._freeze_ring]
+        mask = valid[self._freeze_ring]
+        if int(mask.sum()) < self.FREEZE_MIN_PIXELS or float(vals[mask].std()) < self.FREEZE_MIN_STD:
+            return None
+        return vals, mask
+
     def _is_global_fix(self, fix):
         if fix is None or fix.border:
             return False
@@ -686,6 +705,21 @@ class MinimapTracker:
         if fix.margin is not None and fix.margin < self.MARGIN_GLOBAL:
             return False
         return True
+
+
+def annulus_corr(a, b, min_pixels=300):
+    """Zero-mean normalized correlation across mutually unmasked outer-annulus minimap pixels."""
+    if a is None or b is None:
+        return None
+    v0, m0 = a
+    v1, m1 = b
+    common = m0 & m1
+    if int(common.sum()) < min_pixels:
+        return None
+    x = v0[common] - v0[common].mean()
+    y = v1[common] - v1[common].mean()
+    norm = float(np.linalg.norm(x) * np.linalg.norm(y))
+    return float(np.dot(x, y) / norm) if norm > 1e-6 else None
 
 
 def _fit_line(x, y):

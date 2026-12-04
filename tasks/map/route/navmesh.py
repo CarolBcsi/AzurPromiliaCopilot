@@ -87,6 +87,40 @@ def _inside_mask(corners, point, tolerance=1e-6):
              & ((d1 > tolerance) | (d2 > tolerance) | (d3 > tolerance)))
 
 
+def prune_ground_span(start, span, clear_fn=None, min_step=2.5):
+    """Deduplicate (<0.25m) and prune collinear micro-clustered intermediate points in one ground span."""
+    if len(span) <= 1:
+        return list(span)
+    dedup, prev = [], start
+    for idx, pt in enumerate(span):
+        last = idx == len(span) - 1
+        if not last and math.dist(prev, pt) < 0.25:
+            continue
+        if last and dedup and not hasattr(dedup[-1], 'kind') and math.dist(dedup[-1], pt) < 0.25:
+            dedup.pop()
+        dedup.append(pt)
+        prev = pt
+    if len(dedup) <= 1 or min_step <= 0.:
+        return dedup
+    kept, prev = [], start
+    for idx, pt in enumerate(dedup):
+        if idx == len(dedup) - 1 or hasattr(pt, 'kind'):
+            kept.append(pt)
+            prev = pt
+            continue
+        nxt = dedup[idx + 1]
+        d1, d2 = math.dist(prev, pt), math.dist(pt, nxt)
+        span_len = math.dist(prev, nxt)
+        perp = abs((nxt[0] - prev[0]) * (prev[1] - pt[1])
+                   - (nxt[1] - prev[1]) * (prev[0] - pt[0])) / span_len if span_len > 1e-6 else 0.
+        micro = (d1 < min_step and d2 < min_step and perp <= 0.8) or (min(d1, d2) < min_step and perp <= 0.35)
+        if micro and (clear_fn is None or clear_fn(prev, nxt)):
+            continue
+        kept.append(pt)
+        prev = pt
+    return kept
+
+
 def funnel(start, goal, portals):
     """
     String pulling: the shortest polyline from start to goal through portals.
@@ -674,6 +708,23 @@ class NavMesh:
                 best, found = d, (round(float(c[0]), 2), round(float(c[1]), 2))
         return found
 
+    def _clean_points(self, start, points):
+        """Clean ground spans while preserving LinkPoint takeoffs, their landings, and the goal."""
+        out, span, cur = [], [], start
+        it = iter(points)
+        for pt in it:
+            span.append(pt)
+            if getattr(pt, 'kind', None) is not None:
+                out += prune_ground_span(cur, span, min_step=0.)
+                landing = next(it, None)
+                if landing is None:
+                    return out
+                out.append(landing)
+                cur, span = landing, []
+        if span:
+            out += prune_ground_span(cur, span, min_step=0.)
+        return out
+
     def _points(self, corridor, start, a, b):
         out, portals, here, t = [], [], a, start
         for k in corridor:
@@ -683,14 +734,14 @@ class NavMesh:
             else:
                 link = edge - self._normal
                 x0, z0, y0, x1, z1, y1 = self.link_points[link].tolist()
-                out += [(round(x, 2), round(z, 2)) for x, z in funnel(here, (x0, z0), portals)[:-1]]
+                out += [(round(float(x), 2), round(float(z), 2)) for x, z in funnel(here, (x0, z0), portals)[:-1]]
                 kind = LINK_KINDS.get(int(self.link_kinds[link]), 'jump')
                 out.append(LinkPoint(round(x0, 2), round(z0, 2), kind, round(y1 - y0, 2)))
                 out.append((round(x1, 2), round(z1, 2)))
                 portals, here = [], (x1, z1)
             t = self._links[k]
-        out += [(round(x, 2), round(z, 2)) for x, z in funnel(here, b, portals)[:-1]]
-        return out + [b]
+        out += [(round(float(x), 2), round(float(z), 2)) for x, z in funnel(here, b, portals)[:-1]]
+        return self._clean_points(a, out + [b])
 
     def path(self, a, b, blocked=frozenset()):
         """

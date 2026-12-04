@@ -76,7 +76,7 @@ class Waypoint:
 def ensure_waypoint(point) -> Waypoint:
     if isinstance(point, Waypoint):
         return point
-    return Waypoint(tuple(point))
+    return Waypoint(point if isinstance(point, tuple) else tuple(point))
 
 
 def ensure_waypoints(points) -> list:
