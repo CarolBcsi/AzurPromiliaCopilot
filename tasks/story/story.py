@@ -87,6 +87,9 @@ MARKER_STALLS = 3
 MARKER_LOST_STEP = 0.6
 # Metres to the star within which a row of the step read in part ends the walk
 MARKER_ROW_NEAR = 5
+# The row of a door or a staircase inside a house: 前往 moves her through (live 12-04: on the gallery of 弗利斯领主家
+# the hall was 24 m below, the walk at its star went nowhere while 前往 showed)
+DOOR_ROW = '前往'
 
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
@@ -436,6 +439,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     # A row of the step read only in part on the last story_row(), the walk stops there (live 12-04: 摩 of 查看摩空球
     # while running past it)
     _row_part = False
+    # The row 前往 of a door or a staircase seen on the last story_row()
+    _door_row = None
 
     def story_row(self, state):
         """
@@ -446,6 +451,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             in: page_main
         """
         self._row_part = False
+        self._door_row = None
         step = state.step
         if step is None:
             return None
@@ -455,6 +461,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             return None
         for result in OCR_STORY_ROWS.detect_and_ocr(self.device.image):
             text = normalize(result.ocr_text)
+            if text == DOOR_ROW:
+                self._door_row = ClickButton(result.box, name='STORY_DOOR')
             for button in buttons:
                 if row_matches(result.ocr_text, button):
                     return ClickButton(result.box, name=f'STORY_ROW_{button}')
@@ -674,7 +682,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             # A place without a world map (弗利斯领主家, inside a house): no minimap fix, no big map to ask (live
             # 12-04: the minimap was tapped 12 times for it); the HUD's marker shows the way there
             logger.info(f'Story step in {goal.plane}, a place without a map: walk to the marker')
-            self.story_walk_marker(state)
+            self.story_walk_marker(state, doors=True)
         elif goal is not None and goal.kind != 'landing':
             self.story_goto(goal.plane, goal.position, threshold=goal.radius)
         elif objective is not None and not objective.plane and not objective.landing_plane:
@@ -783,7 +791,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         results = self.goto(*waypoints)
         return bool(results) and results[-1] == 'arrive'
 
-    def story_walk_marker(self, state, arrive=MARKER_ARRIVE, timeout=MARKER_TIMEOUT, run=False):
+    def story_walk_marker(self, state, arrive=MARKER_ARRIVE, timeout=MARKER_TIMEOUT, run=False, doors=False):
         """
         Walk to the main quest's marker on the HUD, steering at it as a player does: for a target the data has no
         world position for (a step inside a story dungeon, a target only near the game's landing).
@@ -793,6 +801,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             arrive (float): Metres to the marker that count as there
             timeout (float): Seconds
             run (bool): Run all the way, else walk the last 15 m
+            doors (bool): Inside a house: take a door or a staircase (前往) when the walk gets no closer
 
         Returns:
             bool: If the marker came within `arrive` or the step's row showed; False if no marker is drawn, the walk
@@ -860,6 +869,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 if not stall.started():
                     stall.reset()
                 if stall.reached():
+                    if doors and self._door_row is not None:
+                        logger.info('Story marker walk: no closer, take the door')
+                        joystick.release()
+                        self.device.click(self._door_row)
+                        doors = False
+                        stall.reset()
+                        continue
                     stalls += 1
                     if stalls > MARKER_STALLS:
                         logger.warning(f'Story marker walk stalled at {marker}')
