@@ -27,6 +27,11 @@ IDENTIFY_SCORE = 0.45
 # Votes of a slot before its member counts as known, and the share the winner needs
 LEARN_VOTES = 3
 LEARN_SHARE = 0.7
+# A pixel of the glyph is lit above this. The icon is drawn dark in a sector while the skill cools down, the sector
+# shrinking clockwise as the time runs out: the lit share of the glyph rises from ~0.1 (just cast) to ~0.85 of the
+# ready share (1 s left). A charge left of a skill with charges keeps the icon lit, with the time to the next charge
+# over it (末音 0.85-0.89 of ready)
+GLYPH_LIT = 180
 
 
 def icon_glyph(path):
@@ -70,6 +75,33 @@ class SkillIcons:
             self.templates[kit.id] = [cv2.resize(glyph, (size, size), interpolation=cv2.INTER_AREA)
                                       for size in ICON_SIZES]
 
+    def match(self, image, heroes):
+        """
+        Args:
+            image (np.ndarray): Screenshot, RGB
+            heroes (iterable[int]): Hero ids
+
+        Returns:
+            dict[int, tuple[float, float]]: Hero id -> score of its skill icon on the button, and the share of the glyph
+                of its icon lit on the button at that match. Compared with the share of its ready icon, the share tells
+                a skill ready, or cooling down and how far.
+        """
+        glyph = button_glyph(image)
+        x1, y1, x2, y2 = SKILL_BUTTON
+        gray = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2GRAY)
+        out = {}
+        for hero in heroes:
+            best = (0., 0.)
+            for template in self.templates.get(hero, ()):
+                result = np.nan_to_num(cv2.matchTemplate(glyph, template, cv2.TM_CCOEFF_NORMED))
+                _, score, _, (x, y) = cv2.minMaxLoc(result)
+                if score > best[0]:
+                    h, w = template.shape
+                    lit = float((gray[y:y + h, x:x + w][template > 0] > GLYPH_LIT).mean())
+                    best = (float(score), lit)
+            out[hero] = best
+        return out
+
     def identify(self, image, candidates=None):
         """
         Args:
@@ -79,13 +111,11 @@ class SkillIcons:
         Returns:
             tuple[int | None, float]: Hero id and score, None below IDENTIFY_SCORE
         """
-        glyph = button_glyph(image)
+        matches = self.match(image, self.templates if candidates is None else candidates)
         best, best_score = None, 0.
-        for hero in (self.templates if candidates is None else candidates):
-            for template in self.templates.get(hero, ()):
-                score = float(np.nan_to_num(cv2.matchTemplate(glyph, template, cv2.TM_CCOEFF_NORMED)).max())
-                if score > best_score:
-                    best, best_score = hero, score
+        for hero, (score, _) in matches.items():
+            if score > best_score:
+                best, best_score = hero, score
         if best_score < IDENTIFY_SCORE:
             return None, best_score
         return best, best_score

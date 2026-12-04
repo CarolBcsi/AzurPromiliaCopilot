@@ -10,9 +10,18 @@ the HUD.
         self.control_step(bars)     # each look
         self.control_release()      # when it ends, whatever the end (a held finger is lifted)
 
-What a character does with its kit (empowered holds, follow-ups, charges) comes next, on top of this loop.
+On top of it, the kits of the team as the game shows it (rank 2), for any team:
+- who is on the field: the slot badges of the HUD and the skill icon on the button (identity.py), the team learned by
+  visiting each slot once at the start of the fight
+- what its kit asks for, from the game data of that character (profile.py): its skill when the button shows it ready
+  (acknowledged by the icon going dark, charges counted), attacks right after a skill or an entry that derive a
+  follow-up, a support fielded when its buff ran out and out again after its skill, the first damage dealer of the
+  team kept on the field and the others visiting for their entry and skill while it cools down
+- a member not identified keeps the whole fight on the generic rotation (a switch every 25 s, the skill on a timer),
+  logged
 """
 import csv
+import math
 import os
 import re
 import threading
@@ -25,6 +34,8 @@ from alasio.logger import logger
 
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
+from tasks.combat.identity import TeamLearner, skill_icons
+from tasks.combat.profile import CharacterProfile, character_profile
 
 # Seconds between two looks, the screenshot of this device takes ~0.2 s
 CONTROL_INTERVAL = 0.2
@@ -51,7 +62,47 @@ READ_WAVE = 2.
 READ_DAMAGE = 1.
 # A record of each fight by hand
 CONTROL_LOG = './log/combat'
-
+# Who is on the field: the slot badges are read every look (a change counts on two looks that agree), the skill icon
+# votes for the member of the slot on every look until it is known, then once a second
+IDENTIFY_INTERVAL = 1.
+# The skill of a member not identified yet waits this long after it came, then goes on the generic timer
+IDENTIFY_WAIT = 1.5
+# Attack taps right after a skill that derives a follow-up from an attack during it
+# (末音 「施放过程中，再次按攻击键可派生追击」), and after an entry that does (「施放星携技后普攻，可派生追击」)
+FOLLOWUP_WINDOW = 1.2
+# The skill button of the member on the field, its glyph lit share against the share of its ready icon (identity.py):
+# below DIM it cools down with no charge, from BRIGHT it is ready or has a charge left, in between the casts and the
+# cooldown of the data decide. Measured on 塑流 VI (12-04): ready 0.86-1.0, a charge left 0.85-0.89, just cast
+# 0.1-0.3 rising to 0.8 a second before ready
+SKILL_DIM = 0.7
+SKILL_BRIGHT = 0.84
+# The ready share of an icon not seen ready yet is taken as at least this (ready icons measure 0.65-0.85)
+SKILL_LEVEL_FLOOR = 0.5
+# A skill tap is taken when the reading drops this much within ACK_TIMEOUT (末音 two charges to one: 0.96 to 0.87)
+SKILL_ACK_DROP = 0.06
+# No reading below this match of the member's own icon: an effect or an animation over the button (its icon scores
+# 0.46-0.88, ready or dark)
+SKILL_READ_SCORE = 0.35
+# Seconds between two skill taps of a member
+SKILL_GAP = 1.5
+# A member stays this long on the field before a planned switch (the HUD refuses a switch for a moment after the last)
+FIELD_STAY = 2.
+# A switch is taken when the slot on the field changes within this, tried twice, then the slot rests REFUSED_REST
+SWITCH_ACK = 1.5
+REFUSED_REST = 10.
+# A support leaves the field this long after its skill was taken, at the latest after SUPPORT_MAX
+SUPPORT_STAY = 1.
+SUPPORT_MAX = 5.
+# A second damage dealer visits for its entry, its skill and their follow-ups while the main one cools down, if the
+# main one has this long to wait for its skill; it leaves when its skill has no charge, at the latest after VISIT_MAX
+VISIT_WAIT = 4.
+VISIT_MAX = 6.
+# No planned switch this long after an ultimate was taken (an ultimate often starts an empowered state: 涂山小玉
+# 与君结缘 10 s)
+ULTIMATE_STAY = 8.
+# The team is learned by visiting each slot, a member is identified within a second of coming. A slot not identified
+# after SCOUT_STAY on the field keeps the fight on the generic rotation
+SCOUT_STAY = 3.5
 
 def parse_clock(text):
     """
@@ -162,6 +213,67 @@ class Pending:
     name: str
     issued: float
     tries: int = 1
+    # The slot a switch goes to, the skill reading before a skill tap
+    slot: int = None
+    reading: float = 0.
+
+
+@dataclass
+class Member:
+    """A member of the team identified during the fight, and what its kit has done in it"""
+    slot: int
+    hero: int
+    profile: CharacterProfile
+    # Lit share of its ready skill icon, the highest seen on two looks that agree
+    level: float = 0.
+    last_lit: float = 0.
+    # Charges of its skill by the data, and the end of the charge recharging, None if all are there. Charges come back
+    # one after the other: 末音 on 塑流 VI (12-04) cast twice 4 s apart, one charge back 15 s after the first cast,
+    # the other one 15 s later
+    used: int = 0
+    recharge: float = None
+    tapped: float = -math.inf
+    # Times it came on the field and left it, its last entry skill
+    entered: float = -math.inf
+    left: float = -math.inf
+    entry: float = -math.inf
+    # Its skill taken on this visit (a support leaves after it)
+    cast_here: float = None
+    # The skill button on this look (control_skill_reading), None if not read; taps in a row the game did not take
+    reading: float = None
+    misses: int = 0
+
+    @property
+    def name(self):
+        return self.profile.name
+
+    def charges(self, now):
+        """
+        Returns:
+            int: Charges of its skill by the data
+        """
+        while self.recharge is not None and now >= self.recharge:
+            self.used -= 1
+            self.recharge = self.recharge + self.profile.skill_cd if self.used > 0 else None
+        return self.profile.skill_charges - self.used
+
+    def cast(self, now):
+        """
+        Its skill was taken at `now`
+        """
+        self.charges(now)
+        if self.used <= 0:
+            self.recharge = now + self.profile.skill_cd
+        self.used = min(self.used + 1, self.profile.skill_charges)
+
+    def ready_in(self, now):
+        """
+        Returns:
+            float: Seconds until its skill has a charge by the data, 0 if it has one
+        """
+        if self.charges(now) > 0:
+            return 0.
+        return self.recharge - now
 
 
 @dataclass
@@ -207,6 +319,21 @@ class CombatController:
         self.field_timers_reset()
         self._control_pending = {}
         self._control_rest = {}
+        self._control_team = TeamLearner()
+        self._control_size = 1
+        self._control_members = {}
+        self._control_slot = None
+        self._control_slot_read = None
+        self._control_arrived = time.time()
+        self._control_seen = {}
+        self._control_who_next = 0.
+        self._control_followup = 0.
+        self._control_stay = 0.
+        self._control_refused = {}
+        self._control_generic = False
+        self._control_resolved = False
+        self._control_sides = [None, None]
+        self._control_transit = 0.
         self._control_held = False
         self._control_last = 0.
         self.control_reset_reads()
@@ -256,7 +383,7 @@ class CombatController:
             self._control_file = open(path, 'w', newline='', encoding='utf-8')
             self._control_writer = csv.writer(self._control_file)
             self._control_writer.writerow(['t', 'gap', 'clock', 'wave', 'damage', 'bars', 'top', 'hp', 'combo',
-                                           'ult', 'kibo', 'action'])
+                                           'ult', 'kibo', 'action', 'slot', 'hero', 'skill', 'plan'])
         except OSError as e:
             logger.warning(f'No record of the fight: {e}')
             self._control_file = self._control_writer = None
@@ -294,6 +421,8 @@ class CombatController:
             'seconds': round(time.time() - record.start, 1), 'actions': dict(record.actions),
             'acks': dict(record.acks), 'fails': dict(record.fails),
             'clock_first': record.clock_first, 'clock_last': record.clock_last,
+            'team': {slot: member.name for slot, member in sorted((self._control_members or {}).items())},
+            'generic': self._control_generic,
         }
 
     """
@@ -403,41 +532,381 @@ class CombatController:
     Acknowledgment
     """
 
-    def _control_ready(self, name, ready):
+    def _control_track(self, name, ready, now):
         """
+        An action sent and not taken yet: taken when its ring drained on this look, dropped after its second try
+
         Args:
             name (str): 'ultimate' or 'kibo'
             ready (bool): Its ring is full on this look
+            now (float):
 
         Returns:
-            bool: If it may be sent now
+            bool: If the game took it on this look
         """
-        now = time.time()
-        record = self._control_record
         pending = self._control_pending.get(name)
-        if pending is not None:
-            if not ready:
-                # Its ring drained: the game took it
-                record.count(record.acks, name)
-                del self._control_pending[name]
-                return False
-            if now - pending.issued < ACK_TIMEOUT:
-                return False
-            if pending.tries >= 2:
-                logger.warning(f'{name} not taken twice, rest {ACK_REST}s')
-                record.count(record.fails, name)
-                del self._control_pending[name]
-                self._control_rest[name] = now + ACK_REST
-                return False
-            pending.tries += 1
-            pending.issued = now
+        if pending is None:
+            return False
+        record = self._control_record
+        if not ready:
+            record.count(record.acks, name)
+            del self._control_pending[name]
             return True
+        if pending.tries >= 2 and now - pending.issued >= ACK_TIMEOUT:
+            logger.warning(f'{name} not taken twice, rest {ACK_REST}s')
+            record.count(record.fails, name)
+            del self._control_pending[name]
+            self._control_rest[name] = now + ACK_REST
+        return False
+
+    def _control_wants(self, name, ready, now):
+        """
+        Returns:
+            bool: If `name` may be sent on this look: its ring full, not waiting for the game to take the last one,
+                not resting after two tries
+        """
         if not ready:
             return False
-        if now < self._control_rest.get(name, 0.):
+        pending = self._control_pending.get(name)
+        if pending is not None:
+            return now - pending.issued >= ACK_TIMEOUT
+        return now >= self._control_rest.get(name, 0.)
+
+    def _control_sent(self, name, now, **kwargs):
+        pending = self._control_pending.get(name)
+        if pending is None:
+            self._control_pending[name] = Pending(name=name, issued=now, **kwargs)
+        else:
+            pending.tries += 1
+            pending.issued = now
+
+    """
+    Who is on the field (tasks/combat/identity.py) and its kit (tasks/combat/profile.py)
+    """
+
+    _control_team = None
+    _control_size = 1
+    _control_members = None
+    _control_slot = None
+    _control_slot_read = None
+    _control_arrived = 0.
+    _control_seen = None
+    _control_who_next = 0.
+    _control_followup = 0.
+    _control_stay = 0.
+    _control_refused = None
+    _control_generic = False
+    _control_resolved = False
+    _control_sides = (None, None)
+    # A switch tapped and not seen yet: the member on the field is not known until then
+    _control_transit = 0.
+
+    def control_who(self, now):
+        """
+        The slot on the field, from the slot badges of the side portraits on every look: a change on two looks that
+        agree is a switch taken. The skill icon votes for the member of the slot on every look until it is known, then
+        once a second (TeamLearner).
+
+        Returns:
+            Member | None: The member on the field, None while its slot or its member is not known
+        """
+        sides = self.team_side_slots()
+        self._control_sides = sides
+        shown = [s for s in sides if s is not None]
+        self._control_size = max(self._control_size, 1 + len(set(shown)))
+        slot = self.team_active_slot(sides)
+        if slot is not None and slot != self._control_slot:
+            if slot == self._control_slot_read:
+                self._control_arrive(slot, now)
+            self._control_slot_read = slot
+        else:
+            self._control_slot_read = slot
+        slot = self._control_slot
+        if slot is None or now < self._control_transit:
+            return None
+        if now >= self._control_who_next or slot not in self._control_members:
+            self._control_who_next = now + IDENTIFY_INTERVAL
+            team = self._control_team.team()
+            candidates = list(team.values()) if len(team) >= self._control_size else None
+            hero, _ = skill_icons().identify(self.device.image, candidates)
+            self._control_team.add(slot, hero)
+            self._control_learn()
+        return self._control_members.get(slot)
+
+    def _control_arrive(self, slot, now):
+        """
+        The member of `slot` came on the field: the switch was taken, entry and exit skills fired if ready
+        """
+        last = self._control_slot
+        if last is not None:
+            self._control_seen[last] = self._control_seen.get(last, 0.) + now - self._control_arrived
+            if last in self._control_members:
+                self._control_members[last].left = now
+        self._control_slot = slot
+        self._control_arrived = now
+        self._control_who_next = now
+        self._control_transit = 0.
+        self._manual_locked = False
+        pending = self._control_pending.pop('switch', None)
+        if pending is not None:
+            self._control_record.count(self._control_record.acks, 'switch')
+        member = self._control_members.get(slot)
+        if member is None:
+            return
+        member.entered = now
+        member.cast_here = None
+        profile = member.profile
+        if profile.swap == 'entry' and now - member.entry >= profile.swap_cd:
+            member.entry = now
+            if profile.swap_followup:
+                # Attacks right after the entry derive its follow-up
+                self._control_followup = now + FOLLOWUP_WINDOW
+
+    def _control_learn(self):
+        """
+        Members of the slots known by the votes of TeamLearner, with their kits. Logs the team once it is known.
+        """
+        for slot, hero in self._control_team.team().items():
+            member = self._control_members.get(slot)
+            if member is not None and member.hero == hero:
+                continue
+            profile = character_profile(hero)
+            if profile.supported != 'kit':
+                continue
+            self._control_members[slot] = Member(slot=slot, hero=hero, profile=profile)
+            if slot == self._control_slot:
+                self._control_members[slot].entered = self._control_arrived
+        if not self._control_resolved and len(self._control_members) >= self._control_size:
+            self._control_resolved = True
+            team = ', '.join(f'{slot} {m.name}{" (support)" if m.profile.is_support else ""}'
+                             for slot, m in sorted(self._control_members.items()))
+            logger.info(f'Team: {team}')
+
+    """
+    The skill of the member on the field
+    """
+
+    def control_skill_reading(self, member):
+        """
+        Returns:
+            float | None: Lit share of its skill icon against its ready share, 1 ready, ~0.1 just cast. None when the
+                icon is covered (an effect, an animation) or matches another member of the team better (a switch
+                going on)
+        """
+        heroes = {m.hero for m in self._control_members.values()} | {member.hero}
+        matches = skill_icons().match(self.device.image, heroes)
+        score, lit = matches[member.hero]
+        if score < SKILL_READ_SCORE or any(other > score for hero, (other, _) in matches.items()
+                                           if hero != member.hero):
+            member.last_lit = 0.
+            return None
+        # The ready share is the highest seen on two looks that agree, a flash of an effect over the button is one look
+        member.level = max(member.level, min(lit, member.last_lit))
+        member.last_lit = lit
+        return lit / max(member.level, SKILL_LEVEL_FLOOR)
+
+    def control_skill_due(self, member, reading, now):
+        """
+        The skill of the member on the field, by the button and by the data: a tap taken when the reading drops, a tap
+        not taken is tried again.
+
+        Returns:
+            bool: If the skill is to be tapped on this look
+        """
+        record = self._control_record
+        pending = self._control_pending.get('skill')
+        if pending is not None and pending.slot != member.slot:
+            # Tapped for the member who left
+            del self._control_pending['skill']
+            pending = None
+        if pending is not None:
+            if reading is not None and (reading <= pending.reading - SKILL_ACK_DROP or reading < SKILL_DIM):
+                # The icon went dark or lost a charge: taken
+                member.cast(pending.issued)
+                member.cast_here = pending.issued
+                member.misses = 0
+                record.count(record.acks, 'skill')
+                del self._control_pending['skill']
+            elif now - pending.issued >= ACK_TIMEOUT:
+                record.count(record.fails, 'skill')
+                del self._control_pending['skill']
+                member.misses += 1
+                if member.misses >= 2:
+                    # Not taken twice: the reading is wrong for now, or the character cannot cast, rest
+                    member.misses = 0
+                    member.tapped = now + ACK_REST
+            else:
+                return False
+        if now - member.tapped < SKILL_GAP:
             return False
-        self._control_pending[name] = Pending(name=name, issued=now)
+        if reading is None:
+            return member.charges(now) > 0
+        if reading < SKILL_DIM:
+            return False
+        if reading >= SKILL_BRIGHT:
+            return True
+        return member.charges(now) > 0
+
+    def control_skill_tap(self, member, reading, now):
+        from tasks.combat.field import FIGHT_SKILL
+        self.control_tap(FIGHT_SKILL)
+        member.tapped = now
+        self._control_pending['skill'] = Pending(name='skill', issued=now, slot=member.slot,
+                                                 reading=1. if reading is None else reading)
+        if member.profile.skill_followup:
+            # Attacks during the skill derive its follow-up
+            self._control_followup = now + FOLLOWUP_WINDOW
+
+    """
+    Switches the kits ask for
+    """
+
+    def control_switch_to(self, slot, now):
+        """
+        Put the member of a slot on the field: a tap on the side portrait with its slot number, taken when the slot on
+        the field changes (control_who)
+
+        Returns:
+            bool: If tapped
+        """
+        from tasks.combat.team import SIDE_PORTRAITS
+        sides = list(self._control_sides)
+        if slot not in sides:
+            return False
+        self.control_release()
+        self.control_tap(SIDE_PORTRAITS[sides.index(slot)])
+        self._control_sent('switch', now, slot=slot)
+        self._control_transit = now + SWITCH_ACK
+        self._field_switch.reset()
         return True
+
+    def _control_switch_pending(self, now):
+        """
+        Returns:
+            int | None: The slot of a switch to try again, None if no switch waits or it waits for the game
+        """
+        pending = self._control_pending.get('switch')
+        if pending is None or now - pending.issued < SWITCH_ACK:
+            return None
+        if pending.slot not in self._control_sides:
+            # On the field already, or not shown at the side any more
+            del self._control_pending['switch']
+            return None
+        if pending.tries >= 2:
+            logger.warning(f'Switch to slot {pending.slot} not taken twice, it rests {REFUSED_REST}s')
+            self._control_record.count(self._control_record.fails, 'switch')
+            self._control_refused[pending.slot] = now
+            del self._control_pending['switch']
+            return None
+        return pending.slot
+
+    def _control_can_come(self, slot, side_hp, now):
+        """
+        Returns:
+            bool: If the member of a slot may come on the field: shown at the side, not low, not refused a moment ago
+        """
+        if now - self._control_refused.get(slot, -math.inf) < REFUSED_REST:
+            return False
+        hp = side_hp.get(slot)
+        from tasks.combat.field import FIELD_SWITCH_HP
+        return hp is None or hp >= FIELD_SWITCH_HP
+
+    def control_plan(self, member, now):
+        """
+        The switch of this look:
+        - the team is learned by visiting each slot (SCOUT_STAY each)
+        - a support comes in when the buff of its last visit ran out and its skill is ready, leaves after its skill
+          (an exit skill gives the team its buff)
+        - the main damage dealer (the first of the team in slot order) keeps the field; another one visits for its
+          entry, its skill and their follow-ups while the main one cools down
+        - no switch during a follow-up, right after an ultimate, or before FIELD_STAY
+
+        Returns:
+            int | None: The slot to put on the field, None to stay
+        """
+        if 'switch' in self._control_pending:
+            return self._control_switch_pending(now)
+        slot = self._control_slot
+        if slot is None or self._control_generic or now < self._control_transit:
+            return None
+        here = now - self._control_arrived
+        if here < FIELD_STAY or now < self._control_followup or now < self._control_stay:
+            return None
+        sides = list(self._control_sides)
+        side_hp = dict(zip(sides, self.team_side_hp()))
+        if not self._control_resolved:
+            return self._control_scout(member, sides, side_hp, here, now)
+        if member is None:
+            return None
+        members = self._control_members
+        supports = [s for s, m in sorted(members.items()) if m.profile.is_support]
+        dealers = [s for s, m in sorted(members.items()) if not m.profile.is_support]
+        able = [s for s in dealers if s == slot or (s in sides and self._control_can_come(s, side_hp, now))]
+        main = able[0] if able else slot
+        if member.profile.is_support:
+            cast = member.cast_here
+            if (cast is not None and now - cast >= SUPPORT_STAY) or here >= SUPPORT_MAX:
+                return main if main != slot else None
+            return None
+        for s in supports:
+            support = members[s]
+            buff = max(support.profile.skill_team_buff, support.profile.swap_team_buff)
+            if s in sides and now - support.left >= buff and support.ready_in(now) <= 0 \
+                    and self._control_can_come(s, side_hp, now):
+                return s
+        if slot != main:
+            # A visiting dealer: back to the main one when its skill has no charge left
+            if self._control_skill_spent(member, now) or here >= VISIT_MAX:
+                return main if main in sides else None
+            return None
+        # The main dealer cooling down: another dealer with its skill ready visits. A main one dark on the button that
+        # the data thinks ready had a cast not seen
+        if self._control_skill_spent(member, now) and (member.ready_in(now) >= VISIT_WAIT or member.charges(now) > 0):
+            for s in able:
+                if s != slot and members[s].ready_in(now) <= 0:
+                    return s
+        return None
+
+    def _control_skill_spent(self, member, now):
+        """
+        Returns:
+            bool: If the skill of the member on the field has no charge left now: by the button, else by the data
+        """
+        if 'skill' in self._control_pending:
+            return False
+        reading = member.reading
+        if reading is not None:
+            if reading < SKILL_DIM:
+                return True
+            if reading >= SKILL_BRIGHT:
+                return False
+        return member.charges(now) <= 0
+
+    def _control_scout(self, member, sides, side_hp, here, now):
+        """
+        The team is not known yet: each slot comes on the field once, its member identified and its skill cast, then
+        the next one. A slot not identified after SCOUT_STAY on the field leaves the fight on the generic rotation.
+
+        Returns:
+            int | None:
+        """
+        unknown = [s for s in range(1, self._control_size + 1) if s not in self._control_members]
+        current = self._control_slot
+        failed = [s for s in unknown
+                  if self._control_seen.get(s, 0.) + (here if s == current else 0.) >= SCOUT_STAY]
+        if failed:
+            names = {s: m.name for s, m in sorted(self._control_members.items())}
+            logger.warning(f'Slots {failed} not identified (known {names}, votes {self._control_team.votes}): '
+                           f'the generic rotation for this fight')
+            self._control_generic = True
+            return None
+        if member is None or (here < SCOUT_STAY and not self._control_skill_spent(member, now)):
+            # Identifying the one on the field, or its skill still to cast
+            return None
+        for s in unknown:
+            if s != current and s in sides and self._control_can_come(s, side_hp, now):
+                return s
+        return None
 
     """
     One look, one input
@@ -455,7 +924,7 @@ class CombatController:
             str: The input made
         """
         from tasks.combat.field import (
-            FIGHT_KIBO, FIGHT_LOCKON, FIGHT_SKILL, FIGHT_ULTIMATE, JOYSTICK_RADIUS,
+            FIELD_SWITCH_HP, FIGHT_ATTACK, FIGHT_KIBO, FIGHT_LOCKON, FIGHT_SKILL, FIGHT_ULTIMATE, JOYSTICK_RADIUS,
         )
         now = time.time()
         record = self._control_record
@@ -472,23 +941,54 @@ class CombatController:
         kibo = self.is_kibo_ready()
         top = max((bar.w for bar in bars if bar.y < 80), default=0)
 
+        ultimate_taken = self._control_track('ultimate', ultimate, now)
+        self._control_track('kibo', kibo, now)
+        member = self.control_who(now)
+        if ultimate_taken:
+            # A damage dealer keeps the field after its ultimate, a support only for the animation
+            support = member is not None and member.profile.is_support
+            self._control_stay = now + (SUPPORT_STAY * 2 if support else ULTIMATE_STAY)
+        reading = None
+        if member is not None:
+            # The HUD shown: no HP bar is an animation over it, its skill button too
+            reading = self.control_skill_reading(member) if hp is not None else None
+            member.reading = reading
+            skill = self.control_skill_due(member, reading, now)
+        else:
+            skill = self._field_skill.reached() and now - self._control_arrived >= IDENTIFY_WAIT \
+                and now >= self._control_transit
+        plan = self.control_plan(member, now) if not approach else None
+
         action = 'attack'
         if approach and not bars:
             self.control_release()
             self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=1.)
             action = 'approach'
-        elif self.field_switch(hp):
+        elif ((hp is not None and hp < FIELD_SWITCH_HP) or self._control_generic) and self.field_switch(hp):
+            # A low member goes out at once (the healthiest comes in), and the generic rotation of a team not known
             self.control_release()
             self._manual_locked = False
+            self._control_transit = now + SWITCH_ACK
             action = 'switch'
-        elif self._control_ready('ultimate', ultimate):
+        elif plan is not None and self.control_switch_to(plan, now):
+            action = 'switch'
+        elif now < self._control_followup:
+            # The follow-up of a skill or an entry: attack
+            self.control_tap(FIGHT_ATTACK)
+            action = 'followup'
+        elif self._control_wants('ultimate', ultimate, now):
             self.control_tap(FIGHT_ULTIMATE)
+            self._control_sent('ultimate', now)
             action = 'ultimate'
-        elif self._control_ready('kibo', kibo):
+        elif self._control_wants('kibo', kibo, now):
             self.control_tap(FIGHT_KIBO)
+            self._control_sent('kibo', now)
             action = 'kibo'
-        elif self._field_skill.reached():
-            self.control_tap(FIGHT_SKILL)
+        elif skill:
+            if member is not None:
+                self.control_skill_tap(member, reading, now)
+            else:
+                self.control_tap(FIGHT_SKILL)
             self._field_skill.reset()
             action = 'skill'
         elif not self._manual_locked and bars:
@@ -500,11 +1000,12 @@ class CombatController:
                 self.control_hold()
                 action = 'hold'
             else:
-                from tasks.combat.field import FIGHT_ATTACK
                 self.control_tap(FIGHT_ATTACK)
         record.count(record.actions, action)
         self.device.stuck_record_clear()
         self._control_write([round(now - record.start, 3), round(record.gaps[-1], 3) if record.gaps else '',
                              clock, f'{wave[0]}/{wave[1]}' if wave else '', damage, len(bars), top,
-                             None if hp is None else round(hp, 2), int(combo), int(ultimate), int(kibo), action])
+                             None if hp is None else round(hp, 2), int(combo), int(ultimate), int(kibo), action,
+                             self._control_slot, member.hero if member is not None else '',
+                             '' if reading is None else round(reading, 2), '' if plan is None else plan])
         return action

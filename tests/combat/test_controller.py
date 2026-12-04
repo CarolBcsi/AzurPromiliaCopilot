@@ -121,3 +121,142 @@ class TestFrameGrabber:
                 grabber.next(timeout=2)
         finally:
             grabber.stop()
+
+
+class FakeGame:
+    """
+    A fight by hand on stubbed reads and a fake clock: who is on the field (slot badges), the skill icon of each member
+    and its charges. A tap on a side portrait switches, a tap on the skill casts when a charge is there; charges come
+    back one after the other.
+
+        game = FakeGame(main, clock, monkeypatch, {1: 101010, 2: 109001, 3: 199001})
+        actions = game.run(10)
+    """
+
+    def __init__(self, main, clock, monkeypatch, team, active=1, unknown=(), refuse_skill=False):
+        import time as _time
+        from tasks.combat import controller
+        from tasks.combat.profile import character_profile
+        self.main, self.clock = main, clock
+        self.team = dict(team)
+        self.active = active
+        self.unknown = set(unknown)
+        self.refuse_skill = refuse_skill
+        profiles = {slot: character_profile(hero) for slot, hero in team.items()}
+        self.cd = {slot: p.skill_cd for slot, p in profiles.items()}
+        self.most = {slot: p.skill_charges for slot, p in profiles.items()}
+        self.charges = dict(self.most)
+        self.recharge = {slot: None for slot in team}
+        self.taps = []
+        self.casts = []
+        self.fielded = [active]
+        monkeypatch.setattr(_time, 'time', clock.perf_counter)
+        monkeypatch.setattr(controller, 'skill_icons', lambda: self)
+        main.team_side_slots = self.sides
+        main.team_active_slot = lambda sides=None: self.active
+        main.team_side_hp = lambda: [1., 1.]
+        main.control_tap = self.tap
+        main.field_tap = self.tap
+        main.control_release = lambda: None
+        main.control_hold = lambda: None
+        main.control_clock = main.control_wave = main.control_damage = lambda: None
+        main.hp_ratio = lambda: 1.
+        main.is_hp_bar = lambda: True
+        main.is_combo = lambda: True
+        main.is_ultimate_ready = lambda: False
+        main.is_kibo_ready = lambda: False
+        main.device.stuck_record_clear = lambda: None
+        main._control_grab = lambda: None
+        main._control_open_log = lambda: None
+        main.control_reset()
+
+    def sides(self):
+        return [s for s in sorted(self.team) if s != self.active]
+
+    def identify(self, image, candidates=None):
+        if self.active in self.unknown:
+            return None, 0.2
+        return self.team[self.active], 0.8
+
+    def charge(self, slot):
+        while self.recharge[slot] is not None and self.clock.now >= self.recharge[slot]:
+            self.charges[slot] += 1
+            self.recharge[slot] = self.recharge[slot] + self.cd[slot] if self.charges[slot] < self.most[slot] else None
+        return self.charges[slot]
+
+    def match(self, image, heroes):
+        on = None if self.active in self.unknown else self.team[self.active]
+        charges = self.charge(self.active)
+        # All charges: the ready icon; a charge left: the time to the next one over it; none: dark
+        lit = 0.8 if charges == self.most[self.active] else 0.75 if charges else 0.1
+        return {hero: (0.8, lit) if hero == on else (0.3, 0.2) for hero in heroes}
+
+    def tap(self, button):
+        name = button if isinstance(button, tuple) else str(button)
+        self.taps.append(name)
+        if name in ('TEAM_SIDE_TOP', 'TEAM_SIDE_BOTTOM'):
+            self.active = self.sides()[0 if name == 'TEAM_SIDE_TOP' else 1]
+            self.fielded.append(self.active)
+        elif name == 'FIGHT_SKILL' and not self.refuse_skill and self.charge(self.active):
+            if self.charges[self.active] == self.most[self.active]:
+                self.recharge[self.active] = self.clock.now + self.cd[self.active]
+            self.charges[self.active] -= 1
+            self.casts.append((round(self.clock.now, 2), self.active))
+
+    def run(self, seconds, step=0.25):
+        actions = []
+        end = self.clock.now + seconds
+        while self.clock.now < end:
+            self.clock.tick(step)
+            actions.append(self.main.control_step([]))
+        return actions
+
+
+TRIO = {1: 101010, 2: 109001, 3: 199001}
+
+
+class TestKits:
+    @image('combat/hud_xiaoyu.webp')
+    def test_scout_then_support_leaves(self, main: Combat, clock, monkeypatch):
+        # 涂山小玉, 末音, the avatar: each slot comes once, is identified and casts its skill; the avatar (a support)
+        # leaves for the main damage dealer once its skill is taken
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(16)
+        assert game.fielded[:4] == [1, 2, 3, 1]
+        # 末音 spends both her charges before she leaves
+        assert [slot for _, slot in game.casts][:4] == [1, 2, 2, 3]
+        summary = main.control_summary()
+        assert summary['team'] == {1: '涂山小玉', 2: '末音', 3: '星临者'} and not summary['generic']
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_dealer_visit_and_support_due(self, main: Combat, clock, monkeypatch):
+        # The main dealer cooling down: 末音 visits when her skill is ready and goes back after it; the avatar comes
+        # again when the 24 s of its buff ran out
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(60)
+        fielded = game.fielded
+        assert fielded[:4] == [1, 2, 3, 1]
+        # After the scouting, every visit ends on the main dealer
+        assert all(slot == 1 for slot in fielded[3::2])
+        assert fielded.count(2) >= 3 and fielded.count(3) >= 2
+        # The main dealer casts its skill as soon as it is ready again (涂山小玉 16 s): 1 s, 17 s, 33 s, 49 s
+        main_casts = [t for t, slot in game.casts if slot == 1]
+        assert len(main_casts) == 4
+        assert all(15.5 <= b - a <= 17 for a, b in zip(main_casts, main_casts[1:]))
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_unknown_member_generic(self, main: Combat, clock, monkeypatch):
+        # Slot 2 not identified: logged, the generic rotation for the whole fight
+        game = FakeGame(main, clock, monkeypatch, TRIO, unknown=(2,))
+        game.run(12)
+        assert main._control_generic
+        assert main.control_summary()['generic']
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_skill_not_taken(self, main: Combat, clock, monkeypatch):
+        # A skill tap the game does not take: tried again, rest after two misses instead of a tap a look
+        game = FakeGame(main, clock, monkeypatch, {1: 101010}, refuse_skill=True)
+        actions = game.run(8)
+        taps = actions.count('skill')
+        assert 2 <= taps <= 4
+        assert main.control_summary()['fails'].get('skill', 0) >= 2
