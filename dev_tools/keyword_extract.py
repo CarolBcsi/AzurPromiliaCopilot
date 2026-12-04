@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import unicodedata
+import zlib
 from collections import Counter, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -370,6 +371,92 @@ class Generator:
                           stages=body, reward_preview=self.use(_refs(top['reward_preview'])))
             module.add('WeeklyBoss', kwargs['name'], comment=kwargs['cn'], **kwargs)
         self.finish('weekly', [module])
+
+    def gen_abyss(self):
+        """日渡尘影: modes, stages with a room per team, star milestones, 汐变 rotations, buffs, the page texts"""
+        texts = {row['id']: row for row in self.data.load('abyss_texts')}
+        stages = sorted(self.data.load('abyss_stages'),
+                        key=lambda r: (r['mode'], _int(r['rotation']), r['index'] or 0, _int(r['id'])))
+        teams = {_int(r['id']): r['teams'] for r in stages}
+        milestones = sorted(self.data.load('abyss_milestones'), key=lambda r: (r['group'], r['stars'], _int(r['id'])))
+        stars = defaultdict(list)
+        for row in milestones:
+            stars[row['group']].append(row['stars'])
+        rotations = sorted(self.data.load('abyss_rotations'), key=lambda r: _int(r['id']))
+
+        mode_module = self.module('abyss', 'mode', ['AbyssMode'])
+        modes = sorted(self.data.load('abyss_modes'), key=lambda r: _int(r['id']))
+        for row in modes:
+            kwargs = self.kw(row, 'AbyssMode', _int(row['id']))
+            own = [_int(i) for i in row['stages']]
+            rotating = not own
+            listed = own or [_int(i) for r in rotations for i in r['stages']]
+            group = row['milestone_group'] or 0
+            kwargs.update(type=row['type'], teams=max((teams.get(i, 0) for i in listed), default=0),
+                          stages=tuple(own), rotations=tuple(_int(r['id']) for r in rotations) if rotating else (),
+                          milestone_group=group, milestones=tuple(stars.get(group, ())), unlock=row['unlock'] or '')
+            if row['direct_pass']:
+                kwargs['direct_pass'] = tuple((d['best'], d['skip']) for d in row['direct_pass'])
+            mode_module.add('AbyssMode', kwargs['name'], comment=kwargs['cn'], **kwargs)
+
+        stage_module = self.module('abyss', 'stage', ['AbyssRoom', 'AbyssStage', 'AbyssStarTask'])
+        for row in stages:
+            rooms = []
+            for room in row['rooms']:
+                args = dict(dungeon_id=_int(room['dungeon']), level=room['monster_level'] or 0,
+                            time_limit=room['time_limit'] or 0, stamina=room['need_power'] or 0,
+                            elements=tuple(room['elements']))
+                if room['buff_choices']:
+                    args['buff_choices'] = tuple(_int(b) for b in room['buff_choices'])
+                rooms.append(_Call('AbyssRoom', args))
+            kwargs = self.kw(row, 'AbyssStage', _int(row['id']))
+            kwargs.update(mode=row['mode'], index=row['index'] or 0, rotation=_int(row['rotation']),
+                          teams=row['teams'], rooms=tuple(rooms), max_stars=row['stars'],
+                          star_tasks=tuple(_Call('AbyssStarTask', dict(condition=t['condition'], text=_cn(t, 'text')))
+                                           for t in row['star_tasks']),
+                          first_clear=self.use(_refs(row['first_clear_reward'])), unlock=row['unlock'] or '',
+                          environment_buff=_int(row['environment_buff']))
+            stage_module.add('AbyssStage', kwargs['name'], comment=kwargs['cn'], **kwargs)
+
+        # A milestone is named as the page names it, 获得{0}颗星星 (ui_abbys_rewardname)
+        label = texts.get('ui_abbys_rewardname', {}).get('name') or {}
+        milestone_module = self.module('abyss', 'milestone', ['AbyssMilestone'])
+        for row in milestones:
+            ident = _int(row['id'])
+            names = {}
+            for lang, locale in (('cn', 'zh-CN'), ('en', 'en-US'), ('jp', 'ja-JP')):
+                text = label.get(locale) or ('{0}' if lang == 'cn' else '')
+                names[lang] = text.replace('{0}', str(row['stars']))
+            milestone_module.add('AbyssMilestone', f'AbyssMilestone_{ident}', comment=f'{row["group"]}: {names["cn"]}',
+                                 id=ident, name=f'AbyssMilestone_{ident}', **names, group=row['group'],
+                                 stars=row['stars'], reward=self.use(_refs(row['reward'])))
+
+        # A rotation is named after the rotating mode (汐变圜影)
+        rotating = next((m for m in modes if not m['stages']), {})
+        rotation_module = self.module('abyss', 'rotation', ['AbyssRotation'])
+        for row in rotations:
+            ident = _int(row['id'])
+            group = row['milestone_group'] or 0
+            rotation_module.add('AbyssRotation', f'AbyssRotation_{ident}', comment=f'{row["start"]} - {row["end"]}',
+                                id=ident, name=f'AbyssRotation_{ident}', **self.data.texts(rotating),
+                                start=row['start'], end=row['end'], stages=tuple(_int(i) for i in row['stages']),
+                                milestone_group=group, milestones=tuple(stars.get(group, ())),
+                                environment_buff=_int(row['environment_buff']))
+
+        buff_module = self.module('abyss', 'buff', ['AbyssBuff'])
+        for row in sorted(self.data.load('abyss_buffs'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'AbyssBuff', _int(row['id']))
+            kwargs.update(desc=_cn(row, 'desc'), desc_choice=_cn(row, 'desc_choice'))
+            buff_module.add('AbyssBuff', kwargs['name'], comment=kwargs['cn'], **kwargs)
+
+        # Texts of the words table are keyed by their title: the id is its CRC-32, the name the title
+        text_module = self.module('abyss', 'text', ['AbyssText'])
+        for key, row in sorted(texts.items()):
+            ident = zlib.crc32(key.encode('utf-8')) & 0x7FFFFFFF
+            text_module.add('AbyssText', f'AbyssText_{key}', id=ident, name=f'AbyssText_{key}',
+                            **self.data.texts(row), key=key)
+        self.finish('abyss', [mode_module, stage_module, milestone_module, rotation_module, buff_module,
+                              text_module])
 
     def gen_daily(self):
         module = self.module('daily', 'activity', ['ActivityQuest'])
@@ -1266,6 +1353,7 @@ class Generator:
         self.gen_dungeon()
         self.gen_crisis()
         self.gen_weekly()
+        self.gen_abyss()
         self.gen_daily()
         self.gen_battle_pass()
         self.gen_home()
