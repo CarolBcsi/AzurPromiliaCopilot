@@ -71,6 +71,10 @@ def main():
                              '12-03 22:00)')
     parser.add_argument('--fresh', action='store_true',
                         help='nothing remembered by earlier runs (obstacles, walked cells), the run keeps its own')
+    parser.add_argument('--no-mount', action='store_true',
+                        help='every walk on foot (the dash on long legs)')
+    parser.add_argument('--no-dash', action='store_true',
+                        help='no dash on foot (before 12-04 18:00)')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -101,6 +105,10 @@ def main():
         NavSoak.NAV_GRID = False
         NavSoak.REPLAN_MAX = 0
         NavSoak.map_mount = False
+    if args.no_mount:
+        NavSoak.map_mount = False
+    if args.no_dash:
+        NavSoak.NAV_DASH = False
 
     rng = random.Random(args.seed)
     run = time.strftime('%Y%m%d_%H%M%S')
@@ -347,6 +355,8 @@ def main():
     summary = dict(
         run=run, baseline=args.baseline, roads=not args.no_roads, route=args.route, seed=args.seed,
         bench=os.path.basename(args.bench) if args.bench else None, fresh=args.fresh, chain=args.chain,
+        mount=not args.no_mount and not args.baseline, dash=not args.no_dash,
+        dashes=sum(w['stats'].get('dash', 0) for w in walk_entries),
         arrived_within_3_5=sum(1 for w in arrived if w['error'] is not None and w['error'] <= 3.5),
         minutes=round(elapsed / 60, 1), tours=tours,
         teleports=len(teleport_entries),
