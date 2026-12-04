@@ -492,6 +492,18 @@ class NavMesh:
         has_y = height is not None and self.vertex_y is not None
         if has_y and found:
             found = [(dd, t) for dd, t in found if abs(self.height(t, point) - height) <= LAYER_TOL]
+        elif not has_y and found and reach == 0. and self.vertex_y is not None:
+            # Standing right on an obstacle cutout edge under a bridge/roof overhead: exact-hit finds only
+            # the overhead layer; include distinct vertical layers within 0.5 m as well.
+            base_ys = [self.height(t, point) for _, t in found]
+            seen = {t for _, t in found}
+            for dd, t in self._bucket_candidates(point, 0.5):
+                if t in seen:
+                    continue
+                y = self.height(t, point)
+                if all(abs(y - by) > LAYER_TOL for by in base_ys):
+                    found.append((dd, t))
+                    seen.add(t)
         if not found and reach < LOCATE_M:
             if has_y:
                 near = self._bucket_candidates(point, LOCATE_M)
