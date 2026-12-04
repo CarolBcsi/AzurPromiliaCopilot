@@ -337,9 +337,9 @@ class WalkGrid:
     def mesh_route(self, a, b, radius=0., heights=None, rounds=6):
         """
         mesh_path() with the mesh's NavRoute. Where its way goes over an obstacle the mesh does not know, the
-        triangles there are left out and the mesh is asked again, `rounds` times at most; each way over obstacles
-        also gets the walk grid's way round them on those parts (obstacle_detour), and the shortest of these
-        detours (reason 'grid detour') is taken where the mesh finds no clean way or only a longer one.
+        triangles there are left out and the mesh is asked again, `rounds` times at most. Each way over obstacles
+        also gets the walk grid's way round them on those parts (obstacle_detour); where the mesh finds no clean
+        way, the shortest of these detours is taken (reason 'grid detour') instead of no way.
 
         Returns:
             NavRoute: None if the plane has no mesh
@@ -367,7 +367,9 @@ class WalkGrid:
                 hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
-                return detour if detour is not None and self.length(a, detour.points) < self.length(a, via) else found
+                # A clean way of the mesh is kept: the detours are for where the mesh has none (nav's bench replay:
+                # taking a shorter detour, then the grid, moved walks that arrive on their mesh way off it)
+                return found
             way = self.obstacle_detour(a, via, obstacles)
             if way is not None and (detour is None or self.length(a, way) < self.length(a, detour.points)):
                 detour = NavRoute(way, 'mesh', 'grid detour')
