@@ -222,3 +222,31 @@ class TestSpeed:
         # Only <= 12 single-line OCRs across all 3 views (vs ~112 before)
         assert len(calls) <= 12
 
+    def test_shop_trade_skips_when_unaffordable_and_prunes_budget_zero(self, clock, monkeypatch):
+        from tasks.shop.planner import SHINY_FILTER_DEFAULT
+        from tasks.shop.shiny import SHINY_DIALOG
+        device = ShinyMultiGrid(clock, start_idx=0)
+        main = ShinyShop(Config('template'), device=device)
+        scanned = []
+
+        def fake_scan(grid, candidates, wanted=None, sections=None):
+            scanned.append([g.id for g in (wanted or [])])
+            return {}
+
+        monkeypatch.setattr(main, 'shop_scan', fake_scan)
+        # Below reserve (balance <= reserve) with non-free filter -> skips grid scan completely (0 drags, 0 OCR)
+        bought = main.shop_trade(
+            SHINY_GRID, SHINY_DIALOG, CANDIDATES, balance=20000,
+            filter_text='gacha > runes', sections=tuple(s.id for s in SHINY_SHOPS), reserve=20000, budget=50000,
+        )
+        assert bought == []
+        assert scanned == []
+        # budget=0 keeps only gacha tickets (200022) and 0-cost free cards (2050101), pruning 200024 kibo items!
+        main.shop_trade(
+            SHINY_GRID, SHINY_DIALOG, CANDIDATES, balance=389000,
+            filter_text=SHINY_FILTER_DEFAULT, sections=tuple(s.id for s in SHINY_SHOPS), reserve=20000, budget=0,
+        )
+        assert len(scanned) == 1
+        assert 2030101 in scanned[0] and 2050101 in scanned[0]
+        assert not any(gid // 1000 == 204 for gid in scanned[0])
+

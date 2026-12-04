@@ -15,7 +15,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.codex.plan import labour_order
 from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import ShopGoods
-from tasks.shop.planner import FILTER_DEFAULT, Offer, filter_wanted, plan_purchase
+from tasks.shop.planner import FILTER_DEFAULT, GACHA, Offer, filter_wanted, goods_class, plan_purchase
 from tasks.shop.ui import PriceOcr, ShopUI, parse_price, same_goods, shop_offers
 
 
@@ -260,18 +260,31 @@ class ShopClerk(ShopUI):
         """
         filter_text = plan_kwargs.get('filter_text', FILTER_DEFAULT)
         wanted = filter_wanted(candidates, filter_text)
-        cards = self.shop_scan(grid, candidates, wanted=wanted, sections=sections)
+        reserve = plan_kwargs.get('reserve', 0)
+        budget = plan_kwargs.get('budget', None)
+        spendable = max(balance - reserve, 0)
+        affordable = [
+            g for g in wanted
+            if g.price <= spendable and (budget is None or goods_class(g) == GACHA or g.price <= budget)
+        ]
+        if not affordable:
+            logger.info(f'Skip grid scan: balance {balance} (reserve {reserve}, budget {budget}) affords nothing wanted')
+            logger.attr('ShopPlan', 'nothing')
+            logger.attr('ShopPlanned', 'nothing')
+            logger.attr('ShopBought', 'nothing')
+            return []
+        cards = self.shop_scan(grid, candidates, wanted=affordable, sections=sections)
         cur_view = getattr(self, '_shop_scan_view', 0)
-        first = unseen_first(cards, wanted, balance, **plan_kwargs)
+        first = unseen_first(cards, affordable, balance, **plan_kwargs)
         if first is not None:
             # a scan that missed a part of the grid plans the wrong goods (live: 危机讨伐 read from its end)
             logger.warning(f'{first.cn}({first.id}) would come first and was not seen, scan again')
-            again = self.shop_scan(grid, candidates, wanted=wanted, sections=sections)
+            again = self.shop_scan(grid, candidates, wanted=affordable, sections=sections)
             cur_view = getattr(self, '_shop_scan_view', cur_view)
             for goods, card in again.items():
                 if goods not in cards or (cards[goods].left < 0 <= card.left):
                     cards[goods] = card
-            first = unseen_first(cards, wanted, balance, **plan_kwargs)
+            first = unseen_first(cards, affordable, balance, **plan_kwargs)
             if first is not None:
                 logger.info(f'{first.cn}({first.id}) is not on the page')
         plan = plan_purchase(shop_offers(cards), balance, **plan_kwargs)
