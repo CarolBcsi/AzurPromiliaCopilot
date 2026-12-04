@@ -45,6 +45,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.chest.chest import Chest
         Chest(config=self.config, device=self.device).run()
 
+    def CloudLogin(self):
+        from tasks.tool.cloud_login import CloudLogin
+        CloudLogin(config=self.config, device=self.device).run()
+
     def Crisis(self):
         from tasks.crisis.crisis import Crisis
         Crisis(config=self.config, device=self.device).run()
