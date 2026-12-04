@@ -922,7 +922,7 @@ class Generator:
                 kwargs.update(plane_id=row['plane'], parent_id=row['parent'] or 0,
                               polygon=tuple(tuple(p) for p in row['polygon']))
                 if kind == 'region':
-                    kwargs.update(exp=row['exp'] or 0)
+                    kwargs.update(exp=row['exp'] or 0, area_pos=_xz(row.get('area_pos')))
                 elif kind == 'zone':
                     kwargs.update(city=row['city'])
                 else:

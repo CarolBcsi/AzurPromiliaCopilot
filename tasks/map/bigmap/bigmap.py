@@ -71,8 +71,8 @@ OCR_WORLDMAP = Ocr((260, 120, 1100, 640), name='OCR_WORLDMAP')
 MAP_TAP_AREA = (160, 110, 1100, 600)
 # Last resort near the edges of the map, where it cannot be dragged further
 MAP_TAP_AREA_WIDE = (150, 75, 1170, 630)
-# Where drags start and end
-DRAG_AREA = (150, 110, 1150, 600)
+# Where drags start and end, clear of the pinned-marker bands at all four edges
+DRAG_AREA = (150, 145, 1135, 575)
 # The map moves this much of the finger's way
 DRAG_RATIO = 2 / 3
 # Where a drag that did not move the map starts again, from the centre of DRAG_AREA
@@ -439,14 +439,33 @@ class BigMap(UI):
                 view = locate_texture(self.device.image, self.plane, scale=guess * factor)
                 if view is not None and (best is None or view.similarity > best.similarity):
                     best = view
+            if best is None:
+                for factor in (0.94, 0.92, 1.06, 1.08):
+                    view = locate_texture(self.device.image, self.plane, scale=guess * factor)
+                    if view is not None and (best is None or view.similarity > best.similarity):
+                        best = view
             if best is not None:
                 break
         if best is None:
             logger.warning(f'Bigmap zoom {percent}% not measured')
             return False
+        # If the peak landed at the edge of [0.96, 1.04], step further outward (zoom 15% on 101000 is ~7% off guess)
+        extra = (0.94, 0.92) if best.scale <= guess * 0.965 else (
+            (1.06, 1.08) if best.scale >= guess * 1.035 else ())
+        if extra:
+            u, v = self.plane.world_to_map(*best.centre)
+            for factor in extra:
+                scale = guess * factor
+                prior = BigmapView(self.plane, scale, (SCREEN_CENTRE[0] - scale * u, SCREEN_CENTRE[1] - scale * v))
+                view = locate_texture(self.device.image, self.plane, scale=scale, prior=prior)
+                if view is not None and view.similarity > best.similarity:
+                    best = view
         # A finer step around the best one
+        u, v = self.plane.world_to_map(*best.centre)
         for factor in (0.99, 1.01):
-            view = locate_texture(self.device.image, self.plane, scale=best.scale * factor)
+            scale = best.scale * factor
+            prior = BigmapView(self.plane, scale, (SCREEN_CENTRE[0] - scale * u, SCREEN_CENTRE[1] - scale * v))
+            view = locate_texture(self.device.image, self.plane, scale=scale, prior=prior)
             if view is not None and view.similarity > best.similarity:
                 best = view
         self.bigmap_scale = best.scale
@@ -498,7 +517,8 @@ class BigMap(UI):
         panel = self.appear(BIGMAP_DETAIL_CHECK)
         view = locate_texture(self.device.image, self.plane, scale=self.bigmap_scale, panel=panel, prior=prior)
         if view is None and labels:
-            view = locate_labels(OCR_LABELS.detect_and_ocr(self.device.image), self.plane, scale=self.bigmap_scale)
+            view = locate_labels(
+                OCR_LABELS.detect_and_ocr(self.device.image), self.plane, scale=self.bigmap_scale, panel=panel)
         if view is not None:
             self.view = view
         return view
@@ -581,21 +601,30 @@ class BigMap(UI):
         retry = 0
         blind = 0
         zoomed = False
+        recovery = False
         for _ in self.loop():
             # A panel open on the right turns a drag into a tap that closes it
             if self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK):
                 self.ui_goto(page_bigmap)
                 last = None
+                recovery = False
                 continue
-            # Search near the last reading or the prediction of the drag, the whole map the first time
-            near = prior if prior is not None else last
+            # Search near the last reading or the prediction of the drag, whole map on initial or recovery pass
+            near = last if recovery else (prior if prior is not None else last)
             view = self.bigmap_locate(prior=near, labels=near is None)
             if view is None and prior is not None and fog_ratio(self.device.image) < FOG_MIN:
-                # Not the fog: the map is still moving, or the prediction is off, find it on the whole map
-                logger.info('Bigmap lost after a drag, search the whole map')
+                if not recovery:
+                    # Not the fog: the map may still be moving, or the prediction is off, try the whole map once
+                    logger.info('Bigmap lost after a drag, search the whole map')
+                    recovery = True
+                    last = None
+                    continue
+                # Whole-map search also failed (e.g. storm cloud over the whole screen): trust the drag prediction
+                logger.info('Bigmap occluded after a drag, use the predicted view')
+                view = prior
+            elif view is not None and recovery:
                 prior = None
-                last = None
-                continue
+                recovery = False
             if view is None:
                 if prior is None:
                     # Nothing but fog, look around for the explored part of the map
@@ -622,7 +651,8 @@ class BigMap(UI):
             if x1 <= point[0] <= x2 and y1 <= point[1] <= y2:
                 self.view = view
                 return point
-            if moved is not None and np.hypot(point[0] - moved[0], point[1] - moved[1]) < 10:
+            if moved is not None and np.hypot(point[0] - moved[0], point[1] - moved[1]) < max(
+                    10., 0.15 * np.hypot(expected[0] - moved[0], expected[1] - moved[1])):
                 if np.hypot(expected[0] - moved[0], expected[1] - moved[1]) >= 30 and retry < len(DRAG_RETRY_SHIFT):
                     # The drag should have moved the map: it started on a marker, drag again elsewhere
                     retry += 1
@@ -631,6 +661,7 @@ class BigMap(UI):
                         SCREEN_CENTRE[0] - point[0], SCREEN_CENTRE[1] - point[1], retry=retry)).clamped()
                     expected = prior.screen(*position)
                     last = None
+                    recovery = False
                     continue
                 # At the edge of the map the drag does nothing
                 x1, y1, x2, y2 = MAP_TAP_AREA_WIDE
@@ -640,14 +671,14 @@ class BigMap(UI):
                     return point
                 if self._bigmap_goto_zoom_out(zoomed):
                     zoomed = True
-                    prior, last, moved, expected, retry, count = None, None, None, None, 0, 0
+                    prior, last, moved, expected, retry, count, recovery = None, None, None, None, 0, 0, False
                     continue
                 logger.warning(f'Bigmap cannot bring {position} on screen')
                 return None
             if count >= drags:
                 if self._bigmap_goto_zoom_out(zoomed):
                     zoomed = True
-                    prior, last, moved, expected, retry, count = None, None, None, None, 0, 0
+                    prior, last, moved, expected, retry, count, recovery = None, None, None, None, 0, 0, False
                     continue
                 logger.warning(f'Bigmap goto {position}: too many drags')
                 return None
@@ -657,6 +688,7 @@ class BigMap(UI):
             expected = prior.screen(*position)
             retry = 0
             last = None
+            recovery = False
             count += 1
 
     """

@@ -192,6 +192,8 @@ class MapRegion(MapArea):
 
     # Exploration exp of the region (地区总经验)
     exp: int
+    # (x, z) metres of the region banner on the zoomed-out big map, () if none
+    area_pos: tuple = ()
 
     @classmethod
     def at(cls, plane, x, z):
