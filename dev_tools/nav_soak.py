@@ -75,6 +75,8 @@ def main():
                         help='every walk on foot (the dash on long legs)')
     parser.add_argument('--no-dash', action='store_true',
                         help='no dash on foot (before 12-04 18:00)')
+    parser.add_argument('--tours', default='',
+                        help='bench: these tours only, 1-based, e.g. 8,11')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
@@ -162,7 +164,10 @@ def main():
     if args.bench:
         with open(args.bench, encoding='utf-8') as f:
             bench = json.load(f)
-        for tour in bench['tours']:
+        only = {int(v) for v in args.tours.split(',')} if args.tours else None
+        for number, tour in enumerate(bench['tours'], start=1):
+            if only is not None and number not in only:
+                continue
             teleport = Teleport.find(tour['teleport'])
             if teleport not in teleports:
                 teleports.append(teleport)
