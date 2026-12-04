@@ -16,7 +16,7 @@ class Member:
     level: int
     # Experience in the current level, e.g. 348 of "348/2200"
     exp: int
-    # Highest level it can reach now (rank cap and 星识等级)
+    # Highest level it can reach now: 星识等级 (a character, a kibo), and the rank of a 灵子
     cap: int
     # Where it is on the screen or in the list, whatever the reader needs to go back to it
     index: int = 0
