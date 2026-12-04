@@ -15,6 +15,7 @@ import heapq
 import math
 import os
 from array import array
+from collections import defaultdict
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -364,14 +365,19 @@ class NavMesh:
         if self._buckets is None:
             corners = self.vertices[self.triangles]
             lo, hi = corners.min(axis=1), corners.max(axis=1)
-            i0, i1 = np.floor(lo[:, 0] / BUCKET_M).astype(np.int64), np.floor(hi[:, 0] / BUCKET_M).astype(np.int64)
-            j0, j1 = np.floor(lo[:, 1] / BUCKET_M).astype(np.int64), np.floor(hi[:, 1] / BUCKET_M).astype(np.int64)
-            buckets = {}
-            for t in range(len(self.triangles)):
-                for i in range(i0[t], i1[t] + 1):
-                    for j in range(j0[t], j1[t] + 1):
-                        buckets.setdefault((i, j), []).append(t)
-            self._buckets = buckets
+            i0 = np.floor(lo[:, 0] / BUCKET_M).astype(np.int64).tolist()
+            i1 = np.floor(hi[:, 0] / BUCKET_M).astype(np.int64).tolist()
+            j0 = np.floor(lo[:, 1] / BUCKET_M).astype(np.int64).tolist()
+            j1 = np.floor(hi[:, 1] / BUCKET_M).astype(np.int64).tolist()
+            buckets = defaultdict(list)
+            for t, (a0, a1, b0, b1) in enumerate(zip(i0, i1, j0, j1)):
+                if a0 == a1 and b0 == b1:
+                    buckets[(a0, b0)].append(t)
+                else:
+                    for i in range(a0, a1 + 1):
+                        for j in range(b0, b1 + 1):
+                            buckets[(i, j)].append(t)
+            self._buckets = dict(buckets)
         return self._buckets
 
     def height(self, triangle, point):
@@ -399,11 +405,24 @@ class NavMesh:
         index = self._index()
         i0, i1 = int(math.floor((point[0] - reach) / BUCKET_M)), int(math.floor((point[0] + reach) / BUCKET_M))
         j0, j1 = int(math.floor((point[1] - reach) / BUCKET_M)), int(math.floor((point[1] + reach) / BUCKET_M))
-        near = sorted({t for i in range(i0, i1 + 1) for j in range(j0, j1 + 1) for t in index.get((i, j), ())})
+        if reach == 0. and i0 == i1 and j0 == j1:
+            near = index.get((i0, j0))
+        else:
+            near = sorted({t for i in range(i0, i1 + 1) for j in range(j0, j1 + 1) for t in index.get((i, j), ())})
         found = []
         if near:
-            d = self.distance(near, point)
-            found = [(float(dd), t) for dd, t in zip(d, near) if dd <= reach + 1e-9]
+            if reach == 0.:
+                c = self.vertices[self.triangles[near]]
+                px, pz = float(point[0]), float(point[1])
+                d1 = (c[:, 1, 0] - c[:, 0, 0]) * (pz - c[:, 0, 1]) - (c[:, 1, 1] - c[:, 0, 1]) * (px - c[:, 0, 0])
+                d2 = (c[:, 2, 0] - c[:, 1, 0]) * (pz - c[:, 1, 1]) - (c[:, 2, 1] - c[:, 1, 1]) * (px - c[:, 1, 0])
+                d3 = (c[:, 0, 0] - c[:, 2, 0]) * (pz - c[:, 2, 1]) - (c[:, 0, 1] - c[:, 2, 1]) * (px - c[:, 2, 0])
+                inside = ~(((d1 < -1e-6) | (d2 < -1e-6) | (d3 < -1e-6))
+                           & ((d1 > 1e-6) | (d2 > 1e-6) | (d3 > 1e-6)))
+                found = [(0., near[k]) for k in np.flatnonzero(inside).tolist()]
+            else:
+                d = self.distance(near, point)
+                found = [(float(dd), t) for dd, t in zip(d, near) if dd <= reach + 1e-9]
         if not found and reach < LOCATE_M:
             t = self.locate(point)
             found = [(0., t)] if t >= 0 else []
@@ -461,10 +480,16 @@ class NavMesh:
         best = {start: 0.}
         entry = {start: (a[0], a[1])}
         came = {}
-        queue = [(math.hypot(bx - a[0], bz - a[1]) * lowest, 0., start)]
+        inf = math.inf
+        hypot = math.hypot
+        heappush, heappop = heapq.heappush, heapq.heappop
+        best_get = best.get
+        queue = [(hypot(bx - a[0], bz - a[1]) * lowest, 0., start)]
         expanded = 0
         while queue:
-            _, g, t = heapq.heappop(queue)
+            _, g, t = heappop(queue)
+            if g > best_get(t, inf):
+                continue
             expanded += 1
             if expanded > limit:
                 return None, 'limit'
@@ -474,8 +499,6 @@ class NavMesh:
                     k, t = came[t]
                     path.append(k)
                 return path[::-1], 'found'
-            if g > best.get(t, math.inf):
-                continue
             ex, ez = entry[t]
             ft = factor[t]
             for k in range(starts[t], starts[t + 1]):
@@ -487,14 +510,14 @@ class NavMesh:
                     clipped = True
                     continue
                 nx, nz = enter_x[k], enter_z[k]
-                ng = g + math.hypot(x - ex, z - ez) * ft + extra[k]
+                ng = g + hypot(x - ex, z - ez) * ft + extra[k]
                 if u == goal:
-                    ng += math.hypot(bx - nx, bz - nz) * factor[u]
-                if ng < best.get(u, math.inf):
+                    ng += hypot(bx - nx, bz - nz) * factor[u]
+                if ng < best_get(u, inf):
                     best[u] = ng
                     entry[u] = (nx, nz)
                     came[u] = (k, t)
-                    heapq.heappush(queue, (ng + math.hypot(bx - nx, bz - nz) * lowest, ng, u))
+                    heappush(queue, (ng + hypot(bx - nx, bz - nz) * lowest, ng, u))
         return None, 'margin' if clipped else 'exhausted'
 
     def _portal(self, edge, t):
@@ -538,6 +561,8 @@ class NavMesh:
         pairs = [(s, g) for s in starts for g in goals if self._reachable(int(component[s]))[int(component[g])]]
         if not pairs:
             return NavRoute([], 'no_route', 'graph')
+        if len(pairs) > 1 and self.vertex_y is not None and (ya is None or yb is None):
+            pairs.sort(key=lambda p: abs(self.height(p[0], a) - self.height(p[1], b)))
         start, goal = pairs[0]
         end = b if self.contains(goal, b) else self._nearest_point(goal, b)
         if start == goal:

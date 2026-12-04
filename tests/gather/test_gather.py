@@ -113,3 +113,34 @@ class TestGatherRun:
         needs = {GatherItem.find('尘石'): 30, GatherItem.find('风铜矿'): 5}
         main.gather_needs(needs, [100000, 101000], record=None, deadline=time.time() + 60)
         assert calls == [('尘石', 100000, False), ('风铜矿', 100000, False)]
+
+    @image('base/world_day.webp')
+    def test_gather_targets_1451_closed_gates(self, main: Gather, tmp_path):
+        from module.config.config_file import ConfigFile
+        from tasks.map.route.record import RouteRecord
+
+        main.gather_amounts = {}
+        main.gather_unreachable = set()
+        main.nav_condition = lambda condition: None
+        main.bigmap_plane_set = lambda plane: True
+        captured = []
+        main.route_run = lambda plan, *args, **kwargs: captured.append(plan)
+
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        targets = select_targets(100000, item_categories=[GatherCategory.find(5)])
+        assert len(targets) == 1451
+        started = time.time()
+        main.gather_targets(100000, targets, record, deadline=time.time() + 60)
+        elapsed = time.time() - started
+        assert len(captured) == 1
+        plan = captured[0]
+        assert elapsed < 12.0 and plan.seconds < 12.0
+        gates = main.nav_gates_closed(100000)
+        open_ids = {t.id for t in main.world_teleports(100000)}
+        assert plan.legs and {leg.teleport.id for leg in plan.legs} <= open_ids
+        assert all(not any(g.covers(*t.position) for g in gates) for t in plan.targets)
+        values = [leg_value(leg, record) for leg in plan.legs]
+        assert values == sorted(values, reverse=True)
+        # Resolving the top-valued leg produces valid stops cleanly
+        assert plan.legs[0].stops
+        del main.nav_condition, main.bigmap_plane_set, main.route_run

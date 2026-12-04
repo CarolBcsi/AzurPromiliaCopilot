@@ -511,7 +511,7 @@ class World(MapControl, BigmapScan):
             RouteRun:
         """
         logger.hr('Route run', level=1)
-        logger.info(f'Route: {plan.stats()}')
+        logger.info(f'Route: {plan.stats(resolve=False)}')
         if record is not None:
             logger.attr('RouteRecord', record.summary(plan.targets))
         run = RouteRun()
