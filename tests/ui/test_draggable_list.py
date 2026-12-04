@@ -88,12 +88,20 @@ class TestInsight:
         device = SimList(clock, view=VIEW)
         main = module(device)
         rows = DragList('LIST', area=VIEW)
-        assert rows.insight(main, find=lambda: None) is None
+        calls = 0
+
+        def find():
+            nonlocal calls
+            calls += 1
+            return None
+
+        assert rows.insight(main, find=find) is None
         assert device.offset == device.max_offset
-        # SRC's end: drags stop moving the list for Timer(3, count=5), 6 tries at the end
-        moving = sum(1 for (_, y1), (_, y2) in device.drags) - 6
+        # Stops after 2 consecutive non-moving drags and never re-runs find() on an unmoved view
+        moving = len(device.drags) - 2
         assert moving >= 3
         assert len(device.records_removed) == moving
+        assert calls == moving + 1
 
     def test_back_and_start(self, clock):
         device = SimList(clock, view=VIEW, marker=1)

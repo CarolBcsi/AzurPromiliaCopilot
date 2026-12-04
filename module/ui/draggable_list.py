@@ -121,7 +121,8 @@ class DragList:
     def insight(self, main, find, forward=True, skip_first_screenshot=True):
         """
         Drag the list on until `find()` returns something (SRC draggable_list.py:157 insight_row): look, drag,
-        wait until it stands still, look again; the list ended once drags stop moving it for Timer(3, count=5).
+        wait until it stands still, look again; the list ended once two consecutive drags stop moving it.
+        Skips re-running `find()` on an unchanged view when `drag()` returns False.
 
         Args:
             main (ModuleBase):
@@ -133,14 +134,17 @@ class DragList:
             What find() returned, None if the list ended without it. The list stays where it was found.
         """
         logger.info(f'Insight {self}, forward={forward}')
-        end = Timer(3, count=5).start()
+        end = Timer(0.5, count=1)
+        moved = True
         for _ in main.loop(skip_first=skip_first_screenshot):
-            found = find()
-            if found is not None:
-                return found
-            if self.drag(main, forward=forward):
-                end.reset()
-            elif end.reached():
+            if moved:
+                found = find()
+                if found is not None:
+                    return found
+            moved = self.drag(main, forward=forward)
+            if moved:
+                end.clear()
+            elif end.start().reached():
                 logger.info(f'{self} ended without a find')
                 return None
 
