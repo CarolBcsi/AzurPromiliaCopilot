@@ -6,6 +6,28 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/battle_pass'
 
+# 打开 of the item panel of the bag (a box)
+BAG_OPEN = Asset(
+    path=_path_, name='BAG_OPEN',
+    button=(941, 614, 1232, 653),
+    template=lambda: (
+        Template(
+            area=(1060, 620, 1114, 646), color=(76, 77, 80)
+            # source='~bag_soul_box.webp'
+        ),
+    )
+)
+# The 特别记忆礼盒 in the 道具 grid of the bag
+BAG_SOUL_BOX = Asset(
+    path=_path_, name='BAG_SOUL_BOX',
+    search=(100, 130, 900, 680),
+    template=lambda: (
+        Template(
+            area=(128, 150, 184, 212), color=(162, 154, 151)
+            # source='~bag_soul_box.webp'
+        ),
+    )
+)
 # Battle pass: the title 普罗米利亚游记 at the top left, on both tabs
 BATTLE_PASS_CHECK = Asset(
     path=_path_, name='BATTLE_PASS_CHECK',
@@ -93,6 +115,28 @@ SOUL_CHOICE_CLOSE = Asset(
         Template(
             area=(37, 22, 116, 50), color=(137, 138, 137)
             # source='~soul_choice.webp'
+        ),
+    )
+)
+# 确认领取 under the cards of 游记灵子领取, shown once a card is selected
+SOUL_CONFIRM = Asset(
+    path=_path_, name='SOUL_CONFIRM',
+    button=(490, 648, 792, 686),
+    template=lambda: (
+        Template(
+            area=(560, 650, 722, 680), color=(205, 175, 122)
+            # source='~soul_selected.webp'
+        ),
+    )
+)
+# 获得灵子, the showcase of a 灵子 just taken (its art, name, profession, stars), left by the skip button at the top right; the share button above the label is never touched
+SOUL_GET = Asset(
+    path=_path_, name='SOUL_GET',
+    button=(1224, 24, 1256, 56),
+    template=lambda: (
+        Template(
+            area=(1172, 630, 1228, 652), color=(218, 205, 170)
+            # source='~soul_get.webp'
         ),
     )
 )

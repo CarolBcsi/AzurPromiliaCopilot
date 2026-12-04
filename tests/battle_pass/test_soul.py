@@ -1,14 +1,16 @@
 import os
+import re
 from collections import Counter
 
 from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from assets.battle_pass.asset import MENU_GOTO_TEAM, SOUL_CHOICE_CHECK
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.battle_pass.asset import BAG_OPEN, BAG_SOUL_BOX, MENU_GOTO_TEAM, SOUL_CHOICE_CHECK, SOUL_CONFIRM
 from module.config.config import Config
-from tasks.base.page import page_battle_pass, page_team
+from tasks.base.page import page_bag, page_battle_pass, page_team
 from tasks.battle_pass.battle_pass import BattlePass
-from tasks.battle_pass.soul import PROFESSIONS, SOUL_BOX, TEAM_TAGS, TeamTagOcr, soul_pick
+from tasks.battle_pass.soul import OCR_BAG_ITEM, OCR_SOUL_DIALOG, SOUL_BOX, soul_pick, team_tags
 from tasks.grow.keywords import Soul
 from tests.sim import SimDevice
 
@@ -56,8 +58,15 @@ class TestPages:
     @image('base/team.webp')
     def test_team_tags(self, main: BattlePass):
         assert main.ui_page_appear(page_team)
-        tags = TeamTagOcr(TEAM_TAGS).matched_ocr(main.device.image, list(PROFESSIONS.values()))
-        assert sorted(r.matched_keyword for r in tags) == ['增幅', '猛攻', '猛攻']
+        # the avatar 增幅, 末音 and 涂山小玉 猛攻
+        assert [ident for ident, _ in team_tags(main.device.image)] == [4, 3, 3]
+
+    @image('battle_pass/team_live.webp')
+    def test_team_tags_live(self, main: BattlePass):
+        # 12-04 10:57, the team reordered and levelled: 涂山小玉 Lv.60 and 末音 猛攻, the avatar 增幅 further back,
+        # a small tag the detector misses in one wide area
+        assert main.ui_page_appear(page_team)
+        assert [ident for ident, _ in team_tags(main.device.image)] == [3, 3, 4]
 
     @image('base/menu.webp')
     def test_menu_entry(self, main: BattlePass):
@@ -114,3 +123,102 @@ class TestTeam:
     def test_box_not_coming(self, main: BattlePass):
         # level 21: the claim does not reach the box of level 30, no detour to 编队
         assert not main.soul_box_coming()
+
+
+class TestLive:
+    """The box opened from the bag, 12-04 11:00-11:05: the choice of the account (猛攻对决) taken"""
+
+    @image('battle_pass/bag_soul_box.webp')
+    def test_bag(self, main: BattlePass):
+        # the box sorts first in 道具 and is selected when the bag opens
+        assert main.ui_page_appear(page_bag)
+        assert main.appear(BAG_SOUL_BOX)
+        assert OCR_BAG_ITEM.ocr_single_line(main.device.image) == '特别记忆礼盒'
+        assert main.appear(BAG_OPEN)
+
+    @image('battle_pass/soul_choice_bag.webp')
+    def test_page_from_bag(self, main: BattlePass):
+        # 打开 opens the same page as the claim, no card selected yet, no button under the cards
+        assert main.appear(SOUL_CHOICE_CHECK)
+        assert main.soul_selected() is None
+        assert not main.appear(SOUL_CONFIRM)
+
+    @image('battle_pass/soul_selected_1.webp')
+    def test_selected_1(self, main: BattlePass):
+        assert main.soul_selected() == (0, 0)
+        assert main.appear(SOUL_CONFIRM)
+
+    @image('battle_pass/soul_selected_3.webp')
+    def test_selected_3(self, main: BattlePass):
+        assert main.soul_selected() == (2, 0)
+
+    @image('battle_pass/soul_selected.webp')
+    def test_selected_5(self, main: BattlePass):
+        # 猛攻对决 selected: in colour, 已拥有:0 and 最高星级:0 at its bottom right, 确认领取 under the cards
+        assert main.soul_selected() == (4, 0)
+        assert main.appear(SOUL_CHOICE_CHECK)
+        assert main.appear(SOUL_CONFIRM)
+
+    @image('battle_pass/soul_confirm_dialog.webp')
+    def test_dialog(self, main: BattlePass):
+        assert main.appear(POPUP_CONFIRM)
+        text = OCR_SOUL_DIALOG.ocr_single_line(main.device.image)
+        assert re.search(r'选择灵子(.+?)[?？]', text).group(1) == '猛攻对决'
+
+    @image('battle_pass/soul_get.webp')
+    def test_showcase(self, main: BattlePass):
+        # 获得灵子: skipped by the button at the top right, never the share button above the label
+        assert main.ui_additional()
+        assert str(main.device.clicks[-1]) == 'SOUL_GET'
+
+    @image('battle_pass/bag_after_soul.webp')
+    def test_bag_after(self, main: BattlePass):
+        assert main.ui_page_appear(page_bag)
+        assert not main.appear(BAG_SOUL_BOX)
+
+
+class SoulFlow(SimDevice):
+    """The box from the bag to the showcase, on the live frames"""
+    state = 'bag'
+    selected = 0
+
+    def render(self):
+        if self.state == 'bag':
+            return frame('battle_pass/bag_soul_box')
+        if self.state == 'page':
+            if self.selected == 5:
+                return frame('battle_pass/soul_selected')
+            if self.selected:
+                return frame(f'battle_pass/soul_selected_{self.selected}')
+            return frame('battle_pass/soul_choice_bag')
+        if self.state == 'dialog':
+            return frame('battle_pass/soul_confirm_dialog')
+        if self.state == 'get':
+            return frame('battle_pass/soul_get')
+        return frame('battle_pass/bag_after_soul')
+
+    def on_click(self, button):
+        name = button.name
+        if self.state == 'bag' and name == 'BAG_OPEN':
+            self.state = 'page'
+        elif self.state == 'page' and name.startswith('SOUL_CARD_'):
+            self.selected = int(name[-1])
+        elif self.state == 'page' and name == 'SOUL_CONFIRM' and self.selected:
+            self.state = 'dialog'
+        elif self.state == 'dialog' and name == 'POPUP_CONFIRM':
+            self.state = 'get'
+        elif self.state == 'get' and name == 'SOUL_GET':
+            self.state = 'done'
+
+
+class TestFlow:
+    def test_box_from_bag(self, clock):
+        main = BattlePass(Config('template'), device=SoulFlow(clock))
+        main.team_professions = Counter({3: 2, 4: 1})
+        main.config.BattlePass.SoulBox = True
+        assert main.soul_box_open()
+        clicks = [str(c) for c in main.device.clicks]
+        # each card read for 已拥有, then 猛攻对决 (still selected) taken
+        assert clicks == ['BAG_OPEN', 'SOUL_CARD_1', 'SOUL_CARD_2', 'SOUL_CARD_3', 'SOUL_CARD_4', 'SOUL_CARD_5',
+                          'SOUL_CONFIRM', 'POPUP_CONFIRM', 'SOUL_GET']
+        assert not main.config.BattlePass.SoulBox
