@@ -3,129 +3,6 @@
  "seed": 11,
  "tours": [
   {
-   "teleport": 1010001,
-   "landing": [
-    658.0,
-    576.53
-   ],
-   "walks": [
-    {
-     "category": "crop",
-     "object": 5901206,
-     "target": [
-      697.2,
-      520.9
-     ]
-    },
-    {
-     "category": "fruit",
-     "object": 5901073,
-     "target": [
-      661.9,
-      605.1
-     ]
-    },
-    {
-     "category": "crop",
-     "object": 5901215,
-     "target": [
-      575.1,
-      615.1
-     ]
-    },
-    {
-     "category": "crop",
-     "object": 7001833,
-     "target": [
-      594.0,
-      679.0
-     ]
-    }
-   ]
-  },
-  {
-   "teleport": 1010014,
-   "landing": [
-    -133.66,
-    1074.86
-   ],
-   "walks": [
-    {
-     "category": "fruit",
-     "object": 5900677,
-     "target": [
-      -82.4,
-      1085.2
-     ]
-    },
-    {
-     "category": "crop",
-     "object": 5901391,
-     "target": [
-      -128.6,
-      1102.8
-     ]
-    },
-    {
-     "category": "fruit",
-     "object": 5900682,
-     "target": [
-      -111.4,
-      1074.0
-     ]
-    },
-    {
-     "category": "crop",
-     "object": 5901390,
-     "target": [
-      -127.7,
-      1104.7
-     ]
-    }
-   ]
-  },
-  {
-   "teleport": 1010006,
-   "landing": [
-    16.056,
-    1225.644
-   ],
-   "walks": [
-    {
-     "category": "herb",
-     "object": 1301722,
-     "target": [
-      -6.0,
-      1273.4
-     ]
-    },
-    {
-     "category": "herb",
-     "object": 1301905,
-     "target": [
-      24.6,
-      1236.6
-     ]
-    },
-    {
-     "category": "stone",
-     "object": 1301482,
-     "target": [
-      72.3,
-      1234.6
-     ]
-    },
-    {
-     "category": "fruit",
-     "object": 1301677,
-     "target": [
-      147.8,
-      1191.7
-     ]
-    }
-   ]
-  },
-  {
    "teleport": 1010011,
    "landing": [
     398.9,
@@ -133,19 +10,19 @@
    ],
    "walks": [
     {
-     "category": "ore",
-     "object": 1301400,
+     "category": "herb",
+     "object": 1301829,
      "target": [
-      378.9,
-      1501.6
+      447.4,
+      1433.8
      ]
     },
     {
-     "category": "herb",
-     "object": 1301879,
+     "category": "node",
+     "object": 1010011,
      "target": [
-      359.6,
-      1483.5
+      395.66,
+      1454.79
      ]
     },
     {
@@ -163,145 +40,160 @@
       439.3,
       1435.0
      ]
-    }
-   ]
-  },
-  {
-   "teleport": 1010008,
-   "landing": [
-    -140.267,
-    88.819
-   ],
-   "walks": [
-    {
-     "category": "herb",
-     "object": 400639,
-     "target": [
-      -133.0,
-      40.4
-     ]
-    },
-    {
-     "category": "ore",
-     "object": 400426,
-     "target": [
-      -117.3,
-      -53.7
-     ]
-    },
-    {
-     "category": "fibre",
-     "object": 400740,
-     "target": [
-      -117.4,
-      -8.4
-     ]
     },
     {
      "category": "herb",
-     "object": 400638,
+     "object": 1301713,
      "target": [
-      -132.6,
-      39.7
+      373.1,
+      1474.8
      ]
     }
    ]
   },
   {
-   "teleport": 1010009,
+   "teleport": 1010007,
    "landing": [
-    915.654,
-    -113.323
+    -38.54,
+    630.14
    ],
    "walks": [
     {
-     "category": "chest",
-     "object": 5900284,
+     "category": "flower",
+     "object": 5900857,
      "target": [
-      942.2,
-      -110.7
+      -58.0,
+      716.8
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 5900577,
+     "target": [
+      -30.2,
+      622.1
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 5901102,
+     "target": [
+      28.5,
+      609.9
      ]
     },
     {
      "category": "node",
-     "object": 1010009,
+     "object": 1010007,
      "target": [
-      916.79,
-      -115.85
+      -33.88,
+      630.74
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 5901327,
+     "target": [
+      42.2,
+      597.2
      ]
     }
    ]
   },
   {
-   "teleport": 1010012,
+   "teleport": 1010002,
    "landing": [
-    365.55,
-    -151.33
+    427.105,
+    1208.387
    ],
    "walks": [
     {
      "category": "stone",
-     "object": 400486,
+     "object": 1301442,
      "target": [
-      339.3,
-      -124.8
-     ]
-    },
-    {
-     "category": "node",
-     "object": 1010012,
-     "target": [
-      368.74,
-      -155.98
+      405.2,
+      1222.9
      ]
     },
     {
      "category": "flower",
-     "object": 400611,
+     "object": 1301172,
      "target": [
-      333.8,
-      -198.1
+      452.7,
+      1199.1
+     ]
+    },
+    {
+     "category": "flower",
+     "object": 1301174,
+     "target": [
+      406.5,
+      1198.5
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 1301447,
+     "target": [
+      442.5,
+      1108.7
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 1301460,
+     "target": [
+      479.4,
+      1190.8
      ]
     }
    ]
   },
   {
-   "teleport": 1010010,
+   "teleport": 1010003,
    "landing": [
-    676.564,
-    1096.729
+    227.894,
+    816.52
    ],
    "walks": [
     {
-     "category": "ore",
-     "object": 1301346,
+     "category": "fruit",
+     "object": 5901518,
      "target": [
-      655.0,
-      1056.1
-     ]
-    },
-    {
-     "category": "node",
-     "object": 1010010,
-     "target": [
-      676.5,
-      1092.36
+      218.1,
+      778.2
      ]
     },
     {
      "category": "herb",
-     "object": 1301560,
+     "object": 5901542,
      "target": [
-      682.7,
-      1138.1
+      262.0,
+      719.3
      ]
     },
     {
-     "category": "ore",
-     "object": 1301933,
+     "category": "fruit",
+     "object": 5901538,
      "target": [
-      622.4,
-      1093.3
+      186.9,
+      718.9
+     ]
+    },
+    {
+     "category": "fibre",
+     "object": 5901535,
+     "target": [
+      275.4,
+      760.9
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 5901570,
+     "target": [
+      276.5,
+      713.3
      ]
     }
    ]
@@ -322,27 +214,215 @@
      ]
     },
     {
-     "category": "node",
-     "object": 1010005,
+     "category": "fruit",
+     "object": 5901061,
      "target": [
-      648.8,
-      90.41
+      636.0,
+      -35.0
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 5901055,
+     "target": [
+      669.2,
+      46.8
+     ]
+    },
+    {
+     "category": "herb",
+     "object": 5901370,
+     "target": [
+      648.6,
+      96.9
+     ]
+    },
+    {
+     "category": "flower",
+     "object": 5900760,
+     "target": [
+      719.0,
+      148.2
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1010001,
+   "landing": [
+    658.0,
+    576.53
+   ],
+   "walks": [
+    {
+     "category": "fruit",
+     "object": 5901073,
+     "target": [
+      661.9,
+      605.1
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 5900445,
+     "target": [
+      619.6,
+      652.3
      ]
     },
     {
      "category": "tree",
-     "object": 5900254,
+     "object": 5900964,
      "target": [
-      700.1,
-      136.3
+      639.1,
+      631.6
      ]
     },
     {
-     "category": "ore",
-     "object": 4500055,
+     "category": "node",
+     "object": 1010001,
      "target": [
-      739.7,
-      116.2
+      648.93,
+      574.6
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 5901282,
+     "target": [
+      684.3,
+      597.4
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1010014,
+   "landing": [
+    -133.66,
+    1074.86
+   ],
+   "walks": [
+    {
+     "category": "flower",
+     "object": 5900681,
+     "target": [
+      -98.7,
+      1043.5
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 5901393,
+     "target": [
+      -130.6,
+      1098.8
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 5900657,
+     "target": [
+      -67.5,
+      1107.1
+     ]
+    },
+    {
+     "category": "crop",
+     "object": 5901391,
+     "target": [
+      -128.6,
+      1102.8
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 5900654,
+     "target": [
+      -127.6,
+      1069.3
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1010012,
+   "landing": [
+    365.55,
+    -151.33
+   ],
+   "walks": [
+    {
+     "category": "flower",
+     "object": 400611,
+     "target": [
+      333.8,
+      -198.1
+     ]
+    },
+    {
+     "category": "stone",
+     "object": 400486,
+     "target": [
+      339.3,
+      -124.8
+     ]
+    },
+    {
+     "category": "node",
+     "object": 1010012,
+     "target": [
+      368.74,
+      -155.98
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1010004,
+   "landing": [
+    87.0,
+    316.79
+   ],
+   "walks": [
+    {
+     "category": "ore",
+     "object": 400473,
+     "target": [
+      39.8,
+      282.0
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 400650,
+     "target": [
+      61.0,
+      372.7
+     ]
+    },
+    {
+     "category": "node",
+     "object": 1010004,
+     "target": [
+      97.63,
+      313.72
+     ]
+    },
+    {
+     "category": "tree",
+     "object": 400713,
+     "target": [
+      59.5,
+      388.8
+     ]
+    },
+    {
+     "category": "fruit",
+     "object": 400652,
+     "target": [
+      71.0,
+      365.5
      ]
     }
    ]
@@ -385,169 +465,13 @@
       -235.4,
       1020.9
      ]
-    }
-   ]
-  },
-  {
-   "teleport": 1010004,
-   "landing": [
-    87.0,
-    316.79
-   ],
-   "walks": [
-    {
-     "category": "ore",
-     "object": 400472,
-     "target": [
-      70.0,
-      255.7
-     ]
     },
-    {
-     "category": "tree",
-     "object": 1301178,
-     "target": [
-      11.8,
-      197.7
-     ]
-    },
-    {
-     "category": "fruit",
-     "object": 400644,
-     "target": [
-      76.3,
-      226.7
-     ]
-    },
-    {
-     "category": "node",
-     "object": 1010004,
-     "target": [
-      97.63,
-      313.72
-     ]
-    }
-   ]
-  },
-  {
-   "teleport": 1010007,
-   "landing": [
-    -38.54,
-    630.14
-   ],
-   "walks": [
-    {
-     "category": "stone",
-     "object": 5900481,
-     "target": [
-      -2.7,
-      638.7
-     ]
-    },
-    {
-     "category": "crop",
-     "object": 5900407,
-     "target": [
-      -3.3,
-      733.5
-     ]
-    },
-    {
-     "category": "flower",
-     "object": 5900857,
-     "target": [
-      -58.0,
-      716.8
-     ]
-    },
-    {
-     "category": "node",
-     "object": 1010007,
-     "target": [
-      -33.88,
-      630.74
-     ]
-    }
-   ]
-  },
-  {
-   "teleport": 1010003,
-   "landing": [
-    227.894,
-    816.52
-   ],
-   "walks": [
     {
      "category": "herb",
-     "object": 2500025,
+     "object": 5900646,
      "target": [
-      258.2,
-      776.4
-     ]
-    },
-    {
-     "category": "crop",
-     "object": 7001862,
-     "target": [
-      188.1,
-      829.0
-     ]
-    },
-    {
-     "category": "fibre",
-     "object": 5901530,
-     "target": [
-      252.7,
-      861.0
-     ]
-    },
-    {
-     "category": "node",
-     "object": 1010003,
-     "target": [
-      240.78,
-      811.93
-     ]
-    }
-   ]
-  },
-  {
-   "teleport": 1010002,
-   "landing": [
-    427.105,
-    1208.387
-   ],
-   "walks": [
-    {
-     "category": "herb",
-     "object": 1301890,
-     "target": [
-      451.2,
-      1185.3
-     ]
-    },
-    {
-     "category": "stone",
-     "object": 1301450,
-     "target": [
-      432.8,
-      1120.8
-     ]
-    },
-    {
-     "category": "stone",
-     "object": 1301460,
-     "target": [
-      479.4,
-      1190.8
-     ]
-    },
-    {
-     "category": "stone",
-     "object": 1301442,
-     "target": [
-      405.2,
-      1222.9
+      -198.4,
+      993.2
      ]
     }
    ]
@@ -570,5 +494,5 @@
    ]
   }
  ],
- "note": "nodes: the teleport nodes Explore walks to (blocked range 6 m, the 激活星脉节点 row); the last tour is Explore's stuck walk of 12-04 08:31 to 护林员之家 from the nearest other landing"
+ "note": "tours from the 10 activated landings of the account (1010006 / 08 / 09 / 10 locked); nodes: the teleport nodes Explore walks to (blocked range 6 m, the 激活星脉节点 row); the last tour is Explore's stuck walk of 12-04 08:31 to 护林员之家 from the nearest activated landing"
 }
