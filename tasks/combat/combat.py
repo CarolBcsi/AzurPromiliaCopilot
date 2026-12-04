@@ -23,7 +23,6 @@ from assets.combat.state.asset import (
 from module.base.button import ClickButton
 from tasks.base.page import Page
 from tasks.combat.enemy import enemy_bars
-from tasks.combat.controller import CombatController
 from tasks.combat.field import FieldCombat
 from tasks.combat.stamina import CombatStamina
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
@@ -43,7 +42,7 @@ MANUAL_AFTER = 3
 MANUAL_SEEK = 6
 
 
-class Combat(FieldCombat, CombatStamina, CombatController):
+class Combat(FieldCombat, CombatStamina):
     """
     One stage of the commissions, from its catalog (the page with 单人挑战) to its
     catalog again, as many times as wanted and affordable:
@@ -298,18 +297,6 @@ class Combat(FieldCombat, CombatStamina, CombatController):
                 continue
         return win
 
-    # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
-    # by the task once it selected its stage; () if not known
-    combat_enemies = ()
-
-    def combat_enemy_elements(self):
-        """
-        Returns:
-            tuple[int, ...]: Element ids of the enemies of this fight, the boss first; () if not known. The fight by
-                hand keeps the damage dealer with the best element against the boss on the field
-        """
-        return self.combat_enemies
-
     def handle_combat_popup(self):
         """
         A popup of a stage of its own over its HUD, overridden by the stages that have one
@@ -350,7 +337,6 @@ class Combat(FieldCombat, CombatStamina, CombatController):
     """
 
     combat_manual = None
-    _manual_locked = False
     _manual_seek = None
     _manual_holds = 0
 

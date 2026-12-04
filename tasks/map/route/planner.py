@@ -23,6 +23,8 @@ from typing import List, Optional
 
 import numpy as np
 
+from alasio.logger import logger
+
 from tasks.map.route.objects import plane_id
 from tasks.map.route.roads import OFFROAD, RoadRoute, load_roads
 from tasks.map.route.target import RouteTarget
@@ -72,15 +74,39 @@ class RouteStop:
     __repr__ = __str__
 
 
-@dataclass
 class RouteLeg:
-    # Teleport keyword (tasks.map.keywords.Teleport) the leg starts with
-    teleport: object
-    stops: List[RouteStop] = field(default_factory=list)
-    # Metres from the landing over every stop
-    length: float = 0.
-    # Of these, metres on the roads
-    road: float = 0.
+    def __init__(self, teleport, stops=None, length=0., road=0., _targets=None, _resolver=None):
+        # Teleport keyword (tasks.map.keywords.Teleport) the leg starts with
+        self.teleport = teleport
+        self._stops = list(stops) if stops is not None else []
+        # Metres from the landing over every stop
+        self.length = float(length)
+        # Of these, metres on the roads
+        self.road = float(road)
+        self._targets = _targets
+        self._resolver = _resolver
+
+    @property
+    def is_resolved(self):
+        return self._resolver is None
+
+    def resolve(self):
+        if self._resolver is not None:
+            resolver = self._resolver
+            self._resolver = None
+            resolver(self)
+        return self
+
+    @property
+    def stops(self):
+        if self._resolver is not None:
+            self.resolve()
+        return self._stops
+
+    @stops.setter
+    def stops(self, value):
+        self._resolver = None
+        self._stops = value
 
     @property
     def offroad(self):
@@ -92,7 +118,9 @@ class RouteLeg:
 
     @property
     def targets(self):
-        return [stop.target for stop in self.stops if stop.target is not None]
+        if self._targets is not None and self._resolver is not None:
+            return list(self._targets)
+        return [stop.target for stop in self._stops if stop.target is not None]
 
     def __str__(self):
         return f'RouteLeg({self.teleport.cn}, {len(self.targets)} targets, {self.length:.0f} m)'
@@ -125,13 +153,19 @@ class RoutePlan:
     def length(self):
         return sum(leg.length for leg in self.legs)
 
-    def stats(self):
+    def stats(self, resolve=True):
         """
+        Args:
+            resolve (bool): Resolve any deferred leg detours before summarising
+
         Returns:
             dict: legs, targets, metres, metres per target, via points, segment shares, an estimate of the time
         """
+        if resolve:
+            for leg in self.legs:
+                leg.resolve()
         targets = len(self.targets)
-        via = sum(1 for leg in self.legs for stop in leg.stops if stop.is_via)
+        via = sum(1 for leg in self.legs for stop in leg._stops if stop.is_via)
         eta = self.length / RUN_SPEED + targets * TARGET_SECONDS + len(self.legs) * TELEPORT_SECONDS
         return {
             'plane': self.plane, 'legs': len(self.legs), 'targets': targets, 'unreachable': len(self.unreachable),
@@ -189,37 +223,78 @@ class _Reach:
     def __init__(self, walk, points):
         self.walk = walk
         self.mesh = walk.mesh if walk is not None else None
-        self.sets, self.labels = [], []
+        self.points = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+        self._sets = {}
+        self.labels = []
+        self.blocked = []
+        self._index = {}
         if walk is None:
+            self.labels_arr = np.empty(0, dtype=np.int64)
             return
-        component = self.mesh.strong()[0] if self.mesh is not None else None
-        for p in points:
-            self.sets.append(sorted({int(component[t]) for t in self.mesh.candidates(p)})
-                             if self.mesh is not None else [])
+        obstacles = walk.mesh_obstacles() if self.mesh is not None else None
+        for idx, p in enumerate(self.points.tolist()):
+            self._index.setdefault((p[0], p[1]), idx)
             cell = walk.cell_of(*p)
             if walk.contains(*cell):
                 i, j = walk.snap(cell)
-                self.labels.append(int(walk.labels[j, i]))
+                label = int(walk.labels[j, i])
+                self.labels.append(label)
+                self.blocked.append(not label and obstacles is not None and bool(obstacles[j, i]))
             else:
                 self.labels.append(-1)
+                self.blocked.append(False)
+        self.labels_arr = np.asarray(self.labels, dtype=np.int64)
+
+    def _point_sets(self, u):
+        s = self._sets.get(u)
+        if s is None:
+            if self.mesh is None:
+                s = []
+            else:
+                component = self.mesh.strong()[0]
+                s = sorted({int(component[t]) for t in self.mesh.candidates(self.points[u])})
+            self._sets[u] = s
+        return s
+
+    def joined_pair(self, u, v):
+        if self.walk is None:
+            return True
+        lu, lv = self.labels[u], self.labels[v]
+        if lu < 0 or lv < 0 or (lu and lu == lv):
+            return True
+        if (not lu and self.blocked[u]) or (not lv and self.blocked[v]):
+            return False
+        if self.mesh is not None:
+            starts, goals = self._point_sets(u), self._point_sets(v)
+            if starts and goals and any(self.mesh._reachable(c)[goals].any() for c in starts):
+                return True
+        if lu:
+            return self.walk.snap(self.walk.cell_of(*self.points[v]), part=lu) is not None
+        return False
 
     def factors(self, i, j):
         """UNREACHABLE_FACTOR where neither the mesh's directed graph nor the grid's parts join point i to point j"""
         out = np.ones(len(i))
-        if self.walk is None:
+        if self.walk is None or not len(i):
             return out
-        for n, (u, v) in enumerate(zip(i.tolist(), j.tolist())):
-            lu, lv = self.labels[u], self.labels[v]
-            if lu < 0 or lv < 0 or (lu and lu == lv):
+        lu = self.labels_arr[i]
+        lv = self.labels_arr[j]
+        need = (lu >= 0) & (lv >= 0) & ((lu == 0) | (lu != lv))
+        if not need.any():
+            return out
+        for n in np.flatnonzero(need).tolist():
+            u, v = int(i[n]), int(j[n])
+            if (not lu[n] and self.blocked[u]) or (not lv[n] and self.blocked[v]):
+                out[n] = UNREACHABLE_FACTOR
                 continue
-            starts, goals = self.sets[u], self.sets[v]
+            starts, goals = self._point_sets(u), self._point_sets(v)
             if starts and goals and any(self.mesh._reachable(c)[goals].any() for c in starts):
                 continue
             out[n] = UNREACHABLE_FACTOR
         return out
 
 
-def distance_matrix(points, walk=None, roads=None):
+def distance_matrix(points, walk=None, roads=None, reach=None, indices=None):
     """
     Walking cost estimates between points, each way on its own: on the walk grid for pairs closer than
     LINE_PAIRS_M (UNREACHABLE_FACTOR times that a way the mesh does not join), OFFROAD times that when the plane
@@ -232,17 +307,22 @@ def distance_matrix(points, walk=None, roads=None):
     near = d[a, b] <= LINE_PAIRS_M
     a, b = a[near], b[near]
     points = np.asarray(points, dtype=np.float64)
-    costs = walk_costs(walk, points[a], points[b])
-    reach = _Reach(walk, points)
-    d[a, b] = costs * reach.factors(a, b)
-    d[b, a] = costs * reach.factors(b, a)
+    if len(a):
+        costs = walk_costs(walk, points[a], points[b])
+        if reach is None:
+            reach = _Reach(walk, points)
+            indices = np.arange(len(points), dtype=np.int64)
+        else:
+            indices = np.asarray(indices, dtype=np.int64)
+        d[a, b] = costs * reach.factors(indices[a], indices[b])
+        d[b, a] = costs * reach.factors(indices[b], indices[a])
     if roads is not None:
         d = np.minimum(d * OFFROAD, roads.costs(walk, points, points))
         np.fill_diagonal(d, 0.)
     return d
 
 
-def cost_matrix(starts, ends, walk=None, roads=None):
+def cost_matrix(starts, ends, walk=None, roads=None, reach=None, start_idx=None, end_idx=None):
     """
     Walking cost estimates from each start to each end, as distance_matrix()
 
@@ -255,8 +335,15 @@ def cost_matrix(starts, ends, walk=None, roads=None):
     if walk is None or not len(a) or not len(b):
         return d
     i, j = np.nonzero(d <= LINE_PAIRS_M)
-    reach = _Reach(walk, np.concatenate([a, b]))
-    d[i, j] = walk_costs(walk, a[i], b[j]) * reach.factors(i, j + len(a))
+    if len(i):
+        if reach is None:
+            reach = _Reach(walk, np.concatenate([a, b]))
+            start_idx = np.arange(len(a), dtype=np.int64)
+            end_idx = np.arange(len(b), dtype=np.int64) + len(a)
+        else:
+            start_idx = np.asarray(start_idx, dtype=np.int64)
+            end_idx = np.asarray(end_idx, dtype=np.int64)
+        d[i, j] = walk_costs(walk, a[i], b[j]) * reach.factors(start_idx[i], end_idx[j])
     if roads is not None:
         d = np.minimum(d * OFFROAD, roads.costs(walk, a, b))
     return d
@@ -401,7 +488,15 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
 
     # Groups by the nearest landing, by the cost of the straight line on the grid
     positions = np.array([t.position for t in here], dtype=np.float64).reshape(-1, 2)
-    landing_costs = cost_matrix(positions, [t.landing for t in teleports], walk, roads) \
+    landing_pts = np.array([t.landing for t in teleports], dtype=np.float64).reshape(-1, 2)
+    all_points = np.vstack([positions, landing_pts]) if here else landing_pts
+    reach = _Reach(walk, all_points) if walk is not None and here else None
+    if roads is not None and walk is not None and len(all_points):
+        roads.attach(walk, all_points)
+    target_idx = np.arange(len(here), dtype=np.int64)
+    tp_idx = len(here) + np.arange(len(teleports), dtype=np.int64)
+    landing_costs = cost_matrix(positions, landing_pts, walk, roads, reach=reach,
+                                start_idx=target_idx, end_idx=tp_idx) \
         if here else np.zeros((0, len(teleports)))
     nearest = {id(target): (teleports[int(np.argmin(row))], float(np.min(row)))
                for target, row in zip(here, landing_costs)}
@@ -417,27 +512,46 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
             for k in members:
                 groups[int(np.argmin(landing_costs[k]))].append(here[k])
 
-    order = {id(t): k for k, t in enumerate(here)}
-    groups = [sorted(group, key=lambda t: order[id(t)]) for group in groups]
+    target_order = {id(t): k for k, t in enumerate(here)}
+    tp_point_idx = {id(t): len(here) + k for k, t in enumerate(teleports)}
+    groups = [sorted(group, key=lambda t: target_order[id(t)]) for group in groups]
     deadline = started + time_limit
     legs = []
     plan = RoutePlan(plane=plane, legs=legs, unreachable=unreachable)
+    logged = False
+    last_log = started
+    done_targets = 0
     for teleport, group in zip(teleports, groups):
         if not group:
             continue
         points = [teleport.landing] + [t.position for t in group]
-        d = distance_matrix(points, walk, roads)
+        grp_indices = [tp_point_idx[id(teleport)]] + [target_order[id(t)] for t in group]
+        d = distance_matrix(points, walk, roads, reach=reach, indices=grp_indices)
         order = order_tour(d, start=0, deadline=deadline)[1:]
         ordered = [group[k - 1] for k in order]
         for leg_targets, leg_teleport in _split(ordered, teleport, nearest, walk, max_leg_length, max_leg_stops,
-                                                landings=teleports, unresolved=plan.unreachable):
+                                                landings=teleports, unresolved=plan.unreachable, reach=reach,
+                                                point_idx=target_order, tp_idx=tp_point_idx):
             legs.append(_leg(leg_teleport, leg_targets, walk, roads, detours, plan))
+        done_targets += len(group)
+        now = time.time()
+        if now - started > 1.0 and now - last_log >= 1.0:
+            logged = True
+            last_log = now
+            logger.info(f'Plan route {plane}: {done_targets}/{len(here)} targets ({now - started:.1f}s)')
     plan.seconds = time.time() - started
+    if logged or plan.seconds > 1.0:
+        logger.info(f'Plan route {plane}: {len(here)} targets -> {len(legs)} legs in {plan.seconds:.2f}s')
     return plan
 
 
-def _cost(walk, roads, a, b):
-    return float(cost_matrix([a], [b], walk, roads)[0, 0])
+def _cost(walk, roads, a, b, reach=None, ia=None, ib=None):
+    if walk is None or roads is not None or reach is None or ia is None or ib is None:
+        return float(cost_matrix([a], [b], walk, roads)[0, 0])
+    d = math.hypot(b[0] - a[0], b[1] - a[1])
+    if d > LINE_PAIRS_M:
+        return d
+    return float(walk_costs(walk, [a], [b])[0] * reach.factors(np.array([ia]), np.array([ib]))[0])
 
 
 def joined(walk, a, b):
@@ -447,20 +561,27 @@ def joined(walk, a, b):
     """
     if walk is None:
         return True
+    ca, cb = walk.cell_of(*a), walk.cell_of(*b)
     mesh = walk.mesh
+    if walk.contains(*ca) and walk.contains(*cb):
+        sa, sb = walk.snap(ca), walk.snap(cb)
+        la, lb = walk.labels[sa[1], sa[0]], walk.labels[sb[1], sb[0]]
+        if la and la == lb:
+            return True
+        if not la or not lb:
+            obstacles = walk.mesh_obstacles() if mesh is not None else None
+            if obstacles is not None and ((not la and obstacles[sa[1], sa[0]]) or (not lb and obstacles[sb[1], sb[0]])):
+                return False
+        if mesh is not None and mesh.reaches(a, b):
+            return True
+        return bool(la) and walk.snap(sb, part=la) is not None
     if mesh is not None and mesh.reaches(a, b):
         return True
-    ca, cb = walk.cell_of(*a), walk.cell_of(*b)
-    if not walk.contains(*ca) or not walk.contains(*cb):
-        return True
-    sa, sb = walk.snap(ca), walk.snap(cb)
-    la, lb = walk.labels[sa[1], sa[0]], walk.labels[sb[1], sb[0]]
-    if la and la == lb:
-        return True
-    return bool(la) and walk.snap(sb, part=la) is not None
+    return True
 
 
-def _split(ordered, teleport, nearest, walk, max_length, max_stops, landings=(), unresolved=None):
+def _split(ordered, teleport, nearest, walk, max_length, max_stops, landings=(), unresolved=None,
+           reach=None, point_idx=None, tp_idx=None):
     """
     Cut an ordered group into legs. Past the bounds a new leg starts at the landing nearest to the next target,
     if walking from there is at most RESTART_SLACK longer than walking on: a remote cluster is walked through in
@@ -470,59 +591,188 @@ def _split(ordered, teleport, nearest, walk, max_length, max_stops, landings=(),
     select.choose_start makes for a single target; one that no landing joins goes to `unresolved`, not walked
     blind.
     """
-    leg, length, here, start = [], 0., teleport.landing, teleport
-    for target in ordered:
-        if not joined(walk, here, target.position):
-            fit = [t for t in landings if joined(walk, t.landing, target.position)]
+    # Precompute consecutive walk costs along the ordered tour in one vectorised call
+    consec_costs = None
+    if walk is not None and len(ordered) > 1:
+        starts = np.array([t.position for t in ordered[:-1]], dtype=np.float64)
+        ends = np.array([t.position for t in ordered[1:]], dtype=np.float64)
+        dists = np.hypot(ends[:, 0] - starts[:, 0], ends[:, 1] - starts[:, 1])
+        consec_costs = dists.copy()
+        near = dists <= LINE_PAIRS_M
+        if near.any():
+            wc = walk_costs(walk, starts[near], ends[near])
+            if reach is not None and point_idx is not None:
+                ia = np.array([point_idx[id(t)] for t in ordered[:-1]], dtype=np.int64)[near]
+                ib = np.array([point_idx[id(t)] for t in ordered[1:]], dtype=np.int64)[near]
+                wc = wc * reach.factors(ia, ib)
+            consec_costs[near] = wc
+
+    def is_joined(ua, a, ub, b):
+        if reach is not None and ua is not None and ub is not None:
+            return reach.joined_pair(ua, ub)
+        return joined(walk, a, b)
+
+    def seg_cost(ua, a, ub, b):
+        return _cost(walk, None, a, b, reach=reach, ia=ua, ib=ub)
+
+    leg, length, here, here_idx, start = [], 0., teleport.landing, (tp_idx[id(teleport)] if tp_idx else None), teleport
+    prev_target = None
+    for idx, target in enumerate(ordered):
+        tgt_idx = point_idx[id(target)] if point_idx else None
+        if not is_joined(here_idx, here, tgt_idx, target.position):
+            def tp_i(t):
+                return tp_idx[id(t)] if tp_idx else None
+
+            fit = [t for t in landings if is_joined(tp_i(t), t.landing, tgt_idx, target.position)]
             if not fit:
                 if unresolved is not None:
                     unresolved.append(target)
                 continue
-            best = min(fit, key=lambda t: _cost(walk, None, t.landing, target.position))
+            best = min(fit, key=lambda t: seg_cost(tp_i(t), t.landing, tgt_idx, target.position))
             if leg:
                 yield leg, start
             start, leg, length, here = best, [], 0., best.landing
-        step = _cost(walk, None, here, target.position)
+            here_idx = tp_idx[id(best)] if tp_idx else None
+            prev_target = None
+        if consec_costs is not None and prev_target is ordered[idx - 1] and idx > 0:
+            step = float(consec_costs[idx - 1])
+        else:
+            step = seg_cost(here_idx, here, tgt_idx, target.position)
         if leg and (length + step > max_length or len(leg) >= max_stops):
             best, _ = nearest[id(target)]
-            restart = _cost(walk, None, best.landing, target.position)
+            best_idx = tp_idx[id(best)] if tp_idx else None
+            restart = seg_cost(best_idx, best.landing, tgt_idx, target.position)
             if restart <= step + RESTART_SLACK:
                 yield leg, start
                 start, leg, length, here, step = best, [], 0., best.landing, restart
+                here_idx = best_idx
         leg.append(target)
         length += step
         here = target.position
+        here_idx = tgt_idx
+        prev_target = target
     if leg:
         yield leg, start
 
 
+def _append_segment(leg_stops, here, target, route, plan):
+    points = route.points
+    if route.road > 0:
+        plan.segments_road += 1
+        plan.road_ends.extend(route.ends)
+    else:
+        plan.direct.append(route.ends[0])
+    for point in points[:-1]:
+        leg_stops.append(RouteStop(position=point, kind='via'))
+    leg_stops.append(RouteStop(position=target.position, kind=target.kind, object_id=target.object_id,
+                               item_id=target.item_id, ref=target.ref, target=target))
+    length = 0.
+    for point in points:
+        length += math.hypot(point[0] - here[0], point[1] - here[1])
+        here = point
+    return length, route.road, here
+
+
 def _leg(teleport, targets, walk, roads, detours, plan):
-    leg = RouteLeg(teleport=teleport)
     here = teleport.landing
     previous_target = None
+    segments = []
+    est_length = 0.
+    est_road = 0.
+    has_pending = False
+    attached = getattr(roads, '_attached', {}).get(walk) if roads is not None and walk is not None else None
     for target in targets:
         if walk is not None and previous_target is not None:
             line = walk.line(here, target.position)
             plan.segments += 1
             plan.segments_water += line.water > 0
             plan.segments_blocked += line.is_blocked
-        route = route_points(walk, roads, here, target.position, detours=detours)
-        points = route.points
-        if not points:
-            plan.unreachable.append(target)
-            continue
-        if route.road > 0:
-            plan.segments_road += 1
-            plan.road_ends.extend(route.ends)
         else:
-            plan.direct.append(route.ends[0])
-        for point in points[:-1]:
-            leg.stops.append(RouteStop(position=point, kind='via'))
-        leg.stops.append(RouteStop(position=target.position, kind=target.kind, object_id=target.object_id,
-                                   item_id=target.item_id, ref=target.ref, target=target))
-        for point in points:
-            leg.length += math.hypot(point[0] - here[0], point[1] - here[1])
-            here = point
-        leg.road += route.road
+            line = None
+        route = None
+        if roads is not None:
+            if line is None:
+                wc = float(walk_costs(walk, [here], [target.position])[0])
+            else:
+                wc = (math.hypot(target.position[0] - here[0], target.position[1] - here[1]) * BLOCKED_FACTOR
+                      if line.is_blocked else max(line.cost, line.length))
+            max_road = OFFROAD * wc
+            if attached is not None:
+                ka = (round(float(here[0]), 2), round(float(here[1]), 2))
+                kb = (round(float(target.position[0]), 2), round(float(target.position[1]), 2))
+                ca = attached.get(ka)
+                cb = attached.get(kb)
+                if ca is None or cb is None or (ca[0][0] >= 0 and cb[0][0] >= 0):
+                    route = roads.route(walk, here, target.position, max_cost=max_road)
+            else:
+                route = roads.route(walk, here, target.position, max_cost=max_road)
+        if route is not None:
+            seg_len = 0.
+            cur = here
+            for point in route.points:
+                seg_len += math.hypot(point[0] - cur[0], point[1] - cur[1])
+                cur = point
+            segments.append((here, target, route, seg_len))
+            est_length += seg_len
+            est_road += route.road
+            here = target.position
+            previous_target = target
+            continue
+        if walk is None or not detours:
+            b = (float(target.position[0]), float(target.position[1]))
+            seg_len = math.hypot(b[0] - here[0], b[1] - here[1])
+            fast = RoadRoute(points=[b], cost=seg_len, road=0., ends=(seg_len, 0.))
+            segments.append((here, target, fast, seg_len))
+            est_length += seg_len
+            here = target.position
+            previous_target = target
+            continue
+        if line is None:
+            line = walk.line(here, target.position)
+        if line.is_straight:
+            b = (float(target.position[0]), float(target.position[1]))
+            fast = RoadRoute(points=[b], cost=line.length, road=0., ends=(line.length, 0.))
+            segments.append((here, target, fast, line.length))
+            est_length += line.length
+        else:
+            has_pending = True
+            cap = line.length * BLOCKED_FACTOR
+            est = min(line.cost, cap) if math.isfinite(line.cost) else cap
+            est = max(est, line.length)
+            segments.append((here, target, None, est))
+            est_length += est
+        here = target.position
         previous_target = target
-    return leg
+
+    if not has_pending:
+        leg = RouteLeg(teleport=teleport)
+        cur = teleport.landing
+        for _, target, route, _ in segments:
+            seg_len, road_m, cur = _append_segment(leg._stops, cur, target, route, plan)
+            leg.length += seg_len
+            leg.road += road_m
+        return leg
+
+    def resolve_leg(leg):
+        leg_stops = []
+        cur = teleport.landing
+        total_len = 0.
+        total_road = 0.
+        for expected_start, target, precomputed, _ in segments:
+            if precomputed is not None and cur == expected_start:
+                route = precomputed
+            else:
+                route = route_points(walk, roads, cur, target.position, detours=detours)
+            if not route.points:
+                plan.unreachable.append(target)
+                continue
+            seg_len, road_m, cur = _append_segment(leg_stops, cur, target, route, plan)
+            total_len += seg_len
+            total_road += road_m
+        leg._stops = leg_stops
+        leg.length = total_len
+        leg.road = total_road
+        leg._targets = None
+
+    return RouteLeg(teleport=teleport, length=est_length, road=est_road,
+                    _targets=list(targets), _resolver=resolve_leg)

@@ -35,6 +35,46 @@ class TestReaders:
         assert main.control_wave() == (1, 2)
         assert main.control_damage() == 159207
 
+    @image('combat/abyss_v_wave2.webp')
+    def test_record_ocr_opt_in(self, main: Combat, monkeypatch):
+        # HUD OCR is off by default so control_step() stays fast in both field and dungeon/abyss fights
+        import tasks.combat.controller as controller_module
+        from tasks.combat.controller import CombatController
+
+        assert CombatController.control_record_ocr is False
+        Inputs(main)
+        ocr_calls = []
+        orig_ocr = controller_module.Ocr
+        orig_digit = controller_module.Digit
+
+        class _SpyOcr:
+            def __init__(self, area, name='', **kwargs):
+                ocr_calls.append(name)
+                cls = orig_digit if name == 'CombatDamage' else orig_ocr
+                self._inner = cls(area, name=name, **kwargs)
+
+            def ocr_single_line(self, image):
+                return self._inner.ocr_single_line(image)
+
+        monkeypatch.setattr(controller_module, 'Ocr', _SpyOcr)
+        monkeypatch.setattr(controller_module, 'Digit', _SpyOcr)
+
+        main.control_reset()
+        for _ in range(4):
+            main.control_step([])
+        assert ocr_calls == []
+        summary = main.control_summary()
+        assert summary['clock_first'] is None and summary['clock_last'] is None
+        main.control_end()
+
+        # Opt-in diagnostic mode reads clock / wave / damage on the first step
+        main.control_reset(record_ocr=True)
+        main.control_step([])
+        assert set(ocr_calls) == {'CombatClock', 'CombatWave', 'CombatDamage'}
+        summary = main.control_summary()
+        assert summary['clock_first'] == 160 and summary['clock_last'] == 160
+        main.control_end()
+
 
 
 class Inputs:
@@ -121,6 +161,19 @@ class TestFrameGrabber:
                 grabber.next(timeout=2)
         finally:
             grabber.stop()
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_cloud_web_grabber_paced(self, main: Combat):
+        # On CloudWeb, FrameGrabber paces captures by CONTROL_INTERVAL instead of spinning PNG encodes
+        from tasks.combat.controller import CONTROL_INTERVAL
+        main.device.screenshot_interval_set = lambda interval=None: None
+        main.device.is_cloud_web = True
+        main.device.screenshot_method = lambda: main.device.image
+        main._control_grab()
+        try:
+            assert main._control_grabber.interval == CONTROL_INTERVAL
+        finally:
+            main._control_ungrab()
 
 
 class FakeGame:
@@ -348,3 +401,34 @@ class TestKits:
             assert all(b - a < 40 for a, b in zip(times, times[1:])), (slot, times)
         # Nobody left the field with a full ring: after each departure the energy of the one leaving was not full
         assert game.left_full == 0
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_team_kept_between_field_fights(self, main: Combat, clock, monkeypatch):
+        # Field fights of one task keep the team learned in the first one: no visits of each slot again
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(12)
+        assert main._control_resolved
+        members = dict(main._control_members)
+        main.control_reset(keep_team=True)
+        assert main._control_resolved and main._control_members == members
+        assert main._control_slot is None
+        # A fight of a new task starts from nothing
+        main.control_reset()
+        assert not main._control_resolved and not main._control_members
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_keep_team_resets_lock_generic_and_pauses_bench_charge(self, main: Combat, clock, monkeypatch):
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(12)
+        main._manual_locked = True
+        main._control_generic = True
+        main._control_seen[2] = 10.
+        main.control_end()
+        # Walking 120 s between elites must not count as in-combat bench ultimate charging
+        clock.tick(120)
+        main.control_reset(keep_team=True)
+        assert not main._manual_locked
+        assert not main._control_generic
+        assert main._control_seen == {}
+        now = clock.perf_counter()
+        assert all(m.bench_full(now) < 0 for m in main._control_members.values())

@@ -165,6 +165,37 @@ class TestWorldFightRoute:
         assert stub.handle_walk_combat()
         assert stub.world_fight_stop(stops[1]) == FAILED
 
+    def test_elite_elements_set_and_cleared(self, stub, tmp_path):
+        # Known elites pass their game-data element ids to CombatController, cleared afterwards
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        stops = [s for leg in stub.world_fight_plans(record)[0].legs for s in leg.stops if s.target is not None]
+        by_group = {s.target.ref: s for s in stops}
+        seen = []
+
+        def capture_fight(timeout=240, skip_first_screenshot=True, provoke=False):
+            seen.append(stub.combat_enemy_elements())
+            return 'win'
+
+        stub.field_fight = capture_fight
+        stub.world_fight_record = record
+        stub.world_fight_need = 5
+        stub.world_fight_wins = 0
+
+        # 钻山蜥 (9002) = 地 (3,), 音霸蛙 (9009) = 风+雷 (2, 7)
+        assert stub.world_fight_stop(by_group[9002]) == DONE
+        assert stub.world_fight_stop(by_group[9009]) == DONE
+        assert stub.combat_enemy_elements() == ()
+
+        # Walk combat near 音霸蛙 sets its elements, far from the elite keeps ()
+        stub.world_fight_walking = by_group[9009]
+        x, z = by_group[9009].target.position
+        stub.minimap.position = (x + 5., z)
+        stub.handle_walk_combat()
+        stub.minimap.position = (x + 80., z)
+        stub.handle_walk_combat()
+        assert seen == [(3,), (2, 7), (2, 7), ()]
+        assert stub.combat_enemy_elements() == ()
+
 
 class TestWorldFightConfirm:
     def test_unconfirmed_win(self, stub):

@@ -158,12 +158,14 @@ class FrameGrabber:
         grabber.stop()
     """
 
-    def __init__(self, capture):
+    def __init__(self, capture, interval=0.):
         """
         Args:
             capture (callable): The real capture, returns an RGB image
+            interval (float): Minimum seconds between captures, 0 for back-to-back
         """
         self.capture = capture
+        self.interval = float(interval)
         self.lock = threading.Condition()
         self.frame = None
         self.seq = 0
@@ -179,6 +181,7 @@ class FrameGrabber:
 
     def _run(self):
         while self.running:
+            started = time.monotonic() if self.interval > 0 else 0.
             try:
                 image = self.capture()
             except Exception as e:
@@ -190,6 +193,10 @@ class FrameGrabber:
                 self.frame = image
                 self.seq += 1
                 self.lock.notify_all()
+            if self.interval > 0:
+                rest = self.interval - (time.monotonic() - started)
+                if rest > 0:
+                    time.sleep(rest)
 
     def next(self, timeout=5.):
         """
@@ -247,6 +254,8 @@ class Member:
     # Times it came on the field and left it, its last entry skill
     entered: float = -math.inf
     left: float = -math.inf
+    # Last time it went off the field in combat, shifted across out-of-combat gaps so bench ult charge pauses
+    bench_at: float = -math.inf
     entry: float = -math.inf
     # Its skill taken on this visit (a support leaves after it)
     cast_here: float = None
@@ -263,7 +272,7 @@ class Member:
         Returns:
             float: Seconds its ultimate has been full off the field by BENCH_CHARGE, negative before
         """
-        return now - self.left - (1. - self.fill) / BENCH_CHARGE
+        return now - self.bench_at - (1. - self.fill) / BENCH_CHARGE
 
     @property
     def name(self):
@@ -326,12 +335,16 @@ class CombatController:
     # False: no kits, the generic rotation for every team (a switch every 25 s, the skill on a timer), for paired
     # measurements of the kits
     control_kits = True
+    # True to read CombatClock / CombatWave / CombatDamage into ControlRecord during control_step() (off by default:
+    # 3 OCR reads/s stall the controller loop on open-world and timed fights alike)
+    control_record_ocr = False
     _control_pending = None
     _control_rest = None
     _control_held = False
     _control_last = 0.
     _control_reads = None
     _control_record = None
+    _control_record_ocr = False
     _control_file = None
     _control_writer = None
     _control_clock = None
@@ -340,21 +353,55 @@ class CombatController:
 
     _control_grabber = None
     _control_capture = None
+    _control_ended_at = None
+    # The enemy locked on to in this fight
+    _manual_locked = False
+    # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
+    # by the task once it selected its stage; () if not known (field fights)
+    combat_enemies = ()
 
-    def control_reset(self):
+    def combat_enemy_elements(self):
+        """
+        Returns:
+            tuple[int, ...]: Element ids of the enemies of this fight, the boss first; () if not known. The fight by
+                hand keeps the damage dealer with the best element against them on the field
+        """
+        return self.combat_enemies
+
+    def control_reset(self, keep_team=False, record_ocr=None):
         """
         A fight by hand starts: the screenshots come from a thread from now on
+
+        Args:
+            keep_team (bool): Keep the team learned in an earlier fight of this task (field fights: the team does not
+                change between them, a short fight would spend its first seconds visiting each slot again). The
+                members keep their skill cooldowns and ultimates, the slot on the field is read again
+            record_ocr (bool | None): Read CombatClock / CombatWave / CombatDamage HUD OCR during control_step();
+                None uses `self.control_record_ocr` (False by default)
         """
+        now = time.time()
         self.field_timers_reset()
         self._control_pending = {}
         self._control_rest = {}
-        self._control_team = TeamLearner()
-        self._control_size = 1
-        self._control_members = {}
+        self._control_record_ocr = bool(self.control_record_ocr if record_ocr is None else record_ocr)
+        if not keep_team or self._control_team is None:
+            self._control_team = TeamLearner()
+            self._control_size = 1
+            self._control_members = {}
+            self._control_resolved = False
+        else:
+            gap = max(0., now - self._control_ended_at) if self._control_ended_at is not None else 0.
+            for member in self._control_members.values():
+                if member.bench_at > -math.inf:
+                    member.bench_at += gap
+                member.misses = 0
+        self._control_seen = {}
+        self._control_generic = not self.control_kits
+        self._control_ended_at = None
+        self._manual_locked = False
         self._control_slot = None
         self._control_slot_read = None
-        self._control_arrived = time.time()
-        self._control_seen = {}
+        self._control_arrived = now
         self._control_who_next = 0.
         self._control_followup = 0.
         self._control_followup_hold = False
@@ -362,8 +409,6 @@ class CombatController:
         self._control_main_logged = None
         self._control_stay = 0.
         self._control_refused = {}
-        self._control_generic = not self.control_kits
-        self._control_resolved = False
         self._control_sides = [None, None]
         self._control_transit = 0.
         self._control_held = False
@@ -375,12 +420,13 @@ class CombatController:
 
     def _control_grab(self):
         """
-        The screenshots of the fight from a FrameGrabber, no wait between two of them
+        The screenshots of the fight from a FrameGrabber, no wait between two of them (paced on CloudWeb)
         """
         if self._control_grabber is not None:
             return
         capture = self.device.screenshot_method
-        grabber = FrameGrabber(capture)
+        interval = CONTROL_INTERVAL if getattr(self.device, 'is_cloud_web', False) else 0.
+        grabber = FrameGrabber(capture, interval=interval)
         grabber.start()
         self._control_capture = capture
         self._control_grabber = grabber
@@ -559,6 +605,12 @@ class CombatController:
         """
         The fight by hand is over: the finger lifted, the screenshots taken as before, the record closed and summed up
         """
+        now = time.time()
+        self._control_ended_at = now
+        if self._control_slot is not None and self._control_members and self._control_slot in self._control_members:
+            member = self._control_members[self._control_slot]
+            member.left = now
+            member.bench_at = now
         try:
             self.control_release()
         finally:
@@ -685,6 +737,7 @@ class CombatController:
             self._control_seen[last] = self._control_seen.get(last, 0.) + now - self._control_arrived
             if last in self._control_members:
                 self._control_members[last].left = now
+                self._control_members[last].bench_at = now
         self._control_slot = slot
         self._control_arrived = now
         self._control_who_next = now
@@ -1052,9 +1105,12 @@ class CombatController:
             record.gaps.append(now - self._control_last)
         self._control_last = now
         record.looks += 1
-        clock = self.control_clock()
-        wave = self.control_wave()
-        damage = self.control_damage()
+        if self._control_record_ocr:
+            clock = self.control_clock()
+            wave = self.control_wave()
+            damage = self.control_damage()
+        else:
+            clock = wave = damage = None
         hp = self.hp_ratio() if self.is_hp_bar() else None
         combo = self.is_combo()
         # The energy of the member on the field, recorded: members come back with their ultimate charged

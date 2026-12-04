@@ -13,7 +13,7 @@ import pytest
 
 from tasks.map.keywords import MapLabel, MapPlane, Teleport
 from tasks.map.route.objects import load_objects
-from tasks.map.route.planner import RouteStop, order_tour, plan_route, usable_teleports
+from tasks.map.route.planner import RouteStop, joined, order_tour, plan_route, usable_teleports
 from tasks.map.route.record import NEVER, RouteRecord, next_daily_reset, respawn_time
 from tasks.map.route.target import RouteTarget, select_targets
 from tasks.map.route.walk import BLOCKED, LAND, NEAR, OBSTACLE, ROAD, SNAP_M, WATER, WalkGrid, load_walk
@@ -403,3 +403,121 @@ def test_plan_real():
     plan = plan_route(copper, two)
     assert len(plan.targets) + len(plan.unreachable) == len(copper)
     assert {leg.teleport.id for leg in plan.legs} <= {1000001, 1000002}
+
+
+def test_astar_skips_unwalkable_endpoints():
+    grid = synthetic_grid()
+    # Target surrounded by a > SNAP_M blocked region (part_goal == 0): astar must reject at once without full search
+    grid.classes[40:55, 70:85] = BLOCKED
+    grid._cost = None
+    assert grid.labels[grid.cell_of(155., 105.)[::-1]] == 0
+
+    calls = []
+    orig = grid._astar
+    grid._astar = lambda *a, **kw: calls.append(a) or orig(*a, **kw)
+    assert grid.astar((20., 180.), (155., 105.)) is None
+    assert calls == []
+    assert grid.plan((20., 180.), (155., 105.)).status == 'no_route'
+
+    # An end sealed off by added obstacles (e.g. a closed world gate) is not joined even if a mesh covers it
+    from tests.route.test_navmesh import square_mesh
+    mesh_grid = WalkGrid(np.full((40, 40), LAND, np.uint8), cell=2., origin=(0., 80.), plane=1)
+    mesh_grid.classes[10:25, 25:40] = OBSTACLE
+    mesh_grid._cost = None
+    mesh_grid._mesh = square_mesh([(x, z) for x in range(2, 76, 2) for z in range(2, 76, 2)])
+    assert not joined(mesh_grid, (10., 40.), (66., 44.))
+    assert mesh_grid.mesh_route((10., 40.), (66., 44.)).status == 'no_route'
+
+
+def test_plan_route_1451_gather_scale():
+    import cv2
+    from tasks.gather.keywords import GatherCategory
+    from tasks.map.keywords import MapRegion
+    from tasks.map.keywords.classes import closed_gates
+    from tasks.map.route.roads import load_roads
+
+    def warm(plane):
+        w = load_walk(plane)
+        load_roads(plane)
+        w.mesh._index()
+        w.mesh._locator()
+        w.mesh.strong()
+        return w
+
+    def check_top_stops(plan, walk, count=5):
+        obstacles = walk.mesh_obstacles()
+        trim = SNAP_M + walk.cell
+        for leg in plan.legs[:count]:
+            stops = leg.stops
+            assert leg.is_resolved and stops
+            here, prev_via = leg.start, False
+            for stop in stops:
+                length = math.dist(here, stop.position)
+                ta = 0. if prev_via else trim
+                tb = 0. if stop.is_via else trim
+                if length > ta + tb:
+                    t0, t1 = ta / length, 1 - tb / length
+                    a = (here[0] + (stop.position[0] - here[0]) * t0, here[1] + (stop.position[1] - here[1]) * t0)
+                    b = (here[0] + (stop.position[0] - here[0]) * t1, here[1] + (stop.position[1] - here[1]) * t1)
+                    assert not walk._crossings(a, b, obstacles, set())
+                    if walk.line(a, b).is_blocked:
+                        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                        assert walk.mesh.locate(mid, metres=2.) >= 0
+                here, prev_via = stop.position, stop.is_via
+
+    # 1. 新芽山谷 (100000) all 1451 建材 targets
+    walk_100 = warm(100000)
+    bm_100 = select_targets(100000, item_categories=[GatherCategory.find(5)])
+    assert len(bm_100) == 1451
+    all_100 = usable_teleports(100000, list(Teleport.instances.values()))
+    plan = plan_route(bm_100, all_100, plane=100000)
+    assert plan.seconds < 6.0
+    assert len(plan.targets) + len(plan.unreachable) == 1451 and len(plan.unreachable) <= 10
+    landings_100 = {t.landing for t in all_100}
+    assert all(leg.start in landings_100 for leg in plan.legs)
+    assert any(s.is_via for leg in plan.legs[:5] for s in leg.stops)
+    check_top_stops(plan, walk_100)
+
+    # 2. Activated landing subset on 1451 targets
+    five = [Teleport.find(i) for i in (1000001, 1000002, 1000004, 1000011, 1000013)]
+    plan_five = plan_route(bm_100, five, plane=100000)
+    assert plan_five.seconds < 6.0
+    assert len(plan_five.targets) + len(plan_five.unreachable) == 1451
+    assert {leg.teleport.id for leg in plan_five.legs} <= {t.id for t in five}
+
+    # 3. Closed world gates (the live 21-min hang case: 288 targets behind closed gates on blocked cells)
+    gates = closed_gates(100000, lambda condition: None)
+    classes = walk_100.classes.copy()
+    walked = walk_100.walked.copy()
+    for gate in gates:
+        polygons = [MapRegion.instances[r].polygon for r in gate.regions if r in MapRegion.instances]
+        if gate.footprint:
+            polygons.append(gate.footprint)
+        mask = np.zeros(walk_100.classes.shape, dtype=np.uint8)
+        for poly in polygons:
+            pts = np.array([[(x - walk_100.origin[0]) / walk_100.cell, (walk_100.origin[1] - z) / walk_100.cell]
+                            for x, z in poly], dtype=np.int32)
+            cv2.fillPoly(mask, [pts], 1)
+        m = mask.astype(bool)
+        classes[m] = BLOCKED
+        walked[m] = False
+    walk_gated = WalkGrid(classes, walk_100.cell, walk_100.origin, plane=100000)
+    walk_gated.walked = walked
+    open_100 = [t for t in all_100 if not any(g.covers(*t.landing) for g in gates)]
+    plan_gated = plan_route(bm_100, open_100, walk=walk_gated, plane=100000)
+    assert plan_gated.seconds < 6.0
+    assert len(plan_gated.targets) + len(plan_gated.unreachable) == 1451
+    assert len(plan_gated.unreachable) >= 200
+    assert {leg.teleport.id for leg in plan_gated.legs} <= {t.id for t in open_100}
+
+    # 4. 弗利斯城邦 (101000) 1074 建材 targets
+    walk_101 = warm(101000)
+    bm_101 = select_targets(101000, item_categories=[GatherCategory.find(5)])
+    assert len(bm_101) == 1074
+    all_101 = usable_teleports(101000, list(Teleport.instances.values()))
+    plan_101 = plan_route(bm_101, all_101, plane=101000)
+    assert plan_101.seconds < 6.0
+    assert len(plan_101.targets) + len(plan_101.unreachable) == 1074
+    landings_101 = {t.landing for t in all_101}
+    assert all(leg.start in landings_101 for leg in plan_101.legs)
+    check_top_stops(plan_101, walk_101)
