@@ -16,7 +16,15 @@ DailyDungeon_101 = DailyDungeon(
     sort=101,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=10101, dungeon_id=3580, stamina=30, recommended_level=15, unlock='2004#1'),
+        DailyStage(
+            difficulty=1,
+            stage_id=10101,
+            dungeon_id=3580,
+            stamina=30,
+            recommended_level=15,
+            unlock='2004#1',
+            enemy_elements=(1, 2),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=10102,
@@ -24,6 +32,7 @@ DailyDungeon_101 = DailyDungeon(
             stamina=30,
             recommended_level=35,
             unlock='2004#15|13112#10101#1',
+            enemy_elements=(1, 2),
         ),
         DailyStage(
             difficulty=3,
@@ -32,6 +41,7 @@ DailyDungeon_101 = DailyDungeon(
             stamina=30,
             recommended_level=45,
             unlock='2004#25|13112#10102#1',
+            enemy_elements=(1, 2),
         ),
         DailyStage(
             difficulty=4,
@@ -40,6 +50,7 @@ DailyDungeon_101 = DailyDungeon(
             stamina=30,
             recommended_level=55,
             unlock='2004#35|13112#10103#1',
+            enemy_elements=(1, 2),
         ),
         DailyStage(
             difficulty=5,
@@ -48,6 +59,7 @@ DailyDungeon_101 = DailyDungeon(
             stamina=30,
             recommended_level=65,
             unlock='2004#45|13112#10104#1',
+            enemy_elements=(1, 2),
         ),
         DailyStage(
             difficulty=6,
@@ -56,6 +68,7 @@ DailyDungeon_101 = DailyDungeon(
             stamina=30,
             recommended_level=75,
             unlock='2004#55|13112#10105#1',
+            enemy_elements=(1, 2),
         ),
     ),
     reward_preview=(('currency', 10, 300), ('currency', 2, 37500)),
@@ -71,7 +84,15 @@ DailyDungeon_102 = DailyDungeon(
     sort=102,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=10201, dungeon_id=3680, stamina=30, recommended_level=15, unlock='2004#1'),
+        DailyStage(
+            difficulty=1,
+            stage_id=10201,
+            dungeon_id=3680,
+            stamina=30,
+            recommended_level=15,
+            unlock='2004#1',
+            enemy_elements=(3, 4, 1),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=10202,
@@ -79,6 +100,7 @@ DailyDungeon_102 = DailyDungeon(
             stamina=30,
             recommended_level=35,
             unlock='2004#15|13112#10201#1',
+            enemy_elements=(3, 4, 1),
         ),
         DailyStage(
             difficulty=3,
@@ -87,6 +109,7 @@ DailyDungeon_102 = DailyDungeon(
             stamina=30,
             recommended_level=45,
             unlock='2004#25|13112#10202#1',
+            enemy_elements=(3, 4, 1),
         ),
         DailyStage(
             difficulty=4,
@@ -95,6 +118,7 @@ DailyDungeon_102 = DailyDungeon(
             stamina=30,
             recommended_level=55,
             unlock='2004#35|13112#10203#1',
+            enemy_elements=(3, 4, 1),
         ),
         DailyStage(
             difficulty=5,
@@ -103,6 +127,7 @@ DailyDungeon_102 = DailyDungeon(
             stamina=30,
             recommended_level=65,
             unlock='2004#45|13112#10204#1',
+            enemy_elements=(3, 4, 1),
         ),
         DailyStage(
             difficulty=6,
@@ -111,6 +136,7 @@ DailyDungeon_102 = DailyDungeon(
             stamina=30,
             recommended_level=75,
             unlock='2004#55|13112#10205#1',
+            enemy_elements=(3, 4, 1),
         ),
     ),
     reward_preview=(
@@ -131,7 +157,15 @@ DailyDungeon_103 = DailyDungeon(
     sort=103,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=10301, dungeon_id=31650, stamina=30, recommended_level=15, unlock='2004#1'),
+        DailyStage(
+            difficulty=1,
+            stage_id=10301,
+            dungeon_id=31650,
+            stamina=30,
+            recommended_level=15,
+            unlock='2004#1',
+            enemy_elements=(2, 7, 3, 6),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=10302,
@@ -139,6 +173,7 @@ DailyDungeon_103 = DailyDungeon(
             stamina=30,
             recommended_level=35,
             unlock='2004#15|13112#10301#1',
+            enemy_elements=(2, 7, 3, 6),
         ),
         DailyStage(
             difficulty=3,
@@ -147,6 +182,7 @@ DailyDungeon_103 = DailyDungeon(
             stamina=30,
             recommended_level=45,
             unlock='2004#25|13112#10302#1',
+            enemy_elements=(2, 7, 3, 6),
         ),
         DailyStage(
             difficulty=4,
@@ -155,6 +191,7 @@ DailyDungeon_103 = DailyDungeon(
             stamina=30,
             recommended_level=55,
             unlock='2004#35|13112#10303#1',
+            enemy_elements=(2, 7, 3, 6),
         ),
         DailyStage(
             difficulty=5,
@@ -163,6 +200,7 @@ DailyDungeon_103 = DailyDungeon(
             stamina=30,
             recommended_level=65,
             unlock='2004#45|13112#10304#1',
+            enemy_elements=(2, 7, 3, 6),
         ),
         DailyStage(
             difficulty=6,
@@ -171,6 +209,7 @@ DailyDungeon_103 = DailyDungeon(
             stamina=30,
             recommended_level=75,
             unlock='2004#55|13112#10305#1',
+            enemy_elements=(2, 7, 3, 6),
         ),
     ),
     reward_preview=(('currency', 10, 300), ('common_item', 1600035, 1), ('common_item', 1600034, 2)),
@@ -186,7 +225,15 @@ DailyDungeon_201 = DailyDungeon(
     sort=93,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=20101, dungeon_id=31620, stamina=30, recommended_level=20, unlock='2004#10'),
+        DailyStage(
+            difficulty=1,
+            stage_id=20101,
+            dungeon_id=31620,
+            stamina=30,
+            recommended_level=20,
+            unlock='2004#10',
+            enemy_elements=(3,),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=20102,
@@ -194,6 +241,7 @@ DailyDungeon_201 = DailyDungeon(
             stamina=30,
             recommended_level=40,
             unlock='2004#20|13112#20101#1',
+            enemy_elements=(3,),
         ),
         DailyStage(
             difficulty=3,
@@ -202,6 +250,7 @@ DailyDungeon_201 = DailyDungeon(
             stamina=30,
             recommended_level=60,
             unlock='2004#40|13112#20102#1',
+            enemy_elements=(3,),
         ),
         DailyStage(
             difficulty=4,
@@ -210,6 +259,7 @@ DailyDungeon_201 = DailyDungeon(
             stamina=30,
             recommended_level=70,
             unlock='2004#50|13112#20103#1',
+            enemy_elements=(3,),
         ),
         DailyStage(
             difficulty=5,
@@ -218,6 +268,7 @@ DailyDungeon_201 = DailyDungeon(
             stamina=30,
             recommended_level=80,
             unlock='2004#60|13112#20104#1',
+            enemy_elements=(3,),
         ),
         DailyStage(
             difficulty=6,
@@ -226,6 +277,7 @@ DailyDungeon_201 = DailyDungeon(
             stamina=30,
             recommended_level=90,
             unlock='2004#70|13112#20105#1',
+            enemy_elements=(3,),
         ),
     ),
     reward_preview=(
@@ -247,7 +299,15 @@ DailyDungeon_203 = DailyDungeon(
     sort=94,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=20301, dungeon_id=318, stamina=30, recommended_level=20, unlock='2004#10'),
+        DailyStage(
+            difficulty=1,
+            stage_id=20301,
+            dungeon_id=318,
+            stamina=30,
+            recommended_level=20,
+            unlock='2004#10',
+            enemy_elements=(7, 3),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=20302,
@@ -255,6 +315,7 @@ DailyDungeon_203 = DailyDungeon(
             stamina=30,
             recommended_level=40,
             unlock='2004#20|13112#20301#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=3,
@@ -263,6 +324,7 @@ DailyDungeon_203 = DailyDungeon(
             stamina=30,
             recommended_level=60,
             unlock='2004#40|13112#20302#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=4,
@@ -271,6 +333,7 @@ DailyDungeon_203 = DailyDungeon(
             stamina=30,
             recommended_level=70,
             unlock='2004#50|13112#20303#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=5,
@@ -279,6 +342,7 @@ DailyDungeon_203 = DailyDungeon(
             stamina=30,
             recommended_level=80,
             unlock='2004#60|13112#20304#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=6,
@@ -287,6 +351,7 @@ DailyDungeon_203 = DailyDungeon(
             stamina=30,
             recommended_level=90,
             unlock='2004#70|13112#20305#1',
+            enemy_elements=(7, 3),
         ),
     ),
     reward_preview=(
@@ -308,7 +373,15 @@ DailyDungeon_205 = DailyDungeon(
     sort=95,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=20501, dungeon_id=331, stamina=30, recommended_level=20, unlock='2004#10'),
+        DailyStage(
+            difficulty=1,
+            stage_id=20501,
+            dungeon_id=331,
+            stamina=30,
+            recommended_level=20,
+            unlock='2004#10',
+            enemy_elements=(2, 8),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=20502,
@@ -316,6 +389,7 @@ DailyDungeon_205 = DailyDungeon(
             stamina=30,
             recommended_level=40,
             unlock='2004#20|13112#20501#1',
+            enemy_elements=(2, 8),
         ),
         DailyStage(
             difficulty=3,
@@ -324,6 +398,7 @@ DailyDungeon_205 = DailyDungeon(
             stamina=30,
             recommended_level=60,
             unlock='2004#40|13112#20502#1',
+            enemy_elements=(2, 8),
         ),
         DailyStage(
             difficulty=4,
@@ -332,6 +407,7 @@ DailyDungeon_205 = DailyDungeon(
             stamina=30,
             recommended_level=70,
             unlock='2004#50|13112#20503#1',
+            enemy_elements=(2, 8),
         ),
         DailyStage(
             difficulty=5,
@@ -340,6 +416,7 @@ DailyDungeon_205 = DailyDungeon(
             stamina=30,
             recommended_level=80,
             unlock='2004#60|13112#20504#1',
+            enemy_elements=(2, 8),
         ),
         DailyStage(
             difficulty=6,
@@ -348,6 +425,7 @@ DailyDungeon_205 = DailyDungeon(
             stamina=30,
             recommended_level=90,
             unlock='2004#70|13112#20505#1',
+            enemy_elements=(2, 8),
         ),
     ),
     reward_preview=(
@@ -369,7 +447,15 @@ DailyDungeon_202 = DailyDungeon(
     sort=96,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=20201, dungeon_id=3620, stamina=30, recommended_level=20, unlock='2004#10'),
+        DailyStage(
+            difficulty=1,
+            stage_id=20201,
+            dungeon_id=3620,
+            stamina=30,
+            recommended_level=20,
+            unlock='2004#10',
+            enemy_elements=(5,),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=20202,
@@ -377,6 +463,7 @@ DailyDungeon_202 = DailyDungeon(
             stamina=30,
             recommended_level=40,
             unlock='2004#20|13112#20201#1',
+            enemy_elements=(5,),
         ),
         DailyStage(
             difficulty=3,
@@ -385,6 +472,7 @@ DailyDungeon_202 = DailyDungeon(
             stamina=30,
             recommended_level=60,
             unlock='2004#40|13112#20202#1',
+            enemy_elements=(5,),
         ),
         DailyStage(
             difficulty=4,
@@ -393,6 +481,7 @@ DailyDungeon_202 = DailyDungeon(
             stamina=30,
             recommended_level=70,
             unlock='2004#50|13112#20203#1',
+            enemy_elements=(5,),
         ),
         DailyStage(
             difficulty=5,
@@ -401,6 +490,7 @@ DailyDungeon_202 = DailyDungeon(
             stamina=30,
             recommended_level=80,
             unlock='2004#60|13112#20204#1',
+            enemy_elements=(5,),
         ),
         DailyStage(
             difficulty=6,
@@ -409,6 +499,7 @@ DailyDungeon_202 = DailyDungeon(
             stamina=30,
             recommended_level=90,
             unlock='2004#70|13112#20205#1',
+            enemy_elements=(5,),
         ),
     ),
     reward_preview=(
@@ -430,7 +521,15 @@ DailyDungeon_204 = DailyDungeon(
     sort=97,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=20401, dungeon_id=312, stamina=30, recommended_level=20, unlock='2004#10'),
+        DailyStage(
+            difficulty=1,
+            stage_id=20401,
+            dungeon_id=312,
+            stamina=30,
+            recommended_level=20,
+            unlock='2004#10',
+            enemy_elements=(9, 2),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=20402,
@@ -438,6 +537,7 @@ DailyDungeon_204 = DailyDungeon(
             stamina=30,
             recommended_level=40,
             unlock='2004#20|13112#20401#1',
+            enemy_elements=(9, 2),
         ),
         DailyStage(
             difficulty=3,
@@ -446,6 +546,7 @@ DailyDungeon_204 = DailyDungeon(
             stamina=30,
             recommended_level=60,
             unlock='2004#40|13112#20402#1',
+            enemy_elements=(9, 2),
         ),
         DailyStage(
             difficulty=4,
@@ -454,6 +555,7 @@ DailyDungeon_204 = DailyDungeon(
             stamina=30,
             recommended_level=70,
             unlock='2004#50|13112#20403#1',
+            enemy_elements=(9, 2),
         ),
         DailyStage(
             difficulty=5,
@@ -462,6 +564,7 @@ DailyDungeon_204 = DailyDungeon(
             stamina=30,
             recommended_level=80,
             unlock='2004#60|13112#20404#1',
+            enemy_elements=(9, 2),
         ),
         DailyStage(
             difficulty=6,
@@ -470,6 +573,7 @@ DailyDungeon_204 = DailyDungeon(
             stamina=30,
             recommended_level=90,
             unlock='2004#70|13112#20405#1',
+            enemy_elements=(9, 2),
         ),
     ),
     reward_preview=(
@@ -491,7 +595,15 @@ DailyDungeon_206 = DailyDungeon(
     sort=98,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=20601, dungeon_id=3100, stamina=30, recommended_level=20, unlock='2004#10'),
+        DailyStage(
+            difficulty=1,
+            stage_id=20601,
+            dungeon_id=3100,
+            stamina=30,
+            recommended_level=20,
+            unlock='2004#10',
+            enemy_elements=(7, 3),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=20602,
@@ -499,6 +611,7 @@ DailyDungeon_206 = DailyDungeon(
             stamina=30,
             recommended_level=40,
             unlock='2004#20|13112#20601#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=3,
@@ -507,6 +620,7 @@ DailyDungeon_206 = DailyDungeon(
             stamina=30,
             recommended_level=60,
             unlock='2004#40|13112#20602#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=4,
@@ -515,6 +629,7 @@ DailyDungeon_206 = DailyDungeon(
             stamina=30,
             recommended_level=70,
             unlock='2004#50|13112#20603#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=5,
@@ -523,6 +638,7 @@ DailyDungeon_206 = DailyDungeon(
             stamina=30,
             recommended_level=80,
             unlock='2004#60|13112#20604#1',
+            enemy_elements=(7, 3),
         ),
         DailyStage(
             difficulty=6,
@@ -531,6 +647,7 @@ DailyDungeon_206 = DailyDungeon(
             stamina=30,
             recommended_level=90,
             unlock='2004#70|13112#20605#1',
+            enemy_elements=(7, 3),
         ),
     ),
     reward_preview=(
@@ -552,7 +669,15 @@ DailyDungeon_207 = DailyDungeon(
     sort=99,
     difficulties=(1, 2, 3, 4, 5, 6),
     stages=(
-        DailyStage(difficulty=1, stage_id=20701, dungeon_id=32090, stamina=30, recommended_level=20, unlock='2004#10'),
+        DailyStage(
+            difficulty=1,
+            stage_id=20701,
+            dungeon_id=32090,
+            stamina=30,
+            recommended_level=20,
+            unlock='2004#10',
+            enemy_elements=(1, 3),
+        ),
         DailyStage(
             difficulty=2,
             stage_id=20702,
@@ -560,6 +685,7 @@ DailyDungeon_207 = DailyDungeon(
             stamina=30,
             recommended_level=40,
             unlock='2004#20|13112#20701#1',
+            enemy_elements=(1, 3),
         ),
         DailyStage(
             difficulty=3,
@@ -568,6 +694,7 @@ DailyDungeon_207 = DailyDungeon(
             stamina=30,
             recommended_level=60,
             unlock='2004#40|13112#20702#1',
+            enemy_elements=(1, 3),
         ),
         DailyStage(
             difficulty=4,
@@ -576,6 +703,7 @@ DailyDungeon_207 = DailyDungeon(
             stamina=30,
             recommended_level=70,
             unlock='2004#50|13112#20703#1',
+            enemy_elements=(1, 3),
         ),
         DailyStage(
             difficulty=5,
@@ -584,6 +712,7 @@ DailyDungeon_207 = DailyDungeon(
             stamina=30,
             recommended_level=80,
             unlock='2004#60|13112#20704#1',
+            enemy_elements=(1, 3),
         ),
         DailyStage(
             difficulty=6,
@@ -592,6 +721,7 @@ DailyDungeon_207 = DailyDungeon(
             stamina=30,
             recommended_level=90,
             unlock='2004#70|13112#20705#1',
+            enemy_elements=(1, 3),
         ),
     ),
     reward_preview=(
@@ -620,6 +750,7 @@ DailyDungeon_301 = DailyDungeon(
             stamina=40,
             recommended_level=30,
             unlock='2004#15|12045#106015#24',
+            enemy_elements=(1, 7),
         ),
         DailyStage(
             difficulty=2,
@@ -628,6 +759,7 @@ DailyDungeon_301 = DailyDungeon(
             stamina=40,
             recommended_level=50,
             unlock='2004#20|13112#30101#1',
+            enemy_elements=(1, 7),
         ),
         DailyStage(
             difficulty=3,
@@ -636,6 +768,7 @@ DailyDungeon_301 = DailyDungeon(
             stamina=40,
             recommended_level=60,
             unlock='2004#30|13112#30102#1',
+            enemy_elements=(1, 7, 3),
         ),
         DailyStage(
             difficulty=4,
@@ -644,6 +777,7 @@ DailyDungeon_301 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|13112#30103#1',
+            enemy_elements=(1, 7, 3),
         ),
         DailyStage(
             difficulty=5,
@@ -652,6 +786,7 @@ DailyDungeon_301 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30104#1',
+            enemy_elements=(7, 3),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -674,6 +809,7 @@ DailyDungeon_302 = DailyDungeon(
             stamina=40,
             recommended_level=30,
             unlock='2004#15|12045#106015#24',
+            enemy_elements=(4, 1),
         ),
         DailyStage(
             difficulty=2,
@@ -682,6 +818,7 @@ DailyDungeon_302 = DailyDungeon(
             stamina=40,
             recommended_level=50,
             unlock='2004#20|13112#30201#1',
+            enemy_elements=(4, 1),
         ),
         DailyStage(
             difficulty=3,
@@ -690,6 +827,7 @@ DailyDungeon_302 = DailyDungeon(
             stamina=40,
             recommended_level=60,
             unlock='2004#30|13112#30202#1',
+            enemy_elements=(4, 1),
         ),
         DailyStage(
             difficulty=4,
@@ -698,6 +836,7 @@ DailyDungeon_302 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|13112#30203#1',
+            enemy_elements=(4, 1),
         ),
         DailyStage(
             difficulty=5,
@@ -706,6 +845,7 @@ DailyDungeon_302 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30204#1',
+            enemy_elements=(1,),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -728,6 +868,7 @@ DailyDungeon_305 = DailyDungeon(
             stamina=40,
             recommended_level=50,
             unlock='2004#20|12045#106015#24',
+            enemy_elements=(3, 4),
         ),
         DailyStage(
             difficulty=3,
@@ -736,6 +877,7 @@ DailyDungeon_305 = DailyDungeon(
             stamina=40,
             recommended_level=60,
             unlock='2004#30|13112#30501#1',
+            enemy_elements=(3, 4),
         ),
         DailyStage(
             difficulty=4,
@@ -744,6 +886,7 @@ DailyDungeon_305 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|13112#30502#1',
+            enemy_elements=(3, 4),
         ),
         DailyStage(
             difficulty=5,
@@ -752,6 +895,7 @@ DailyDungeon_305 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30503#1',
+            enemy_elements=(4,),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -774,6 +918,7 @@ DailyDungeon_306 = DailyDungeon(
             stamina=40,
             recommended_level=50,
             unlock='2004#20|12045#106015#24',
+            enemy_elements=(5, 6),
         ),
         DailyStage(
             difficulty=3,
@@ -782,6 +927,7 @@ DailyDungeon_306 = DailyDungeon(
             stamina=40,
             recommended_level=60,
             unlock='2004#30|13112#30601#1',
+            enemy_elements=(5, 6),
         ),
         DailyStage(
             difficulty=4,
@@ -790,6 +936,7 @@ DailyDungeon_306 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|13112#30602#1',
+            enemy_elements=(5, 6),
         ),
         DailyStage(
             difficulty=5,
@@ -798,6 +945,7 @@ DailyDungeon_306 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30603#1',
+            enemy_elements=(6, 4),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -820,6 +968,7 @@ DailyDungeon_310 = DailyDungeon(
             stamina=40,
             recommended_level=50,
             unlock='2004#20|12045#106015#24',
+            enemy_elements=(6, 4),
         ),
         DailyStage(
             difficulty=3,
@@ -828,6 +977,7 @@ DailyDungeon_310 = DailyDungeon(
             stamina=40,
             recommended_level=60,
             unlock='2004#30|13112#31001#1',
+            enemy_elements=(6, 4),
         ),
         DailyStage(
             difficulty=4,
@@ -836,6 +986,7 @@ DailyDungeon_310 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|13112#31002#1',
+            enemy_elements=(6, 4),
         ),
         DailyStage(
             difficulty=5,
@@ -844,6 +995,7 @@ DailyDungeon_310 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#31003#1',
+            enemy_elements=(6, 4),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -866,6 +1018,7 @@ DailyDungeon_303 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|12045#106015#24',
+            enemy_elements=(7, 3, 2),
         ),
         DailyStage(
             difficulty=5,
@@ -874,6 +1027,7 @@ DailyDungeon_303 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30303#1',
+            enemy_elements=(2, 7),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -896,6 +1050,7 @@ DailyDungeon_304 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|12045#106015#24',
+            enemy_elements=(6, 3),
         ),
         DailyStage(
             difficulty=5,
@@ -904,6 +1059,7 @@ DailyDungeon_304 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30403#1',
+            enemy_elements=(3,),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -926,6 +1082,7 @@ DailyDungeon_307 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|12045#106015#24',
+            enemy_elements=(2, 8, 5),
         ),
         DailyStage(
             difficulty=5,
@@ -934,6 +1091,7 @@ DailyDungeon_307 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30703#1',
+            enemy_elements=(5, 3),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -956,6 +1114,7 @@ DailyDungeon_308 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|12045#106015#24',
+            enemy_elements=(2, 8),
         ),
         DailyStage(
             difficulty=5,
@@ -964,6 +1123,7 @@ DailyDungeon_308 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30803#1',
+            enemy_elements=(8,),
         ),
     ),
     reward_preview=(('currency', 10, 400),),
@@ -986,6 +1146,7 @@ DailyDungeon_309 = DailyDungeon(
             stamina=40,
             recommended_level=70,
             unlock='2004#40|12045#106015#24',
+            enemy_elements=(2, 1),
         ),
         DailyStage(
             difficulty=5,
@@ -994,6 +1155,7 @@ DailyDungeon_309 = DailyDungeon(
             stamina=40,
             recommended_level=80,
             unlock='2004#50|13112#30903#1',
+            enemy_elements=(2, 8, 1),
         ),
     ),
     reward_preview=(('currency', 10, 400),),

@@ -29,3 +29,5 @@ class CrisisStage(Keyword):
     cost: Tuple[tuple, ...]
     reward_preview: Tuple[tuple, ...]
     unlock: str
+    # Elements of the stage's enemies (Element / element_type ids), the boss first; () if not known
+    enemy_elements: Tuple[int, ...] = ()
