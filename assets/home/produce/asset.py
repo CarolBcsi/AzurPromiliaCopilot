@@ -75,3 +75,15 @@ PRODUCE_CHECK = Asset(
         ),
     )
 )
+# Panel of a production building: 前往查看 on a locked recipe
+PRODUCE_LOCKED = Asset(
+    path=_path_, name='PRODUCE_LOCKED',
+    button=(862, 592, 1146, 626),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(965, 596, 1041, 622), color=(96, 97, 99)
+            # source='~produce_card_locked.webp'
+        ),
+    )
+)

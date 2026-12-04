@@ -56,6 +56,7 @@ class TestPlan:
 from alasio.testing.screenshot import image  # noqa: E402
 
 from assets.home.cook.asset import COOK_FINISHED, COOK_START  # noqa: E402
+from assets.home.produce.asset import PRODUCE_CHECK, PRODUCE_LOCKED  # noqa: E402
 from tasks.base.page import page_home_cook, page_home_produce  # noqa: E402
 from tasks.home.home import Home  # noqa: E402
 from tasks.home.keywords import HomeBuilding as Building  # noqa: E402
@@ -137,6 +138,19 @@ class TestPanel:
     @image('home/cook_finished.webp')
     def test_cook_is_found_first(self, main: Home):
         assert main.ui_get_current_page() == page_home_cook
+
+    @image('home/produce_card_locked.webp')
+    def test_card_locked(self, main: Home):
+        assert main.ui_get_current_page() == page_home_produce
+        assert not main.appear(PRODUCE_CHECK)
+        assert main.appear(PRODUCE_LOCKED)
+        assert main.panel_is_locked()
+        assert main.panel_selected('闪耀的星结卡')
+        main.device.screenshot = lambda: main.device.image
+        main.device.drag = lambda *args, **kwargs: None
+        assert main.panel_card([15, 2, 2]) == (22, [(1611, 15), (0, 2), (0, 2)])
+        names = ['普通的星结卡', '奇特的星结卡', '精美的星结卡', '珍贵的星结卡', '出众的星结卡', '闪耀的星结卡']
+        assert main.panel_visible_recipes(names + ['无瑕的星结卡'], tab=1, tabs=3, grid=False) == set(names)
 
 
 class TestMaterialKeys:

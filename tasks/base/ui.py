@@ -19,6 +19,8 @@ class UI(PopupHandler):
         """
         if page == page_main:
             return self.is_in_main(interval=interval)
+        if isinstance(page.check_button, (list, tuple)):
+            return any(self.appear(button, interval=interval) for button in page.check_button)
         return self.appear(page.check_button, interval=interval)
 
     def is_in_main(self, interval=0):
@@ -125,7 +127,7 @@ class UI(PopupHandler):
                     # A screen can be two pages, e.g. the cooking pot is a production panel too. The other
                     # one would be closed again while the panel fades out, closing what is under it.
                     self.interval_reset([p.check_button for p in Page.iter_pages()
-                                         if p.check_button is not None and self.appear(p.check_button)], interval=4)
+                                         if p.check_button is not None and self.ui_page_appear(p)], interval=4)
                     clicked = True
                     break
             if clicked:

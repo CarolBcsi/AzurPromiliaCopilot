@@ -90,6 +90,8 @@ def _dummy_produce(materials_by_recipe, stock_by_recipe=None):
     p.produce_select = select
     p.panel_card = panel_card
     p.panel_start = start
+    p.panel_is_locked = lambda: False
+    p.panel_visible_recipes = lambda names, **kwargs: set(names)
     return p, started
 
 
@@ -197,9 +199,26 @@ def test_locked_card_fallback_and_persistence(tmp_path):
     p.panel_set_quantity = lambda qty: True
     p.ui_goto = lambda page: None
     p.produce_open_tile = lambda tile: None
+    # Single scan sees 出众 + 珍贵 + 闪耀; 无瑕/鎏光/卓然 are absent from the list
+    visible_scans = []
 
-    # 501005 出众 fails to select (locked), falls back cleanly to 501004 珍贵
+    def panel_visible_recipes(names, tab=None, tabs=0, grid=True):
+        visible_scans.append((tab, tabs, grid, list(names)))
+        return {'出众的星结卡', '珍贵的星结卡', '闪耀的星结卡'}
+
+    p.panel_visible_recipes = panel_visible_recipes
+    cur_locked = [False]
+    p.panel_is_locked = lambda: cur_locked[0]
+
+    # 501006 闪耀 shows 前往查看 (locked=True) with stock=22; 501005 出众 fails; 501004 珍贵 crafts 3
+    selected_ids = []
+
     def produce_recipe(building, recipe, want, reserve, reserves=None, queued=0, busy=False):
+        selected_ids.append(recipe.id)
+        if recipe.id == 501006:
+            cur_locked[0] = True
+            return 0, 22, [(1611, 15), (0, 2), (0, 2)]
+        cur_locked[0] = False
         if recipe.id == 501005:
             return 0, None, []
         if recipe.id == 501004:
@@ -211,18 +230,26 @@ def test_locked_card_fallback_and_persistence(tmp_path):
     queued = {}
     busy, missing = p.produce_cards(
         HomeBuilding.find(CARD_BENCH_ID),
-        [('blue', 'auto', 10)],
+        [('blue', 'auto', 10), ('boss', 'auto', 10)],
         record, home_level=15, stock=stock, queued=queued,
         p1_reserves={CLOTH_MOON: 20}, reserve=100, tile='T',
     )
     assert not missing and busy == []
+    # Scanned once on tab 1 (星结), skipped 501007/501008/501009 without calling produce_recipe on them
+    assert len(visible_scans) == 1 and visible_scans[0][:3] == (1, 3, False)
+    assert set(selected_ids) == {501005, 501004, 501006}
     assert queued[('common_item', 1000003)] == 3
-    assert record.is_locked(501005, home_level=15)
+    for locked_id in (501005, 501006, 501007, 501008, 501009):
+        assert record.is_locked(locked_id, home_level=15)
     assert not record.is_locked(501004, home_level=15)
     assert record.count(1000003) == 2
+    assert record.count(1000004) == 22
+    assert stock[('common_item', 1000004)] == 22
 
     reloaded = CardStockRecord.for_config('cards_locked', folder=str(tmp_path))
     assert reloaded.is_locked(501005, home_level=15)
+    assert reloaded.is_locked(501006, home_level=15)
+    assert reloaded.is_locked(501009, home_level=15)
     assert not reloaded.is_locked(501005, home_level=16)
 
 

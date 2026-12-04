@@ -289,6 +289,9 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             return 0, None, []
         stock, materials = card
         logger.attr('Product', f'{recipe.cn} stock {stock}, materials {materials}')
+        if self.panel_is_locked():
+            logger.info(f'{recipe.cn} is locked on {building.cn}')
+            return 0, stock, materials
         if busy:
             return 0, stock, materials
         keys = material_keys(recipe, materials)
@@ -354,10 +357,30 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             self.ui_goto(page_home_building)
             return busy, False
 
+        # Scan visible recipes per tab once so unreached tiers aren't searched individually
+        active_tiers = [(tier, choice, target) for tier, choice, target in specs
+                        if target > 0 and choice and choice != 'none']
+        by_tab = {}
+        seen_ids = set()
+        locked_set = record.locked_recipes(home_level=home_level)
+        for tier, choice, _ in active_tiers:
+            for recipe in tier_candidates(tier, choice=choice, locked=locked_set):
+                if recipe.id in seen_ids:
+                    continue
+                seen_ids.add(recipe.id)
+                by_tab.setdefault(recipe.tab, []).append(recipe)
+        for tab_id, group in by_tab.items():
+            tab = bench.tabs.index(tab_id) if tab_id in bench.tabs else None
+            visible = self.panel_visible_recipes(
+                [r.cn for r in group], tab=tab, tabs=len(bench.tabs), grid=bench.list_type != 2,
+            )
+            for recipe in group:
+                if recipe.cn not in visible:
+                    logger.info(f'{recipe.cn} not shown on {bench.cn}, remembering')
+                    record.mark_locked(recipe.id, home_level=home_level)
+
         started = 0
-        for tier, choice, target in specs:
-            if target <= 0 or not choice or choice == 'none':
-                continue
+        for tier, choice, target in active_tiers:
             candidates = tier_candidates(tier, choice=choice, locked=record.locked_recipes(home_level=home_level))
             for recipe in candidates:
                 key = recipe.output[:2]
@@ -378,12 +401,16 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                     logger.info(f'{recipe.cn} unavailable/locked on {bench.cn}, remembering')
                     record.mark_locked(recipe.id, home_level=home_level)
                     continue
-                record.clear_locked(recipe.id)
                 record.set_card(key[1], card_stock)
                 stock[key] = card_stock
                 for mkey, (owned, need) in zip(material_keys(recipe, materials), materials):
                     if mkey is not None:
                         stock[mkey] = owned - made * need
+                if self.panel_is_locked():
+                    logger.info(f'{recipe.cn} is locked on {bench.cn}, remembering')
+                    record.mark_locked(recipe.id, home_level=home_level)
+                    continue
+                record.clear_locked(recipe.id)
                 if made:
                     started += made
                     queued[key] = queued.get(key, 0) + made
