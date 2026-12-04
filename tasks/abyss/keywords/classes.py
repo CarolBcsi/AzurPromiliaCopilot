@@ -29,7 +29,8 @@ class AbyssRoom(NamedTuple):
     level: int
     # Seconds to clear the room (the 2901 PlayableClearTime term of dungeon.failCondition), 0 if none
     time_limit: int
-    # 消耗体力 of the dungeon (needPower), as the table has it
+    # 消耗体力 of the dungeon (needPower) as the table has it. Not charged: 日渡尘影 costs no stamina (live 12-04,
+    # seven fights, the stamina only rose by its regeneration)
     stamina: int
     # Elements the page recommends for the room's team (推荐属性): 1 火 2 风 3 地 4 木 5 冰 6 水 7 雷 8 光 9 暗
     elements: Tuple[int, ...]
@@ -167,7 +168,7 @@ class AbyssStage(Keyword):
 
     @property
     def stamina(self) -> int:
-        """消耗体力 of its first room (needPower), as the table has it"""
+        """消耗体力 of its first room (needPower) as the table has it; not charged, 日渡尘影 costs no stamina"""
         return self.rooms[0].stamina if self.rooms else 0
 
     @property
