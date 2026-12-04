@@ -295,6 +295,10 @@ class Generator:
         init += [f'from .{name} import *' for name in names]
         self.files[f'tasks/{feature}/keywords/__init__.py'] = '\n'.join(init) + '\n'
 
+    def optional(self, name):
+        """Records of a dataset the projection may not have yet, [] then"""
+        return self.data.load(name) if os.path.exists(os.path.join(self.data.folder, f'{name}.json')) else []
+
     def stage_elements(self, dungeon_id):
         """Elements of a stage's enemies (stage_enemies), the boss first, () if the projection has none"""
         if self._stage_elements is None:
@@ -302,6 +306,17 @@ class Generator:
             self._stage_elements = {_int(r['id']): tuple(r['elements']) for r in self.data.load('stage_enemies')} \
                 if os.path.exists(path) else {}
         return self._stage_elements.get(_int(dungeon_id), ())
+
+    def stage_drops(self, kwargs, preview, customs=None):
+        """Add the rewards of a stage's claim (its rewardShow) and the gear it gives one of to its arguments"""
+        rewards = self.use(_refs(preview))
+        if rewards:
+            kwargs['rewards'] = rewards
+        gear = tuple(customs[_int(e['id'])] for e in preview or ()
+                     if customs and e.get('table') == 'accessory_customed' and _int(e['id']) in customs)
+        if gear:
+            kwargs['gear'] = gear
+        return kwargs
 
     @staticmethod
     def with_elements(kwargs, elements):
@@ -316,6 +331,8 @@ class Generator:
 
     def gen_dungeon(self):
         rows = self.data.load('daily_stages')
+        # Reward type 33 (accessory_customed) -> the gear it gives
+        customs = {_int(r['id']): r['gear'] for r in self.optional('gear_customs')}
         tabs, families = {}, defaultdict(list)
         for row in rows:
             tabs[_int(row['tab'])] = row
@@ -333,10 +350,11 @@ class Generator:
             kwargs.update(
                 tab=_int(top['tab']), sort=top['family_sort'] or 0,
                 difficulties=tuple(r['difficulty'] for r in stages),
-                stages=tuple(_Call('DailyStage', self.with_elements(dict(
+                stages=tuple(_Call('DailyStage', self.stage_drops(self.with_elements(dict(
                     difficulty=r['difficulty'], stage_id=_int(r['id']), dungeon_id=_int(r['dungeon_id']),
                     stamina=_int(r['cost'][0]['amount']), recommended_level=r['recommended_level'],
-                    unlock=r['unlock']), self.stage_elements(r['dungeon_id']))) for r in stages),
+                    unlock=r['unlock']), self.stage_elements(r['dungeon_id'])), r['reward_preview'], customs))
+                    for r in stages),
                 reward_preview=self.use(_refs(top['reward_preview'])),
             )
             module.add('DailyDungeon', kwargs['name'], comment=f'{kwargs["cn"]} / {_cn(top, "tab_name")}', **kwargs)
@@ -384,10 +402,10 @@ class Generator:
             stages.sort(key=lambda r: r['difficulty'])
             top = stages[-1]
             kwargs = self.kw(stages[0], 'WeeklyBoss', group)
-            body = tuple(_Call('WeeklyStage', self.with_elements(dict(
+            body = tuple(_Call('WeeklyStage', self.stage_drops(self.with_elements(dict(
                 difficulty=r['difficulty'], stage_id=_int(r['id']), dungeon_id=_int(r['dungeon_id']),
                 cost=self.use(_refs(r['cost'])), recommended_level=r['recommended_level'] or 0,
-                unlock=r['unlock']), self.stage_elements(r['dungeon_id']))) for r in stages)
+                unlock=r['unlock']), self.stage_elements(r['dungeon_id'])), r['reward_preview'])) for r in stages)
             kwargs.update(sort=stages[0]['sort'], difficulties=tuple(r['difficulty'] for r in stages),
                           stages=body, reward_preview=self.use(_refs(top['reward_preview'])))
             module.add('WeeklyBoss', kwargs['name'], comment=kwargs['cn'], **kwargs)
@@ -1275,13 +1293,22 @@ class Generator:
                 raise SystemExit(f'{what}: ranks differ between rows, GrowLine needs one line per row')
             return records[0]['ranks']
 
+        constants = {r['id']: r['value'] for r in self.optional('grow_constants')}
+
+        def gold(name):
+            # 尤尼 per experience point of a level-up, the constant is in ‱; left out where the projection has none
+            value = constants.get(name)
+            return {} if value is None else {'gold_per_exp': _round(value / 10000, 4)}
+
         module = self.module('grow', 'line', ['GrowLine', 'LevelStep', 'RankStep'])
         # A character's level cap is the 星识 condition of its levels alone: the client never reads hero_rank (the
         # projection leaves it out) and its rank pages (临阶, talent_rank) need a level but cap none
         module.add('GrowLine', 'GrowLine_1', comment='角色', id=1, name='GrowLine_1', cn='角色', en='',
-                   jp='キャラクター', kind='hero', rarity=0, levels=levels(self.data.load('hero_levels')), ranks=())
+                   jp='キャラクター', kind='hero', rarity=0, levels=levels(self.data.load('hero_levels')), ranks=(),
+                   **gold('HERO_LEVELUP_GOLD'))
         module.add('GrowLine', 'GrowLine_2', comment='奇波', id=2, name='GrowLine_2', cn='奇波', en='', jp='キボ',
-                   kind='kibo', rarity=0, levels=levels(self.data.load('kibo_levels')), ranks=())
+                   kind='kibo', rarity=0, levels=levels(self.data.load('kibo_levels')), ranks=(),
+                   **gold('PET_LEVELUP_GOLD'))
         souls = defaultdict(list)
         for row in self.data.load('soulessences'):
             souls[row['rarity']].append(row)
@@ -1293,7 +1320,8 @@ class Generator:
             module.add('GrowLine', f'GrowLine_{ident}', comment=f'灵子, rarity {rarity}', id=ident,
                        name=f'GrowLine_{ident}', cn='灵子', en='', jp='アニマ', kind='soul', rarity=rarity,
                        levels=levels(soul_levels[rarity]),
-                       ranks=ranks(same(souls[rarity], f'灵子 rarity {rarity}')) if souls[rarity] else ())
+                       ranks=ranks(same(souls[rarity], f'灵子 rarity {rarity}')) if souls[rarity] else (),
+                       **gold('WEAPON_LEVELUP_GOLD'))
         soul = self.module('grow', 'soul', ['Soul'])
         for row in sorted(self.data.load('soulessences'), key=lambda r: _int(r['id'])):
             kwargs = self.kw(row, 'Soul', _int(row['id']))
@@ -1313,7 +1341,62 @@ class Generator:
             kwargs = self.kw(row, 'WorldDifficulty', _int(row['id']))
             kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
             difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('grow', [module, soul, exp, difficulty])
+        modules = [module, soul, exp, difficulty]
+        if os.path.exists(os.path.join(self.data.folder, 'talent_ranks.json')):
+            modules += self.gen_talent(items)
+        self.finish('grow', modules)
+
+    def gen_talent(self, items):
+        """星赐临阶 ranks and runes, rune recipes and boxes, gear with its level costs, gear qualities"""
+        def item_kw(cls, ident, record):
+            # Named after the item, as the game names runes and boxes
+            row = items.get(('common_item', ident)) or record
+            self.use((('common_item', ident, None),))
+            return dict(id=ident, name=f'{cls}_{ident}', **self.data.texts(row))
+
+        heroes = {_int(r['id']): r for r in self.data.load('heroes')}
+        talent = self.module('grow', 'talent', ['RuneBox', 'RuneRecipe', 'TalentRank', 'TalentRune'])
+        for row in sorted(self.data.load('talent_ranks'), key=lambda r: (r['hero'], r['rank'])):
+            ident = _int(row['id'])
+            hero = heroes.get(row['hero'])
+            texts = self.data.texts(hero) if hero else {'cn': '', 'en': '', 'jp': ''}
+            kwargs = dict(id=ident, name=f'TalentRank_{ident}', **texts, hero=row['hero'], rank=row['rank'],
+                          runes=tuple(row['runes']), cost=self.use(_refs(row['cost'])), level=row['level'] or 0,
+                          condition=row['condition'] or '', attributes=row['attributes'] or '')
+            if not row['visible']:
+                kwargs['visible'] = False
+            talent.add('TalentRank', kwargs['name'], comment=f'{texts["cn"]} {row["rank"]}', **kwargs)
+        for row in sorted(self.data.load('talent_runes'), key=lambda r: _int(r['id'])):
+            ident = _int(row['id'])
+            item = _int(row['item'].partition(':')[2])
+            self.use((('common_item', item, None),))
+            kwargs = dict(self.kw(row, 'TalentRune', ident), item=item, quality=row['quality'] or 0,
+                          tier=row['tier'] or '', uni=row['uni'] or 0, cost=self.use(_refs(row['cost'])),
+                          skill=tuple(row['skill']), attributes=row['attributes'] or '', type=row['type'] or '',
+                          drop=bool(row['drop']))
+            talent.add('TalentRune', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('rune_recipes'), key=lambda r: _int(r['id'])):
+            kwargs = item_kw('RuneRecipe', _int(row['id']), row)
+            kwargs.update(materials=self.use(_refs(row['materials'])), condition=row['condition'] or '')
+            talent.add('RuneRecipe', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('rune_boxes'), key=lambda r: _int(r['id'])):
+            kwargs = item_kw('RuneBox', _int(row['id']), row)
+            kwargs.update(contents=self.use(_refs(row['contents'])), use_type=row['use_type'] or 0)
+            talent.add('RuneBox', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        gear = self.module('grow', 'gear', ['Gear', 'GearQuality'])
+        for row in sorted(self.data.load('gear'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'Gear', _int(row['id']))
+            kwargs.update(rarity=row['rarity'] or 0, slot=row['slot'] or 0, set=row['set'] or 0,
+                          position=row['position'] or 0,
+                          levels=tuple(self.use(_refs(level['cost'])) for level in row['levels']))
+            if row['element']:
+                kwargs['element'] = row['element']
+            gear.add('Gear', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        for row in sorted(self.data.load('gear_qualities'), key=lambda r: _int(r['id'])):
+            kwargs = self.kw(row, 'GearQuality', _int(row['id']))
+            kwargs.update(value=row['value'] or 0)
+            gear.add('GearQuality', kwargs['name'], comment=kwargs['cn'], **kwargs)
+        return [talent, gear]
 
     def gen_doors(self):
         """Doors between scenes (scene_doors) and the points quests and doors move the player to (scene_points)"""
