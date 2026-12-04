@@ -126,19 +126,16 @@ def make_projection(folder):
     }
     data.update(world_projection(folder))
     data.update(grow_projection())
+    data.update(abyss_projection())
     for name, value in data.items():
         with open(os.path.join(folder, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump(value, f, ensure_ascii=False)
 
 
 def grow_projection():
-    """Minimal progression datasets: two heroes with the same ranks, a 灵子, level curves, an experience item"""
-    ranks = [{'rank': 0, 'level_cap': 50, 'condition': '2009|3',
-              'cost': [ref('currency', 2, 1), ref('currency', 2, 20000)]},
-             {'rank': 1, 'level_cap': 60, 'condition': '', 'cost': []}]
+    """Minimal progression datasets: two heroes, a 灵子 with a rank, level curves, an experience item"""
     return {
-        'heroes': [{'id': str(i), 'name': zh(n), 'ranks': ranks}
-                   for i, n in ((199001, '星临者'), (101010, '涂山小玉'))],
+        'heroes': [{'id': str(i), 'name': zh(n)} for i, n in ((199001, '星临者'), (101010, '涂山小玉'))],
         'hero_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
                         {'level': 2, 'exp': 15, 'condition': '2004|20'}],
         'kibo_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
@@ -150,6 +147,41 @@ def grow_projection():
                                {'rarity': 2, 'level': 2, 'exp': 15, 'exp_all': 10}],
         'exp_items': [{'item': 'common_item:400101', 'exp': 100, 'target': 'hero_soul', 'quality': 0}],
         'world_difficulties': [{'id': '3', 'name': zh('进阶'), 'note': zh('lv.11-lv.60'), 'task': 991030}],
+    }
+
+
+def abyss_projection():
+    """Minimal 日渡尘影 datasets: a fixed mode of two stages, the rotating mode, a rotation of a two-team stage"""
+    room = {'dungeon': '34760', 'monster_level': 40, 'time_limit': 300, 'fail_condition': '2901#300||3009#1',
+            'need_power': 20, 'elements': [2], 'buff_group': None, 'buff_choices': []}
+    tasks = [{'condition': '3006#99999', 'text': zh('击败所有敌人')},
+             {'condition': '60007#0#1', 'text': zh('无人倒地')}]
+    stage = {'id': '10001', 'name': zh('塑流圜影Ⅰ'), 'mode': 1, 'index': 1, 'rotation': None, 'teams': 1,
+             'rooms': [room], 'stars': 3, 'star_tasks': tasks, 'first_clear_reward': [ref('currency', 3, 40)],
+             'unlock': None, 'environment_buff': '1010001'}
+    rotating_room = dict(room, time_limit=600, buff_group=101001, buff_choices=['2101001', '2101002'])
+    return {
+        'abyss_modes': [
+            {'id': '1', 'name': zh('塑流圜影'), 'type': 1, 'unlock': None, 'stages': ['10001', '10002'],
+             'milestone_group': 10001, 'direct_pass': []},
+            {'id': '3', 'name': zh('汐变圜影'), 'type': 2, 'unlock': '13111#10002', 'stages': [],
+             'milestone_group': None, 'direct_pass': [{'best': 7, 'skip': 4}, {'best': 6, 'skip': 3}]}],
+        'abyss_stages': [
+            dict(stage, id='10002', name=zh('塑流圜影Ⅱ'), index=2, unlock='13111#10001',
+                 rooms=[dict(room, dungeon='34770', monster_level=45)]),
+            stage,
+            dict(stage, id='101001', name=zh('汐变圜影Ⅰ'), mode=3, rotation=1, teams=2, environment_buff=None,
+                 rooms=[dict(rotating_room, dungeon='35120', monster_level=70, elements=[2, 1]),
+                        dict(rotating_room, dungeon='35130', monster_level=72, elements=[8])])],
+        'abyss_milestones': [{'id': '10002', 'group': 10001, 'stars': 6, 'reward': [ref('currency', 3, 10)]},
+                             {'id': '10001', 'group': 10001, 'stars': 3, 'reward': [ref('currency', 3, 10)]},
+                             {'id': '101001', 'group': 101001, 'stars': 3, 'reward': [ref('currency', 3, 10)]}],
+        'abyss_rotations': [{'id': '1', 'start': '2026-11-26 04:00:00', 'end': '2026-12-22 04:00:00',
+                             'stages': ['101001'], 'milestone_group': 101001, 'environment_buff': '1101001'}],
+        'abyss_buffs': [{'id': '2101001', 'name': zh('破限'), 'desc': zh('全队伤害提升'),
+                         'desc_choice': zh('全队伤害提升')}],
+        'abyss_texts': [{'id': 'notice_ui_abyys_3', 'name': zh('需要通关上一难度才能解锁')},
+                        {'id': 'ui_abbys_rewardname', 'name': zh('获得{0}颗星星')}],
     }
 
 
@@ -241,6 +273,12 @@ def world_projection(folder):
                                {'id': '11', 'name': {}, 'action': 1, 'ability': '', 'priority': 0, 'range': 2.0,
                                 'icon': None}],
         'world_gates': [
+            {'id': '200135', 'scene': 101, 'plane': 101000, 'kind': 'air_wall',
+             'resource': 'pre_airwall_neutralfield_02.prefab', 'position': [0.01, 0.0, 0.0], 'rotation': [0, 0, 0],
+             'scale': 0.0, 'regions': [], 'appear': None, 'disappear': None, 'initially_off': False, 'story': None,
+             'lines': [], 'trigger': None, 'trigger_config': None, 'buff': None,
+             'shape': {'lines': [[[0, 0], [1000, 0], [1000, 1000], [0, 1000], [0, 0]]], 'boxes': [], 'spheres': []},
+             'border_reach': {'101004': 0.073, '101001': 0.88}, 'lines_hold_arrival': [True]},
             {'id': '200943', 'scene': 100, 'plane': 100000, 'kind': 'air_wall',
              'resource': 'pre_airwall_forestfield_01_storm.prefab', 'position': [0.01, 0.0, 0.0],
              'rotation': [0, 0, 0], 'scale': 0.0, 'regions': [100000], 'appear': None,
@@ -332,15 +370,32 @@ def test_generation_idempotent(tmp_path):
     assert "refresh=(4, '040000')" in files['tasks/home/keywords/shop.py']
     assert 'time_reduct=9000' in files['tasks/home/keywords/labor.py']
     assert 'limits=((1, 1), (15, 1))' in files['tasks/home/keywords/building.py']
-    # Progression: one line for all heroes, the 星识等级 of a level, the world difficulty of a breakthrough
+    # Progression: one line for all heroes, capped by the 星识等级 of a level only (no breakthrough), 灵子 ranks
     line = files['tasks/grow/keywords/line.py']
     assert 'LevelStep(level=2, exp=15, player_level=20)' in line
-    assert "cost=(('currency', 2, 1), ('currency', 2, 20000))" in line and 'world_difficulty=3' in line
+    assert 'ranks=()' in line[line.index('GrowLine_1 ='):line.index('GrowLine_2 =')]
+    assert ("RankStep(rank=1, level_cap=30, cost=(('currency', 2, 10000),), world_difficulty=0, player_level=20)"
+            in line)
     assert 'GrowLine_12' in line
     assert 'exp=100' in files['tasks/grow/keywords/exp.py'] and 'Item_400101' in item
     assert "note='lv.11-lv.60'" in files['tasks/grow/keywords/difficulty.py']
     soul = files['tasks/grow/keywords/soul.py']
     assert "cn='远古秘钥'" in soul and 'rarity=2' in soul
+    # 日渡尘影: teams, rotations and milestone stars of the modes; a room per team, in unlock order
+    mode = files['tasks/abyss/keywords/mode.py']
+    assert 'milestones=(3, 6)' in mode and 'rotations=(1,)' in mode and 'direct_pass=((7, 4), (6, 3))' in mode
+    assert 'teams=2' in mode[mode.index('AbyssMode_3 ='):]
+    stage = files['tasks/abyss/keywords/stage.py']
+    assert stage.index('AbyssStage_10001 =') < stage.index('AbyssStage_10002 =') < stage.index('AbyssStage_101001 =')
+    assert 'dungeon_id=35120' in stage and 'buff_choices=(2101001, 2101002)' in stage and 'max_stars=3' in stage
+    assert "AbyssStarTask(condition='60007#0#1', text='无人倒地')" in stage
+    assert "first_clear=(('currency', 3, 40),)" in stage
+    assert "cn='获得6颗星星'" in files['tasks/abyss/keywords/milestone.py']
+    rotation = files['tasks/abyss/keywords/rotation.py']
+    assert "start='2026-11-26 04:00:00'" in rotation and "cn='汐变圜影'" in rotation and 'milestones=(3,)' in rotation
+    text = files['tasks/abyss/keywords/text.py']
+    assert 'AbyssText_notice_ui_abyys_3 = ' in text and "key='notice_ui_abyys_3'" in text
+    assert "desc='全队伤害提升'" in files['tasks/abyss/keywords/buff.py']
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
@@ -432,6 +487,9 @@ def test_generation_idempotent(tmp_path):
     assert 'WorldGate_200943' in gate and 'regions=(100005,)' in gate and "disappear='12045#106019#4'" in gate
     assert "cn='呜哇…那边看起来很不妙，我们还是…不要过去吧…'" in gate
     assert 'footprint=((-500, 300), (-300, 200), (-250, 450), (-450, 550))' in gate and 'buff=4001' in gate
+    # the permanent border: its loop, the arrival inside, each region's reachable share
+    assert 'keeps_inside=True' in gate and 'region_reach=((101001, 0.88), (101004, 0.073))' in gate
+    assert 'loop=((0, 0), (1000, 0), (1000, 1000), (0, 1000), (0, 0))' in gate
 
 
 def test_stale_icon_removed(tmp_path):

@@ -1,0 +1,428 @@
+"""
+Placement on two homesteads: one before 家园扩建·一 (1号建筑区 and 2号建筑区) and one after it (their 2阶扩建), each
+with ground taken by the player near the spawn. The scene is simulated with the frames of the live homestead: the
+HUD in a building area (快捷栏) or outside it, 建造模式 with ✓ lit or 建筑重合, 耕作模式 with the hoe lit or grey.
+"""
+import os
+
+import numpy as np
+import pytest
+from alasio.base.image.imfile import image_load
+
+from module.config.config import Config
+from tasks.home.home import Home
+from tasks.home.place import (
+    FIELD_SIZE, PLACE_RUN, PlaceMemory, area_holds, building_size, footprint, footprint_high, footprint_low,
+    home_areas, place_areas, place_cells, place_order, place_search, place_spots, spot_area, spot_key)
+from tasks.home.construct import CONSTRUCT_ORDER
+from tasks.home.scene import SCENE_SPAWN
+from tests.sim import SimDevice
+
+FOLDER = os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home')
+
+
+def frame(name):
+    return image_load(os.path.join(FOLDER, f'{name}.webp'))
+
+
+FRAMES = {name: frame(name) for name in (
+    'scene_area', 'scene_spawn', 'scene_build_fits', 'scene_build_overlap', 'scene_farm_mode',
+    'scene_farm_mode_snap')}
+# 耕作模式 with 吸附对齐 on and free ground: the grey hoe of the snap frame lit up like on the first frame
+FRAMES['farm_lit'] = FRAMES['scene_farm_mode_snap'].copy()
+FRAMES['farm_lit'][490:575, 1015:1100] = FRAMES['scene_farm_mode'][490:575, 1015:1100]
+
+
+def overlap(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+class SimHome(SimDevice):
+    """
+    The homestead scene: the character at `position`, the rectangles (x1, z1, x2, z2) of what stands on the ground,
+    the 快捷栏 {cell: [building id, count]}. A building stands centred on the character, its short side along x;
+    a field on the 2 m grid of 吸附对齐.
+    """
+
+    def __init__(self, clock, expansion, taken=(), bar=None, unreachable=(), caps=(44, 20)):
+        self.areas = place_areas(expansion)
+        self.position = SCENE_SPAWN
+        self.taken = [tuple(r) for r in taken]
+        self.bar = {cell: list(v) for cell, v in (bar or {}).items()}
+        self.unreachable = set(unreachable)
+        self.mode = 'scene'
+        self.cell = None
+        self.snap = False
+        self.fields = [0, 0]
+        self.caps = caps
+        self.card = 0
+        self.placed = []
+        self.walks = []
+        super().__init__(clock)
+
+    def in_area(self, rect):
+        return any(a.start[0] <= rect[0] and rect[2] <= a.end[0] and a.start[1] <= rect[1] and rect[3] <= a.end[1]
+                   for a in self.areas)
+
+    def building_rect(self):
+        short, long = footprint(building_size(self.bar[self.cell][0]))
+        x, z = round(self.position[0] - short / 2), round(self.position[1] - long / 2)
+        return x, z, x + short, z + long
+
+    def field_rect(self):
+        x, z = np.floor(self.position[0] / 2) * 2, np.floor(self.position[1] / 2) * 2
+        return float(x), float(z), float(x + 2), float(z + 2)
+
+    def fits(self, rect):
+        return self.in_area(rect) and not any(overlap(rect, r) for r in self.taken)
+
+    def in_building_area(self):
+        x, z = self.position
+        return self.in_area((x, z, x, z))
+
+    def render(self):
+        if self.mode == 'build':
+            return FRAMES['scene_build_fits' if self.fits(self.building_rect()) else 'scene_build_overlap']
+        if self.mode == 'farm':
+            if not self.snap:
+                return FRAMES['scene_farm_mode']
+            fits = self.fields[self.card] < self.caps[self.card] and self.fits(self.field_rect())
+            return FRAMES['farm_lit' if fits else 'scene_farm_mode_snap']
+        return FRAMES['scene_area' if self.in_building_area() else 'scene_spawn']
+
+    def on_click(self, button):
+        name = button.name
+        if self.mode == 'scene':
+            if name.startswith('SHORTCUT_') and self.in_building_area():
+                cell = int(name.split('_')[1])
+                if self.bar.get(cell, [0, 0])[1] > 0:
+                    self.mode, self.cell = 'build', cell
+            elif name == 'FARM_MODE_ENTER' and self.in_building_area():
+                self.mode = 'farm'
+        elif self.mode == 'build':
+            if name == 'BUILD_CONFIRM' and self.fits(self.building_rect()):
+                self.taken.append(self.building_rect())
+                self.placed.append((self.bar[self.cell][0], self.position))
+                self.bar[self.cell][1] -= 1
+                self.mode = 'scene'
+            elif name == 'BUILD_CANCEL':
+                self.mode = 'scene'
+        elif self.mode == 'farm':
+            if name == 'FARM_SNAP_OFF':
+                self.snap = True
+            elif name == 'FARM_MODE_EXIT':
+                self.mode = 'scene'
+            elif name == 'FIELD_CARD_DRY':
+                self.card = 0
+            elif name == 'FIELD_CARD_GOOD':
+                self.card = 1
+            elif name == 'FIELD_HOE' and self.fields[self.card] < self.caps[self.card] \
+                    and self.fits(self.field_rect()):
+                self.taken.append(self.field_rect())
+                self.fields[self.card] += 1
+
+    def goto(self, spot):
+        self.walks.append(tuple(spot))
+        if tuple(spot) in self.unreachable:
+            return False
+        self.position = tuple(spot)
+        return True
+
+    def step(self, direction):
+        dx, dz = {'right': (1, 0), 'left': (-1, 0), 'up': (0, 1), 'down': (0, -1)}[direction]
+        self.position = (self.position[0] + dx, self.position[1] + dz)
+        # walking out of the area ends the farm mode
+        if self.mode == 'farm' and not self.in_building_area():
+            self.mode = 'scene'
+
+
+def home(device, memory, level=38, expanded=True, plots=0):
+    main = Home(Config('template', task='Home'), device=device)
+    main.config.HomeLevel.Value = level
+    main.config.HomeBuild.Expanded = int(expanded)
+    main.hub_chips = {'workers': 0, 'plots': plots, 'pasture': 0}
+    main.place_memory = memory
+    main.world_goto = lambda plane, spot, threshold=None: device.goto(spot)
+    main.nav_walk = lambda plane: None
+    main.scene_enter = lambda: None
+    main.scene_leave = lambda: None
+    main.field_step = device.step
+    main.field_counts = lambda: ((device.fields[0], device.caps[0]), (device.fields[1], device.caps[1]))
+    main.build_shortcut_cells = lambda: {c: v[1] for c, v in device.bar.items() if v[1] > 0}
+    return main
+
+
+# Before 家园扩建·一: the player's fields fill the west half of 1号建筑区, next to the spawn
+LAYOUT_SMALL = dict(expansion=1, taken=[(-64, -30, -44, -5)])
+# After it: fields along the north path and a row of the player's buildings in the south, by the spawn
+LAYOUT_LARGE = dict(expansion=2, taken=[(-64, 5, -40, 13), (-64, -18, -30, -5), (-30, -9, -20, -5)])
+
+
+class TestAreas:
+    def test_small(self):
+        areas = place_areas(1)
+        assert [a.id for a in areas] == [101, 102]
+        assert [len(place_cells(a)) for a in areas] == [15, 15]
+
+    def test_large(self):
+        # 家园扩建等级 2: each group takes its 2阶扩建, which holds the area it replaces
+        areas = place_areas(2)
+        assert [a.id for a in areas] == [104, 103]
+        assert [len(place_cells(a)) for a in areas] == [28, 28]
+
+    def test_spots_cover_the_areas(self):
+        for expansion in (1, 2):
+            areas = place_areas(expansion)
+            for size in [FIELD_SIZE] + [building_size(b) for b in CONSTRUCT_ORDER]:
+                spots = place_spots(areas, size)
+                assert spots
+                # each spot holds the footprint either way round
+                assert all(any(area_holds(a, s, footprint(size)) for a in areas) for s in spots)
+            # small footprints at the quarters of the cells, the large ones in their middle
+            cells = sum(len(place_cells(a)) for a in areas)
+            assert len(place_spots(areas, (2, 4))) == cells * 4
+            assert len(place_spots(areas, (7, 7))) == cells
+
+    def test_order(self):
+        # the nearest walk from the spawn first: the corner of 1号建筑区 by the path, then of 2号建筑区
+        spots = place_order(place_spots(place_areas(1), (7, 7)), SCENE_SPAWN)
+        assert spots[:2] == [(-60.0, -9.2), (-60.0, 9.2)]
+        d = [np.hypot(s[0] - SCENE_SPAWN[0], s[1] - SCENE_SPAWN[1]) for s in spots]
+        assert d == sorted(d)
+
+    def test_walk_grid(self):
+        # on the walk grid of the homestead the corner by the spawn stays first
+        from tasks.map.route.walk import load_walk
+        walk = load_walk(701001)
+        assert walk is not None
+        spots = place_order(place_spots(place_areas(2), (7, 7)), SCENE_SPAWN, walk=walk)
+        assert len(spots) == 56
+        assert spots[0] == (-59.8, -9.9)
+
+    def test_sizes(self):
+        # every building HomeConstruct crafts has its footprint
+        assert all(building_size(b) for b in CONSTRUCT_ORDER)
+        # home_object.homeItemSize of the first level: 熔炉 2x4, the dorm 7x7, the display 2x2
+        assert (building_size(2004), building_size(5001), building_size(13010)) == ((2, 4), (7, 7), (2, 2))
+        assert footprint_low([(3, 4), (2, 2), (7, 7)]) == (2, 2)
+        assert footprint_high([(2, 4), (3, 3)]) == (3, 4)
+
+    def test_data(self):
+        # the building areas of home_block: 1号建筑区 40x25, its 2阶扩建 59x39; the ranch and the strolling areas out
+        sizes = {a.id: (a.end[0] - a.start[0], a.end[1] - a.start[1]) for a in home_areas()}
+        assert sizes == {101: (40, 25), 102: (40, 25), 103: (59, 39), 104: (59, 39)}
+
+
+class TestMemory:
+    def test_full(self):
+        memory = PlaceMemory(Config('template', task='Home'))
+        spot = (-60.0, -9.2)
+        memory.mark(spot, (2, 4))
+        # no larger footprint fits where a 2x4 did not, either way round
+        assert memory.is_full(spot, (4, 2)) and memory.is_full(spot, (7, 7)) and memory.is_full(spot, (3, 4))
+        assert not memory.is_full(spot, (2, 2)) and not memory.is_full(spot, (3, 3))
+        # something put there: full for all
+        memory.taken(spot)
+        assert memory.is_full(spot, (2, 2))
+        assert memory.full[spot_key(spot)] == [(2, 2)]
+
+    def test_key(self):
+        memory = PlaceMemory(Config('template', task='Home'))
+        memory.check([38, 2, 4])
+        memory.taken((-60.0, -9.2))
+        memory.check([38, 2, 4])
+        assert memory.full
+        # a field removed by hand: 5 on the hub
+        memory.check([38, 2, 5])
+        assert not memory.full
+
+    def test_file(self, tmp_path):
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        assert memory.waiting == 0 and not memory.full
+        memory.mark((-60.0, -9.2), (3, 3))
+        memory.waiting, memory.crafted, memory.ready = 2, [8001, 13010], 1764756000
+        memory.save([38, 2, 0])
+        loaded = PlaceMemory('alas', folder=str(tmp_path))
+        assert loaded.key == [38, 2, 0]
+        assert loaded.is_full((-60.0, -9.2), (3, 4)) and not loaded.is_full((-60.0, -9.2), (2, 2))
+        assert (loaded.waiting, loaded.crafted, loaded.ready) == (2, [8001, 13010], 1764756000)
+        assert loaded.sizes() == [(3, 3), (2, 2)]
+        # all placed: nothing waits
+        loaded.waiting = 0
+        loaded.save()
+        assert PlaceMemory('alas', folder=str(tmp_path)).crafted == []
+
+
+@pytest.mark.parametrize('layout', [LAYOUT_SMALL, LAYOUT_LARGE], ids=['small', 'large'])
+class TestPlaceBuildings:
+    def run(self, clock, tmp_path, layout, bar):
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'], bar=bar)
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        memory.waiting = sum(v[1] for v in bar.values())
+        memory.crafted = [v[0] for v in bar.values() for _ in range(v[1])]
+        main = home(device, memory, expanded=layout['expansion'] == 2)
+        memory.check(main.place_key(0))
+        return device, memory, main
+
+    def test_first_fit(self, clock, tmp_path, layout):
+        # 元素星楔 3x3 and a 奇波展示台 2x2 crafted
+        device, memory, main = self.run(clock, tmp_path, layout, {0: [8001, 1], 1: [13010, 1]})
+        assert main.build_buildings() == 2
+        assert memory.waiting == 0
+        # each on free ground of an open area, nothing of the player's moved
+        assert len(device.placed) == 2
+        for rect in device.taken[len(layout['taken']):]:
+            assert device.in_area(rect)
+            assert not any(overlap(rect, r) for r in layout['taken'])
+        # the spots tried are spots of the areas, every one is remembered full or holds what was placed
+        candidates = place_spots(place_areas(layout['expansion']), (3, 3))
+        assert all(s in candidates for s in device.walks)
+        assert all(memory.is_full(s, (3, 3)) for s in device.walks)
+        assert not any(s in main.build_spots((3, 3)) for s in device.walks)
+        # the search starts in the area of the spot nearest the spawn, the next one goes on from the last placed
+        areas = place_areas(layout['expansion'])
+        first = place_order(candidates, SCENE_SPAWN)[0]
+        assert spot_area(device.walks[0], areas) == spot_area(first, areas)
+        assert memory.last == device.placed[-1][1]
+
+    def test_rerun_skips_full(self, clock, tmp_path, layout):
+        device, memory, main = self.run(clock, tmp_path, layout, {0: [8001, 1]})
+        assert main.build_buildings() == 1
+        memory.save(main.place_key(0))
+        first = list(device.walks)
+        assert len(first) > 1
+        # the next 元素星楔: the spots found full and the one taken are not walked to again
+        device.bar = {0: [8001, 1]}
+        device.walks = []
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        memory.waiting, memory.crafted = 1, [8001]
+        main.place_memory = memory
+        memory.check(main.place_key(0))
+        assert main.build_buildings() == 1
+        assert device.walks and not set(device.walks) & set(first)
+        assert device.placed[1][1] != device.placed[0][1]
+
+    def test_large_building(self, clock, tmp_path, layout):
+        # 夏露露风宿舍 7x7 goes to the middle of a free cell
+        device, memory, main = self.run(clock, tmp_path, layout, {2: [5001, 1]})
+        assert main.build_buildings() == 1
+        building, spot = device.placed[0]
+        assert building == 5001
+        assert spot in place_spots(place_areas(layout['expansion']), (7, 7))
+
+    def test_empty_bar(self, clock, tmp_path, layout):
+        # placed by hand meanwhile: nothing waits any more, nothing is tried
+        device, memory, main = self.run(clock, tmp_path, layout, {})
+        memory.waiting, memory.crafted = 1, [8001]
+        assert main.build_buildings() == 0
+        assert memory.waiting == 0
+        assert device.clicks == []
+
+    def test_unreachable(self, clock, tmp_path, layout):
+        # the spot nearest the spawn is never reached: remembered, the next one tried
+        order = place_order(place_spots(place_areas(layout['expansion']), (3, 3)), SCENE_SPAWN)
+        device, memory, main = self.run(clock, tmp_path, layout, {0: [8001, 1]})
+        device.unreachable = {order[0]}
+        assert main.build_buildings() == 1
+        assert memory.is_full(order[0], (2, 2))
+
+
+@pytest.mark.parametrize('layout', [LAYOUT_SMALL, LAYOUT_LARGE], ids=['small', 'large'])
+class TestPlaceFields:
+    def test_fields(self, clock, tmp_path, layout):
+        # 6 fields to place, 旱田 at 40 of 44: 4 旱田 and 2 良田
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'])
+        device.fields = [40, 0]
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        main = home(device, memory, expanded=layout['expansion'] == 2, plots=6)
+        memory.check(main.place_key(6))
+        assert main.build_fields(6) == 6
+        assert device.fields == [44, 2]
+        for rect in device.taken[len(layout['taken']):]:
+            assert device.in_area(rect)
+            assert not any(overlap(rect, r) for r in layout['taken'])
+        # the spots where no field fitted are remembered, and the one the fields started from
+        assert device.walks
+        assert all(memory.is_full(s, FIELD_SIZE) for s in device.walks)
+
+    def test_build(self, clock, tmp_path, layout, monkeypatch):
+        # the whole step: the 2 fields the hub counts, the memory saved with the counts the hub will show
+        from tasks.home import scene
+        device = SimHome(clock, layout['expansion'], taken=layout['taken'])
+        device.fields = [42, 20]
+        memory = PlaceMemory('alas', folder=str(tmp_path))
+        main = home(device, memory, expanded=layout['expansion'] == 2, plots=2)
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: memory)
+        assert main.build() == 2
+        loaded = PlaceMemory('alas', folder=str(tmp_path))
+        assert loaded.key == main.place_key(0)
+        assert loaded.full
+
+
+# Like the homestead of this account in December 2026: the owner's mines, pots and fields all round the spawn in both
+# areas, APC's buildings of the first round north-east; free ground only at the far, expanded ends
+LAYOUT_DENSE = dict(expansion=2, taken=[(-64, -44, -30, -5), (-64, 5, -24, 30), (-24, 20, -12, 44)])
+# Built on at both ends of the north area, the south one full: free ground in the middle of the north area only
+LAYOUT_RING = dict(expansion=2, taken=[(-64, -44, -5, -5), (-64, 5, -40, 44), (-22, 5, -5, 44)])
+
+
+def measure(layout, placements, new):
+    """
+    Place `placements` buildings of 3x3, one a run, the memory kept between the runs, on a geometric homestead.
+
+    Args:
+        new (bool): The search of place_search() from the last placement, else the plain walk order from the spawn
+
+    Returns:
+        list[int]: Spots tried for each placement
+    """
+    areas = place_areas(layout['expansion'])
+    taken = [tuple(r) for r in layout['taken']]
+    memory = PlaceMemory(Config('template', task='Home'))
+    size = (3, 3)
+
+    def fits(spot):
+        x, z = spot
+        rect = (x - 1.5, z - 1.5, x + 1.5, z + 1.5)
+        return any(area_holds(a, spot, size) for a in areas) and not any(overlap(rect, r) for r in taken)
+
+    tried = []
+    for _ in range(placements):
+        count = 0
+        start = memory.last if new and memory.last else SCENE_SPAWN
+        spots = [s for s in place_order(place_spots(areas, size), start) if not memory.is_full(s, size)]
+        search = place_search(spots, areas, memory, size) if new else iter(spots)
+        for spot in search:
+            count += 1
+            if fits(spot):
+                x, z = spot
+                taken.append((x - 1.5, z - 1.5, x + 1.5, z + 1.5))
+                if new:
+                    memory.place(spot, size)
+                else:
+                    memory.taken(spot)
+                break
+            memory.mark(spot, size)
+        tried.append(count)
+    return tried
+
+
+class TestSearchSpeed:
+    @pytest.mark.parametrize('layout', [LAYOUT_SMALL, LAYOUT_LARGE, LAYOUT_DENSE, LAYOUT_RING],
+                             ids=['small', 'large', 'dense', 'ring'])
+    def test_fewer_spots(self, layout):
+        old = measure(layout, 6, new=False)
+        new = measure(layout, 6, new=True)
+        print(f'spots tried per placement: before {old} = {sum(old)}, after {new} = {sum(new)}')
+        # every building is placed both ways
+        assert all(n > 0 for n in old + new)
+        assert sum(new) <= sum(old)
+        # after the first, the next one goes beside the last
+        assert all(n <= 2 for n in new[1:])
+
+    def test_dense(self):
+        # the first placement on a homestead full round the spawn: far fewer spots than the plain walk order
+        old = measure(LAYOUT_DENSE, 1, new=False)
+        new = measure(LAYOUT_DENSE, 1, new=True)
+        assert new[0] * 2 < old[0]
+        assert new[0] <= 2 * PLACE_RUN + 2

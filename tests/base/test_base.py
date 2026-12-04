@@ -62,6 +62,14 @@ class TestControl:
         assert calls[2:] == [['input', 'text', '120'], ['input', 'keyevent', '66']]
         assert control.is_ime_shown()
 
+    def test_input_number(self):
+        # a number field: its box opens with the number selected, the digits replace it; deleting it would leave
+        # the field's least, 1, in front of them (live 2026-12-04: 1 + 43 clamped to 100)
+        calls = []
+        control = self.control(calls)
+        control.input_text('43', clear=False)
+        assert calls == [('check', 'INPUT_TEXT'), ['input', 'text', '43'], ['input', 'keyevent', '66']]
+
 
 def test_random_rectangle_vector():
     box = (100, 200, 500, 600)

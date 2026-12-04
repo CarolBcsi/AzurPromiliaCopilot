@@ -30,8 +30,6 @@ class HomeFarm(a.GroupBase):
 
 class HomeBuild(a.GroupBase):
     Enable: bool = False
-    NoLandLevel: int = 0
-    Waiting: int = 0
     Expanded: int = 0
     ExpandTried: str = ''
 
@@ -51,7 +49,6 @@ LITERAL_HomeCook_Recipe = t.Literal[
 
 
 class HomeCook(a.GroupBase):
-    Enable: bool = True
     Recipe: LITERAL_HomeCook_Recipe = 'HomeCooking_1051'
     TargetStock: e.Annotated[int, m.Meta(ge=1, le=999)] = 20
     MaterialReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 0
@@ -118,7 +115,6 @@ class HomeFeed(a.GroupBase):
 
 
 class HomeHatch(a.GroupBase):
-    Enable: bool = True
     Incubate: bool = True
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 20
 
@@ -139,7 +135,6 @@ LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']
 
 
 class HomeProduce(a.GroupBase):
-    Enable: bool = False
     Orders: t.Tuple[LITERAL_HomeProduce_Orders, ...] = ('high', 'middle', 'normal')
     MaterialReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 100
 

@@ -116,44 +116,7 @@ GrowLine_1 = GrowLine(
         LevelStep(level=99, exp=30000, player_level=70),
         LevelStep(level=100, exp=30500, player_level=70),
     ),
-    ranks=(
-        RankStep(
-            rank=0,
-            level_cap=50,
-            cost=(('currency', 2, 1), ('currency', 2, 20000)),
-            world_difficulty=3,
-            player_level=0,
-        ),
-        RankStep(
-            rank=1,
-            level_cap=60,
-            cost=(('currency', 2, 1), ('currency', 2, 40000)),
-            world_difficulty=4,
-            player_level=0,
-        ),
-        RankStep(
-            rank=2,
-            level_cap=70,
-            cost=(('currency', 2, 1), ('currency', 2, 60000)),
-            world_difficulty=5,
-            player_level=0,
-        ),
-        RankStep(
-            rank=3,
-            level_cap=80,
-            cost=(('currency', 2, 1), ('currency', 2, 80000)),
-            world_difficulty=6,
-            player_level=0,
-        ),
-        RankStep(
-            rank=4,
-            level_cap=90,
-            cost=(('currency', 2, 1), ('currency', 2, 100000)),
-            world_difficulty=7,
-            player_level=0,
-        ),
-        RankStep(rank=5, level_cap=100, cost=(), world_difficulty=0, player_level=0),
-    ),
+    ranks=(),
 )
 # 奇波
 GrowLine_2 = GrowLine(

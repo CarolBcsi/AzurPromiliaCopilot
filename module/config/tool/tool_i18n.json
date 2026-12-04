@@ -1,0 +1,78 @@
+{
+  "DeviceCheck": {
+    "_info": {
+      "zh-CN": {
+        "name": "设备检查",
+        "help": "检查 APC 用的设备：连接、分辨率（需要 1280×720 横屏）、游戏、截图速度，以及 APC 能不能认出游戏当前的画面。只看不点，不会操作游戏。结果写在下方日志里，有问题时会说明怎么改。"
+      },
+      "en-US": {
+        "name": "Device check",
+        "help": "Checks the device APC runs on: the connection, the resolution (1280x720 landscape is required), the game, the screenshot speed, and whether APC recognizes the screen the game shows. It only looks, it never taps the game. The result is in the log below, with what to change when something is wrong."
+      }
+    }
+  },
+  "Stroll": {
+    "_info": {
+      "zh-CN": {
+        "name": "全图逛街",
+        "help": "启用后把能去的地图全部逛一遍：骑着坐骑沿平行的路线走，一路使用「集中」（扫描半径 100 米），保证扫描圈扫过地图上所有能到的地面，逛完自动关闭。中途被打断，下次从停下的地方接着逛。迷雾里的地区（星脉节点未激活）和传送点到不了的地方会在日志里列出。路上只在被攻击时战斗，不采集、不开宝箱、不做任务。"
+      },
+      "en-US": {
+        "name": "Full-map Stroll",
+        "help": "Once switched on, walks every map you can reach: riding along parallel lanes and using 集中 (scan, 100 m radius) on the way, so the scan circle passes over all the ground you can get to, then switches itself off. Interrupted, the next run carries on where it stopped. Regions still under fog (their 星脉节点 not activated) and places no teleport reaches are listed in the log. Fights only when attacked; no gathering, chests or quests on the way."
+      }
+    },
+    "Maps": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "逛哪些地图。弗利斯城邦需要星识等级 25。",
+        "option_i18n": {
+          "all": "所有能去的地图",
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Which maps to stroll. 弗利斯城邦 opens at 星识 level 25.",
+        "option_i18n": {
+          "all": "All reachable maps",
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
+        }
+      }
+    },
+    "Radius": {
+      "zh-CN": {
+        "name": "扫描半径",
+        "help": "米。扫描圈的半径，「集中」能扫到 100 米；改小路线会更密，逛得更久。"
+      },
+      "en-US": {
+        "name": "Scan Radius",
+        "help": "Metres. The radius of the scan circle, 集中 reaches 100 m; a smaller one walks denser lanes and takes longer."
+      }
+    },
+    "Scan": {
+      "zh-CN": {
+        "name": "使用集中",
+        "help": "路上每 30 米使用一次「集中」，扫描附近的采集物和可调查的东西，覆盖按扫描算。关闭后只按走过的路线计算覆盖。"
+      },
+      "en-US": {
+        "name": "Use 集中",
+        "help": "Use 集中 every 30 m on the way to scan nearby gatherables and objects; coverage counts the scans. Off: coverage counts the path walked."
+      }
+    },
+    "Census": {
+      "zh-CN": {
+        "name": "记录宝箱",
+        "help": "路上看到野外宝箱的标记时记下宝箱的位置（不去开），给野外宝箱任务用。"
+      },
+      "en-US": {
+        "name": "Record Chests",
+        "help": "Note where field chests are when their marker shows on the way (none is opened), for the field chest task."
+      }
+    }
+  }
+}

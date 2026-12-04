@@ -1,0 +1,301 @@
+Replace no file of a target while a record of the job stays in error
+
+ResetJob, UpdateJob and RebuildJob replaced the records that were ready even when others
+could not be downloaded or verified, and only kept the index uncommitted. For a python
+package that is a broken install: a new module next to an old one it imports. Rehearsed
+on an APC desktop package: one corrupted record of the alasio dependency pack left
+alasio/backend/topic/worker.py new and _worker.py old, the startup handover restarted the
+backend into it, the import failed ("cannot import name WorkerToolSource") and the
+supervisor gave up; the repair runs inside that backend, so the install could not recover.
+A job with a record in error now replaces nothing and keeps its workspace: the tmp files of
+the ready records are resumed by the next run, which also retries the others. An error
+during replace() itself still leaves the files of that pass, as before.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/deploy/pack/job_rebuild.py b/alasio/deploy/pack/job_rebuild.py
+index 1b39cdb..b2dfd97 100644
+--- a/alasio/deploy/pack/job_rebuild.py
++++ b/alasio/deploy/pack/job_rebuild.py
+@@ -153,27 +153,28 @@ async def run(self):
+             # base of the next run
+             logger.warning(f'Failed to rebuild: {e}, keeping the workspace for the next run')
+             return False
++        if self.error:
++            # some records could not be downloaded or verified: no real file
++            # is touched, a target rebuilt in part may not work at all (see
++            # ResetJob.run). The workspace keeps the tmp files of the records
++            # that are ready, the next run resumes from them
++            logger.warning(
++                f'Failed to rebuild: {len(self.error)} file(s) stayed in error, nothing replaced, '
++                f'the workspace is kept for the next run'
++            )
++            return False
+         try:
+             # the new index pack is committed after the rebuild and
+             # only when every file of it landed: an interruption keeps
+             # the old index pack in place, so a resumed run still
+             # computes the leftover deletion list from it (the index
+             # is prepared to pending_index, see JobBase.replace_index())
+-            await trio.to_thread.run_sync(self.replace, not self.error)
++            await trio.to_thread.run_sync(self.replace, True)
+         except Exception as e:
+             # real files may be partially replaced, the workspace is
+             # kept for the next run to resume and repair the targets
+             logger.error(f'Failed to replace file: {e}, keeping the workspace for the next run')
+             return False
+-        if self.error:
+-            # some records could not be downloaded or verified: the new
+-            # index pack was not committed, the workspace is kept and
+-            # the next run retries the records
+-            logger.warning(
+-                f'Failed to rebuild: {len(self.error)} file(s) stayed in error, '
+-                f'the workspace is kept for the next run'
+-            )
+-            return False
+         # every file was rebuilt and the new index pack is committed:
+         # the workspace is done, clean it up atomically
+         await trio.to_thread.run_sync(self.cleanup)
+diff --git a/alasio/deploy/pack/job_reset.py b/alasio/deploy/pack/job_reset.py
+index 29171de..97b4457 100644
+--- a/alasio/deploy/pack/job_reset.py
++++ b/alasio/deploy/pack/job_reset.py
+@@ -139,24 +139,27 @@ async def run(self):
+             # base of the next run
+             logger.warning(f'Failed to reset: {e}, keeping the workspace for the next run')
+             return False
++        if self.error:
++            # some records could not be downloaded or verified: no real file
++            # is touched. A target replaced in part may not even work (a python
++            # package with a new module next to an old one it imports, the
++            # backend that would repair it then can not start). The workspace
++            # keeps the tmp files of the records that are ready, the next run
++            # resumes from them and retries the others
++            logger.warning(
++                f'Failed to reset: {len(self.error)} file(s) stayed in error, nothing replaced, '
++                f'the workspace is kept for the next run'
++            )
++            return False
+         try:
+-            # the new index pack is committed only when every file was
+-            # repaired: a failed flow keeps the old local version
+-            await trio.to_thread.run_sync(self.replace, not self.error)
++            # every record is ready: the files are replaced and the new index
++            # pack is committed in one pass
++            await trio.to_thread.run_sync(self.replace, True)
+         except Exception as e:
+             # real files may be partially replaced, the workspace is
+             # kept for the next run to resume and repair the targets
+             logger.error(f'Failed to replace file: {e}, keeping the workspace for the next run')
+             return False
+-        if self.error:
+-            # some records could not be downloaded or verified: the new
+-            # index pack was not committed, the workspace is kept and
+-            # the next run retries the records
+-            logger.warning(
+-                f'Failed to reset: {len(self.error)} file(s) stayed in error, '
+-                f'the workspace is kept for the next run'
+-            )
+-            return False
+         # every file was repaired and the new index pack is committed:
+         # the workspace is done, clean it up atomically
+         await trio.to_thread.run_sync(self.cleanup)
+diff --git a/alasio/deploy/pack/job_update.py b/alasio/deploy/pack/job_update.py
+index 059de50..1e41889 100644
+--- a/alasio/deploy/pack/job_update.py
++++ b/alasio/deploy/pack/job_update.py
+@@ -219,25 +219,26 @@ async def run(self):
+             # base of the next run
+             logger.warning(f'Failed to update: {e}, keeping the workspace for the next run')
+             return False
++        if self.error:
++            # some records could not be downloaded or verified: no real file
++            # is touched, a target updated in part may not work at all (see
++            # ResetJob.run). The workspace keeps the tmp files of the records
++            # that are ready, the next run resumes from them
++            logger.warning(
++                f'Failed to update: {len(self.error)} file(s) stayed in error, nothing replaced, '
++                f'the workspace is kept for the next run'
++            )
++            return False
+         try:
+             logger.info(f'Replacing files to {self.described_target}')
+-            # the new index pack is committed only when every record
+-            # landed: a failed flow keeps the old local version
+-            await trio.to_thread.run_sync(self.replace, not self.error)
++            # every record is ready: the files are replaced and the new index
++            # pack is committed in one pass
++            await trio.to_thread.run_sync(self.replace, True)
+         except Exception as e:
+             # real files may be partially replaced, the workspace is
+             # kept for the next run to resume and repair the targets
+             logger.error(f'Failed to replace file: {e}, keeping the workspace for the next run')
+             return False
+-        if self.error:
+-            # some records could not be downloaded or verified: the new
+-            # index pack was not committed, the workspace is kept and
+-            # the next run retries the records
+-            logger.warning(
+-                f'Failed to update: {len(self.error)} file(s) stayed in error, '
+-                f'the workspace is kept for the next run'
+-            )
+-            return False
+         # every record landed and the new index pack is committed: the
+         # workspace is done, clean it up atomically
+         await trio.to_thread.run_sync(self.cleanup)
+diff --git a/tests/deploy/pack/test_rebuild_job.py b/tests/deploy/pack/test_rebuild_job.py
+index 52b4d4b..fcbf991 100644
+--- a/tests/deploy/pack/test_rebuild_job.py
++++ b/tests/deploy/pack/test_rebuild_job.py
+@@ -540,7 +540,7 @@ async def _bad_files(decoder, info):
+ WARNING | Failed to download frontend/App2.svelte: bad content
+ WARNING | Failed to download scripts/new_tool.py: bad content
+ WARNING | Failed to download tools/run.sh: bad content
+-WARNING | Failed to rebuild: 9 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to rebuild: 9 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         # the workspace is the resume base of the next run, which retries
+         # the failed records
+diff --git a/tests/deploy/pack/test_reset_job.py b/tests/deploy/pack/test_reset_job.py
+index aa135d2..148ce5e 100644
+--- a/tests/deploy/pack/test_reset_job.py
++++ b/tests/deploy/pack/test_reset_job.py
+@@ -908,6 +908,42 @@ async def test_run_unsolvable(self, app_folder, fs, monkeypatch):
+         # workspace
+         assert file_read_bytes(env.PROJECT_ROOT / '.pack/workspace/job.pack') == ResetJob.MARK
+ 
++    @pytest.mark.trio
++    async def test_run_one_error_replaces_nothing(self, app_folder, fs, monkeypatch):
++        """
++        A record left in error keeps every real file: a target replaced in part
++        (a new module next to an old one it imports) may not work at all. The
++        next run resumes and repairs everything.
++        """
++        await setup_app(fs)
++        for path in ('backend/config.py', 'backend/main.py'):
++            with open(env.PROJECT_ROOT / path, 'wb') as f:
++                f.write(b'wrong')
++        server = WEBSITE_SERVER
++        original = server.get_file_data
++
++        async def _one_bad(decoder, info):
++            if info.path == 'backend/main.py':
++                raise PackDecodeError('bad content')
++            return await original(decoder, info)
++        monkeypatch.setattr(server, 'get_file_data', _one_bad)
++        job = ResetJob(server)
++        with logger.mock_capture_writer() as capture:
++            assert not await job.run()
++        assert [item.info.path for item in job.error] == ['backend/main.py']
++        assert 'nothing replaced' in capture.concat()
++        # the file that downloaded fine is not replaced either
++        assert file_read_bytes(env.PROJECT_ROOT / 'backend/config.py') == b'wrong'
++        assert file_read_bytes(env.PROJECT_ROOT / 'backend/main.py') == b'wrong'
++        assert file_read_bytes(env.PROJECT_ROOT / '.pack/workspace/job.pack') == ResetJob.MARK
++
++        # the server is fine again: the next run repairs both
++        monkeypatch.setattr(server, 'get_file_data', original)
++        assert await ResetJob(server).run()
++        for path in ('backend/config.py', 'backend/main.py'):
++            assert file_read_bytes(env.PROJECT_ROOT / path) == WEBSITE_FILES[path][0]
++        assert not os.path.exists(env.PROJECT_ROOT / '.pack/workspace')
++
+     @pytest.mark.trio
+     async def test_run_no_server(self, app_folder):
+         """A missing server fails the run with a warning, the job file
+diff --git a/tests/deploy/pack/test_unpack_update.py b/tests/deploy/pack/test_unpack_update.py
+index 60c5217..b4372cc 100644
+--- a/tests/deploy/pack/test_unpack_update.py
++++ b/tests/deploy/pack/test_unpack_update.py
+@@ -945,8 +945,7 @@ async def test_missing_index_no_server(self, app_folder):
+         assert capture.concat() == f"""\
+ INFO | Updating files to "{env.PROJECT_ROOT}"
+ WARNING | Failed to download the content of 1 files: no server provided
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 1 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 1 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         assert [item.info.path for item in job.error] == ['.pack/index.pack']
+         # the flow did not succeed: the workspace is kept as the resume
+@@ -1262,16 +1261,16 @@ async def test_unsolvable_stays_in_error(self, app_folder, monkeypatch):
+ WARNING | Failed to download docs/readme_copy.txt: Failed to decode header: not a pack file: b'bad '
+ WARNING | Failed to download docs/readme_copy2.txt: Failed to decode header: not a pack file: b'bad '
+ WARNING | Failed to download docs/readme.md: Failed to decode header: not a pack file: b'bad '
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 3 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 3 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         # the failed copies and the missing unchanged source (failed
+         # in the remaining check) stay in error
+         assert [item.info.path for item in job.error] == \
+             ['docs/readme_copy.txt', 'docs/readme_copy2.txt', 'docs/readme.md']
+-        # the other changes are still applied, the workspace is kept for
+-        # the next run to resume: the failed records are retried from it
+-        assert file_read_bytes(env.PROJECT_ROOT / 'backend/a1.py') == NEW['backend/a1.py']
++        # nothing is replaced while a record stays in error: the target
++        # keeps its old files whole (a1.py is new in the update), the
++        # workspace is kept for the next run, which resumes from it
++        assert not os.path.exists(env.PROJECT_ROOT / 'backend/a1.py')
+         assert file_read_bytes(env.PROJECT_ROOT / '.pack/workspace/job.pack') == UPDATE
+         # the new index pack is not committed: the local version does
+         # not advance, the next check still sees the update available
+@@ -1289,8 +1288,7 @@ async def test_no_server_sources_unsolvable(self, app_folder):
+         assert capture.concat() == f"""\
+ INFO | Updating files to "{env.PROJECT_ROOT}"
+ WARNING | Failed to download the content of 2 files: no server provided
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 2 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 2 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         assert [item.info.path for item in job.error] == \
+             ['docs/readme_copy.txt', 'docs/readme_copy2.txt']
+@@ -1325,8 +1323,7 @@ async def test_remaining_download_failed_stays_in_error(self, app_folder, monkey
+         assert capture.concat() == f"""\
+ INFO | Updating files to "{env.PROJECT_ROOT}"
+ WARNING | Failed to download data/blob.png: Failed to decode header: not a pack file: b'bad '
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 1 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 1 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         assert [item.info.path for item in job.error] == ['data/blob.png']
+ 
+@@ -1351,8 +1348,7 @@ async def test_index_failed_skips_remaining(self, app_folder, monkeypatch):
+ INFO | Updating files to "{env.PROJECT_ROOT}"
+ WARNING | Failed to download .pack/index.pack: Failed to decode header: not a pack file: b'bad '
+ WARNING | Failed to validate the remaining files: the index pack record failed
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 1 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 1 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         assert [item.info.path for item in job.error] == ['.pack/index.pack']
+         assert file_read_bytes(target) == b'corrupt content'
+@@ -1524,8 +1520,7 @@ async def test_index_download_failed_stays_in_error(self, app_folder, monkeypatc
+ INFO | Updating files to "{env.PROJECT_ROOT}"
+ WARNING | Failed to download .pack/index.pack: Failed to decode header: not a pack file: b'bad '
+ WARNING | Failed to validate the remaining files: the index pack record failed
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 1 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 1 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         assert [item.info.path for item in job.error] == ['.pack/index.pack']
+         # the local index is not replaced, the workspace is kept as the
+@@ -1558,8 +1553,7 @@ async def _raise(*args, **kwargs):
+ INFO | Updating files to "{env.PROJECT_ROOT}"
+ WARNING | Failed to download .pack/index.pack: 500 Internal Server Error
+ WARNING | Failed to validate the remaining files: the index pack record failed
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 1 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 1 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         assert [item.info.path for item in job.error] == ['.pack/index.pack']
+ 
+@@ -1580,8 +1574,7 @@ async def test_missing_index_and_download_failed(self, app_folder, monkeypatch):
+ INFO | Updating files to "{env.PROJECT_ROOT}"
+ WARNING | Failed to download .pack/index.pack: Failed to decode header: not a pack file: b'bad '
+ WARNING | Failed to validate the remaining files: the index pack record failed
+-INFO | Replacing files to "{env.PROJECT_ROOT}"
+-WARNING | Failed to update: 3 file(s) stayed in error, the workspace is kept for the next run
++WARNING | Failed to update: 3 file(s) stayed in error, nothing replaced, the workspace is kept for the next run
+ """
+         # the offsets are unavailable: the index record and every
+         # record that could not be computed locally stay in error

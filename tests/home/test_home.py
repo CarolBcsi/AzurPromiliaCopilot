@@ -6,7 +6,7 @@ from assets.home.hub.asset import HOME_COLLECT, HOME_COLLECT_RANCH
 from tasks.base.page import (
     page_home, page_home_building, page_home_cook, page_home_farm, page_home_food, page_home_order, page_home_seed,
     page_main, page_menu)
-from tasks.home.cook import OCR_COOK_MATERIAL, OCR_COOK_QUANTITY, OCR_COOK_STOCK
+from tasks.home.panel import OCR_PANEL_STOCK
 from tasks.home.feed import OCR_FOOD_SATIETY
 from tasks.home.home import Home
 from tasks.home.keywords import HomeSeed
@@ -129,28 +129,30 @@ class TestFarm:
 class TestCook:
     @image('home/cook_finished.webp')
     def test_finished(self, main: Home):
-        rows = main.cook_finished_rows()
+        rows = main.panel_finished_rows()
         assert len(rows) == 1
         x, y = rows[0].button.center()
         assert abs(x - 316) < 8 and abs(y - 386) < 8
-        assert main.cook_idle_rows() == 3
+        assert main.panel_idle_rows() == 3
         assert main.appear(COOK_START)
-        assert ocr(main, OCR_COOK_STOCK) == 0
-        assert ocr(main, OCR_COOK_QUANTITY) == 1
-        assert ocr(main, OCR_COOK_MATERIAL)[::2] == (5, 4)
+        assert ocr(main, OCR_PANEL_STOCK) == 0
+        # the quantity row of a dish, 12 px above the one of goods
+        assert main.panel_quantity_row() == 549
+        assert ocr(main, main.panel_quantity_ocr(549)) == 1
+        assert main.panel_materials([4]) == [(5, 4)]
 
     @image('home/cook_idle.webp')
     def test_idle(self, main: Home):
-        assert main.cook_finished_rows() == []
-        assert main.cook_idle_rows() == 4
+        assert main.panel_finished_rows() == []
+        assert main.panel_idle_rows() == 4
         # read as "974" on the plain area
-        assert ocr(main, OCR_COOK_MATERIAL)[::2] == (9, 4)
+        assert main.panel_materials([4]) == [(9, 4)]
 
     @image('home/cook_idle_2.webp')
     def test_idle_2(self, main: Home):
-        assert ocr(main, OCR_COOK_STOCK) == 2
+        assert ocr(main, OCR_PANEL_STOCK) == 2
         # read as "7674" on the plain area
-        assert ocr(main, OCR_COOK_MATERIAL)[::2] == (76, 4)
+        assert main.panel_materials([4]) == [(76, 4)]
 
 
 class TestLive:
@@ -173,13 +175,17 @@ class TestLive:
     def test_recipe_grid(self, main: Home):
         from tasks.home.keywords import HomeCooking
         biscuit = HomeCooking.find('小份波波饼')
-        assert not main.is_recipe_selected(biscuit)
-        assert main.is_recipe_selected(HomeCooking.find('玉米煎饼'))
-        cell = main.find_recipe_cell(biscuit)
+        assert not main.panel_selected(biscuit.cn)
+        assert main.panel_selected(HomeCooking.find('玉米煎饼').cn)
+        # 全部, the second of the five tabs
+        from tasks.home.cook import COOK_TAB_ALL, COOK_TABS
+        from tasks.home.panel import PanelTabs
+        assert PanelTabs(COOK_TABS).get(main) == COOK_TAB_ALL
+        cell = main.panel_recipe_cell(biscuit.cn)
         x, y = cell.button.center()
         assert abs(x - 429) < 20 and abs(y - 475) < 25
         # a caption merged with its neighbour by the detector
-        cell = main.find_recipe_cell(HomeCooking.find('红萝排骨汤'))
+        cell = main.panel_recipe_cell('红萝排骨汤')
         x, _ = cell.button.center()
         assert abs(x - 745) < 25
 

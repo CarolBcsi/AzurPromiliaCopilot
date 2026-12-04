@@ -13,13 +13,14 @@ class LevelStep(NamedTuple):
 
 
 class RankStep(NamedTuple):
-    """A breakthrough rank: 突破 of a character, of a 灵子"""
+    """A breakthrough rank (突破) of a 灵子. Characters and kibo have none: their levels need a 星识等级, that is all"""
     rank: int
     # Highest level at this rank
     level_cap: int
     # Cost of the breakthrough to the next rank: ((table, id, amount), ...), () at the last rank
     cost: Tuple[tuple, ...]
-    # Needed for the breakthrough to the next rank: 世界难度 (condition 2009), 星识等级 (condition 2004), 0 if none
+    # Needed for the breakthrough to the next rank, 0 if none: the world level (condition 2009, see WorldDifficulty;
+    # no 灵子 rank asks for one), 星识等级 (condition 2004)
     world_difficulty: int
     player_level: int
 
@@ -28,8 +29,9 @@ class RankStep(NamedTuple):
 class GrowLine(Keyword):
     """
     How one kind of thing levels up: 角色 (GrowLine_1), 奇波 (GrowLine_2), 灵子 of rarity 2 / 3 / 4
-    (GrowLine_12 / 13 / 14). The game uses the same curve and ranks for every character, every kibo and every
-    灵子 of a rarity.
+    (GrowLine_12 / 13 / 14). The game uses the same curve for every character and every kibo, the same curve and
+    ranks for every 灵子 of a rarity. A character's or a kibo's level cap is the 星识等级 its levels need and nothing
+    else (no breakthrough: the game's 临阶 ranks of a character need a level but cap none).
     """
     instances: ClassVar = {}
 
@@ -38,7 +40,7 @@ class GrowLine(Keyword):
     # Rarity of the 灵子, 0 for heroes and kibo
     rarity: int
     levels: Tuple[LevelStep, ...]
-    # Breakthrough ranks from the lowest, () if there are none (kibo)
+    # Breakthrough ranks from the lowest, () if there are none (characters, kibo)
     ranks: Tuple[RankStep, ...]
 
     @classmethod
@@ -155,7 +157,12 @@ class ExpItem(Keyword):
 
 @dataclass(repr=False, eq=False)
 class WorldDifficulty(Keyword):
-    """世界难度, e.g. 普通 (lv.1-lv.50). Character breakthroughs need a world difficulty."""
+    """
+    A world level (世界等级) of the game's world_difficulty table, e.g. 普通 (lv.1-lv.50): condition 2009
+    (WorldDifficulty) is met when its level is at most the highest one whose task is finished. 1 and 2 have no task
+    (met from the start); 3 .. 7 name server-side tasks the client has no row for. No character, kibo or 灵子 level
+    cap uses it. Not a map's 世界难度 (world_difficulty_city, opened by the 群星的试炼 quests).
+    """
     instances: ClassVar = {}
 
     # Level range of the enemies, e.g. 'lv.1-lv.50'

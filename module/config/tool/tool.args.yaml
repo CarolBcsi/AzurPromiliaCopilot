@@ -1,0 +1,19 @@
+# Tools: tasks started from their card in the GUI, run once on their own (ALAS / SRC "Tool" menu).
+# A tool is a task with `tool: true` in tool.tasks.yaml; the scheduler never runs it unless the
+# task also binds a Scheduler group and is listed in scheduler_priority (the "run once at the
+# next chance" switch, which the task turns off itself when it is done).
+
+# Empty group to create group._info, the title and help of the card
+DeviceCheck:
+
+# 全图逛街: a tool, and run once at the next chance when switched on; it turns itself off when the sweep is complete
+Stroll:
+  args:
+    Maps:
+      value: all
+      option: [ all, MapPlane_100000, MapPlane_101000, MapPlane_200000 ]
+    Radius:
+      value: 100
+      range: 50~150
+    Scan: true
+    Census: true

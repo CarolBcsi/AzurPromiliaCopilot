@@ -34,10 +34,10 @@ Scheduler:
   # continues the order of the line above it
   scheduler_priority: |-
     RestartDevice > RestartGame
-    > Redeem > Freebies > Home
-    > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel
+    > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce
+    > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel
     > DailyQuest > BattlePass
-    > Explore > Gather > Chest
+    > Explore > Gather > Chest > Stroll
     > DataUpdate
 # Where the mod comes from and how its dependencies are installed
 Update:

@@ -30,6 +30,16 @@ Crisis:
   displays:
     - [ Crisis, Scheduler, CrisisRunsToday ]
 
+Abyss:
+  groups:
+    Scheduler: SchedulerU04
+    Abyss:
+    AbyssStars:
+    AbyssRetriesToday:
+    AbyssLossesToday:
+  displays:
+    - [ Abyss, Scheduler, AbyssStars ]
+
 WorldFight:
   groups:
     Scheduler: SchedulerU04

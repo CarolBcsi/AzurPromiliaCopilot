@@ -78,9 +78,7 @@ class HomeForge(HomeBuildingList):
             rows = self.match_multi(COOK_FINISHED, search=FORGE_QUEUE)
             if not rows:
                 break
-            if self.get_interval_timer(COOK_FINISHED, interval=2).reached():
-                self.device.click(rows[0])
-                self.get_interval_timer(COOK_FINISHED, interval=2).reset()
+            self.click_interval(rows[0], interval=2)
 
     def forge_open(self):
         """
@@ -101,9 +99,7 @@ class HomeForge(HomeBuildingList):
             if self.appear(FORGE_CHECK):
                 break
             if self.ui_page_appear(page_home_building):
-                if self.get_interval_timer(tile, interval=3).reached():
-                    self.device.click(tile)
-                    self.get_interval_timer(tile, interval=3).reset()
+                self.click_interval(tile, interval=3)
                 continue
             self.ui_additional()
         self.wait_until_stable(ClickButton(FORGE_QUEUE, name='FORGE_QUEUE'))

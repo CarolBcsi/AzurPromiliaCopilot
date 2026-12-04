@@ -61,6 +61,17 @@ COMBAT_AUTO_ON = Asset(
         ),
     )
 )
+# The objective 打开宝箱，领取任务奖励 after the last wave: the stage is won, the chest waits to be walked to
+COMBAT_CHEST_GOAL = Asset(
+    path=_path_, name='COMBAT_CHEST_GOAL',
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(25, 111, 92, 132), color=(120, 133, 142)
+            # source='~091.webp'
+        ),
+    )
+)
 # The gold COMBO counter of the hits, upper left, shows while hits land (dungeon and world HUD); matched by its gold glyph shape
 COMBAT_COMBO = Asset(
     path=_path_, name='COMBAT_COMBO',

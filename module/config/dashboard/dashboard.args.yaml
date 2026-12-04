@@ -201,3 +201,16 @@ GrowTeamLevel:
 GrowCrystalExp:
   parent: DashboardAmount
   dashboard_color: "#7d9cf0"
+
+# 全图逛街: the swept share of each map's ground, in percent
+StrollValley:
+  parent: DashboardProgress
+  dashboard_color: "#6cc070"
+
+StrollCity:
+  parent: DashboardProgress
+  dashboard_color: "#5fa8d3"
+
+StrollVillage:
+  parent: DashboardProgress
+  dashboard_color: "#d3a05f"

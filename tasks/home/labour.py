@@ -10,7 +10,6 @@ The plan fills the free places of the pool: the work type whose buildings have t
 A full pool takes a better kibo in for the last one of its type when a free one ranks above it (scores are fixed at
 catch or hatch, better kibo only come new), unless the one taken out is needed for another of its work types.
 """
-import json
 import re
 import os
 import time
@@ -26,10 +25,11 @@ from assets.base.popup.asset import POPUP_CONFIRM
 from assets.home.labour.asset import (
     LABOUR_ASSIGNED, LABOUR_FILTER, LABOUR_FILTER_CHECK, LABOUR_FILTER_CONFIRM, LABOUR_FILTERED)
 from module.base.button import ClickButton
+from module.config.config_file import ConfigFile
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_labour
 from tasks.home.building import HomeBuildingList
-from tasks.home.keywords import HomeLaborType
+from tasks.home.keywords import HomeBuilding, HomeLaborType
 
 # The work types in the order of the NUM column of the page and of the filter popup
 WORK_TYPES = (1, 2, 3, 4, 5, 6, 7, 9, 11)
@@ -54,11 +54,21 @@ TILE_COLUMNS, TILE_ROWS = 4, 5
 UPGRADE_ORDER = (6, 11, 1, 2, 9, 4, 5, 7, 3)
 # Work types with so few kibo that a kibo having them is never taken out for another type
 SCARCE = (6, 11)
-# Tags under a kibo that is busy elsewhere: 放牧中 (ranch), 骑乘小队, 战斗小队; misreads seen: 共放收中
-BUSY_TAGS = ('放牧', '牧中', '收中', '小队', '骑乘', '战斗')
-# Places of the work types at a building without a production group: the farm and the gathering ones
-FARM = {5: 2, 6: 1}
-GATHER = {'林果园': 3, '矿场': 7, '元素祭坛': 4, '投食点': 9}
+# Tags under a kibo that is busy elsewhere: 放牧中 (ranch), 骑乘小队, 战斗小队, see LabourTagOcr
+BUSY_TAGS = ('放牧中', '骑乘小队', '战斗小队', '小队')
+
+
+class LabourTagOcr(Ocr):
+    # The tag under a kibo read as one of BUSY_TAGS; raw reads seen: 共放收中 and 牧中 for 放牧中
+    OCR_REPLACE = {'cn': [
+        (r'^.*(放牧|牧中|收中).*$', '放牧中'),
+        (r'^.*骑乘.*$', '骑乘小队'),
+        (r'^.*战斗.*$', '战斗小队'),
+        (r'^.*小队.*$', '小队'),
+    ]}
+
+# 耕作小屋, a tab of its own beside the building list
+FARM_HOUSE = 2017
 
 
 def tile_center(row, column):
@@ -73,19 +83,13 @@ def labour_demand(buildings):
     Returns:
         Counter: Work type -> places at the buildings
     """
-    # every homestead has its 耕作小屋, a tab of its own beside the building list
-    demand = Counter(FARM)
-    for building in buildings:
-        if building.cn == '耕作小屋':
-            continue
-        types = [t for t in building.labor_types if t in WORK_TYPES]
-        if types:
-            # one kibo per production building, of any of its types; the first is the main one
-            demand[types[0]] += 1
-            continue
-        for suffix, labor in GATHER.items():
-            if building.cn.endswith(suffix):
-                demand[labor] += 1
+    # every homestead has its 耕作小屋, not in the building list
+    demand = Counter()
+    for building in [HomeBuilding.find(FARM_HOUSE)] + [b for b in buildings if b.id != FARM_HOUSE]:
+        # a production building one kibo of its first work type, a gathering one of its type, the farm one per job
+        for labor, places in building.labor_places:
+            if labor in WORK_TYPES:
+                demand[labor] += places
     return demand
 
 
@@ -165,9 +169,7 @@ def save_labour(config, demand, counts):
     for labor in WORK_TYPES:
         types[str(labor)] = {'name': HomeLaborType.find(labor).cn, 'places': int(demand.get(labor, 0)),
                              'pool': int(counts.get(labor, 0))}
-    file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config.config_name}.labour.json')
-    with open(file, 'w', encoding='utf-8') as f:
-        json.dump({'version': 1, 'time': int(time.time()), 'types': types}, f, ensure_ascii=False, indent=1)
+    ConfigFile(config, 'labour').save({'time': int(time.time()), 'types': types})
 
 
 class HomeLabour(HomeBuildingList):
@@ -230,10 +232,10 @@ class HomeLabour(HomeBuildingList):
                 would take a kibo off the ranch.
         """
         image = self.device.image
-        texts = [Ocr((x - 34, top + 64, x + 34, top + 92), name='OCR_LABOUR_TAG').ocr_single_line(image)]
-        wide = Ocr((x - 38, top + 50, x + 38, top + 96), name='OCR_LABOUR_TAG')
+        texts = [LabourTagOcr((x - 34, top + 64, x + 34, top + 92), name='OCR_LABOUR_TAG').ocr_single_line(image)]
+        wide = LabourTagOcr((x - 38, top + 50, x + 38, top + 96), name='OCR_LABOUR_TAG')
         texts += [r.ocr_text for r in wide.detect_and_ocr(image)]
-        return any(word in text for text in texts for word in BUSY_TAGS)
+        return any(text in BUSY_TAGS for text in texts)
 
     def labour_tile_signature(self, row, column):
         """
@@ -291,9 +293,7 @@ class HomeLabour(HomeBuildingList):
                 # "工种 1/9" once the type is ticked; a tap while the popup slides in is lost
                 ticked, _, _ = OCR_FILTER_COUNT.ocr_single_line(self.device.image)
                 if ticked != 1:
-                    if self.get_interval_timer(tick, interval=2).reached():
-                        self.device.click(tick)
-                        self.get_interval_timer(tick, interval=2).reset()
+                    self.click_interval(tick, interval=2)
                     continue
                 if self.appear_then_click(LABOUR_FILTER_CONFIRM, interval=2):
                     continue

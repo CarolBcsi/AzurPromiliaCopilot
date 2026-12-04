@@ -13,6 +13,7 @@ from module.config.config_file import ConfigFile
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
 from tasks.map.route.record import RouteRecord
+from tasks.map.route.select import StartChoice
 from tasks.map.route.target import RouteTarget
 from tasks.map.world.world import DONE, FAILED, World
 
@@ -39,8 +40,13 @@ def stops(*targets, via=()):
 class Script:
     """Stubs of the device-facing methods of World, recording the calls"""
 
-    def __init__(self, world, goto=(), teleport=True, relocate=True, nearest=None, locked=()):
+    def __init__(self, world, goto=(), teleport=True, relocate=True, nearest=None, locked=(), starts=(),
+                 real_start=False):
         self.calls = []
+        # StartChoices world_start() comes to, one per walk, None (a plane without a walk grid) after them;
+        # real_start: the choice of World on the walk grid of 100000
+        self.starts = list(starts)
+        self.world = world
         self.goto_results = list(goto)
         self.teleport_result = teleport
         # Ids of teleports that are not activated, all of them if teleport=False
@@ -52,6 +58,20 @@ class Script:
         world.goto = self.goto
         world.world_relocate = lambda: relocate
         world.handle_world_combat = lambda: self.calls.append(('combat',)) or True
+        world.ui_goto_main = lambda: self.calls.append(('main',))
+        if not real_start:
+            world.world_start = self.world_start
+
+    def world_start(self, plane, position, standing=None, radius=None, landing=False):
+        self.calls.append(('start', tuple(position), landing))
+        if not self.starts:
+            return None
+        choice = self.starts.pop(0)
+        if choice.kind == 'teleport':
+            # Carried out
+            self.teleport(choice.teleport)
+            self.world.map_init(plane, choice.teleport.landing)
+        return choice
 
     def teleport(self, teleport):
         self.calls.append(('teleport', teleport.id))
@@ -187,6 +207,20 @@ class TestRouteRun:
         assert Teleport.find(1000001) not in teleports and Teleport.find(1000002) in teleports
         assert all(t.arrival_plane_id == 100000 and not t.is_gate for t in teleports)
         main.teleport_locked = set()
+        # 迹影崖谷 behind the storm wall until 歧路分途 node 4: not its landing
+        assert Teleport.find(1000005) not in teleports
+        main.nav_condition = lambda condition: True if condition == '12045#106019#4' else None
+        assert Teleport.find(1000005) in main.world_teleports(100000)
+        del main.nav_condition
+
+    @image('base/world_day.webp')
+    def test_no_start_into_a_closed_region(self, main: World):
+        script = Script(main, real_start=True)
+        inside = Teleport.find(1000005).landing
+        started = time.time()
+        assert main.world_start(100000, inside, Teleport.find(1000001).landing).kind == 'unresolved'
+        # Turned away before any plan
+        assert time.time() - started < 2 and script.calls == []
 
 
 class TestWorldGoto:
@@ -194,7 +228,7 @@ class TestWorldGoto:
     def test_walk_or_teleport(self, main: World):
         wolf = Teleport.find(1000001)
         far = max(main.world_teleports(100000), key=lambda t: math.dist(t.landing, wolf.landing))
-        script = Script(main, nearest=far)
+        script = Script(main, nearest=far, real_start=True)
         walks = []
         main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
         main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
@@ -203,12 +237,41 @@ class TestWorldGoto:
         assert script.calls == [] and walks[-1][1] == (-252.3, -627.9)
         # The landing of the farthest teleport: teleport there, the walk is nothing
         assert main.world_goto(100000, far.landing)
-        assert script.calls == [('nearest', far.landing), ('init', far.landing)]
-        # Another map: always a teleport
+        assert script.calls == [('teleport', far.id), ('init', far.landing)]
+        # Another map: a landing
         script.calls.clear()
         main.world_position = lambda: (MapPlane.find(101000), (0., 0.))
         assert main.world_goto(100000, (-252.3, -627.9))
-        assert script.calls[0] == ('nearest', (-252.3, -627.9))
+        assert script.calls[0] == ('teleport', wolf.id)
+        # That one is locked: the next one that has a way there, the big map closed when walking on
+        script.calls.clear()
+        script.locked = {wolf.id}
+        assert main.world_goto(100000, (-252.3, -627.9))
+        teleports = [c[1] for c in script.calls if c[0] == 'teleport']
+        assert teleports[0] == wolf.id and len(teleports) == 2 and teleports[1] != wolf.id
+        # Nowhere a walk gets: not walked
+        walks.clear()
+        main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
+        assert not main.world_goto(100000, (5000., 5000.))
+        assert walks == []
+        del main.route_walk, main.world_position
+
+    @image('base/world_day.webp')
+    def test_no_route_points(self, main: World, monkeypatch):
+        # The planner has no way to the point itself (inside a counter): the walk goes on to it, planning to within
+        # its arrival range; a locked leg's fallback with no way known skips the leg
+        import tasks.map.world.world as module
+        from tasks.map.route.roads import RoadRoute
+        monkeypatch.setattr(module, 'route_points', lambda *args, **kwargs: RoadRoute([], 0., 0., (0., 0.)))
+        Script(main, real_start=True)
+        walks = []
+        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        wolf = Teleport.find(1000001)
+        main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
+        assert main.world_goto(100000, (-252.3, -627.9))
+        assert walks == [([], (-252.3, -627.9))]
+        assert main.route_fallback(FakeTeleport(1, 'one', (0., 0.)), (-252.3, -627.9)) is False
+        del main.route_walk, main.world_position
 
     @image('base/world_day.webp')
     def test_detour(self, main: World):
@@ -260,43 +323,64 @@ class TestWorldGoto:
         del main.DETOUR_SIDES
 
     @image('base/world_day.webp')
-    def test_cut_off_restart(self, main: World):
-        # The first stop left her where the mesh has no way on to the second one, the landing has one: the second
-        # starts at the landing again
-        script = Script(main)
-        # She stands where map_init put her, then at the end of each walk
-        init, goto = main.map_init, main.goto
+    def test_start_unresolved(self, main: World):
+        # No start has a way to the first stop: not walked, counted apart, the route goes on
+        script = Script(main, starts=[StartChoice('unresolved'), StartChoice('walk')])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
+            unreachable=[])
+        handled = []
+        run = main.route_run(plan, lambda stop: handled.append(stop.object_id) or DONE)
+        assert (run.done, run.failed, run.unresolved, handled) == (1, 0, 1, [2])
+        assert [c[1] for c in script.calls if c[0] == 'goto'] == [[(20., 20.)]]
+        assert 'unresolved=1' in str(run)
 
-        def map_init(plane, position=None, radius=None):
-            main.minimap.position = position
-            return init(plane, position, radius)
-
-        def walk(*waypoints):
-            main.minimap.position = waypoints[-1].position
-            return goto(*waypoints)
-
-        main.map_init, main.goto = map_init, walk
-        main.nav_reaches = lambda start, end, plane=None: tuple(start) == (0., 0.)
+    @image('base/world_day.webp')
+    def test_start_teleport(self, main: World):
+        # A landing is sooner for the second stop: teleported there, the leg goes on with it (lost, it teleports
+        # there again)
+        three = FakeTeleport(3, 'three', (18., 18.))
+        script = Script(main, goto=[['arrive'], ['lost'], ['arrive']], relocate=False,
+                        starts=[StartChoice('walk'), StartChoice('teleport', three)])
         plan = RoutePlan(plane=100000, legs=[
             RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
             unreachable=[])
         run = main.route_run(plan, lambda stop: DONE)
         assert run.done == 2
         assert [c for c in script.calls if c[0] in ('teleport', 'init')] == [
-            ('teleport', 1), ('init', (0., 0.)), ('teleport', 1), ('init', (0., 0.))]
-        del main.nav_reaches
+            ('teleport', 1), ('init', (0., 0.)), ('teleport', 3), ('init', (18., 18.)), ('teleport', 3),
+            ('init', (18., 18.))]
 
     @image('base/world_day.webp')
-    def test_cut_off_landing_too(self, main: World):
-        # Neither she nor the landing has a mesh way there: walk on from where she stands
-        script = Script(main)
-        main.nav_reaches = lambda start, end, plane=None: False
+    def test_start_after_stuck(self, main: World):
+        # Stuck on the way to the first stop: the start of the second one is a landing if one has a way there
+        script = Script(main, goto=[['stuck']], starts=[StartChoice('walk'), StartChoice('walk')])
         plan = RoutePlan(plane=100000, legs=[
             RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), target(2, 20, 20)))],
             unreachable=[])
-        assert main.route_run(plan, lambda stop: DONE).done == 2
-        assert [c for c in script.calls if c[0] == 'teleport'] == [('teleport', 1)]
-        del main.nav_reaches
+        main.route_run(plan, lambda stop: DONE)
+        assert [c for c in script.calls if c[0] == 'start'] == [('start', (10., 10.), False),
+                                                                 ('start', (20., 20.), True)]
+
+    @image('base/world_day.webp')
+    def test_unreachable_starts_again(self, main: World):
+        # The walk found no way on from where it got: once more from the start chosen then, a landing first
+        script = Script(main, goto=[['unreachable'], ['arrive']], starts=[StartChoice('walk'), StartChoice('walk')])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10)))], unreachable=[])
+        assert main.route_run(plan, lambda stop: DONE).done == 1
+        assert [c for c in script.calls if c[0] == 'start'] == [('start', (10., 10.), False),
+                                                                 ('start', (10., 10.), True)]
+
+    @image('base/world_day.webp')
+    def test_fight_plans_again(self, main: World):
+        # A fight on the way to the via point: the walk goes on to the stop from where the fight left her
+        script = Script(main, goto=[['is_world_combat'], ['arrive']])
+        plan = RoutePlan(plane=100000, legs=[
+            RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(target(1, 10, 10), via=[(5., 5.)]))],
+            unreachable=[])
+        assert main.route_run(plan, lambda stop: DONE).done == 1
+        assert [c[1] for c in script.calls if c[0] == 'goto'] == [[(5., 5.), (10., 10.)], [(10., 10.)]]
 
     @image('base/world_day.webp')
     def test_link_points_reach_the_walk(self, main: World):
