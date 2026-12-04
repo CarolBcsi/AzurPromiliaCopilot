@@ -1004,12 +1004,14 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 if self.story_blocker:
                     return
                 continue
-            if marker.held or not marker.distance or marker.distance > FOLLOW_NEAR:
-                if self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG, run=True):
-                    timer.reset()
+            if not marker.distance or marker.distance > FOLLOW_NEAR:
+                self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG, run=True)
                 continue
-            # By its side: its row may start the walk (带驮驮龙回去), dialogues on the way; it walks on meanwhile
-            if self.story_act(state, nudge=False):
+            # By its side: its row may start the walk (带驮驮龙回去), dialogues on the way; it walks on meanwhile.
+            # Out of view by her side, a step towards it (live 12-04: 小麦穗 3 m off on the left, the follow walked
+            # to a marker it was at, again and again, until GameStuckError). Standing by it is no stuck screen
+            self.device.stuck_record_clear()
+            if self.story_act(state, nudge=marker.held):
                 timer.reset()
         if not self.story_wait_step(state, FOLLOW_NEAR * 5):
             logger.warning(f'Story follow {state.target.cn}: the step does not move on')
