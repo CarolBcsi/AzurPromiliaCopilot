@@ -1,7 +1,7 @@
 """
-The mesh's way round an obstacle it does not know (tasks/map/route/walk.py: mesh_route, obstacle_detour): the walk
-grid goes round the obstacle on that part of the way instead of the triangle being left out, which cut the goal off
-when the obstacle stood next to it (弗利斯城邦, the manor front, 12-04).
+The mesh's way round an obstacle it does not know (tasks/map/route/walk.py: mesh_route, obstacle_detour, plan): the
+walk grid goes round the obstacle on that part of the way, where leaving out the triangle cut the goal off when the
+obstacle stood next to it (弗利斯城邦, the manor front, 12-04); plan() keeps the grid's own way where it is shorter.
 """
 import math
 
@@ -60,3 +60,18 @@ def test_clear_way_is_the_mesh_way():
     grid = corridor([])
     found = grid.mesh_route((2., 15.), (58., 15.))
     assert (found.status, found.reason) == ('mesh', 'found') and found.points[-1] == (58., 15.)
+
+
+def test_plan_takes_the_shorter_of_detour_and_grid():
+    grid = corridor([(i, j) for i in (20, 21, 22) for j in (11, 12, 13)])
+    a, b = (2., 15.), (58., 15.)
+    found = grid.plan(a, b)
+    detour = grid.mesh_route(a, b)
+    cells = grid.astar(a, b)
+    own = grid.simplify(a, b, cells)
+    # The shorter of the two, the mesh's with its detour on a tie
+    if grid.length(a, own) < grid.length(a, detour.points):
+        assert (found.status, found.reason) == ('grid', 'mesh detour longer')
+    else:
+        assert (found.status, found.reason) == ('mesh', 'grid detour')
+    assert not crosses(grid, a, found.points)

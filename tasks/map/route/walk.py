@@ -315,6 +315,14 @@ class WalkGrid:
             return WalkPath([b], 'straight')
         found = self.mesh_route(a, b, radius=radius, heights=heights) if self.mesh is not None else None
         if found is not None and found.status == 'mesh':
+            if found.reason == 'grid detour':
+                # The mesh's way round obstacles against the grid's own: a long mesh way with detours lost to a
+                # grid way half its length (雾叶密林 from 灰石遗迹, 717 m against 367 m)
+                cells = self.astar(a, b)
+                if cells is not None:
+                    grid = self.simplify(a, b, cells)
+                    if self.length(a, grid) < self.length(a, found.points):
+                        return WalkPath(grid, 'grid', 'mesh detour longer')
             return WalkPath(found.points, 'mesh', found.reason)
         cells = self.astar(a, b)
         if cells is not None:
@@ -325,9 +333,10 @@ class WalkGrid:
 
     def mesh_route(self, a, b, radius=0., heights=None, rounds=6):
         """
-        mesh_path() with the mesh's NavRoute. Where its way goes over an obstacle the mesh does not know, the walk
-        grid goes round it on that part of the way (reason 'grid detour'); where it cannot, the triangles there
-        are left out and the mesh is asked again, `rounds` times at most.
+        mesh_path() with the mesh's NavRoute. Where its way goes over an obstacle the mesh does not know, the
+        triangles there are left out and the mesh is asked again, `rounds` times at most; each way over obstacles
+        also gets the walk grid's way round them on those parts (obstacle_detour), and the shortest of these
+        detours (reason 'grid detour') is taken where the mesh finds no clean way or only a longer one.
 
         Returns:
             NavRoute: None if the plane has no mesh
@@ -339,9 +348,13 @@ class WalkGrid:
         a = (float(a[0]), float(a[1]))
         obstacles = self.mesh_obstacles()
         blocked = set()
+        detour = None
+
         for _ in range(rounds):
             found = mesh.route(a, b, frozenset(blocked), radius=radius, heights=heights)
             if found.status != 'mesh':
+                if detour is not None:
+                    return detour
                 # Without the triangles of the obstacles a failed search says what they cut off, not a search limit
                 return NavRoute([], 'no_route', 'obstacles') if blocked and found.status == 'search_limit' else found
             via = found.points
@@ -351,15 +364,15 @@ class WalkGrid:
                 hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
-                return found
-            detour = self.obstacle_detour(a, via, obstacles)
-            if detour is not None:
-                return NavRoute(detour, 'mesh', 'grid detour')
+                return detour if detour is not None and self.length(a, detour.points) < self.length(a, via) else found
+            way = self.obstacle_detour(a, via, obstacles)
+            if way is not None and (detour is None or self.length(a, way) < self.length(a, detour.points)):
+                detour = NavRoute(way, 'mesh', 'grid detour')
             more = {mesh.locate(p, metres=0.) for p in hits} - {-1} - blocked
             if not more:
-                return NavRoute([], 'no_route', 'obstacles')
+                break
             blocked |= more
-        return NavRoute([], 'no_route', 'obstacles')
+        return detour if detour is not None else NavRoute([], 'no_route', 'obstacles')
 
     def obstacle_detour(self, a, via, obstacles):
         """
