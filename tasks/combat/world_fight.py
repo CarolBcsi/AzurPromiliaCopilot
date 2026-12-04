@@ -177,7 +177,8 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
         logger.hr(f'World fight at {stop}', level=2)
         if not self.world_fight_team_ok():
             raise WorldFightOver('team low')
-        result = self.field_fight()
+        # The elite stands at its spot: provoked if it does not come, never with a kibo plate in sight
+        result = self.field_fight(provoke=True)
         if result == 'none' and self.world_fight_beaten_on_way is elite:
             logger.info('Nothing here, the fight on the way was the elite')
             result = 'win'

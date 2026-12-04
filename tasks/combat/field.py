@@ -228,13 +228,16 @@ class FieldCombat(CombatState, CombatTeam):
         logger.info('Retreat')
         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
 
-    def field_fight(self, timeout=240, skip_first_screenshot=True):
+    def field_fight(self, timeout=240, skip_first_screenshot=True, provoke=False):
         """
         Fight what is around until nothing is left on screen. Nothing is attacked that does not fight, and no input
         is made next to a kibo that is not fighting (see KIBO_GUARD_AREA).
 
         Args:
             timeout (int): Seconds a fight may take
+            provoke (bool): The caller knows that enemies stand here (a quest fight, an elite at its spot): what
+                stands still is locked on to and attacked to start the fight, only while no kibo plate is on screen
+                and no special kibo is near. False: nothing starts a fight
 
         Returns:
             str: 'win' fought and nothing left, 'none' nothing to fight here,
@@ -336,8 +339,14 @@ class FieldCombat(CombatState, CombatTeam):
                     break
                 continue
             # Nothing fights yet: wait a moment, then look around, an outward spiral like the commission walk. A
-            # creature that does not fight is never attacked to start one
+            # creature that does not fight is never attacked to start one, except enemies the caller knows of
+            # (provoke), and then never with a kibo plate in sight
             if not engage.reached():
+                if provoke and not plates and not last_plates:
+                    if not locked:
+                        self.field_tap(FIGHT_LOCKON)
+                        locked = True
+                    self.field_attack()
                 continue
             if holds >= len(WALK_SPIRAL) // 2:
                 logger.info('Nothing to fight here')

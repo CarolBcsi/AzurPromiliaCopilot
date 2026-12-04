@@ -253,3 +253,30 @@ class TestWorldGuard:
         # No fix of the minimap: the census cannot tell
         guard.minimap.position = None
         assert guard.field_special_kibo() is None
+
+
+
+class TestProvoke:
+    def test_provoke_quest_enemy(self, clock):
+        # A quest fight: enemies stand here and nothing fights yet, no kibo plate: lock on and attack to start it
+        main = field(clock, frame('combat/team_s1_start'))
+        main.field_fight(timeout=6, provoke=True)
+        assert ('tap', 'FIGHT_LOCKON') in main.inputs
+        assert any(kind == 'attack' for kind, *_ in main.inputs)
+
+    def test_no_provoke_by_default(self, clock):
+        main = field(clock, frame('combat/team_s1_start'))
+        main.field_fight(timeout=6)
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+    def test_provoke_not_next_to_kibo(self, clock):
+        # A quest fight, but a kibo plate in sight: it may be a wild kibo, nothing is provoked
+        main = field(clock, frame('kibo/plate_world_night'))
+        main.field_fight(timeout=12, provoke=True)
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
+
+    def test_provoke_not_near_special(self, clock):
+        # A special kibo near: nothing at all
+        main = field(clock, frame('combat/team_s1_start'), special=(310., -140.))
+        assert main.field_fight(timeout=12, provoke=True) == 'avoid'
+        assert all(kind == 'hold' for kind, *_ in main.inputs)
