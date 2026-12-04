@@ -48,7 +48,7 @@ from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
-from tasks.story.marker import quest_marker, tracker_image
+from tasks.story.marker import TRACKER_AREA, quest_marker, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
 from tasks.story.progress import story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, text_count, tracker_entries
@@ -88,6 +88,8 @@ MARKER_STALLS = 3
 MARKER_LOST_STEP = 0.6
 # Metres to the star within which a row of the step read in part ends the walk
 MARKER_ROW_NEAR = 5
+# Degrees of the camera turn that brings a star held over the quest tracker into the view
+MARKER_TURN_SMALL = 30
 # The row of a door or a staircase inside a house: 前往 moves her through (live 12-04: on the gallery of 弗利斯领主家
 # the hall was 24 m below, the walk at its star went nowhere while 前往 showed)
 DOOR_ROW = '前往'
@@ -158,6 +160,16 @@ class StoryRun:
         if self.indoors:
             text += f', indoors={self.indoors}'
         return text + ')'
+
+
+def marker_over_tracker(marker):
+    """
+    Returns:
+        bool: If the star is drawn over the quest tracker of the HUD, its distance among the tracker's text
+    """
+    x1, y1, x2, y2 = TRACKER_AREA
+    x, y = marker.point
+    return x <= x2 + 40 and y1 - 40 <= y <= y2
 
 
 def scene_goto(quest, target):
@@ -967,9 +979,14 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 logger.attr('StoryMarker', marker)
                 if marker.distance and marker.distance <= arrive:
                     return True
+                if marker.held and marker_over_tracker(marker):
+                    # Held over the quest tracker: its distance is read into the tracker's text and back (0 m, 88 m,
+                    # live 12-04 following 小麦穗 into a corner). A small turn brings it into the view; a turn at its
+                    # bearing overshoots (86 degree drags took the star from the left edge to the right and back)
+                    joystick.release()
+                    joystick.camera_turn(-MARKER_TURN_SMALL if marker.side == 'left' else MARKER_TURN_SMALL)
+                    continue
                 # Screen angles: the joystick pushes relative to the view, at a held star too, to its side or back
-                # (turning the camera to it overshot: drags of 86 degrees took the star from the left edge to the
-                # right one and back for a minute, live 12-04)
                 joystick.camera = 0.
                 joystick.steer(marker.bearing, run=run or marker.distance > 15)
                 if marker.distance and (best is None or marker.distance < best - 1):
