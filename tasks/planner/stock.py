@@ -4,6 +4,7 @@ the top.
 """
 import re
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.planner.asset import BAG_SUB_1, BAG_SUB_2, BAG_SUB_3, BAG_SUB_4
@@ -13,7 +14,7 @@ from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
 from tasks.base.page import page_bag
 from tasks.base.ui import UI
-from tasks.grow.keywords import ExpItem, RuneBox, RuneRecipe
+from tasks.grow.keywords import ExpItem, RuneBox, RuneRecipe, TalentRune
 from tasks.item.icon import SCALE_BAG, ItemIcon, item_find
 from tasks.item.keywords import Item
 from tasks.planner.model import EXP, FRUIT, UNI, item_key
@@ -57,7 +58,26 @@ class OcrBagUni(Ocr):
         return parse_uni(result)
 
 
+# Selected item title on the right detail panel of 背包 (e.g. '高级星赐启辉礼盒')
+OCR_BAG_DETAIL_TITLE = Ocr((940, 222, 1210, 260), name='OCR_BAG_DETAIL_TITLE')
 OCR_BAG_UNI = OcrBagUni((1075, 24, 1180, 54), name='OCR_BAG_UNI')
+
+
+def resolve_rune_box(title):
+    """Resolve right-panel bag title text to a RuneBox keyword if any."""
+    if not title:
+        return None
+    return RuneBox.find_or_none(title) or RuneBox.find_ocr(title)
+
+
+def stock_needs_boxes(bills):
+    """True if any character bill requests a TalentRune (selectable RuneBoxes on sub-tab 1 can cover it)."""
+    for bill in bills:
+        for items in bill.values():
+            for key, _ in items:
+                if key[0] == 'common_item' and TalentRune.of_item(key[1]) is not None:
+                    return True
+    return False
 
 
 def count_area(button):
@@ -171,10 +191,53 @@ class PlannerStock(UI):
                 break
         return counts
 
-    def planner_stock(self, extra_items=()):
+    def bag_box_read(self, button):
+        """
+        Click a suitcase box cell on sub-tab 1 of 道具 and read its RuneBox keyword and stack count.
+        Only clicks the grid cell on the left; never touches the right-panel 打开 button.
+        """
+        last = None
+        stable = Timer(0.4, count=2).start()
+        for _ in self.loop(timeout=5):
+            if self.get_interval_timer(button, interval=1.5).reached():
+                self.device.click(button)
+                self.interval_reset(button, interval=1.5)
+            box = resolve_rune_box(OCR_BAG_DETAIL_TITLE.ocr_single_line(self.device.image))
+            if box is None or box != last:
+                last = box
+                stable.reset()
+                continue
+            if stable.reached():
+                break
+        else:
+            return None, 0
+        return last, Digit(count_area(button), name='BagCount').ocr_single_line(self.device.image)
+
+    def bag_scan_boxes(self):
+        """
+        Read counts of selectable 星赐礼盒 on sub-tab 1 of 道具 without opening any box.
+
+        Returns:
+            dict[Item, int]:
+        """
+        BAG_SUB_TAB.set('special', main=self)
+        self.wait_until_stable(BAG_GRID)
+        template = ItemIcon(Item.find(1520001))
+        buttons = [b for b in template.find_all(self.device.image, tuple(BAG_GRID.area), SCALE_BAG)
+                   if is_cell_visible(b)]
+        counts = {}
+        for button in buttons:
+            box, count = self.bag_box_read(button)
+            if box is not None and count > 0:
+                kw = Item.find(box.id)
+                counts[kw] = counts.get(kw, 0) + count
+        return counts
+
+    def planner_stock(self, extra_items=(), boxes=False):
         """
         Args:
             extra_items (list[Item] | tuple): Additional BAG_SUB_2 items to read besides ExpItem
+            boxes (bool): True to also inspect selectable 星赐礼盒 on sub-tab 1
 
         Returns:
             dict[tuple, int]: Plan item -> amount owned above Grow's reserves
@@ -184,6 +247,9 @@ class PlannerStock(UI):
             out: page_bag
         """
         self.ui_ensure(page_bag)
+        counts = {}
+        if boxes:
+            counts.update(self.bag_scan_boxes())
         BAG_SUB_TAB.set('material', main=self)
         self.wait_until_stable(BAG_GRID)
         uni = 0
@@ -195,7 +261,8 @@ class PlannerStock(UI):
         for item in extra_items:
             if item.id not in by_id and RuneBox.find_or_none(item.id) is None:
                 by_id[item.id] = item
-        counts = self.bag_scan(list(by_id.values()))
+        for item, count in self.bag_scan(list(by_id.values())).items():
+            counts[item] = counts.get(item, 0) + count
         logger.attr('BagCounts', {item.cn: n for item, n in counts.items()})
         conf = self.config
         stock = stock_of(counts, conf.cross_get('Grow', 'Grow', 'CrystalReserve', 0),

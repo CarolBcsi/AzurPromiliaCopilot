@@ -115,11 +115,11 @@
     "_info": {
       "zh-CN": {
         "name": "养成规划",
-        "help": "每天读取要培养的角色（等级、灵子、奇波）和背包里的经验道具、尤尼，按游戏数据算出到目标还差多少，以及刷日常委托要几天。日常委托选「自动」时，体力就刷差得最多的材料。只读取，不消耗任何东西"
+        "help": "每天读取要培养的角色（等级、灵子、装备、星赐、奇波）和背包里的经验、星赐礼盒与尤尼，按游戏数据算出到目标还差多少，以及刷日常委托要几天。日常委托选「自动」时，体力就刷差得最多的材料。只读取，不消耗任何东西"
       },
       "en-US": {
         "name": "Growth Plan",
-        "help": "Reads the characters you raise (level, 灵子, kibo) and the experience items and 尤尼 in the bag every day, and counts from the game data what they still need for their targets and how many days of daily commissions that takes. With the daily commission stage on Auto the stamina goes to what is missing most. Only reads, spends nothing"
+        "help": "Reads the characters you raise (level, 灵子, gear, 星赐, kibo) and the materials, 星赐 boxes and 尤尼 in the bag every day, and counts from the game data what they still need for their targets and how many days of daily commissions that takes. With the daily commission stage on Auto the stamina goes to what is missing most. Only reads, spends nothing"
       }
     },
     "Mode": {
@@ -248,6 +248,26 @@
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
       }
     },
+    "Gear": {
+      "zh-CN": {
+        "name": "装备",
+        "help": "把已装备的每件装备强化到其满级所需的材料和尤尼"
+      },
+      "en-US": {
+        "name": "Gear",
+        "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      }
+    },
+    "Star": {
+      "zh-CN": {
+        "name": "星赐",
+        "help": "目标等级前各档临阶的未赐予星赐符文和临阶突破材料"
+      },
+      "en-US": {
+        "name": "星赐",
+        "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
+      }
+    },
     "Kibo": {
       "zh-CN": {
         "name": "奇波",
@@ -354,6 +374,26 @@
       "en-US": {
         "name": "灵子",
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      }
+    },
+    "Gear": {
+      "zh-CN": {
+        "name": "装备",
+        "help": "把已装备的每件装备强化到其满级所需的材料和尤尼"
+      },
+      "en-US": {
+        "name": "Gear",
+        "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      }
+    },
+    "Star": {
+      "zh-CN": {
+        "name": "星赐",
+        "help": "目标等级前各档临阶的未赐予星赐符文和临阶突破材料"
+      },
+      "en-US": {
+        "name": "星赐",
+        "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
       }
     },
     "Kibo": {
@@ -464,6 +504,26 @@
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
       }
     },
+    "Gear": {
+      "zh-CN": {
+        "name": "装备",
+        "help": "把已装备的每件装备强化到其满级所需的材料和尤尼"
+      },
+      "en-US": {
+        "name": "Gear",
+        "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      }
+    },
+    "Star": {
+      "zh-CN": {
+        "name": "星赐",
+        "help": "目标等级前各档临阶的未赐予星赐符文和临阶突破材料"
+      },
+      "en-US": {
+        "name": "星赐",
+        "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
+      }
+    },
     "Kibo": {
       "zh-CN": {
         "name": "奇波",
@@ -570,6 +630,26 @@
       "en-US": {
         "name": "灵子",
         "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      }
+    },
+    "Gear": {
+      "zh-CN": {
+        "name": "装备",
+        "help": "把已装备的每件装备强化到其满级所需的材料和尤尼"
+      },
+      "en-US": {
+        "name": "Gear",
+        "help": "Materials and 尤尼 to raise each equipped piece of gear to its max level"
+      }
+    },
+    "Star": {
+      "zh-CN": {
+        "name": "星赐",
+        "help": "目标等级前各档临阶的未赐予星赐符文和临阶突破材料"
+      },
+      "en-US": {
+        "name": "星赐",
+        "help": "Unslotted 星赐 runes and 临阶 breakthroughs unlocked up to the target level"
       }
     },
     "Kibo": {

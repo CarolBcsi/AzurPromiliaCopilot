@@ -42,6 +42,8 @@ class PlannerCharacter1(a.GroupBase):
     Character: LITERAL_PlannerCharacter1_Character = 'team1'
     Level: e.Annotated[int, m.Meta(ge=0, le=100)] = 0
     Soul: bool = True
+    Gear: bool = True
+    Star: bool = True
     Kibo: bool = True
 
 
@@ -49,6 +51,8 @@ class PlannerCharacter2(a.GroupBase):
     Character: LITERAL_PlannerCharacter1_Character = 'team2'
     Level: e.Annotated[int, m.Meta(ge=0, le=100)] = 0
     Soul: bool = True
+    Gear: bool = True
+    Star: bool = True
     Kibo: bool = True
 
 
@@ -56,6 +60,8 @@ class PlannerCharacter3(a.GroupBase):
     Character: LITERAL_PlannerCharacter1_Character = 'team3'
     Level: e.Annotated[int, m.Meta(ge=0, le=100)] = 0
     Soul: bool = True
+    Gear: bool = True
+    Star: bool = True
     Kibo: bool = True
 
 
@@ -63,6 +69,8 @@ class PlannerCharacter4(a.GroupBase):
     Character: LITERAL_PlannerCharacter1_Character = 'none'
     Level: e.Annotated[int, m.Meta(ge=0, le=100)] = 0
     Soul: bool = True
+    Gear: bool = True
+    Star: bool = True
     Kibo: bool = True
 
 

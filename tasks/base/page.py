@@ -415,14 +415,15 @@ page_soul_picker = Page(SOUL_PICKER_CHECK)
 page_soul = Page(SOUL_CHECK)
 page_soul_picker.link(SOUL_PICKER_CLOSE, destination=page_soul)
 page_soul.link(SOUL_CLOSE, destination=page_soul_replace)
-# The confirm of 一键赐予 (星赐) with the runes and the cost; a run cut off on it leaves by 取消
-from assets.grow.gear.asset import STAR_CANCEL, STAR_CONFIRM_CHECK  # noqa: E402
+# 装备强化 (强化 / 升星 / 继承), opened from 装备替换 -> 强化, its return arrow goes back there
+from assets.grow.gear.asset import GEAR_ENHANCE_CHECK, STAR_CANCEL, STAR_CONFIRM_CHECK, STAR_RESULT  # noqa: E402
 
+page_gear_enhance = Page(GEAR_ENHANCE_CHECK)
+page_gear_enhance.link(SOUL_REPLACE_BACK, destination=page_soul_replace)
+# The confirm of 一键赐予 (星赐) with the runes and the cost; a run cut off on it leaves by 取消
 page_star_confirm = Page(STAR_CONFIRM_CHECK)
 page_star_confirm.link(STAR_CANCEL, destination=page_character)
 # Its result, LEVEL UP of the rune, closed by a tap below the panel
-from assets.grow.gear.asset import STAR_RESULT  # noqa: E402
-
 STAR_RESULT_CLOSE = ClickButton((560, 600, 720, 660), name='STAR_RESULT_CLOSE')
 page_star_result = Page(STAR_RESULT)
 page_star_result.link(STAR_RESULT_CLOSE, destination=page_character)

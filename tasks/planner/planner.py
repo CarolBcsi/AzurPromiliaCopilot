@@ -10,8 +10,8 @@ from tasks.planner.model import (
     AVATAR, PLANNER_SLOTS, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_needs, plan_save,
     stock_text)
 from tasks.planner.report import dashboard_values, plan_lines, unfarmable
-from tasks.planner.scan import PlannerScan
-from tasks.planner.stock import PlannerStock, stock_scan_items
+from tasks.planner.scan import ROSTER_LIST, PlannerScan
+from tasks.planner.stock import PlannerStock, stock_needs_boxes, stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
 
 
@@ -62,7 +62,8 @@ class Planner(PlannerStock, PlannerScan):
             return states, [Targets(next_cap=conf.NextCap) for _ in states]
         team = None
         names = {}
-        rows = set()
+        seen = set()
+        scrolled = False
         states, targets = [], []
         for group in PLANNER_SLOTS:
             slot = getattr(self.config, group)
@@ -70,6 +71,10 @@ class Planner(PlannerStock, PlannerScan):
             if option == 'none':
                 continue
             if option.startswith('team'):
+                if scrolled:
+                    self.character_enter()
+                    ROSTER_LIST.drag_to_start(self)
+                    scrolled = False
                 if team is None:
                     self.character_enter()
                     team = self.roster_team_rows()
@@ -78,21 +83,22 @@ class Planner(PlannerStock, PlannerScan):
                     logger.warning(f'{group}: the team has no slot {index + 1}')
                     continue
                 row = team[index]
+                if row in names and names[row] in seen:
+                    continue
+                state = self.planner_character(row)
             else:
                 name = AVATAR if option == 'avatar' else CharacterKit.find(option).cn
-                row = self.planner_find(name, names)
-                if row is None:
+                if name in seen:
                     continue
-            if row in rows:
+                state, scrolled = self.planner_find_character(name, names, reset_scroll=scrolled)
+            if state is None or state.name in seen:
                 continue
-            rows.add(row)
-            state = self.planner_character(row)
-            if state is None:
-                continue
-            names[row] = state.name
+            seen.add(state.name)
+            if state.row >= 0:
+                names[state.row] = state.name
             states.append(state)
-            targets.append(Targets(level=slot.Level, soul=slot.Soul, kibo=slot.Kibo,
-                                   next_cap=conf.NextCap and not slot.Level))
+            targets.append(Targets(level=slot.Level, soul=slot.Soul, gear=slot.Gear, star=slot.Star,
+                                   kibo=slot.Kibo, next_cap=conf.NextCap and not slot.Level))
         return states, targets
 
     def planner_dashboard(self, values):
@@ -113,7 +119,7 @@ class Planner(PlannerStock, PlannerScan):
         player_level = self.player_level_get()
         states, targets = self.planner_characters()
         bills = [character_bill(state, target, player_level) for state, target in zip(states, targets)]
-        stock = self.planner_stock(stock_scan_items(bills))
+        stock = self.planner_stock(stock_scan_items(bills), boxes=stock_needs_boxes(bills))
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock)
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock)

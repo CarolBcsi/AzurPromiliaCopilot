@@ -515,6 +515,20 @@
         "dt": "checkbox",
         "value": true
       },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Star",
+        "dt": "checkbox",
+        "value": true
+      },
       "Kibo": {
         "task": "Planner",
         "group": "PlannerCharacter1",
@@ -548,6 +562,20 @@
         "task": "Planner",
         "group": "PlannerCharacter2",
         "arg": "Soul",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Star",
         "dt": "checkbox",
         "value": true
       },
@@ -587,6 +615,20 @@
         "dt": "checkbox",
         "value": true
       },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Star",
+        "dt": "checkbox",
+        "value": true
+      },
       "Kibo": {
         "task": "Planner",
         "group": "PlannerCharacter3",
@@ -620,6 +662,20 @@
         "task": "Planner",
         "group": "PlannerCharacter4",
         "arg": "Soul",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Star",
         "dt": "checkbox",
         "value": true
       },

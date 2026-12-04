@@ -51,6 +51,8 @@ PlannerCharacter1:
       value: 0
       range: 0~100
     Soul: true
+    Gear: true
+    Star: true
     Kibo: true
 
 PlannerCharacter2:
@@ -62,6 +64,8 @@ PlannerCharacter2:
       value: 0
       range: 0~100
     Soul: true
+    Gear: true
+    Star: true
     Kibo: true
 
 PlannerCharacter3:
@@ -73,6 +77,8 @@ PlannerCharacter3:
       value: 0
       range: 0~100
     Soul: true
+    Gear: true
+    Star: true
     Kibo: true
 
 PlannerCharacter4:
@@ -84,6 +90,8 @@ PlannerCharacter4:
       value: 0
       range: 0~100
     Soul: true
+    Gear: true
+    Star: true
     Kibo: true
 
 # The plan as a whole: the share of its stamina-farmable needs already there, and the days of farming left
