@@ -280,6 +280,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     story_progress = None
     # The place without a map of the last step done in one (MapPlane), None after steps outside
     story_indoors = None
+    # The step at hand is tried again: its walks start from a landing
+    story_retry = False
 
     @property
     def WORLD_LEAVE_INDOORS(self):
@@ -391,6 +393,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.story_blocker = 'gated'
             return False
         try:
+            if self.story_retry and self.teleport_nearest(plane, position) is not None:
+                # The step's walk got stuck the try before: from the landing nearest to the place this time (a walk on
+                # from there is often stuck again; she may stand on another layer, live 12-04: on the cliff 90 m over
+                # the 灯炭矿场 entrance, no way down from where she stood)
+                logger.info('Story walk: again from the nearest landing')
             return self.world_goto(plane, position, threshold=threshold)
         except StoryGated:
             logger.warning('Story walk: the companion says the area ahead is not open yet')
@@ -1303,6 +1310,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 run.end = 'blocked'
                 break
             tries[key] = tries.get(key, 0) + 1
+            self.story_retry = tries[key] > 1
             self.story_blocker = ''
             self.story_step(state)
             new = self.story_state()
