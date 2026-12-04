@@ -36,7 +36,7 @@ Scheduler:
     RestartDevice > RestartGame
     > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce
     > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel
-    > DailyQuest > BattlePass
+    > DailyQuest > BattlePass > StoryQuest
     > Explore > Gather > Chest > Stroll
     > DataUpdate
 # Where the mod comes from and how its dependencies are installed

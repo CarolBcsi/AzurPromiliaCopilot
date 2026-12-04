@@ -121,6 +121,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.shop.special import SpecialExchange
         SpecialExchange(config=self.config, device=self.device).run()
 
+    def StoryQuest(self):
+        from tasks.story.story import StoryQuest
+        StoryQuest(config=self.config, device=self.device).run()
+
     def Stroll(self):
         from tasks.stroll.stroll import Stroll
         Stroll(config=self.config, device=self.device).run()
