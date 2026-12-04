@@ -557,8 +557,11 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                 finish += card_busy
                 if bench_missing:
                     unavailable_buildings.add(CARD_BENCH_ID)
-                elif card_busy:
-                    busy_buildings.add(CARD_BENCH_ID)
+                    layout.mark_absent([CARD_BENCH_ID])
+                else:
+                    layout.mark_present(CARD_BENCH_ID)
+                    if card_busy:
+                        busy_buildings.add(CARD_BENCH_ID)
                 cards_visited = not bench_missing
 
         card_plan = None
@@ -618,7 +621,9 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                         at_bottom = True
                         break
             if at_bottom:
-                layout.mark_scanned(layout.slots, max_seen=max_seen)
+                if max_seen > 0 and layout.slots:
+                    layout.mark_scanned(layout.slots, max_seen=max_seen)
+                layout.mark_absent(remaining.keys())
                 unavailable_buildings.update(remaining.keys())
             layout.save()
 

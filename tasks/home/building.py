@@ -157,6 +157,12 @@ class BuildingLayoutRecord:
                 self.slots[int(k)] = int(v)
             except (TypeError, ValueError):
                 continue
+        self.absent = {}
+        for k, v in (data.get('absent') or {}).items():
+            try:
+                self.absent[int(k)] = int(v)
+            except (TypeError, ValueError):
+                continue
         self.time = int(data.get('time', 0) or 0)
         self.scan_time = int(data.get('scan_time', 0) or 0)
 
@@ -174,36 +180,63 @@ class BuildingLayoutRecord:
         if not mapping:
             return
         for no, bid in mapping.items():
-            self.slots[int(no)] = int(bid)
+            bid_int = int(bid)
+            self.slots[int(no)] = bid_int
+            self.absent.pop(bid_int, None)
         self.time = int(time.time() if now is None else now)
 
+    def mark_present(self, building_id):
+        """Clear any cached absence entry when `building_id` is matched on screen (e.g. via pixel sprite)."""
+        self.absent.pop(int(building_id), None)
+
+    def mark_absent(self, building_ids, now=None):
+        """Record specific `building_ids` not found during a complete top-to-bottom sweep."""
+        if not building_ids:
+            return
+        ts = int(time.time() if now is None else now)
+        for bid in building_ids:
+            bid_int = int(bid)
+            if not self.slots_of(bid_int):
+                self.absent[bid_int] = ts
+        self.time = ts
+
     def mark_scanned(self, seen_slots, max_seen=0, now=None):
-        """Record completion of a full top-to-bottom scan, pruning slots past `max_seen`."""
+        """Record completion of a full OCR slot scan, pruning slots past `max_seen`."""
         ts = int(time.time() if now is None else now)
         self.update_slots(seen_slots, now=ts)
         if max_seen > 0:
             self.slots = {no: bid for no, bid in self.slots.items() if no <= max_seen}
-        self.scan_time = ts
+        # Never mark a full slot census complete if no NO.x slots were collected (e.g. sprite-only sweep)
+        if self.slots:
+            self.scan_time = ts
         self.time = ts
 
     def known_absent(self, building_id, now=None, ttl=LAYOUT_RESCAN_TTL):
-        """True if a recent full scan found no copy of `building_id` on the homestead."""
-        if not self.scan_time:
-            return False
+        """True if a recent full sweep proved `building_id` is not placed on the homestead."""
         ts = time.time() if now is None else now
-        return (ts - self.scan_time) < ttl and not self.slots_of(building_id)
+        bid = int(building_id)
+        absent_at = self.absent.get(bid, 0)
+        if absent_at and (ts - absent_at) < ttl and not self.slots_of(bid):
+            return True
+        if not self.scan_time or not self.slots:
+            return False
+        return (ts - self.scan_time) < ttl and not self.slots_of(bid)
 
     def invalidate(self):
         self.scan_time = 0
+        self.absent.clear()
 
     def save(self):
         if self.readonly:
             return
-        self.file.save({
+        data = {
             'time': self.time,
             'scan_time': self.scan_time,
             'slots': {str(k): v for k, v in sorted(self.slots.items())},
-        })
+        }
+        if self.absent:
+            data['absent'] = {str(k): v for k, v in sorted(self.absent.items())}
+        self.file.save(data)
 
 
 def building_tile(box):
@@ -387,6 +420,7 @@ class HomeBuildingList(HomeUI):
                 if b.pixel_icon_file:
                     btn = self.building_match_sprite(b)
                     if btn is not None:
+                        layout.mark_present(b.id)
                         sprite_hits.append((b, btn, 0))
                         sprite_hit_ids.add(b.id)
             if len(sprite_hits) == len(targets):

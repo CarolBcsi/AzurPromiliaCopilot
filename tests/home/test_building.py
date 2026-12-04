@@ -98,3 +98,24 @@ class TestBuildingList:
         assert bench is not None and 190 < center(bench)[0] < 310 and 470 < center(bench)[1] < 560
         workbench = main.building_find(HomeBuilding.find('工作台'))
         assert workbench is not None and 190 < center(workbench)[0] < 310 and 210 < center(workbench)[1] < 310
+
+    def test_sprite_only_sweep_does_not_poison_known_absent(self, tmp_path):
+        from module.config.config_file import ConfigFile
+        from tasks.home.building import BuildingLayoutRecord
+        file = ConfigFile('apc', 'buildings', folder=str(tmp_path))
+        rec = BuildingLayoutRecord(file)
+        # Sprite-only sweep leaves slots empty, marks only unfound targets absent
+        rec.mark_scanned({}, max_seen=0, now=1000)
+        rec.mark_absent([2015], now=1000)
+        rec.save()
+        reloaded = BuildingLayoutRecord(file)
+        assert reloaded.known_absent(2015, now=1060) is True
+        assert reloaded.known_absent(11001, now=1060) is False
+        assert reloaded.known_absent(2004, now=1060) is False
+        # Later seeing 2015 via sprite clears absence
+        reloaded.mark_present(2015)
+        assert reloaded.known_absent(2015, now=1060) is False
+        # Invalidate clears absent too
+        reloaded.mark_absent([2015], now=1000)
+        reloaded.invalidate()
+        assert reloaded.known_absent(2015, now=1060) is False
