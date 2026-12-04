@@ -661,17 +661,23 @@ class World(MapControl, BigmapScan):
     def world_teleports_load(self):
         """
         Returns:
-            TeleportRecord: Its teleports are now in teleport_locked, plans and fallbacks leave them out
+            TeleportRecord: Its locked teleports are now in teleport_locked, its activated ones in
+                teleports_activated
         """
         record = TeleportRecord.for_config(self.config.config_name)
         locked = record.teleports()
+        activated = record.activated_teleports()
         if locked:
             logger.attr('TeleportLocked', sorted(t.cn for t in locked))
+        if activated:
+            logger.attr('TeleportActivated', sorted(t.cn for t in activated))
+        self.teleports_activated |= activated
         self.teleport_locked |= locked
+        self.teleport_locked -= self.teleports_activated
         return record
 
     def world_teleports_save(self, record):
-        record.update(self.teleport_locked)
+        record.update(self.teleport_locked, self.teleports_activated)
         record.save()
 
     def route_threshold(self, stop):

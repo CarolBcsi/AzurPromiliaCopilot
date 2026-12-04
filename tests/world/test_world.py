@@ -537,14 +537,24 @@ def test_teleport_record(tmp_path):
     from tasks.map.world.teleports import TeleportRecord
     file = ConfigFile('apc', 'teleports', folder=str(tmp_path))
     record = TeleportRecord(file)
-    fog, far = Teleport.find(1000003), Teleport.find(1000005)
+    wolf, fog, far = Teleport.find(1000001), Teleport.find(1000003), Teleport.find(1000005)
     now = 1796170000.
-    record.update({fog, far}, now=now)
+    record.update({fog, far}, {wolf}, now=now)
     record.save()
-    # Locked until the next daily reset, then tried again
+    # Locked until the next daily reset, then cleared; activated persists across daily reset
     again = TeleportRecord(file)
     assert again.teleports(now=now + 60) == {fog, far}
-    assert again.teleports(now=next_daily_reset(now) + 1) == set()
-    # One that worked since leaves the record, the other keeps its time
-    again.update({far}, now=now + 120)
-    assert again.locked == {far.id: int(next_daily_reset(now))}
+    assert again.activated_teleports() == {wolf}
+    after_reset = next_daily_reset(now) + 1
+    assert again.teleports(now=after_reset) == set()
+    assert again.activated_teleports() == {wolf}
+    # One that worked since leaves locked and enters activated; the other keeps its time
+    again.update({far}, {wolf, fog}, now=now + 120)
+    again.save()
+    reloaded = TeleportRecord(file)
+    assert reloaded.locked == {far.id: int(next_daily_reset(now))}
+    assert reloaded.activated_teleports() == {wolf, fog}
+    # Stale activated node later reported locked is removed from activated
+    reloaded.update({wolf, far}, {fog}, now=after_reset)
+    assert wolf.id not in reloaded.activated
+    assert wolf in reloaded.teleports(now=after_reset + 60)
