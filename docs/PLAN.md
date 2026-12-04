@@ -49,7 +49,7 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | Shop | 商店：资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）、闪亮奇珍；抽卡券最先，再按价值换限购商品（持续收入的货币先买周期限购），蛋最后；闪亮奇珍每周最多 5 万硬币（抽卡券除外），留 2 万 | ✓ 实机（12-03 五个商店各买一轮，余额与计划一致；12-04 无可买时空跑两次） |
 | SpecialExchange | 特殊兑换：夏露露村村长，精致的贝壳按价值换（星赐礼盒 > 装备 > 回响 > 灵粹 > 蛋，图鉴缺少的蛋优先），每周一 | 步行、打开、面板 ✓ 实机（第一轮）；新规则待实机（默认关闭） |
 
-任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > Explore > Gather > Chest > DataUpdate`。
+任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Grow > Weekly > Crisis > Dungeon > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。
 
 ## 里程碑
