@@ -8,6 +8,10 @@ Per map, rows [kind, x, z, first seen, last seen, times seen, object id]. Kinds:
   CENSUS_SNAP metres of a one-time chest of the map data is that chest (its object id, still closed); the others
   are merged within CENSUS_MERGE metres, object id 0: random chests, placed by the server and in no table, where
   the Chest task can look for them (the weekly 开启10个野外随机宝箱).
+- 'special_kibo' / 'rare_kibo': the big-map markers 特殊奇波 (world_filter_mark type 92 / 99, 星彩闪烁点:
+  "传闻中的星彩奇波似乎正在这附近活动") and 珍迹奇波 (97, "出现了非常稀有的奇波"), placed by the server. The owner's
+  rule: they are never attacked (special_kibo_near() is the check). Wild eggs (91) are not recorded: their white icon
+  matches plain ground on the big map (offline 12-04, 0.75 on grass).
 
     census = Census(ConfigFile(self.config, 'census'))
     census.add(100000, 'chest', (x, z))
@@ -20,6 +24,12 @@ import time
 # Metres within which a sighting is a chest of the data, or else the row already there
 CENSUS_SNAP = 10.
 CENSUS_MERGE = 20.
+# Kinds of the census by big-map marker type (MapMarkerType id)
+KIBO_KINDS = {92: 'special_kibo', 99: 'special_kibo', 97: 'rare_kibo'}
+# Kinds that are never attacked
+PROTECTED_KINDS = ('special_kibo', 'rare_kibo')
+# Metres around a protected kibo where nothing is fought
+PROTECTED_M = 40.
 
 
 class Census:
@@ -69,5 +79,40 @@ class Census:
         return [row for row in self.planes.get(int(plane), [])
                 if (kind is None or row[0] == kind) and row[4] >= since]
 
+    def near(self, plane, position, kinds, metres, since=0):
+        """
+        Returns:
+            list | None: The nearest row of the kinds within `metres` of a position, last seen since `since`
+        """
+        best, best_d = None, metres
+        for row in self.rows(plane, since=since):
+            if row[0] not in kinds:
+                continue
+            d = math.hypot(row[1] - position[0], row[2] - position[1])
+            if d <= best_d:
+                best, best_d = row, d
+        return best
+
     def save(self):
         self.file.save({'planes': {str(k): v for k, v in sorted(self.planes.items())}})
+
+
+def special_kibo_near(config, plane, position, metres=PROTECTED_M, since=0):
+    """
+    The check of the owner's rule: a special or rare kibo (异色 / 珍迹) seen within `metres` of a position.
+
+    Args:
+        config (Config | str): The config or its name, the census is config/<config>.census.json
+        plane (int): MapPlane id
+        position (tuple[float, float]): World (x, z)
+        metres (float):
+        since (float): Unix time, sightings older than it do not count (the server moves them)
+
+    Returns:
+        tuple[str, float, float, int] | None: The nearest one (kind, x, z, unix time last seen), None if none
+    """
+    from module.config.config_file import ConfigFile
+    row = Census(ConfigFile(config, 'census')).near(plane, position, PROTECTED_KINDS, metres, since=since)
+    if row is None:
+        return None
+    return row[0], row[1], row[2], row[4]

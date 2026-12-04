@@ -1,5 +1,6 @@
 import math
 
+from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.target import KIBO_RADIUS, SPOT_LINK, KiboSpotLog, group_spots, kibo_spots, landing_distance, \
     landing_teleports, species_options, target_species, wild_placements
@@ -49,11 +50,11 @@ class TestSpots:
     def test_log_first(self, tmp_path):
         teleports = landing_teleports(100000)
         spots = kibo_spots(100000, teleports)
-        log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         last = spots[-1]
         log.add(last, now=100)
         log.save()
-        log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert log.caught(last) == 1
         # A spot where a kibo was caught comes first, whatever the data says
         assert kibo_spots(100000, teleports, log=log)[0].key == last.key

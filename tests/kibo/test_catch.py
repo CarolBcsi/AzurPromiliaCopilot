@@ -85,6 +85,14 @@ class TestTarget:
         assert main.starlink_rate() == 100
         assert column(main) == (COLUMN, [0])
 
+    @image('kibo/starlink_selected_progress.webp')
+    def test_selected_progress_row(self, main: KiboCatchUI):
+        # Night, a species caught before: the orange 奇波星结进度 row 5/5 pushes the bonus rows down
+        assert main.is_in_starlink()
+        assert main.is_target_locked()
+        assert main.is_target_aimed()
+        assert main.starlink_rate() == 64.2
+
     @image('kibo/starlink_lock_fading.webp')
     def test_fading(self, main: KiboCatchUI):
         # The crosshair left the kibo (behind a tree), the rate fades to grey: no throw here

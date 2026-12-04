@@ -116,13 +116,13 @@ def hatch_card(cards, reserve):
     `reserve` of each kind.
 
     Args:
-        cards (dict[StarlinkCard, int]): Cards the game offers and how many the account has
+        cards (dict[StarlinkCardKind, int]): Cards the game offers and how many the account has
         reserve (int):
 
     Returns:
-        StarlinkCard | None: None if no card can be spared
+        StarlinkCardKind | None: None if no card can be spared
     """
     for card in CARDS:
-        if card.family in HATCH_FAMILIES and cards.get(card, 0) > reserve:
+        if card.colour in HATCH_FAMILIES and cards.get(card, 0) > reserve:
             return card
     return None

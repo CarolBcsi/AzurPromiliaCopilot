@@ -63,6 +63,13 @@ class ConfigGenerated(AlasioConfigBase):
     Crisis: "combat.Crisis"
     CrisisRunsToday: "combat.CrisisRunsToday"
 
+    # ----- Abyss -----
+    # Scheduler: "alasio.SchedulerU04"
+    Abyss: "combat.Abyss"
+    AbyssStars: "combat.AbyssStars"
+    AbyssRetriesToday: "combat.AbyssRetriesToday"
+    AbyssLossesToday: "combat.AbyssLossesToday"
+
     # ----- WorldFight -----
     # Scheduler: "alasio.SchedulerU04"
     WorldFight: "combat.WorldFight"
@@ -224,3 +231,4 @@ class ConfigGenerated(AlasioConfigBase):
     StrollValley: "dashboard.StrollValley"
     StrollCity: "dashboard.StrollCity"
     StrollVillage: "dashboard.StrollVillage"
+    StrollSpecialKibo: "dashboard.StrollSpecialKibo"

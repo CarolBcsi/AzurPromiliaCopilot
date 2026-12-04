@@ -304,5 +304,17 @@
         "help": "Share of the ground of 夏露露村 the Full-map Stroll has swept; ground under fog or out of reach counts in the total."
       }
     }
+  },
+  "StrollSpecialKibo": {
+    "_info": {
+      "zh-CN": {
+        "name": "逛街·异色奇波",
+        "help": "本次全图逛街在大地图上看到的异色奇波（特殊奇波）和珍迹奇波的数量，位置写在日志里。逛街时不会攻击它们，旁边有战斗也只会骑走。"
+      },
+      "en-US": {
+        "name": "Stroll · Special Kibo",
+        "help": "Special kibo (异色 / 特殊奇波) and rare kibo (珍迹奇波) the current Full-map Stroll saw on the big map; their positions are in the log. The stroll never attacks them: a fight next to one is left, riding on."
+      }
+    }
   }
 }

@@ -1,9 +1,14 @@
+import os
+
+import pytest
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
 from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import BigmapView, NodeIcon, default_scale, find_player, locate_labels, locate_texture
+from tests.sim import SimDevice
 
 VALLEY = MapPlane.find(100000)
 VILLAGE = MapPlane.find(200000)
@@ -428,3 +433,63 @@ class TestHome:
         assert distance(view.screen(-37.0, -50.1), (515, 405)) < 8
         # The map opens centred on the player
         assert distance(find_player(main.device.image), (640, 360)) < 4
+
+
+class Indoors(SimDevice):
+    """Inside a building of 弗利斯城邦: the world HUD, a tap on the minimap does nothing"""
+
+    def __init__(self, clock):
+        self.frame = image_load(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+                                             'collection', 'base', 'world_day.webp'))
+        super().__init__(clock)
+
+    def render(self):
+        return self.frame
+
+
+class TestIndoors:
+    def test_bigmap_unavailable(self, clock):
+        # story / nav 12-04: inside 弗利斯领主家 the big map button does nothing, bigmap_open() tapped it until
+        # GameTooManyClickError. It gives up after BIGMAP_OPEN_TAPS taps, and the taps leave the click record
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import BIGMAP_OPEN_TAPS, BigmapUnavailable
+        device = Indoors(clock)
+        main = BigMap(Config('template'), device=device)
+        with pytest.raises(BigmapUnavailable):
+            main.bigmap_open()
+        taps = [c for c in device.clicks if getattr(c, 'name', '') == 'MAIN_GOTO_BIGMAP']
+        assert len(taps) == BIGMAP_OPEN_TAPS
+        assert 'MAIN_GOTO_BIGMAP' in device.records_removed
+        # The callers take it as unknown: no position, no map set
+        assert main.bigmap_player() is None
+        assert main.bigmap_plane_set(101000) is None
+
+
+class Outdoors(Indoors):
+    """The world HUD; a tap on the minimap opens the big map"""
+
+    def __init__(self, clock):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        self.bigmap = image_load(os.path.join(root, 'collection', 'map', 'bigmap', 'open.webp'))
+        self.opened = False
+        super().__init__(clock)
+
+    def render(self):
+        return self.bigmap if self.opened else self.frame
+
+    def on_click(self, button):
+        if button.name == 'MAIN_GOTO_BIGMAP':
+            self.opened = True
+
+
+class TestOutdoors:
+    def test_bigmap_opens(self, clock):
+        from module.config.config import Config
+        device = Outdoors(clock)
+        main = BigMap(Config('template'), device=device)
+        main.bigmap_scale = 0.3
+        main.bigmap_open()
+        assert main.ui_current == page_bigmap
+        assert [c.name for c in device.clicks] == ['MAIN_GOTO_BIGMAP']
+        # Opened again: at the opening zoom
+        assert main.bigmap_scale is None

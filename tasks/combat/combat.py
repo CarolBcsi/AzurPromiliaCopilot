@@ -70,6 +70,10 @@ class Combat(FieldCombat, CombatStamina):
     combat_resource = None
     # The last fight was lost
     combat_defeated = False
+    # A stage won by hand is left at its chest goal (打开宝箱), the next run with auto battle opens it
+    combat_leave_at_chest = True
+    # Why a fight is taken by hand when its HUD shows no auto toggle
+    combat_manual_reason = 'No auto battle on this stage, it was never cleared: fight by hand'
 
     """
     Hooks, overridden by stages with another currency or another catalog
@@ -160,6 +164,8 @@ class Combat(FieldCombat, CombatStamina):
                 logger.info('Combat started and already ended')
                 break
 
+            if self.handle_combat_popup():
+                continue
             # Setup page
             if self.appear_then_click(SETUP_START, interval=5):
                 continue
@@ -208,12 +214,13 @@ class Combat(FieldCombat, CombatStamina):
         win = True
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
-            if self.appear(CHEST_CHECK):
-                logger.info('Combat win')
-                break
-            if self.appear(DEFEAT_CHECK):
-                logger.warning('Combat lost')
-                win = False
+            end = self.combat_execute_end()
+            if end is not None:
+                if end:
+                    logger.info('Combat win')
+                else:
+                    logger.warning('Combat lost')
+                    win = False
                 break
 
             # In the fight, native auto does the job, the HUD stays while it goes on
@@ -233,11 +240,11 @@ class Combat(FieldCombat, CombatStamina):
                     else:
                         no_toggle.start()
                         if no_toggle.reached():
-                            logger.warning('No auto battle on this stage, it was never cleared: fight by hand')
+                            logger.warning(self.combat_manual_reason)
                             self.combat_manual = True
                             self.combat_manual_reset()
                 if self.combat_manual:
-                    if self.appear(COMBAT_CHEST_GOAL):
+                    if self.combat_leave_at_chest and self.appear(COMBAT_CHEST_GOAL):
                         # 打开宝箱，领取任务奖励: every wave beaten, the stage is cleared (live 12-04: 银光闪闪 III,
                         # 苍雷之卫 I and 烈炎之佑 II won by hand had auto battle the next run). The chest stands
                         # somewhere in the arena, leave without it, the next run has auto battle and opens it
@@ -264,12 +271,49 @@ class Combat(FieldCombat, CombatStamina):
             # The question SKIP may ask, 是否确认跳过本段剧情
             if self.handle_story_skip():
                 continue
+            if self.handle_combat_popup():
+                continue
             # Loading screens and skill cut-ins have no HUD, just wait
             if self.handle_auto_collect_popup():
                 continue
 
         self.device.screenshot_interval_set()
         return win
+
+    def handle_combat_popup(self):
+        """
+        A popup of a stage of its own over its HUD, overridden by the stages that have one
+
+        Returns:
+            bool: If clicked
+        """
+        return False
+
+    def is_combat_approach(self):
+        """
+        Returns:
+            bool: If the HUD asks to walk to the place to investigate (前往调查) before the enemies come
+        """
+        return self.appear(COMBAT_APPROACH)
+
+    def combat_exit_button(self):
+        """
+        Returns:
+            Asset: The door of the HUD that leaves the fight
+        """
+        return COMBAT_EXIT
+
+    def combat_execute_end(self):
+        """
+        Returns:
+            bool | None: True on the page of a won fight (the chest popup), False on the page of a lost one,
+                None while the fight goes on
+        """
+        if self.appear(CHEST_CHECK):
+            return True
+        if self.appear(DEFEAT_CHECK):
+            return False
+        return None
 
     """
     By hand, on a stage without auto battle
@@ -296,7 +340,7 @@ class Combat(FieldCombat, CombatStamina):
             in: dungeon HUD
         """
         bars = enemy_bars(self.device.image)
-        if not bars and self.appear(COMBAT_APPROACH):
+        if not bars and self.is_combat_approach():
             # The place to investigate is ahead of the character when the fight begins
             self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=2.)
             return
@@ -419,6 +463,8 @@ class Combat(FieldCombat, CombatStamina):
                     if self.appear_then_click(MAIN_RESULT_BACK, interval=3):
                         continue
                 continue
+            if self.handle_combat_result():
+                continue
             # Crisis: MVP -> score -> result with its own 返回
             if self.appear_then_click(CRISIS_RESULT_BACK, interval=3):
                 continue
@@ -435,6 +481,15 @@ class Combat(FieldCombat, CombatStamina):
             if self.handle_reward():
                 continue
         return True
+
+    def handle_combat_result(self):
+        """
+        Pages of a stage of its own after its fight, overridden by the stages that have them
+
+        Returns:
+            bool: If clicked
+        """
+        return False
 
     def combat_leave(self, skip_first_screenshot=True):
         """
@@ -454,7 +509,7 @@ class Combat(FieldCombat, CombatStamina):
             if self.handle_popup_confirm():
                 confirmed = True
                 continue
-            if not confirmed and self.appear_then_click(COMBAT_EXIT, interval=3):
+            if not confirmed and self.appear_then_click(self.combat_exit_button(), interval=3):
                 continue
 
     def combat_defeat_exit(self, skip_first_screenshot=True):

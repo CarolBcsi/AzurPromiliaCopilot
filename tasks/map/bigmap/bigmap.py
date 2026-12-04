@@ -35,7 +35,7 @@ from module.base.button import ClickButton, get_button
 from module.exception import ScriptError
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
-from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
+from tasks.base.page import MAIN_GOTO_BIGMAP, page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
 from tasks.base.ui import UI
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.markers import overlays
@@ -53,6 +53,9 @@ PLANE_DRAG = (0, 150)
 PLANE_UNKNOWN = 3
 # Times another map may open after choosing one on the world map before giving up
 PLANE_SWITCHES = 3
+# Taps on the minimap, BIGMAP_OPEN_INTERVAL s apart, before the big map counts as not available here
+BIGMAP_OPEN_TAPS = 3
+BIGMAP_OPEN_INTERVAL = 2.5
 # Screen px around the point of a view predicted under the fog where the icon of a teleport is looked for
 PREDICTED_ICON_RADIUS = 100
 # Title of the detail panel, left aligned after the marker icon, wide enough for the longest name
@@ -155,6 +158,15 @@ def nearest_teleport(plane, position, exclude=(), current=None):
     return min(candidates, key=key)
 
 
+class BigmapUnavailable(Exception):
+    """
+    The big map does not open from here: inside a building of 弗利斯城邦 (弗利斯领主家, 拍卖行, 对战场馆, the rooms of
+    the airship) the minimap shows a texture of its own and a tap on it does nothing. Where the player is, is unknown
+    to the big map then.
+    """
+    pass
+
+
 class BigMap(UI):
     # Map the big map shows, read by bigmap_plane()
     plane: MapPlane = None
@@ -175,13 +187,41 @@ class BigMap(UI):
 
     def bigmap_open(self):
         """
+        Raises:
+            BigmapUnavailable: If the big map does not open after BIGMAP_OPEN_TAPS taps on the minimap
+
         Pages:
             in: Any
             out: page_bigmap, no marker selected
         """
-        if self.ui_ensure(page_bigmap) and self.ui_current not in (page_bigmap_detail, page_bigmap_mark):
-            # Opened again: at the opening zoom
-            self.bigmap_scale = None
+        self.ui_get_current_page()
+        if self.ui_current in (page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap):
+            self.ui_ensure(page_bigmap)
+            return
+        self.ui_goto_main()
+        # A tap on the minimap opens the big map, except where it does nothing (inside a building): a few taps, not
+        # until GameTooManyClickError
+        taps = 0
+        self.interval_clear(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL)
+        for _ in self.loop():
+            if self.ui_page_appear(page_bigmap):
+                break
+            if self.ui_additional():
+                continue
+            if not self.interval_is_reached(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL):
+                continue
+            if taps >= BIGMAP_OPEN_TAPS:
+                self.device.click_record_remove(MAIN_GOTO_BIGMAP)
+                logger.warning(f'Bigmap does not open from here after {taps} taps')
+                raise BigmapUnavailable(f'The big map does not open from here after {taps} taps')
+            if self.is_in_main():
+                self.device.click(MAIN_GOTO_BIGMAP)
+                self.interval_reset(MAIN_GOTO_BIGMAP, interval=BIGMAP_OPEN_INTERVAL)
+                taps += 1
+        self.device.click_record_remove(MAIN_GOTO_BIGMAP)
+        self.ui_current = page_bigmap
+        # Opened again: at the opening zoom
+        self.bigmap_scale = None
 
     def bigmap_plane(self):
         """
@@ -246,7 +286,8 @@ class BigMap(UI):
 
         Returns:
             bool | None: If the big map shows the plane, False if the world map does not have it (locked),
-                None if another map keeps opening instead
+                None if another map keeps opening instead, or the big map does not open from here (inside a
+                building of 弗利斯城邦)
 
         Pages:
             in: Any
@@ -254,7 +295,10 @@ class BigMap(UI):
         """
         plane = MapPlane.find(plane)
         logger.info(f'Bigmap plane set: {plane.cn}')
-        self.bigmap_open()
+        try:
+            self.bigmap_open()
+        except BigmapUnavailable:
+            return None
         # Another map, or the name unreadable: choose it on the world map, never switch on an unreadable name
         if self.bigmap_plane_read() == plane:
             return True
@@ -1004,14 +1048,18 @@ class BigMap(UI):
         Where the player is: the big map opens centred on the player.
 
         Returns:
-            tuple[MapPlane, tuple[float, float]] | None: Map and world (x, z), None if not localised
+            tuple[MapPlane, tuple[float, float]] | None: Map and world (x, z), None if not localised or the big map
+                does not open from here (inside a building)
 
         Pages:
             in: Any
-            out: page_bigmap
+            out: page_bigmap, page_main if the big map does not open
         """
         self.ui_goto_main()
-        self.bigmap_open()
+        try:
+            self.bigmap_open()
+        except BigmapUnavailable:
+            return None
         self.bigmap_plane()
         view = None
         last = None

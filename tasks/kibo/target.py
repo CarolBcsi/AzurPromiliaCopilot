@@ -10,14 +10,11 @@ goes to the middle of a spot and looks around there. Spots where kibo were caugh
     from tasks.kibo.target import kibo_spots, landing_teleports
     spots = kibo_spots(100000, teleports=landing_teleports(100000))
 """
-import json
 import math
-import os
 import time
 from collections import Counter
 
-from alasio.ext import env
-
+from module.config.config_file import ConfigFile
 from tasks.kibo.keywords import KiboSpecies
 from tasks.map.keywords import Teleport
 from tasks.map.route.target import RouteTarget, select_targets
@@ -169,23 +166,28 @@ def species_options(planes=KIBO_PLANES):
 
 class KiboSpotLog:
     """
-    Where kibo were caught: config/<config name>.kibo.json, spot key -> number caught and when last.
+    Where kibo were caught: config/<config name>.kibo.json, spot key -> number caught and seen, when last.
 
-        log = KiboSpotLog.for_config(self.config.config_name)
+        log = KiboSpotLog.for_config(self.config)
         log.add(spot)
         log.save()
     """
 
     def __init__(self, file):
+        """
+        Args:
+            file (ConfigFile):
+        """
         self.file = file
-        self.spots = {}
-        if os.path.exists(file):
-            with open(file, encoding='utf-8') as f:
-                self.spots = json.load(f).get('spots', {})
+        self.spots = file.load().get('spots', {})
 
     @classmethod
-    def for_config(cls, config_name):
-        return cls(os.path.join(str(env.PROJECT_ROOT), 'config', f'{config_name}.kibo.json'))
+    def for_config(cls, config):
+        """
+        Args:
+            config (Config | str): The config or its name
+        """
+        return cls(ConfigFile(config, 'kibo'))
 
     def caught(self, spot):
         """
@@ -214,8 +216,4 @@ class KiboSpotLog:
         entry['time'] = int(time.time() if now is None else now)
 
     def save(self):
-        os.makedirs(os.path.dirname(self.file) or '.', exist_ok=True)
-        temp = self.file + '.tmp'
-        with open(temp, 'w', encoding='utf-8') as f:
-            json.dump({'version': 1, 'spots': dict(sorted(self.spots.items()))}, f, separators=(',', ':'))
-        os.replace(temp, self.file)
+        self.file.save({'spots': dict(sorted(self.spots.items()))})

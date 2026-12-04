@@ -75,6 +75,16 @@
     },
     "config": {"task": ["Crisis"], "group": []}
   },
+  "Abyss": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Abyss"},
+      "Abyss": {"file": "combat/combat_model.py", "cls": "Abyss", "task": "Abyss"},
+      "AbyssStars": {"file": "combat/combat_model.py", "cls": "AbyssStars", "task": "Abyss"},
+      "AbyssRetriesToday": {"file": "combat/combat_model.py", "cls": "AbyssRetriesToday", "task": "Abyss"},
+      "AbyssLossesToday": {"file": "combat/combat_model.py", "cls": "AbyssLossesToday", "task": "Abyss"}
+    },
+    "config": {"task": ["Abyss"], "group": []}
+  },
   "WorldFight": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldFight"},
@@ -117,7 +127,8 @@
       "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
-      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -287,7 +298,8 @@
       "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
-      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }
