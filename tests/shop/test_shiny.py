@@ -140,3 +140,113 @@ class TestBoughtOut:
 
 def found_cards(found):
     return {card.goods: card for card in found.values()}
+
+
+class ShinyMultiGrid(SimDevice):
+    """Multi-page 闪亮奇珍 grid over real captures: 角色养成 -> 奇波养成 -> 珍品道具 -> 礼物."""
+    frames = ('shop/shiny_top.webp', 'shop/shiny_kibo.webp', 'home/rare_shop_sold.webp', 'shop/shiny_end.webp')
+
+    def __init__(self, clock, start_idx=0):
+        self.idx = start_idx
+        self.images = [image_load(os.path.join(ROOT, 'collection', f)) for f in self.frames]
+        super().__init__(clock)
+
+    def render(self):
+        return self.images[self.idx]
+
+    def on_drag(self, p1, p2):
+        # drag_points(forward=True) for direction='down' drags upward (p2[1] < p1[1])
+        if p2[1] < p1[1]:
+            self.idx = min(self.idx + 1, len(self.images) - 1)
+        else:
+            self.idx = max(self.idx - 1, 0)
+
+
+class TestSpeed:
+    def _count_single_line(self, monkeypatch):
+        from module.ocr.ocr import Ocr
+        calls = []
+        orig = Ocr.ocr_single_line
+
+        def wrapped(ocr_self, img, direct_ocr=False):
+            calls.append(ocr_self.name)
+            return orig(ocr_self, img, direct_ocr=direct_ocr)
+
+        monkeypatch.setattr(Ocr, 'ocr_single_line', wrapped)
+        return calls
+
+    @image('shop/shiny_end.webp')
+    def test_unwanted_view_zero_per_card_ocr(self, main: ShinyShop, monkeypatch):
+        calls = self._count_single_line(monkeypatch)
+        # Gifts are not wanted when looking for 斗士之果 -> 0 Limit/State/Price OCR calls
+        found = main.shop_cards(SHINY_GRID, CANDIDATES, wanted_names={'斗士之果'}, read_unique_price=False)
+        assert found == []
+        assert calls == []
+
+    @image('shop/shiny_kibo.webp')
+    def test_find_single_item_ocr_reduction(self, main: ShinyShop, monkeypatch):
+        calls = self._count_single_line(monkeypatch)
+        # 查找 斗士之果: det_rec reads limit & locked state, unique name skips PriceBarOcr -> 0 single-line OCRs
+        found = main.shop_cards(SHINY_GRID, CANDIDATES, wanted_names={'斗士之果'}, read_unique_price=False)
+        assert [(c.goods.id, c.left, c.locked) for c in found] == [(2040307, 1, True)]
+        assert calls == []
+
+    @image('shop/shiny_top.webp')
+    def test_top_wanted_and_overlap_skip_ocr_reduction(self, main: ShinyShop, monkeypatch):
+        from tasks.shop.planner import SHINY_FILTER_DEFAULT, filter_wanted
+        calls = self._count_single_line(monkeypatch)
+        wanted_names = {g.cn for g in filter_wanted(CANDIDATES, SHINY_FILTER_DEFAULT)}
+        cards1 = main.shop_cards(SHINY_GRID, CANDIDATES, wanted_names=wanted_names, read_unique_price=False)
+        assert len(cards1) == 11  # 原初水滴 (2030102) skipped
+        # Before optimization: ~38 single-line OCRs; now only partial limits + 4 duplicate-name prices (<= 8)
+        assert len(calls) <= 8
+        # Re-scanning with skip_goods reuses already-seen unique cards (e.g. 耕种之时, 洪流之怒, 历战勇士 x5)
+        seen = {c.goods: c for c in cards1}
+        calls.clear()
+        main.shop_cards(SHINY_GRID, CANDIDATES, wanted_names=wanted_names, skip_goods=seen, read_unique_price=False)
+        assert len(calls) <= 6
+
+    def test_scan_stops_at_unwanted_section(self, clock, monkeypatch):
+        from tasks.shop.planner import SHINY_FILTER_DEFAULT, filter_wanted
+        device = ShinyMultiGrid(clock, start_idx=0)
+        main = ShinyShop(Config('template'), device=device)
+        calls = self._count_single_line(monkeypatch)
+        wanted = filter_wanted(CANDIDATES, SHINY_FILTER_DEFAULT)
+        seen = main.shop_scan(SHINY_GRID, CANDIDATES, wanted=wanted, sections=tuple(s.id for s in SHINY_SHOPS))
+        # Stopped right at 珍品道具 (idx=2), never dragged to 礼物 (idx=3)
+        assert device.idx == 2
+        # Only 2 non-moving drags at start (instead of 6) + 2 forward drags = 4 total drags
+        assert len(device.drags) == 4
+        assert 2030104 in {g.id for g in seen} and 2040103 in {g.id for g in seen}
+        assert 2060201 not in {g.id for g in seen}
+        # Only <= 12 single-line OCRs across all 3 views (vs ~112 before)
+        assert len(calls) <= 12
+
+    def test_shop_trade_skips_when_unaffordable_and_prunes_budget_zero(self, clock, monkeypatch):
+        from tasks.shop.planner import SHINY_FILTER_DEFAULT
+        from tasks.shop.shiny import SHINY_DIALOG
+        device = ShinyMultiGrid(clock, start_idx=0)
+        main = ShinyShop(Config('template'), device=device)
+        scanned = []
+
+        def fake_scan(grid, candidates, wanted=None, sections=None):
+            scanned.append([g.id for g in (wanted or [])])
+            return {}
+
+        monkeypatch.setattr(main, 'shop_scan', fake_scan)
+        # Below reserve (balance <= reserve) with non-free filter -> skips grid scan completely (0 drags, 0 OCR)
+        bought = main.shop_trade(
+            SHINY_GRID, SHINY_DIALOG, CANDIDATES, balance=20000,
+            filter_text='gacha > runes', sections=tuple(s.id for s in SHINY_SHOPS), reserve=20000, budget=50000,
+        )
+        assert bought == []
+        assert scanned == []
+        # budget=0 keeps only gacha tickets (200022) and 0-cost free cards (2050101), pruning 200024 kibo items!
+        main.shop_trade(
+            SHINY_GRID, SHINY_DIALOG, CANDIDATES, balance=389000,
+            filter_text=SHINY_FILTER_DEFAULT, sections=tuple(s.id for s in SHINY_SHOPS), reserve=20000, budget=0,
+        )
+        assert len(scanned) == 1
+        assert 2030101 in scanned[0] and 2050101 in scanned[0]
+        assert not any(gid // 1000 == 204 for gid in scanned[0])
+
