@@ -85,6 +85,8 @@ MARKER_STALL = 4
 MARKER_STALLS = 3
 # Seconds of a step when the star is not seen
 MARKER_LOST_STEP = 0.6
+# Metres to the star within which a row of the step read in part ends the walk
+MARKER_ROW_NEAR = 5
 
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
@@ -431,6 +433,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     At the target
     """
 
+    # A row of the step read only in part on the last story_row(), the walk stops there (live 12-04: 摩 of 查看摩空球
+    # while running past it)
+    _row_part = False
+
     def story_row(self, state):
         """
         Returns:
@@ -439,6 +445,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         Pages:
             in: page_main
         """
+        self._row_part = False
         step = state.step
         if step is None:
             return None
@@ -447,9 +454,12 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         if not buttons:
             return None
         for result in OCR_STORY_ROWS.detect_and_ocr(self.device.image):
+            text = normalize(result.ocr_text)
             for button in buttons:
                 if row_matches(result.ocr_text, button):
                     return ClickButton(result.box, name=f'STORY_ROW_{button}')
+                if text and not text[-1].isdigit() and text in normalize(button):
+                    self._row_part = True
         return None
 
     def handle_quest_popup(self, interval=2):
@@ -815,6 +825,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     continue
                 if self.story_row(state) is not None:
                     logger.info('Story marker walk: the row of the step shows')
+                    return True
+                if self._row_part and last is not None and 0 < last.distance <= MARKER_ROW_NEAR:
+                    # by the target with a row of the step read in part: stop there, the act reads it whole
+                    logger.info('Story marker walk: a row of the step shows in part')
+                    joystick.release()
                     return True
                 marker = quest_marker(self.device.image)
                 if marker is None:
