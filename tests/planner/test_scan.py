@@ -1,5 +1,10 @@
+import os
+
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
+from module.base.button import ClickButton
+from module.config.config import Config
 from module.ocr.ocr import Digit
 from tasks.grow.keywords import ExpItem, TalentRune
 from tasks.item.icon import ItemIcon, SCALE_BAG
@@ -7,9 +12,14 @@ from tasks.item.keywords import Item
 from tasks.planner.model import AVATAR, StarState
 from tasks.planner.planner import Planner
 from tasks.planner.scan import (
-    OCR_CHAR_NAME, find_roster_ys, parse_gear_title, parse_roman, parse_star_state)
+    OCR_CHAR_NAME, find_roster_ys, parse_gear_title, parse_roman, parse_star_state, star_key)
+from tasks.planner import stock as planner_stock
 from tasks.planner.stock import (
-    BAG_GRID, BAG_SUB_TAB, OCR_BAG_DETAIL_TITLE, OCR_BAG_UNI, count_area, parse_uni, resolve_rune_box)
+    BAG_GRID, BAG_LIST, BAG_SUB_TAB, OCR_BAG_DETAIL_TITLE, OCR_BAG_UNI, count_area, is_cell_selected,
+    parse_uni, resolve_rune_box)
+from tests.sim import SimDevice
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 class TestCharacterName:
@@ -94,6 +104,34 @@ class TestStarAndGear:
         assert parse_gear_title('无名') == ('无名', 0)
         assert [parse_roman(t) for t in ('III', 'IV', 'Ⅳ', 'XII', 'lll', '|', '')] == [3, 4, 4, 12, 3, 1, 0]
 
+    def test_star_peek_ignores_ocr_and_spark_noise(self, clock, monkeypatch):
+        # Live 12-05: 瞭/燎/撩 and spark OCR 1/7/人/X on already-slotted circles used to reset stability for 12s
+        main = Planner(Config('template'), device=SimDevice(clock))
+        monkeypatch.setattr(main, '_character_tab', lambda check_asset, tab_button: True)
+        frames = iter([
+            (5, [('', ''), ('一', ''), ('', ''), ('A', ''), ('O', '')]),
+            (5, [('', '瞭亮的胜利·辉'), ('1', '金穂满盈·辉'), ('1', '狼神之影·辉'),
+                 ('', '雾月之心·辉'), ('1', '妙笔丹青·辉')]),
+            (5, [('', '瞭亮的胜利·辉'), ('1', '金穂满盈·辉'), ('7', '狼神之影·辉'),
+                 ('', '雾月之心-辉'), ('', '妙笔舟青·辉')]),
+            (5, [('', '燎亮的胜利·辉'), ('1', '金穂满盈·辉'), ('人', '狼神之影·辉'),
+                 ('', '雾月之心·辉'), ('', '妙笔丹青·辉')]),
+            (5, [('', '撩亮的胜利·辉'), ('1', '金穂满盈·辉'), ('X', '狼神之影·辉'),
+                 ('', '雾月之心·辉'), ('', '妙笔丹青·辉')]),
+            (5, [('', '撩亮的胜利·辉'), ('1', '金穂满盈·辉'), ('X', '狼神之影·辉'),
+                 ('', '雾月之心·辉'), ('', '妙笔丹青·辉')]),
+        ])
+        reads = []
+
+        def fake_star_read():
+            reads.append(next(frames))
+            return reads[-1]
+
+        monkeypatch.setattr(main, 'star_read', fake_star_read)
+        assert main.star_peek() == StarState(rank=5, slotted=(True, True, True, True, True))
+        assert len(reads) <= 5
+        assert star_key(*reads[1]) == star_key(*reads[2]) == star_key(*reads[3]) == star_key(*reads[4])
+
 
 class TestBagStock:
     def test_parse_uni(self):
@@ -165,3 +203,118 @@ class TestBagStock:
     @image('planner/bag_sub_4.webp')
     def test_sub_tab_4(self, main: Planner):
         assert BAG_SUB_TAB.get(main) == 'potion'
+
+    def test_bag_box_switch_and_selection_frame(self, clock):
+        img0 = image_load(os.path.join(ROOT, 'collection', 'planner', 'bag_sub_1.webp'))
+        img1 = image_load(os.path.join(ROOT, 'collection', 'planner', 'bag_sub_1_box2.webp'))
+        cells = sorted(
+            ItemIcon(Item.find(1520001)).find_all(img0, tuple(BAG_GRID.area), SCALE_BAG),
+            key=lambda b: (b.area[1] // 40, b.area[0]),
+        )
+        assert [is_cell_selected(img0, c) for c in cells] == [True, False, False]
+        assert [is_cell_selected(img1, c) for c in cells] == [False, True, False]
+
+        class BoxSwitchDevice(SimDevice):
+            selected = 0
+
+            def render(self):
+                return img1 if self.selected else img0
+
+            def on_click(self, button):
+                if button.name == 'BAG_BOX_1':
+                    self.selected = 1
+
+        device = BoxSwitchDevice(clock)
+        main = Planner(Config('template'), device=device)
+        box0, count0 = main.bag_box_read(ClickButton(cells[0].area, name='BAG_BOX_0'))
+        assert (box0.cn, count0) == ('高级星赐启辉礼盒', 19)
+        assert not device.clicks
+        box1, count1 = main.bag_box_read(ClickButton(cells[1].area, name='BAG_BOX_1'))
+        assert (box1.cn, count1) == ('中级星赐启辉礼盒', 50)
+        assert [b.name for b in device.clicks] == ['BAG_BOX_1']
+
+    def test_bag_scan_boxes_reads_third_box_within_interval(self, clock, monkeypatch):
+        # Live 12-05 Run 1: all cells shared ICON_Item_1520001 and interval=1.5 skipped clicking box 3,
+        # misattributing box 3's 1 count onto 中级星赐启辉礼盒 (50 + 1 = 51)
+        base = image_load(os.path.join(ROOT, 'collection', 'planner', 'bag_sub_1.webp'))
+        cells = sorted(
+            ItemIcon(Item.find(1520001)).find_all(base, tuple(BAG_GRID.area), SCALE_BAG),
+            key=lambda b: (b.area[1] // 40, b.area[0]),
+        )
+        frames = {}
+        for idx, cell in enumerate(cells):
+            frame = base.copy()
+            for j, c in enumerate(cells):
+                x1, y1, x2, _ = c.area
+                frame[y1 - 18:y1 - 16, x1 + 10:x2 - 10] = 230 if j == idx else 40
+            frames[idx] = frame
+
+        titles = ('高级星赐启辉礼盒', '中级星赐启辉礼盒', '初级星赐启辉礼盒')
+
+        class ThreeBoxDevice(SimDevice):
+            screenshot_cost = 0.1
+            selected = 0
+            queued_title = 0
+            title_idx = 0
+
+            def render(self):
+                return frames[self.selected]
+
+            def on_click(self, button):
+                if button.name.startswith('BAG_BOX_'):
+                    self.selected = int(button.name.rsplit('_', 1)[1])
+
+            def screenshot(self):
+                # Right-panel title lags 1 screenshot behind the cell selection border
+                self.title_idx = self.queued_title
+                self.queued_title = self.selected
+                return super().screenshot()
+
+        device = ThreeBoxDevice(clock)
+        main = Planner(Config('template'), device=device)
+        monkeypatch.setattr(planner_stock.BAG_SUB_TAB, 'set', lambda state, main=None: True)
+        monkeypatch.setattr(main, 'wait_until_stable', lambda *args, **kwargs: None)
+        monkeypatch.setattr(OCR_BAG_DETAIL_TITLE, 'ocr_single_line', lambda image: titles[device.title_idx])
+
+        got = {kw.cn: count for kw, count in main.bag_scan_boxes().items()}
+        assert got == {'高级星赐启辉礼盒': 19, '中级星赐启辉礼盒': 50, '初级星赐启辉礼盒': 1}
+        assert [b.name for b in device.clicks] == ['BAG_BOX_1', 'BAG_BOX_2']
+
+    def test_bag_scan_retries_single_dropped_drag(self, clock, monkeypatch):
+        # Live 12-05 Run 1: a single [BAG_LIST] not moved stopped scanning before lower-row runes
+        exp_a = Item.find('淡味星语果')
+        rune_b = Item.find(TalentRune.find(42).item)  # 蝶影幻梦·烁
+        rune_c = Item.find(TalentRune.find(35).item)  # 垂光镇厄·辉
+
+        page = [0]
+        drags = [True, False, True, False, False]
+        seen_targets = []
+
+        class BagScrollDevice(SimDevice):
+            screenshot_cost = 1.0
+
+        main = Planner(Config('template'), device=BagScrollDevice(clock))
+
+        def fake_bag_counts(items):
+            seen_targets.append([item.id for item in items])
+            if page[0] == 0 and exp_a in items:
+                return {exp_a: 192}
+            if page[0] == 2 and rune_b in items:
+                return {rune_b: 12}
+            return {}
+
+        def fake_drag(_main):
+            moved = drags.pop(0) if drags else False
+            if moved:
+                page[0] += 1
+            return moved
+
+        monkeypatch.setattr(main, 'bag_counts', fake_bag_counts)
+        monkeypatch.setattr(BAG_LIST, 'drag', fake_drag)
+
+        got = main.bag_scan([exp_a, rune_b, rune_c])
+        assert got == {exp_a: 192, rune_b: 12}
+        assert not drags
+        # Already-read exp_a is skipped from later pages once counted
+        assert exp_a.id in seen_targets[0]
+        assert all(exp_a.id not in ids for ids in seen_targets[1:])

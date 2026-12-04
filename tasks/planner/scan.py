@@ -169,23 +169,25 @@ class PlannerScan(GrowGear):
         """
         if not self._character_tab(STAR_TAB_ON, STAR_TAB):
             return None
-        last, now = None, None
+        last_key, last_raw = None, None
         stable = Timer(0.5, count=2).start()
         wait_runes = Timer(2.5, count=4).start()
         for _ in self.loop(timeout=6):
             now = self.star_read()
             rank, runes = now
-            resolved = sum(1 for _, name in runes if name and TalentRune.find_ocr(name) is not None)
+            key = star_key(rank, runes)
+            resolved = sum(1 for rid in key[1] if rid)
             ready = rank > 0 and (resolved == len(STAR_RUNES) or wait_runes.reached())
-            if not ready or now != last:
-                last = now
+            if not ready or key != last_key:
+                last_key, last_raw = key, now
                 stable.reset()
                 continue
+            last_raw = now
             if stable.reached():
                 break
-        if not now or not now[0]:
+        if not last_raw or not last_raw[0]:
             return None
-        return parse_star_state(now[0], now[1])
+        return parse_star_state(last_raw[0], last_raw[1])
 
     def equip_peek(self):
         """
@@ -461,6 +463,12 @@ def resolve_gear(name):
     if kw is None and len(name) > 1:
         kw = Gear.find_or_none(name[1:])
     return kw or Gear.find_ocr(name)
+
+
+def star_key(rank, runes):
+    """Canonical key for `star_peek()` so equivalent OCR/spark noise on rune names or slotted circles stabilizes."""
+    rune_ids = tuple(getattr(TalentRune.find_ocr(name), 'id', 0) if name else 0 for _, name in runes)
+    return rank, rune_ids, parse_star_state(rank, runes).slotted
 
 
 def parse_star_state(rank, runes):

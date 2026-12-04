@@ -23,7 +23,8 @@ from tasks.planner.model import EXP, FRUIT, UNI, item_key
 BAG_VIEW_TOP = 140
 BAG_VIEW_BOTTOM = 660
 BAG_GRID = ClickButton((100, 130, 900, 666), name='BAG_GRID')
-BAG_LIST = DragList('BAG_LIST', area=(105, 138, 895, 660), direction='down', drag_vector=(0.45, 0.55))
+# Wait two consecutive non-moving drags (~1.5s+) before deciding the bag grid is at the bottom
+BAG_LIST = DragList('BAG_LIST', area=(105, 138, 895, 660), direction='down', drag_vector=(0.65, 0.78))
 
 BAG_SUB_TAB = Switch('BagSubTab', is_selector=True)
 BAG_SUB_TAB.add_state('special', check_button=BAG_SUB_1)
@@ -90,6 +91,13 @@ def count_area(button):
 def is_cell_visible(button):
     """True when both the item icon and its count bar sit fully inside the bag grid viewport"""
     return button.area[1] >= BAG_VIEW_TOP and count_area(button)[3] <= BAG_VIEW_BOTTOM
+
+
+def is_cell_selected(image, button):
+    """True when a bag grid cell shows the warm-white selection frame just above its top edge."""
+    x1, y1, x2, _ = button.area
+    strip = image[max(0, y1 - 18):max(0, y1 - 16), x1 + 10:x2 - 10]
+    return strip.size > 0 and float(strip.mean()) > 140
 
 
 def stock_of(counts, crystal_reserve=0, fruit_reserve=0):
@@ -182,12 +190,16 @@ class PlannerStock(UI):
         counts = {}
         if not targets:
             return counts
-        for _ in self.loop(timeout=15):
-            for item, n in self.bag_counts(targets).items():
+        end = Timer(1.5, count=1).start()
+        for _ in self.loop(timeout=Timer(90, count=0)):
+            remaining = [item for item in targets if not counts.get(item)]
+            for item, n in self.bag_counts(remaining).items():
                 counts[item] = max(counts.get(item, 0), n)
             if len(counts) >= len(targets):
                 break
-            if not BAG_LIST.drag(self):
+            if BAG_LIST.drag(self):
+                end.reset()
+            elif end.reached():
                 break
         return counts
 
@@ -196,12 +208,17 @@ class PlannerStock(UI):
         Click a suitcase box cell on sub-tab 1 of 道具 and read its RuneBox keyword and stack count.
         Only clicks the grid cell on the left; never touches the right-panel 打开 button.
         """
+        self.interval_clear(button)
         last = None
         stable = Timer(0.4, count=2).start()
         for _ in self.loop(timeout=5):
-            if self.get_interval_timer(button, interval=1.5).reached():
-                self.device.click(button)
-                self.interval_reset(button, interval=1.5)
+            if not is_cell_selected(self.device.image, button):
+                last = None
+                stable.reset()
+                if self.get_interval_timer(button, interval=1.5).reached():
+                    self.device.click(button)
+                    self.interval_reset(button, interval=1.5)
+                continue
             box = resolve_rune_box(OCR_BAG_DETAIL_TITLE.ocr_single_line(self.device.image))
             if box is None or box != last:
                 last = box
@@ -223,11 +240,15 @@ class PlannerStock(UI):
         BAG_SUB_TAB.set('special', main=self)
         self.wait_until_stable(BAG_GRID)
         template = ItemIcon(Item.find(1520001))
-        buttons = [b for b in template.find_all(self.device.image, tuple(BAG_GRID.area), SCALE_BAG)
-                   if is_cell_visible(b)]
+        buttons = sorted(
+            (b for b in template.find_all(self.device.image, tuple(BAG_GRID.area), SCALE_BAG)
+             if is_cell_visible(b)),
+            key=lambda b: (b.area[1] // 40, b.area[0]),
+        )
         counts = {}
-        for button in buttons:
-            box, count = self.bag_box_read(button)
+        for index, button in enumerate(buttons):
+            cell = ClickButton(button.area, name=f'BAG_BOX_{index}')
+            box, count = self.bag_box_read(cell)
             if box is not None and count > 0:
                 kw = Item.find(box.id)
                 counts[kw] = counts.get(kw, 0) + count
