@@ -83,6 +83,40 @@ class TestUnstaffed:
         assert not main.ui_page_appear(page_home_hatch)
 
 
+class TestSelected:
+    """
+    Which egg of the grid the egg card shows: its nest lost the look of an egg not selected (HATCH_EGG) and the
+    card's title is one of the eggs of its label. The select loop taps until this holds (style review #9).
+    """
+
+    def options_by_column(self, main, tmp_path):
+        main._hatch_codex = codex(tmp_path)
+        return {button.nest[:2]: (button, eggs) for _, button, eggs in main.hatch_egg_options()}
+
+    @image('home/hatch_unstaffed_free_egg.webp')
+    def test_fourth_selected(self, main: HomeHatchTask, tmp_path):
+        options = self.options_by_column(main, tmp_path)
+        # the 4th egg of the first row (rim at x 630) is selected, the 1st is not
+        assert main.hatch_selected_is(*options[(630, 194)])
+        assert not main.hatch_selected_is(*options[(376, 194)])
+
+    @image('home/hatch_unstaffed.webp')
+    def test_first_selected(self, main: HomeHatchTask, tmp_path):
+        options = self.options_by_column(main, tmp_path)
+        assert main.hatch_selected_is(*options[(376, 194)])
+        assert not main.hatch_selected_is(*options[(461, 194)])
+        # the first egg of the second row, the same kind, is not either
+        assert not main.hatch_selected_is(*options[(376, 293)])
+
+    @image('codex/hatch_panel_dawn.webp')
+    def test_dark_egg(self, main: HomeHatchTask, tmp_path):
+        # a 曦光之蛋 never has the look of HATCH_EGG: the title tells it, the card shows a 普通的恩赞奇波蛋
+        main._hatch_codex = codex(tmp_path)
+        dawn = next((button, eggs) for _, button, eggs in main.hatch_egg_options()
+                    if [e.cn for e in eggs] == ['曦光之蛋'])
+        assert not main.hatch_selected_is(*dawn)
+
+
 class TestDawnEgg:
     @image('codex/hatch_panel_dawn.webp')
     def test_free_eggs(self, main: HomeHatchTask, tmp_path):
@@ -159,3 +193,28 @@ class TestShowcase:
 
     def test_egg_keywords(self):
         assert KiboEgg.find('火花雀蛋').pet == 500156
+
+
+class TestHiddenLabel:
+    """
+    A bubble over a tile of the building list hides its NO.x and its name (NO.18 on 12-04, read as NO.0 and visited
+    twice). The number is told by the tile's place: three columns, numbered row by row, a readable label of the view
+    gives the others.
+    """
+
+    @image('home/hatch_list_bubbles.webp')
+    def test_number_by_place(self, main: HomeHatchTask):
+        from module.base.button import ClickButton
+        tiles = {main.hatch_tile_number(tile): state for tile, state in main.hatch_tiles()}
+        assert tiles == {18: '空闲中'}
+        # the bubbles of goods over NO.16 (闪锡矿场) and NO.14 (纺车) hide their labels
+        assert main.hatch_tile_number(ClickButton((228, 547, 277, 596))) == 16
+        assert main.hatch_tile_number(ClickButton((517, 292, 566, 341))) == 14
+
+    @image('home/hatch_list_bubbles.webp')
+    def test_hatchery_label_hidden(self, main: HomeHatchTask):
+        # NO.18 itself under a bubble: its label painted over with the list's background
+        image = main.device.image
+        image[450:500, 745:835] = image[450:500, 1000:1090]
+        (tile, state), = main.hatch_tiles()
+        assert main.hatch_tile_number(tile) == 18
