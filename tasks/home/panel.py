@@ -178,19 +178,30 @@ class ProductionPanel(HomeUI):
             ClickButton | None: The cell of a recipe in view
         """
         target = normalize(name)
-        for result in OCR_PANEL_RECIPES.detect_and_ocr(self.device.image):
+        results = OCR_PANEL_RECIPES.detect_and_ocr(self.device.image)
+        cells = []
+        for result in results:
             # neighbouring captions may come back as one line, "大块头炭烤肉 红萝排骨汤"
             parts = result.ocr_text.split()
+            x1, y1, x2, y2 = result.box
+            width = (x2 - x1) / max(len(parts), 1)
             for index, part in enumerate(parts):
-                if normalize(part) != target:
+                cx = int(x1 + width * (index + 0.5))
+                text = normalize(part)
+                if text == target:
+                    if grid:
+                        # the picture above its caption
+                        return ClickButton((cx - 30, y1 - 70, cx + 30, y1 - 20), name=f'RECIPE_{name}')
+                    return ClickButton(result.box, name=f'RECIPE_{name}')
+                cells.append((text, cx, y1))
+        if grid:
+            # A long caption on a grid tile can wrap across two vertically aligned lines (e.g. "细碎的星结之" + "辉")
+            for head, hx, hy in cells:
+                if not head or not target.startswith(head):
                     continue
-                x1, y1, x2, y2 = result.box
-                if grid:
-                    # the picture above its caption
-                    width = (x2 - x1) / len(parts)
-                    x = int(x1 + width * (index + 0.5))
-                    return ClickButton((x - 30, y1 - 70, x + 30, y1 - 20), name=f'RECIPE_{name}')
-                return ClickButton(result.box, name=f'RECIPE_{name}')
+                for tail, tx, ty in cells:
+                    if 0 < ty - hy <= 32 and abs(tx - hx) <= 55 and head + tail == target:
+                        return ClickButton((hx - 30, hy - 70, hx + 30, hy - 20), name=f'RECIPE_{name}')
         return None
 
     def panel_select(self, name, tab=None, tabs=0, grid=True):
@@ -217,13 +228,20 @@ class ProductionPanel(HomeUI):
             PanelTabs(tabs).set(tab, main=self)
         forward = True
         ends = 0
+        # Stop early if a visible cell keeps failing to select (e.g. locked recipe)
+        unresponsive = Timer(8, count=4)
         for _ in self.loop(skip_first=False, timeout=40):
             if self.panel_selected(name):
                 return True
             cell = self.panel_recipe_cell(name, grid=grid)
             if cell is not None:
+                unresponsive.start()
+                if unresponsive.reached():
+                    logger.warning(f'Recipe {name} did not open after clicking (locked?)')
+                    return False
                 self.click_interval(cell, interval=2)
                 continue
+            unresponsive.clear()
             if not PANEL_RECIPES.drag(self, forward=forward):
                 ends += 1
                 if ends >= 2:

@@ -18,6 +18,7 @@ from tasks.home.building import BUILDING_LIST, HomeBuildingList
 from tasks.home.keywords import HomeBuilding
 from tasks.kibo.card import CARDS
 from tasks.kibo.keywords import KiboEgg, KiboSpecies
+from tasks.kibo.stock import CardStockRecord
 
 # 孵化桩. A 高级孵化桩 has a name that ends the same
 HATCHERY = HomeBuilding.find(3023)
@@ -101,6 +102,12 @@ class HomeHatch(HomeBuildingList):
     _hatch_codex = None
     # Work types by need, from the labour file of HomeLabour (tasks/codex/plan.labour_order)
     _hatch_labour = None
+    _hatch_card_stock = None
+
+    def hatch_card_stock(self):
+        if self._hatch_card_stock is None:
+            self._hatch_card_stock = CardStockRecord.for_config(self.config)
+        return self._hatch_card_stock
 
     def hatch_codex(self):
         """
@@ -398,6 +405,9 @@ class HomeHatch(HomeBuildingList):
         for index, card in enumerate(CARDS[:CARD_TILES]):
             _, area = card_tile(index)
             out[card] = Digit(area, name='OCR_CARD_COUNT').ocr_single_line(self.device.image)
+        stock = self.hatch_card_stock()
+        stock.update_counts(out, full=False)
+        stock.save()
         return out
 
     def hatch_card_choose(self):
@@ -432,13 +442,19 @@ class HomeHatch(HomeBuildingList):
                     timer.reset()
         tile, _ = card_tile(CARDS.index(card))
         target = normalize(card.cn)
+        used = False
         for _ in self.loop():
             if not self.appear(HATCH_CARDS_CHECK):
                 if self.on_page(page_home_hatch):
+                    if used:
+                        stock = self.hatch_card_stock()
+                        stock.consume(card, 1)
+                        stock.save()
                     return True
                 continue
             if target in normalize(OCR_CARD_NAME.ocr_single_line(self.device.image)):
                 if self.appear_then_click(HATCH_CARDS_USE, interval=2):
+                    used = True
                     logger.info(f'Hatch card: {card.cn} ({counts[card]} left before this egg)')
                 continue
             timer = self.get_interval_timer(tile, interval=2)

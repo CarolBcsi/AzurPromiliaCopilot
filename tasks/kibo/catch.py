@@ -260,6 +260,14 @@ class KiboCatchUI(UI):
     aim_error = None
     # The throws of the last catch(): dict(plate, offset, rate, result 'hit' / 'miss')
     throws_log = []
+    _card_stock = None
+    _last_slot_cards = None
+
+    def kibo_card_stock(self):
+        if self._card_stock is None:
+            from tasks.kibo.stock import CardStockRecord
+            self._card_stock = CardStockRecord.for_config(self.config)
+        return self._card_stock
 
     """
     Star-link mode
@@ -436,11 +444,15 @@ class KiboCatchUI(UI):
             slots = self.starlink_cards()
             if not slots:
                 continue
+            stock = self.kibo_card_stock()
+            self._last_slot_cards = stock.update_slots(slots)
             want = self.card_choose(slots, card=card, reserve=reserve)
             if want is None:
+                stock.save()
                 logger.warning(f'No {card} card with more than {reserve} left')
                 return None
             if want.selected:
+                stock.save()
                 logger.info(f'Card selected: {want}')
                 return want
             if self.get_interval_timer(want.button, interval=2).reached():
@@ -744,6 +756,7 @@ class KiboCatchUI(UI):
         thrown = 0
         card_checked = False
         card_count = None
+        thrown_card = None
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
         # button is tapped every 3 s
         refuse_timer = Timer(8, count=3)
@@ -816,6 +829,8 @@ class KiboCatchUI(UI):
                         count, 'unknown')
                 if count is not None:
                     card_count = count
+                    if thrown_card is not None:
+                        self.kibo_card_stock().set_card(thrown_card, count)
                 miss_timer.clear()
                 if thrown >= throws:
                     logger.warning(f'Kibo not caught after {thrown} throws')
@@ -827,6 +842,7 @@ class KiboCatchUI(UI):
                     result = 'no_card'
                     continue
                 card_count = slot.count
+                thrown_card = (self._last_slot_cards or {}).get(slot.index)
                 card_checked = True
             offset = AIM_PATTERN[thrown % len(AIM_PATTERN)]
             if not self.starlink_aim(offset=offset):
@@ -843,6 +859,11 @@ class KiboCatchUI(UI):
 
         if result == 'caught' and self.throws_log:
             self.throws_log[-1]['result'] = 'caught'
+        if thrown_card is not None:
+            stock = self.kibo_card_stock()
+            if result == 'caught':
+                stock.consume(thrown_card, 1)
+            stock.save()
         logger.attr('KiboThrows', self.throws_log)
         logger.attr('KiboCatch', f'{result}, {self.caught_kibo}')
         return result

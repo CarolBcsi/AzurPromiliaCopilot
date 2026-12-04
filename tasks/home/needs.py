@@ -36,7 +36,7 @@ def needs_load(config, part='items'):
     """
     Args:
         config (Config):
-        part (str): 'items' for everything short, 'make' for the products the forge lacks
+        part (str): 'items' for everything short, 'make' for lacking products, 'reserve' for Priority 1 totals
 
     Returns:
         dict[tuple[str, int], int]: (table, id) -> amount, {} without a file
@@ -52,7 +52,7 @@ def needs_load(config, part='items'):
     return out
 
 
-def needs_save(config, source, short, make=None):
+def needs_save(config, source, short, make=None, reserve=None):
     """
     Write the part of a task, the parts of the others stay.
 
@@ -60,7 +60,8 @@ def needs_save(config, source, short, make=None):
         config (Config):
         source (str): 'home' or 'orders'
         short (dict[tuple[str, int], int]): (table, id) -> amount short
-        make (dict[tuple[str, int], int]): Products the forge lacks, None to keep the ones written before
+        make (dict[tuple[str, int], int] | None): Products the forge/construct lack, None to keep existing
+        reserve (dict[tuple[str, int], int] | None): Total quantities reserved for forge/construct, None to keep
     """
     if config.is_template_config:
         return
@@ -76,4 +77,8 @@ def needs_save(config, source, short, make=None):
         make = data.get('make', {})
     else:
         make = {needs_key(ref): int(n) for ref, n in sorted(make.items()) if n > 0}
-    file.save({'time': int(time.time()), 'items': items, 'sources': sources, 'make': make})
+    if reserve is None:
+        reserve = data.get('reserve', {})
+    else:
+        reserve = {needs_key(ref): int(n) for ref, n in sorted(reserve.items()) if n > 0}
+    file.save({'time': int(time.time()), 'items': items, 'sources': sources, 'make': make, 'reserve': reserve})

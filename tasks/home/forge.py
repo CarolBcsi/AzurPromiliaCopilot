@@ -35,6 +35,8 @@ FORGE_ROWS = 4
 class HomeForge(HomeBuildingList):
     # materials the forging of the week misses, (table, id) -> amount, for the production plan
     forge_short = None
+    # total materials required for the remaining weekly forge target, protected from lower-priority card crafting
+    forge_reserve = None
 
     def forge_recipe(self):
         """
@@ -121,6 +123,7 @@ class HomeForge(HomeBuildingList):
         record.update()
         left = conf.WeeklyTarget - record.Value
         self.forge_short = {}
+        self.forge_reserve = {}
         if left <= 0:
             logger.info(f'Forged {record.Value} this week, target {conf.WeeklyTarget} reached')
             return 0
@@ -155,7 +158,10 @@ class HomeForge(HomeBuildingList):
         # what the rest of the week needs and the stock lacks
         rest = left - started
         for ref, (owned, need) in zip(refs, materials):
-            short = need * rest - max(owned - need * started, 0)
+            total = need * rest
+            if total > 0:
+                self.forge_reserve[ref] = total
+            short = total - max(owned - need * started, 0)
             if short > 0:
                 self.forge_short[ref] = short
                 # raw materials (黄玉, element particles) are gathered, products made by the production plan
