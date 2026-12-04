@@ -44,6 +44,28 @@ def test_census(tmp_path):
     assert census(tmp_path).rows(100000, 'chest') == rows
 
 
+def test_special_kibo_near(tmp_path, monkeypatch):
+    import module.config.config_file as config_file
+    from tasks.stroll.census import PROTECTED_M, special_kibo_near
+    c = census(tmp_path)
+    c.add(100000, 'special_kibo', (100., 100.), now=1000)
+    c.add(100000, 'rare_kibo', (300., 100.), now=2000)
+    c.add(100000, 'chest', (100., 110.), now=3000)
+    c.save()
+    assert c.near(100000, (110., 100.), ('special_kibo',), PROTECTED_M)[:3] == ['special_kibo', 100., 100.]
+    assert c.near(100000, (100., 100. + PROTECTED_M + 1), ('special_kibo',), PROTECTED_M) is None
+    # A chest is no reason to keep away, a sighting older than `since` neither, another map neither
+    assert c.near(100000, (100., 110.), ('rare_kibo',), PROTECTED_M) is None
+    assert c.near(100000, (110., 100.), ('special_kibo',), PROTECTED_M, since=1500) is None
+    assert c.near(101000, (110., 100.), ('special_kibo',), PROTECTED_M) is None
+    # The check of the fight track, by config name: the nearest special or rare kibo, where, when last seen
+    monkeypatch.setattr(config_file, 'ConfigFile', lambda config, name: ConfigFile(config, name, folder=str(tmp_path)))
+    assert special_kibo_near('test', 100000, (290., 100.)) == ('rare_kibo', 300., 100., 2000)
+    assert special_kibo_near('test', 100000, (110., 100.)) == ('special_kibo', 100., 100., 1000)
+    assert special_kibo_near('test', 100000, (200., 100.)) is None
+    assert special_kibo_near('test', 100000, (290., 100.), since=2500) is None
+
+
 def test_data_chest():
     from tasks.map.route.objects import load_objects
     from tasks.stroll.stroll import data_chest

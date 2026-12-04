@@ -9,7 +9,9 @@ Per map (planner.py, ground.py):
    The character rides along the lanes; with 集中 on it is used every SCAN_STEP metres on the way (a tap with the
    second finger while the joystick is held, the glow of the button confirms it), with 集中 off the disc is carried
    along as it is. Fights on the way are FieldCombat's (only what attacks: nothing is sought), dialogs and popups go
-   to the standard handling, nothing is gathered or opened.
+   to the standard handling, nothing is gathered or opened. Special and rare kibo (异色 / 珍迹, the owner's rule) are
+   never attacked: the big map is looked at for them when a map starts and every KIBO_RESCAN seconds, each one is
+   logged and recorded in the census, and within PROTECTED_M of one a fight does not stop the walk, it rides on.
 3. After every leg the progress is saved (ConfigFile 'stroll'): legs done, where 集中 was used, the fixes walked,
    the points not reached. A point the walk does not get to (stuck, no way, a lost fight) is logged with a masked
    capture, the leg goes on from its next point; when the plan is through, what the first round missed is planned
@@ -35,13 +37,14 @@ from assets.stroll.asset import STROLL_SCAN
 from module.config.config_file import ConfigFile
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat
+from tasks.map.control.state import NavState
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.resource.resource import distance
 from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
-from tasks.stroll.census import CENSUS_SNAP, Census
+from tasks.stroll.census import CENSUS_MERGE, CENSUS_SNAP, KIBO_KINDS, PROTECTED_KINDS, PROTECTED_M, Census
 from tasks.stroll.draw import draw_plan, save_image
 from tasks.stroll.ground import (
     REASONS, account_reach, fogged_regions, gate_name, map_ground, plane_landings, region_gate, star_nodes)
@@ -60,6 +63,11 @@ UID_AREA = (100, 694, 240, 720)
 LEG_LOCKED = 'locked'
 # Metres a chest indicator reaches (world_entity_tips: 30 on the ground, 40 in the air)
 CENSUS_RANGE = 40
+# Seconds a sighting keeps the ground around it free of fights: a 异色 kibo stays up to a day (its pami letter lasts
+# 86400 s), a 珍迹 one until the Monday / Thursday refresh
+KIBO_FRESH = 86400
+# What the owner calls them in the log
+KIBO_NAMES = {'special_kibo': '异色奇波', 'rare_kibo': '珍迹奇波'}
 
 
 def data_chest(plane, position):
@@ -94,6 +102,9 @@ class Stroll(FieldCombat, World):
     STROLL_UNREAD = 2
     # Seconds between two looks for chest indicators on a walk, a look is about 40 ms
     CENSUS_LOOK = 2.
+    # Seconds between two looks for special kibo on the big map during a map (about a minute each): the server places
+    # and moves them
+    KIBO_RESCAN = 1800
 
     @cached_property
     def stroll_progress(self):
@@ -246,6 +257,98 @@ class Stroll(FieldCombat, World):
             if self.stroll_census_on and self.stroll_census_timer.reached():
                 self.stroll_census_timer.reset()
                 self.stroll_census_look(position)
+            self.stroll_kibo_meet(position)
+
+    """
+    Special kibo (异色 / 珍迹): never attacked, recorded (the owner's rule)
+    """
+
+    @cached_property
+    def stroll_kibo_timer(self):
+        return Timer(self.KIBO_RESCAN)
+
+    # Census row of the protected kibo a fight was last let go for, to log it once
+    stroll_kibo_guarded = None
+
+    @cached_property
+    def stroll_kibo_met(self):
+        # Census rows of the protected kibo passed in this run, captured once each
+        return set()
+
+    def stroll_kibo_scan(self, plane):
+        """
+        The markers of special and rare kibo on the big map, into the census. A new one is logged for the owner and
+        the map is brought to it for a capture (UID masked); nothing is fought around it (stroll_kibo_guard).
+
+        Pages:
+            in: Any
+            out: page_main
+        """
+        census = self.stroll_census
+        since = time.time() - KIBO_FRESH
+        # All the icons: a marker is named by the one it matches best, a kibo icon alone would name other markers
+        for marker in self.bigmap_scan(plane):
+            kind = KIBO_KINDS.get(marker.kind.id) if marker.kind is not None else None
+            if kind is None or marker.position is None:
+                continue
+            x, z = marker.position
+            if census.near(plane.id, marker.position, (kind,), CENSUS_MERGE, since=since) is None:
+                logger.warning(f'发现{KIBO_NAMES[kind]} at ({x:.0f}, {z:.0f}) on {plane.cn} '
+                               f'({marker.kind.cn} marker, {marker.similarity:.2f}), never attacked')
+                if self.bigmap_goto(marker.position, prior=self.view) is not None:
+                    self.stroll_capture(f'{plane.id}_{x:.0f}_{z:.0f}_{kind}')
+            census.add(plane.id, kind, marker.position)
+        census.save()
+        self.stroll_kibo_timer.reset()
+        self.stroll_kibo_dashboard()
+        self.ui_goto_main()
+
+    def stroll_kibo_meet(self, position):
+        """Passing a special kibo of the census: the HUD captured once (UID masked), a frame of it for the owner"""
+        row = self.stroll_census.near(self.stroll_plane_id, position, PROTECTED_KINDS, PROTECTED_M,
+                                      since=time.time() - KIBO_FRESH)
+        if row is None or id(row) in self.stroll_kibo_met:
+            return
+        self.stroll_kibo_met.add(id(row))
+        logger.info(f'Stroll: passing the {KIBO_NAMES[row[0]]} at ({row[1]:.0f}, {row[2]:.0f})')
+        self.stroll_capture(f'{self.stroll_plane_id}_{row[1]:.0f}_{row[2]:.0f}_{row[0]}_met')
+
+    def stroll_kibo_dashboard(self):
+        """Special and rare kibo seen in this sweep, on every map"""
+        census, started = self.stroll_census, self.stroll_progress.started
+        count = sum(len(census.rows(plane, kind, since=started)) for plane in census.planes for kind in PROTECTED_KINDS)
+        self.config.StrollSpecialKibo.set(count)
+
+    def stroll_kibo_guard(self):
+        """
+        Returns:
+            bool: If a special or rare kibo was seen within PROTECTED_M of the character in the last KIBO_FRESH
+                seconds: nothing is fought here, the walk rides on, away
+        """
+        position = self.minimap.position
+        if not self.stroll_plane_id or self.minimap.plane != self.stroll_plane_id or position is None:
+            return False
+        row = self.stroll_census.near(self.stroll_plane_id, position, PROTECTED_KINDS, PROTECTED_M,
+                                      since=time.time() - KIBO_FRESH)
+        if row is None:
+            return False
+        if row is not self.stroll_kibo_guarded:
+            self.stroll_kibo_guarded = row
+            logger.warning(f'Stroll: a fight within {PROTECTED_M:.0f} m of the {KIBO_NAMES[row[0]]} at '
+                           f'({row[1]:.0f}, {row[2]:.0f}), no attack: ride on')
+        return True
+
+    def is_world_combat(self):
+        # Next to a special kibo a fight does not stop the walk: it rides on, away, and the input hands the control
+        # back from native auto battle
+        return super().is_world_combat() and not self.stroll_kibo_guard()
+
+    def handle_walk_combat(self):
+        # Next to a special kibo nothing is fought: the walk flees as one without field combat does, on while HP
+        # lasts, else it ends and the leg goes on from its next point
+        if self.stroll_kibo_guard():
+            return NavState.handle_walk_combat(self)
+        return super().handle_walk_combat()
 
     def stroll_census_look(self, position):
         """
@@ -393,15 +496,17 @@ class Stroll(FieldCombat, World):
         """A stop not reached: remembered (no new stop near it this sweep), logged with a capture, UID masked"""
         logger.warning(f'Stroll: {plane.cn} ({position[0]:.0f}, {position[1]:.0f}) not reached: {result}')
         self.stroll_progress.add_failed(plane.id, position)
+        self.stroll_capture(f'{plane.id}_{position[0]:.0f}_{position[1]:.0f}_{result}')
+
+    def stroll_capture(self, name):
+        """The screenshot to log/stroll/<time>_<name>.png, the UID masked"""
         image = self.device.image
         if image is None:
             return
         image = image.copy()
         x1, y1, x2, y2 = UID_AREA
         image[y1:y2, x1:x2] = 0
-        name = time.strftime('%Y%m%d_%H%M%S')
-        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'stroll',
-                            f'{name}_{plane.id}_{position[0]:.0f}_{position[1]:.0f}_{result}.png')
+        file = os.path.join(str(env.PROJECT_ROOT), 'log', 'stroll', f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png')
         os.makedirs(os.path.dirname(file), exist_ok=True)
         image_save(file, image)
 
@@ -419,6 +524,8 @@ class Stroll(FieldCombat, World):
         progress = self.stroll_progress
         logger.hr(f'Stroll {plane.cn}', level=1)
         teleports = self.stroll_teleports(plane)
+        if teleports:
+            self.stroll_kibo_scan(plane)
         self.stroll_plane_id = plane.id
         try:
             while not progress.is_done(plane.id):
@@ -443,6 +550,8 @@ class Stroll(FieldCombat, World):
                     self.stroll_dashboard(plane)
                     if self.config.task_switched():
                         self.config.task_stop()
+                    if self.stroll_kibo_timer.reached():
+                        self.stroll_kibo_scan(plane)
                     index += 1
                 else:
                     # The plan is through. Teleports read locked are read again: a misread, or a node activated during
@@ -489,7 +598,12 @@ class Stroll(FieldCombat, World):
                                    f'{state["seconds"] / 60:.1f} min walking, legs done {state.get("done", 0)}, '
                                    f'given up {state.get("given_up", 0)}, points not reached {len(state["failed"])}')
         logger.attr('StrollGaps', areas)
-        logger.attr('StrollCensus', f'chests seen: {len(self.stroll_census.rows(plane.id, "chest"))}')
+        census, started = self.stroll_census, progress.started
+        kibo = [row for kind in PROTECTED_KINDS for row in census.rows(plane.id, kind, since=started)]
+        logger.attr('StrollCensus', f'chests seen: {len(census.rows(plane.id, "chest"))}, special kibo seen: '
+                                    f'{len(kibo)}, never attacked')
+        for kind, x, z, *_ in kibo:
+            logger.info(f'{KIBO_NAMES[kind]} at ({x:.0f}, {z:.0f})')
         nodes = star_nodes(plane)
         for region in sorted(reach.fogged):
             area = ground.area((ground.region == region) & ground.ground & ~swept)

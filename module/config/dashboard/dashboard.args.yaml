@@ -214,3 +214,8 @@ StrollCity:
 StrollVillage:
   parent: DashboardProgress
   dashboard_color: "#d3a05f"
+
+# 全图逛街: special and rare kibo (异色 / 珍迹) sighted in the last sweep, never attacked
+StrollSpecialKibo:
+  parent: DashboardAmount
+  dashboard_color: "#e86fb0"
