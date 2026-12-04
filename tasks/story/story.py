@@ -75,6 +75,11 @@ BLOCKER_FORMS = ('level',)
 FOLLOW_WAIT = 90
 FOLLOW_NEAR = 4
 FOLLOW_LEG = 30
+# Following along the NPC's path: metres behind the point it is at, metres from there that count as there, metres
+# of disagreement between the marker's distance and a point's that still places the NPC there
+FOLLOW_BEHIND = 3
+FOLLOW_ARRIVE = 2.
+FOLLOW_SLACK = 2.
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
 # at 2 m, live 12-04), seconds at most, seconds without the distance falling that count as a stall, stalls before
 # giving up
@@ -160,6 +165,54 @@ class StoryRun:
         if self.indoors:
             text += f', indoors={self.indoors}'
         return text + ')'
+
+
+def path_densify(points, step=1.):
+    """
+    Args:
+        points (list[tuple[float, float]]): A path, (x, z)
+        step (float): Metres between two points out
+
+    Returns:
+        list[tuple[float, float]]: The path a point every `step` metres, its ends kept
+    """
+    if not points:
+        return []
+    out = [points[0]]
+    for a, b in zip(points, points[1:]):
+        length = math.dist(a, b)
+        count = int(length // step)
+        for k in range(1, count + 1):
+            t = k * step / length
+            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        if out[-1] != b:
+            out.append(b)
+    return out
+
+
+def follow_point(path, here, distance, start=0, slack=FOLLOW_SLACK):
+    """
+    Where an NPC that walks its path stands: it only goes forward, so the first point from where it was on whose
+    distance from the player is the marker's.
+
+    Args:
+        path (list[tuple[float, float]]): Its path, a point a metre
+        here (tuple[float, float]): The player
+        distance (float): Metres to the NPC on the HUD marker
+        start (int): Index it was at last
+        slack (float): Metres of disagreement that still place it there
+
+    Returns:
+        int: Index on the path, the best fit if none is within the slack
+    """
+    best, error_best = start, math.inf
+    for index in range(start, len(path)):
+        error = abs(math.dist(here, path[index]) - distance)
+        if error <= slack:
+            return index
+        if error < error_best:
+            best, error_best = index, error
+    return best
 
 
 def marker_over_tracker(marker):
@@ -862,12 +915,30 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         logger.info(f'Story follow {state.target.cn}')
         timer = Timer(FOLLOW_WAIT).start()
         pathed = False
+        # The NPC's path in the data, a point a metre, and how far along it the NPC was seen last
+        path = path_densify([xz(p) for p in objective.path_points]) \
+            if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
+        along = 0
         while not timer.reached():
             new = self.story_tracker()
             if new is None or (new.target is not None and not new.same(state)):
                 return
             self.device.screenshot()
             marker = quest_marker(self.device.image) if self.is_in_main() else None
+            if path and marker is not None and marker.distance > FOLLOW_NEAR:
+                # Where on its path the NPC is: the first point from the last one on that lies as far from her as
+                # the marker says; walk the walk grid's way (stairs, the levels of 弗利斯城: a straight walk at the
+                # star went into a corner, live 12-04) to a few metres behind it
+                here = self.world_locate(timeout=2)
+                if here is not None and here[0].id == objective.plane:
+                    along = follow_point(path, here[1], marker.distance, start=along)
+                    behind = path[max(along - FOLLOW_BEHIND, 0)]
+                    logger.info(f'Story follow: the NPC at {along} m of its path, {marker.distance} m off')
+                    if self.world_goto(objective.plane, behind, threshold=FOLLOW_ARRIVE):
+                        timer.reset()
+                    if self.story_blocker:
+                        return
+                    continue
             if marker is None:
                 if pathed:
                     break
