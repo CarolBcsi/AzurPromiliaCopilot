@@ -87,3 +87,15 @@ def test_plan_keeps_the_detour_unless_the_grid_is_much_shorter():
     else:
         assert (found.status, found.reason) == ('mesh', 'grid detour')
     assert not crosses(grid, a, found.points)
+
+
+def test_grid_over_a_detour_counts_as_unconfirmed():
+    # A grid way plan() took over a detoured mesh way gets the grid penalty in the start choice, as a grid way
+    # the mesh has none for
+    from tasks.map.route.select import GRID_PENALTY, plan_seconds
+    from tasks.map.route.walk import WalkPath
+    points = [(10., 0.)]
+    base = plan_seconds(WalkPath(points, 'mesh', 'found'), (0., 0.))
+    assert plan_seconds(WalkPath(points, 'mesh', 'grid detour'), (0., 0.)) == base
+    assert plan_seconds(WalkPath(points, 'grid', 'mesh detour longer'), (0., 0.)) == base * GRID_PENALTY
+    assert plan_seconds(WalkPath(points, 'grid', 'no_route'), (0., 0.)) == base * GRID_PENALTY

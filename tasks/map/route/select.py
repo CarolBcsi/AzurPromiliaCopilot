@@ -42,7 +42,9 @@ def plan_seconds(path, start):
         metres += math.hypot(point[0] - here[0], point[1] - here[1])
         here = point
     seconds = metres / WALK_M_PER_S
-    if path.status == 'grid' and path.reason in ('no_route', 'search_limit'):
+    # A grid way the mesh has none for, or one plan() took over a mesh way with obstacle detours (walk.py,
+    # GRID_OVER_DETOUR): unconfirmed by the mesh either way
+    if path.status == 'grid' and path.reason in ('no_route', 'search_limit', 'mesh detour longer'):
         seconds *= GRID_PENALTY
     return seconds
 
