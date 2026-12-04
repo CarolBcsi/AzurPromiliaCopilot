@@ -229,7 +229,6 @@ def farm_days(sources, needs, stamina_day=STAMINA_DAY, weekly=(), horizon=HORIZO
             if need.short <= 0 and days[index] < 0:
                 days[index] = round(now, 1)
 
-    spent = 0.
     for day in range(horizon):
         for source, times in weekly:
             if day % 7 == 0:
@@ -245,9 +244,9 @@ def farm_days(sources, needs, stamina_day=STAMINA_DAY, weekly=(), horizon=HORIZO
             source = found[0]
             claim(source, needs)
             budget -= source.cost
-            spent += source.cost
             settle(day + (stamina_day - budget) / stamina_day)
-        if best_source(sources, needs, price) is None and not weekly:
+        # Nothing short that a source gives: the rest never comes
+        if not any(need.short > 0 and need.item in price for need in needs):
             break
     return days
 

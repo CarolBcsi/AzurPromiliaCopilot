@@ -153,6 +153,25 @@
     },
     "config": {"task": ["Grow"], "group": []}
   },
+  "Planner": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Planner"},
+      "Planner": {"file": "grow/grow_model.py", "cls": "Planner", "task": "Planner"},
+      "PlannerCharacter1": {"file": "grow/grow_model.py", "cls": "PlannerCharacter1", "task": "Planner"},
+      "PlannerCharacter2": {"file": "grow/grow_model.py", "cls": "PlannerCharacter2", "task": "Planner"},
+      "PlannerCharacter3": {"file": "grow/grow_model.py", "cls": "PlannerCharacter3", "task": "Planner"},
+      "PlannerCharacter4": {"file": "grow/grow_model.py", "cls": "PlannerCharacter4", "task": "Planner"},
+      "PlanOverall": {"file": "grow/grow_model.py", "cls": "PlanOverall", "task": "Planner"},
+      "PlanExp": {"file": "grow/grow_model.py", "cls": "PlanExp", "task": "Planner"},
+      "PlanUni": {"file": "grow/grow_model.py", "cls": "PlanUni", "task": "Planner"},
+      "PlanFruit": {"file": "grow/grow_model.py", "cls": "PlanFruit", "task": "Planner"},
+      "PlanCharacter1": {"file": "grow/grow_model.py", "cls": "PlanCharacter1", "task": "Planner"},
+      "PlanCharacter2": {"file": "grow/grow_model.py", "cls": "PlanCharacter2", "task": "Planner"},
+      "PlanCharacter3": {"file": "grow/grow_model.py", "cls": "PlanCharacter3", "task": "Planner"},
+      "PlanCharacter4": {"file": "grow/grow_model.py", "cls": "PlanCharacter4", "task": "Planner"}
+    },
+    "config": {"task": ["Planner"], "group": []}
+  },
   "Home": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Home"},

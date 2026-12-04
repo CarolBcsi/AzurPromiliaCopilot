@@ -110,5 +110,629 @@
         "help": "When a level-up costs 尤尼, keep at least this much"
       }
     }
+  },
+  "Planner": {
+    "_info": {
+      "zh-CN": {
+        "name": "养成规划",
+        "help": "每天读取要培养的角色（等级、灵子、奇波）和背包里的经验道具、尤尼，按游戏数据算出到目标还差多少，以及刷日常委托要几天。日常委托选「自动」时，体力就刷差得最多的材料。只读取，不消耗任何东西"
+      },
+      "en-US": {
+        "name": "Growth Plan",
+        "help": "Reads the characters you raise (level, 灵子, kibo) and the experience items and 尤尼 in the bag every day, and counts from the game data what they still need for their targets and how many days of daily commissions that takes. With the daily commission stage on Auto the stamina goes to what is missing most. Only reads, spends nothing"
+      }
+    },
+    "Mode": {
+      "zh-CN": {
+        "name": "规划方式",
+        "help": "自动：当前编队的角色，升到账号星识等级允许的上限，最弱的先；自定义：下面设置的角色和目标，按顺序",
+        "option_i18n": {
+          "auto": "自动（当前编队）",
+          "custom": "自定义"
+        }
+      },
+      "en-US": {
+        "name": "Mode",
+        "help": "Auto: the current team, raised to what your 星识等级 allows, the weakest first. Custom: the characters and targets set below, in that order",
+        "option_i18n": {
+          "auto": "Auto (current team)",
+          "custom": "Custom"
+        }
+      }
+    },
+    "NextCap": {
+      "zh-CN": {
+        "name": "预备下一档等级",
+        "help": "目标都完成后，继续准备下一档星识等级上限（如 61-70 级）所需的经验，排在所有目标之后"
+      },
+      "en-US": {
+        "name": "Prepare the Next Cap",
+        "help": "Once the targets are met, keep collecting the experience for the levels of the next 星识 cap (e.g. Lv61-70), after everything else"
+      }
+    }
+  },
+  "PlannerCharacter1": {
+    "_info": {
+      "zh-CN": {
+        "name": "自定义角色 1",
+        "help": "规划方式为「自定义」时的第 1 个角色，序号小的先培养"
+      },
+      "en-US": {
+        "name": "Custom Character 1",
+        "help": "Character 1 of the custom plan, a lower number is raised first"
+      }
+    },
+    "Character": {
+      "zh-CN": {
+        "name": "角色",
+        "help": "编队里的位置、星临者（主角），或按名字选择的角色",
+        "option_i18n": {
+          "none": "不规划",
+          "team1": "当前编队第 1 位",
+          "team2": "当前编队第 2 位",
+          "team3": "当前编队第 3 位",
+          "avatar": "星临者（主角）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      },
+      "en-US": {
+        "name": "Character",
+        "help": "A slot of the current team, the avatar, or a character by name",
+        "option_i18n": {
+          "none": "Not planned",
+          "team1": "Current team, slot 1",
+          "team2": "Current team, slot 2",
+          "team3": "Current team, slot 3",
+          "avatar": "Avatar (星临者)",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      }
+    },
+    "Level": {
+      "zh-CN": {
+        "name": "目标等级",
+        "help": "0 表示账号星识等级允许的上限"
+      },
+      "en-US": {
+        "name": "Target Level",
+        "help": "0 for the cap your 星识等级 allows"
+      }
+    },
+    "Soul": {
+      "zh-CN": {
+        "name": "灵子",
+        "help": "把携带的灵子升到星识等级允许的上限（包括突破）"
+      },
+      "en-US": {
+        "name": "灵子",
+        "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      }
+    },
+    "Kibo": {
+      "zh-CN": {
+        "name": "奇波",
+        "help": "把携带的奇波升到等级上限"
+      },
+      "en-US": {
+        "name": "Kibo",
+        "help": "Raise the carried kibo to its level cap"
+      }
+    }
+  },
+  "PlannerCharacter2": {
+    "_info": {
+      "zh-CN": {
+        "name": "自定义角色 2",
+        "help": "规划方式为「自定义」时的第 2 个角色，序号小的先培养"
+      },
+      "en-US": {
+        "name": "Custom Character 2",
+        "help": "Character 2 of the custom plan, a lower number is raised first"
+      }
+    },
+    "Character": {
+      "zh-CN": {
+        "name": "角色",
+        "help": "编队里的位置、星临者（主角），或按名字选择的角色",
+        "option_i18n": {
+          "none": "不规划",
+          "team1": "当前编队第 1 位",
+          "team2": "当前编队第 2 位",
+          "team3": "当前编队第 3 位",
+          "avatar": "星临者（主角）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      },
+      "en-US": {
+        "name": "Character",
+        "help": "A slot of the current team, the avatar, or a character by name",
+        "option_i18n": {
+          "none": "Not planned",
+          "team1": "Current team, slot 1",
+          "team2": "Current team, slot 2",
+          "team3": "Current team, slot 3",
+          "avatar": "Avatar (星临者)",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      }
+    },
+    "Level": {
+      "zh-CN": {
+        "name": "目标等级",
+        "help": "0 表示账号星识等级允许的上限"
+      },
+      "en-US": {
+        "name": "Target Level",
+        "help": "0 for the cap your 星识等级 allows"
+      }
+    },
+    "Soul": {
+      "zh-CN": {
+        "name": "灵子",
+        "help": "把携带的灵子升到星识等级允许的上限（包括突破）"
+      },
+      "en-US": {
+        "name": "灵子",
+        "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      }
+    },
+    "Kibo": {
+      "zh-CN": {
+        "name": "奇波",
+        "help": "把携带的奇波升到等级上限"
+      },
+      "en-US": {
+        "name": "Kibo",
+        "help": "Raise the carried kibo to its level cap"
+      }
+    }
+  },
+  "PlannerCharacter3": {
+    "_info": {
+      "zh-CN": {
+        "name": "自定义角色 3",
+        "help": "规划方式为「自定义」时的第 3 个角色，序号小的先培养"
+      },
+      "en-US": {
+        "name": "Custom Character 3",
+        "help": "Character 3 of the custom plan, a lower number is raised first"
+      }
+    },
+    "Character": {
+      "zh-CN": {
+        "name": "角色",
+        "help": "编队里的位置、星临者（主角），或按名字选择的角色",
+        "option_i18n": {
+          "none": "不规划",
+          "team1": "当前编队第 1 位",
+          "team2": "当前编队第 2 位",
+          "team3": "当前编队第 3 位",
+          "avatar": "星临者（主角）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      },
+      "en-US": {
+        "name": "Character",
+        "help": "A slot of the current team, the avatar, or a character by name",
+        "option_i18n": {
+          "none": "Not planned",
+          "team1": "Current team, slot 1",
+          "team2": "Current team, slot 2",
+          "team3": "Current team, slot 3",
+          "avatar": "Avatar (星临者)",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      }
+    },
+    "Level": {
+      "zh-CN": {
+        "name": "目标等级",
+        "help": "0 表示账号星识等级允许的上限"
+      },
+      "en-US": {
+        "name": "Target Level",
+        "help": "0 for the cap your 星识等级 allows"
+      }
+    },
+    "Soul": {
+      "zh-CN": {
+        "name": "灵子",
+        "help": "把携带的灵子升到星识等级允许的上限（包括突破）"
+      },
+      "en-US": {
+        "name": "灵子",
+        "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      }
+    },
+    "Kibo": {
+      "zh-CN": {
+        "name": "奇波",
+        "help": "把携带的奇波升到等级上限"
+      },
+      "en-US": {
+        "name": "Kibo",
+        "help": "Raise the carried kibo to its level cap"
+      }
+    }
+  },
+  "PlannerCharacter4": {
+    "_info": {
+      "zh-CN": {
+        "name": "自定义角色 4",
+        "help": "规划方式为「自定义」时的第 4 个角色，序号小的先培养"
+      },
+      "en-US": {
+        "name": "Custom Character 4",
+        "help": "Character 4 of the custom plan, a lower number is raised first"
+      }
+    },
+    "Character": {
+      "zh-CN": {
+        "name": "角色",
+        "help": "编队里的位置、星临者（主角），或按名字选择的角色",
+        "option_i18n": {
+          "none": "不规划",
+          "team1": "当前编队第 1 位",
+          "team2": "当前编队第 2 位",
+          "team3": "当前编队第 3 位",
+          "avatar": "星临者（主角）",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      },
+      "en-US": {
+        "name": "Character",
+        "help": "A slot of the current team, the avatar, or a character by name",
+        "option_i18n": {
+          "none": "Not planned",
+          "team1": "Current team, slot 1",
+          "team2": "Current team, slot 2",
+          "team3": "Current team, slot 3",
+          "avatar": "Avatar (星临者)",
+          "CharacterKit_101003": "寒悠悠",
+          "CharacterKit_101007": "芃芃",
+          "CharacterKit_101008": "佩佩",
+          "CharacterKit_101010": "涂山小玉",
+          "CharacterKit_101014": "兰香子",
+          "CharacterKit_102001": "莉莉",
+          "CharacterKit_103002": "红宝石",
+          "CharacterKit_107001": "西芙莉雅",
+          "CharacterKit_107002": "米砂",
+          "CharacterKit_107003": "阿比",
+          "CharacterKit_108001": "忒拉拉",
+          "CharacterKit_108002": "璐璐卡",
+          "CharacterKit_108003": "米蒂",
+          "CharacterKit_108005": "卡塔露",
+          "CharacterKit_109001": "末音",
+          "CharacterKit_109002": "夏儿",
+          "CharacterKit_111001": "法兰塔",
+          "CharacterKit_112001": "姬瑟贝露",
+          "CharacterKit_112002": "艾妮丝",
+          "CharacterKit_199003": "诺诺",
+          "CharacterKit_199008": "枫糖"
+        }
+      }
+    },
+    "Level": {
+      "zh-CN": {
+        "name": "目标等级",
+        "help": "0 表示账号星识等级允许的上限"
+      },
+      "en-US": {
+        "name": "Target Level",
+        "help": "0 for the cap your 星识等级 allows"
+      }
+    },
+    "Soul": {
+      "zh-CN": {
+        "name": "灵子",
+        "help": "把携带的灵子升到星识等级允许的上限（包括突破）"
+      },
+      "en-US": {
+        "name": "灵子",
+        "help": "Raise the carried 灵子 to the cap your 星识等级 allows (with its breakthroughs)"
+      }
+    },
+    "Kibo": {
+      "zh-CN": {
+        "name": "奇波",
+        "help": "把携带的奇波升到等级上限"
+      },
+      "en-US": {
+        "name": "Kibo",
+        "help": "Raise the carried kibo to its level cap"
+      }
+    }
+  },
+  "PlanOverall": {
+    "_info": {
+      "zh-CN": {
+        "name": "养成规划进度",
+        "help": "所有目标已备齐的比例（按刷取所需体力折算）和还需几天"
+      },
+      "en-US": {
+        "name": "Growth Plan",
+        "help": "Share of the plan already there (weighed by the stamina to farm it) and the days left"
+      }
+    }
+  },
+  "PlanExp": {
+    "_info": {
+      "zh-CN": {
+        "name": "角色经验",
+        "help": "星脉结晶：已有 / 规划需要，以及还需几天"
+      },
+      "en-US": {
+        "name": "Character EXP",
+        "help": "星脉结晶: owned / needed by the plan, and the days left"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "已有", "help": ""},
+      "en-US": {"name": "Owned", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "需要", "help": ""},
+      "en-US": {"name": "Needed", "help": ""}
+    }
+  },
+  "PlanUni": {
+    "_info": {
+      "zh-CN": {
+        "name": "尤尼",
+        "help": "已有（保留数量以外）/ 规划需要"
+      },
+      "en-US": {
+        "name": "Uni",
+        "help": "Owned above the reserve / needed by the plan"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "已有", "help": ""},
+      "en-US": {"name": "Owned", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "需要", "help": ""},
+      "en-US": {"name": "Needed", "help": ""}
+    }
+  },
+  "PlanFruit": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波经验",
+        "help": "星语果：已有 / 规划需要，日常委托不掉落"
+      },
+      "en-US": {
+        "name": "Kibo EXP",
+        "help": "星语果: owned / needed by the plan, no daily commission drops it"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "已有", "help": ""},
+      "en-US": {"name": "Owned", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "需要", "help": ""},
+      "en-US": {"name": "Needed", "help": ""}
+    }
+  },
+  "PlanCharacter1": {
+    "_info": {
+      "zh-CN": {
+        "name": "规划角色 1",
+        "help": "目标进度、角色名和还需几天；数值为 当前等级 / 目标等级"
+      },
+      "en-US": {
+        "name": "Planned Character 1",
+        "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "当前等级", "help": ""},
+      "en-US": {"name": "Level", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标等级", "help": ""},
+      "en-US": {"name": "Target level", "help": ""}
+    }
+  },
+  "PlanCharacter2": {
+    "_info": {
+      "zh-CN": {
+        "name": "规划角色 2",
+        "help": "目标进度、角色名和还需几天；数值为 当前等级 / 目标等级"
+      },
+      "en-US": {
+        "name": "Planned Character 2",
+        "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "当前等级", "help": ""},
+      "en-US": {"name": "Level", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标等级", "help": ""},
+      "en-US": {"name": "Target level", "help": ""}
+    }
+  },
+  "PlanCharacter3": {
+    "_info": {
+      "zh-CN": {
+        "name": "规划角色 3",
+        "help": "目标进度、角色名和还需几天；数值为 当前等级 / 目标等级"
+      },
+      "en-US": {
+        "name": "Planned Character 3",
+        "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "当前等级", "help": ""},
+      "en-US": {"name": "Level", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标等级", "help": ""},
+      "en-US": {"name": "Target level", "help": ""}
+    }
+  },
+  "PlanCharacter4": {
+    "_info": {
+      "zh-CN": {
+        "name": "规划角色 4",
+        "help": "目标进度、角色名和还需几天；数值为 当前等级 / 目标等级"
+      },
+      "en-US": {
+        "name": "Planned Character 4",
+        "help": "Progress to the targets, the name and the days left; the numbers are level / target level"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "当前等级", "help": ""},
+      "en-US": {"name": "Level", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标等级", "help": ""},
+      "en-US": {"name": "Target level", "help": ""}
+    }
   }
 }
