@@ -14,8 +14,11 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.codex.record import CodexRecord
+from tasks.combat.boss_catch import BossCatchMixin
+from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI
+from tasks.kibo.farm import KiboFarmMixin, load_planner_catch_queue
 from tasks.kibo.plate import kibo_plates
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
@@ -56,7 +59,7 @@ class KiboHuntOver(Exception):
     pass
 
 
-class KiboCatch(KiboCatchUI, World):
+class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, World, KiboCatchUI):
     # Stand in the middle of a spot, star-link reaches 26 m around; blocked on the way this close is close enough
     STOP_THRESHOLD = 5.
     STOP_BLOCKED = 12.
@@ -322,8 +325,74 @@ class KiboCatch(KiboCatchUI, World):
             self.follower_set(True)
         return self.kibo_caught
 
+    def _kibo_post_run(self, caught, need, card_reserve_check=False):
+        self.ui_goto_main()
+        if caught:
+            self.config.task_call('DailyQuest', force_call=False)
+            self.config.task_call('BattlePass', force_call=False)
+        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+            stock = CardStockRecord.for_config(self.config)
+            if self.kibo_no_card or card_reserve_check or (
+                caught and needs_card_crafting(self.config, stock_record=stock)
+            ):
+                self.config.task_call('HomeProduce', force_call=False)
+        if caught >= need or self.kibo_no_card:
+            self.config.task_delay(server_update=True)
+        else:
+            # The kibo near the teleports ran out or got away, try again later
+            self.config.task_delay(minute=RETRY_HOURS * 60, server_update=True)
+
     @alasio_task('KiboCatch')
     def run(self):
+        self.kibo_caught = 0
+        self.kibo_no_card = False
+        self.kibo_follower_was_out = None
+        mode = getattr(self.config.KiboCatch, 'Mode', 'codex')
+
+        if mode == 'planner':
+            queue = load_planner_catch_queue(self.config)
+            if queue:
+                logger.info(f'KiboCatch planner mode: {len(queue)} queued target(s)')
+                self.ui_goto_main()
+                total_need = 0
+                total_caught = 0
+                for entry in queue:
+                    if self.kibo_no_card:
+                        break
+                    total_need += entry['count']
+                    total_caught += self.kibo_farm(
+                        entry['species'],
+                        count=entry['count'],
+                        method=entry['method'],
+                        family=entry['family'],
+                        card=self.config.KiboCatch.Card,
+                        card_reserve=self.config.KiboCatch.CardReserve,
+                        boss_card='boss',
+                        boss_reserve=self.config.KiboCatch.BossCardReserve,
+                        shiny_action=self.config.KiboCatch.ShinyBossAction,
+                        boss_id=entry['boss_id'],
+                    )
+                self._kibo_post_run(total_caught, total_need)
+                return
+            logger.info('No catch_queue in kibo_planner state, falling back to codex mode')
+
+        if mode == 'farm':
+            need = self.config.KiboCatch.FarmCount
+            self.ui_goto_main()
+            caught = self.kibo_farm(
+                self.config.KiboCatch.FarmSpecies,
+                count=need,
+                method=self.config.KiboCatch.FarmMethod,
+                family=self.config.KiboCatch.FarmFamily,
+                card=self.config.KiboCatch.Card,
+                card_reserve=self.config.KiboCatch.CardReserve,
+                boss_card='boss',
+                boss_reserve=self.config.KiboCatch.BossCardReserve,
+                shiny_action=self.config.KiboCatch.ShinyBossAction,
+            )
+            self._kibo_post_run(caught, need)
+            return
+
         need = self.kibo_missing()
         if need <= 0:
             logger.info('Kibo targets reached')
@@ -332,16 +401,4 @@ class KiboCatch(KiboCatchUI, World):
 
         self.ui_goto_main()
         caught = self.kibo_hunt(need)
-        self.ui_goto_main()
-        if caught:
-            self.config.task_call('DailyQuest', force_call=False)
-            self.config.task_call('BattlePass', force_call=False)
-        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
-            stock = CardStockRecord.for_config(self.config)
-            if self.kibo_no_card or (caught and needs_card_crafting(self.config, stock_record=stock)):
-                self.config.task_call('HomeProduce', force_call=False)
-        if caught >= need or self.kibo_no_card:
-            self.config.task_delay(server_update=True)
-        else:
-            # The kibo near the teleports ran out or got away, try again later
-            self.config.task_delay(minute=RETRY_HOURS * 60, server_update=True)
+        self._kibo_post_run(caught, need)

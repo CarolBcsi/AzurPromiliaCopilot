@@ -16,8 +16,10 @@ import math
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
+from tasks.combat.boss_catch import BossCatchMixin, is_boss_catchable
 from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
+from tasks.kibo.catch import KiboCatchUI
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.target import select_targets
@@ -47,25 +49,36 @@ def elite_options():
     return sorted([b for b in WorldBoss.all() if b.kind == 'elite'], key=lambda b: (b.plane_id, b.id))
 
 
+def elite_boss(target):
+    """
+    Returns:
+        WorldBoss | None: WorldBoss / elite keyword of `target`, None if unknown
+    """
+    if target is None or not target.ref:
+        return None
+    return next((b for b in WorldBoss.all() if b.enemy_group == target.ref), None)
+
+
 def elite_elements(target):
     """
     Returns:
         tuple[int, ...]: Element ids of the WorldBoss / elite of `target`, () if unknown
     """
-    if target is None or not target.ref:
-        return ()
-    boss = next((b for b in WorldBoss.all() if b.enemy_group == target.ref), None)
+    boss = elite_boss(target)
     return boss.element if boss is not None else ()
 
 
-class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
+class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI, KiboCatchUI):
     # Elites start their fight within 3 m, a walk blocked closer than 12 m fights from there
     STOP_THRESHOLD = 3.
     STOP_BLOCKED = 12.
 
     world_fight_need = 0
     world_fight_wins = 0
+    world_fight_no_cards = False
     world_fight_record: RouteRecord = None
+    # If the follower kibo was out before boss catching put it away
+    world_fight_follower_was_out = None
     # The stop the route walks to, and the elite a fight on the way near it may have beaten
     world_fight_walking = None
     world_fight_beaten_on_way = None
@@ -175,17 +188,26 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
             if math.dist(here, stop.target.position) <= ELITE_DOMAIN:
                 self.world_fight_beaten_on_way = stop.target
         # Away from a kibo next to the fight, the walk goes on
-        return result in ('win', 'none', 'avoid')
+        return result in ('win', 'none', 'avoid', 'shiny')
+
+    def _world_fight_follower_away(self):
+        if self.world_fight_follower_was_out is not None:
+            return
+        self.device.screenshot()
+        state = self.follower_state() if hasattr(self, 'follower_state') else 'none'
+        self.world_fight_follower_was_out = state == 'out'
+        if state == 'out':
+            self.follower_set(False)
 
     def world_fight_stop(self, stop):
         """
-        Route handler at an elite: fight it.
+        Route handler at an elite: weaken & catch it if `CatchBoss` is enabled, otherwise fight it.
 
         Returns:
-            str: 'done' if beaten, 'failed' if not (not there, respawning, lost)
+            str: 'done' if beaten or caught, 'failed' if not (not there, respawning, lost, shiny)
 
         Raises:
-            WorldFightOver: When enough elites are beaten, or the team cannot go on
+            WorldFightOver: When enough elites are beaten/caught, no boss cards remain, or the team cannot go on
 
         Pages:
             in: page_main, next to the elite
@@ -195,12 +217,45 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
         logger.hr(f'World fight at {stop}', level=2)
         if not self.world_fight_team_ok():
             raise WorldFightOver('team low')
+        boss = elite_boss(elite)
+        if self.config.WorldFight.CatchBoss and is_boss_catchable(boss):
+            self._world_fight_follower_away()
+            outcome = self.boss_weaken_and_catch(
+                boss,
+                card=self.config.WorldFight.CatchCard,
+                reserve=self.config.WorldFight.CardReserve,
+                max_throws=self.config.WorldFight.MaxThrows,
+                shiny_action=self.config.WorldFight.ShinyBossAction,
+            )
+            self.world_fight_beaten_on_way = None
+            logger.attr('WorldFightCatch', outcome.status)
+            if outcome.status in ('caught', 'died'):
+                self.world_fight_wins += 1
+                self.config.WorldFightToday.add()
+                if self.world_fight_wins >= self.world_fight_need:
+                    self.world_fight_record.done(elite)
+                    raise WorldFightOver(f'{outcome.status} {self.world_fight_wins}')
+                return DONE
+            if outcome.status == 'no_boss_cards':
+                self.world_fight_no_cards = True
+                if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+                    self.config.task_call('HomeProduce', force_call=False)
+                raise WorldFightOver('no_boss_cards')
+            if outcome.status == 'retreat':
+                self.world_fight_record.failed(elite, reached=True)
+                raise WorldFightOver('retreat')
+            return FAILED
+
         # The elite stands at its spot: provoked if it does not come, never with a kibo plate in sight
         self.combat_enemies = elite_elements(elite)
+        self._field_fight_boss = boss
+        self._field_fight_shiny_action = self.config.WorldFight.ShinyBossAction
         try:
             result = self.field_fight(provoke=True)
         finally:
             self.combat_enemies = ()
+            self._field_fight_boss = None
+            self._field_fight_shiny_action = 'abort'
         if result == 'none' and self.world_fight_beaten_on_way is elite:
             logger.info('Nothing here, the fight on the way was the elite')
             result = 'win'
@@ -236,6 +291,8 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
             record = RouteRecord.for_config(self.config.config_name)
         self.world_fight_need = need
         self.world_fight_wins = 0
+        self.world_fight_no_cards = False
+        self.world_fight_follower_was_out = None
         self.world_fight_record = record
         misses = 0
         try:
@@ -255,6 +312,9 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
                         raise WorldFightOver('too many elites missed in a row')
         except WorldFightOver as e:
             logger.info(f'World fight over: {e}')
+        if self.world_fight_follower_was_out:
+            self.ui_goto_main()
+            self.follower_set(True)
         record.save()
         return self.world_fight_wins
 
@@ -283,7 +343,7 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
         if beaten:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
-        if done:
+        if done or self.world_fight_no_cards:
             self.config.task_delay(server_update=True)
         else:
             # Elites missed, not confirmed, or the team low: again in an hour

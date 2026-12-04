@@ -343,6 +343,26 @@ def missing_species(record):
             if s.catchable and s.wild and s.id not in record.collected and s.id in KiboSpecies.instances]
 
 
+def missing_bosses(record):
+    """
+    Catchable WorldBoss species not yet in the user's codex.
+
+    Args:
+        record (CodexRecord):
+
+    Returns:
+        list[WorldBoss]: By boss id, [] when the codex was never read
+    """
+    from tasks.combat.boss_catch import is_boss_catchable
+    from tasks.world.keywords import WorldBoss
+    if not record.known:
+        return []
+    return [
+        boss for boss in sorted(WorldBoss.all(), key=lambda b: b.id)
+        if is_boss_catchable(boss) and boss.pet not in record.collected
+    ]
+
+
 def hunt_spots(collected, locked=(), plane=HUNT_PLANES[0]):
     """
     The wild spots of the species a user's codex lacks on one map, as RouteTargets like target.kibo_spots() builds

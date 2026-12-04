@@ -1,5 +1,8 @@
 KiboCatch:
   args:
+    Mode:
+      value: codex
+      option: [ codex, farm, planner ]
     DailyTarget:
       value: 1
       range: 0~30
@@ -16,3 +19,19 @@ KiboCatch:
     CardReserve:
       value: 5
       range: 0~9999
+    FarmSpecies:
+      dt: input
+      value: "森彩灵蝶"
+    FarmFamily: true
+    FarmMethod:
+      value: auto
+      option: [ auto, boss_only, wild_only ]
+    FarmCount:
+      value: 10
+      range: 1~99
+    BossCardReserve:
+      value: 5
+      range: 0~999
+    ShinyBossAction:
+      value: abort
+      option: [ abort, starlink_only ]

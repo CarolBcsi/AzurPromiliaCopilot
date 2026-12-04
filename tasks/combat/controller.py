@@ -114,6 +114,8 @@ BENCH_FULL = 2.
 # The team is learned by visiting each slot, a member is identified within a second of coming. A slot not identified
 # after SCOUT_STAY on the field keeps the fight on the generic rotation
 SCOUT_STAY = 3.5
+# Seconds between gentle basic-attack taps while throttling a WorldBoss down toward catch_hp
+THROTTLE_TAP_PAUSE = 0.6
 
 def parse_clock(text):
     """
@@ -354,6 +356,7 @@ class CombatController:
     _control_grabber = None
     _control_capture = None
     _control_ended_at = None
+    _control_throttle_next = 0.
     # The enemy locked on to in this fight
     _manual_locked = False
     # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
@@ -413,6 +416,7 @@ class CombatController:
         self._control_transit = 0.
         self._control_held = False
         self._control_last = 0.
+        self._control_throttle_next = 0.
         self.control_reset_reads()
         self._control_grab()
         self._control_open_log()
@@ -1085,13 +1089,15 @@ class CombatController:
     One look, one input
     """
 
-    def control_step(self, bars, approach=False):
+    def control_step(self, bars, approach=False, throttle=False):
         """
         One look of the fight by hand and the one input it calls for.
 
         Args:
             bars (list[EnemyBar]): Enemies on this look
             approach (bool): 前往调查 shows and nothing to fight: walk to it
+            throttle (bool): Stage 2 WorldBoss weakening (near `catch_hp`): release holds, suppress
+                skills / ultimates / kibo bursts / offensive switches, and use spaced light basic taps
 
         Returns:
             str: The input made
@@ -1134,16 +1140,18 @@ class CombatController:
             # The HUD shown: no HP bar is an animation over it, its skill button too
             reading = self.control_skill_reading(member) if hp is not None else None
             member.reading = reading
-            skill = self.control_skill_due(member, reading, now)
+            skill = self.control_skill_due(member, reading, now) if not throttle else False
         else:
-            skill = self._field_skill.reached() and now - self._control_arrived >= IDENTIFY_WAIT \
-                and now >= self._control_transit
-        plan = self.control_plan(member, now, ultimate=ultimate) if not approach else None
+            skill = (not throttle and self._field_skill.reached()
+                     and now - self._control_arrived >= IDENTIFY_WAIT and now >= self._control_transit)
+        plan = self.control_plan(member, now, ultimate=ultimate) if (not approach and not throttle) else None
         # A held attack: the empowered attacks of a state (涂山小玉 与君结缘), a heavy attack derived after a skill
         state_hold = self.control_state_hold and member is not None and member.profile.state_hold \
             and now < member.state_until - STATE_MARGIN
-        hold = self.control_attack == 'hold' or state_hold \
+        hold = (not throttle) and (
+            self.control_attack == 'hold' or state_hold
             or (now < self._control_followup and self._control_followup_hold)
+        )
         if not hold:
             self.control_release()
 
@@ -1152,7 +1160,8 @@ class CombatController:
             self.control_release()
             self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=1.)
             action = 'approach'
-        elif ((hp is not None and hp < FIELD_SWITCH_HP) or self._control_generic) and self.field_switch(hp):
+        elif ((hp is not None and hp < FIELD_SWITCH_HP)
+              or (not throttle and self._control_generic)) and self.field_switch(hp):
             # A low member goes out at once (the healthiest comes in), and the generic rotation of a team not known
             self.control_release()
             self._manual_locked = False
@@ -1160,6 +1169,17 @@ class CombatController:
             action = 'switch'
         elif plan is not None and self.control_switch_to(plan, now):
             action = 'switch'
+        elif throttle:
+            if not self._manual_locked and bars:
+                self.control_tap(FIGHT_LOCKON)
+                self._manual_locked = True
+                action = 'lockon'
+            elif now >= self._control_throttle_next:
+                self.control_tap(FIGHT_ATTACK)
+                self._control_throttle_next = now + THROTTLE_TAP_PAUSE
+                action = 'attack'
+            else:
+                action = 'wait'
         elif now < self._control_followup:
             # The follow-up of a skill or an entry: attack, or the attack held
             if self._control_followup_hold:

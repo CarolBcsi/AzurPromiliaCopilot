@@ -861,6 +861,76 @@
         "name": "Extra Elites a Day",
         "help": "The task beats as many elites as the quests \"defeat or star-link 1 / 3 elites or special kibo\" still need (a 危机讨伐 boss counts too); this is how many more a day, for their drops. 0 for only what the quests need"
       }
+    },
+    "CatchBoss": {
+      "zh-CN": {
+        "name": "削弱后星结捕捉",
+        "help": "开启后遇到可捕捉的头目/首领时，打到捕捉血线以下停手并切入星结模式捕捉（同样计入任务进度）；遇到异色/特殊头目立即停手撤退"
+      },
+      "en-US": {
+        "name": "Weaken and Catch Boss",
+        "help": "Opt-in: weaken catchable elites/bosses down to catch_hp, stop attacking, and enter Star-link mode to catch them; immediately aborts combat on shiny/special spawns"
+      }
+    },
+    "CatchCard": {
+      "zh-CN": {
+        "name": "捕捉用星结卡",
+        "help": "对头目/首领使用的星结卡档位；Boss 推荐会优先用紫色（闪耀/卓然），不够再用金色（鎏光/无瑕），绝不使用幻彩的星结卡",
+        "option_i18n": {
+          "boss": "boss",
+          "purple": "purple",
+          "gold": "gold",
+          "cheapest": "cheapest"
+        }
+      },
+      "en-US": {
+        "name": "Boss Star-link Card",
+        "help": "Star-link card tier used on bosses/elites; Boss Recommended prefers purple then gold boss-pity cards, never uses Chromatic cards",
+        "option_i18n": {
+          "boss": "boss",
+          "purple": "purple",
+          "gold": "gold",
+          "cheapest": "cheapest"
+        }
+      }
+    },
+    "CardReserve": {
+      "zh-CN": {
+        "name": "星结卡保留数量",
+        "help": "每种星结卡至少留下这么多，达到保留线即停手并触发家园补做"
+      },
+      "en-US": {
+        "name": "Card Reserve",
+        "help": "Keep at least this many of each card; stop catching and queue HomeProduce when reached"
+      }
+    },
+    "MaxThrows": {
+      "zh-CN": {
+        "name": "单只最大投掷次数",
+        "help": "每次打到捕捉血线后最多尝试星结几张卡（挣脱后会自动补削血线或直接续投）"
+      },
+      "en-US": {
+        "name": "Max Throws per Boss",
+        "help": "Maximum card throws per boss encounter before giving up"
+      }
+    },
+    "ShinyBossAction": {
+      "zh-CN": {
+        "name": "异色/特殊头目处理",
+        "help": "发现异色、星彩、珍迹等特殊头目时的安全策略：默认「立即停手撤退」绝不攻击，也可仅在不攻击的前提下丢星结卡",
+        "option_i18n": {
+          "abort": "abort",
+          "starlink_only": "starlink_only"
+        }
+      },
+      "en-US": {
+        "name": "Shiny / Special Boss Guard",
+        "help": "Safety policy when a shiny/special boss spawns: default Abort Combat releases all attacks and retreats safely; Star-link Only throws without attacking",
+        "option_i18n": {
+          "abort": "abort",
+          "starlink_only": "starlink_only"
+        }
+      }
     }
   },
   "WorldFightToday": {

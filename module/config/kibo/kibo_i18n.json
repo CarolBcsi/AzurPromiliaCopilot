@@ -3,11 +3,31 @@
     "_info": {
       "zh-CN": {
         "name": "星结奇波",
-        "help": "在野外星结野生奇波，完成每日「星结1只奇波」和每周「星结10只奇波」。传送到附近野生奇波最多的节点，走到奇波面前用星结卡星结；不会购买星结卡"
+        "help": "在野外星结野生奇波，或开启「定点刷种/杀蝶」连刷特定奇波与野外首领（支持削弱到捕捉血线再用紫/金卡星结，遇到异色/特殊头目立即停手撤退）；不会购买星结卡或放生奇波"
       },
       "en-US": {
         "name": "Kibo Catching",
-        "help": "Star-link wild kibo in the open world, for the daily 星结1只奇波 and the weekly 星结10只奇波. Teleports to the node with the most wild kibo around, walks up to them and throws a star-link card; never buys cards"
+        "help": "Star-link wild kibo for quests/codex, or farm a target species / WorldBoss continuously (with catch_hp weakening and shiny-boss abort guard); never buys cards or releases kibo"
+      }
+    },
+    "Mode": {
+      "zh-CN": {
+        "name": "运行模式",
+        "help": "图鉴补漏 = 默认按每日/周常目标抓野外与图鉴缺少奇波；定点刷种 = 连续刷指定奇波（含森彩灵蝶等首领 60 秒刷新循环）；跟随规划 = 读取奇波养成规划的 catch_queue（无则回退图鉴补漏）",
+        "option_i18n": {
+          "codex": "codex",
+          "farm": "farm",
+          "planner": "planner"
+        }
+      },
+      "en-US": {
+        "name": "Catch Mode",
+        "help": "Codex = default wild/codex gap hunting; Farm = continuous targeted species/boss farm; Planner = read KiboPlanner catch_queue (falls back to Codex when absent)",
+        "option_i18n": {
+          "codex": "codex",
+          "farm": "farm",
+          "planner": "planner"
+        }
       }
     },
     "DailyTarget": {
@@ -282,6 +302,84 @@
       "en-US": {
         "name": "Card Reserve",
         "help": "Keep at least this many of each card, e.g. for hatching"
+      }
+    },
+    "FarmSpecies": {
+      "zh-CN": {
+        "name": "刷种目标奇波",
+        "help": "定点刷种模式的目标奇波名称或 ID（如 森彩灵蝶、小浮蝶、500185、角斗蜥）"
+      },
+      "en-US": {
+        "name": "Farm Target Species",
+        "help": "Target species name or ID for continuous farming (e.g. 森彩灵蝶, 小浮蝶, 500185)"
+      }
+    },
+    "FarmFamily": {
+      "zh-CN": {
+        "name": "包含同进化系",
+        "help": "开启后自动解析整条进化链（petGroup，如小浮蝶 / 浮蝶 / 幻蝶 / 森彩灵蝶通用词条池）；关闭则只抓目标本身"
+      },
+      "en-US": {
+        "name": "Include Evolution Family",
+        "help": "Expand target into its full evolution family (petGroup); disable to catch only the exact species"
+      }
+    },
+    "FarmMethod": {
+      "zh-CN": {
+        "name": "刷种来源",
+        "help": "自动 = 结合野外点位、固定营地与可捕捉首领按最短等待循环；仅打首领 = 专注 WorldBoss（如森彩灵蝶 60 秒循环）；仅野外 = 只抓野生点位与营地",
+        "option_i18n": {
+          "auto": "auto",
+          "boss_only": "boss_only",
+          "wild_only": "wild_only"
+        }
+      },
+      "en-US": {
+        "name": "Farm Source",
+        "help": "Auto = combine boss, wild, and camp spots by shortest wait; Boss Only = WorldBoss respawn loop; Wild Only = wild/camp spots only",
+        "option_i18n": {
+          "auto": "auto",
+          "boss_only": "boss_only",
+          "wild_only": "wild_only"
+        }
+      }
+    },
+    "FarmCount": {
+      "zh-CN": {
+        "name": "单次刷种目标数",
+        "help": "每次定点刷种任务最多星结几只目标奇波"
+      },
+      "en-US": {
+        "name": "Farm Catch Count",
+        "help": "Target number of catches per farm session"
+      }
+    },
+    "BossCardReserve": {
+      "zh-CN": {
+        "name": "紫/金 Boss 卡保留数",
+        "help": "捕捉野外首领至少保留这么多紫/金星结卡（闪耀/卓然/鎏光/无瑕），低于此数停手并唤起家园补做"
+      },
+      "en-US": {
+        "name": "Boss Card Reserve",
+        "help": "Minimum purple/gold boss cards to keep before stopping and queuing HomeProduce"
+      }
+    },
+    "ShinyBossAction": {
+      "zh-CN": {
+        "name": "异色/特殊头目处理",
+        "help": "遇到异色、星彩、珍迹等特殊头目时的保护策略：默认「立即停手撤退」并留档截图，绝不攻击",
+        "option_i18n": {
+          "abort": "abort",
+          "starlink_only": "starlink_only"
+        }
+      },
+      "en-US": {
+        "name": "Shiny / Special Boss Guard",
+        "help": "Protection rule if a boss spawns as shiny/special: default Abort Combat retreats with zero attacks and saves a masked screenshot",
+        "option_i18n": {
+          "abort": "abort",
+          "starlink_only": "starlink_only"
+        }
       }
     }
   }

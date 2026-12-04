@@ -5,6 +5,9 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.button import ClickButton
+from tasks.combat.boss_catch import (
+    STAGE2_MARGIN, boss_hp_ratio, boss_name_is_special, boss_name_ocr, mask_and_save_boss_screenshot,
+)
 from tasks.combat.controller import CombatController
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
@@ -58,6 +61,8 @@ FIELD_SWITCH_HP = 0.45
 # this thin belongs to an enemy far away (2-3 px far, 6 and more close by)
 ENEMY_TOP_BAR_Y = 80
 FAR_BAR_HEIGHT = 3
+# Re-check top boss name OCR every N seconds while a boss HP bar is active (plus frames 1-2)
+BOSS_NAME_OCR_INTERVAL = 1.5
 
 
 def ring_fill(image, center, radius, threshold=190):
@@ -227,7 +232,16 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         logger.info('Retreat')
         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
 
-    def field_fight(self, timeout=240, skip_first_screenshot=True, provoke=False):
+    def field_fight(
+        self,
+        timeout=240,
+        skip_first_screenshot=True,
+        provoke=False,
+        catch_hp=0.,
+        boss=None,
+        shiny_action=None,
+        on_shiny=None,
+    ):
         """
         Fight what is around until nothing is left on screen. Nothing is attacked that does not fight, and no input
         is made next to a kibo that is not fighting (see KIBO_GUARD_AREA).
@@ -237,17 +251,28 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
             provoke (bool): The caller knows that enemies stand here (a quest fight, an elite at its spot): what
                 stands still is locked on to and attacked to start the fight, only while no kibo plate is on screen
                 and no special kibo is near. False: nothing starts a fight
+            catch_hp (float): >0 to stop combat once top boss HP <= `catch_hp` (and throttle attacks inside
+                `(catch_hp, catch_hp + STAGE2_MARGIN]`). Returns `'catch_ready'` instead of killing the boss.
+            boss (WorldBoss | None): Expected boss/elite for the shiny/special name guard
+            shiny_action (str | None): `'abort'` (retreat immediately without attacking) or `'starlink_only'`
+            on_shiny (callable | None): Optional `(name, screenshot_path)` callback when a special boss spawns
 
         Returns:
             str: 'win' fought and nothing left, 'none' nothing to fight here,
                 'retreat' HP of the member on the field went low, 'avoid' a kibo stayed next to the fight,
-                'timeout'
+                'shiny' special/shiny boss encountered and aborted safely,
+                'shiny_starlink' special/shiny boss encountered with `shiny_action == 'starlink_only'`,
+                'catch_ready' boss HP reached `<= catch_hp`, 'timeout'
 
         Pages:
             in: page_main
             out: page_main
         """
         logger.hr('Field fight', level=2)
+        if boss is None:
+            boss = getattr(self, '_field_fight_boss', None)
+        if shiny_action is None:
+            shiny_action = getattr(self, '_field_fight_shiny_action', 'abort')
         self.device.screenshot_interval_set('combat')
         self.field_timers_reset()
         fought = False
@@ -257,6 +282,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         engage = Timer(FIELD_ENGAGE, count=6).start()
         holds = 0
         aways = 0
+        boss_seen = 0
+        boss_name_checked_at = 0.
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
         # bar, the flash of a skill like the icon of a plate
         last_bars = []
@@ -290,6 +317,36 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self._manual_locked = False
                     last_bars, last_plates = [], []
                     continue
+
+                boss_hp = boss_hp_ratio(self.device.image)
+                if boss_hp is not None:
+                    boss_seen += 1
+                    now = time.time()
+                    if boss_seen <= 2 or now - boss_name_checked_at >= BOSS_NAME_OCR_INTERVAL:
+                        boss_name_checked_at = now
+                        boss_name = boss_name_ocr(self.device.image)
+                        if boss_name_is_special(boss_name, boss=boss):
+                            self.control_release()
+                            logger.warning(f'发现异色/特殊头目 {boss_name}')
+                            shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
+                            if on_shiny is not None:
+                                on_shiny(boss_name, shot)
+                            if shiny_action == 'starlink_only':
+                                result = 'shiny_starlink'
+                                break
+                            self.field_retreat()
+                            result = 'shiny'
+                            break
+                    if catch_hp > 0 and boss_hp <= catch_hp:
+                        self.control_release()
+                        if self.is_auto_fighting():
+                            # Take control from native auto battle without hitting the boss
+                            self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=0.1)
+                        logger.info(f'Boss HP {boss_hp:.1%} <= catch_hp {catch_hp:.1%}, ready for Star-link')
+                        result = 'catch_ready'
+                        break
+                else:
+                    boss_seen = 0
 
                 bars = enemy_bars(self.device.image)
                 plates = self.field_kibo_plates()
@@ -329,8 +386,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self.field_retreat()
                         result = 'retreat'
                         break
-                    if auto:
-                        # Native auto battle has it
+                    if auto and catch_hp <= 0:
+                        # Native auto battle has it (skipped in catch_hp mode so APC owns the cutoff)
                         self.control_release()
                         continue
                     if not manual:
@@ -339,7 +396,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     if self.field_far_walk(bars):
                         self._manual_locked = False
                         continue
-                    self.control_step(bars)
+                    throttle = bool(catch_hp > 0 and boss_hp is not None and boss_hp <= catch_hp + STAGE2_MARGIN)
+                    self.control_step(bars, throttle=throttle)
                     continue
 
                 # Nothing fights on screen: nothing is pressed, what attacks shows up again with its bar or the counter
@@ -396,7 +454,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             bool: If handled, the walk goes on after the fight (or away from a kibo it was next to)
         """
-        return self.field_fight() in ('win', 'none', 'avoid')
+        return self.field_fight() in ('win', 'none', 'avoid', 'shiny')
 
     def handle_walk_combat(self):
         """
@@ -405,7 +463,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             bool: True to walk on, False to end the walk ('combat')
         """
-        return self.field_fight() in ('win', 'none', 'avoid')
+        return self.field_fight() in ('win', 'none', 'avoid', 'shiny')
 
 
 class FieldWorldGuard:

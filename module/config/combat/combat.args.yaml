@@ -205,6 +205,21 @@ WorldFight:
     Count:
       value: 0
       range: 0~10
+    # Opt-in: weaken catchable elites/bosses down to catch_hp and catch with boss-tier Star-link cards
+    CatchBoss: false
+    CatchCard:
+      value: boss
+      option: [ boss, purple, gold, cheapest ]
+    CardReserve:
+      value: 5
+      range: 0~9999
+    MaxThrows:
+      value: 5
+      range: 1~20
+    # Safety rule when a boss/elite spawns as 异色 / 星彩 / 珍迹
+    ShinyBossAction:
+      value: abort
+      option: [ abort, starlink_only ]
 
 WorldFightToday:
   parent: DashboardAmount

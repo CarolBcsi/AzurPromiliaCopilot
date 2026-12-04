@@ -469,6 +469,47 @@
         "value": 0,
         "ge": 0,
         "le": 10
+      },
+      "CatchBoss": {
+        "task": "WorldFight",
+        "group": "WorldFight",
+        "arg": "CatchBoss",
+        "dt": "checkbox",
+        "value": false
+      },
+      "CatchCard": {
+        "task": "WorldFight",
+        "group": "WorldFight",
+        "arg": "CatchCard",
+        "dt": "select",
+        "value": "boss",
+        "option": ["boss", "purple", "gold", "cheapest"]
+      },
+      "CardReserve": {
+        "task": "WorldFight",
+        "group": "WorldFight",
+        "arg": "CardReserve",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 9999
+      },
+      "MaxThrows": {
+        "task": "WorldFight",
+        "group": "WorldFight",
+        "arg": "MaxThrows",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 1,
+        "le": 20
+      },
+      "ShinyBossAction": {
+        "task": "WorldFight",
+        "group": "WorldFight",
+        "arg": "ShinyBossAction",
+        "dt": "select",
+        "value": "abort",
+        "option": ["abort", "starlink_only"]
       }
     },
     "Scheduler": {

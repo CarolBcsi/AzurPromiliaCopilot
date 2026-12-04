@@ -1,0 +1,472 @@
+"""
+WorldBoss / elite top HP bar meter, shiny/special boss guard, and weaken-and-catch orchestration.
+
+Verified against 3325092 client tables (`world_bosses.json`, `pet.json`, `cellBattleBossHp.lua`,
+`petManager.lua`) and calibrated against real combat screenshots in `collection/combat/`:
+- Top boss HP bar (`cellBattleBossHp`): x=434..845 (412 px), y=47..54 (8 px), with the Star-link card
+  threshold tick overlaid at `catch_hp / 10000` for catchable open-world bosses & elites.
+- Boss / species name above the bar (`OCR_BOSS_NAME`): displays `pet.nameSp` (`异色...`) / special
+  variant names when a special/shiny boss spawns.
+- Catchable open-world bosses/elites: 26/27 in `WorldBoss` (`pet > 0` and `catch_hp > 0`); `1001001 巨刺凶鸟`
+  is uncatchable (`pet=0, catch_hp=0`).
+"""
+from dataclasses import dataclass, field
+import os
+import re
+import time
+
+import numpy as np
+from alasio.base.image.imfile import image_save
+from alasio.ext import env
+from alasio.logger import logger
+
+from module.ocr.ocr import Ocr
+from tasks.kibo.card import CARDS, FAMILIES
+from tasks.kibo.stock import CardStockRecord
+
+# Top boss / elite HP bar (`cellBattleBossHp`), 412 px wide by 8 px tall
+BOSS_HP_BAR = (434, 47, 845, 54)
+BOSS_HP_WIDTH = BOSS_HP_BAR[2] - BOSS_HP_BAR[0] + 1
+# Name above the top boss HP bar (element icon sits to the left of the name)
+OCR_BOSS_NAME = (480, 14, 800, 44)
+# Stage 2 throttling window: tap gently while `catch_hp < hp <= catch_hp + STAGE2_MARGIN`
+STAGE2_MARGIN = 0.15
+
+# Non-negotiable shiny / special keywords that must NEVER be attacked
+SPECIAL_BOSS_KEYWORDS = ('异色', '星彩', '珍迹', '闪光', '特殊')
+# Boss-tier Star-link cards (`bossStartNum == 1`, purple & gold: 4/6/5/9; never 1000091 幻彩)
+BOSS_CARD_FAMILIES = ('purple', 'gold')
+BOSS_CARDS = tuple(
+    card for card in CARDS
+    if card.boss_start_num and min(card.boss_start_num) == 1
+)
+_CJK_RE = re.compile(r'[^\u4e00-\u9fff]')
+
+
+def boss_hp_ratio(image):
+    """
+    Measure the top boss/elite HP bar fill ratio in [0.0, 1.0].
+
+    Handles the Star-link card threshold tick icon overlaid on the bar at `catch_hp` (which covers ~19 px
+    of red fill while leaving red pixels both left and right of the tick when HP > catch_hp).
+
+    Args:
+        image (np.ndarray | None): 1280x720 RGB screenshot
+
+    Returns:
+        float | None: Fill ratio 0.0..1.0 if the top boss HP bar is visible, None otherwise
+    """
+    if image is None or len(image.shape) < 3 or image.shape[0] < 60 or image.shape[1] < 855:
+        return None
+    x1, y1, x2, y2 = BOSS_HP_BAR
+    bar = image[y1:y2 + 1, x1:x2 + 1].astype(np.int16)
+    r, g, b = bar[..., 0], bar[..., 1], bar[..., 2]
+    red_px = (r > 155) & (r - g > 65) & (r - b > 65)
+    red_cols = red_px.sum(axis=0) >= 4
+    dark_px = (bar.max(axis=2) < 115) & (r - b <= 50)
+    dark_cols = dark_px.sum(axis=0) >= 4
+    # Must span the 412 px boss track (allowing ~25 px for the card tick / hit flash)
+    if int((red_cols | dark_cols).sum()) < 375:
+        return None
+    # Left ornament diamond cap is brighter than the frame notch separating it from the bar
+    cap = int(image[49:53, 428:431].max())
+    notch = float(image[49:53, 432:435].mean())
+    if cap < 120 or cap - notch < 25:
+        return None
+    # Bright stagger underline bar at y=57..58 below the dark lower border y=55..56
+    stagger = float(image[57:59, 440:840].mean())
+    border_bot = float(image[55:57, 440:840].mean())
+    if stagger - border_bot < 15:
+        return None
+
+    if red_cols.any():
+        xs = np.where(red_cols)[0]
+        if xs[0] > 25:
+            return None
+        # Allow a single <=30 px gap for the Star-link card threshold tick icon inside the red bar
+        end = int(xs[0])
+        for idx in xs[1:]:
+            idx_i = int(idx)
+            if idx_i - end <= 30:
+                end = idx_i
+            else:
+                break
+        filled = np.zeros(len(red_cols), dtype=bool)
+        filled[:end + 1] = red_cols[:end + 1]
+        if int(filled.sum()) >= 5:
+            fill_luma = float(bar[:, filled].max(axis=2).mean())
+            edge_top = float(image[45, x1:x2 + 1][filled].max(axis=1).mean())
+            edge_bot = float(image[56, x1:x2 + 1][filled].max(axis=1).mean())
+            if fill_luma - max(edge_top, edge_bot) < 40:
+                return None
+        return round(min(max((end + 1) / float(BOSS_HP_WIDTH), 0.0), 1.0), 4)
+    return 0.0
+
+
+def boss_name_ocr(image):
+    """
+    Read the top boss/elite name text above the boss HP bar.
+
+    Args:
+        image (np.ndarray): 1280x720 RGB screenshot
+
+    Returns:
+        str: OCR text ('' if unreadable)
+    """
+    return Ocr(OCR_BOSS_NAME, name='OCR_BOSS_NAME').ocr_single_line(image).strip()
+
+
+def _cjk_only(text):
+    return _CJK_RE.sub('', text or '')
+
+
+def boss_name_is_special(text, boss=None):
+    """
+    Check whether a boss/elite OCR name indicates a special / shiny variant (`异色`, `星彩`, `珍迹`, `闪光`).
+
+    Checks:
+    1. Any special/shiny keyword token (`异色`, `星彩`, `珍迹`, `闪光`, `特殊`) anywhere in `text`.
+    2. `KiboSpecial` / `KiboSpecies` names combined with special prefixes/suffixes.
+    3. When `boss` (`WorldBoss`) is given, detects a >=2-CJK-char prefix/suffix attached to `boss.cn` or
+       `boss.pet_keyword.cn` (handles minor OCR misreads of the `异色`/`星彩` prefix like `异也森彩灵蝶`).
+
+    Args:
+        text (str): OCR string read from `OCR_BOSS_NAME`
+        boss (WorldBoss | None): Expected boss keyword if known
+
+    Returns:
+        bool: True if special/shiny (MUST NOT BE ATTACKED), False otherwise
+    """
+    text = (text or '').strip()
+    if not text:
+        return False
+    if any(token in text for token in SPECIAL_BOSS_KEYWORDS):
+        return True
+
+    clean_text = _cjk_only(text)
+    if not clean_text:
+        return False
+
+    if boss is not None:
+        normal_names = set()
+        if getattr(boss, 'cn', ''):
+            normal_names.add(_cjk_only(boss.cn))
+        pet_kw = getattr(boss, 'pet_keyword', None)
+        if pet_kw is not None and getattr(pet_kw, 'cn', ''):
+            normal_names.add(_cjk_only(pet_kw.cn))
+        normal_names.discard('')
+        if clean_text in normal_names:
+            return False
+        for base in normal_names:
+            if len(base) >= 2 and base in clean_text and len(clean_text) - len(base) >= 2:
+                return True
+    return False
+
+
+def is_boss_catchable(boss):
+    """
+    Whether a `WorldBoss` can be caught with Star-link cards (`pet > 0` and `catch_hp > 0`).
+    """
+    if boss is None or not getattr(boss, 'pet', 0) or not getattr(boss, 'catch_hp', 0):
+        return False
+    pet_kw = getattr(boss, 'pet_keyword', None)
+    if pet_kw is not None and not getattr(pet_kw, 'catchable', True):
+        return False
+    return True
+
+
+def boss_catch_hp_ratio(boss):
+    """
+    HP threshold ratio `(0.0..1.0)` at or below which `boss` becomes catchable (`boss.catch_hp / 10000`).
+    Returns 0.0 if `boss` is None or uncatchable.
+    """
+    if not is_boss_catchable(boss):
+        return 0.0
+    return round(float(boss.catch_hp) / 10000.0, 4)
+
+
+def boss_card_families(card='boss', stock_record=None, reserve=0):
+    """
+    Ordered Star-link card families eligible for `card` choice, excluding `1000091 幻彩的星结卡`.
+
+    Args:
+        card (str): 'boss' (purple then gold), 'cheapest', or one of FAMILIES
+        stock_record (CardStockRecord | None): Optional card stock cache
+        reserve (int): Minimum cards of a kind to keep
+
+    Returns:
+        list[str]: Candidate card family colours in throw order
+    """
+    if card == 'boss':
+        families = list(BOSS_CARD_FAMILIES)
+        pool = BOSS_CARDS
+    elif card == 'cheapest':
+        families = list(FAMILIES)
+        pool = CARDS
+    elif card in FAMILIES:
+        families = [card]
+        pool = tuple(c for c in CARDS if c.colour == card)
+    else:
+        raise ValueError(f'Unknown boss card choice: {card}')
+
+    if stock_record is not None and stock_record.known:
+        return [
+            fam for fam in families
+            if any(not c.fixed and c.colour == fam and stock_record.count(c) > reserve for c in pool)
+        ]
+    return families
+
+
+def boss_card_choice(stock_record=None, reserve=0, card='boss'):
+    """
+    Select the best available Star-link card family (and specific `StarlinkCardKind` when stock is known).
+
+    For `card == 'boss'`, strictly selects from `bossStartNum == 1` purple/gold cards (`4/6/5/9`),
+    preferring purple (`闪耀`/`卓然`) before gold (`鎏光`/`无瑕`), and NEVER `1000091 幻彩的星结卡`.
+
+    Returns:
+        tuple[str, StarlinkCardKind | None]: `(family, kind)` where `family == ''` if known out of stock
+    """
+    if card == 'boss':
+        pool = BOSS_CARDS
+        default_family = BOSS_CARD_FAMILIES[0]
+    elif card == 'cheapest':
+        pool = CARDS
+        default_family = FAMILIES[0]
+    elif card in FAMILIES:
+        pool = tuple(c for c in CARDS if c.colour == card)
+        default_family = card
+    else:
+        raise ValueError(f'Unknown boss card choice: {card}')
+
+    if stock_record is not None and stock_record.known:
+        for c in pool:
+            if not c.fixed and stock_record.count(c) > reserve:
+                return c.colour, c
+        return '', None
+    return default_family, None
+
+
+def mask_and_save_boss_screenshot(image, prefix='shiny_boss'):
+    """
+    Save a UID-masked screenshot under `log/bug/` when a shiny/special boss is encountered.
+
+    Returns:
+        str: Saved file path, or '' if saving failed / image invalid
+    """
+    if image is None or len(image.shape) < 2 or image.shape[0] < 720 or image.shape[1] < 280:
+        return ''
+    try:
+        masked = image.copy()
+        masked[690:720, 80:280] = 0
+        folder = os.path.join(str(env.PROJECT_ROOT), 'log', 'bug')
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f'{prefix}_{time.strftime("%Y%m%d_%H%M%S")}.webp')
+        image_save(path, masked)
+        logger.warning(f'Saved masked boss screenshot: {path}')
+        return path
+    except Exception as e:
+        logger.warning(f'Failed to save masked boss screenshot: {e}')
+        return ''
+
+
+@dataclass
+class BossCatchOutcome:
+    """Result of a weaken-and-catch attempt against a WorldBoss / elite."""
+    status: str
+    throws: int = 0
+    cards_spent: int = 0
+    shiny_name: str = ''
+    screenshot: str = ''
+    caught_kibo: object = None
+    throw_results: list = field(default_factory=list)
+
+
+class BossCatchMixin:
+    """
+    Mixin shared by `WorldFight` and `KiboCatch` (requires `FieldCombat`, `KiboCatchUI`).
+    """
+
+    def boss_weaken_and_catch(
+        self,
+        boss,
+        card='boss',
+        reserve=5,
+        max_throws=5,
+        shiny_action='abort',
+        on_shiny=None,
+    ):
+        """
+        Weaken a catchable open-world boss/elite to `boss.catch_hp` with 2-stage attack throttling,
+        enforcing the zero-attack shiny/special guard, then switch into in-battle Star-link mode
+        and throw `boss`-tier Star-link cards (`4/6/5/9`, never `1000091`).
+
+        Args:
+            boss (WorldBoss): Target boss or elite
+            card (str): 'boss' | 'purple' | 'gold' | 'cheapest'
+            reserve (int): Minimum cards of each kind to keep
+            max_throws (int): Max card-consuming throws before giving up
+            shiny_action (str): 'abort' (retreat safely without attacking) | 'starlink_only'
+            on_shiny (callable | None): Optional callback `(name: str, screenshot: str) -> None`
+
+        Returns:
+            BossCatchOutcome:
+        """
+        if not is_boss_catchable(boss):
+            logger.info(f'Boss {getattr(boss, "cn", boss)} is not catchable')
+            return BossCatchOutcome(status='uncatchable')
+
+        stock = self.kibo_card_stock() if hasattr(self, 'kibo_card_stock') else CardStockRecord.for_config(self.config)
+        if stock.known and boss_card_choice(stock_record=stock, reserve=reserve, card=card)[1] is None:
+            logger.warning(f'No {card} Star-link cards left above reserve {reserve}, skip catching {boss.cn}')
+            return BossCatchOutcome(status='no_boss_cards')
+
+        if hasattr(self, 'kibo_follower_away'):
+            self.kibo_follower_away()
+
+        target_hp = boss_catch_hp_ratio(boss)
+        throws_spent = 0
+        throw_results = []
+        shiny_starlink = False
+        skip_next_weaken = False
+        shiny_info = {'name': '', 'screenshot': ''}
+
+        def _on_shiny(name, screenshot=''):
+            shiny_info['name'] = name
+            shiny_info['screenshot'] = screenshot
+            if on_shiny is not None:
+                on_shiny(name, screenshot)
+
+        self.combat_enemies = getattr(boss, 'element', ()) or ()
+        try:
+            while throws_spent < max_throws:
+                if not skip_next_weaken and not shiny_starlink:
+                    fight_res = self.field_fight(
+                        provoke=True,
+                        catch_hp=target_hp,
+                        boss=boss,
+                        shiny_action=shiny_action,
+                        on_shiny=_on_shiny,
+                    )
+                    if fight_res == 'shiny':
+                        return BossCatchOutcome(
+                            status='shiny',
+                            throws=len(throw_results),
+                            cards_spent=throws_spent,
+                            shiny_name=shiny_info['name'],
+                            screenshot=shiny_info['screenshot'],
+                            throw_results=throw_results,
+                        )
+                    if fight_res == 'shiny_starlink':
+                        shiny_starlink = True
+                    elif fight_res == 'win':
+                        return BossCatchOutcome(
+                            status='died',
+                            throws=len(throw_results),
+                            cards_spent=throws_spent,
+                            throw_results=throw_results,
+                        )
+                    elif fight_res in ('none', 'retreat', 'avoid', 'timeout'):
+                        return BossCatchOutcome(
+                            status=fight_res,
+                            throws=len(throw_results),
+                            cards_spent=throws_spent,
+                            throw_results=throw_results,
+                        )
+
+                stock = self.kibo_card_stock()
+                if stock.known and boss_card_choice(stock_record=stock, reserve=reserve, card=card)[1] is None:
+                    logger.warning(f'Out of {card} cards above reserve {reserve}')
+                    return BossCatchOutcome(
+                        status='no_boss_cards',
+                        throws=len(throw_results),
+                        cards_spent=throws_spent,
+                        throw_results=throw_results,
+                    )
+
+                remaining = max(1, max_throws - throws_spent)
+                catch_res = self.catch(
+                    card=card,
+                    reserve=reserve,
+                    throws=remaining,
+                    boss=True,
+                    stop_on_escape=True,
+                )
+                for entry in self.throws_log:
+                    res_tag = entry.get('result', 'unknown')
+                    throw_results.append(res_tag)
+                    if res_tag in ('hit_failed', 'caught'):
+                        throws_spent += 1
+
+                if catch_res == 'caught':
+                    logger.info(f'Boss {boss.cn} caught ({self.caught_kibo}) after {len(throw_results)} throws')
+                    return BossCatchOutcome(
+                        status='caught',
+                        throws=len(throw_results),
+                        cards_spent=throws_spent,
+                        caught_kibo=self.caught_kibo,
+                        shiny_name=shiny_info['name'],
+                        screenshot=shiny_info['screenshot'],
+                        throw_results=throw_results,
+                    )
+                if catch_res == 'no_card':
+                    return BossCatchOutcome(
+                        status='no_boss_cards',
+                        throws=len(throw_results),
+                        cards_spent=throws_spent,
+                        throw_results=throw_results,
+                    )
+                if catch_res in ('refused', 'none', 'missed'):
+                    return BossCatchOutcome(
+                        status=catch_res,
+                        throws=len(throw_results),
+                        cards_spent=throws_spent,
+                        shiny_name=shiny_info['name'],
+                        screenshot=shiny_info['screenshot'],
+                        throw_results=throw_results,
+                    )
+
+                # Back on world HUD after escape: verify boss state and shiny guard
+                hp = boss_hp_ratio(self.device.image)
+                if hp is None:
+                    logger.info(f'Boss {boss.cn} HP bar gone after throw without capture -> died')
+                    return BossCatchOutcome(
+                        status='died',
+                        throws=len(throw_results),
+                        cards_spent=throws_spent,
+                        throw_results=throw_results,
+                    )
+                name = boss_name_ocr(self.device.image)
+                if boss_name_is_special(name, boss=boss):
+                    self.control_release()
+                    logger.warning(f'发现异色/特殊头目 {name}')
+                    path = mask_and_save_boss_screenshot(self.device.image)
+                    _on_shiny(name, path)
+                    if shiny_action != 'starlink_only':
+                        self.field_retreat()
+                        return BossCatchOutcome(
+                            status='shiny',
+                            throws=len(throw_results),
+                            cards_spent=throws_spent,
+                            shiny_name=name,
+                            screenshot=path,
+                            throw_results=throw_results,
+                        )
+                    shiny_starlink = True
+                    continue
+                if not shiny_starlink and hp > target_hp:
+                    logger.info(f'Boss {boss.cn} escaped with HP {hp:.1%} > {target_hp:.1%}, re-weakening')
+                    skip_next_weaken = False
+                    continue
+                skip_next_weaken = True
+        finally:
+            self.combat_enemies = ()
+
+        return BossCatchOutcome(
+            status='escaped',
+            throws=len(throw_results),
+            cards_spent=throws_spent,
+            shiny_name=shiny_info['name'],
+            screenshot=shiny_info['screenshot'],
+            throw_results=throw_results,
+        )

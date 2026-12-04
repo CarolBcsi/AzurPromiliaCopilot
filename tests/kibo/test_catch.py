@@ -1,9 +1,10 @@
 from alasio.testing.screenshot import image
+import numpy as np
 
 from assets.kibo.catch.asset import STARLINK_SUCCESS
 
 from tasks.base.page import page_get_pet, page_main, page_starlink
-from tasks.kibo.catch import KiboCatchUI
+from tasks.kibo.catch import CardSlot, KiboCatchUI, boss_aim_sweep, card_family
 from tasks.kibo.keywords import KiboSpecies
 
 # The cards of the account the screenshots were taken on, weakest first:
@@ -120,6 +121,31 @@ class TestCardChoice:
         assert main.card_choose(slots, card='gold', reserve=5) is None
         assert main.card_choose(slots, card='white') is None
 
+    @image('kibo/starlink_day.webp')
+    def test_boss_choice_and_chromatic_excluded(self, main: KiboCatchUI):
+        slots = main.starlink_cards()
+        # 'boss' chooses purple before gold
+        assert main.card_choose(slots, card='boss', reserve=3).family == 'purple'
+        # When purple hits reserve=4, falls back to gold (count=5 > 4)
+        assert main.card_choose(slots, card='boss', reserve=4).family == 'gold'
+        # Both purple (4) and gold (5) <= reserve=5 -> None
+        assert main.card_choose(slots, card='boss', reserve=5) is None
+
+        # Chromatic (`1000091`) and unknown slots must NEVER be chosen by any mode
+        chromatic = CardSlot(index=9, family='chromatic', count=99, selected=False, button=None)
+        unknown = CardSlot(index=10, family='', count=99, selected=False, button=None)
+        assert main.card_choose([chromatic, unknown], card='cheapest', reserve=0) is None
+        assert main.card_choose([chromatic, unknown], card='boss', reserve=0) is None
+        assert main.card_choose([chromatic, unknown], card=('purple', 'gold'), reserve=0) is None
+
+    def test_card_family_detects_chromatic_pastel(self):
+        # Simulate 1000091 幻彩的星结卡 pastel highlight pixels (magenta/cyan/gold/blue blend)
+        img = np.zeros((100, 100, 3), dtype=np.uint8)
+        img[:, :] = (110, 140, 220)       # Base cyan-blue hue ~105
+        img[:35, :] = (240, 175, 225)     # Pastel pink highlight
+        img[35:65, :] = (235, 215, 160)   # Pale gold highlight
+        assert card_family(img, (10, 10, 90, 90)) == 'chromatic'
+
 
 class TestGetPet:
     @image('kibo/get_pet.webp')
@@ -156,3 +182,10 @@ class TestSweep:
         assert points[-1] == (0, 0)
         steps = [abs(b[0] - a[0]) + abs(b[1] - a[1]) for a, b in zip(points, points[1:])]
         assert max(steps) <= 32
+
+    def test_boss_aim_sweep(self):
+        points = list(boss_aim_sweep())
+        assert points[0] == (0, -18)
+        assert max(p[0] for p in points) <= 210 and min(p[0] for p in points) >= -300
+        assert {p[1] for p in points} == {-18, 0, 24}
+        assert len(points) > 12

@@ -8,6 +8,7 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
+LITERAL_KiboCatch_Mode = t.Literal['codex', 'farm', 'planner']
 LITERAL_KiboCatch_Species = t.Literal[
     'any', 'KiboSpecies_500001', 'KiboSpecies_500003', 'KiboSpecies_500004', 'KiboSpecies_500006', 'KiboSpecies_500020',
     'KiboSpecies_500021', 'KiboSpecies_500022', 'KiboSpecies_500023', 'KiboSpecies_500024', 'KiboSpecies_500025',
@@ -32,11 +33,20 @@ LITERAL_KiboCatch_Species = t.Literal[
     'KiboSpecies_500600',
 ]
 LITERAL_KiboCatch_Card = t.Literal['cheapest', 'white', 'green', 'blue', 'purple', 'gold']
+LITERAL_KiboCatch_FarmMethod = t.Literal['auto', 'boss_only', 'wild_only']
+LITERAL_KiboCatch_ShinyBossAction = t.Literal['abort', 'starlink_only']
 
 
 class KiboCatch(a.GroupBase):
+    Mode: LITERAL_KiboCatch_Mode = 'codex'
     DailyTarget: e.Annotated[int, m.Meta(ge=0, le=30)] = 1
     WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=100)] = 10
     Species: LITERAL_KiboCatch_Species = 'any'
     Card: LITERAL_KiboCatch_Card = 'cheapest'
     CardReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 5
+    FarmSpecies: str = '森彩灵蝶'
+    FarmFamily: bool = True
+    FarmMethod: LITERAL_KiboCatch_FarmMethod = 'auto'
+    FarmCount: e.Annotated[int, m.Meta(ge=1, le=99)] = 10
+    BossCardReserve: e.Annotated[int, m.Meta(ge=0, le=999)] = 5
+    ShinyBossAction: LITERAL_KiboCatch_ShinyBossAction = 'abort'

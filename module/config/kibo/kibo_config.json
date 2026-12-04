@@ -2,6 +2,14 @@
   "card-KiboCatch-KiboCatch": {
     "_info": {"group": "KiboCatch", "arg": "_info", "card": "card-KiboCatch-KiboCatch"},
     "KiboCatch": {
+      "Mode": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "Mode",
+        "dt": "select",
+        "value": "codex",
+        "option": ["codex", "farm", "planner"]
+      },
       "DailyTarget": {
         "task": "KiboCatch",
         "group": "KiboCatch",
@@ -44,6 +52,54 @@
         "value": 5,
         "ge": 0,
         "le": 9999
+      },
+      "FarmSpecies": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "FarmSpecies",
+        "dt": "input",
+        "value": "森彩灵蝶"
+      },
+      "FarmFamily": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "FarmFamily",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FarmMethod": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "FarmMethod",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "boss_only", "wild_only"]
+      },
+      "FarmCount": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "FarmCount",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 1,
+        "le": 99
+      },
+      "BossCardReserve": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "BossCardReserve",
+        "dt": "input-int",
+        "value": 5,
+        "ge": 0,
+        "le": 999
+      },
+      "ShinyBossAction": {
+        "task": "KiboCatch",
+        "group": "KiboCatch",
+        "arg": "ShinyBossAction",
+        "dt": "select",
+        "value": "abort",
+        "option": ["abort", "starlink_only"]
       }
     },
     "Scheduler": {
