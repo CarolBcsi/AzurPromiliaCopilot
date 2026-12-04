@@ -1,3 +1,5 @@
+import time
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -16,11 +18,14 @@ from assets.combat.finish.asset import (
     RESULT_BACK,
 )
 from assets.combat.prepare.asset import COMBAT_SOLO, CRISIS_SOLO, SETUP_START
-from assets.combat.state.asset import COMBAT_EXIT
+from assets.combat.state.asset import (
+    COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON, COMBAT_CHEST_GOAL, COMBAT_EXIT)
 from module.base.button import ClickButton
 from tasks.base.page import Page
+from tasks.combat.enemy import enemy_bars
+from tasks.combat.field import FIGHT_LOCKON, FieldCombat
 from tasks.combat.stamina import CombatStamina
-from tasks.combat.state import CombatState
+from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
 
 # Blank area at the bottom of the crisis MVP and score pages, a tap goes to the next page
 CRISIS_RESULT_NEXT = ClickButton((560, 640, 720, 690), name='CRISIS_RESULT_NEXT')
@@ -29,9 +34,15 @@ FIGHT_TIMEOUT = 20 * 60
 # No damage dealt for this long with the HUD up: an enemy that cannot be reached or hurt,
 # leave the fight instead of waiting for its timer. Leaving costs nothing, like a loss
 FIGHT_STALL = 120
+# Seconds of the dungeon HUD without the auto toggle before the fight is taken by hand: a stage never cleared has
+# no auto battle, the toggle shows from its first win on (live 12-04 01:15-01:20: 银光闪闪 II auto on and won,
+# III without the toggle, nobody attacked and no damage for 120 s). Read from the HUD, any account, any stage
+MANUAL_AFTER = 3
+# Seconds without an enemy bar by hand before a turn of the walk spiral looks for the next wave
+MANUAL_SEEK = 6
 
 
-class Combat(CombatState, CombatStamina):
+class Combat(FieldCombat, CombatStamina):
     """
     One stage of the commissions, from its catalog (the page with 单人挑战) to its
     catalog again, as many times as wanted and affordable:
@@ -182,7 +193,8 @@ class Combat(CombatState, CombatStamina):
             out: chest popup (victory) or the CHALLENGE FAILED page
 
         Returns:
-            bool: True on victory, False on defeat
+            bool | str: True on victory, False on defeat, 'cleared' when a stage fought by hand was won and left
+                before its chest: its first clear is done, the next run has auto battle
         """
         logger.hr('Combat execute', level=2)
         self.device.screenshot_interval_set('combat')
@@ -190,6 +202,9 @@ class Combat(CombatState, CombatStamina):
         self.combat_progress_reset()
         stuck_timer = Timer(10).start()
         fight_timeout = Timer(FIGHT_TIMEOUT).start()
+        # None until the HUD tells: True when the stage has no auto battle
+        self.combat_manual = None
+        no_toggle = Timer(MANUAL_AFTER, count=3)
         win = True
         for _ in self.loop(skip_first=skip_first_screenshot):
             # End
@@ -212,6 +227,26 @@ class Combat(CombatState, CombatStamina):
                     self.combat_leave()
                     win = False
                     break
+                if self.combat_manual is None:
+                    if self.appear(COMBAT_AUTO_ON) or self.appear(COMBAT_AUTO_OFF):
+                        self.combat_manual = False
+                    else:
+                        no_toggle.start()
+                        if no_toggle.reached():
+                            logger.warning('No auto battle on this stage, it was never cleared: fight by hand')
+                            self.combat_manual = True
+                            self.combat_manual_reset()
+                if self.combat_manual:
+                    if self.appear(COMBAT_CHEST_GOAL):
+                        # 打开宝箱，领取任务奖励: every wave beaten, the stage is cleared (live 12-04: 银光闪闪 III,
+                        # 苍雷之卫 I and 烈炎之佑 II won by hand had auto battle the next run). The chest stands
+                        # somewhere in the arena, leave without it, the next run has auto battle and opens it
+                        logger.info('Stage cleared by hand, leave before the chest')
+                        self.combat_leave()
+                        win = 'cleared'
+                        break
+                    self.combat_manual_step()
+                    continue
                 if self.handle_combat_auto():
                     continue
                 if self.handle_combat_approach():
@@ -235,6 +270,60 @@ class Combat(CombatState, CombatStamina):
 
         self.device.screenshot_interval_set()
         return win
+
+    """
+    By hand, on a stage without auto battle
+    """
+
+    combat_manual = None
+    _manual_locked = False
+    _manual_seek = None
+    _manual_holds = 0
+
+    def combat_manual_reset(self):
+        self.field_timers_reset()
+        self._manual_locked = False
+        self._manual_seek = Timer(MANUAL_SEEK).start()
+        self._manual_holds = 0
+
+    def combat_manual_step(self):
+        """
+        One step of a fight by hand in the dungeon HUD, the rotation of the field fight: lock on, bursts of normal
+        attacks, the skill and the ultimate when they come back, the kibo skill when its ring is full, the next
+        member when the one on the field is low. 前往调查 is walked to, an outward spiral looks for the next wave.
+
+        Pages:
+            in: dungeon HUD
+        """
+        bars = enemy_bars(self.device.image)
+        if not bars and self.appear(COMBAT_APPROACH):
+            # The place to investigate is ahead of the character when the fight begins
+            self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=2.)
+            return
+        hp = self.hp_ratio() if self.is_hp_bar() else None
+        if self.field_switch(hp):
+            self._manual_locked = False
+            return
+        # In a fight: an enemy bar, the COMBO counter, or damage dealt a moment ago. The bar of a big enemy close by
+        # is often cut at the top of the screen or drawn with its level beside it (苍雷之卫 I, live 12-03)
+        if bars or self.is_combo() or time.time() - self._progress_time < MANUAL_SEEK:
+            self._manual_seek.reset()
+            self._manual_holds = 0
+            if not self._manual_locked:
+                self.field_tap(FIGHT_LOCKON)
+                self._manual_locked = True
+            self.field_manual(bars)
+            return
+        self._manual_locked = False
+        if self._manual_seek.reached() and self._manual_holds < len(WALK_SPIRAL):
+            dx, dy, duration = WALK_SPIRAL[self._manual_holds]
+            self._manual_holds += 1
+            logger.info(f'Nothing to fight in sight, walk ({dx}, {dy}) for {duration}s')
+            self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
+            self._manual_seek.reset()
+            return
+        # Enemies hidden by the camera or the HUD: the attacks reach what is close
+        self.field_attack()
 
     """
     Finish
@@ -430,7 +519,12 @@ class Combat(CombatState, CombatStamina):
                         f'done={self.combat_done}')
             if not self.combat_prepare():
                 break
-            if not self.combat_execute():
+            result = self.combat_execute()
+            if result == 'cleared':
+                # Out of the arena the way of a defeat, then the run again, with auto battle now
+                self.combat_defeat_exit()
+                continue
+            if not result:
                 self.combat_defeated = True
                 self.combat_defeat_exit()
                 break

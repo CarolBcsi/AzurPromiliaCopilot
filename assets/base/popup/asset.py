@@ -18,6 +18,16 @@ GET_REWARD = Asset(
         ),
     )
 )
+# 确定 of the input box of Android over the game (the number keyboard): a box left open is closed with BACK
+IME_CHECK = Asset(
+    path=_path_, name='IME_CHECK',
+    template=lambda: (
+        Template(
+            area=(1148, 258, 1205, 287), color=(189, 189, 189)
+            # source='~ime_number.webp'
+        ),
+    )
+)
 # 取消 of the confirm dialog 提示, the left one of its two buttons
 POPUP_CANCEL = Asset(
     path=_path_, name='POPUP_CANCEL',

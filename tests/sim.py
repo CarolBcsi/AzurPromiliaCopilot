@@ -50,6 +50,7 @@ class SimDevice(ScreenshotDevice):
         drags (list): (p1, p2) of the drags and swipes
         records_removed (list): Names given to click_record_remove()
         texts (list): Texts typed by input_text()
+        keys (list): Keys of Android pressed, 'BACK'
     """
     # Seconds a screenshot takes on the fake clock
     screenshot_cost = 0.2
@@ -58,6 +59,7 @@ class SimDevice(ScreenshotDevice):
         self.clock = clock
         self.records_removed = []
         self.texts = []
+        self.keys = []
         super().__init__(self.render())
 
     def render(self):
@@ -100,11 +102,19 @@ class SimDevice(ScreenshotDevice):
         self.records_removed.append(str(button))
         return 1
 
-    def input_text(self, text, name='INPUT_TEXT'):
+    def input_text(self, text, name='INPUT_TEXT', clear=True):
         self.texts.append(text)
 
     def is_ime_shown(self):
         return False
+
+    def key_back(self, name='KEY_BACK'):
+        self.keys.append('BACK')
+        self.on_key_back()
+
+    def on_key_back(self):
+        """The BACK key of Android changes the state"""
+        pass
 
 
 class SimList(SimDevice):

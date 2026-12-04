@@ -132,13 +132,9 @@ def make_projection(folder):
 
 
 def grow_projection():
-    """Minimal progression datasets: two heroes with the same ranks, a 灵子, level curves, an experience item"""
-    ranks = [{'rank': 0, 'level_cap': 50, 'condition': '2009|3',
-              'cost': [ref('currency', 2, 1), ref('currency', 2, 20000)]},
-             {'rank': 1, 'level_cap': 60, 'condition': '', 'cost': []}]
+    """Minimal progression datasets: two heroes, a 灵子 with a rank, level curves, an experience item"""
     return {
-        'heroes': [{'id': str(i), 'name': zh(n), 'ranks': ranks}
-                   for i, n in ((199001, '星临者'), (101010, '涂山小玉'))],
+        'heroes': [{'id': str(i), 'name': zh(n)} for i, n in ((199001, '星临者'), (101010, '涂山小玉'))],
         'hero_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
                         {'level': 2, 'exp': 15, 'condition': '2004|20'}],
         'kibo_levels': [{'level': 1, 'exp': 10, 'condition': '2004|1'},
@@ -338,10 +334,12 @@ def test_generation_idempotent(tmp_path):
     assert "refresh=(4, '040000')" in files['tasks/home/keywords/shop.py']
     assert 'time_reduct=9000' in files['tasks/home/keywords/labor.py']
     assert 'limits=((1, 1), (15, 1))' in files['tasks/home/keywords/building.py']
-    # Progression: one line for all heroes, the 星识等级 of a level, the world difficulty of a breakthrough
+    # Progression: one line for all heroes, capped by the 星识等级 of a level only (no breakthrough), 灵子 ranks
     line = files['tasks/grow/keywords/line.py']
     assert 'LevelStep(level=2, exp=15, player_level=20)' in line
-    assert "cost=(('currency', 2, 1), ('currency', 2, 20000))" in line and 'world_difficulty=3' in line
+    assert 'ranks=()' in line[line.index('GrowLine_1 ='):line.index('GrowLine_2 =')]
+    assert ("RankStep(rank=1, level_cap=30, cost=(('currency', 2, 10000),), world_difficulty=0, player_level=20)"
+            in line)
     assert 'GrowLine_12' in line
     assert 'exp=100' in files['tasks/grow/keywords/exp.py'] and 'Item_400101' in item
     assert "note='lv.11-lv.60'" in files['tasks/grow/keywords/difficulty.py']

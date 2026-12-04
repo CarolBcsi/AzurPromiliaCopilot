@@ -1,5 +1,58 @@
 {
   "card-DeviceCheck-DeviceCheck": {
     "_info": {"group": "DeviceCheck", "arg": "_info", "card": "card-DeviceCheck-DeviceCheck", "tool": "DeviceCheck"}
+  },
+  "card-Stroll-Stroll": {
+    "_info": {"group": "Stroll", "arg": "_info", "card": "card-Stroll-Stroll", "tool": "Stroll"},
+    "Stroll": {
+      "Maps": {
+        "task": "Stroll",
+        "group": "Stroll",
+        "arg": "Maps",
+        "dt": "select",
+        "value": "all",
+        "option": ["all", "MapPlane_100000", "MapPlane_101000", "MapPlane_200000"]
+      },
+      "Radius": {
+        "task": "Stroll",
+        "group": "Stroll",
+        "arg": "Radius",
+        "dt": "input-int",
+        "value": 100,
+        "ge": 50,
+        "le": 150
+      },
+      "Scan": {
+        "task": "Stroll",
+        "group": "Stroll",
+        "arg": "Scan",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Census": {
+        "task": "Stroll",
+        "group": "Stroll",
+        "arg": "Census",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Stroll",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Stroll",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
   }
 }

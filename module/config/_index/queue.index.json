@@ -51,6 +51,18 @@
     "zh-CN": "家园",
     "en-US": "Homestead"
   },
+  "HomeCook": {
+    "zh-CN": "烹饪锅",
+    "en-US": "Cooking pot"
+  },
+  "HomeHatch": {
+    "zh-CN": "孵化桩",
+    "en-US": "Hatchery"
+  },
+  "HomeProduce": {
+    "zh-CN": "生产订单材料",
+    "en-US": "Make order goods"
+  },
   "KiboCatch": {
     "zh-CN": "星结奇波",
     "en-US": "Kibo Catching"
@@ -86,5 +98,9 @@
   "DeviceCheck": {
     "zh-CN": "设备检查",
     "en-US": "Device check"
+  },
+  "Stroll": {
+    "zh-CN": "全图逛街",
+    "en-US": "Full-map Stroll"
   }
 }

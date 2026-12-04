@@ -1,0 +1,200 @@
+"""
+Buildings of the homestead crafted at the 工作台 (tab 生产), the ones that add a feature or a production line first.
+
+A card of the tab shows how many of its building the homestead has of how many the home level allows ("1/3" for
+孵化桩), a locked card (a technology of a higher 星识等级) shows a lock and no counter. A crafted building goes into
+the 快捷栏 of the homestead scene once taken from the queue, HomeBuild places it where it fits.
+
+The order (coordinator, 2026-12-03): what opens a production line or a feature first, then the capacity copies by
+what the orders, the labour and the forge need; decorations never.
+"""
+import re
+import time
+
+from alasio.logger import logger
+
+from module.base.button import ClickButton
+from module.ocr.ocr import Ocr
+from tasks.base.page import page_home_building, page_home_produce
+from tasks.home.building import HomeBuildingList
+from tasks.home.keywords import HomeBuilding, HomeBuildingRecipe
+from tasks.home.ocr import NeedCounter
+from tasks.home.panel import OCR_PANEL_RECIPES, PANEL_QUEUE, PanelTabs, ProductionPanel
+from tasks.home.place import PlaceMemory
+from tasks.home.produce import item_recipe
+
+WORKBENCH = 1000
+# HomeBuilding ids in the order they are crafted: 闪锡矿场 (a mine of a new ore), 磨坊 (flours), 孵化桩 (more eggs),
+# the second 熔炉 and 纺车 (青铜锭 and 月麻布 of the forge and the orders), the other second copies, 元素星楔 (more
+# element particles kept), the dorm, the display
+CONSTRUCT_ORDER = (13011, 2014, 3023, 2004, 2008, 10001, 1000, 2007, 8001, 5001, 13010)
+# Columns of the cards of the tab, x of the middle of the name under the picture
+CARD_COLUMNS = (430, 535, 640, 745)
+
+
+def material_refs(materials, counters):
+    """
+    Args:
+        materials (tuple): ((table, id, amount), ...) of a recipe
+        counters (list[tuple[int, int]]): (owned, needed of one) along the card
+
+    Returns:
+        list[tuple[str, int] | None]: (table, id) of each counter, by what one building needs of it
+    """
+    left = list(materials)
+    out = []
+    for _, need in counters:
+        found = next((m for m in left if m[2] == need), None)
+        if found is not None:
+            left.remove(found)
+        out.append(tuple(found[:2]) if found is not None else None)
+    return out
+
+
+def building_recipe(building):
+    """
+    Returns:
+        HomeBuildingRecipe | None: The recipe of the 生产 tab that makes the building
+    """
+    for recipe in HomeBuildingRecipe.instances.values():
+        if recipe.tab == '301' and recipe.building == building.id:
+            return recipe
+    return None
+
+
+class HomeConstruct(ProductionPanel, HomeBuildingList):
+    # Products the buildings to craft lack, (table, id) -> amount, made by HomeProduce (needs file "make")
+    construct_make = {}
+
+    def construct_cards(self, caps):
+        """
+        Args:
+            caps (dict[int, int]): HomeBuilding id -> buildings the home level allows
+
+        Returns:
+            dict[int, tuple[int, ClickButton]]: HomeBuilding id -> (buildings the homestead has, the card) of the
+                cards in view that show their counter
+        """
+        candidates = [HomeBuilding.find(b) for b in caps]
+        out = {}
+        for result in OCR_PANEL_RECIPES.matched_ocr(self.device.image, HomeBuilding, candidates=candidates):
+            building = result.matched_keyword
+            x1, y1, x2, y2 = result.box
+            column = min(CARD_COLUMNS, key=lambda c: abs(c - (x1 + x2) // 2))
+            # "1/3" in white at the bottom right of the picture, just over the name (the cards are drawn askew);
+            # a lost slash is read with the cap of the level
+            box = (column + 8, y1 - 26, column + 55, y1 + 2)
+            text = re.sub(r'[^0-9/]', '', Ocr(box, name='OCR_CARD_COUNT').ocr_single_line(self.device.image))
+            owned, _, total = NeedCounter(box, needs=[caps[building.id]], name='OCR_CARD_COUNT').format_result(text)
+            if total == caps[building.id]:
+                out[building.id] = (owned, ClickButton((column - 40, y1 - 100, column + 40, y1 - 5),
+                                                       name=f'CARD_{building.id}'))
+        return out
+
+    def construct_one(self, building, card, reserve):
+        """
+        Returns:
+            bool: If one was started
+
+        Pages:
+            in: page_home_produce of the 工作台, tab 生产
+        """
+        recipe = building_recipe(building)
+        if recipe is None:
+            return False
+        for _ in self.loop(skip_first=False, timeout=6):
+            if self.panel_selected(building.cn):
+                break
+            self.click_interval(card, interval=2)
+        else:
+            logger.warning(f'The card of {building.cn} did not open')
+            return False
+        # a building is made one at a time, its card has no quantity
+        read = self.panel_card([m[2] for m in recipe.materials], quantity=False)
+        if read is None:
+            return False
+        _, materials = read
+        # the reserve keeps raw materials; a product (尘石砖 of 奇波展示台) is made for it by HomeProduce
+        refs = material_refs(recipe.materials, materials)
+        keep = [reserve if ref is None or item_recipe(ref) is None else 0 for ref in refs]
+        if any(owned - need < k for (owned, need), k in zip(materials, keep)):
+            logger.info(f'{building.cn}: materials {materials} would go below the reserve {reserve}')
+            for ref, (owned, need), k in zip(refs, materials, keep):
+                short = need + k - owned
+                if ref is None or short <= 0:
+                    continue
+                if k:
+                    # gathered, see HomeUI.home_needs_save()
+                    if self.home_needs is not None:
+                        self.home_needs[ref] += short
+                else:
+                    self.construct_make[ref] = self.construct_make.get(ref, 0) + short
+            return False
+        if not self.panel_idle_rows():
+            logger.info('No free row in the 工作台')
+            return False
+        logger.info(f'Craft {building.cn}')
+        return self.panel_start()
+
+    def construct(self):
+        """
+        Craft at the 工作台 the buildings the home level allows and the homestead lacks, one of each a run, in the
+        order of CONSTRUCT_ORDER. The buildings crafted before are placed first (PlaceMemory.waiting).
+
+        Returns:
+            int: Buildings crafted
+
+        Pages:
+            in: Any
+            out: page_home_building
+        """
+        memory = PlaceMemory(self.config)
+        if memory.waiting:
+            logger.info(f'{memory.waiting} buildings crafted before wait to be placed')
+            return 0
+        level = self.home_level()
+        if level is None:
+            return 0
+        caps = {b: level.cap(b) for b in CONSTRUCT_ORDER if level.cap(b)}
+        logger.hr('Construct', level=1)
+        workbench = HomeBuilding.find(WORKBENCH)
+        self.building_list_enter()
+        # what the queue made earlier goes to the 快捷栏
+        self.building_collect()
+        tile = self.building_find(workbench)
+        if tile is None:
+            return 0
+        for _ in self.loop(skip_first=False, timeout=20):
+            if self.ui_page_appear(page_home_produce):
+                break
+            self.click_interval(tile, interval=3)
+        self.wait_until_stable(PANEL_QUEUE)
+        self.panel_collect()
+        PanelTabs(len(workbench.tabs)).set(workbench.tabs.index('301'), main=self)
+        crafted = []
+        self.construct_make = {}
+        # the raw materials production keeps
+        reserve = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
+        cards = self.construct_cards(caps)
+        logger.attr('Buildings', {HomeBuilding.find(b).cn: f'{cards[b][0]}/{caps[b]}' for b in cards})
+        for building_id in CONSTRUCT_ORDER:
+            if building_id not in cards:
+                continue
+            owned, card = cards[building_id]
+            if owned >= caps[building_id]:
+                continue
+            if self.construct_one(HomeBuilding.find(building_id), card, reserve):
+                crafted.append(building_id)
+                # the tab puts the cards still to build first: a craft moves the cards, read them again
+                cards = self.construct_cards(caps)
+            if not self.panel_idle_rows():
+                break
+        if crafted:
+            # HomeBuild places them once the 工作台 is done and they are in the 快捷栏
+            memory.waiting, memory.crafted = len(crafted), crafted
+            memory.ready = time.time() + self.panel_busy_seconds()
+            memory.save()
+        logger.attr('Crafted', [HomeBuilding.find(b).cn for b in crafted])
+        self.ui_goto(page_home_building)
+        return len(crafted)
+

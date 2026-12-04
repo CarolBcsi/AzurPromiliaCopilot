@@ -78,8 +78,12 @@ class TestFeedTarget:
         assert home.feed_target() == 1000
         home.config.Home.RunInterval = 12
         assert home.feed_target() == 1980
-        # two runs of feeding in 普通小份波波饼 of 25
-        assert home.cook_target(HomeCooking.find(1051)) == 159
+        # two runs of feeding in 普通小份波波饼 of 25, the HomeCook task reads the interval of the Home task
+        from tasks.home.home import HomeCookTask
+        cook = HomeCookTask.__new__(HomeCookTask)
+        cook.config = home.config
+        cook.hub_chips = home.hub_chips
+        assert cook.cook_target(HomeCooking.find(1051)) == 159
 
 
 class TestQueuedDemand:

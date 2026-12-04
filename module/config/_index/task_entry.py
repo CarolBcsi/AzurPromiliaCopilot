@@ -81,6 +81,18 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.home.home import Home
         Home(config=self.config, device=self.device).run()
 
+    def HomeCook(self):
+        from tasks.home.home import HomeCookTask
+        HomeCookTask(config=self.config, device=self.device).run()
+
+    def HomeHatch(self):
+        from tasks.home.home import HomeHatchTask
+        HomeHatchTask(config=self.config, device=self.device).run()
+
+    def HomeProduce(self):
+        from tasks.home.home import HomeProduceTask
+        HomeProduceTask(config=self.config, device=self.device).run()
+
     def KiboCatch(self):
         from tasks.kibo.kibo import KiboCatch
         KiboCatch(config=self.config, device=self.device).run()
@@ -104,6 +116,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def SpecialExchange(self):
         from tasks.shop.special import SpecialExchange
         SpecialExchange(config=self.config, device=self.device).run()
+
+    def Stroll(self):
+        from tasks.stroll.stroll import Stroll
+        Stroll(config=self.config, device=self.device).run()
 
     def Weekly(self):
         from tasks.weekly.weekly import Weekly
