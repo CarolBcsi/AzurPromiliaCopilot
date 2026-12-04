@@ -936,7 +936,9 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 # Where on its path the NPC is: the first point from the last one on that lies as far from her as
                 # the marker says; walk the walk grid's way (stairs, the levels of 弗利斯城: a straight walk at the
                 # star went into a corner, live 12-04) to a few metres behind it
-                here = self.world_locate(timeout=2)
+                # the big map when the minimap has no fix: after the quest panel's teleport its plane is the old
+                # map's (live 12-04: 新芽山谷 -> 弗利斯城邦, the follow fell back to a straight walk into a wall)
+                here = self.world_locate(timeout=2) or self.world_position()
                 if here is not None and here[0].id == objective.plane:
                     along = follow_point(path, here[1], marker.distance, start=along)
                     behind = path[max(along - FOLLOW_BEHIND, 0)]
