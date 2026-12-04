@@ -131,8 +131,8 @@ class TestExplore:
         Script(main, walks={1000003}, story_on={1000014})
         results = {t.id: r for t, r in main.explore_plane(100000, Timer(600).start()).items()}
         assert results[1000012] == STUCK and results[1000014] == STORY and results[1000003] == FAILED
-        # Nothing more in reach, one attempt each
-        assert 1000016 not in results
+        # Then the farther ones (EXPLORE_FAR_WALK), one attempt each: 帝那图姆 from 雾叶密林's landing
+        assert results[1000016] == STUCK
         assert {1000003, 1000012, 1000014} <= {t.id for t in main.teleport_locked}
 
     @image('base/world_day.webp')

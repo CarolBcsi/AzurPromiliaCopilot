@@ -34,9 +34,11 @@ from tasks.map.route.walk import load_walk
 EXPLORE_PLANES = (100000, 101000)
 # Kinds of teleports activated by going there
 EXPLORE_KINDS = ('star_node', 'simple_node')
-# Metres of walk (on and off the roads) from an activated landing to a node that is tried: with the walk of the
-# mesh (dash, detours, layers) a node 871 m away is walked to (花林幽境·简易节点 from 迷迹森林, out of reach at 700)
-EXPLORE_WALK = 1000.
+# Metres of walk (on and off the roads) from an activated landing to a node that is tried; once none is that near,
+# the farther ones up to EXPLORE_FAR_WALK: with the walk of the mesh (dash, detours, layers) a node 871 m away is
+# walked to (花林幽境·简易节点 from 迷迹森林, never tried at 700)
+EXPLORE_WALK = 700.
+EXPLORE_FAR_WALK = 1000.
 # The same on a map all fog, where the walk homes on the marker of the node: the first 星脉节点 of 弗利斯城邦 is 817 m
 # from its landing on the navmesh grid (弗利斯城·星脉节点), every other one farther
 EXPLORE_FOG_WALK = 1000.
@@ -383,6 +385,14 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
                 self.teleport_locked.add(node)
                 todo.append(node)
         fog = len(unread) >= EXPLORE_UNREAD
+        if fog and self.bigmap_readable(plane):
+            # Two nodes not read, the map is: the drags lost the view (live 12-05: 贡多洛镇 and 融冬湖 on 弗利斯城邦,
+            # "lost after a drag" again and again), not fog. Taken for fog, the run walked to nodes long activated
+            # by their markers. Those not read are left for the next run
+            logger.warning(f'Explore: {len(unread)} nodes of {plane.cn} not read on a map that is: '
+                           f'{[t.cn for t in unread]}, left for the next run')
+            fog = False
+            unread = []
         if not fog and not results and todo:
             # Every node known locked since the daily reset, none read now: is the map read at all? (live: 弗利斯城邦,
             # its nodes in the record, walked as on a map explored)
@@ -407,7 +417,11 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
                 logger.info('Explore: time is up')
                 break
             landings = [t for t in self.explore_activated if t.arrival_plane_id == plane.id]
-            node = ways.next_node(todo, landings, limit=EXPLORE_FOG_WALK if fog else EXPLORE_WALK)
+            if fog:
+                node = ways.next_node(todo, landings, limit=EXPLORE_FOG_WALK)
+            else:
+                node = ways.next_node(todo, landings, limit=EXPLORE_WALK) \
+                    or ways.next_node(todo, landings, limit=EXPLORE_FAR_WALK)
             if node is None:
                 logger.info(f'Explore: out of reach: {[t.cn for t in todo]}')
                 break
