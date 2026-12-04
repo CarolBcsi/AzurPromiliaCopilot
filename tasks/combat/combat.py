@@ -298,6 +298,18 @@ class Combat(FieldCombat, CombatStamina, CombatController):
                 continue
         return win
 
+    # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
+    # by the task once it selected its stage; () if not known
+    combat_enemies = ()
+
+    def combat_enemy_elements(self):
+        """
+        Returns:
+            tuple[int, ...]: Element ids of the enemies of this fight, the boss first; () if not known. The fight by
+                hand keeps the damage dealer with the best element against the boss on the field
+        """
+        return self.combat_enemies
+
     def handle_combat_popup(self):
         """
         A popup of a stage of its own over its HUD, overridden by the stages that have one

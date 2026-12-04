@@ -92,7 +92,9 @@ class MainQuest(Combat):
         before = None
         for _ in self.loop(timeout=40):
             if self.appear(SETUP_CHECK):
-                logger.info(f'Main quest stage {code} {MainQuestStage.find_code(code).cn}')
+                stage = MainQuestStage.find_code(code)
+                logger.info(f'Main quest stage {code} {stage.cn}')
+                self.combat_enemies = stage.enemy_elements
                 if dragged:
                     # Drags that repeat on purpose, out of the record of clicks
                     self.device.click_record_clear()
