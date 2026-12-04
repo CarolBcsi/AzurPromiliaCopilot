@@ -57,7 +57,7 @@ class Script:
         self.explore.teleport_locked.add(teleport)
         return False
 
-    def world_goto(self, plane, position, threshold=None):
+    def world_goto(self, plane, position, threshold=None, height=None):
         node = min(explore_nodes(plane), key=lambda t: math.dist(t.position, position))
         self.calls.append(('goto', node.id))
         if node.id in self.story_on:

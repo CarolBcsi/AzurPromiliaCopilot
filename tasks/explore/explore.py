@@ -311,7 +311,9 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
                 # Its detail showed 传送: activated before, e.g. by a walk passing within 15 m of a 简易节点
                 return ALREADY
         else:
-            arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD)
+            # Its height keeps the walk on its mesh layer (nav's layer-aware walks, a node over or under a cliff)
+            arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD,
+                                      height=node.height or None)
         if self.explore_story:
             logger.warning(f'Explore {node.cn}: a story dialog on the way, given up')
             return STORY
