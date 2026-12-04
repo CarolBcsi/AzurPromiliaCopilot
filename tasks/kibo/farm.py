@@ -439,6 +439,10 @@ def load_planner_catch_queue(config):
             continue
         species = entry.get('species') or entry.get('species_id') or entry.get('species_name')
         boss_id = int(entry.get('boss_id') or 0)
+        if not boss_id and isinstance(entry.get('routes'), list) and entry['routes']:
+            first_route = entry['routes'][0]
+            if isinstance(first_route, dict) and first_route.get('kind') == 'boss':
+                boss_id = int(first_route.get('boss_id') or 0)
         if not species and not boss_id:
             continue
         raw_method = str(entry.get('method') or entry.get('route_source') or entry.get('kind') or 'auto')
@@ -449,7 +453,8 @@ def load_planner_catch_queue(config):
         else:
             method = 'auto'
         count = max(1, int(entry.get('count') or entry.get('need') or entry.get('target_count') or 1))
-        family = bool(entry.get('family', raw_method != 'boss_only' and entry.get('goal_type') == 'factor_farm'))
+        goal_kind = entry.get('goal_type') or entry.get('kind') or ''
+        family = bool(entry.get('family', raw_method != 'boss_only' and goal_kind in ('factor_farm', 'labour_build')))
         out.append({
             'species': species,
             'method': method,
