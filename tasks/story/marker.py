@@ -42,11 +42,12 @@ SCREEN_CENTRE_X = 640
 HELD_CENTRE = (640, 326)
 HELD_AXES = (412, 235)
 # A star counts as held within this band of the ellipse, below this height (stars of far targets up a slope are drawn
-# high on the view near it, (404, 148)), and not when it is this near low in the middle (a target on the ground just
-# ahead is drawn there; a near one at a side edge is held, live 12-04: 5 m at (1054, 314) while following)
+# high on the view near it, (404, 148)), and not when it is this near low in the middle: only a target at her feet is
+# drawn that low ahead (live 12-04: a target 10 m behind, held at (566, 556), was taken for one ahead at 10 m and the
+# walk turned back and forth for a minute; a near one at a side edge is held, 5 m at (1054, 314) while following)
 HELD_BAND = (0.95, 1.05)
 HELD_TOP = 208
-HELD_NEAR = 10
+HELD_NEAR = 4
 HELD_MIDDLE = 0.6
 
 
