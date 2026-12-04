@@ -34,8 +34,13 @@ SPOT_CATCHES = 3
 SPOT_TRIES = 4
 # Looks round for a name plate at a spot, the camera turns 360 / KIBO_LOOKS degrees between them
 KIBO_LOOKS = 6
-# Seconds run towards a kibo before star-link, ~5 m
-KIBO_APPROACH_SECONDS = 1.2
+# Steps towards a kibo before star-link, each a run of ~2.5 m while its plate is high on the screen (far), then a
+# short walk that turns the character to it
+KIBO_APPROACH_STEPS = 4
+KIBO_APPROACH_SECONDS = 0.6
+KIBO_FACE_SECONDS = 0.15
+# A plate whose icon is above this screen y belongs to a kibo far away (~10 m and more at the usual camera pitch)
+KIBO_FAR_Y = 260
 # Focal length of the camera in px (FOV 60 degrees over 720 px, PetCatchCameraConfig): screen x -> bearing
 FOCAL_PX = 623.5
 # Hours before the next try when the kibo near the teleports ran out
@@ -191,17 +196,35 @@ class KiboCatch(KiboCatchUI, World):
 
     def kibo_approach(self, bearing):
         """
-        Run a few metres towards a kibo: the throw hits within a 0.5 m cylinder, wide only up close (~62 px at 5 m,
-        ~16 px at 20 m). The character then faces the kibo, and star-link mode opens facing it.
+        Turn to a kibo and close in on it a few steps at a time: kibo walk about, a single long run ends beside or
+        past them (live 12-04: 3 of 3 runs of 5 m left the kibo out of view). Each step faces the kibo, looks for its
+        plate again and runs only while the plate is high on the screen (far); the character then faces the kibo, and
+        star-link mode opens facing it.
+
+        Args:
+            bearing (float): World bearing of the kibo when it was seen
 
         Pages:
             in: page_main
             out: page_main
         """
-        result = self.minimap.update(self.device.screenshot())
-        self.joystick.camera = result.camera if result.camera is not None else bearing
-        with self.joystick:
-            self.joystick.hold(bearing, KIBO_APPROACH_SECONDS, run=True)
+        for _ in range(KIBO_APPROACH_STEPS):
+            result = self.minimap.update(self.device.screenshot())
+            camera = result.camera if result.camera is not None else bearing
+            plates = kibo_plates(self.device.image)
+            if plates:
+                plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+                bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
+                far = plate.icon[1] < KIBO_FAR_Y
+            else:
+                far = False
+            self.joystick.camera = camera
+            with self.joystick:
+                # A short step faces the character to the kibo, a run closes in on a far one
+                self.joystick.hold(bearing, KIBO_APPROACH_SECONDS if far else KIBO_FACE_SECONDS, run=far)
+            if not far:
+                return
+            self.camera_set(bearing, threshold=10)
 
     def kibo_stop(self, stop):
         """
