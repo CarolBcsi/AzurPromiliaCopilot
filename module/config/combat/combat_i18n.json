@@ -13,8 +13,9 @@
     "Stage": {
       "zh-CN": {
         "name": "关卡",
-        "help": "三个分页（基础材料 / 首领挑战 / 武备获取）里的关卡",
+        "help": "三个分页（基础材料 / 首领挑战 / 武备获取）里的关卡。自动：每次都刷养成规划最缺的材料（如角色经验差得多就刷结晶萃取），缺的补齐了就换下一样，原因写在日志里；规划里什么都不缺时刷银光闪闪",
         "option_i18n": {
+          "auto": "自动（按养成规划）",
           "DailyDungeon_101": "基础材料 - 银光闪闪",
           "DailyDungeon_102": "基础材料 - 结晶萃取",
           "DailyDungeon_103": "基础材料 - 千锤百炼",
@@ -39,8 +40,9 @@
       },
       "en-US": {
         "name": "Stage",
-        "help": "Stage of the three tabs (Materials / Boss / Gear)",
+        "help": "A stage of the three tabs (基础材料 / 首领挑战 / 武备获取). Auto: always the stage of what the growth plan lacks most (结晶萃取 while the characters are short of experience), the next one once that is there, the reason in the log; 银光闪闪 when the plan lacks nothing",
         "option_i18n": {
+          "auto": "Auto (by the growth plan)",
           "DailyDungeon_101": "基础材料 - 银光闪闪",
           "DailyDungeon_102": "基础材料 - 结晶萃取",
           "DailyDungeon_103": "基础材料 - 千锤百炼",

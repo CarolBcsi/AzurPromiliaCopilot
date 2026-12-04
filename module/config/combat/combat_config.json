@@ -7,8 +7,8 @@
         "group": "Dungeon",
         "arg": "Stage",
         "dt": "select",
-        "value": "DailyDungeon_101",
-        "option": ["DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103", "DailyDungeon_201", "DailyDungeon_203", "DailyDungeon_205", "DailyDungeon_202", "DailyDungeon_204", "DailyDungeon_206", "DailyDungeon_207", "DailyDungeon_301", "DailyDungeon_302", "DailyDungeon_305", "DailyDungeon_306", "DailyDungeon_310", "DailyDungeon_303", "DailyDungeon_304", "DailyDungeon_307", "DailyDungeon_308", "DailyDungeon_309"]
+        "value": "auto",
+        "option": ["auto", "DailyDungeon_101", "DailyDungeon_102", "DailyDungeon_103", "DailyDungeon_201", "DailyDungeon_203", "DailyDungeon_205", "DailyDungeon_202", "DailyDungeon_204", "DailyDungeon_206", "DailyDungeon_207", "DailyDungeon_301", "DailyDungeon_302", "DailyDungeon_305", "DailyDungeon_306", "DailyDungeon_310", "DailyDungeon_303", "DailyDungeon_304", "DailyDungeon_307", "DailyDungeon_308", "DailyDungeon_309"]
       },
       "Difficulty": {
         "task": "Dungeon",
