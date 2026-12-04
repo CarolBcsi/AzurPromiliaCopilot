@@ -1,7 +1,6 @@
 from typing import NamedTuple
 
 import cv2
-import numpy as np
 
 # Bars float over the enemies' heads, never this low on the screen: below is the character and the HUD
 ENEMY_BAR_BOTTOM = 540
@@ -37,24 +36,25 @@ def enemy_bars(image):
     Returns:
         list[EnemyBar]: Widest first
     """
-    im = image.astype(np.int16)
-    r, g, b = im[..., 0], im[..., 1], im[..., 2]
-    red = ((r > 170) & (r - g > 90) & (r - b > 90)).astype(np.uint8)
-    red[ENEMY_BAR_BOTTOM:] = 0
+    # Above the HUD only, uint8 channels with saturating subtraction: a look of the fight by hand has ~50 ms for
+    # everything (int16 copies of the whole screen took 46 ms)
+    top = image[:ENEMY_BAR_BOTTOM]
+    r, g, b = top[..., 0], top[..., 1], top[..., 2]
+    red = cv2.bitwise_and(
+        cv2.bitwise_and(cv2.compare(r, 170, cv2.CMP_GT), cv2.compare(cv2.subtract(r, g), 90, cv2.CMP_GT)),
+        cv2.compare(cv2.subtract(r, b), 90, cv2.CMP_GT))
     for x1, y1, x2, y2 in ENEMY_BAR_MASKS:
         red[y1:y2, x1:x2] = 0
     red = cv2.morphologyEx(red, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 1)))
     n, _, stats, _ = cv2.connectedComponentsWithStats(red)
-    white = image.min(axis=2) > 200
     bars = []
     for i in range(1, n):
         x, y, w, h, area = (int(v) for v in stats[i])
         if not (2 <= h <= 9 and w >= 20 and w >= 5 * h and area >= 0.6 * w * h):
             continue
         # The level text sits over the left part of the bar
-        top = max(y - 20, 0)
-        text = white[top:max(y - 2, 0), x:x + max(w * 3 // 4, 30)]
-        if int(text.sum()) < 8:
+        text = image[max(y - 20, 0):max(y - 2, 0), x:x + max(w * 3 // 4, 30)]
+        if int((text.min(axis=2) > 200).sum()) < 8:
             continue
         # A dark frame around the fill (40-190 darker), a streak of a red aura fades into more red
         fill = image[y:y + h, x:x + w].max(axis=2).mean()
