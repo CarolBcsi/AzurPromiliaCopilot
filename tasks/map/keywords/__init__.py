@@ -8,3 +8,5 @@ from .teleport import *
 from .marker import *
 from .interaction import *
 from .gate import *
+from .point import *
+from .door import *

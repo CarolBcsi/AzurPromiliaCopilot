@@ -13,6 +13,8 @@ class WeeklyStage(NamedTuple):
     cost: tuple
     recommended_level: int
     unlock: str
+    # Elements of the stage's enemies (Element / element_type ids), the boss first; () if not known
+    enemy_elements: Tuple[int, ...] = ()
 
 
 @dataclass(repr=False, eq=False)

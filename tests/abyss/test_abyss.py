@@ -23,11 +23,14 @@ class TestAbyssPages:
     def test_modes(self, main: Abyss):
         # The mode page: 塑流圜影 0/21 open, 恒溯圜影 locked, 汐变圜影 0/21 locked with its reset timer
         assert main.ui_get_current_page() == page_abyss
+        # The label of 塑流圜影 at the bottom left
+        label = main.abyss_mode_label(SULIU)
+        assert label.box[0] < 400 and label.box[1] > 450
+        assert not main.is_abyss_mode_locked()
+        # Clicked only once a second read finds it at the same place (the ring turns in)
         with pytest.raises(ScreenshotNotProvided):
             main.abyss_mode_enter(SULIU)
-        click = main.device.clicks[-1]
-        # The label of 塑流圜影 at the bottom left
-        assert click.area[0] < 400 and click.area[1] > 450
+        assert not main.device.clicks
 
     @image('abyss/stages.webp')
     def test_stages(self, main: Abyss):
@@ -80,6 +83,7 @@ class TestAbyssPages:
     def test_locked_toast(self, main: Abyss):
         # A tap on 恒溯圜影: 需要通关上一难度才能解锁, the mode page stays
         assert main.ui_get_current_page() == page_abyss
+        assert main.is_abyss_mode_locked()
 
 
 class TestAbyssData:
@@ -138,7 +142,8 @@ class TestAbyssCleared:
     def test_result(self, main: Abyss):
         # BATTLE RESULTS, TRIAL COMPLETED, S, TIME 0:12, the three goals with gold stars, 返回 / 下一关
         assert main.combat_execute_end() is True
-        assert main.handle_combat_result()
+        assert main.handle_combat_result() and main.handle_combat_result()
+        assert main.abyss_result_time == 12
         assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'
 
     @image('abyss/hud_start.webp')
@@ -188,3 +193,35 @@ class TestAbyssLater:
         assert {i: c.stars for i, c in cards.items()} == {3: 3, 4: 3, 5: 2, 6: 2, 7: 0}
         assert cards[7].locked is False
         assert main.abyss_stars() == 16
+
+
+class TestAbyssIndoors:
+    def test_end_outdoors(self, monkeypatch):
+        # Indoors at the end (the frames are World's tests): out through World.world_leave_indoors(); outdoors: stay
+        import numpy as np
+        from alasio.testing.screenshot_device import ScreenshotDevice
+        from module.config.config import Config
+        from tasks.map.world.world import World
+        calls = []
+        monkeypatch.setattr(World, 'ui_goto_main', lambda self: None)
+        monkeypatch.setattr(World, 'world_leave_indoors',
+                            lambda self, plane=None, position=None: calls.append('out') or True)
+        abyss = Abyss(config=Config('template', task='Abyss'),
+                      device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        abyss.device.screenshot = lambda: abyss.device.image
+        for indoors, moved in ((True, True), (False, False)):
+            monkeypatch.setattr(World, 'is_indoors', lambda self, indoors=indoors: indoors)
+            assert abyss.abyss_end_outdoors() is moved
+        assert calls == ['out']
+
+
+class TestAbyssResultTime:
+    @image('abyss/result_won2.webp')
+    def test_result_time(self, main: Abyss):
+        # TIME: 0:24 on BATTLE RESULTS of II, read twice the same before 返回
+        assert main.handle_combat_result()
+        assert main.abyss_result_time is None
+        assert not main.device.clicks
+        assert main.handle_combat_result()
+        assert main.abyss_result_time == 24
+        assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'

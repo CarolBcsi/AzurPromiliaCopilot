@@ -56,3 +56,15 @@ class TestStages:
         pattern = AbyssText.find('AbyssText_ui_abbys_rewardname').pattern()
         assert pattern.fullmatch('获得9颗星星').group(1) == '9'
         assert AbyssMilestone.of(AbyssMode_1.milestone_group)[2].cn == '获得9颗星星'
+
+    def test_enemy_elements(self):
+        # The boss's element first: 钻山蜥 earth (V), 霜刃狼 ice (VI), VII's final boss 菜鸡 wood (not the preview)
+        assert AbyssStage.find(10005).rooms[0].enemy_elements[0] == 3
+        assert AbyssStage.find(10006).rooms[0].enemy_elements[0] == 5
+        vii = AbyssStage.find(10007).rooms[0]
+        assert vii.enemy_elements[0] == 4 and vii.boss == 320010
+        # Every room of every stage has its enemies' elements, without repeats
+        rooms = [room for stage in AbyssStage.instances.values() for room in stage.rooms]
+        assert all(room.enemy_elements for room in rooms)
+        assert all(len(set(room.enemy_elements)) == len(room.enemy_elements) for room in rooms)
+

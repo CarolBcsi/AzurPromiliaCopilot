@@ -314,6 +314,86 @@ class Teleport(Keyword):
 
 
 @dataclass(repr=False, eq=False)
+class ScenePoint(Keyword):
+    """
+    A point the game moves the player to (world_borthpos): where a quest's transfer puts the player
+    (QuestAction.transfer), where a quest's HUD tracker teleports to, where a SceneDoor lands. cn is its name,
+    often ''.
+    """
+    instances: ClassVar = {}
+
+    scene: int
+    # Plane of the scene, 0 if the scene has no map (a dungeon)
+    plane_id: int
+    # (x, z) metres and the world y
+    position: tuple
+    height: float
+    # Facing in degrees
+    yaw: float
+    # world_borthpos.type: 1 a scene's main birth point, 2 a transfer point, 3 a place name, 4 a dungeon point
+    type: int
+
+    @property
+    def plane(self) -> Optional[MapPlane]:
+        return MapPlane.instances.get(self.plane_id)
+
+
+@dataclass(repr=False, eq=False)
+class SceneDoor(Keyword):
+    """
+    An object that moves the player to another scene when used (world_interact action 10, transferScene), e.g. the
+    door of 弗利斯领主家 in 弗利斯城邦 and the house's exit. cn is the name of the plane it leads to ('' for a scene
+    without a map); the interaction row's text is `action` (传送).
+    Its id is scene * 10_000_000 + object (the object ids are per scene).
+    """
+    instances: ClassVar = {}
+
+    scene: int
+    # Plane and region the object stands on
+    plane_id: int
+    region_id: int
+    # (x, z) metres of the object and its world y
+    position: tuple
+    height: float
+    # Object id in worldmap_<scene>
+    object: int
+    # The interaction row: its text, e.g. '传送', and its world_interact id
+    action: str
+    interact: int
+    # ScenePoint where the player lands: its id, scene, plane (0 if the scene has no map), (x, z) and y
+    target: int
+    arrival_scene: int
+    arrival_plane_id: int
+    landing: tuple
+    landing_height: float
+    # Raw conditions for the object to be placed / removed, '' if none
+    appear: str = ''
+    disappear: str = ''
+
+    @property
+    def plane(self) -> Optional[MapPlane]:
+        return MapPlane.instances.get(self.plane_id)
+
+    @property
+    def arrival_plane(self) -> Optional[MapPlane]:
+        return MapPlane.instances.get(self.arrival_plane_id)
+
+    @property
+    def target_point(self) -> Optional[ScenePoint]:
+        return ScenePoint.instances.get(self.target)
+
+    @classmethod
+    def into(cls, plane_id) -> list:
+        """Doors that lead into a plane, e.g. SceneDoor.into(263000): the door of 弗利斯领主家 in 弗利斯城邦"""
+        return [door for door in cls.instances.values() if door.arrival_plane_id == plane_id]
+
+    @classmethod
+    def out_of(cls, plane_id) -> list:
+        """Doors standing on a plane"""
+        return [door for door in cls.instances.values() if door.plane_id == plane_id]
+
+
+@dataclass(repr=False, eq=False)
 class MapMarkerType(Keyword):
     """A marker category of the big map filter (world_filter), e.g. 星脉节点, 野外采集建筑"""
     instances: ClassVar = {}

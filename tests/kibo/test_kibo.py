@@ -2,27 +2,33 @@ import numpy as np
 from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
+from module.config.config_file import ConfigFile
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.target import KiboSpotLog
 from tasks.map.keywords import Teleport
 from tasks.map.route.record import RouteRecord
-from module.config.config_file import ConfigFile
 
 WOLF_NODE = '狼嚎平原·星脉节点'
 
 
 class StubKibo(KiboCatch):
-    """KiboCatch without the device: teleports arrive, walks give `walks`, catches give `results`"""
+    """
+    KiboCatch without the device: teleports arrive, walks give `walks`, catches give `results`, the looks for a
+    name plate give `sights` (a bearing, or None for no kibo in sight; then `sight_default`)
+    """
 
-    def __init__(self, results=(), walks=(), locked=()):
+    def __init__(self, results=(), walks=(), locked=(), sights=(), sight_default=0.):
         super().__init__(config=Config('template', task='KiboCatch'),
                          device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
         self.results = list(results)
         self.walks = list(walks)
         self.locked = set(locked)
+        self.sights = list(sights)
+        self.sight_default = sight_default
         self.teleported = []
         self.walked = []
-        self.turns = []
+        self.approached = []
+        self.catches = 0
         self.teleport_locked = set()
 
     def teleport(self, teleport):
@@ -38,18 +44,25 @@ class StubKibo(KiboCatch):
     def map_init(self, plane, position=None, radius=None):
         pass
 
-    def route_walk(self, via, stop, threshold=None):
+    def route_walk(self, via, stop, threshold=None, height=None):
         self.walked.append((via, stop))
         return self.walks.pop(0) if self.walks else 'arrive'
 
     def camera_set(self, target, threshold=15, trials=5):
         return True
 
-    def catch(self, card='cheapest', reserve=0, throws=3, skip_first_screenshot=True):
+    def catch(self, card='cheapest', reserve=0, throws=8, skip_first_screenshot=True):
+        self.catches += 1
         return self.results.pop(0) if self.results else 'none'
 
-    def kibo_turn_around(self):
-        self.turns.append(180)
+    def kibo_look(self):
+        return self.sights.pop(0) if self.sights else self.sight_default
+
+    def kibo_approach(self, bearing):
+        self.approached.append(bearing)
+
+    def kibo_follower_away(self):
+        pass
 
 
 def record_at(tmp_path):
@@ -106,30 +119,43 @@ class TestKiboHunt:
     def test_catch_until_need(self, tmp_path):
         file = ConfigFile('apc', 'route', folder=str(tmp_path))
         main = StubKibo(results=['caught', 'caught'])
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=2, record=RouteRecord(file)) == 2
         assert main.config.KiboCaughtToday.Value == 2
         assert main.config.KiboCaughtWeek.Value == 2
         # Both kibo at the first spot, which is written down and kept out until the refresh
         assert statuses(file) == ['done']
         spot = main.walked[0][1].target
-        assert KiboSpotLog(str(tmp_path / 'kibo.json')).caught(spot) == 2
+        assert KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path))).caught(spot) == 2
         # Walks end in the middle of the spot
         assert main.STOP_THRESHOLD == 5
 
-    def test_look_around(self, tmp_path):
+    def test_sights(self, tmp_path):
         file = ConfigFile('apc', 'route', folder=str(tmp_path))
-        # Spot 1: nothing ahead, a kibo behind; spot 2: nothing at all; spot 3: a kibo ahead
-        main = StubKibo(results=['none', 'caught', 'none', 'none', 'none', 'caught'])
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
-        assert main.kibo_hunt(need=2, record=RouteRecord(file)) == 2
-        assert main.turns == [180, 180]
-        assert statuses(file) == ['done', 'done', 'failed']
+        # Spot 1: no kibo in sight, left without star-link; spot 2: one kibo, missed, then none in sight;
+        # spot 3: one kibo, caught
+        main = StubKibo(results=['missed', 'caught'], sights=[None, 90., None, 180.])
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
+        assert main.catches == 2
+        assert main.approached == [90., 180.]
+        assert statuses(file) == ['done', 'failed', 'failed']
+
+    def test_spot_tries(self, tmp_path):
+        # A kibo that is missed again and again: a few tries, then the next spot
+        from tasks.kibo.kibo import SPOT_TRIES
+        from tasks.map.route.planner import RouteStop
+        main = StubKibo(results=['missed'] * 10)
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        main.kibo_need = 1
+        main.kibo_record = record_at(tmp_path)
+        assert main.kibo_stop(RouteStop(position=(0., 0.), kind='kibo')) == 'failed'
+        assert main.catches == SPOT_TRIES
 
     def test_rerun_skips_visited(self, tmp_path):
         file = ConfigFile('apc', 'route', folder=str(tmp_path))
         main = StubKibo(results=['caught'])
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
         caught = next(key for key, entry in RouteRecord(file).entries.items() if entry['status'] == 'done')
         plans = main.kibo_plans(RouteRecord(file), need=1)
@@ -137,40 +163,61 @@ class TestKiboHunt:
 
     def test_no_card(self, tmp_path):
         main = StubKibo(results=['no_card', 'caught'])
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 0
         assert main.kibo_no_card
         assert main.results == ['caught']
 
     def test_empty_spots(self, tmp_path):
         file = ConfigFile('apc', 'route', folder=str(tmp_path))
-        # No kibo anywhere: every spot is looked at twice and tried again later
-        main = StubKibo()
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        # No kibo anywhere: no spot opens star-link, every spot is tried again later
+        main = StubKibo(sight_default=None)
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 0
         assert set(statuses(file)) == {'failed'}
-        assert len(main.turns) == len(RouteRecord(file).entries)
+        assert main.catches == 0
 
     def test_refused(self, tmp_path):
-        # Star-link does not open at a spot (a fight): no turn around there
+        # Star-link does not open at a spot (a fight): the next spot
         main = StubKibo(results=['refused', 'caught'])
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
-        assert main.turns == []
+        assert main.catches == 2
 
     def test_unreachable(self, tmp_path):
         file = ConfigFile('apc', 'route', folder=str(tmp_path))
         main = StubKibo(results=['caught'], walks=['stuck'])
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         assert main.kibo_hunt(need=1, record=RouteRecord(file)) == 1
         assert statuses(file) == ['done', 'failed']
 
     def test_locked_map(self, tmp_path):
         # The teleports of the first map are not activated: the hunt goes on with the next map
         main = StubKibo(results=['caught'] * 2)
-        main.kibo_log = KiboSpotLog(str(tmp_path / 'kibo.json'))
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
         first = main.kibo_plans(record_at(tmp_path), need=1)[0]
         main.locked = {t for t in Teleport.instances.values() if t.arrival_plane_id == first.plane}
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
         assert main.teleported[0] in main.locked
         assert main.teleported[-1].arrival_plane_id != first.plane
+
+
+class TestKiboCodexOrder:
+    def test_missing_species_first(self, tmp_path, monkeypatch):
+        import json
+
+        from tasks.codex import record as codex_record
+        main = StubKibo()
+        # The codex was never read: no species counts as missing, the plans as before
+        assert main.kibo_plans(record_at(tmp_path), need=4)
+        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        keep = [t for leg in plans[0].legs for t in leg.targets][-1].ref
+        from tasks.kibo.keywords import KiboSpecies
+        everything = set(KiboSpecies.instances)
+        # A codex with every species but the one of the last spot: its spots lead the first map now
+        (tmp_path / 'apc.codex.json').write_text(
+            json.dumps({'collected': sorted(everything - {keep}), 'time': 1}), encoding='utf-8')
+        file = ConfigFile('apc', 'codex', folder=str(tmp_path))
+        monkeypatch.setattr(codex_record.CodexRecord, 'for_config', classmethod(lambda cls, config: cls(file)))
+        plans = main.kibo_plans(record_at(tmp_path), need=4)
+        assert plans[0].legs[0].targets[0].ref == keep

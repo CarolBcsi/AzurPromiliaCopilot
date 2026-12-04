@@ -99,7 +99,7 @@ class SimDevice(ScreenshotDevice):
         self.drag(p1, p2, name=name)
 
     def click_record_remove(self, button):
-        self.records_removed.append(str(button))
+        self.records_removed.append(button if isinstance(button, str) else str(get_button(button)))
         return 1
 
     def input_text(self, text, name='INPUT_TEXT', clear=True):

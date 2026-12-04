@@ -11,15 +11,27 @@
       }
     }
   },
+  "CloudLogin": {
+    "_info": {
+      "zh-CN": {
+        "name": "云游戏登录（桌面窗口）",
+        "help": "在本机弹出浏览器窗口打开官方《云·蓝色星原》，登录完成后自动保存持久化凭证并关闭窗口。远程或无桌面环境请使用左侧栏「云游戏」页面内置登录。"
+      },
+      "en-US": {
+        "name": "Cloud Login (Desktop Window)",
+        "help": "Opens a visible browser window to the official Cloud Game page, saves persistent login credentials once signed in, and closes automatically. For remote or headless setups, use the Cloud Game page in the sidebar."
+      }
+    }
+  },
   "Stroll": {
     "_info": {
       "zh-CN": {
         "name": "全图逛街",
-        "help": "启用后把能去的地图全部逛一遍：骑着坐骑沿平行的路线走，一路使用「集中」（扫描半径 100 米），保证扫描圈扫过地图上所有能到的地面，逛完自动关闭。中途被打断，下次从停下的地方接着逛。迷雾里的地区（星脉节点未激活）和传送点到不了的地方会在日志里列出。路上只在被攻击时战斗，不采集、不开宝箱、不做任务。"
+        "help": "启用后把能去的地图全部逛一遍：骑着坐骑沿平行的路线走，一路使用「集中」（扫描半径 100 米），保证扫描圈扫过地图上所有能到的地面，逛完自动关闭。中途被打断，下次从停下的地方接着逛。迷雾里的地区（星脉节点未激活）和传送点到不了的地方会在日志里列出。路上只在被攻击时战斗，不采集、不开宝箱、不做任务。异色奇波和珍迹奇波绝不攻击：每张地图开始时和之后每 30 分钟在大地图上找一遍，发现的写进日志并截图（遮住 UID），它们附近 40 米内有战斗也只会骑走。"
       },
       "en-US": {
         "name": "Full-map Stroll",
-        "help": "Once switched on, walks every map you can reach: riding along parallel lanes and using 集中 (scan, 100 m radius) on the way, so the scan circle passes over all the ground you can get to, then switches itself off. Interrupted, the next run carries on where it stopped. Regions still under fog (their 星脉节点 not activated) and places no teleport reaches are listed in the log. Fights only when attacked; no gathering, chests or quests on the way."
+        "help": "Once switched on, walks every map you can reach: riding along parallel lanes and using 集中 (scan, 100 m radius) on the way, so the scan circle passes over all the ground you can get to, then switches itself off. Interrupted, the next run carries on where it stopped. Regions still under fog (their 星脉节点 not activated) and places no teleport reaches are listed in the log. Fights only when attacked; no gathering, chests or quests on the way. Special kibo (异色) and rare kibo (珍迹) are never attacked: the big map is checked for them when each map starts and every 30 minutes after that, each one found is logged with a capture (UID masked), and a fight within 40 m of one is left by riding on."
       }
     },
     "Maps": {

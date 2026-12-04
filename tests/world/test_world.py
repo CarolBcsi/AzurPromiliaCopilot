@@ -62,7 +62,7 @@ class Script:
         if not real_start:
             world.world_start = self.world_start
 
-    def world_start(self, plane, position, standing=None, radius=None, landing=False):
+    def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None):
         self.calls.append(('start', tuple(position), landing))
         if not self.starts:
             return None
@@ -230,8 +230,8 @@ class TestWorldGoto:
         far = max(main.world_teleports(100000), key=lambda t: math.dist(t.landing, wolf.landing))
         script = Script(main, nearest=far, real_start=True)
         walks = []
-        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
-        main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
+        main.route_walk = lambda via, stop, threshold=None, height=None: walks.append((via, stop.position)) or 'arrive'
+        main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
         # A node 36 m from where the player stands: walk from there, along the road where it is cheaper
         assert main.world_goto(100000, (-252.3, -627.9))
         assert script.calls == [] and walks[-1][1] == (-252.3, -627.9)
@@ -240,7 +240,7 @@ class TestWorldGoto:
         assert script.calls == [('teleport', far.id), ('init', far.landing)]
         # Another map: a landing
         script.calls.clear()
-        main.world_position = lambda: (MapPlane.find(101000), (0., 0.))
+        main.world_position = lambda toward=None: (MapPlane.find(101000), (0., 0.))
         assert main.world_goto(100000, (-252.3, -627.9))
         assert script.calls[0] == ('teleport', wolf.id)
         # That one is locked: the next one that has a way there, the big map closed when walking on
@@ -251,7 +251,7 @@ class TestWorldGoto:
         assert teleports[0] == wolf.id and len(teleports) == 2 and teleports[1] != wolf.id
         # Nowhere a walk gets: not walked
         walks.clear()
-        main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
+        main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
         assert not main.world_goto(100000, (5000., 5000.))
         assert walks == []
         del main.route_walk, main.world_position
@@ -265,13 +265,137 @@ class TestWorldGoto:
         monkeypatch.setattr(module, 'route_points', lambda *args, **kwargs: RoadRoute([], 0., 0., (0., 0.)))
         Script(main, real_start=True)
         walks = []
-        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        main.route_walk = lambda via, stop, threshold=None, height=None: walks.append((via, stop.position)) or 'arrive'
         wolf = Teleport.find(1000001)
-        main.world_position = lambda: (MapPlane.find(100000), wolf.landing)
+        main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
         assert main.world_goto(100000, (-252.3, -627.9))
         assert walks == [([], (-252.3, -627.9))]
         assert main.route_fallback(FakeTeleport(1, 'one', (0., 0.)), (-252.3, -627.9)) is False
         del main.route_walk, main.world_position
+
+    @image('base/world_day.webp')
+    def test_house_without_a_map(self, main: World):
+        # 弗利斯领主家: no position to walk by in there, world_goto does not try
+        from tasks.map.world.world import world_has_map
+        assert not world_has_map(263000) and world_has_map(100000) and world_has_map(250000)
+        opened = []
+        main.bigmap_player = lambda: opened.append(1)
+        main.world_position = lambda toward=None: opened.append(2)
+        assert main.world_goto(263000, (117.4, 78.3)) is False
+        assert opened == []
+        del main.bigmap_player, main.world_position
+
+
+class TestLayers:
+    """
+    The 灯炭矿场 entrance (733.8, 1057.3) at y 208.66 (story's step 10201907, 12-04 23:00): the mesh has a cliff layer
+    at 296.7 m over it. Planned in 2D, she was put on the cliff and walked a 16 m "mesh way" across the layers
+    """
+    HERE, DOOR, DOOR_Y = (749.06, 1055.91), (733.8, 1057.3), 208.66
+
+    def test_plan_keeps_to_the_layers(self):
+        from tasks.map.route.walk import load_walk
+        walk = load_walk(101000)
+        # 2D: the way across the layers, as live
+        assert walk.plan(self.HERE, self.DOOR, radius=2., heights=None).status == 'mesh'
+        # The entrance's layer: no mesh way there from her spot, the cross-layer way is gone
+        assert walk.mesh.reaches(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)) is False
+        assert walk.plan(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)).status != 'mesh'
+
+    def test_pocket_is_unresolved(self):
+        # The entrance's layer is a one-way pocket of the mesh: no start reaches it, not the grid's 2D line either
+        from tasks.map.keywords import Teleport
+        from tasks.map.route.select import choose_start
+        from tasks.map.route.walk import load_walk
+        walk = load_walk(101000)
+        landings = [t for t in Teleport.instances.values() if t.arrival_plane_id == 101000 and t.landing
+                    and not t.is_gate]
+        choice = choose_start(walk, self.HERE, self.DOOR, landings, radius=2., heights=(None, self.DOOR_Y))
+        assert choice.kind == 'unresolved'
+        # Without the height: the 2D choice as before
+        assert choose_start(walk, self.HERE, self.DOOR, landings, radius=2.).kind == 'walk'
+
+    @image('base/world_day.webp')
+    def test_world_goto_passes_the_height(self, main: World, monkeypatch):
+        import tasks.map.world.world as module
+        from tasks.map.route.select import StartChoice
+        seen = []
+        monkeypatch.setattr(module, 'choose_start', lambda *args, **kwargs: seen.append(kwargs.get('heights'))
+                            or StartChoice('unresolved'))
+        Script(main, real_start=True)
+        main.world_position = lambda toward=None: (MapPlane.find(101000), self.HERE)
+        assert not main.world_goto(101000, self.DOOR, height=self.DOOR_Y)
+        # Her height unknown here: the target's layer only
+        assert seen[-1] == (None, self.DOOR_Y)
+        # Known within 8 m of where it was set: both ends
+        main.nav_height_set(296.7, (750., 1056.))
+        main.world_goto(101000, self.DOOR, height=self.DOOR_Y)
+        assert seen[-1] == (296.7, self.DOOR_Y)
+        # No height: 2D as before
+        main.world_goto(101000, self.DOOR)
+        assert seen[-1] is None
+        main.nav_height_set(None, None)
+        del main.world_position
+
+
+class TestIndoors:
+    """Indoors the minimap draws no map and the big map does not open (fight's frames and check, 12-04)"""
+
+    @image('abyss/indoor_scene.webp')
+    def test_indoor_scene(self, main: World):
+        # After production's fight of VII (12-04 14:52), where the story had stopped: the quest star 26 m away on grey
+        assert main.is_indoors()
+
+    @image('map/minimap/fog_all.webp')
+    def test_fog(self, main: World):
+        # A map all fog is dark too, but blue: the world
+        assert not main.is_indoors()
+
+    @image('map/minimap/home.webp')
+    def test_home(self, main: World):
+        assert not main.is_indoors()
+
+    @image('map/minimap/village_running.webp')
+    def test_village(self, main: World):
+        assert not main.is_indoors()
+
+    @image('map/minimap/night.webp')
+    def test_night(self, main: World):
+        assert not main.is_indoors()
+
+    @image('abyss/indoor_scene.webp')
+    def test_position_leaves_once(self, main: World):
+        # Indoors: out through the homestead towards where the caller goes, then the minimap tells; the big map is
+        # not tried in there
+        calls = []
+        fixes = [None, (MapPlane.find(100000), (1., 2.))]
+        main.ui_goto_main = lambda: None
+        main.world_locate = lambda timeout=None: fixes.pop(0)
+        main.bigmap_player = lambda: calls.append('bigmap')
+        main.world_leave_indoors = lambda plane=None, position=None: calls.append(('leave', plane, position)) or True
+        assert main.world_position(toward=(100000, (5., 6.))) == (MapPlane.find(100000), (1., 2.))
+        assert calls == [('leave', 100000, (5., 6.))]
+        # StoryQuest walks indoors by the quest marker: off, no way out tried, no position
+        calls.clear()
+        fixes[:] = [None]
+        main.WORLD_LEAVE_INDOORS = False
+        assert main.world_position() is None and calls == []
+        del main.ui_goto_main, main.world_locate, main.bigmap_player, main.world_leave_indoors, main.WORLD_LEAVE_INDOORS
+
+    @image('abyss/indoor_scene.webp')
+    def test_leave_through_the_homestead(self, main: World, monkeypatch):
+        from tasks.home.scene import HomeScene
+        entered = []
+        monkeypatch.setattr(HomeScene, 'scene_enter', lambda self: entered.append(1))
+        script = Script(main, nearest=FakeTeleport(1000001, 'wolf', (-220., -612.)))
+        assert main.world_leave_indoors(100000, (-252.3, -627.9))
+        assert entered == [1]
+        assert script.calls == [('nearest', (-252.3, -627.9)), ('init', (-220., -612.))]
+        # No target: the open world near 日渡塔遗迹
+        script.calls.clear()
+        assert main.world_leave_indoors()
+        assert script.calls[0] == ('nearest', Teleport.find(100101).landing)
+
 
     @image('base/world_day.webp')
     def test_detour(self, main: World):

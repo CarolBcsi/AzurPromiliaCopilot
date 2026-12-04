@@ -37,8 +37,12 @@ DAMAGE_INTERVAL = 3
 HP_BAR = (501, 651, 778, 657)
 HP_BAR_BADGE = 758
 # The first pixels of the fill, inside the rounded end of the bar. Bright on every HUD frame (231-255),
-# darker in skill cut-ins, the boss entrance and dialogs, where the bar is not on screen
+# darker in skill cut-ins, the boss entrance and dialogs, where the bar is not on screen. The whole bar is drawn light
+# blue with a glow while a buff of the team is up (fill 135-175 / 160-210 / 241-255, the lost part lavender): most
+# looks of the 日渡尘影 fights with the avatar's visits (12-04 塑流 VI / VII, 524 of 887 bar frames)
 HP_BAR_START = (505, 652, 510, 655)
+# The edges of the bar two pixels above and below the start, dark around the fill: a bright scene is no bar
+HP_BAR_EDGE = 60
 # Shape similarity of the gold COMBO glyphs, 0.57-1.0 with the counter on screen, 0.1-0.2 without
 COMBO_SIMILARITY = 0.45
 
@@ -127,8 +131,14 @@ class CombatState(UI):
             bool: If the HP bar of the member on the field is on screen, hp_ratio() reads anything otherwise
         """
         x1, y1, x2, y2 = HP_BAR_START
-        # The red channel, should the fill turn red when HP is low
-        return bool(self.device.image[y1:y2 + 1, x1:x2 + 1, 0].min() > 200)
+        image = self.device.image
+        fill = image[y1:y2 + 1, x1:x2 + 1].astype(int)
+        # White (the red channel, should the fill turn red when HP is low), or light blue
+        light = (fill[..., 0] > 200) | ((fill[..., 2] > 230) & (fill[..., 1] > 150))
+        if not light.all():
+            return False
+        edges = image[[y1 - 2, y2 + 2], x1:x2 + 1].astype(int)
+        return bool(fill.mean() - edges.mean() > HP_BAR_EDGE)
 
     def hp_ratio(self):
         """

@@ -45,6 +45,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.chest.chest import Chest
         Chest(config=self.config, device=self.device).run()
 
+    def CloudLogin(self):
+        from tasks.tool.cloud_login import CloudLogin
+        CloudLogin(config=self.config, device=self.device).run()
+
     def Crisis(self):
         from tasks.crisis.crisis import Crisis
         Crisis(config=self.config, device=self.device).run()
@@ -120,6 +124,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def SpecialExchange(self):
         from tasks.shop.special import SpecialExchange
         SpecialExchange(config=self.config, device=self.device).run()
+
+    def StoryQuest(self):
+        from tasks.story.story import StoryQuest
+        StoryQuest(config=self.config, device=self.device).run()
 
     def Stroll(self):
         from tasks.stroll.stroll import Stroll

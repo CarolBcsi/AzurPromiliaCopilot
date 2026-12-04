@@ -15,7 +15,7 @@ from tasks.map.route.walk import WalkPath
 
 def plan_of(points):
     """A nav_plan() that plans points(start, end), a way on the mesh"""
-    return lambda a, b, plane=None, radius=0.: WalkPath(points(a, b), 'mesh')
+    return lambda a, b, plane=None, radius=0., heights=None: WalkPath(points(a, b), 'mesh')
 
 
 def crosses(p, q, a, b):
@@ -132,6 +132,8 @@ class TestGotoAround:
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_stuck_riding_goes_on_foot(self, main: MapControl):
+        # A ride of 100 m: riding from 50 m as before the dash on foot
+        main.MOUNT_DISTANCE = 50.
         wall = ((-226., -560.), (-214., -560.))
         walker = Walker(main, (-220., -640.), walls=[wall])
         assert main.goto(Waypoint((-220., -540.))) == ['arrive']
@@ -143,7 +145,7 @@ class TestGotoAround:
     def test_no_way_is_not_walked(self, main: MapControl):
         # Neither the mesh nor the grid has a way: no blind line, the caller chooses another start
         walker = Walker(main, (-220., -612.))
-        main.nav_plan = lambda a, b, plane=None, radius=0.: WalkPath([], 'no_route', 'test')
+        main.nav_plan = lambda a, b, plane=None, radius=0., heights=None: WalkPath([], 'no_route', 'test')
         assert main.goto(Waypoint((-220., -580.))) == ['unreachable']
         assert walker.visited == [] and main.nav_stats.get('unreachable') == 1
 
@@ -153,7 +155,7 @@ class TestGotoAround:
         walker = Walker(main, (-220., -612.))
         radii = []
 
-        def nav_plan(a, b, plane=None, radius=0.):
+        def nav_plan(a, b, plane=None, radius=0., heights=None):
             radii.append(radius)
             return WalkPath([(-221., -600.), (-221.5, -583.)], 'mesh')
 
@@ -192,6 +194,13 @@ class TestMount:
     def test_short_walk_on_foot(self, main: MapControl):
         walker = Walker(main, (-220., -612.))
         assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+        assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_mid_walk_on_foot(self, main: MapControl):
+        # 120 m: on foot with the dash is faster than riding up to MOUNT_DISTANCE (bench 12-04)
+        walker = Walker(main, (-220., -612.))
+        assert main.goto(Waypoint((-220., -492.))) == ['arrive']
         assert walker.mounts == []
 
     @image('map/minimap/landing_wolf_icons.webp')
@@ -412,6 +421,129 @@ class TestGridCells:
             assert x0 <= x < x0 + 4 and z0 - 4 < z <= z0
 
 
+class TestDash:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_dash_due(self, main: MapControl):
+        """On foot, running, with a fix, once a second, more than 8 m from a waypoint that is not a take-off"""
+        from tasks.map.route.navmesh import LinkPoint
+        far, near = Waypoint((0., 30.)), Waypoint((0., 6.))
+        here = (0., 0.)
+        assert main._nav_dash_due(far, here, run=True, reckoned=False, since=1.2)
+        assert not main._nav_dash_due(far, here, run=True, reckoned=False, since=0.5)
+        assert not main._nav_dash_due(near, here, run=True, reckoned=False, since=5.)
+        assert not main._nav_dash_due(far, here, run=False, reckoned=False, since=5.)
+        assert not main._nav_dash_due(far, here, run=True, reckoned=True, since=5.)
+        assert not main._nav_dash_due(Waypoint(LinkPoint(0., 30., 'jump', 1.)), here, run=True, reckoned=False,
+                                      since=5.)
+        main.nav_riding = True
+        assert not main._nav_dash_due(far, here, run=True, reckoned=False, since=5.)
+        main.nav_riding = False
+        main.NAV_DASH = False
+        assert not main._nav_dash_due(far, here, run=True, reckoned=False, since=5.)
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_dash_in_water_or_at_an_edge(self, main: MapControl):
+        """
+        Bench 12-04 18:24: the herbs on the island west of 灰石遗迹, one ended in the lake below its west edge, one
+        under water. The walk grid of 新芽山谷 tells the lake and the island's rocks
+        """
+        main.__dict__['minimap'] = FakeTracker((0., 0.))
+        island = Waypoint((-444.6, -364.4))
+        # Swimming in the lake east of the island
+        assert not main._nav_dash_due(island, (-415., -360.), run=True, reckoned=False, since=5.)
+        # On the island, its rocks between her and the herb
+        assert not main._nav_dash_due(Waypoint((-480., -362.)), (-460., -363.), run=True, reckoned=False, since=5.)
+        # The open road south of 狼嚎平原: dash
+        assert main._nav_dash_due(Waypoint((-175., -689.8)), (-215., -620.5), run=True, reckoned=False, since=5.)
+
+
+class TestHeight:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_heights_of_a_plan(self, main: MapControl):
+        # A waypoint without a height plans in 2D; with one, her height where known within 8 m of where it was set
+        assert main.nav_heights((0., 0.), Waypoint((0., 30.))) is None
+        assert main.nav_heights((0., 0.), Waypoint((0., 30.), height=208.66)) == (None, 208.66)
+        main.nav_height_set(296.7, (1., 1.))
+        assert main.nav_heights((0., 0.), Waypoint((0., 30.), height=208.66)) == (296.7, 208.66)
+        assert main.nav_heights((0., 20.), Waypoint((0., 30.), height=208.66)) == (None, 208.66)
+
+
+class TestLayerUnreachable:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_way_to_the_layer(self, main: MapControl):
+        # A waypoint of known height on a layer the mesh has no way to: not walked, the caller has a way of its own
+        walker = Walker(main, (-220., -612.))
+        layers = []
+
+        def nav_reaches(start, end, plane=None, metres=None, heights=None):
+            layers.append(heights)
+            return False
+
+        main.nav_reaches = nav_reaches
+        assert main.goto(Waypoint((-220., -580.), height=208.66)) == ['unreachable']
+        assert walker.visited == [] and layers == [(None, 208.66)]
+        # Without a height: walked as before
+        assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+
+
+class TestStaleFix:
+    @image('map/control/hud_on_foot.webp')
+    def test_stalled_loop_relocates(self, main: MapControl):
+        """
+        A fix, then 25 s without a frame (bench 12-04 23:14 on a loaded host: the joystick held all along, 98 m past
+        the waypoint): the fix is too old to reckon from, the big map is asked; no answer, lost
+        """
+        import time
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def dash(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Result:
+            local = False
+            camera = None
+            rotation = None
+
+            def __init__(self, position):
+                self.position = position
+
+        frames = []
+
+        class Tracker(FakeTracker):
+            def update(self, image, now=None, rotation=True):
+                return Result((0., 0.) if len(frames) <= 1 else None)
+
+            def reckon(self, position, radius, now=None):
+                pass
+
+        start = time.time()
+
+        def screenshot():
+            frames.append(1)
+            return start if len(frames) <= 1 else start + 25.
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.map_screenshot = screenshot
+        main.is_in_main = lambda: True
+        main.device.stuck_record_clear = main.device.click_record_clear = lambda: None
+        asked = []
+        main.nav_relocate = lambda: asked.append(1)
+        assert main._goto(Waypoint((0., 60.)), end=True) == ['lost']
+        assert asked == [1]
+
+
 class TestReckonedStill:
     @image('map/control/hud_on_foot.webp')
     def test_relocated_at_the_same_spot_is_stuck(self, main: MapControl):
@@ -583,6 +715,7 @@ class TestLinks:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_riding_gets_off_before_a_link(self, main: MapControl):
         from tasks.map.route.navmesh import LinkPoint
+        main.MOUNT_DISTANCE = 50.
         walker = Walker(main, (-220., -700.))
         takeoff, landing = LinkPoint(-220., -600., 'gap', 0.4), (-220., -598.)
         main.nav_plan = plan_of(lambda a, b: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)])

@@ -1,0 +1,5 @@
+StoryQuest:
+  args:
+    TimeLimit:
+      value: 30
+      range: 5~240

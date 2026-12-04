@@ -18,6 +18,7 @@ if t.TYPE_CHECKING:
     from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
     from ..shop import shop_model as shop
+    from ..story import story_model as story
     from ..tool import tool_model as tool
 
 
@@ -35,6 +36,7 @@ class ConfigGenerated(AlasioConfigBase):
     """
     # ----- Alas -----
     Game: "alas.Game"
+    CloudGame: "alas.CloudGame"
 
     # ----- DataUpdate -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -195,6 +197,13 @@ class ConfigGenerated(AlasioConfigBase):
     Stroll: "tool.Stroll"
 
     """
+    ========== nav: story ==========
+    """
+    # ----- StoryQuest -----
+    # Scheduler: "alasio.SchedulerU04"
+    StoryQuest: "story.StoryQuest"
+
+    """
     ========== nav: dashboard ==========
     """
     # ----- Dashboard -----
@@ -231,3 +240,4 @@ class ConfigGenerated(AlasioConfigBase):
     StrollValley: "dashboard.StrollValley"
     StrollCity: "dashboard.StrollCity"
     StrollVillage: "dashboard.StrollVillage"
+    StrollSpecialKibo: "dashboard.StrollSpecialKibo"

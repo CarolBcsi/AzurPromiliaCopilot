@@ -3,11 +3,12 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import GET_REWARD, IME_CHECK, POPUP_CANCEL, POPUP_CONFIRM, PREMIUM_FURNITURE_CHECK
+from assets.base.popup.asset import GET_REWARD, GUIDE_CARD_CHECK, GUIDE_CARD_CLOSE, IME_CHECK, POPUP_CANCEL, \
+    POPUP_CONFIRM, PREMIUM_FURNITURE_CHECK
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.kiboduel.asset import DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE
 from assets.story.asset import (
-    STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION)
+    STORY_AUTO, STORY_HIDE, STORY_REMIND_OFF, STORY_SKIP, STORY_SKIP_QUESTION, STORY_SUMMARY_CHECK)
 from module.base.base import ModuleBase
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
@@ -18,6 +19,8 @@ SIGNIN_TILE_X = (347, 444, 541, 639, 736, 833, 931)
 PREMIUM_SHOP_CLOSE = ClickButton((1220, 20, 1255, 55), name='PREMIUM_SHOP_CLOSE')
 # 剧情梗概, the synopsis card of a chapter: where its button 跳过剧情 is looked for, and its label
 OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
+# The right arrow of a guide card, dimmed on its last page
+GUIDE_CARD_NEXT = ClickButton((1105, 295, 1155, 340), name='GUIDE_CARD_NEXT')
 STORY_SUMMARY_SKIP = '跳过剧情'
 
 
@@ -182,15 +185,45 @@ class PopupHandler(ModuleBase):
                 return True
             return False
         # Chapters with a synopsis (isSkip=2 in the story table, 575 of 3209 stories) answer SKIP with
-        # 剧情梗概 and the buttons 继续观看 / 跳过剧情. The card was not seen on Android yet,
-        # its button is found by its label.
-        if not self.story_skip_timer.reached() and self.story_summary_timer.reached():
+        # 剧情梗概 and the buttons 继续观看 / 跳过剧情, its button found by its label. The card is told by
+        # its title whenever it shows (live 12-04: it came up after the 5 s following SKIP, behind the first
+        # load of the OCR model, and stayed an unknown page), by the moment after SKIP too
+        if (self.appear(STORY_SUMMARY_CHECK) or not self.story_skip_timer.reached()) \
+                and self.story_summary_timer.reached():
             self.story_summary_timer.reset()
             for result in OCR_STORY_SUMMARY.matched_ocr(self.device.image, STORY_SUMMARY_SKIP):
                 logger.info('Story skip: 剧情梗概')
                 self.device.click(result.button)
                 self.story_skip_timer.reset()
+                # A chapter skipped is progress: a scene of several chapters repeats SKIP and 跳过剧情 (live 12-04,
+                # 到达领主宅 took four, GameTooManyClickError between the two buttons); the callers' timeouts end
+                # a skip that does not take
+                self.device.click_record_remove(STORY_SKIP)
+                self.device.click_record_remove(result.button)
                 return True
+        return False
+
+    """
+    Guide cards (extras): the rules of a mini-game an area shows when she passes by it (滚地飞犰, live 12-04 on a walk
+    through 迷迹森林), the first time 耕作模式 opens
+    """
+
+    def handle_guide_card(self, interval=1):
+        """
+        A guide card is paged with its right arrow until 关闭 shows on its last page, as its hint asks
+        (请点击左右箭头翻页，阅读完成后即可关闭).
+
+        Returns:
+            bool: If clicked
+        """
+        if not self.appear(GUIDE_CARD_CHECK):
+            return False
+        if self.appear_then_click(GUIDE_CARD_CLOSE, interval=interval):
+            logger.info('Guide card: close')
+            return True
+        if self.click_interval(GUIDE_CARD_NEXT, interval=interval):
+            logger.info('Guide card: next page')
+            return True
         return False
 
     """

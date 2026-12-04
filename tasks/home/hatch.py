@@ -389,7 +389,7 @@ class HomeHatch(HomeBuildingList):
     def hatch_card_counts(self):
         """
         Returns:
-            dict[StarlinkCard, int]: The white, green and blue cards of the chooser and how many the account has
+            dict[StarlinkCardKind, int]: The white, green and blue cards of the chooser and how many the account has
 
         Pages:
             in: the card chooser
@@ -415,7 +415,7 @@ class HomeHatch(HomeBuildingList):
         """
         reserve = self.config.HomeHatch.CardReserve
         counts = self.hatch_card_counts()
-        logger.attr('HatchCards', ', '.join(f'{c.item.cn} {n}' for c, n in counts.items()))
+        logger.attr('HatchCards', ', '.join(f'{c.cn} {n}' for c, n in counts.items()))
         card = hatch_card(counts, reserve)
         if card is None:
             logger.warning(f'No white, green or blue star bond card above the reserve of {reserve}, '
@@ -431,7 +431,7 @@ class HomeHatch(HomeBuildingList):
                     self.device.click(HATCH_CARDS_CLOSE)
                     timer.reset()
         tile, _ = card_tile(CARDS.index(card))
-        target = normalize(card.item.cn)
+        target = normalize(card.cn)
         for _ in self.loop():
             if not self.appear(HATCH_CARDS_CHECK):
                 if self.on_page(page_home_hatch):
@@ -439,7 +439,7 @@ class HomeHatch(HomeBuildingList):
                 continue
             if target in normalize(OCR_CARD_NAME.ocr_single_line(self.device.image)):
                 if self.appear_then_click(HATCH_CARDS_USE, interval=2):
-                    logger.info(f'Hatch card: {card.item.cn} ({counts[card]} left before this egg)')
+                    logger.info(f'Hatch card: {card.cn} ({counts[card]} left before this egg)')
                 continue
             timer = self.get_interval_timer(tile, interval=2)
             if timer.reached():

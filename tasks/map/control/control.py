@@ -28,7 +28,8 @@ from tasks.map.keywords import MapRegion, WorldGate, closed_gates
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
-from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, WalkPath, load_walk
+from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, STEEP, WATER, WalkGrid, WalkPath, load_walk
+from tasks.story.progress import story_condition
 
 
 class MountMotion(MotionModel):
@@ -48,10 +49,12 @@ class MountMotion(MotionModel):
 class MapControl(NavState):
     # Seconds between two screenshots while walking, the loop is about 0.3 s with ADB screenshots
     GOTO_SCREENSHOT_INTERVAL = 0.1
-    # Ride when the walk left is at least this long, get off this far from the end. Most rides stall 50-80 m in
-    # and go on on foot, still the walks of 50-150 m arrived more often riding: nav soak 11 of 27 riding from
-    # 50 m, 6 of 25 on foot (the same tours with riding from 150 m on), 31-43 against 25 m per minute walking
-    MOUNT_DISTANCE = 50.
+    # Ride when the walk left is at least this long, get off this far from the end. On foot with the dash a walk
+    # is faster up to here: bench 12-04, the same 41 walks, 161.8 against 116.3 m per walking minute riding from
+    # 50 m (50-80 m: 161 against 95-101, 80-120 m: 188 against 127-141; mounting, dismounting and refused rides
+    # cost more than the mount gains), 40 against 39 arrived. Longer legs are not on the bench, riding stays for them
+    # (before the dash: riding from 50 m arrived more often than on foot, 11 of 27 against 6 of 25)
+    MOUNT_DISTANCE = 150.
     DISMOUNT_DISTANCE = 10.
     # Seconds to wait for the mount to show up or to go away, and for the button to show at all
     MOUNT_TIMEOUT = 5.
@@ -105,12 +108,29 @@ class MapControl(NavState):
     LINK_SETTLE = 0.8
     # Metres off the line take-off -> landing that still count as across, an overshoot along it is fine
     LINK_CROSS = 2.
+    # On foot, the dash (冲刺) every DASH_INTERVAL seconds while running to a waypoint more than DASH_REMAIN metres
+    # away: 78 m in 12.4 s against 20.7 s, 6.3 against 3.75 m/s (dash probe 12-04, 12 dashes a run). A member's dash
+    # has 3 charges that come back one a second (skillsub_logic 1000 ms); a swap to the next member gained nothing
+    # (5.6 m/s, the swap takes 0.6 s). Not riding (the mount's own, 2 s, the camera swings), not by dead reckoning (it
+    # would not know the speed), not to a link's take-off (it has to stop there)
+    NAV_DASH = True
+    DASH_INTERVAL = 1.
+    DASH_REMAIN = 8.
+    # Metres ahead on the way to the waypoint that have to be land for a dash, no water, no cliff, nothing blocked: a
+    # dash in water dives and overshoots, one at an edge goes over it (bench 12-04 18:24: the two herbs on the island
+    # west of 灰石遗迹, reached at 3.1 m without dashes, one ended in the lake below the island's west edge, one under
+    # water)
+    DASH_AHEAD = 6.
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
     # plus RECKON_DRIFT of the metres reckoned
     RECKON_RELOCATE = 20.
     RECKON_MAX = 30.
+    # Seconds since the last fix after which it is too old to reckon from: the loop stalled with the joystick held
+    # (bench 12-04 23:14, a loaded host: 22 s without a frame, 98 m run past the waypoint, then 90 m "reckoned" at
+    # once and the walk lost); the big map tells where she is instead
+    RECKON_STALE = 3.
     # Every RECKON_BEACON metres reckoned, nav_beacon_fix() (a tracked node on the world HUD) resets the reckoning
     RECKON_BEACON = 8.
     RECKON_RADIUS = 3.
@@ -137,6 +157,11 @@ class MapControl(NavState):
     map_camera = None
     # Riding is allowed: off for indoor features or when the caller wants to stay on foot
     map_mount = True
+    # Her height (y) and where it was known (nav_height_set), and how far from there it still counts: plans to a
+    # target of known height keep to the mesh layers of both ends
+    nav_height = None
+    nav_height_at = None
+    NAV_HEIGHT_NEAR = 8.
     # Riding now, as the last mount_set() saw it
     nav_riding = False
     # Where the HUD last refused to ride, None if it did not
@@ -216,15 +241,25 @@ class MapControl(NavState):
     def _nav_count(self, key):
         self.nav_stats[key] = self.nav_stats.get(key, 0) + 1
 
+    @cached_property
+    def nav_story(self):
+        """
+        Returns:
+            callable: condition -> True / False / None as the main story answers it where StoryQuest saved it last
+                (config/<config>.story.json, tasks/story/progress.py), built once; StoryQuest drops it when it saves
+                a new step
+        """
+        return story_condition(self.config)
+
     def nav_condition(self, condition):
         """
         Whether the account meets a condition of the game, e.g. '12045#106019#4' (quest 106019 歧路分途, its graph
         node 4 done), for the world gates (WorldGate.appear / disappear).
 
         Returns:
-            bool | None: None if not known: no quest reader yet, a reader overrides this
+            bool | None: None if not known: StoryQuest never read the story, or a condition the story does not tell
         """
-        return None
+        return self.nav_story(condition)
 
     def nav_gates_closed(self, plane=None):
         """
@@ -314,11 +349,14 @@ class MapControl(NavState):
                 cells.add(cell)
         return cells
 
-    def nav_plan(self, start, end, plane=None, radius=0.):
+    def nav_plan(self, start, end, plane=None, radius=0., heights=None):
         """
         The way from start to end (WalkGrid.plan): the straight line if it is good, the game's navigation mesh to
         within `radius` of end, else the walk grid's A* around lakes, cliffs and the obstacles found by stuck walks.
         A plan that found nothing has no points, never the line to end (outside review 12-03, section 2).
+
+        Args:
+            heights: (y of start, y of end) where known, each may be None: the mesh layers nearest them
 
         Returns:
             WalkPath: .points ending at end or near it, .status, .ok
@@ -326,9 +364,36 @@ class MapControl(NavState):
         walk = self.nav_walk(plane) if self.NAV_GRID else None
         if walk is None:
             return WalkPath([tuple(end)], 'straight')
-        return walk.plan(start, end, radius=radius)
+        return walk.plan(start, end, radius=radius, heights=heights)
 
-    def nav_reaches(self, start, end, plane=None, metres=None):
+    def nav_height_set(self, height, position):
+        """
+        Her height (y) where the walk knows it: the landing after a teleport, a target of known height she arrived
+        at. It counts within NAV_HEIGHT_NEAR metres of where it was set
+        """
+        self.nav_height = height if height else None
+        self.nav_height_at = tuple(position) if position is not None and height else None
+
+    def nav_height_here(self, position):
+        """
+        Returns:
+            float | None: Her height if the walk knows it for this position, else None
+        """
+        if self.nav_height is None or self.nav_height_at is None or position is None:
+            return None
+        return self.nav_height if distance(position, self.nav_height_at) <= self.NAV_HEIGHT_NEAR else None
+
+    def nav_heights(self, here, waypoint):
+        """
+        Returns:
+            tuple | None: (her height, the waypoint's) for a plan to a waypoint of known height, None to plan in 2D
+                as before
+        """
+        if getattr(waypoint, 'height', None) is None:
+            return None
+        return self.nav_height_here(here), waypoint.height
+
+    def nav_reaches(self, start, end, plane=None, metres=None, heights=None):
         """
         If the game's navigation mesh has a way from start to somewhere within `metres` of end: the mesh's exact
         directed reachability, through its triangles both ways, over the player's links only the way they go
@@ -336,6 +401,7 @@ class MapControl(NavState):
 
         Args:
             metres: Where standing reaches end, default NAV_REACH_METRES
+            heights: (y of start, y of end) where known: the mesh layers nearest them
 
         Returns:
             bool | None: None if the plane has no mesh or an end is off it
@@ -344,7 +410,7 @@ class MapControl(NavState):
         mesh = walk.mesh if walk is not None else None
         if mesh is None or start is None or end is None:
             return None
-        return mesh.reaches(start, end, radius=self.NAV_REACH_METRES if metres is None else metres)
+        return mesh.reaches(start, end, radius=self.NAV_REACH_METRES if metres is None else metres, heights=heights)
 
     def nav_road_path(self, start, end, plane=None):
         """
@@ -592,6 +658,7 @@ class MapControl(NavState):
         reckon_relocate = self.RECKON_RELOCATE
         # Where the last fix of the reckoning put her, RELOCATE_STILL
         relocated = None
+        dashed = 0.
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -637,8 +704,18 @@ class MapControl(NavState):
                 # Fog of war, or the minimap unreadable: go on by dead reckoning, from the last fix, or from where the
                 # walk was told the character is (a landing: on a map never visited the minimap is all black)
                 if reckon is None:
-                    if controller.last_position is not None:
-                        reckon = DeadReckoning(controller.last_position, controller.last_time)
+                    start = controller.last_position
+                    if start is not None and now - controller.last_time > self.RECKON_STALE:
+                        joystick.release()
+                        logger.warning(f'Goto {waypoint}: last fix {now - controller.last_time:.0f}s old, relocate')
+                        start = self.nav_relocate()
+                        if start is None:
+                            return ['lost']
+                        self._nav_count('relocate_stale')
+                        controller.last_position, controller.last_time = start, time.time()
+                        now = time.time()
+                    if start is not None:
+                        reckon = DeadReckoning(start, controller.last_time)
                     else:
                         reckon = DeadReckoning(self.minimap.position, now)
                     logger.info(f'No fix of the minimap, dead reckoning from '
@@ -690,6 +767,10 @@ class MapControl(NavState):
             if command.action == 'steer':
                 joystick.camera = command.camera
                 joystick.steer(command.bearing, run=command.run)
+                if self._nav_dash_due(waypoint, position, command.run, reckon is not None, now - dashed):
+                    joystick.dash()
+                    dashed = now
+                    self._nav_count('dash')
             elif command.action == 'jump':
                 joystick.camera = command.camera
                 joystick.steer(command.bearing, run=command.run)
@@ -723,6 +804,33 @@ class MapControl(NavState):
                     joystick.release()
                 logger.info(f'Goto {waypoint}: {command.action}, at {position}')
                 return [command.action]
+
+    def _nav_dash_due(self, waypoint, position, run, reckoned, since):
+        """
+        Returns:
+            bool: If the walk dashes now (NAV_DASH): on foot, running, with a fix, DASH_INTERVAL seconds after the
+                last dash, more than DASH_REMAIN metres from a waypoint that is not a link's take-off, on land with
+                DASH_AHEAD metres of land ahead (no water, no cliff, nothing blocked)
+        """
+        if not self.NAV_DASH or not run or self.nav_riding or reckoned or since < self.DASH_INTERVAL:
+            return False
+        if getattr(waypoint.position, 'kind', None) is not None:
+            return False
+        remain = distance(position, waypoint.position)
+        if remain <= self.DASH_REMAIN:
+            return False
+        walk = load_walk(self.minimap.plane) if self.minimap.plane else None
+        if walk is not None:
+            # The cells from where she is to DASH_AHEAD metres on, her own included (WalkGrid.line() lets an end
+            # stand in a blocked cell, a dash may not)
+            t = self.DASH_AHEAD / remain
+            ahead = (position[0] + (waypoint.position[0] - position[0]) * t,
+                     position[1] + (waypoint.position[1] - position[1]) * t)
+            i, j, _, _ = walk._samples(position, ahead)
+            inside = (i >= 0) & (i < walk.width) & (j >= 0) & (j < walk.height)
+            if not inside.all() or np.isin(walk.classes[j, i], (BLOCKED, WATER, STEEP)).any():
+                return False
+        return True
 
     def _nav_relocated_still(self, waypoint, relocated, fixed):
         """
@@ -788,8 +896,16 @@ class MapControl(NavState):
                     logger.info(f'Goto {waypoint}: around by the roads')
                     self._nav_count('road_detour')
             if path is None and here is not None:
-                plan = self.nav_plan(here, waypoint.position, radius=max(waypoint.get_threshold(end),
-                                                                          waypoint.blocked_threshold))
+                radius = max(waypoint.get_threshold(end), waypoint.blocked_threshold)
+                heights = self.nav_heights(here, waypoint)
+                if heights is not None and self.nav_reaches(here, waypoint.position, metres=radius,
+                                                            heights=heights) is False:
+                    # No mesh way to the waypoint's layer: the 2D grid's way would cross the layers
+                    logger.warning(f'Goto {waypoint}: no way to its layer at y {waypoint.height:.1f} from '
+                                   f'({here[0]:.1f}, {here[1]:.1f})')
+                    self._nav_count('unreachable')
+                    return ['unreachable']
+                plan = self.nav_plan(here, waypoint.position, radius=radius, heights=heights)
                 if not plan.ok:
                     # Neither the mesh nor the grid has a way: not walked, the caller chooses another start
                     logger.warning(f'Goto {waypoint}: no way from ({here[0]:.1f}, {here[1]:.1f}), '
@@ -1039,6 +1155,9 @@ class MapControl(NavState):
                     if self.nav_riding and end:
                         self._ride_to_dismount(waypoint)
                     result = self._goto_around(waypoint, end=end)
+                    if result == ['arrive'] and waypoint.height is not None:
+                        # She stands at the height of where she arrived
+                        self.nav_height_set(waypoint.height, self.minimap.position or waypoint.position)
                     if result == ['arrive'] and link:
                         landing = waypoints[index + 1].position
                         if self.nav_link(kind, waypoint.position, landing) in ('failed', 'alignment'):

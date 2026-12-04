@@ -113,14 +113,14 @@ class HomeScene(World, HomeUI):
             return None
         return super().nav_relocate()
 
-    def world_position(self):
+    def world_position(self, toward=None):
         self.ui_goto_main()
         if self.scene_no_bigmap():
             # the minimap only, searched on the whole plane if it was not set
             if self.minimap.plane != SCENE_PLANE:
                 self.map_init(SCENE_PLANE)
             return self.world_locate(timeout=8)
-        return super().world_position()
+        return super().world_position(toward=toward)
 
     def teleport_nearest(self, plane, position):
         # no teleports in the homestead
@@ -249,10 +249,13 @@ class HomeScene(World, HomeUI):
 
     def field_step(self, direction):
         """
-        One step of about half a field, `direction` on the screen ('right', 'left', 'down', 'up'): a swipe of adb,
+        One step of about half a field, `direction` on the screen ('right', 'left', 'down', 'up'): a timed swipe,
         its duration is the length of the push.
         """
-        self.device.swipe_adb(FIELD_STEP_FROM, FIELD_STEPS[direction], FIELD_STEP_SECONDS)
+        if hasattr(self.device, 'swipe_timed'):
+            self.device.swipe_timed(FIELD_STEP_FROM, FIELD_STEPS[direction], FIELD_STEP_SECONDS)
+        else:
+            self.device.swipe_adb(FIELD_STEP_FROM, FIELD_STEPS[direction], FIELD_STEP_SECONDS)
 
     def field_select(self, good):
         """
