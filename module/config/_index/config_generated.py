@@ -107,6 +107,7 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- BattlePass -----
     # Scheduler: "alasio.SchedulerEnableU04"
+    BattlePass: "reward.BattlePass"
 
     # ----- Freebies -----
     # Scheduler: "alasio.SchedulerEnableU04"

@@ -188,7 +188,8 @@
   },
   "BattlePass": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "BattlePass"}
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "BattlePass"},
+      "BattlePass": {"file": "reward/reward_model.py", "cls": "BattlePass", "task": "BattlePass"}
     },
     "config": {"task": ["BattlePass"], "group": []}
   },

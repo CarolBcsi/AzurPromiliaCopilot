@@ -24,6 +24,15 @@
   },
   "card-BattlePass-BattlePass": {
     "_info": {"group": "BattlePass", "arg": "_info", "card": "card-BattlePass-BattlePass"},
+    "BattlePass": {
+      "SoulChoice": {
+        "task": "BattlePass",
+        "group": "BattlePass",
+        "arg": "SoulChoice",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
     "Scheduler": {
       "Enable": {
         "task": "BattlePass",

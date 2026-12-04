@@ -53,6 +53,16 @@ MENU_GOTO_BATTLE_PASS = Asset(
         ),
     )
 )
+# 编队 of the main menu
+MENU_GOTO_TEAM = Asset(
+    path=_path_, name='MENU_GOTO_TEAM',
+    template=lambda: (
+        Template(
+            area=(782, 22, 824, 76), color=(80, 85, 88)
+            # source='~menu.webp'
+        ),
+    )
+)
 # Battle pass season cover, shown on the first visit of a season: the button 开启本期游记
 SEASON_START = Asset(
     path=_path_, name='SEASON_START',
@@ -62,6 +72,27 @@ SEASON_START = Asset(
         Template(
             area=(996, 578, 1118, 602), color=(135, 162, 190)
             # source='~R2_pass_ready.webp'
+        ),
+    )
+)
+# Title 游记灵子领取 of the page of the 特别记忆礼盒, five 五星灵子 to choose one from (the icon and 游记灵)
+SOUL_CHOICE_CHECK = Asset(
+    path=_path_, name='SOUL_CHOICE_CHECK',
+    template=lambda: (
+        Template(
+            area=(37, 22, 116, 50), color=(137, 138, 137)
+            # source='~soul_choice.webp'
+        ),
+    )
+)
+# The X of 游记灵子领取, leaves the choice for later, the box waits in the bag
+SOUL_CHOICE_CLOSE = Asset(
+    path=_path_, name='SOUL_CHOICE_CLOSE',
+    button=(1222, 22, 1252, 52),
+    template=lambda: (
+        Template(
+            area=(37, 22, 116, 50), color=(137, 138, 137)
+            # source='~soul_choice.webp'
         ),
     )
 )
