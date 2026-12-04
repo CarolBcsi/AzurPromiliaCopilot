@@ -254,6 +254,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
             return None
         stage, difficulty = selected
         cost = self.dungeon_get_cost(stage, difficulty)
+        self.combat_enemies = stage.stage(difficulty).enemy_elements
         slot = self.config.Dungeon.ActiveSlot
         if not slot:
             return stage, difficulty, cost
@@ -268,6 +269,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         if selected is None:
             return None
         stage, difficulty = selected
+        self.combat_enemies = stage.stage(difficulty).enemy_elements
         return stage, difficulty, cost
 
     def dungeon_week_counter(self, stage):

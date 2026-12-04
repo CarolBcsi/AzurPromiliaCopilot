@@ -635,6 +635,8 @@ class AbyssUI(Combat):
             if self.appear(ABYSS_START):
                 opened = self.abyss_stage_opened(mode)
                 if opened == index:
+                    # The fight by hand picks the damage dealer against the room's boss (塑流 rooms are one team)
+                    self.combat_enemies = AbyssStage.find(mode.stages[index - 1]).rooms[0].enemy_elements
                     return True
                 if opened is not None:
                     logger.warning(f'Opened {ROMAN[opened]} instead of {ROMAN[index]}, back')

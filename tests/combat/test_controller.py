@@ -133,7 +133,8 @@ class FakeGame:
         actions = game.run(10)
     """
 
-    def __init__(self, main, clock, monkeypatch, team, active=1, unknown=(), refuse_skill=False, ultimate=False):
+    def __init__(self, main, clock, monkeypatch, team, active=1, unknown=(), refuse_skill=False, ultimate=False,
+                 charge_on=0., charge_off=0.):
         import time as _time
         from tasks.combat import controller
         from tasks.combat.profile import character_profile
@@ -149,9 +150,15 @@ class FakeGame:
         self.recharge = {slot: None for slot in team}
         self.taps = []
         self.casts = []
+        self.ultimates = []
+        # Switches away from a member whose ultimate was full
+        self.left_full = 0
         self.fielded = [active]
-        # The ultimate ring of each member: full or not, a tap on it drains it
-        self.ultimate = {slot: ultimate for slot in team}
+        # The ultimate energy of each member, 0 to 1: full or not at the start, charged on the field and off it, a tap
+        # on a full ring drains it
+        self.energy = {slot: 1. if ultimate else 0. for slot in team}
+        self.charge_on = charge_on
+        self.charge_off = charge_off
         monkeypatch.setattr(_time, 'time', clock.perf_counter)
         monkeypatch.setattr(controller, 'skill_icons', lambda: self)
         main.team_side_slots = self.sides
@@ -165,7 +172,8 @@ class FakeGame:
         main.hp_ratio = lambda: 1.
         main.is_hp_bar = lambda: True
         main.is_combo = lambda: True
-        main.is_ultimate_ready = lambda: self.ultimate[self.active]
+        main.is_ultimate_ready = lambda: self.energy[self.active] >= 1.
+        main.control_ultimate_fill = lambda: self.energy[self.active]
         main.is_kibo_ready = lambda: False
         main.device.stuck_record_clear = lambda: None
         main._control_grab = lambda: None
@@ -197,10 +205,13 @@ class FakeGame:
         name = button if isinstance(button, tuple) else str(button)
         self.taps.append(name)
         if name in ('TEAM_SIDE_TOP', 'TEAM_SIDE_BOTTOM'):
+            if self.energy[self.active] >= 1.:
+                self.left_full += 1
             self.active = self.sides()[0 if name == 'TEAM_SIDE_TOP' else 1]
             self.fielded.append(self.active)
-        elif name == 'FIGHT_ULTIMATE':
-            self.ultimate[self.active] = False
+        elif name == 'FIGHT_ULTIMATE' and self.energy[self.active] >= 1.:
+            self.energy[self.active] = 0.
+            self.ultimates.append((round(self.clock.now, 2), self.active))
         elif name == 'FIGHT_SKILL' and not self.refuse_skill and self.charge(self.active):
             if self.charges[self.active] == self.most[self.active]:
                 self.recharge[self.active] = self.clock.now + self.cd[self.active]
@@ -212,6 +223,9 @@ class FakeGame:
         end = self.clock.now + seconds
         while self.clock.now < end:
             self.clock.tick(step)
+            for slot in self.energy:
+                rate = self.charge_on if slot == self.active else self.charge_off
+                self.energy[slot] = min(1., self.energy[slot] + rate * step)
             actions.append(self.main.control_step([]))
         return actions
 
@@ -269,6 +283,7 @@ class TestKits:
     def test_state_hold(self, main: Combat, clock, monkeypatch):
         # 涂山小玉's ultimate gives her 「与君结缘」 for 10 s, during which holding attack makes her empowered attacks:
         # attack held until shortly before the state ends, then taps again
+        main.control_state_hold = True
         game = FakeGame(main, clock, monkeypatch, {1: 101010}, ultimate=True)
         start = clock.now
         timeline = []
@@ -287,6 +302,7 @@ class TestKits:
     @image('combat/hud_xiaoyu.webp')
     def test_skill_hold(self, main: Combat, clock, monkeypatch):
         # Her skill: attack held right after it derives a special heavy attack (星鸣技后长按攻击键，可派生特殊重击)
+        main.control_state_hold = True
         game = FakeGame(main, clock, monkeypatch, {1: 101010})
         actions = game.run(4)
         skill = actions.index('skill')
@@ -302,3 +318,25 @@ class TestKits:
         fielded = game.fielded
         assert fielded[:4] == [1, 2, 3, 2]
         assert all(slot == 2 for slot in fielded[3::2])
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_taps_by_default(self, main: Combat, clock, monkeypatch):
+        # Measured 12-04: taps beat the held attacks of 与君结缘, so no hold unless asked
+        game = FakeGame(main, clock, monkeypatch, {1: 101010}, ultimate=True)
+        actions = game.run(12)
+        assert 'ultimate' in actions and 'hold' not in actions
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_bench_ultimate(self, main: Combat, clock, monkeypatch):
+        # Off the field the members charge their ultimate (3.8 %/s measured): once one is full for a while it comes in
+        # for it, casts it before it leaves, and the main dealer comes back
+        game = FakeGame(main, clock, monkeypatch, TRIO, charge_on=0.02, charge_off=0.038)
+        game.run(90)
+        by_slot = {slot: [t for t, s in game.ultimates if s == slot] for slot in TRIO}
+        # Every member cast its ultimate more than once, the bench ones within ~30 s of each other
+        assert all(len(times) >= 2 for times in by_slot.values()), by_slot
+        for slot in (2, 3):
+            times = by_slot[slot]
+            assert all(b - a < 40 for a, b in zip(times, times[1:])), (slot, times)
+        # Nobody left the field with a full ring: after each departure the energy of the one leaving was not full
+        assert game.left_full == 0

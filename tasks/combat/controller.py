@@ -106,6 +106,11 @@ ULTIMATE_STAY = 2.
 STATE_MARGIN = 0.5
 # Attack held after a skill that derives a heavy attack from a hold (涂山小玉: 「星鸣技后长按攻击键，可派生特殊重击」)
 SKILL_HOLD_WINDOW = 1.2
+# Off the field a member charges its ultimate at about this share a second: 塑流 VI 12-04, its ring when it left and
+# when it came back, median of the returns not yet full 3.8 %/s (a full ring in ~26 s)
+BENCH_CHARGE = 0.035
+# A member predicted full this long off the field comes in for its ultimate
+BENCH_FULL = 2.
 # The team is learned by visiting each slot, a member is identified within a second of coming. A slot not identified
 # after SCOUT_STAY on the field keeps the fight on the generic rotation
 SCOUT_STAY = 3.5
@@ -250,6 +255,15 @@ class Member:
     misses: int = 0
     # End of the state its ultimate gave (profile.ultimate_state)
     state_until: float = 0.
+    # Its ultimate ring on its last look on the field (0 to 1)
+    fill: float = 0.
+
+    def bench_full(self, now):
+        """
+        Returns:
+            float: Seconds its ultimate has been full off the field by BENCH_CHARGE, negative before
+        """
+        return now - self.left - (1. - self.fill) / BENCH_CHARGE
 
     @property
     def name(self):
@@ -305,6 +319,10 @@ class CombatController:
     Mixin of Combat (FieldCombat): the fight by hand at the speed of the screen.
     """
     control_attack = CONTROL_ATTACK
+    # Attack held through an ultimate state that empowers held attacks and after a skill that derives a heavy attack
+    # from a hold (涂山小玉). Measured on 塑流 VI 12-04: the boss wave took 96 / 105 s with the holds against 86 / 89 s
+    # with taps (her three-stage empowered chain by taps beats the continuous held heavies), so taps
+    control_state_hold = False
     # False: no kits, the generic rotation for every team (a switch every 25 s, the skill on a timer), for paired
     # measurements of the kits
     control_kits = True
@@ -798,7 +816,7 @@ class CombatController:
             # Attacks during the skill derive its follow-up
             self._control_followup = now + FOLLOWUP_WINDOW
             self._control_followup_hold = False
-        elif member.profile.skill_hold:
+        elif member.profile.skill_hold and self.control_state_hold:
             # Attack held after the skill derives a heavy attack
             self._control_followup = now + SKILL_HOLD_WINDOW
             self._control_followup_hold = True
@@ -857,7 +875,7 @@ class CombatController:
         from tasks.combat.field import FIELD_SWITCH_HP
         return hp is None or hp >= FIELD_SWITCH_HP
 
-    def control_plan(self, member, now):
+    def control_plan(self, member, now, ultimate=False):
         """
         The switch of this look:
         - the team is learned by visiting each slot (SCOUT_STAY each)
@@ -865,7 +883,14 @@ class CombatController:
           (an exit skill gives the team its buff)
         - the main damage dealer (the first of the team in slot order) keeps the field; another one visits for its
           entry, its skill and their follow-ups while the main one cools down
-        - no switch during a follow-up, right after an ultimate, or before FIELD_STAY
+        - a member whose ultimate has been full off the field for BENCH_FULL comes in for it
+        - no switch during a follow-up, right after an ultimate, before FIELD_STAY, or with the ultimate of the one on
+          the field full (cast first)
+
+        Args:
+            member (Member | None): On the field
+            now (float):
+            ultimate (bool): The ultimate ring of the one on the field is full on this look
 
         Returns:
             int | None: The slot to put on the field, None to stay
@@ -877,6 +902,9 @@ class CombatController:
             return None
         here = now - self._control_arrived
         if here < FIELD_STAY or now < self._control_followup or now < self._control_stay:
+            return None
+        if ultimate and now >= self._control_rest.get('ultimate', 0.):
+            # Its ultimate is cast before it leaves (not taken twice: it rests, and the member may leave)
             return None
         sides = list(self._control_sides)
         side_hp = dict(zip(sides, self.team_side_hp()))
@@ -905,12 +933,20 @@ class CombatController:
             if self._control_skill_spent(member, now) or here >= VISIT_MAX:
                 return main if main in sides else None
             return None
+        if not self._control_skill_spent(member, now):
+            return None
         # The main dealer cooling down: another dealer with its skill ready visits. A main one dark on the button that
         # the data thinks ready had a cast not seen
-        if self._control_skill_spent(member, now) and (member.ready_in(now) >= VISIT_WAIT or member.charges(now) > 0):
+        if member.ready_in(now) >= VISIT_WAIT or member.charges(now) > 0:
             for s in able:
                 if s != slot and members[s].ready_in(now) <= 0:
                     return s
+        # A member whose ultimate is full off the field: the longest full first
+        full = [(members[s].bench_full(now), s) for s in members
+                if s != slot and s in sides and self._control_can_come(s, side_hp, now)]
+        full = [(seconds, s) for seconds, s in full if seconds >= BENCH_FULL]
+        if full:
+            return max(full)[1]
         return None
 
     def control_main(self, dealers):
@@ -1032,6 +1068,8 @@ class CombatController:
             self._control_ultimate = (self._control_slot, now)
         self._control_state(member)
         reading = None
+        if member is not None and ultimate_fill is not None:
+            member.fill = ultimate_fill
         if member is not None:
             # The HUD shown: no HP bar is an animation over it, its skill button too
             reading = self.control_skill_reading(member) if hp is not None else None
@@ -1040,9 +1078,10 @@ class CombatController:
         else:
             skill = self._field_skill.reached() and now - self._control_arrived >= IDENTIFY_WAIT \
                 and now >= self._control_transit
-        plan = self.control_plan(member, now) if not approach else None
+        plan = self.control_plan(member, now, ultimate=ultimate) if not approach else None
         # A held attack: the empowered attacks of a state (涂山小玉 与君结缘), a heavy attack derived after a skill
-        state_hold = member is not None and member.profile.state_hold and now < member.state_until - STATE_MARGIN
+        state_hold = self.control_state_hold and member is not None and member.profile.state_hold \
+            and now < member.state_until - STATE_MARGIN
         hold = self.control_attack == 'hold' or state_hold \
             or (now < self._control_followup and self._control_followup_hold)
         if not hold:
