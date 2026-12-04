@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional, Tuple
 
 import cv2
+import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -21,7 +22,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from module.ui.draggable_list import DragList
 from tasks.abyss.keywords import AbyssMode, AbyssStage
-from tasks.base.page import page_abyss, page_abyss_stages
+from tasks.base.page import page_abyss, page_abyss_stages, page_home
 from tasks.combat.combat import Combat
 
 # Name labels of the modes on the mode page, they float a little with the 3D ring
@@ -61,6 +62,13 @@ REWARDS_BADGE = (938, 620, 958, 640)
 TEAM_SLOTS = (740, 320, 1200, 390)
 # The check mark of a preset row, from the top left of its number
 PRESET_APPLY = (453, 9)
+# The minimap of 日渡塔, where a fight of 日渡尘影 leaves the character: no map drawn, only the arrow and the node of
+# 日渡尘影 on dark grey, and the big map does not open there (stroll, 12-04 14:46). The ring around the arrow is grey
+# there (saturation 21), 65 and more everywhere in the world, the fog, the villages and the homestead included
+# (collection/map/minimap)
+MINIMAP_CENTER = (133, 112)
+MINIMAP_RING = (22, 70)
+MINIMAP_GREY = 40
 # A stage that gained nothing this many times in a row waits for the team to grow, or for MISS_DAYS days
 MISS_TIMES = 2
 MISS_DAYS = 2
@@ -308,6 +316,44 @@ class AbyssUI(Combat):
             self.combat_finish()
         else:
             self.combat_defeat_exit()
+        return True
+
+    def is_minimap_blank(self):
+        """
+        Returns:
+            bool: If the minimap of the world HUD draws no map: the character is in 日渡塔
+
+        Pages:
+            in: page_main
+        """
+        image = self.device.image
+        cx, cy = MINIMAP_CENTER
+        r1, r2 = MINIMAP_RING
+        crop = image[cy - r2:cy + r2, cx - r2:cx + r2]
+        yy, xx = np.mgrid[-r2:r2, -r2:r2]
+        ring = (np.hypot(xx, yy) > r1) & (np.hypot(xx, yy) < r2)
+        saturation = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)[..., 1][ring].mean()
+        return bool(saturation < MINIMAP_GREY)
+
+    def abyss_leave_tower(self, skip_first_screenshot=True):
+        """
+        A fight of 日渡尘影 leaves the character in 日渡塔, whose big map does not open: the World tasks after this
+        one would find no way out. The homestead is a place where it opens, Home tasks leave the character there.
+
+        Pages:
+            in: any
+            out: page_main, out of 日渡塔
+        """
+        self.ui_goto_main()
+        if not skip_first_screenshot:
+            self.device.screenshot()
+        if not self.is_minimap_blank():
+            return False
+        logger.info('In 日渡塔 after the fight, its big map does not open: go home')
+        self.ui_ensure(page_home)
+        self.ui_goto_main()
+        if self.is_minimap_blank():
+            logger.warning('Still in a scene without a map after going home')
         return True
 
     def abyss_fight(self):
@@ -928,4 +974,6 @@ class Abyss(AbyssUI):
         self.combat_leftover()
         self.ui_ensure(page_abyss)
         self.abyss_mode_run(AbyssMode.find(1))
+        # A fight won, lost or left leaves the character in 日渡塔, out of it for the tasks after this one
+        self.abyss_leave_tower()
         self.config.task_delay(server_update=True)
