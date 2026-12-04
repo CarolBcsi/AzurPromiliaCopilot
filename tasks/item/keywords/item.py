@@ -4913,6 +4913,954 @@ Item_1720004 = Item(
     icon='UI/Icon/Item/tex_icon_item_soul_fruit04.png',
     icon_file='assets/item/icons/aad4ffb73249933c.webp',
 )
+# 机敏之果
+Item_1750001 = Item(
+    id=1750001,
+    name='Item_1750001',
+    cn='机敏之果',
+    en='',
+    jp='機敏の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 无畏之果
+Item_1750002 = Item(
+    id=1750002,
+    name='Item_1750002',
+    cn='无畏之果',
+    en='',
+    jp='剛胆の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 冷静之果
+Item_1750003 = Item(
+    id=1750003,
+    name='Item_1750003',
+    cn='冷静之果',
+    en='',
+    jp='冷静の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 好胜之果
+Item_1750004 = Item(
+    id=1750004,
+    name='Item_1750004',
+    cn='好胜之果',
+    en='',
+    jp='闘志の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 稳重之果
+Item_1750005 = Item(
+    id=1750005,
+    name='Item_1750005',
+    cn='稳重之果',
+    en='',
+    jp='慎重の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_03.png',
+    icon_file='assets/item/icons/52348ddc89e4b8a8.webp',
+)
+# 实干家之果
+Item_1750006 = Item(
+    id=1750006,
+    name='Item_1750006',
+    cn='实干家之果',
+    en='',
+    jp='勤勉の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_03.png',
+    icon_file='assets/item/icons/52348ddc89e4b8a8.webp',
+)
+# 正直之果
+Item_1750007 = Item(
+    id=1750007,
+    name='Item_1750007',
+    cn='正直之果',
+    en='',
+    jp='誠実の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 孤傲之果
+Item_1750008 = Item(
+    id=1750008,
+    name='Item_1750008',
+    cn='孤傲之果',
+    en='',
+    jp='孤高の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 谨慎之果
+Item_1750009 = Item(
+    id=1750009,
+    name='Item_1750009',
+    cn='谨慎之果',
+    en='',
+    jp='泰然の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_03.png',
+    icon_file='assets/item/icons/52348ddc89e4b8a8.webp',
+)
+# 兴奋之果
+Item_1750010 = Item(
+    id=1750010,
+    name='Item_1750010',
+    cn='兴奋之果',
+    en='',
+    jp='興奮の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_02.png',
+    icon_file='assets/item/icons/0618cbd23caa36f0.webp',
+)
+# 洒脱之果
+Item_1750011 = Item(
+    id=1750011,
+    name='Item_1750011',
+    cn='洒脱之果',
+    en='',
+    jp='軽妙の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 斗士之果
+Item_1750012 = Item(
+    id=1750012,
+    name='Item_1750012',
+    cn='斗士之果',
+    en='',
+    jp='ファイターの実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 爽朗之果
+Item_1750013 = Item(
+    id=1750013,
+    name='Item_1750013',
+    cn='爽朗之果',
+    en='',
+    jp='爽やかな実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 灵巧之果
+Item_1750014 = Item(
+    id=1750014,
+    name='Item_1750014',
+    cn='灵巧之果',
+    en='',
+    jp='敏捷の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_02.png',
+    icon_file='assets/item/icons/0618cbd23caa36f0.webp',
+)
+# 热情之果
+Item_1750015 = Item(
+    id=1750015,
+    name='Item_1750015',
+    cn='热情之果',
+    en='',
+    jp='情熱の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 温和之果
+Item_1750016 = Item(
+    id=1750016,
+    name='Item_1750016',
+    cn='温和之果',
+    en='',
+    jp='温和の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 沉稳之果
+Item_1750017 = Item(
+    id=1750017,
+    name='Item_1750017',
+    cn='沉稳之果',
+    en='',
+    jp='沈着の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 骁勇之果
+Item_1750018 = Item(
+    id=1750018,
+    name='Item_1750018',
+    cn='骁勇之果',
+    en='',
+    jp='武勇の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 坚毅之果
+Item_1750019 = Item(
+    id=1750019,
+    name='Item_1750019',
+    cn='坚毅之果',
+    en='',
+    jp='不屈の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 茁壮之果
+Item_1750020 = Item(
+    id=1750020,
+    name='Item_1750020',
+    cn='茁壮之果',
+    en='',
+    jp='健やかな実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 朴实之果
+Item_1750021 = Item(
+    id=1750021,
+    name='Item_1750021',
+    cn='朴实之果',
+    en='',
+    jp='素朴な実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_03.png',
+    icon_file='assets/item/icons/52348ddc89e4b8a8.webp',
+)
+# 顽强之果
+Item_1750022 = Item(
+    id=1750022,
+    name='Item_1750022',
+    cn='顽强之果',
+    en='',
+    jp='頑強の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_03.png',
+    icon_file='assets/item/icons/52348ddc89e4b8a8.webp',
+)
+# 执著之果
+Item_1750023 = Item(
+    id=1750023,
+    name='Item_1750023',
+    cn='执著之果',
+    en='',
+    jp='執着の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 随和之果
+Item_1750024 = Item(
+    id=1750024,
+    name='Item_1750024',
+    cn='随和之果',
+    en='',
+    jp='調和の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 友好之果
+Item_1750025 = Item(
+    id=1750025,
+    name='Item_1750025',
+    cn='友好之果',
+    en='',
+    jp='友好の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_03.png',
+    icon_file='assets/item/icons/52348ddc89e4b8a8.webp',
+)
+# 敏锐之果
+Item_1750026 = Item(
+    id=1750026,
+    name='Item_1750026',
+    cn='敏锐之果',
+    en='',
+    jp='鋭敏の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 强势之果
+Item_1750027 = Item(
+    id=1750027,
+    name='Item_1750027',
+    cn='强势之果',
+    en='',
+    jp='強勢の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 敦厚之果
+Item_1750028 = Item(
+    id=1750028,
+    name='Item_1750028',
+    cn='敦厚之果',
+    en='',
+    jp='温厚の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_02.png',
+    icon_file='assets/item/icons/0618cbd23caa36f0.webp',
+)
+# 健壮之果
+Item_1750029 = Item(
+    id=1750029,
+    name='Item_1750029',
+    cn='健壮之果',
+    en='',
+    jp='強壮の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_02.png',
+    icon_file='assets/item/icons/0618cbd23caa36f0.webp',
+)
+# 悠闲之果
+Item_1750030 = Item(
+    id=1750030,
+    name='Item_1750030',
+    cn='悠闲之果',
+    en='',
+    jp='悠閑の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_02.png',
+    icon_file='assets/item/icons/0618cbd23caa36f0.webp',
+)
+# 倔强之果
+Item_1750031 = Item(
+    id=1750031,
+    name='Item_1750031',
+    cn='倔强之果',
+    en='',
+    jp='頑固の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_02.png',
+    icon_file='assets/item/icons/0618cbd23caa36f0.webp',
+)
+# 好战之果
+Item_1750032 = Item(
+    id=1750032,
+    name='Item_1750032',
+    cn='好战之果',
+    en='',
+    jp='好戦の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_02.png',
+    icon_file='assets/item/icons/0618cbd23caa36f0.webp',
+)
+# 洞察力之果
+Item_1750033 = Item(
+    id=1750033,
+    name='Item_1750033',
+    cn='洞察力之果',
+    en='',
+    jp='洞察の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 认真之果
+Item_1750034 = Item(
+    id=1750034,
+    name='Item_1750034',
+    cn='认真之果',
+    en='',
+    jp='本気の実',
+    quality=2,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit06_01.png',
+    icon_file='assets/item/icons/a5a7a9b1c4d08b35.webp',
+)
+# 机敏之果
+Item_1750035 = Item(
+    id=1750035,
+    name='Item_1750035',
+    cn='机敏之果',
+    en='',
+    jp='機敏の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 无畏之果
+Item_1750036 = Item(
+    id=1750036,
+    name='Item_1750036',
+    cn='无畏之果',
+    en='',
+    jp='剛胆の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 冷静之果
+Item_1750037 = Item(
+    id=1750037,
+    name='Item_1750037',
+    cn='冷静之果',
+    en='',
+    jp='冷静の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 好胜之果
+Item_1750038 = Item(
+    id=1750038,
+    name='Item_1750038',
+    cn='好胜之果',
+    en='',
+    jp='闘志の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 稳重之果
+Item_1750039 = Item(
+    id=1750039,
+    name='Item_1750039',
+    cn='稳重之果',
+    en='',
+    jp='慎重の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_03.png',
+    icon_file='assets/item/icons/149c9997f883f996.webp',
+)
+# 实干家之果
+Item_1750040 = Item(
+    id=1750040,
+    name='Item_1750040',
+    cn='实干家之果',
+    en='',
+    jp='勤勉の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_03.png',
+    icon_file='assets/item/icons/149c9997f883f996.webp',
+)
+# 正直之果
+Item_1750041 = Item(
+    id=1750041,
+    name='Item_1750041',
+    cn='正直之果',
+    en='',
+    jp='誠実の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 孤傲之果
+Item_1750042 = Item(
+    id=1750042,
+    name='Item_1750042',
+    cn='孤傲之果',
+    en='',
+    jp='孤高の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 谨慎之果
+Item_1750043 = Item(
+    id=1750043,
+    name='Item_1750043',
+    cn='谨慎之果',
+    en='',
+    jp='泰然の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_03.png',
+    icon_file='assets/item/icons/149c9997f883f996.webp',
+)
+# 兴奋之果
+Item_1750044 = Item(
+    id=1750044,
+    name='Item_1750044',
+    cn='兴奋之果',
+    en='',
+    jp='興奮の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_02.png',
+    icon_file='assets/item/icons/e94ea2a8c90c01ab.webp',
+)
+# 洒脱之果
+Item_1750045 = Item(
+    id=1750045,
+    name='Item_1750045',
+    cn='洒脱之果',
+    en='',
+    jp='軽妙の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 斗士之果
+Item_1750046 = Item(
+    id=1750046,
+    name='Item_1750046',
+    cn='斗士之果',
+    en='',
+    jp='ファイターの実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 爽朗之果
+Item_1750047 = Item(
+    id=1750047,
+    name='Item_1750047',
+    cn='爽朗之果',
+    en='',
+    jp='爽やかな実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 灵巧之果
+Item_1750048 = Item(
+    id=1750048,
+    name='Item_1750048',
+    cn='灵巧之果',
+    en='',
+    jp='敏捷の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_02.png',
+    icon_file='assets/item/icons/e94ea2a8c90c01ab.webp',
+)
+# 热情之果
+Item_1750049 = Item(
+    id=1750049,
+    name='Item_1750049',
+    cn='热情之果',
+    en='',
+    jp='情熱の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 温和之果
+Item_1750050 = Item(
+    id=1750050,
+    name='Item_1750050',
+    cn='温和之果',
+    en='',
+    jp='温和の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 沉稳之果
+Item_1750051 = Item(
+    id=1750051,
+    name='Item_1750051',
+    cn='沉稳之果',
+    en='',
+    jp='沈着の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 骁勇之果
+Item_1750052 = Item(
+    id=1750052,
+    name='Item_1750052',
+    cn='骁勇之果',
+    en='',
+    jp='武勇の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 坚毅之果
+Item_1750053 = Item(
+    id=1750053,
+    name='Item_1750053',
+    cn='坚毅之果',
+    en='',
+    jp='不屈の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 茁壮之果
+Item_1750054 = Item(
+    id=1750054,
+    name='Item_1750054',
+    cn='茁壮之果',
+    en='',
+    jp='健やかな実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 朴实之果
+Item_1750055 = Item(
+    id=1750055,
+    name='Item_1750055',
+    cn='朴实之果',
+    en='',
+    jp='素朴な実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_03.png',
+    icon_file='assets/item/icons/149c9997f883f996.webp',
+)
+# 顽强之果
+Item_1750056 = Item(
+    id=1750056,
+    name='Item_1750056',
+    cn='顽强之果',
+    en='',
+    jp='頑強の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_03.png',
+    icon_file='assets/item/icons/149c9997f883f996.webp',
+)
+# 执著之果
+Item_1750057 = Item(
+    id=1750057,
+    name='Item_1750057',
+    cn='执著之果',
+    en='',
+    jp='執着の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 随和之果
+Item_1750058 = Item(
+    id=1750058,
+    name='Item_1750058',
+    cn='随和之果',
+    en='',
+    jp='調和の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 友好之果
+Item_1750059 = Item(
+    id=1750059,
+    name='Item_1750059',
+    cn='友好之果',
+    en='',
+    jp='友好の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_03.png',
+    icon_file='assets/item/icons/149c9997f883f996.webp',
+)
+# 敏锐之果
+Item_1750060 = Item(
+    id=1750060,
+    name='Item_1750060',
+    cn='敏锐之果',
+    en='',
+    jp='鋭敏の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 强势之果
+Item_1750061 = Item(
+    id=1750061,
+    name='Item_1750061',
+    cn='强势之果',
+    en='',
+    jp='強勢の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 敦厚之果
+Item_1750062 = Item(
+    id=1750062,
+    name='Item_1750062',
+    cn='敦厚之果',
+    en='',
+    jp='温厚の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_02.png',
+    icon_file='assets/item/icons/e94ea2a8c90c01ab.webp',
+)
+# 健壮之果
+Item_1750063 = Item(
+    id=1750063,
+    name='Item_1750063',
+    cn='健壮之果',
+    en='',
+    jp='強壮の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_02.png',
+    icon_file='assets/item/icons/e94ea2a8c90c01ab.webp',
+)
+# 悠闲之果
+Item_1750064 = Item(
+    id=1750064,
+    name='Item_1750064',
+    cn='悠闲之果',
+    en='',
+    jp='悠閑の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_02.png',
+    icon_file='assets/item/icons/e94ea2a8c90c01ab.webp',
+)
+# 倔强之果
+Item_1750065 = Item(
+    id=1750065,
+    name='Item_1750065',
+    cn='倔强之果',
+    en='',
+    jp='頑固の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_02.png',
+    icon_file='assets/item/icons/e94ea2a8c90c01ab.webp',
+)
+# 好战之果
+Item_1750066 = Item(
+    id=1750066,
+    name='Item_1750066',
+    cn='好战之果',
+    en='',
+    jp='好戦の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_02.png',
+    icon_file='assets/item/icons/e94ea2a8c90c01ab.webp',
+)
+# 洞察力之果
+Item_1750067 = Item(
+    id=1750067,
+    name='Item_1750067',
+    cn='洞察力之果',
+    en='',
+    jp='洞察の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 认真之果
+Item_1750068 = Item(
+    id=1750068,
+    name='Item_1750068',
+    cn='认真之果',
+    en='',
+    jp='本気の実',
+    quality=3,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit01_01.png',
+    icon_file='assets/item/icons/83ce0078b1652176.webp',
+)
+# 机敏之果
+Item_1750069 = Item(
+    id=1750069,
+    name='Item_1750069',
+    cn='机敏之果',
+    en='',
+    jp='機敏の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 无畏之果
+Item_1750070 = Item(
+    id=1750070,
+    name='Item_1750070',
+    cn='无畏之果',
+    en='',
+    jp='剛胆の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 冷静之果
+Item_1750071 = Item(
+    id=1750071,
+    name='Item_1750071',
+    cn='冷静之果',
+    en='',
+    jp='冷静の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 好胜之果
+Item_1750072 = Item(
+    id=1750072,
+    name='Item_1750072',
+    cn='好胜之果',
+    en='',
+    jp='闘志の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 稳重之果
+Item_1750073 = Item(
+    id=1750073,
+    name='Item_1750073',
+    cn='稳重之果',
+    en='',
+    jp='慎重の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_03.png',
+    icon_file='assets/item/icons/7d5cc808fdccf5fd.webp',
+)
+# 实干家之果
+Item_1750074 = Item(
+    id=1750074,
+    name='Item_1750074',
+    cn='实干家之果',
+    en='',
+    jp='勤勉の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_03.png',
+    icon_file='assets/item/icons/7d5cc808fdccf5fd.webp',
+)
+# 正直之果
+Item_1750075 = Item(
+    id=1750075,
+    name='Item_1750075',
+    cn='正直之果',
+    en='',
+    jp='誠実の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 孤傲之果
+Item_1750076 = Item(
+    id=1750076,
+    name='Item_1750076',
+    cn='孤傲之果',
+    en='',
+    jp='孤高の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 谨慎之果
+Item_1750077 = Item(
+    id=1750077,
+    name='Item_1750077',
+    cn='谨慎之果',
+    en='',
+    jp='泰然の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_03.png',
+    icon_file='assets/item/icons/7d5cc808fdccf5fd.webp',
+)
+# 兴奋之果
+Item_1750078 = Item(
+    id=1750078,
+    name='Item_1750078',
+    cn='兴奋之果',
+    en='',
+    jp='興奮の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_02.png',
+    icon_file='assets/item/icons/a7f301f6f1cf363c.webp',
+)
+# 洒脱之果
+Item_1750079 = Item(
+    id=1750079,
+    name='Item_1750079',
+    cn='洒脱之果',
+    en='',
+    jp='軽妙の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
 # 斗士之果
 Item_1750080 = Item(
     id=1750080,
@@ -4920,6 +5868,270 @@ Item_1750080 = Item(
     cn='斗士之果',
     en='',
     jp='ファイターの実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 爽朗之果
+Item_1750081 = Item(
+    id=1750081,
+    name='Item_1750081',
+    cn='爽朗之果',
+    en='',
+    jp='爽やかな実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 灵巧之果
+Item_1750082 = Item(
+    id=1750082,
+    name='Item_1750082',
+    cn='灵巧之果',
+    en='',
+    jp='敏捷の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_02.png',
+    icon_file='assets/item/icons/a7f301f6f1cf363c.webp',
+)
+# 热情之果
+Item_1750083 = Item(
+    id=1750083,
+    name='Item_1750083',
+    cn='热情之果',
+    en='',
+    jp='情熱の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 温和之果
+Item_1750084 = Item(
+    id=1750084,
+    name='Item_1750084',
+    cn='温和之果',
+    en='',
+    jp='温和の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 沉稳之果
+Item_1750085 = Item(
+    id=1750085,
+    name='Item_1750085',
+    cn='沉稳之果',
+    en='',
+    jp='沈着の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 骁勇之果
+Item_1750086 = Item(
+    id=1750086,
+    name='Item_1750086',
+    cn='骁勇之果',
+    en='',
+    jp='武勇の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 坚毅之果
+Item_1750087 = Item(
+    id=1750087,
+    name='Item_1750087',
+    cn='坚毅之果',
+    en='',
+    jp='不屈の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 茁壮之果
+Item_1750088 = Item(
+    id=1750088,
+    name='Item_1750088',
+    cn='茁壮之果',
+    en='',
+    jp='健やかな実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 朴实之果
+Item_1750089 = Item(
+    id=1750089,
+    name='Item_1750089',
+    cn='朴实之果',
+    en='',
+    jp='素朴な実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_03.png',
+    icon_file='assets/item/icons/7d5cc808fdccf5fd.webp',
+)
+# 顽强之果
+Item_1750090 = Item(
+    id=1750090,
+    name='Item_1750090',
+    cn='顽强之果',
+    en='',
+    jp='頑強の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_03.png',
+    icon_file='assets/item/icons/7d5cc808fdccf5fd.webp',
+)
+# 执著之果
+Item_1750091 = Item(
+    id=1750091,
+    name='Item_1750091',
+    cn='执著之果',
+    en='',
+    jp='執着の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 随和之果
+Item_1750092 = Item(
+    id=1750092,
+    name='Item_1750092',
+    cn='随和之果',
+    en='',
+    jp='調和の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 友好之果
+Item_1750093 = Item(
+    id=1750093,
+    name='Item_1750093',
+    cn='友好之果',
+    en='',
+    jp='友好の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_03.png',
+    icon_file='assets/item/icons/7d5cc808fdccf5fd.webp',
+)
+# 敏锐之果
+Item_1750094 = Item(
+    id=1750094,
+    name='Item_1750094',
+    cn='敏锐之果',
+    en='',
+    jp='鋭敏の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 强势之果
+Item_1750095 = Item(
+    id=1750095,
+    name='Item_1750095',
+    cn='强势之果',
+    en='',
+    jp='強勢の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 敦厚之果
+Item_1750096 = Item(
+    id=1750096,
+    name='Item_1750096',
+    cn='敦厚之果',
+    en='',
+    jp='温厚の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_02.png',
+    icon_file='assets/item/icons/a7f301f6f1cf363c.webp',
+)
+# 健壮之果
+Item_1750097 = Item(
+    id=1750097,
+    name='Item_1750097',
+    cn='健壮之果',
+    en='',
+    jp='強壮の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_02.png',
+    icon_file='assets/item/icons/a7f301f6f1cf363c.webp',
+)
+# 悠闲之果
+Item_1750098 = Item(
+    id=1750098,
+    name='Item_1750098',
+    cn='悠闲之果',
+    en='',
+    jp='悠閑の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_02.png',
+    icon_file='assets/item/icons/a7f301f6f1cf363c.webp',
+)
+# 倔强之果
+Item_1750099 = Item(
+    id=1750099,
+    name='Item_1750099',
+    cn='倔强之果',
+    en='',
+    jp='頑固の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_02.png',
+    icon_file='assets/item/icons/a7f301f6f1cf363c.webp',
+)
+# 好战之果
+Item_1750100 = Item(
+    id=1750100,
+    name='Item_1750100',
+    cn='好战之果',
+    en='',
+    jp='好戦の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_02.png',
+    icon_file='assets/item/icons/a7f301f6f1cf363c.webp',
+)
+# 洞察力之果
+Item_1750101 = Item(
+    id=1750101,
+    name='Item_1750101',
+    cn='洞察力之果',
+    en='',
+    jp='洞察の実',
+    quality=4,
+    type=322,
+    icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
+    icon_file='assets/item/icons/eeeee77c546da3b0.webp',
+)
+# 认真之果
+Item_1750102 = Item(
+    id=1750102,
+    name='Item_1750102',
+    cn='认真之果',
+    en='',
+    jp='本気の実',
     quality=4,
     type=322,
     icon='UI/Icon/Item/tex_icon_item_dna_fruit02_01.png',
@@ -5093,6 +6305,30 @@ Item_2020002 = Item(
     icon='UI/Icon/Item/tex_icon_item_metallurgy_20.png',
     icon_file='assets/item/icons/b29b4f4add8ce041.webp',
 )
+# 水灵仔的回响
+Item_2200001 = Item(
+    id=2200001,
+    name='Item_2200001',
+    cn='水灵仔的回响',
+    en='',
+    jp='レイニィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500002.png',
+    icon_file='assets/item/icons/8136111032776d7d.webp',
+)
+# 火灵仔的回响
+Item_2200002 = Item(
+    id=2200002,
+    name='Item_2200002',
+    cn='火灵仔的回响',
+    en='',
+    jp='フィフィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500005.png',
+    icon_file='assets/item/icons/9cbe59695e94eda0.webp',
+)
 # 小雪狼的回响
 Item_2200003 = Item(
     id=2200003,
@@ -5105,6 +6341,522 @@ Item_2200003 = Item(
     icon='UI/Icon/Item/tex_icon_item_kiboecho_500020.png',
     icon_file='assets/item/icons/93ad16c7f7fb5950.webp',
 )
+# 苗鸡的回响
+Item_2200004 = Item(
+    id=2200004,
+    name='Item_2200004',
+    cn='苗鸡的回响',
+    en='',
+    jp='キャベッコの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500023.png',
+    icon_file='assets/item/icons/89a2a7aacb1548a0.webp',
+)
+# 叶冠驼的回响
+Item_2200005 = Item(
+    id=2200005,
+    name='Item_2200005',
+    cn='叶冠驼的回响',
+    en='',
+    jp='カメレウスの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500035.png',
+    icon_file='assets/item/icons/03a74534a9c88842.webp',
+)
+# 焰羊羊的回响
+Item_2200006 = Item(
+    id=2200006,
+    name='Item_2200006',
+    cn='焰羊羊的回响',
+    en='',
+    jp='フラーメの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500037.png',
+    icon_file='assets/item/icons/eb35801d78ea9614.webp',
+)
+# 铁球蜥的回响
+Item_2200007 = Item(
+    id=2200007,
+    name='Item_2200007',
+    cn='铁球蜥的回响',
+    en='',
+    jp='アイロの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500040.png',
+    icon_file='assets/item/icons/f4e72d4ce7b053c3.webp',
+)
+# 小浮蝶的回响
+Item_2200008 = Item(
+    id=2200008,
+    name='Item_2200008',
+    cn='小浮蝶的回响',
+    en='',
+    jp='ハルウの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500043.png',
+    icon_file='assets/item/icons/78b4c1aad935f743.webp',
+)
+# 木灵苞的回响
+Item_2200009 = Item(
+    id=2200009,
+    name='Item_2200009',
+    cn='木灵苞的回响',
+    en='',
+    jp='ツーモの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500046.png',
+    icon_file='assets/item/icons/8dbc1814d96238ee.webp',
+)
+# 岩甲蜥的回响
+Item_2200010 = Item(
+    id=2200010,
+    name='Item_2200010',
+    cn='岩甲蜥的回响',
+    en='',
+    jp='ロッコロの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500051.png',
+    icon_file='assets/item/icons/64af5599fd36798e.webp',
+)
+# 鹰嘴兽的回响
+Item_2200011 = Item(
+    id=2200011,
+    name='Item_2200011',
+    cn='鹰嘴兽的回响',
+    en='',
+    jp='グリファの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500054.png',
+    icon_file='assets/item/icons/3b2b2e49dec330b4.webp',
+)
+# 猪古力的回响
+Item_2200012 = Item(
+    id=2200012,
+    name='Item_2200012',
+    cn='猪古力的回响',
+    en='',
+    jp='チョノコの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500057.png',
+    icon_file='assets/item/icons/ef38b8091e8db4af.webp',
+)
+# 焰翎龙的回响
+Item_2200013 = Item(
+    id=2200013,
+    name='Item_2200013',
+    cn='焰翎龙的回响',
+    en='',
+    jp='サラマンドの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500058.png',
+    icon_file='assets/item/icons/44ec6bb5088ea0a3.webp',
+)
+# 柔风鹰的回响
+Item_2200014 = Item(
+    id=2200014,
+    name='Item_2200014',
+    cn='柔风鹰的回响',
+    en='',
+    jp='ホークルの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500064.png',
+    icon_file='assets/item/icons/62c2c690e5334ca6.webp',
+)
+# 兔耳鳐的回响
+Item_2200015 = Item(
+    id=2200015,
+    name='Item_2200015',
+    cn='兔耳鳐的回响',
+    en='',
+    jp='ピョンルーの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500066.png',
+    icon_file='assets/item/icons/adc62bd2186f5e29.webp',
+)
+# 导电螳的回响
+Item_2200016 = Item(
+    id=2200016,
+    name='Item_2200016',
+    cn='导电螳的回响',
+    en='',
+    jp='エレキリーの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500069.png',
+    icon_file='assets/item/icons/93ea9666ffd24acf.webp',
+)
+# 雪球的回响
+Item_2200018 = Item(
+    id=2200018,
+    name='Item_2200018',
+    cn='雪球的回响',
+    en='',
+    jp='スノボウの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500079.png',
+    icon_file='assets/item/icons/9389c65a0ecc73d4.webp',
+)
+# 滚地犰的回响
+Item_2200019 = Item(
+    id=2200019,
+    name='Item_2200019',
+    cn='滚地犰的回响',
+    en='',
+    jp='グラゴの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500083.png',
+    icon_file='assets/item/icons/66b0d9e87776b7ec.webp',
+)
+# 伶牙狼的回响
+Item_2200020 = Item(
+    id=2200020,
+    name='Item_2200020',
+    cn='伶牙狼的回响',
+    en='',
+    jp='スウィーガの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500092.png',
+    icon_file='assets/item/icons/542c065e5eccb296.webp',
+)
+# 目绒兔的回响
+Item_2200021 = Item(
+    id=2200021,
+    name='Item_2200021',
+    cn='目绒兔的回响',
+    en='',
+    jp='メロウミーの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500093.png',
+    icon_file='assets/item/icons/a9e0372dbc6497b7.webp',
+)
+# 雾粘蛙的回响
+Item_2200022 = Item(
+    id=2200022,
+    name='Item_2200022',
+    cn='雾粘蛙的回响',
+    en='',
+    jp='ドロゲコの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500095.png',
+    icon_file='assets/item/icons/048b3af542f1f833.webp',
+)
+# 水岩灵的回响
+Item_2200023 = Item(
+    id=2200023,
+    name='Item_2200023',
+    cn='水岩灵的回响',
+    en='',
+    jp='シードロの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500097.png',
+    icon_file='assets/item/icons/a3f5ab3de4a87917.webp',
+)
+# 宝蓝雏龙的回响
+Item_2200024 = Item(
+    id=2200024,
+    name='Item_2200024',
+    cn='宝蓝雏龙的回响',
+    en='',
+    jp='ラズリンの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500110.png',
+    icon_file='assets/item/icons/10920c6fbf7f181a.webp',
+)
+# 冰灵仔的回响
+Item_2200025 = Item(
+    id=2200025,
+    name='Item_2200025',
+    cn='冰灵仔的回响',
+    en='',
+    jp='アイシィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500114.png',
+    icon_file='assets/item/icons/a7ffc400edad50b0.webp',
+)
+# 小星喵的回响
+Item_2200026 = Item(
+    id=2200026,
+    name='Item_2200026',
+    cn='小星喵的回响',
+    en='',
+    jp='キラミィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500117.png',
+    icon_file='assets/item/icons/7b96bc3ffc074371.webp',
+)
+# 哈加的回响
+Item_2200027 = Item(
+    id=2200027,
+    name='Item_2200027',
+    cn='哈加的回响',
+    en='',
+    jp='ハーチャの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500120.png',
+    icon_file='assets/item/icons/b082571f3d73d7bd.webp',
+)
+# 风灵苞的回响
+Item_2200028 = Item(
+    id=2200028,
+    name='Item_2200028',
+    cn='风灵苞的回响',
+    en='',
+    jp='フーモの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500123.png',
+    icon_file='assets/item/icons/43d9fabd253bb724.webp',
+)
+# 风灵仔的回响
+Item_2200029 = Item(
+    id=2200029,
+    name='Item_2200029',
+    cn='风灵仔的回响',
+    en='',
+    jp='ウィンディの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500126.png',
+    icon_file='assets/item/icons/e186212404b338cf.webp',
+)
+# 呼姆猴的回响
+Item_2200030 = Item(
+    id=2200030,
+    name='Item_2200030',
+    cn='呼姆猴的回响',
+    en='',
+    jp='ホーミィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500129.png',
+    icon_file='assets/item/icons/a65566ec1d29022d.webp',
+)
+# 嘟噜的回响
+Item_2200031 = Item(
+    id=2200031,
+    name='Item_2200031',
+    cn='嘟噜的回响',
+    en='',
+    jp='ドゥルの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500132.png',
+    icon_file='assets/item/icons/a765a76ac3297c2b.webp',
+)
+# 加多利的回响
+Item_2200032 = Item(
+    id=2200032,
+    name='Item_2200032',
+    cn='加多利的回响',
+    en='',
+    jp='ガドリの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500133.png',
+    icon_file='assets/item/icons/e7b0c01ff32d965f.webp',
+)
+# 普隆的回响
+Item_2200033 = Item(
+    id=2200033,
+    name='Item_2200033',
+    cn='普隆的回响',
+    en='',
+    jp='ブロンの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500135.png',
+    icon_file='assets/item/icons/cf2f778e089ed8a9.webp',
+)
+# 红宝虫的回响
+Item_2200034 = Item(
+    id=2200034,
+    name='Item_2200034',
+    cn='红宝虫的回响',
+    en='',
+    jp='ルビッツの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500138.png',
+    icon_file='assets/item/icons/902dc5709f64d618.webp',
+)
+# 木灵仔的回响
+Item_2200035 = Item(
+    id=2200035,
+    name='Item_2200035',
+    cn='木灵仔的回响',
+    en='',
+    jp='ウッディの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500147.png',
+    icon_file='assets/item/icons/92e961b1500c41d3.webp',
+)
+# 火花雀的回响
+Item_2200036 = Item(
+    id=2200036,
+    name='Item_2200036',
+    cn='火花雀的回响',
+    en='',
+    jp='ピーチィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500156.png',
+    icon_file='assets/item/icons/d50916e3510c38db.webp',
+)
+# 雷灵苞的回响
+Item_2200037 = Item(
+    id=2200037,
+    name='Item_2200037',
+    cn='雷灵苞的回响',
+    en='',
+    jp='リーモの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500164.png',
+    icon_file='assets/item/icons/632a9090b419eb20.webp',
+)
+# 幼雷爪翼的回响
+Item_2200038 = Item(
+    id=2200038,
+    name='Item_2200038',
+    cn='幼雷爪翼的回响',
+    en='',
+    jp='ラファウの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500167.png',
+    icon_file='assets/item/icons/6a67505223e23635.webp',
+)
+# 雷灵仔的回响
+Item_2200039 = Item(
+    id=2200039,
+    name='Item_2200039',
+    cn='雷灵仔的回响',
+    en='',
+    jp='サンディの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500173.png',
+    icon_file='assets/item/icons/633d2b949ffc3d4c.webp',
+)
+# 竖耳蝠的回响
+Item_2200040 = Item(
+    id=2200040,
+    name='Item_2200040',
+    cn='竖耳蝠的回响',
+    en='',
+    jp='チーキィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500179.png',
+    icon_file='assets/item/icons/1c41ac74b885e09f.webp',
+)
+# 布鲁达的回响
+Item_2200041 = Item(
+    id=2200041,
+    name='Item_2200041',
+    cn='布鲁达的回响',
+    en='',
+    jp='ブルーダの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500186.png',
+    icon_file='assets/item/icons/b2e64b4f6e195a4d.webp',
+)
+# 驮驮龙的回响
+Item_2200043 = Item(
+    id=2200043,
+    name='Item_2200043',
+    cn='驮驮龙的回响',
+    en='',
+    jp='トランゴの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500206.png',
+    icon_file='assets/item/icons/b465f3b4e5516748.webp',
+)
+# 棕木鹿的回响
+Item_2200044 = Item(
+    id=2200044,
+    name='Item_2200044',
+    cn='棕木鹿的回响',
+    en='',
+    jp='キノカの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500207.png',
+    icon_file='assets/item/icons/eac4e9d93eabd5c3.webp',
+)
+# 火岩灵的回响
+Item_2200045 = Item(
+    id=2200045,
+    name='Item_2200045',
+    cn='火岩灵的回响',
+    en='',
+    jp='フィドロの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500211.png',
+    icon_file='assets/item/icons/a91f81cb9dcac5d2.webp',
+)
+# 菇噜噜的回响
+Item_2200046 = Item(
+    id=2200046,
+    name='Item_2200046',
+    cn='菇噜噜的回响',
+    en='',
+    jp='グルルの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500213.png',
+    icon_file='assets/item/icons/13188428b554beb3.webp',
+)
+# 燃喵的回响
+Item_2200047 = Item(
+    id=2200047,
+    name='Item_2200047',
+    cn='燃喵的回响',
+    en='',
+    jp='モーニャの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500214.png',
+    icon_file='assets/item/icons/acda666b4279a5ff.webp',
+)
+# 星云伊欧的回响
+Item_2200048 = Item(
+    id=2200048,
+    name='Item_2200048',
+    cn='星云伊欧的回响',
+    en='',
+    jp='ネビュリオンの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500220.png',
+    icon_file='assets/item/icons/67e7b42b8ed4d6c2.webp',
+)
 # 焰哞哞的回响
 Item_2200050 = Item(
     id=2200050,
@@ -5116,6 +6868,30 @@ Item_2200050 = Item(
     type=503,
     icon='UI/Icon/Item/tex_icon_item_kiboecho_500244.png',
     icon_file='assets/item/icons/a13eb2bd11134c02.webp',
+)
+# 茸茸鼠的回响
+Item_2200051 = Item(
+    id=2200051,
+    name='Item_2200051',
+    cn='茸茸鼠的回响',
+    en='',
+    jp='フラウの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500247.png',
+    icon_file='assets/item/icons/f2fa349eccd3ea41.webp',
+)
+# 稚牙虎的回响
+Item_2200052 = Item(
+    id=2200052,
+    name='Item_2200052',
+    cn='稚牙虎的回响',
+    en='',
+    jp='チーコの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500254.png',
+    icon_file='assets/item/icons/39fbe79571676f10.webp',
 )
 # 小芽狐的回响
 Item_2200053 = Item(
@@ -5141,6 +6917,270 @@ Item_2200054 = Item(
     icon='UI/Icon/Item/tex_icon_item_kiboecho_500261.png',
     icon_file='assets/item/icons/27e327a621dbaa28.webp',
 )
+# 爆爆鲨的回响
+Item_2200055 = Item(
+    id=2200055,
+    name='Item_2200055',
+    cn='爆爆鲨的回响',
+    en='',
+    jp='ボマークの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500293.png',
+    icon_file='assets/item/icons/4c1c8fa34d3ad4fd.webp',
+)
+# 库库的回响
+Item_2200056 = Item(
+    id=2200056,
+    name='Item_2200056',
+    cn='库库的回响',
+    en='',
+    jp='クックの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500304.png',
+    icon_file='assets/item/icons/c01442bdffd78f24.webp',
+)
+# 绒心布里尼的回响
+Item_2200057 = Item(
+    id=2200057,
+    name='Item_2200057',
+    cn='绒心布里尼的回响',
+    en='',
+    jp='モフリーネの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500313.png',
+    icon_file='assets/item/icons/c199154a532d2a7d.webp',
+)
+# 笑般若的回响
+Item_2200058 = Item(
+    id=2200058,
+    name='Item_2200058',
+    cn='笑般若的回响',
+    en='',
+    jp='笑般若の反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500319.png',
+    icon_file='assets/item/icons/49d3b3e6ad51d1c4.webp',
+)
+# 小暮鸮的回响
+Item_2200060 = Item(
+    id=2200060,
+    name='Item_2200060',
+    cn='小暮鸮的回响',
+    en='',
+    jp='ニャアホの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500354.png',
+    icon_file='assets/item/icons/240cc11194c05a4d.webp',
+)
+# 啵啵丁的回响
+Item_2200061 = Item(
+    id=2200061,
+    name='Item_2200061',
+    cn='啵啵丁的回响',
+    en='',
+    jp='ポポティの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500357.png',
+    icon_file='assets/item/icons/a48827237fa51c5d.webp',
+)
+# 阿玛尔蒂亚的回响
+Item_2200062 = Item(
+    id=2200062,
+    name='Item_2200062',
+    cn='阿玛尔蒂亚的回响',
+    en='',
+    jp='アマルテイアの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500364.png',
+    icon_file='assets/item/icons/39806512f266a991.webp',
+)
+# 萤萤的回响
+Item_2200063 = Item(
+    id=2200063,
+    name='Item_2200063',
+    cn='萤萤的回响',
+    en='',
+    jp='ピカリンの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500365.png',
+    icon_file='assets/item/icons/dab816d15bd09a69.webp',
+)
+# 小音浮的回响
+Item_2200064 = Item(
+    id=2200064,
+    name='Item_2200064',
+    cn='小音浮的回响',
+    en='',
+    jp='ピアッドの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500368.png',
+    icon_file='assets/item/icons/736df7f8dd2c9bd6.webp',
+)
+# 摩空球的回响
+Item_2200065 = Item(
+    id=2200065,
+    name='Item_2200065',
+    cn='摩空球的回响',
+    en='',
+    jp='モーキュンの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500371.png',
+    icon_file='assets/item/icons/106e29e812054b63.webp',
+)
+# 浮云的回响
+Item_2200066 = Item(
+    id=2200066,
+    name='Item_2200066',
+    cn='浮云的回响',
+    en='',
+    jp='クロディーメの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500399.png',
+    icon_file='assets/item/icons/3fe6d2554b4c4f69.webp',
+)
+# 粒粒蜥的回响
+Item_2200067 = Item(
+    id=2200067,
+    name='Item_2200067',
+    cn='粒粒蜥的回响',
+    en='',
+    jp='グレイニーの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500419.png',
+    icon_file='assets/item/icons/42ba88a29d4a8e9c.webp',
+)
+# 小岩蹄的回响
+Item_2200069 = Item(
+    id=2200069,
+    name='Item_2200069',
+    cn='小岩蹄的回响',
+    en='',
+    jp='ポニーロの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500467.png',
+    icon_file='assets/item/icons/af52ffa0a948d850.webp',
+)
+# 跳跳稻草人的回响
+Item_2200070 = Item(
+    id=2200070,
+    name='Item_2200070',
+    cn='跳跳稻草人的回响',
+    en='',
+    jp='スキャークの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500469.png',
+    icon_file='assets/item/icons/5bfeb5569b6816db.webp',
+)
+# 木兜兜的回响
+Item_2200071 = Item(
+    id=2200071,
+    name='Item_2200071',
+    cn='木兜兜的回响',
+    en='',
+    jp='ウッダの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500516.png',
+    icon_file='assets/item/icons/3eefb5cb13bb8dba.webp',
+)
+# 柯瑞夏的回响
+Item_2200072 = Item(
+    id=2200072,
+    name='Item_2200072',
+    cn='柯瑞夏的回响',
+    en='',
+    jp='セレーシャの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500537.png',
+    icon_file='assets/item/icons/a7835bf5c4549816.webp',
+)
+# 小黑小白的回响
+Item_2200073 = Item(
+    id=2200073,
+    name='Item_2200073',
+    cn='小黑小白的回响',
+    en='',
+    jp='小黒小白の反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500557.png',
+    icon_file='assets/item/icons/70c827090f4a482f.webp',
+)
+# 小夜蝠的回响
+Item_2200074 = Item(
+    id=2200074,
+    name='Item_2200074',
+    cn='小夜蝠的回响',
+    en='',
+    jp='バッティの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500573.png',
+    icon_file='assets/item/icons/fd83b87a21604f75.webp',
+)
+# 雷咚咚的回响
+Item_2200075 = Item(
+    id=2200075,
+    name='Item_2200075',
+    cn='雷咚咚的回响',
+    en='',
+    jp='ライドンの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500576.png',
+    icon_file='assets/item/icons/4b61c4c5fd891de2.webp',
+)
+# 咩嗷仔的回响
+Item_2200076 = Item(
+    id=2200076,
+    name='Item_2200076',
+    cn='咩嗷仔的回响',
+    en='',
+    jp='メーフィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500599.png',
+    icon_file='assets/item/icons/d487847cff7b3e3e.webp',
+)
+# 宝箱怪的回响
+Item_2200077 = Item(
+    id=2200077,
+    name='Item_2200077',
+    cn='宝箱怪的回响',
+    en='',
+    jp='ミミックの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500602.png',
+    icon_file='assets/item/icons/159252409b829733.webp',
+)
+# 长尾啾的回响
+Item_2200078 = Item(
+    id=2200078,
+    name='Item_2200078',
+    cn='长尾啾的回响',
+    en='',
+    jp='ツイーチの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500605.png',
+    icon_file='assets/item/icons/0d7ea45763e19a85.webp',
+)
 # 青华幼狐的回响
 Item_2200079 = Item(
     id=2200079,
@@ -5152,6 +7192,306 @@ Item_2200079 = Item(
     type=503,
     icon='UI/Icon/Item/tex_icon_item_kiboecho_500609.png',
     icon_file='assets/item/icons/7a39a843bb5adb25.webp',
+)
+# 蓝宝刺的回响
+Item_2200080 = Item(
+    id=2200080,
+    name='Item_2200080',
+    cn='蓝宝刺的回响',
+    en='',
+    jp='サピッツの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500713.png',
+    icon_file='assets/item/icons/b743cc2ce1fd85ed.webp',
+)
+# 炽龙仔的回响
+Item_2200081 = Item(
+    id=2200081,
+    name='Item_2200081',
+    cn='炽龙仔的回响',
+    en='',
+    jp='ドラフィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500764.png',
+    icon_file='assets/item/icons/80e01eafbb44eb63.webp',
+)
+# 猪勇力的回响
+Item_2200082 = Item(
+    id=2200082,
+    name='Item_2200082',
+    cn='猪勇力的回响',
+    en='',
+    jp='チョフコの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500812.png',
+    icon_file='assets/item/icons/74b1c79d8a4f1706.webp',
+)
+# 幽幽稻草人的回响
+Item_2200083 = Item(
+    id=2200083,
+    name='Item_2200083',
+    cn='幽幽稻草人的回响',
+    en='',
+    jp='フィアークの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500815.png',
+    icon_file='assets/item/icons/0cd98323a77e35f3.webp',
+)
+# 椒鸡的回响
+Item_2200084 = Item(
+    id=2200084,
+    name='Item_2200084',
+    cn='椒鸡的回响',
+    en='',
+    jp='カラベッコの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500817.png',
+    icon_file='assets/item/icons/b6aee3cc4d4de03a.webp',
+)
+# 噼啪丁的回响
+Item_2200085 = Item(
+    id=2200085,
+    name='Item_2200085',
+    cn='噼啪丁的回响',
+    en='',
+    jp='ララティの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500819.png',
+    icon_file='assets/item/icons/5230433efb60d467.webp',
+)
+# 玉鳞玄龙的回响
+Item_2200086 = Item(
+    id=2200086,
+    name='Item_2200086',
+    cn='玉鳞玄龙的回响',
+    en='',
+    jp='ジェイディオンの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500871.png',
+    icon_file='assets/item/icons/4369d9a0b3083a87.webp',
+)
+# 蒜绒的回响
+Item_2200087 = Item(
+    id=2200087,
+    name='Item_2200087',
+    cn='蒜绒的回响',
+    en='',
+    jp='蒜絨の反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500896.png',
+    icon_file='assets/item/icons/f2a99c43b2584fd9.webp',
+)
+# 耶罗达的回响
+Item_2200088 = Item(
+    id=2200088,
+    name='Item_2200088',
+    cn='耶罗达的回响',
+    en='',
+    jp='イエローダの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500932.png',
+    icon_file='assets/item/icons/ac60c151f977d84b.webp',
+)
+# 乌尔的回响
+Item_2290001 = Item(
+    id=2290001,
+    name='Item_2290001',
+    cn='乌尔的回响',
+    en='',
+    jp='ウルの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500072.png',
+    icon_file='assets/item/icons/dab718c9d80ee281.webp',
+)
+# 拱拱的回响
+Item_2290002 = Item(
+    id=2290002,
+    name='Item_2290002',
+    cn='拱拱的回响',
+    en='',
+    jp='ブルルの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500091.png',
+    icon_file='assets/item/icons/c2b0d3c2510f5b48.webp',
+)
+# 帕莫拉的回响
+Item_2290003 = Item(
+    id=2290003,
+    name='Item_2290003',
+    cn='帕莫拉的回响',
+    en='',
+    jp='パモーラの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500296.png',
+    icon_file='assets/item/icons/0ebe31385d666a62.webp',
+)
+# 苗鸡的回响
+Item_2290004 = Item(
+    id=2290004,
+    name='Item_2290004',
+    cn='苗鸡的回响',
+    en='',
+    jp='キャベッコの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500297.png',
+    icon_file='assets/item/icons/8ab1af19ce6178db.webp',
+)
+# 洛伊莱的回响
+Item_2290005 = Item(
+    id=2290005,
+    name='Item_2290005',
+    cn='洛伊莱的回响',
+    en='',
+    jp='ロイレーの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500309.png',
+    icon_file='assets/item/icons/f8eeb64c81148618.webp',
+)
+# 乌尔·狼神降临的回响
+Item_2290006 = Item(
+    id=2290006,
+    name='Item_2290006',
+    cn='乌尔·狼神降临的回响',
+    en='',
+    jp='大狼ウルの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500356.png',
+    icon_file='assets/item/icons/e7a17958cce8efd8.webp',
+)
+# 阿兹莱霆的回响
+Item_2290007 = Item(
+    id=2290007,
+    name='Item_2290007',
+    cn='阿兹莱霆的回响',
+    en='',
+    jp='アザレイの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500490.png',
+    icon_file='assets/item/icons/f194474a3bf08604.webp',
+)
+# 雪绒花的回响
+Item_2290008 = Item(
+    id=2290008,
+    name='Item_2290008',
+    cn='雪绒花的回响',
+    en='',
+    jp='ハイディの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500544.png',
+    icon_file='assets/item/icons/4ffe9b3e3296b73f.webp',
+)
+# 小火球的回响
+Item_2290010 = Item(
+    id=2290010,
+    name='Item_2290010',
+    cn='小火球的回响',
+    en='',
+    jp='フラミーの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500156.png',
+    icon_file='assets/item/icons/d50916e3510c38db.webp',
+)
+# 糖啾啾的回响
+Item_2290011 = Item(
+    id=2290011,
+    name='Item_2290011',
+    cn='糖啾啾的回响',
+    en='',
+    jp='糖啾の反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500748.png',
+    icon_file='assets/item/icons/77ce61995e651573.webp',
+)
+# 大白大黑的回响
+Item_2290012 = Item(
+    id=2290012,
+    name='Item_2290012',
+    cn='大白大黑的回响',
+    en='',
+    jp='大白大黒の反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500750.png',
+    icon_file='assets/item/icons/6295841977fc972f.webp',
+)
+# 莱朵斯的回响
+Item_2290013 = Item(
+    id=2290013,
+    name='Item_2290013',
+    cn='莱朵斯的回响',
+    en='',
+    jp='レイドスの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500751.png',
+    icon_file='assets/item/icons/bd7e3baeeaa8729d.webp',
+)
+# 盖娅的回响
+Item_2290014 = Item(
+    id=2290014,
+    name='Item_2290014',
+    cn='盖娅的回响',
+    en='',
+    jp='カエアの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500752.png',
+    icon_file='assets/item/icons/ec5679274cad9f29.webp',
+)
+# 流光烬灭星喵的回响
+Item_2290015 = Item(
+    id=2290015,
+    name='Item_2290015',
+    cn='流光烬灭星喵的回响',
+    en='',
+    jp='滅びゆく光のスターミィの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500753.png',
+    icon_file='assets/item/icons/3033f5583460286f.webp',
+)
+# 木钉的回响
+Item_2290016 = Item(
+    id=2290016,
+    name='Item_2290016',
+    cn='木钉的回响',
+    en='',
+    jp='キクギの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500133.png',
+    icon_file='assets/item/icons/e7b0c01ff32d965f.webp',
+)
+# 丝绒的回响
+Item_2290017 = Item(
+    id=2290017,
+    name='Item_2290017',
+    cn='丝绒的回响',
+    en='',
+    jp='ベルベットの反響',
+    quality=3,
+    type=503,
+    icon='UI/Icon/Item/tex_icon_item_kiboecho_500755.png',
+    icon_file='assets/item/icons/9d2d5416bc143c47.webp',
 )
 # 曦光回响礼盒
 Item_2300000 = Item(

@@ -75,18 +75,21 @@ def labour_need(species, order=LABOUR_PRIORITY):
     return min(places, default=len(order))
 
 
-def egg_rank(egg, record, order=LABOUR_PRIORITY):
+def egg_rank(egg, record, order=LABOUR_PRIORITY, priority=None):
     """
     Sort key of an egg in the hatchery, the smallest first:
     1. eggs that always hatch a species the codex lacks, the larger the share of such species the earlier;
-    2. eggs that always hatch a species with a strong labour score (LABOUR_WANTED), the best score first;
-    3. other named eggs, then eggs with a hint or a pity count of a species (闪耀的奇波蛋·火: 似乎含有青华幼狐);
-    4. random eggs; a rarer egg first, it rolls better talents (pet_builder).
+    2. when `priority` (`egg_id -> bonus`) is supplied, KiboPlanner goal eggs rank ahead of generic eggs (0.5 vs 1..4)
+       while keeping `tier == 0` for codex-completing sure eggs;
+    3. eggs that always hatch a species with a strong labour score (LABOUR_WANTED), the best score first;
+    4. other named eggs, then eggs with a hint or a pity count of a species (闪耀的奇波蛋·火: 似乎含有青华幼狐);
+    5. random eggs; a rarer egg first, it rolls better talents (pet_builder).
 
     Args:
         egg (KiboEgg):
-        record (CodexRecord):
+        record (CodexRecord | None):
         order (tuple[int, ...]): Work types by need, labour_order(), breaks ties of equal scores
+        priority (dict[int, float] | None): Optional KiboPlanner egg priority bonuses
 
     Returns:
         tuple:
@@ -94,7 +97,11 @@ def egg_rank(egg, record, order=LABOUR_PRIORITY):
     hatch = EggHatch.instances.get(egg.id)
     species = hatch.species if hatch is not None else ()
     sure = hatch is not None and hatch.sure
-    missing = sum(1 for s in species if record.is_missing(s)) / len(species) if species else 0.
+    missing = (
+        sum(1 for s in species if record is not None and record.is_missing(s)) / len(species)
+        if species
+        else 0.
+    )
     labour = max((labour_best(s) for s in species), default=0)
     need = min((labour_need(s, order) for s in species), default=len(order))
     if sure and missing > 0:
@@ -107,7 +114,11 @@ def egg_rank(egg, record, order=LABOUR_PRIORITY):
         tier = 3
     else:
         tier = 4
-    return tier, -missing, -labour, need, -egg.rarity, egg.id
+    if priority is None:
+        return tier, -missing, -labour, need, -egg.rarity, egg.id
+    bonus = float(priority.get(egg.id, 0.0)) if priority else 0.0
+    eff_tier = 0 if tier == 0 else (0.5 if bonus > 0 else tier)
+    return eff_tier, -bonus, -missing, -labour, need, -egg.rarity, egg.id
 
 
 def hatch_card(cards, reserve):

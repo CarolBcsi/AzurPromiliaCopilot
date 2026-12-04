@@ -239,6 +239,14 @@ class ShopClerk(ShopUI):
             logger.warning(f'{goods.cn}: bought x{quantity}, the card says x{bought}')
         return bought
 
+    def _kibo_planner_shop_hints(self):
+        from tasks.kibo_planner.model import kibo_plan_hints
+
+        data = kibo_plan_hints(self.config)
+        wants = {int(k): int(v) for k, v in (data.get('shop_wants') or {}).items() if int(v) > 0}
+        eggs = {int(k): float(v) for k, v in (data.get('egg_priority') or {}).items() if float(v) > 0}
+        return wants or None, eggs or None
+
     def shop_trade(self, grid, dialog, candidates, balance, sections=None, **plan_kwargs):
         """
         Read the grid, plan, buy, check (ALAS GeneralShop.run).
@@ -258,8 +266,12 @@ class ShopClerk(ShopUI):
             in: the page of the grid
             out: the page of the grid
         """
+        if 'kibo_wants' not in plan_kwargs or 'egg_priority' not in plan_kwargs:
+            wants, eggs = self._kibo_planner_shop_hints()
+            plan_kwargs.setdefault('kibo_wants', wants)
+            plan_kwargs.setdefault('egg_priority', eggs)
         filter_text = plan_kwargs.get('filter_text', FILTER_DEFAULT)
-        wanted = filter_wanted(candidates, filter_text)
+        wanted = filter_wanted(candidates, filter_text, kibo_wants=plan_kwargs.get('kibo_wants'))
         reserve = plan_kwargs.get('reserve', 0)
         budget = plan_kwargs.get('budget', None)
         spendable = max(balance - reserve, 0)

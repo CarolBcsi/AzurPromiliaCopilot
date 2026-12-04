@@ -63,6 +63,22 @@ class KiboSpecies(Keyword):
     satiety: int = 0
     water_speed: int = 0
     feed_speed: int = 0
+    # Evolution family & chain (pet.petGroup / evoFrom / evoNext / evoLevelNeed / evoItems)
+    pet_group: int = 0
+    pet_group_name: str = ''
+    evo_from: int = 0
+    evo_next: int = 0
+    evo_level_need: int = 0
+    evo_items: Tuple[tuple, ...] = ()
+    # StarSoul track & Echo item id (pet.petStarSoulId / petStarSoulItem)
+    starsoul_id: int = 0
+    starsoul_item: int = 0
+    # DNA & recommended build attributes (pet.innateDna / specialDna / attrRecommend / dnaRecommend)
+    innate_dna: Tuple[int, ...] = ()
+    special_dna: Tuple[int, ...] = ()
+    attr_recommend: Tuple[int, ...] = ()
+    dna_recommend: Tuple[int, ...] = ()
+    is_mutation: bool = False
 
     @property
     def habitat_places(self):
@@ -155,3 +171,77 @@ class KiboSource(Keyword):
     hint_region: int = 0
     # Raw petDailyRefreshProb of the species
     refresh: str = ''
+
+
+class StarSoulNode(NamedTuple):
+    """One node of a 奇波星魂 track (pet_starsoul)"""
+    id: int
+    group: int
+    node: int
+    type: int
+    unlock_level: int
+    echo_count: int
+    cost: Tuple[tuple, ...] = ()
+    return_echo: int = 0
+    return_items: Tuple[tuple, ...] = ()
+    skill_gain: int = 0
+    attributes: str = ''
+
+
+@dataclass(repr=False, eq=False)
+class KiboStarSoul(Keyword):
+    """A 奇波星魂 upgrade track (pet_starsoul), keyed by starsoul_id (e.g. 1000, 2100)"""
+    instances: ClassVar = {}
+
+    nodes: Tuple[StarSoulNode, ...] = ()
+
+
+@dataclass(repr=False, eq=False)
+class KiboDna(Keyword):
+    """A kibo DNA factor (pet_dna), e.g. 全能"""
+    instances: ClassVar = {}
+
+    rarity: int = 0
+    grade_score: int = 0
+    type: int = 0
+    talent_type: int = 0
+    evo_dna: int = 0
+    element: int = 0
+    fruit_item: int = 0
+    is_rarity: bool = False
+
+
+class TrainLevel(NamedTuple):
+    level: int
+    weights: Tuple[int, ...]
+
+
+@dataclass(repr=False, eq=False)
+class KiboTrainCost(Keyword):
+    """Kibo sparring (特训) training cost by rarity (pet_train_cost)"""
+    instances: ClassVar = {}
+
+    rarity: int = 0
+    recommend_cost: Tuple[tuple, ...] = ()
+    not_recommend_cost: Tuple[tuple, ...] = ()
+    levels: Tuple[TrainLevel, ...] = ()
+
+
+class PotentialLevel(NamedTuple):
+    level: int
+    next_exp: int
+    min: int = 0
+    max: int = 0
+    next_value: int = 0
+
+
+@dataclass(repr=False, eq=False)
+class KiboPotential(Keyword):
+    """A kibo potential dimension (pet_learningenum), e.g. 攻击, 生命"""
+    instances: ClassVar = {}
+
+    attribute: int = 0
+    order: int = 0
+    fruit_item: int = 0
+    fruit_exp: int = 0
+    levels: Tuple[PotentialLevel, ...] = ()

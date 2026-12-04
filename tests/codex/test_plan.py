@@ -94,3 +94,41 @@ class TestLabourOrder:
         offers = [Offer(g, 2) for g in Shop_130100.goods if g.item[0] == 'pet_egg']
         plan = plan_purchase(offers, balance=150, steady=False, filter_text='eggs', record=r, labour=order)
         assert [(g.cn, n) for g, n in plan] == [('小雪狼蛋', 2)]
+
+
+class TestEggPriorityHook:
+    def test_egg_rank_priority_preserves_codex_first_and_boosts_goal_eggs(self):
+        from tasks.codex.keywords import EggHatch
+
+        # 小浮蝶蛋 (30004001) vs 小雪狼蛋 (30004004)
+        butterfly_egg = KiboEgg.instances[30004001]
+        wolf_egg = KiboEgg.instances[30004004]
+        butterfly_sp = EggHatch.instances[30004001].species[0]
+        wolf_sp = EggHatch.instances[30004004].species[0]
+        # Both already in codex -> wolf beats butterfly by labour score normally
+        r = record([butterfly_sp, wolf_sp])
+        assert egg_rank(wolf_egg, r) < egg_rank(butterfly_egg, r)
+        # With KiboPlanner egg_priority favoring butterfly egg, butterfly outranks generic wolf
+        pri = {30004001: 15.0}
+        assert egg_rank(butterfly_egg, r, priority=pri) < egg_rank(wolf_egg, r, priority=pri)
+        assert egg_rank(butterfly_egg, r, priority=pri)[0] == 0.5
+        # Missing codex sure egg keeps tier 0 cleanly ahead of non-missing prioritized egg
+        r2 = record([butterfly_sp])
+        assert egg_rank(wolf_egg, r2, priority=pri)[0] == 0
+        assert egg_rank(wolf_egg, r2, priority=pri) < egg_rank(butterfly_egg, r, priority=pri)
+
+    def test_home_hatch_loads_kibo_planner_egg_priority(self, tmp_path, monkeypatch):
+        from alasio.ext.path import PathStr
+        from module.config.config import Config
+        from tasks.home.hatch import HomeHatch
+        from tasks.kibo_planner.model import KiboPlan, kibo_plan_save
+
+        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
+        (tmp_path / 'config').mkdir()
+        cfg = Config('template', task='HomeHatch')
+        cfg.config_name = 'hatch_kp'
+        cfg.is_template_config = False
+        cfg.auto_save = False
+        kibo_plan_save(cfg, KiboPlan(egg_priority={30004001: 12.0}))
+        hatch = HomeHatch(config=cfg, device=object(), task='HomeHatch')
+        assert hatch.hatch_egg_priority() == {30004001: 12.0}

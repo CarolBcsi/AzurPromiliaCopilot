@@ -219,3 +219,63 @@ StrollVillage:
 StrollSpecialKibo:
   parent: DashboardAmount
   dashboard_color: "#e86fb0"
+
+# 奇波规划: overall readiness progress & shortfall summary
+KiboPlanOverall:
+  parent: DashboardPlanner
+  dashboard_color: "#e8a33d"
+
+KiboPlanGoal1:
+  parent: DashboardPlanner
+  dashboard_color: "#f07c9a"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+KiboPlanGoal2:
+  parent: DashboardPlanner
+  dashboard_color: "#7ec8e3"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+KiboPlanGoal3:
+  parent: DashboardPlanner
+  dashboard_color: "#8fd18b"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+KiboPlanCards:
+  parent: DashboardPlanner
+  dashboard_color: "#9fb4ff"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+KiboPlanAction:
+  parent: DashboardPlanner
+  dashboard_color: "#e6c17a"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0

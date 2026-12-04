@@ -251,10 +251,16 @@ class ShopFilter:
         return self.match_slot(goods, cls=cls) is not None
 
 
-def filter_wanted(candidates, filter_text=FILTER_DEFAULT):
+def _want_weight(goods, kibo_wants):
+    if not kibo_wants or not goods.item:
+        return 0
+    return max(0, int(kibo_wants.get(goods.item[1], 0)))
+
+
+def filter_wanted(candidates, filter_text=FILTER_DEFAULT, kibo_wants=None):
     """
     Goods of a shop that the purchase plan may buy (always includes limited gacha tickets, excludes 'never' and
-    unlimited goods).
+    unlimited goods). When `kibo_wants` (`{item_id: weight}`) is given, needed non-banned items are also included.
     """
     sf = ShopFilter(filter_text)
     out = []
@@ -262,7 +268,7 @@ def filter_wanted(candidates, filter_text=FILTER_DEFAULT):
         cls = goods_class(goods)
         if goods.limit < 0 or cls == 'never':
             continue
-        if cls == GACHA or sf.matches(goods, cls):
+        if cls == GACHA or sf.matches(goods, cls) or _want_weight(goods, kibo_wants) > 0:
             out.append(goods)
     return out
 
@@ -287,7 +293,7 @@ class Offer:
 
 
 def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, level=999, reserve=0, budget=None,
-                  expensive=False, record=None, labour=LABOUR_PRIORITY):
+                  expensive=False, record=None, labour=LABOUR_PRIORITY, kibo_wants=None, egg_priority=None):
     """
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
@@ -301,6 +307,9 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         expensive (bool): Buy recurring periodic tiers at twice the cheapest price of their item too
         record (CodexRecord): The codex, for the order of eggs
         labour (tuple[int, ...]): Work types by need, for the order of eggs
+        kibo_wants (dict[int, int] | None): Optional KiboPlanner `{item_id: weight}` boost (never bypasses gacha
+            priority or safety bans)
+        egg_priority (dict[int, float] | None): Optional KiboPlanner `{egg_id: bonus}` priority passed to `egg_rank`
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
@@ -316,21 +325,29 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
             continue
         if cls == GACHA:
             # tickets first everywhere, whatever the filter
-            candidates.append(((0, 0, 0, GACHA_PERIOD_ORDER.get(goods.period, 3), -goods.rarity, goods.price,
+            candidates.append(((0, 0, 0, 0, GACHA_PERIOD_ORDER.get(goods.period, 3), -goods.rarity, goods.price,
                                 goods.order, goods.id), goods, offer.left))
             continue
+        want = _want_weight(goods, kibo_wants)
         slot = sf.match_slot(goods, cls)
         if slot is None:
-            continue
+            if want <= 0:
+                continue
+            slot = len(sf.rules)
         min_price = cheapest[tuple(goods.item[:2])]
         if not expensive and goods.period != 'permanent' and goods.price >= EXPENSIVE_TIER * min_price > 0:
             continue
-        key = (1, slot, sf.class_rank(cls), PERIOD_ORDER.get(goods.period, 3))
+        want_tier = 0 if want > 0 else 1
+        key = (1, want_tier, slot, -want, sf.class_rank(cls), PERIOD_ORDER.get(goods.period, 3))
         # the better good first, then within one item its cheapest tier
         tail = (-goods.rarity, goods.price, goods.order, goods.id)
         if cls == 'eggs':
             egg = KiboEgg.instances.get(goods.item[1])
-            rank = egg_rank(egg, record, labour) if (egg is not None and record is not None) else (4,)
+            rank = (
+                egg_rank(egg, record, labour, priority=egg_priority)
+                if (egg is not None and (record is not None or egg_priority))
+                else (4,)
+            )
             if rank[0] == 0 and offer.left < goods.limit:
                 # an egg of this species was bought this period: it covers the species until it hatches
                 rank = (2,) + tuple(rank[1:])

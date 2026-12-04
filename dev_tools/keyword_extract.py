@@ -1202,6 +1202,27 @@ class Generator:
                 talents=tuple((g['group'], g['min_level'], g['max_level']) for g in work.get('talent_groups', [])),
                 satiety=work.get('satiety') or 0, water_speed=work.get('water_speed') or 0,
                 feed_speed=work.get('feed_speed') or 0)
+            evo_items = self.use(_refs(row.get('evo_items')))
+            starsoul_item = row.get('starsoul_item') or 0
+            if starsoul_item:
+                self.use((('common_item', starsoul_item, None),))
+            for key, value in (
+                ('pet_group', row.get('pet_group') or 0),
+                ('pet_group_name', _cn(row, 'pet_group_name')),
+                ('evo_from', row.get('evo_from') or 0),
+                ('evo_next', row.get('evo_next') or 0),
+                ('evo_level_need', row.get('evo_level_need') or 0),
+                ('evo_items', evo_items),
+                ('starsoul_id', row.get('starsoul_id') or 0),
+                ('starsoul_item', starsoul_item),
+                ('innate_dna', tuple(row.get('innate_dna') or ())),
+                ('special_dna', tuple(row.get('special_dna') or ())),
+                ('attr_recommend', tuple(row.get('attr_recommend') or ())),
+                ('dna_recommend', tuple(row.get('dna_recommend') or ())),
+                ('is_mutation', bool(row.get('is_mutation'))),
+            ):
+                if value:
+                    kwargs[key] = value
             species.add('KiboSpecies', kwargs['name'], comment=kwargs['cn'], **kwargs)
         for row in sorted(self.data.load('kibo_eggs'), key=lambda r: _int(r['id'])):
             kwargs = self.kw(row, 'KiboEgg', _int(row['id']))
@@ -1242,7 +1263,86 @@ class Generator:
                 hint_plane=region['plane'] if region else 0, hint_region=region and _int(region['id']) or 0,
                 refresh=(row['refresh'] or {}).get('daily') or '')
             source.add('KiboSource', kwargs['name'], comment=kwargs['cn'], **kwargs)
-        self.finish('kibo', [labour, species, card, source])
+        modules = [labour, species, card, source]
+        if starsoul_rows := self.optional('kibo_starsoul'):
+            grouped = defaultdict(list)
+            for row in starsoul_rows:
+                grouped[row['starsoul_id']].append(row)
+            starsoul = self.module('kibo', 'starsoul', ['KiboStarSoul', 'StarSoulNode'])
+            for ss_id, nodes in sorted(grouped.items()):
+                nodes.sort(key=lambda r: (r['group'], r['node'], _int(r['id'])))
+                built = []
+                for r in nodes:
+                    args = dict(id=_int(r['id']), group=r['group'], node=r['node'], type=r['type'],
+                                unlock_level=r['unlock_level'] or 0, echo_count=r['echo_count'] or 0)
+                    cost = self.use(_refs(r.get('cost')))
+                    ret_items = self.use(_refs(r.get('return_items')))
+                    if cost:
+                        args['cost'] = cost
+                    if r.get('return_echo'):
+                        args['return_echo'] = r['return_echo']
+                    if ret_items:
+                        args['return_items'] = ret_items
+                    if r.get('skill_gain'):
+                        args['skill_gain'] = r['skill_gain']
+                    if r.get('attributes'):
+                        args['attributes'] = r['attributes']
+                    built.append(_Call('StarSoulNode', args))
+                starsoul.add('KiboStarSoul', f'KiboStarSoul_{ss_id}', comment=f'星魂 {ss_id}',
+                             id=ss_id, name=f'KiboStarSoul_{ss_id}', cn=f'星魂{ss_id}', en='', jp='',
+                             nodes=tuple(built))
+            modules.append(starsoul)
+        if dna_rows := self.optional('kibo_dna'):
+            dna = self.module('kibo', 'dna', ['KiboDna'])
+            for row in sorted(dna_rows, key=lambda r: _int(r['id'])):
+                kwargs = self.kw(row, 'KiboDna', _int(row['id']))
+                fruit_str = row.get('fruit_item') or ''
+                fruit_item = _int(fruit_str.partition(':')[2]) if ':' in fruit_str else 0
+                if fruit_item:
+                    self.use((('common_item', fruit_item, None),))
+                for key, value in (
+                    ('rarity', row.get('rarity') or 0),
+                    ('grade_score', row.get('grade_score') or 0),
+                    ('type', row.get('type') or 0),
+                    ('talent_type', row.get('talent_type') or 0),
+                    ('evo_dna', row.get('evo_dna') or 0),
+                    ('element', row.get('element') or 0),
+                    ('fruit_item', fruit_item),
+                    ('is_rarity', bool(row.get('is_rarity'))),
+                ):
+                    if value:
+                        kwargs[key] = value
+                dna.add('KiboDna', kwargs['name'], comment=kwargs['cn'], **kwargs)
+            modules.append(dna)
+        if train_rows := self.optional('kibo_train_cost'):
+            train = self.module('kibo', 'train', ['KiboTrainCost', 'TrainLevel'])
+            for row in sorted(train_rows, key=lambda r: _int(r['id'])):
+                ident = _int(row['id'])
+                rec = self.use(_refs(row.get('recommend_cost')))
+                nrec = self.use(_refs(row.get('not_recommend_cost')))
+                levels = tuple(_Call('TrainLevel', dict(level=lv['level'], weights=tuple(lv['weights'])))
+                               for lv in row.get('levels') or ())
+                train.add('KiboTrainCost', f'KiboTrainCost_{ident}', comment=f'阶别 {row["rarity"]}',
+                          id=ident, name=f'KiboTrainCost_{ident}', cn=f'阶别{row["rarity"]}', en='', jp='',
+                          rarity=row['rarity'], recommend_cost=rec, not_recommend_cost=nrec, levels=levels)
+            modules.append(train)
+        if pot_rows := self.optional('kibo_potentials'):
+            potential = self.module('kibo', 'potential', ['KiboPotential', 'PotentialLevel'])
+            for row in sorted(pot_rows, key=lambda r: (r.get('order') or 0, _int(r['id']))):
+                ident = _int(row['id'])
+                fruit_str = row.get('fruit_item') or ''
+                fruit_item = _int(fruit_str.partition(':')[2]) if ':' in fruit_str else 0
+                if fruit_item:
+                    self.use((('common_item', fruit_item, None),))
+                levels = tuple(_Call('PotentialLevel', dict(
+                    level=lv['level'], next_exp=lv['next_exp'], min=lv['min'], max=lv['max'],
+                    next_value=lv['next_value'])) for lv in row.get('levels') or ())
+                kwargs = self.kw(row, 'KiboPotential', ident)
+                kwargs.update(attribute=row['attribute'], order=row.get('order') or 0,
+                              fruit_item=fruit_item, fruit_exp=row.get('fruit_exp') or 0, levels=levels)
+                potential.add('KiboPotential', kwargs['name'], comment=kwargs['cn'], **kwargs)
+            modules.append(potential)
+        self.finish('kibo', modules)
 
     def gen_codex(self):
         """
@@ -1389,6 +1489,14 @@ class Generator:
             kwargs.update(note=_cn(row, 'note'), task=row['task'] or 0)
             difficulty.add('WorldDifficulty', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules = [module, soul, exp, difficulty]
+        if raw_constants := self.optional('grow_constants'):
+            constant = self.module('grow', 'constant', ['GrowConstant'])
+            for row in sorted(raw_constants, key=lambda r: r['id']):
+                key = row['id']
+                ident = zlib.crc32(key.encode('utf-8')) & 0x7FFFFFFF
+                constant.add('GrowConstant', f'GrowConstant_{key}', id=ident, name=f'GrowConstant_{key}',
+                             cn=key, en='', jp='', key=key, value=row['value'])
+            modules.append(constant)
         if os.path.exists(os.path.join(self.data.folder, 'talent_ranks.json')):
             modules += self.gen_talent(items)
         self.finish('grow', modules)

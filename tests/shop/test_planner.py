@@ -197,3 +197,47 @@ class TestAllShops:
         plan = plan_purchase(offers(402), balance=99999, level=25)
         assert [g.id for g, _ in plan[:3]] == [40201, 40202, 40203]
         assert [g.id for g, _ in plan[3:]] == [40204, 40205, 40206, 40207, 40208]
+
+
+class TestKiboPlannerShopHooks:
+    def test_kibo_wants_enables_needed_evo_item_and_preserves_gacha_first(self):
+        from tasks.shop.planner import SHINY_FILTER_DEFAULT, filter_wanted
+
+        # Shop 200024: 499002 蝶变映镜 is 'evolution' (excluded by SHINY_FILTER_DEFAULT unless wanted)
+        cand = Shop.find(200024).goods
+        assert not any(g.item and g.item[1] == 499002 for g in filter_wanted(cand, SHINY_FILTER_DEFAULT))
+        wanted = filter_wanted(cand, SHINY_FILTER_DEFAULT, kibo_wants={499002: 1, 1000091: 99})
+        assert any(g.item and g.item[1] == 499002 for g in wanted)
+        # 幻彩的星结卡 (1000091) stays strictly blocked even if passed in kibo_wants
+        assert not any(g.item and g.item[1] == 1000091 for g in wanted)
+
+        # In 402 (has both gacha 40201..40203 and growth items 40208), gacha ALWAYS stays first
+        plan = plan_purchase(offers(402), balance=99999, level=25, kibo_wants={ShopGoods.instances[40208].item[1]: 500})
+        assert [g.id for g, _ in plan[:3]] == [40201, 40202, 40203]
+
+        # In 502 with tight balance (500): kibo_wants={1760000: 1000} buys 1760000 cleanly without breaking bans
+        plan502 = plan_purchase(offers(502), balance=500, level=25, kibo_wants={1760000: 1000})
+        assert plan502[0][0].item[1] == 1760000
+
+        # In 200024 with kibo_wants={499002: 1}, 蝶变映镜 is bought while never buying unlimited/banned goods
+        plan200024 = plan_purchase(offers(200024), balance=16000, level=50,
+                                   filter_text=SHINY_FILTER_DEFAULT, kibo_wants={499002: 1})
+        assert any(g.item and g.item[1] == 499002 for g, _ in plan200024)
+
+    def test_shop_clerk_loads_kibo_planner_hints(self, tmp_path, monkeypatch):
+        from alasio.ext.path import PathStr
+        from module.config.config import Config
+        from tasks.kibo_planner.model import KiboPlan, kibo_plan_save
+        from tasks.shop.clerk import ShopClerk
+
+        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
+        (tmp_path / 'config').mkdir()
+        cfg = Config('template', task='Shop')
+        cfg.config_name = 'shop_kp'
+        cfg.is_template_config = False
+        cfg.auto_save = False
+        kibo_plan_save(cfg, KiboPlan(shop_wants={499002: 2}, egg_priority={30004001: 9.0}))
+        clerk = ShopClerk(config=cfg, device=object(), task='Shop')
+        wants, eggs = clerk._kibo_planner_shop_hints()
+        assert wants == {499002: 2}
+        assert eggs == {30004001: 9.0}
