@@ -56,6 +56,7 @@ class TestPlan:
 from alasio.testing.screenshot import image  # noqa: E402
 
 from assets.home.cook.asset import COOK_FINISHED, COOK_START  # noqa: E402
+from assets.home.produce.asset import PRODUCE_CHECK, PRODUCE_LOCKED  # noqa: E402
 from tasks.base.page import page_home_cook, page_home_produce  # noqa: E402
 from tasks.home.home import Home  # noqa: E402
 from tasks.home.keywords import HomeBuilding as Building  # noqa: E402
@@ -138,6 +139,19 @@ class TestPanel:
     def test_cook_is_found_first(self, main: Home):
         assert main.ui_get_current_page() == page_home_cook
 
+    @image('home/produce_card_locked.webp')
+    def test_card_locked(self, main: Home):
+        assert main.ui_get_current_page() == page_home_produce
+        assert not main.appear(PRODUCE_CHECK)
+        assert main.appear(PRODUCE_LOCKED)
+        assert main.panel_is_locked()
+        assert main.panel_selected('闪耀的星结卡')
+        main.device.screenshot = lambda: main.device.image
+        main.device.drag = lambda *args, **kwargs: None
+        assert main.panel_card([15, 2, 2]) == (22, [(1611, 15), (0, 2), (0, 2)])
+        names = ['普通的星结卡', '奇特的星结卡', '精美的星结卡', '珍贵的星结卡', '出众的星结卡', '闪耀的星结卡']
+        assert main.panel_visible_recipes(names + ['无瑕的星结卡'], tab=1, tabs=3, grid=False) == set(names)
+
 
 class TestMaterialKeys:
     def test_choice_first(self):
@@ -155,3 +169,14 @@ class TestMaterialKeys:
         # the row of goods is at y=561
         assert main.panel_quantity_row() == 561
         assert main.panel_quantity_ocr(561).ocr_single_line(main.device.image) == 29
+
+    @image('home/produce_quantity_29.webp')
+    def test_wrapped_caption_unselected(self, main: Home):
+        # 细碎的星结之辉 wraps as "细碎的星结之" + "辉" above the tile (col 1 row 1)
+        x, y = center(main.panel_recipe_cell(item_recipe(('common_item', 312001)).cn))
+        assert 400 < x < 460 and 160 < y < 220
+
+    @image('home/produce_stove.webp')
+    def test_wrapped_caption_stove(self, main: Home):
+        x, y = center(main.panel_recipe_cell(item_recipe(('common_item', 312001)).cn))
+        assert 400 < x < 460 and 160 < y < 220

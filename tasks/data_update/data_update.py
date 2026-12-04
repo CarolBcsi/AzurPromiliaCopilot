@@ -1,9 +1,13 @@
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from module.base.button import ClickButton
 from module.ocr.ocr import Digit
 from tasks.base.page import page_bag, page_crisis, page_weekly_remnant
 from tasks.crisis.crisis import Crisis
+from tasks.kibo.keywords import StarlinkCardKind
+from tasks.kibo.stock import BAG_GRID_AREA, CardStockRecord, scan_bag_cards
 from tasks.weekly.weekly import Weekly
 
 # The two currency pills at the top right of the bag
@@ -36,6 +40,30 @@ class DataUpdate(Weekly, Crisis):
             self.config.Uni.set(uni)
         return crystal, uni
 
+    def bag_cards_get(self, wait_stable=True):
+        """
+        Scan page_bag sub-tab 1 (道具) for starlink card icons and save counts to CardStockRecord.
+
+        Returns:
+            dict[int, int]: {common_item_id: count}
+
+        Pages:
+            in: page_bag, tab 道具
+        """
+        if wait_stable:
+            self.wait_until_stable(
+                ClickButton(BAG_GRID_AREA, name='BAG_GRID'),
+                timer=Timer(0.3, count=1),
+                timeout=Timer(2, count=4),
+            )
+        counts = scan_bag_cards(self.device.image)
+        names = {c.item: c.cn for c in StarlinkCardKind.instances.values() if c.item}
+        logger.attr('BagCards', {names.get(k, k): v for k, v in counts.items() if v > 0})
+        record = CardStockRecord.for_config(self.config)
+        record.update_counts(counts, full=True)
+        record.save()
+        return counts
+
     @alasio_task('DataUpdate')
     def run(self):
         """
@@ -46,6 +74,7 @@ class DataUpdate(Weekly, Crisis):
 
         self.ui_ensure(page_bag)
         self.bag_currency_get()
+        self.bag_cards_get()
 
         self.ui_ensure(page_weekly_remnant)
         self.stamina_get()

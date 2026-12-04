@@ -45,6 +45,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.chest.chest import Chest
         Chest(config=self.config, device=self.device).run()
 
+    def CloudLogin(self):
+        from tasks.tool.cloud_login import CloudLogin
+        CloudLogin(config=self.config, device=self.device).run()
+
     def Crisis(self):
         from tasks.crisis.crisis import Crisis
         Crisis(config=self.config, device=self.device).run()
@@ -108,6 +112,10 @@ class TaskEntryGenerated(AlasioScheduler):
     def KiboDuel(self):
         from tasks.kiboduel.kiboduel import KiboDuel
         KiboDuel(config=self.config, device=self.device).run()
+
+    def Planner(self):
+        from tasks.planner.planner import Planner
+        Planner(config=self.config, device=self.device).run()
 
     def Redeem(self):
         from tasks.redeem.redeem import Redeem

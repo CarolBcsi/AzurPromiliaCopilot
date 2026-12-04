@@ -15,6 +15,7 @@ import heapq
 import math
 import os
 from array import array
+from collections import defaultdict
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -46,10 +47,12 @@ LOCATE_RES = 1.
 RETRY_FACTOR = 4
 # Triangles of a layer farther than this from a known height are another layer (a bridge over the ground)
 LAYER_TOL = 2.5
+# Triangle tag of water polygons (dev_tools/route_extract.py TAGS['water'] = 1)
+WATER_TAG = 1
 # Cells of the index of triangles by their box, metres
 BUCKET_M = 4.
-LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap'}
-LINK_COSTS = {1: 1., 2: 3., 3: 2., 4: 3.}
+LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap', 5: 'pad'}
+LINK_COSTS = {1: 1., 2: 3., 3: 2., 4: 3., 5: 4.}
 
 
 class LinkPoint(tuple):
@@ -71,6 +74,51 @@ class LinkPoint(tuple):
 def _cross(a, b, c):
     """> 0 if c is left of a -> b (x east, z north)"""
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _inside_mask(corners, point, tolerance=1e-6):
+    """Vectorized point-in-triangle mask for `(n, 3, 2)` corners."""
+    px, pz = float(point[0]), float(point[1])
+    e0, e1, e2 = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 1], corners[:, 0] - corners[:, 2]
+    d1 = e0[:, 0] * (pz - corners[:, 0, 1]) - e0[:, 1] * (px - corners[:, 0, 0])
+    d2 = e1[:, 0] * (pz - corners[:, 1, 1]) - e1[:, 1] * (px - corners[:, 1, 0])
+    d3 = e2[:, 0] * (pz - corners[:, 2, 1]) - e2[:, 1] * (px - corners[:, 2, 0])
+    return ~(((d1 < -tolerance) | (d2 < -tolerance) | (d3 < -tolerance))
+             & ((d1 > tolerance) | (d2 > tolerance) | (d3 > tolerance)))
+
+
+def prune_ground_span(start, span, clear_fn=None, min_step=2.5):
+    """Deduplicate (<0.25m) and prune collinear micro-clustered intermediate points in one ground span."""
+    if len(span) <= 1:
+        return list(span)
+    dedup, prev = [], start
+    for idx, pt in enumerate(span):
+        last = idx == len(span) - 1
+        if not last and math.dist(prev, pt) < 0.25:
+            continue
+        if last and dedup and not hasattr(dedup[-1], 'kind') and math.dist(dedup[-1], pt) < 0.25:
+            dedup.pop()
+        dedup.append(pt)
+        prev = pt
+    if len(dedup) <= 1 or min_step <= 0.:
+        return dedup
+    kept, prev = [], start
+    for idx, pt in enumerate(dedup):
+        if idx == len(dedup) - 1 or hasattr(pt, 'kind'):
+            kept.append(pt)
+            prev = pt
+            continue
+        nxt = dedup[idx + 1]
+        d1, d2 = math.dist(prev, pt), math.dist(pt, nxt)
+        span_len = math.dist(prev, nxt)
+        perp = abs((nxt[0] - prev[0]) * (prev[1] - pt[1])
+                   - (nxt[1] - prev[1]) * (prev[0] - pt[0])) / span_len if span_len > 1e-6 else 0.
+        micro = (d1 < min_step and d2 < min_step and perp <= 0.8) or (min(d1, d2) < min_step and perp <= 0.35)
+        if micro and (clear_fn is None or clear_fn(prev, nxt)):
+            continue
+        kept.append(pt)
+        prev = pt
+    return kept
 
 
 def funnel(start, goal, portals):
@@ -150,6 +198,8 @@ class NavMesh:
             np.asarray(components, np.int64), np.asarray(component_starts, np.int64),
             np.asarray(component_links, np.int64))
         self._reach = {}
+        self._hops = {}
+        self._comp_sizes = None
         self._buckets = None
         self.plane = plane
         self.vertices = np.asarray(vertices, np.float64).reshape(-1, 2)
@@ -298,8 +348,7 @@ class NavMesh:
             ab = b - a
             t = np.clip(((p - a) * ab).sum(axis=1) / np.maximum((ab * ab).sum(axis=1), 1e-12), 0., 1.)
             best = np.minimum(best, np.hypot(*(a + ab * t[:, None] - p).T))
-        inside = np.array([self.contains(int(t), point) for t in triangles], bool)
-        return np.where(inside, 0., best)
+        return np.where(_inside_mask(corners, p), 0., best)
 
     def locate(self, point, metres=LOCATE_M, part=None):
         """
@@ -360,18 +409,51 @@ class NavMesh:
             self._reach[component] = found
         return found
 
+    def _comp_sizes_arr(self):
+        if self._comp_sizes is None:
+            component = self.strong()[0]
+            self._comp_sizes = np.bincount(component, minlength=int(component.max(initial=-1)) + 1)
+        return self._comp_sizes
+
+    def _comp_hops(self, component):
+        """Minimum directed hops in the strong-component graph from `component`."""
+        hops = self._hops.get(component)
+        if hops is None:
+            _, starts, links = self.strong()
+            hops = {component: 0}
+            queue = [component]
+            head = 0
+            while head < len(queue):
+                c = queue[head]
+                head += 1
+                d = hops[c] + 1
+                for k in range(starts[c], starts[c + 1]):
+                    u = int(links[k])
+                    if u not in hops:
+                        hops[u] = d
+                        queue.append(u)
+            if len(self._hops) > 256:
+                self._hops.clear()
+            self._hops[component] = hops
+        return hops
+
     def _index(self):
         if self._buckets is None:
             corners = self.vertices[self.triangles]
             lo, hi = corners.min(axis=1), corners.max(axis=1)
-            i0, i1 = np.floor(lo[:, 0] / BUCKET_M).astype(np.int64), np.floor(hi[:, 0] / BUCKET_M).astype(np.int64)
-            j0, j1 = np.floor(lo[:, 1] / BUCKET_M).astype(np.int64), np.floor(hi[:, 1] / BUCKET_M).astype(np.int64)
-            buckets = {}
-            for t in range(len(self.triangles)):
-                for i in range(i0[t], i1[t] + 1):
-                    for j in range(j0[t], j1[t] + 1):
-                        buckets.setdefault((i, j), []).append(t)
-            self._buckets = buckets
+            i0 = np.floor(lo[:, 0] / BUCKET_M).astype(np.int64).tolist()
+            i1 = np.floor(hi[:, 0] / BUCKET_M).astype(np.int64).tolist()
+            j0 = np.floor(lo[:, 1] / BUCKET_M).astype(np.int64).tolist()
+            j1 = np.floor(hi[:, 1] / BUCKET_M).astype(np.int64).tolist()
+            buckets = defaultdict(list)
+            for t, (a0, a1, b0, b1) in enumerate(zip(i0, i1, j0, j1)):
+                if a0 == a1 and b0 == b1:
+                    buckets[(a0, b0)].append(t)
+                else:
+                    for i in range(a0, a1 + 1):
+                        for j in range(b0, b1 + 1):
+                            buckets[(i, j)].append(t)
+            self._buckets = dict(buckets)
         return self._buckets
 
     def height(self, triangle, point):
@@ -387,30 +469,56 @@ class NavMesh:
         v = ((cz - az) * (point[0] - cx) + (ax - cx) * (point[1] - cz)) / den
         return float(u * ya + v * yb + (1 - u - v) * yc)
 
-    def candidates(self, point, radius=0., height=None):
-        """
-        Triangles at (x, z) on every layer, or within `radius` metres (2D) of it; with a height, only the layers
-        within LAYER_TOL of it (all of them if none is). Off the mesh with radius 0, the nearest within LOCATE_M.
-
-        Returns:
-            list[int]: nearest first
-        """
-        reach = max(radius, 0.)
+    def _bucket_candidates(self, point, reach):
         index = self._index()
         i0, i1 = int(math.floor((point[0] - reach) / BUCKET_M)), int(math.floor((point[0] + reach) / BUCKET_M))
         j0, j1 = int(math.floor((point[1] - reach) / BUCKET_M)), int(math.floor((point[1] + reach) / BUCKET_M))
-        near = sorted({t for i in range(i0, i1 + 1) for j in range(j0, j1 + 1) for t in index.get((i, j), ())})
-        found = []
-        if near:
-            d = self.distance(near, point)
-            found = [(float(dd), t) for dd, t in zip(d, near) if dd <= reach + 1e-9]
+        if reach == 0. and i0 == i1 and j0 == j1:
+            near = index.get((i0, j0))
+        else:
+            near = sorted({t for i in range(i0, i1 + 1) for j in range(j0, j1 + 1) for t in index.get((i, j), ())})
+        if not near:
+            return []
+        if reach == 0.:
+            c = self.vertices[self.triangles[near]]
+            return [(0., near[k]) for k in np.flatnonzero(_inside_mask(c, point)).tolist()]
+        d = self.distance(near, point)
+        return [(float(dd), t) for dd, t in zip(d, near) if dd <= reach + 1e-9]
+
+    def _candidates(self, point, radius=0., height=None):
+        """Return candidate ``(dd, triangle)`` pairs sorted by 2D distance, layer height, land over water, size."""
+        reach = max(radius, 0.)
+        found = self._bucket_candidates(point, reach)
+        has_y = height is not None and self.vertex_y is not None
+        if has_y and found:
+            found = [(dd, t) for dd, t in found if abs(self.height(t, point) - height) <= LAYER_TOL]
         if not found and reach < LOCATE_M:
-            t = self.locate(point)
-            found = [(0., t)] if t >= 0 else []
-        if height is not None and self.vertex_y is not None and len(found) > 1:
-            layer = [(dd, t) for dd, t in found if abs(self.height(t, point) - height) <= LAYER_TOL]
-            found = layer or found
-        return [t for _, t in sorted(found)]
+            if has_y:
+                near = self._bucket_candidates(point, LOCATE_M)
+                found = [(dd, t) for dd, t in near if abs(self.height(t, point) - height) <= LAYER_TOL]
+            else:
+                t = self.locate(point)
+                found = [(0., t)] if t >= 0 else []
+        if len(found) > 1:
+            comp = self.strong()[0]
+            comp_sizes = self._comp_sizes_arr()
+            found.sort(key=lambda item: (
+                round(item[0], 1),
+                abs(self.height(item[1], point) - height) if has_y else 0.,
+                int(self.tags[item[1]] == WATER_TAG),
+                -int(comp_sizes[int(comp[item[1]])]),
+            ))
+        return found
+
+    def candidates(self, point, radius=0., height=None):
+        """
+        Triangles at (x, z) on every layer, or within `radius` metres (2D) of it; with a height, only the layers
+        within LAYER_TOL of it. Off the mesh with radius < LOCATE_M, the nearest within LOCATE_M.
+
+        Returns:
+            list[int]: best-ranked first
+        """
+        return [t for _, t in self._candidates(point, radius=radius, height=height)]
 
     def reaches(self, a, b, radius=0., heights=None):
         """
@@ -461,10 +569,16 @@ class NavMesh:
         best = {start: 0.}
         entry = {start: (a[0], a[1])}
         came = {}
-        queue = [(math.hypot(bx - a[0], bz - a[1]) * lowest, 0., start)]
+        inf = math.inf
+        hypot = math.hypot
+        heappush, heappop = heapq.heappush, heapq.heappop
+        best_get = best.get
+        queue = [(hypot(bx - a[0], bz - a[1]) * lowest, 0., start)]
         expanded = 0
         while queue:
-            _, g, t = heapq.heappop(queue)
+            _, g, t = heappop(queue)
+            if g > best_get(t, inf):
+                continue
             expanded += 1
             if expanded > limit:
                 return None, 'limit'
@@ -474,8 +588,6 @@ class NavMesh:
                     k, t = came[t]
                     path.append(k)
                 return path[::-1], 'found'
-            if g > best.get(t, math.inf):
-                continue
             ex, ez = entry[t]
             ft = factor[t]
             for k in range(starts[t], starts[t + 1]):
@@ -487,14 +599,14 @@ class NavMesh:
                     clipped = True
                     continue
                 nx, nz = enter_x[k], enter_z[k]
-                ng = g + math.hypot(x - ex, z - ez) * ft + extra[k]
+                ng = g + hypot(x - ex, z - ez) * ft + extra[k]
                 if u == goal:
-                    ng += math.hypot(bx - nx, bz - nz) * factor[u]
-                if ng < best.get(u, math.inf):
+                    ng += hypot(bx - nx, bz - nz) * factor[u]
+                if ng < best_get(u, inf):
                     best[u] = ng
                     entry[u] = (nx, nz)
                     came[u] = (k, t)
-                    heapq.heappush(queue, (ng + math.hypot(bx - nx, bz - nz) * lowest, ng, u))
+                    heappush(queue, (ng + hypot(bx - nx, bz - nz) * lowest, ng, u))
         return None, 'margin' if clipped else 'exhausted'
 
     def _portal(self, edge, t):
@@ -531,13 +643,41 @@ class NavMesh:
         a = (float(a[0]), float(a[1]))
         b = (float(b[0]), float(b[1]))
         ya, yb = heights if heights is not None else (None, None)
-        starts, goals = self.candidates(a, 0., ya), self.candidates(b, radius, yb)
+        starts = self._candidates(a, 0., ya)
+        goals = self._candidates(b, radius, yb)
         if not starts or not goals:
             return NavRoute([], 'endpoint_unknown', 'start' if not starts else 'goal')
         component = self.strong()[0]
-        pairs = [(s, g) for s in starts for g in goals if self._reachable(int(component[s]))[int(component[g])]]
+        pairs = [(s, g) for _, s in starts for _, g in goals if self._reachable(int(component[s]))[int(component[g])]]
         if not pairs:
             return NavRoute([], 'no_route', 'graph')
+        if len(pairs) > 1:
+            comp_sizes = self._comp_sizes_arr()
+            goal_dd = {g: dd for dd, g in goals}
+            if self.vertex_y is not None:
+                ha = {s: self.height(s, a) for _, s in starts}
+                hb = {g: self.height(g, b) for _, g in goals}
+            else:
+                ha = hb = None
+
+            def _pair_key(pair):
+                s, g = pair
+                cs, cg = int(component[s]), int(component[g])
+                hops = 0 if cs == cg else self._comp_hops(cs).get(cg, 10 ** 6)
+                dh = 0.
+                if ha is not None:
+                    if ya is not None and yb is not None:
+                        dh = abs(ha[s] - ya) + abs(hb[g] - yb)
+                    elif ya is not None:
+                        dh = abs(ha[s] - ya) + abs(hb[g] - ha[s])
+                    elif yb is not None:
+                        dh = abs(hb[g] - yb) + abs(ha[s] - hb[g])
+                    else:
+                        dh = abs(ha[s] - hb[g])
+                water = int(self.tags[s] == WATER_TAG) + int(self.tags[g] == WATER_TAG)
+                return round(goal_dd[g], 1), hops, round(dh, 1), water, -(int(comp_sizes[cs]) + int(comp_sizes[cg]))
+
+            pairs.sort(key=_pair_key)
         start, goal = pairs[0]
         end = b if self.contains(goal, b) else self._nearest_point(goal, b)
         if start == goal:
@@ -568,6 +708,23 @@ class NavMesh:
                 best, found = d, (round(float(c[0]), 2), round(float(c[1]), 2))
         return found
 
+    def _clean_points(self, start, points):
+        """Clean ground spans while preserving LinkPoint takeoffs, their landings, and the goal."""
+        out, span, cur = [], [], start
+        it = iter(points)
+        for pt in it:
+            span.append(pt)
+            if getattr(pt, 'kind', None) is not None:
+                out += prune_ground_span(cur, span, min_step=0.)
+                landing = next(it, None)
+                if landing is None:
+                    return out
+                out.append(landing)
+                cur, span = landing, []
+        if span:
+            out += prune_ground_span(cur, span, min_step=0.)
+        return out
+
     def _points(self, corridor, start, a, b):
         out, portals, here, t = [], [], a, start
         for k in corridor:
@@ -577,14 +734,14 @@ class NavMesh:
             else:
                 link = edge - self._normal
                 x0, z0, y0, x1, z1, y1 = self.link_points[link].tolist()
-                out += [(round(x, 2), round(z, 2)) for x, z in funnel(here, (x0, z0), portals)[:-1]]
+                out += [(round(float(x), 2), round(float(z), 2)) for x, z in funnel(here, (x0, z0), portals)[:-1]]
                 kind = LINK_KINDS.get(int(self.link_kinds[link]), 'jump')
                 out.append(LinkPoint(round(x0, 2), round(z0, 2), kind, round(y1 - y0, 2)))
                 out.append((round(x1, 2), round(z1, 2)))
                 portals, here = [], (x1, z1)
             t = self._links[k]
-        out += [(round(x, 2), round(z, 2)) for x, z in funnel(here, b, portals)[:-1]]
-        return out + [b]
+        out += [(round(float(x), 2), round(float(z), 2)) for x, z in funnel(here, b, portals)[:-1]]
+        return self._clean_points(a, out + [b])
 
     def path(self, a, b, blocked=frozenset()):
         """

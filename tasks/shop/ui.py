@@ -1,9 +1,9 @@
 """
 The goods grids of the shops that sell for a soft currency, read the same way in every shop
 (ALAS module/shop/base.py ShopBase, ShopItemGrid): the cards on screen are found by their names, the ShopGoods
-keywords of the shop (matched_ocr); under each name the card shows what is left of its limit
+keywords of the shop (detect_and_ocr); under each name the card shows what is left of its limit
 (本周限购:1/1, 永久限购:2) and its price, a card above the 星识等级 of the account says 星识等级25级解锁.
-The grid is dragged (DragList) until every card was seen.
+The grid is dragged (DragList) until every wanted card or section was seen.
 
 Goods of one name are told apart by the price read and the period of the limit (追忆的丝绪 for 1000, 2000 and
 4000 闪亮的硬币); goods equal in all of it (纯粹忆痕 2030101 and 2030201: 3000, 永久限购 2) are the same to the
@@ -15,11 +15,12 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from alasio.base.image.imfile import crop
 from alasio.logger import logger
 
 from assets.freebies.asset import SHOP_DIALOG_CLOSE
 from module.base.button import ClickButton
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Ocr, OcrResultButton, to_halfwidth
 from tasks.base.ui import UI
 from tasks.shop.keywords import ShopGoods
 from tasks.shop.planner import Offer
@@ -34,6 +35,9 @@ LOCK_TEXT = '解锁'
 SOLD_TEXT = '售罄'
 # Views of a grid read at most: 闪亮奇珍 is the longest, 111 goods in 20 rows and 5 sections, about 17 views
 SCAN_VIEWS = 24
+# Unlocked, unsold card pictures sit over a light halo (mean >= 157, p95 >= 246); locked/sold dim below 108/203
+_STATE_BRIGHT_MEAN = 135.0
+_STATE_BRIGHT_P95 = 225.0
 
 
 def parse_price(text):
@@ -110,6 +114,57 @@ class LimitOcr(Ocr):
     ]}
 
 
+def _boxes_in(det_results, area, pad_x=4, pad_y=2):
+    x1, y1, x2, y2 = area[0] - pad_x, area[1] - pad_y, area[2] + pad_x, area[3] + pad_y
+    hits = [r for r in det_results if x1 <= (r.box[0] + r.box[2]) * 0.5 <= x2
+            and y1 <= (r.box[1] + r.box[3]) * 0.5 <= y2]
+    hits.sort(key=lambda r: r.box[0])
+    return hits
+
+
+def _apply_limit_replace(text):
+    text = to_halfwidth(text).strip()
+    for pat, rep in LimitOcr.OCR_REPLACE['cn']:
+        text = re.sub(pat, rep, text)
+    return text
+
+
+def _det_limit(det_results, limit_areas):
+    """Try parsing a limit line from already-detected grid boxes before cropping."""
+    for area in limit_areas:
+        boxes = _boxes_in(det_results, area, pad_x=4, pad_y=1)
+        if not boxes:
+            continue
+        text = _apply_limit_replace(' '.join(r.ocr_text for r in boxes))
+        if LIMIT_TEXT in text:
+            period, left = parse_limit(text)
+            if left >= 0 and (period or SOLD_TEXT in text):
+                return period, left
+    return None
+
+
+def _is_bright_empty(image, area):
+    patch = crop(image, area, copy=False)
+    if patch.size == 0:
+        return False
+    gray = patch.mean(axis=2)
+    return float(gray.mean()) >= _STATE_BRIGHT_MEAN and float(np.percentile(gray, 95)) >= _STATE_BRIGHT_P95
+
+
+def _det_state(det_results, image, state_area):
+    """Reuse grid detections or bright-background check for card state, falling back to single-line OCR."""
+    if state_area is None:
+        return ''
+    boxes = _boxes_in(det_results, state_area, pad_x=4, pad_y=4)
+    if boxes:
+        text = ' '.join(r.ocr_text for r in boxes)
+        if LOCK_TEXT in text or SOLD_TEXT in text:
+            return text
+    if _is_bright_empty(image, state_area):
+        return ''
+    return Ocr(state_area, name='OCR_SHOP_STATE').ocr_single_line(image)
+
+
 @dataclass
 class ShopCard:
     goods: ShopGoods
@@ -121,6 +176,8 @@ class ShopCard:
     price: int
     # Above the 星识等级 of the account
     locked: bool = False
+    # Scan view index where the card was seen, -1 if unknown
+    view: int = -1
 
     def __str__(self):
         state = 'locked' if self.locked else f'left {self.left}'
@@ -132,7 +189,7 @@ class ShopGrid:
     Where a shop page shows its cards: the view, a card around the box of each name, the limit line, the state
     over the picture (星识等级25级解锁, 已售罄) and the price bar of the card, and the DragList that moves the grid.
     Subclasses place the parts of a card. The OCR of the whole view finds the names; the small texts of a card are
-    read line by line, a detection over the view misses some of them (4 of 6 limit lines of a row of 闪亮奇珍).
+    reused from view detection when clear and read line by line on fallback.
     """
 
     def __init__(self, name, area, drag):
@@ -289,90 +346,192 @@ class ShopUI(UI):
             return True
         return False
 
-    def shop_cards(self, grid, candidates):
+    def _read_cards(self, grid, candidates, wanted_names=None, skip_goods=None, read_unique_price=True):
         """
-        The cards whole in view.
-
-        Args:
-            grid (ShopGrid):
-            candidates (list[ShopGoods]): Goods of the shop(s) of the page
+        Read cards whole in view, optionally skipping non-wanted names, already-seen unique cards,
+        and PriceBarOcr on unique-name cards.
 
         Returns:
-            list[ShopCard]: Row by row from the top, left to right
+            tuple[list[ShopCard], list[ShopGoods]]: (cards, matched keywords inside view)
         """
         image = self.device.image
-        names = grid.ocr.matched_ocr(image, ShopGoods, candidates=candidates)
+        cache = getattr(self, '_shop_det_cache', None)
+        if cache is not None and cache[0] == grid.name and cache[1] is image:
+            det_results = cache[2]
+        else:
+            det_results = grid.ocr.detect_and_ocr(image)
+            self._shop_det_cache = (grid.name, image, det_results)
+        names = []
+        for result in det_results:
+            keyword = grid.ocr._match_result(result.ocr_text, [ShopGoods], candidates=candidates)
+            if keyword is not None:
+                names.append(OcrResultButton(result, keyword))
+        logger.attr(f'{grid.ocr.name} matched', [str(r.matched_keyword) for r in names])
+
+        by_name = {}
+        for g in candidates:
+            by_name.setdefault(g.cn, []).append(g)
+
         cards = []
+        matched_keywords = []
         taken = {}
         for result in reading_order(names):
             box = result.box
             card = grid.card(box)
             if not grid.inside(card):
                 continue
-            period, left = '', -1
-            for area in grid.limits(box, card):
-                text = LimitOcr(area, name='OCR_SHOP_LIMIT').ocr_single_line(image)
-                if LIMIT_TEXT in text:
-                    period, left = parse_limit(text)
-                    break
-            state = grid.state(box, card)
-            state = Ocr(state, name='OCR_SHOP_STATE').ocr_single_line(image) if state is not None else ''
+            keyword = result.matched_keyword
+            matched_keywords.append(keyword)
+            if wanted_names is not None and keyword.cn not in wanted_names:
+                continue
+            same = by_name.get(keyword.cn, [])
+            if skip_goods is not None and len(same) == 1:
+                cand = same[0]
+                prev = skip_goods.get(cand)
+                if prev is not None and prev.left >= 0:
+                    cards.append(ShopCard(goods=cand, button=ClickButton(card, name=f'SHOP_CARD_{cand.id}'),
+                                          left=prev.left, price=prev.price, locked=prev.locked, view=prev.view))
+                    continue
+
+            limit_areas = grid.limits(box, card)
+            det_limit = _det_limit(det_results, limit_areas)
+            if det_limit is not None:
+                period, left = det_limit
+            else:
+                period, left = '', -1
+                for area in limit_areas:
+                    text = LimitOcr(area, name='OCR_SHOP_LIMIT').ocr_single_line(image)
+                    if LIMIT_TEXT in text:
+                        period, left = parse_limit(text)
+                        break
+
+            state = _det_state(det_results, image, grid.state(box, card))
             if SOLD_TEXT in state:
                 left = 0
-            price = PriceBarOcr(grid.price(box, card), name='OCR_SHOP_PRICE').ocr_single_line(image)
-            goods = match_goods(result.matched_keyword, candidates, price, period, left, taken)
+            locked = LOCK_TEXT in state
+            if not read_unique_price and (len(same) == 1 or locked):
+                price = -1 if locked else same[0].price
+            else:
+                price = PriceBarOcr(grid.price(box, card), name='OCR_SHOP_PRICE').ocr_single_line(image)
+            goods = match_goods(keyword, candidates, price, period, left, taken)
             cards.append(ShopCard(goods=goods, button=ClickButton(card, name=f'SHOP_CARD_{goods.id}'),
-                                  left=left, price=price, locked=LOCK_TEXT in state))
+                                  left=left, price=price, locked=locked))
         logger.attr(grid.name, ', '.join(str(c) for c in cards) or 'no card')
+        return cards, matched_keywords
+
+    def shop_cards(self, grid, candidates, wanted_names=None, skip_goods=None, read_unique_price=True):
+        """
+        The cards whole in view.
+
+        Args:
+            grid (ShopGrid):
+            candidates (list[ShopGoods]): Goods of the shop(s) of the page
+            wanted_names (set[str] | None): If set, skip limit/state/price OCR for other card names
+            skip_goods (dict[ShopGoods, ShopCard] | None): Reuse unique-name cards already read with left >= 0
+            read_unique_price (bool): If False, skip PriceBarOcr for cards whose cn is unique in candidates
+
+        Returns:
+            list[ShopCard]: Row by row from the top, left to right
+        """
+        cards, _ = self._read_cards(grid, candidates, wanted_names=wanted_names, skip_goods=skip_goods,
+                                    read_unique_price=read_unique_price)
         return cards
 
     def shop_settle(self, grid):
         """The cards fade in with the page and after a tab, read them once they stand still"""
         self.wait_until_stable(ClickButton(grid.area, name=grid.name))
 
-    def shop_scan(self, grid, candidates, wanted=None):
+    def shop_drag_to_start(self, grid):
+        """Drag backward until two consecutive drags stop moving the grid."""
+        logger.info(f'{grid.drag} drag to start')
+        stays = 0
+        for _ in range(SCAN_VIEWS):
+            if grid.drag.drag(self, forward=False):
+                stays = 0
+            else:
+                stays += 1
+                if stays >= 2:
+                    break
+
+    def shop_insight(self, grid, find, forward=True):
+        """Drag in `forward` direction and check `find()` only when the grid moved; stop on 2 non-moving drags."""
+        logger.info(f'Insight {grid.drag}, forward={forward}')
+        stays = 0
+        for _ in range(SCAN_VIEWS):
+            if grid.drag.drag(self, forward=forward):
+                stays = 0
+                card = find()
+                if card is not None:
+                    return card
+            else:
+                stays += 1
+                if stays >= 2:
+                    logger.info(f'{grid.drag} ended without a find')
+                    return None
+        return None
+
+    def shop_scan(self, grid, candidates, wanted=None, sections=None):
         """
-        Every card of the grid: read the view, drag on until the grid stops moving.
+        Every card of the grid: read the view, drag on until every wanted item/section is seen or the grid stops.
 
         Args:
             grid (ShopGrid):
             candidates (list[ShopGoods]):
             wanted (list[ShopGoods]): The scan ends once these were seen, e.g. the goods the filter may buy;
                 None for every candidate
+            sections (tuple[int, ...] | list[int] | None): Ordered shop section IDs; stops once a later section
+                past the last wanted section enters view
 
         Returns:
             dict[ShopGoods, ShopCard]: In the order seen
 
         Pages:
             in: the page of the grid
-            out: the page of the grid, at its end
+            out: the page of the grid, where the scan ended
         """
         logger.hr(f'Shop scan {grid.name}', level=3)
         if wanted is None:
             wanted = candidates
+        wanted_names = {g.cn for g in wanted}
+        section_idx = {shop_id: i for i, shop_id in enumerate(sections)} if sections else {}
+        wanted_secs = [section_idx[g.shop] for g in wanted if g.shop in section_idx]
+        last_section = max(wanted_secs) if wanted_secs else None
+
         # a grid stays where it was left, a tab opened again does not move it back (live: a scan from the end of
         # 危机讨伐 saw only its last goods and the plan spent everything on them)
         self.shop_settle(grid)
-        grid.drag.drag_to_start(self)
+        self.shop_drag_to_start(grid)
         seen = {}
         stays = 0
+        view_idx = 0
         for _ in range(SCAN_VIEWS):
+            past_wanted = False
             if stays == 0:
-                for card in self.shop_cards(grid, candidates):
+                cards, matched_keywords = self._read_cards(
+                    grid, candidates, wanted_names=wanted_names, skip_goods=seen, read_unique_price=False)
+                for card in cards:
                     # a limit line misread in one view is read in the next (live: 潜能训练补给 left -1, then 5)
                     if card.goods not in seen or (seen[card.goods].left < 0 <= card.left):
+                        card.view = view_idx
                         seen[card.goods] = card
+                if last_section is not None:
+                    past_wanted = any(section_idx.get(kw.shop, -1) > last_section for kw in matched_keywords)
             if all(goods in seen for goods in wanted):
                 logger.info('Every goods that may be bought is seen')
                 break
+            if past_wanted:
+                logger.info('Reached section past wanted goods, stop scan')
+                break
             if grid.drag.drag(self):
                 stays = 0
+                view_idx += 1
             else:
                 # the end, or a drag the game missed
                 stays += 1
                 if stays >= 2:
                     break
-        missing = [g for g in candidates if g not in seen]
+        self._shop_scan_view = view_idx
+        missing = [g for g in wanted if g not in seen]
         if missing:
             logger.info(f'Not on the page: {", ".join(f"{g.cn}({g.id})" for g in missing)}')
         return seen
@@ -390,18 +549,19 @@ class ShopUI(UI):
         Returns:
             ShopCard | None:
         """
+        wanted_names = {goods.cn}
 
         def find():
-            for card in self.shop_cards(grid, candidates):
+            for card in self.shop_cards(grid, candidates, wanted_names=wanted_names, read_unique_price=False):
                 if card.goods == goods or same_goods(card.goods, goods):
                     return card
             return None
 
         card = find()
         if card is None:
-            card = grid.drag.insight(self, find, forward=forward)
+            card = self.shop_insight(grid, find, forward=forward)
         if card is None:
-            card = grid.drag.insight(self, find, forward=not forward)
+            card = self.shop_insight(grid, find, forward=not forward)
         if card is None:
             logger.warning(f'{goods.cn}({goods.id}) not found')
         return card

@@ -10,6 +10,8 @@ class TestDataUpdate:
         assert main.ui_get_current_page() == page_bag
         assert OCR_BAG_CRYSTAL.ocr_single_line(main.device.image) == 6728
         assert OCR_BAG_UNI.ocr_single_line(main.device.image) == 437242
+        cards = main.bag_cards_get(wait_stable=False)
+        assert cards[1000002] == 73 and cards[1000003] == 4 and cards[1000091] == 1
 
     @image('crisis/catalog.webp')
     def test_crisis_keys(self, main: DataUpdate):

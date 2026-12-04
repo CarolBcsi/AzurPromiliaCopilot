@@ -23,11 +23,14 @@ class TestAbyssPages:
     def test_modes(self, main: Abyss):
         # The mode page: 塑流圜影 0/21 open, 恒溯圜影 locked, 汐变圜影 0/21 locked with its reset timer
         assert main.ui_get_current_page() == page_abyss
+        # The label of 塑流圜影 at the bottom left
+        label = main.abyss_mode_label(SULIU)
+        assert label.box[0] < 400 and label.box[1] > 450
+        assert not main.is_abyss_mode_locked()
+        # Clicked only once a second read finds it at the same place (the ring turns in)
         with pytest.raises(ScreenshotNotProvided):
             main.abyss_mode_enter(SULIU)
-        click = main.device.clicks[-1]
-        # The label of 塑流圜影 at the bottom left
-        assert click.area[0] < 400 and click.area[1] > 450
+        assert not main.device.clicks
 
     @image('abyss/stages.webp')
     def test_stages(self, main: Abyss):
@@ -80,6 +83,7 @@ class TestAbyssPages:
     def test_locked_toast(self, main: Abyss):
         # A tap on 恒溯圜影: 需要通关上一难度才能解锁, the mode page stays
         assert main.ui_get_current_page() == page_abyss
+        assert main.is_abyss_mode_locked()
 
 
 class TestAbyssData:

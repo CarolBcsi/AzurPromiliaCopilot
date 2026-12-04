@@ -26,3 +26,155 @@ Grow:
     UniReserve:
       value: 100000
       range: 0~99999999
+
+# 养成规划: what the planned characters still need to reach their targets, read from the account each day and
+# counted from the game data; the daily commissions farm it (Dungeon.Stage auto)
+Planner:
+  args:
+    # auto: the current team, raised to what the account allows, the weakest first;
+    # custom: the characters below, the first one first
+    Mode:
+      value: auto
+      option: [ auto, custom ]
+    # The experience of the levels of the next 星识 cap, ahead of time and after everything else
+    NextCap: true
+
+# A character of the custom plan. Character: team1 .. team3 the member of the current team in that slot, avatar the
+# player's own, or a character by name; its option list is set by module/config/gen.py
+PlannerCharacter1:
+  args:
+    Character:
+      value: team1
+      option: [ none, team1, team2, team3, avatar ]
+    # Level to reach, 0: the cap of the account's 星识等级
+    Level:
+      value: 0
+      range: 0~100
+    Soul: true
+    Gear: true
+    Star: true
+    Kibo: true
+
+PlannerCharacter2:
+  args:
+    Character:
+      value: team2
+      option: [ none, team1, team2, team3, avatar ]
+    Level:
+      value: 0
+      range: 0~100
+    Soul: true
+    Gear: true
+    Star: true
+    Kibo: true
+
+PlannerCharacter3:
+  args:
+    Character:
+      value: team3
+      option: [ none, team1, team2, team3, avatar ]
+    Level:
+      value: 0
+      range: 0~100
+    Soul: true
+    Gear: true
+    Star: true
+    Kibo: true
+
+PlannerCharacter4:
+  args:
+    Character:
+      value: none
+      option: [ none, team1, team2, team3, avatar ]
+    Level:
+      value: 0
+      range: 0~100
+    Soul: true
+    Gear: true
+    Star: true
+    Kibo: true
+
+# The plan as a whole: the share of its stamina-farmable needs already there, and the days of farming left
+PlanOverall:
+  parent: DashboardPlanner
+  dashboard_color: "#e8a33d"
+
+# Experience of characters and 灵子 (星脉结晶): owned / needed by the plan, and the days of farming left
+PlanExp:
+  parent: DashboardPlanner
+  dashboard_color: "#7d9cf0"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+PlanUni:
+  parent: DashboardPlanner
+  dashboard_color: "#c9c9c9"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+# Kibo experience (星语果), no stage of the stamina gives it
+PlanFruit:
+  parent: DashboardPlanner
+  dashboard_color: "#8fd18b"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+# A planned character in the order it is served: its progress to its targets; Eta is '<name> <days>'
+PlanCharacter1:
+  parent: DashboardPlanner
+  dashboard_color: "#f07c9a"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+PlanCharacter2:
+  parent: DashboardPlanner
+  dashboard_color: "#f0a07c"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+PlanCharacter3:
+  parent: DashboardPlanner
+  dashboard_color: "#d07cf0"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+PlanCharacter4:
+  parent: DashboardPlanner
+  dashboard_color: "#7cc8f0"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0

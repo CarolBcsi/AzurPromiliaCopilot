@@ -42,6 +42,9 @@ class GrowLine(Keyword):
     levels: Tuple[LevelStep, ...]
     # Breakthrough ranks from the lowest, () if there are none (characters, kibo)
     ranks: Tuple[RankStep, ...]
+    # 尤尼 a level-up costs per experience point (game constants HERO / WEAPON / PET_LEVELUP_GOLD, ‱): 0.2 for
+    # characters and 灵子, 0 for kibo
+    gold_per_exp: float = 0.
 
     @classmethod
     def hero(cls) -> 'GrowLine':
@@ -185,3 +188,135 @@ class Soul(Keyword):
     @property
     def line(self) -> 'GrowLine':
         return GrowLine.soul(self.rarity)
+
+
+@dataclass(repr=False, eq=False)
+class TalentRank(Keyword):
+    """A 星赐临阶 rank of a character (talent_rank), cn is the character's name; TalentRank.of(hero) gives its ranks"""
+    instances: ClassVar = {}
+
+    hero: int
+    # 1 .. 12, I .. XII on the page
+    rank: int
+    # The 5 TalentRune ids slotted at this rank, in table order, repeats kept
+    runes: Tuple[int, ...]
+    # The 临阶 to the next rank: ((table, id, amount), ...), 尤尼 and from VI a boss material; () at the last rank
+    cost: Tuple[tuple, ...]
+    # Character level this rank asks (rankLevelLimit): 1 for II .. IV, 60, 70, 80, 90, 100 from V
+    level: int
+    # Raw condition and attributes of the table
+    condition: str = ''
+    attributes: str = ''
+    visible: bool = True
+
+    @classmethod
+    def of(cls, hero) -> list:
+        """Ranks of a character, the lowest first"""
+        return sorted((r for r in cls.instances.values() if r.hero == hero), key=lambda r: r.rank)
+
+    @property
+    def rune_keywords(self) -> list:
+        return [TalentRune.find(i) for i in self.runes]
+
+
+@dataclass(repr=False, eq=False)
+class TalentRune(Keyword):
+    """A 星赐 rune (talent_rune), cn is its item name, e.g. 狼神之影·烁"""
+    instances: ClassVar = {}
+
+    # common_item id of the rune
+    item: int
+    # Item rarity: 0 荧, 1 烁, 2 辉, 3 耀, 4 煌
+    quality: int
+    # The tier of the name, e.g. '烁'
+    tier: str
+    # 尤尼 to slot it (equipRuneThroughCoin)
+    uni: int
+    # What slotting it also takes: ((table, id, amount), ...), the particles (currency 700 ..) and items
+    cost: Tuple[tuple, ...]
+    # (skill slot, levels) the rune raises, () for an attribute rune
+    skill: Tuple[int, ...] = ()
+    attributes: str = ''
+    # 'ATTRGIFT' (属性·星赐) or 'SKILLGIFT' (技能·星赐)
+    type: str = ''
+    # Obtained as it is (from boxes and drops), else only made (RuneRecipe)
+    drop: bool = True
+
+    @classmethod
+    def of_item(cls, item) -> Optional['TalentRune']:
+        for rune in cls.instances.values():
+            if rune.item == item:
+                return rune
+        return None
+
+
+@dataclass(repr=False, eq=False)
+class RuneRecipe(Keyword):
+    """A rune made from runes (talent_rune_compose), id and cn are the made rune item's"""
+    instances: ClassVar = {}
+
+    # ((table, id, amount), ...)
+    materials: Tuple[tuple, ...]
+    # Raw unlock condition, e.g. '13044#1#1' (主线委托 stage 1 cleared)
+    condition: str = ''
+
+
+@dataclass(repr=False, eq=False)
+class RuneBox(Keyword):
+    """An item whose gift list has runes (星赐启辉礼盒, 首领星赐秘礼), id and cn are the item's"""
+    instances: ClassVar = {}
+
+    # ((table, id, amount), ...) as giftBagReward lists them
+    contents: Tuple[tuple, ...]
+    # common_item.useType, raw
+    use_type: int = 0
+
+
+@dataclass(repr=False, eq=False)
+class Gear(Keyword):
+    """
+    A piece of gear (accessory), cn is its name, e.g. 卓行先锋之戒 (the 装备替换 page adds +level). levels[n] is the
+    cost from level n to n + 1, () at the max level.
+    """
+    instances: ClassVar = {}
+
+    # 0 .. 4
+    rarity: int
+    # 1 weapon, 2 body, 3 legs, 4 earring, 5 ring (accessory.type)
+    slot: int
+    # accessory.setId, 0 if none
+    set: int
+    position: int
+    # Costs to the next level per level: (((table, id, amount), ...), ...)
+    levels: Tuple[Tuple[tuple, ...], ...]
+    element: int = 0
+
+    @property
+    def max_level(self) -> int:
+        return len(self.levels) - 1
+
+    def cost(self, level, target=None) -> dict:
+        """
+        Args:
+            level (int): Current level
+            target (int): Level to reach, the max level if None
+
+        Returns:
+            dict: (table, id) -> amount from `level` to `target`
+        """
+        target = self.max_level if target is None else min(target, self.max_level)
+        out = {}
+        for step in self.levels[level:target]:
+            for table, ident, amount in step:
+                out[(table, ident)] = out.get((table, ident), 0) + (amount or 0)
+        return out
+
+
+@dataclass(repr=False, eq=False)
+class GearQuality(Keyword):
+    """A 品阶 of gear (accessory_quality): 新手, 进阶, 精良, 史诗, 传奇"""
+    instances: ClassVar = {}
+
+    # Share of the attributes it gives, ‱
+    value: int
+

@@ -13,6 +13,10 @@ class WeeklyStage(NamedTuple):
     cost: tuple
     recommended_level: int
     unlock: str
+    # Elements of the stage's enemies (Element / element_type ids), the boss first; () if not known
+    enemy_elements: Tuple[int, ...] = ()
+    # What a claim of this difficulty gives (dungeon_weekly.rewardShow): ((table, id, amount), ...)
+    rewards: Tuple[tuple, ...] = ()
 
 
 @dataclass(repr=False, eq=False)

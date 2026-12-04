@@ -23,6 +23,7 @@ from alasio.logger import logger
 
 from tasks.chest.chest import ChestOpen
 from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.map.bigmap.bigmap import MAP_TAP_AREA, classify_teleport_icon
 from tasks.map.bigmap.track import marker_position, tracked_marker
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport, WorldInteraction_31
@@ -34,13 +35,18 @@ from tasks.map.route.walk import load_walk
 EXPLORE_PLANES = (100000, 101000)
 # Kinds of teleports activated by going there
 EXPLORE_KINDS = ('star_node', 'simple_node')
-# Metres of walk (on and off the roads) from an activated landing to a node that is tried
+# Metres of walk (on and off the roads) from an activated landing to a node that is tried; once none is that near,
+# the farther ones up to EXPLORE_FAR_WALK: with the walk of the mesh (dash, detours, layers) a node 871 m away is
+# walked to (花林幽境·简易节点 from 迷迹森林, never tried at 700)
 EXPLORE_WALK = 700.
+EXPLORE_FAR_WALK = 1000.
 # The same on a map all fog, where the walk homes on the marker of the node: the first 星脉节点 of 弗利斯城邦 is 817 m
 # from its landing on the navmesh grid (弗利斯城·星脉节点), every other one farther
 EXPLORE_FOG_WALK = 1000.
-# Metres from the node object that count as arrived, the row 激活星脉节点 shows within 6 m
+# Metres from the node object that count as arrived, the row 激活星脉节点 shows within 6 m (WorldInteraction 31
+# range 6): a walk planned to the node may stop at the mesh's edge within that range
 EXPLORE_THRESHOLD = 3.
+EXPLORE_ROW_RANGE = 5.
 # Checks in a row the big map cannot be read in before a plane is given up
 EXPLORE_UNREAD = 2
 # Metres the HUD distance of the tracked node may change between two reads (one every 8 m reckoned)
@@ -123,11 +129,22 @@ class ExploreWays:
                 with the cheapest way to it; None if none is within limit. A 星脉节点 (70) also opens the map of its
                 region, it goes before a 简易节点 (15) four times nearer
         """
-        best, best_value = None, 0.
+        if not landings:
+            return None
+        candidates = []
         for node in nodes:
+            min_dist = min(math.dist(landing.landing, node.position) for landing in landings)
+            if min_dist <= limit:
+                candidates.append((explore_value(node, max(min_dist - 10., 0.)), node))
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        best, best_value = None, 0.
+        for bound, node in candidates:
+            if bound <= best_value:
+                break
             cost = math.inf
             for landing in landings:
-                if math.dist(landing.landing, node.position) > limit:
+                dist = math.dist(landing.landing, node.position)
+                if dist > limit or explore_value(node, max(dist - 10., 0.)) <= best_value:
                     continue
                 metres, way = self.way(landing, node)
                 if metres <= limit:
@@ -274,8 +291,10 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
             walk = self.nav_walk(plane)
             roads = load_roads(plane) if walk is not None else None
             points = route_points(walk, roads, teleport.landing, node.position).points
-            stop = RouteStop(position=points[-1], kind='goto')
-            arrived = self.route_walk(points[:-1], stop, threshold=EXPLORE_THRESHOLD) == 'arrive'
+            # To the node itself, within its row's range: the planner ends at the mesh point nearest a target off
+            # the mesh (feat-route-strict), 19 m from 护林员之家·简易节点 (production 12-04: stuck there, nav)
+            stop = RouteStop(position=tuple(node.position), kind='goto')
+            arrived = self.route_walk(points[:-1], stop, threshold=EXPLORE_ROW_RANGE) == 'arrive'
         finally:
             self.explore_beacon = None
             self.explore_beacon_heights = None
@@ -311,7 +330,9 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
                 # Its detail showed 传送: activated before, e.g. by a walk passing within 15 m of a 简易节点
                 return ALREADY
         else:
-            arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD)
+            # Its height keeps the walk on its mesh layer (nav's layer-aware walks, a node over or under a cliff)
+            arrived = self.world_goto(node.plane, node.position, threshold=EXPLORE_THRESHOLD,
+                                      height=node.height or None)
         if self.explore_story:
             logger.warning(f'Explore {node.cn}: a story dialog on the way, given up')
             return STORY
@@ -321,10 +342,12 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
         # At the node: the map opens centred on it
         state = self.teleport_activated(node, centre=node.position if fog else None)
         if state:
+            self.teleports_activated.add(node)
             return ACTIVATED
         if state is None:
             return UNVERIFIED
         self.teleport_locked.add(node)
+        self.teleports_activated.discard(node)
         return STORY if self.explore_story else FAILED
 
     @cached_property
@@ -336,6 +359,142 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
     def explore_activated(self):
         # Teleports found activated in this run, of every plane: the landings to plan from
         return set()
+
+    def explore_check_nodes(self, plane, nodes, results, todo):
+        """
+        Classify uncached teleport nodes on a plane without opening detail panels where the icon can be read
+        visually: whenever the big map view is localized, classify all remaining nodes inside MAP_TAP_AREA in one
+        pass, only dragging to remaining off-screen nodes, and only falling back to teleport_activated() when
+        classify_teleport_icon() returns None.
+
+        Returns:
+            list[Teleport]: Nodes that could not be read (big map unavailable or unlocalised)
+        """
+        remaining = list(nodes)
+        unread = []
+
+        def record_state(node, activated):
+            if activated:
+                results[node] = ALREADY
+                self.explore_activated.add(node)
+                self.teleports_activated.add(node)
+                self.teleport_locked.discard(node)
+                self.teleport_missing.pop(node, None)
+            else:
+                self.teleport_locked.add(node)
+                self.teleports_activated.discard(node)
+                todo.append(node)
+            remaining.remove(node)
+
+        def sweep_view():
+            if self.view is None or self.view.method == 'predict':
+                return
+            x1, y1, x2, y2 = MAP_TAP_AREA
+            for node in list(remaining):
+                px, py = self.view.screen(*node.position)
+                if not (x1 <= px <= x2 and y1 <= py <= y2):
+                    continue
+                status = classify_teleport_icon(self.device.image, (px, py), node.kind)
+                if status == 'activated':
+                    logger.info(f'Explore icon {node.cn}: activated')
+                    record_state(node, True)
+                    unread.clear()
+                elif status == 'locked':
+                    logger.info(f'Explore icon {node.cn}: locked')
+                    record_state(node, False)
+                    unread.clear()
+
+        def open_plane():
+            plane_set = self.bigmap_plane_set(plane)
+            if plane_set is None:
+                return None
+            if not plane_set:
+                return False
+            if self.bigmap_zoom_changed():
+                self.ui_goto_main()
+                self.bigmap_scale = None
+                plane_set = self.bigmap_plane_set(plane)
+                if not plane_set:
+                    return plane_set
+            self.bigmap_locate(labels=False)
+            return True
+
+        opened = open_plane()
+        if opened is None:
+            return remaining
+        if opened is False:
+            for node in list(remaining):
+                record_state(node, False)
+            return []
+
+        readable_map = self.view is not None and self.view.method != 'predict'
+        on_bigmap = True
+        if readable_map:
+            sweep_view()
+
+        while remaining:
+            if len(unread) >= EXPLORE_UNREAD:
+                unread.extend(remaining)
+                break
+            if readable_map and not on_bigmap:
+                reopened = open_plane()
+                if reopened is None:
+                    unread.extend(remaining)
+                    break
+                if reopened is False:
+                    for node in list(remaining):
+                        record_state(node, False)
+                    break
+                on_bigmap = True
+                sweep_view()
+                if not remaining:
+                    break
+                if self.view is None or self.view.method == 'predict':
+                    readable_map = False
+
+            node = min(remaining, key=lambda n: math.dist(n.position, self.view.centre)) \
+                if readable_map and self.view is not None else remaining[0]
+
+            if readable_map:
+                x1, y1, x2, y2 = MAP_TAP_AREA
+                px, py = self.view.screen(*node.position)
+                if not (x1 <= px <= x2 and y1 <= py <= y2):
+                    point = self.bigmap_goto(node.position, prior=self.view)
+                    if point is None:
+                        unread.append(node)
+                        remaining.remove(node)
+                        self.view = None
+                        self.ui_goto_main()
+                        on_bigmap = False
+                        continue
+                    sweep_view()
+                    if node not in remaining:
+                        unread.clear()
+                        continue
+                    status = classify_teleport_icon(self.device.image, point, node.kind)
+                    if status is not None:
+                        logger.info(f'Explore icon {node.cn}: {status}')
+                        record_state(node, status == 'activated')
+                        unread.clear()
+                        continue
+
+            state = self.teleport_activated(node)
+            if state is False and node not in self.teleport_locked:
+                # Not drawn once: a covered icon or a view gone wrong in the fog (live: 沐风小径, activated), the
+                # second miss counts
+                state = self.teleport_activated(node)
+            on_bigmap = False
+            self.view = None
+            if state is None:
+                unread.append(node)
+                remaining.remove(node)
+                continue
+            unread.clear()
+            record_state(node, state)
+
+        if on_bigmap:
+            self.ui_goto_main()
+        return unread
 
     def explore_plane(self, plane, limit):
         """
@@ -350,32 +509,26 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
         results = {}
         nodes = explore_nodes(plane)
         todo = []
-        unread = []
+        uncached = []
         for node in nodes:
-            if node in self.teleport_locked:
-                # Found locked since the daily reset
-                todo.append(node)
-                continue
-            if len(unread) >= EXPLORE_UNREAD:
-                unread.append(node)
-                continue
-            state = self.teleport_activated(node)
-            if state is False and node not in self.teleport_locked:
-                # Not drawn once: a covered icon or a view gone wrong in the fog (live: 沐风小径, activated), the
-                # second miss counts
-                state = self.teleport_activated(node)
-            if state is None:
-                unread.append(node)
-                continue
-            unread = []
-            if state:
+            if node in self.teleports_activated:
                 results[node] = ALREADY
                 self.explore_activated.add(node)
-            else:
-                # 追踪, or not drawn on the map twice
-                self.teleport_locked.add(node)
+            elif node in self.teleport_locked:
+                # Found locked since the daily reset
                 todo.append(node)
+            else:
+                uncached.append(node)
+        unread = self.explore_check_nodes(plane, uncached, results, todo) if uncached else []
         fog = len(unread) >= EXPLORE_UNREAD
+        if fog and self.bigmap_readable(plane):
+            # Two nodes not read, the map is: the drags lost the view (live 12-05: 贡多洛镇 and 融冬湖 on 弗利斯城邦,
+            # "lost after a drag" again and again), not fog. Taken for fog, the run walked to nodes long activated
+            # by their markers. Those not read are left for the next run
+            logger.warning(f'Explore: {len(unread)} nodes of {plane.cn} not read on a map that is: '
+                           f'{[t.cn for t in unread]}, left for the next run')
+            fog = False
+            unread = []
         if not fog and not results and todo:
             # Every node known locked since the daily reset, none read now: is the map read at all? (live: 弗利斯城邦,
             # its nodes in the record, walked as on a map explored)
@@ -399,8 +552,15 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
             if limit.reached():
                 logger.info('Explore: time is up')
                 break
-            landings = [t for t in self.explore_activated if t.arrival_plane_id == plane.id]
-            node = ways.next_node(todo, landings, limit=EXPLORE_FOG_WALK if fog else EXPLORE_WALK)
+            landings = [
+                t for t in (self.explore_activated | self.teleports_activated)
+                if t.arrival_plane_id == plane.id and t not in self.teleport_locked
+            ]
+            if fog:
+                node = ways.next_node(todo, landings, limit=EXPLORE_FOG_WALK)
+            else:
+                node = ways.next_node(todo, landings, limit=EXPLORE_WALK) \
+                    or ways.next_node(todo, landings, limit=EXPLORE_FAR_WALK)
             if node is None:
                 logger.info(f'Explore: out of reach: {[t.cn for t in todo]}')
                 break
@@ -413,6 +573,8 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
                 self.explore_unknown.discard(node)
             if result in (ACTIVATED, ALREADY):
                 self.explore_activated.add(node)
+                self.teleports_activated.add(node)
+                self.teleport_locked.discard(node)
                 if fog and result == ACTIVATED:
                     # Its region of the map is open now, the next run plans there as on any map
                     logger.info(f'Explore: {node.cn} opened its region of {plane.cn}')

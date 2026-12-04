@@ -109,6 +109,9 @@ class StarlinkCardKind(Keyword):
     rarity_order: int
     # A card that always catches (fixedValue)
     fixed: bool = False
+    # pet_catchitem bossStartNum and bossUpRate by boss tier
+    boss_start_num: Tuple[int, ...] = ()
+    boss_up_rate: Tuple[int, ...] = ()
 
     QUALITY_COLOURS: ClassVar = ('white', 'green', 'blue', 'purple', 'gold')
 

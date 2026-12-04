@@ -33,7 +33,7 @@ WATCHDOG = 600
 DEVICE_DEAD = 2
 
 
-def plan_kind(walk, a, b, radius=0.):
+def plan_kind(walk, a, b, radius=0., heights=None):
     """
     Returns:
         str: The status of the walk grid's plan from a to b (WalkGrid.plan): 'straight', 'mesh' (a way on the game's
@@ -42,7 +42,7 @@ def plan_kind(walk, a, b, radius=0.):
     """
     if walk is None:
         return 'none'
-    return walk.plan(a, b, radius=radius).status
+    return walk.plan(a, b, radius=radius, heights=heights).status
 
 
 def main():
@@ -124,6 +124,12 @@ def main():
         # What earlier runs remembered changes the plans: a fresh run starts from the walk grid alone
         self._learned_file = lambda plane: ConfigFile('fresh', f'walk_{plane}', folder=out)
         self._blocked_file = lambda plane: ConfigFile('fresh', f'nav_{plane}', folder=out)
+    bench = None
+    if args.bench:
+        with open(args.bench, encoding='utf-8') as f:
+            bench = json.load(f)
+        if 'plane' in bench:
+            args.plane = int(bench['plane'])
     # Indoors (no map on the minimap, the big map does not open) every teleport would fail: out through the homestead
     # first, as World does (12-04 14:55: a probe tapped the big map for an hour from indoors)
     self.ui_goto_main()
@@ -142,10 +148,12 @@ def main():
         teleports = [t for t in teleports if t.id in wanted]
     regions = {int(v) for v in args.regions.split(',')} if args.regions else None
     objects = load_objects(args.plane)
+    heights = {('node', t.id): float(t.height) for t in Teleport.instances.values() if t.height}
     candidates = []
     for category in CATEGORIES:
         for row in objects.rows(category):
-            x, z, ident = row[0], row[1], row[3]
+            x, z, y, ident = row[0], row[1], row[2], row[3]
+            heights[(category, ident)] = float(y)
             if regions is not None:
                 region = MapRegion.at(args.plane, x, z)
                 if region is None or region.id not in regions:
@@ -161,9 +169,7 @@ def main():
     # A benchmark brings its own tours
     plan = []
     last_teleport = None
-    if args.bench:
-        with open(args.bench, encoding='utf-8') as f:
-            bench = json.load(f)
+    if bench is not None:
         only = {int(v) for v in args.tours.split(',')} if args.tours else None
         for number, tour in enumerate(bench['tours'], start=1):
             if only is not None and number not in only:
@@ -253,6 +259,7 @@ def main():
         record(kind='teleport', teleport=teleport.id, result='ok', seconds=round(time.time() - t0, 1))
         dead[0] = 0
         self.map_init(args.plane, position=teleport.landing)
+        self.nav_height_set(teleport.landing_height, teleport.landing)
         here = teleport.landing
         # A failed walk before: the next one starts at a landing if one has a way there, as World does
         trapped = False
@@ -260,13 +267,14 @@ def main():
             if time.time() >= deadline:
                 break
             blocked = blocked_threshold(category) if args.bench else 3.5
+            target_height = heights.get((category, ident))
             start_kind, start_teleport = 'walk', None
             if args.bench and not args.walk_on:
                 t0 = time.time()
                 try:
                     self.ui_ensure(page_main)
                     choice = self.world_start(args.plane, target, self.minimap.position, radius=blocked,
-                                              landing=trapped)
+                                              landing=trapped, height=target_height)
                 except Exception as e:
                     logger.error(f'Start raised {type(e).__name__}: {e}')
                     logger.error(traceback.format_exc())
@@ -294,14 +302,15 @@ def main():
             stats_before = dict(self.nav_stats)
             t0 = time.time()
             road = None
-            plan = plan_kind(self.nav_walk(args.plane), here, target, radius=blocked)
+            walk_heights = (self.nav_height_here(here), target_height) if target_height is not None else None
+            plan = plan_kind(self.nav_walk(args.plane), here, target, radius=blocked, heights=walk_heights)
             # Whether the game's mesh has a way there at all, one-way drops only downhill: from where the walk
             # starts, and from the landing of the tour
             reach = self.nav_reaches(here, target, args.plane, metres=blocked)
             reach_landing = self.nav_reaches(teleport.landing, target, args.plane, metres=blocked)
             try:
                 self.ui_ensure(page_main)
-                waypoints = [Waypoint(target, threshold=2., blocked_threshold=blocked)]
+                waypoints = [Waypoint(target, threshold=2., blocked_threshold=blocked, height=target_height)]
                 if args.route:
                     way = route_points(self.nav_walk(args.plane), load_roads(args.plane), here, target)
                     road = round(way.road, 1)
@@ -345,6 +354,7 @@ def main():
                 if not self.teleport(teleport):
                     break
                 self.map_init(args.plane, position=teleport.landing)
+                self.nav_height_set(teleport.landing_height, teleport.landing)
                 final = teleport.landing
             elif stuck_here:
                 # Did not get away from where it stood, or caught where it moves in no direction: teleport out

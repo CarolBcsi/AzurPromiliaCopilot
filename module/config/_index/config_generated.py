@@ -36,6 +36,7 @@ class ConfigGenerated(AlasioConfigBase):
     """
     # ----- Alas -----
     Game: "alas.Game"
+    CloudGame: "alas.CloudGame"
 
     # ----- DataUpdate -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -82,6 +83,22 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- Grow -----
     # Scheduler: "alasio.SchedulerU04"
     Grow: "grow.Grow"
+
+    # ----- Planner -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Planner: "grow.Planner"
+    PlannerCharacter1: "grow.PlannerCharacter1"
+    PlannerCharacter2: "grow.PlannerCharacter2"
+    PlannerCharacter3: "grow.PlannerCharacter3"
+    PlannerCharacter4: "grow.PlannerCharacter4"
+    PlanOverall: "grow.PlanOverall"
+    PlanExp: "grow.PlanExp"
+    PlanUni: "grow.PlanUni"
+    PlanFruit: "grow.PlanFruit"
+    PlanCharacter1: "grow.PlanCharacter1"
+    PlanCharacter2: "grow.PlanCharacter2"
+    PlanCharacter3: "grow.PlanCharacter3"
+    PlanCharacter4: "grow.PlanCharacter4"
 
     """
     ========== nav: home ==========

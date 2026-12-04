@@ -34,12 +34,17 @@ class Script:
         self.story_on = set(story_on)
         self.activates = set(activates)
         explore.teleport_locked = set()
+        explore.teleports_activated.clear()
         explore.teleport_activated = self.teleport_activated
         explore.world_goto = self.world_goto
         explore.explore_activate = self.explore_activate
         explore.explore_beacon_walk = self.beacon_walk
         # A map is read unless every check of it came back unread
         explore.bigmap_readable = self.readable
+        explore.bigmap_plane_set = lambda plane: True
+        explore.bigmap_zoom_changed = lambda: False
+        explore.bigmap_locate = lambda prior=None, labels=True: None
+        explore.ui_goto_main = lambda: None
         self.explore = explore
 
     def teleport_activated(self, teleport, centre=None):
@@ -57,7 +62,7 @@ class Script:
         self.explore.teleport_locked.add(teleport)
         return False
 
-    def world_goto(self, plane, position, threshold=None):
+    def world_goto(self, plane, position, threshold=None, height=None):
         node = min(explore_nodes(plane), key=lambda t: math.dist(t.position, position))
         self.calls.append(('goto', node.id))
         if node.id in self.story_on:
@@ -131,8 +136,8 @@ class TestExplore:
         Script(main, walks={1000003}, story_on={1000014})
         results = {t.id: r for t, r in main.explore_plane(100000, Timer(600).start()).items()}
         assert results[1000012] == STUCK and results[1000014] == STORY and results[1000003] == FAILED
-        # Nothing more in reach, one attempt each
-        assert 1000016 not in results
+        # Then the farther ones (EXPLORE_FAR_WALK), one attempt each: 帝那图姆 from 雾叶密林's landing
+        assert results[1000016] == STUCK
         assert {1000003, 1000012, 1000014} <= {t.id for t in main.teleport_locked}
 
     @image('base/world_day.webp')
@@ -153,6 +158,7 @@ class TestExplore:
         # A map that cannot be read (all fog): two checks, then its nodes count as not activated; no landing,
         # nothing walked
         main.explore_activated.clear()
+        main.teleports_activated.clear()
         script = Script(main, activated=(), unread={t.id for t in explore_nodes(100000)})
         assert main.explore_plane(100000, Timer(600).start()) == {}
         assert len(script.calls) == 2
@@ -240,3 +246,94 @@ class TestBeacon:
         # A node drawn in the fog is its own beacon
         simple = Teleport.find(1010014)
         assert ExploreTask.explore_beacon_node(None, simple) is simple
+
+
+class TestExploreFast:
+    @image('base/world_day.webp')
+    def test_skip_activated_cache(self, main: Explore, tmp_path):
+        from module.config.config_file import ConfigFile
+        from tasks.map.route.record import next_daily_reset
+        from tasks.map.world.teleports import TeleportRecord
+
+        now = 1796170000.
+        all_nodes = explore_nodes(100000)
+        file = ConfigFile('apc', 'teleports', folder=str(tmp_path))
+        record = TeleportRecord(file)
+        record.update((), all_nodes, now=now)
+        record.save()
+
+        # Reload after daily reset: activated nodes persist and are skipped with 0 map opens and 0 clicks
+        reloaded = TeleportRecord(file)
+        assert reloaded.teleports(now=next_daily_reset(now) + 1) == set()
+        main.teleports_activated |= reloaded.activated_teleports()
+
+        calls = []
+        main.bigmap_plane_set = lambda plane: calls.append(('plane_set', plane.id)) or True
+        main.teleport_activated = lambda t, centre=None: calls.append(('check', t.id)) or True
+        results = main.explore_plane(100000, Timer(0).start())
+        assert calls == []
+        assert all(results[n] == ALREADY for n in all_nodes)
+        assert set(all_nodes) <= main.explore_activated
+
+    @image('map/bigmap/open.webp')
+    def test_single_view_sweep_zero_clicks(self, main: Explore):
+        from tasks.map.keywords import MapPlane
+
+        plane = MapPlane.find(100000)
+        wolf, deep = Teleport.find(1000001), Teleport.find(1000012)
+        # Pre-cache everything else so only the two nodes visible in open.webp remain uncached
+        for node in explore_nodes(plane):
+            if node not in (wolf, deep):
+                main.teleports_activated.add(node)
+
+        calls = []
+        main.bigmap_plane_set = lambda p: calls.append(('plane_set', p.id)) or True
+        main.bigmap_zoom_changed = lambda: False
+        main.ui_goto_main = lambda: calls.append(('main',))
+        main.teleport_activated = lambda t, centre=None: calls.append(('click_check', t.id)) or True
+        main.bigmap_goto = lambda pos, **kw: calls.append(('goto', pos))
+
+        results = main.explore_plane(100000, Timer(0).start())
+        assert results[wolf] == ALREADY
+        assert wolf in main.explore_activated and wolf in main.teleports_activated
+        assert deep in main.teleport_locked and deep not in results
+        # Single bigmap open, 0 drags, 0 detail-panel clicks
+        assert calls == [('plane_set', 100000), ('main',)]
+        assert main.device.clicks == []
+
+    @image('map/bigmap/node_under_arrow.webp')
+    def test_single_view_sweep_with_occluded_fallback(self, main: Explore):
+        from tasks.map.keywords import MapPlane
+
+        plane = MapPlane.find(100000)
+        wind_star, breeze = Teleport.find(1000002), Teleport.find(1000013)
+        for node in explore_nodes(plane):
+            if node not in (wind_star, breeze):
+                main.teleports_activated.add(node)
+
+        fallback_checks = []
+        main.bigmap_plane_set = lambda p: True
+        main.bigmap_zoom_changed = lambda: False
+        main.ui_goto_main = lambda: None
+        main.teleport_activated = lambda t, centre=None: fallback_checks.append(t.id) or True
+
+        results = main.explore_plane(100000, Timer(0).start())
+        assert results[breeze] == ALREADY
+        assert results[wind_star] == ALREADY
+        # 沐风小径 classified visually with 0 clicks; only arrow-occluded 倚风林地 fell back
+        assert fallback_checks == [wind_star.id]
+        assert main.device.clicks == []
+
+    @image('map/bigmap/detail_locked.webp')
+    def test_stale_activated_removed_when_locked(self, main: Explore):
+        # If a node in teleports_activated turns out locked (追踪 in detail), _teleport_state removes it safely
+        fog = Teleport.find(1000003)
+        main.teleports_activated.add(fog)
+        main.bigmap_plane_set = lambda p: True
+        main.bigmap_zoom_changed = lambda: False
+        main._teleport_select = lambda t, prior=None: True
+        main.bigmap_detail_close = lambda: None
+
+        assert main._teleport_state(fog) is False
+        assert fog not in main.teleports_activated
+        assert fog in main.teleport_locked

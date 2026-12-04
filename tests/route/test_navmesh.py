@@ -160,3 +160,69 @@ def test_player_links_and_colliders():
     crown = scene([(2, place(2.3, 8.5, 1., 0.6, 1., 2.), 0, 0, 0, 0)])
     kinds, blocked = links(crown)
     assert kinds[(ground, ledge)] == 2 and kinds[(ledge, ground)] == 3 and blocked == 0
+
+
+def test_real_3d_layers_and_jump_pads():
+    from tasks.map.keywords import Teleport
+    from tasks.map.route.navmesh import prune_ground_span
+    from tasks.map.route.select import choose_start
+    from tasks.map.route.walk import load_walk
+
+    walk100 = load_walk(100000)
+    m100 = walk100.mesh
+    comp100 = m100.strong()[0]
+    main_comp = int(np.bincount(comp100).argmax())
+    land100 = [t for t in Teleport.instances.values() if t.arrival_plane_id == 100000 and t.landing and not t.is_gate]
+    tp100101 = Teleport.find(100101)
+
+    # TP 100101 must select main ground comp (~109.4m), never overhead 7-tri comp (~145.4m), even when height=None
+    c_none = m100.candidates(tp100101.landing)
+    c_h = m100.candidates(tp100101.landing, height=tp100101.landing_height)
+    assert int(comp100[c_none[0]]) == main_comp and [int(comp100[t]) for t in c_h] == [main_comp]
+
+    # 钻山蜥 & road stay on main_comp (LAND/ROAD), never drop to submerged WATER comp
+    for pos in ((307.3, -139.7), (316.6, -152.2)):
+        top = m100.candidates(pos, radius=3.5, height=103.66)[0]
+        assert int(comp100[top]) == main_comp and m100.tags[top] != 1
+        route = m100.route(tp100101.landing, pos, radius=3.5, heights=(tp100101.landing_height, 103.66))
+        assert route.status == 'mesh' and not [p for p in route.points if isinstance(p, LinkPoint)]
+
+    # 炎晶甲 must select verified 倚风林地 mesh (~537m) over unconfirmed 缘岩山地 grid fallback
+    ch_yj = choose_start(walk100, tp100101.landing, (618.2, -141.5), landings=land100, radius=3.5,
+                         heights=(tp100101.landing_height, 193.2))
+    assert ch_yj.kind == 'teleport' and ch_yj.teleport.id == 1000002 and ch_yj.path.status == 'mesh'
+
+    # Spire chests (4000003, 4000019) and -85m cavern ore (5900385) must be cleanly unresolved
+    for pos, h in (((585.3, 7.0), 241.3), ((590.4, 10.7), 280.8), ((590.9, -50.3), 113.6)):
+        assert choose_start(walk100, tp100101.landing, pos, landings=land100, radius=3.5,
+                            heights=(tp100101.landing_height, h)).kind == 'unresolved'
+
+    # Jump-pad counts (39 on 100000, 16 on 101000) and real routes via 1300833/1300834 and 1301305
+    assert int((m100.link_kinds == 5).sum()) == 39
+    walk101 = load_walk(101000)
+    assert int((walk101.mesh.link_kinds == 5).sum()) == 16
+
+    ch_ff = choose_start(walk100, None, (203.6, -614.1), landings=land100, radius=3.5, heights=(None, 177.24))
+    assert ch_ff.kind == 'teleport' and ch_ff.path.status == 'mesh'
+    ff_pads = [p for p in ch_ff.path.points if getattr(p, 'kind', None) == 'pad']
+    assert ff_pads and math.dist(ff_pads[0], (116.6, -538.72)) < 0.2
+    ex_pads = [p for p in walk100.plan((203.6, -614.1), (260.0, -640.0), radius=3.5, heights=(177.24, None)).points
+               if getattr(p, 'kind', None) == 'pad']
+    assert ex_pads and math.dist(ex_pads[0], (216.57, -642.97)) < 0.2
+
+    land101_locked = [t for t in Teleport.instances.values()
+                      if t.arrival_plane_id == 101000 and t.landing and not t.is_gate and '执言者祭坛' not in t.cn]
+    ch_altar = choose_start(walk101, None, (676.50, 1092.36), landings=land101_locked, radius=3.5,
+                            heights=(None, 289.6))
+    assert ch_altar.kind == 'teleport' and ch_altar.path.status == 'mesh'
+    altar_pads = [p for p in ch_altar.path.points if getattr(p, 'kind', None) == 'pad']
+    assert altar_pads and math.dist(altar_pads[0], (661.42, 1128.06)) < 0.2
+
+    # Micro-cluster & duplicate pruning keeps LinkPoint, its landing, obstacle corner, and target
+    pad_pt = LinkPoint(10.0, 10.0, 'pad', 12.0)
+    sample = [(-157.0, 708.7), (-157.0, 708.6), (-132.4, 698.8), (-131.7, 698.7), (-131.7, 698.7)]
+    pruned = prune_ground_span((-156.1, 711.7), sample)
+    assert (-157.0, 708.6) not in pruned and pruned.count((-131.7, 698.7)) == 1
+    detoured = walk100.obstacle_detour((10.0, 0.0), [pad_pt, (10.0, 20.0), (15.0, 25.0)],
+                                       np.zeros_like(walk100.classes, dtype=bool))
+    assert isinstance(detoured[0], LinkPoint) and detoured[0].kind == 'pad' and detoured[-1] == (15.0, 25.0)

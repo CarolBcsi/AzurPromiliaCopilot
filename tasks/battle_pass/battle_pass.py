@@ -2,10 +2,11 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
 from assets.battle_pass.asset import (
     BATTLE_PASS_CHECK, CLAIM_ALL, LEVEL_UP, SEASON_START, TAB_REWARD_ON, TAB_TASK_ON, TASK_DAILY_ON, TASK_SEASON_ON,
     TASK_WEEKLY_ON)
-from module.ocr.ocr import Digit
+from module.ocr.ocr import Digit, Ocr
 from module.ui.switch import Switch
 from tasks.base.page import page_battle_pass
 from tasks.battle_pass.soul import SOUL_BOX_LEVEL, SoulChoice
@@ -22,11 +23,27 @@ BATTLE_PASS_TASK_TAB.add_state('season', check_button=TASK_SEASON_ON)
 
 # Level in the badge at the left, e.g. "23" above 游记等级
 OCR_LEVEL = Digit((78, 268, 122, 302), name='OCR_BATTLE_PASS_LEVEL')
+# Body of the 提示 confirm dialog shown when clicking 一键领取 after hitting the weekly EXP cap
+OCR_CAP_DIALOG = Ocr((350, 320, 930, 410), name='OCR_BATTLE_PASS_CAP')
 # Red notice dot at the upper right of 一键领取
 CLAIM_ALL_NOTICE = (1215, 540, 1245, 570)
 
 
 class BattlePass(SoulChoice):
+    def handle_weekly_cap(self):
+        """
+        Confirm the 提示 dialog '已达本周游记经验值上限，不会再通过完成日常、周常任务获得经验值'
+        so claiming completed daily/weekly tasks still clears them cleanly instead of hanging.
+        Never confirms any dialog whose body does not explicitly mention 游记 + 上限.
+        """
+        if not self.appear(POPUP_CONFIRM):
+            return False
+        text = OCR_CAP_DIALOG.ocr_single_line(self.device.image)
+        if '游记' in text and '上限' in text:
+            if self.appear_then_click(POPUP_CONFIRM, interval=2):
+                logger.info('Battle pass weekly EXP cap reached, confirming claim')
+            return True
+        return False
     def handle_level_up(self):
         """
         Full screen popup 游记等级提升 after claiming enough experience, closed by clicking anywhere
@@ -76,6 +93,10 @@ class BattlePass(SoulChoice):
                 continue
             # The 五星灵子 box of level 30
             if self.handle_soul_choice():
+                confirm.clear()
+                continue
+            # Weekly EXP cap confirmation dialog after hitting the weekly 10,000 BP EXP limit
+            if self.handle_weekly_cap():
                 confirm.clear()
                 continue
             if not self.appear(BATTLE_PASS_CHECK):

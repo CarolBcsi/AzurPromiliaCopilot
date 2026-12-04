@@ -117,18 +117,19 @@ class TestFarBar:
     def test_top_bar_is_no_distance(self, main: FieldCombat):
         # An elite nearly beaten: its bar at the top is short, the elite is not far
         from tasks.combat.enemy import EnemyBar
-        from alasio.base.timer import Timer
         held = []
         main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
-        main.field_attack = lambda taps=3: None
-        main.field_tap = lambda button: None
-        main._field_skill = Timer(100).start()
-        main._field_ultimate = Timer(100).start()
-        main.field_manual([EnemyBar(566, 47, 40, 8)])
+        main.control_release = lambda: None
+        assert not main.field_far_walk([EnemyBar(566, 47, 40, 8)])
         assert held == []
         # A thin floating bar high on the screen: a mob far away, walk toward it
-        main.field_manual([EnemyBar(900, 200, 30, 2)])
+        assert main.field_far_walk([EnemyBar(900, 200, 30, 2)])
         assert len(held) == 1 and held[0][0] > 0
+        # A far mob in the background while an elite or a close enemy is already on screen: stay and fight
+        held.clear()
+        assert not main.field_far_walk([EnemyBar(566, 47, 40, 8), EnemyBar(900, 200, 30, 2)])
+        assert not main.field_far_walk([EnemyBar(600, 350, 80, 6), EnemyBar(900, 200, 30, 2)])
+        assert held == []
 
 
 class TestKiboGuard:
@@ -160,7 +161,7 @@ class TestKiboGuard:
 
 
 class Screens(SimDevice):
-    """The same screen every time"""
+    """Frames for field_fight(): one screenshot or a callable returning one per look"""
     screenshot_cost = 1.
 
     def __init__(self, clock, frame):
@@ -168,7 +169,7 @@ class Screens(SimDevice):
         super().__init__(clock)
 
     def render(self):
-        return self.frame
+        return self.frame() if callable(self.frame) else self.frame
 
     def screenshot_interval_set(self, interval=None):
         pass
@@ -184,7 +185,26 @@ def field(clock, frame, special=None):
     main.joystick_hold = lambda dx, dy, duration=2.0: main.inputs.append(('hold', round(dx), round(dy)))
     main.field_attack = lambda taps=3: main.inputs.append(('attack', taps))
     main.field_tap = lambda button: main.inputs.append(('tap', str(button)))
-    main.field_special_kibo = lambda: special
+    main.field_special_kibo = special if callable(special) else (lambda: special)
+    # The controller of the fight by hand: its taps and holds recorded, no frame thread, no record file
+    main.control_tap = lambda button: main.inputs.append(
+        ('attack', 1) if isinstance(button, tuple) else ('tap', str(button)))
+
+    def _hold():
+        if not main._control_held:
+            main._control_held = True
+            main.inputs.append(('hold-attack',))
+
+    def _release():
+        if main._control_held:
+            main._control_held = False
+            main.inputs.append(('release-attack',))
+
+    main.control_hold = _hold
+    main.control_release = _release
+    main._control_grab = lambda: None
+    main._control_ungrab = lambda: None
+    main._control_open_log = lambda: None
     return main
 
 
@@ -225,6 +245,128 @@ class TestKiboFight:
         kinds = [kind for kind, *_ in main.inputs]
         assert ('tap', 'FIGHT_LOCKON') in main.inputs and 'attack' in kinds
 
+    def test_hold_released_on_kibo_plate(self, clock):
+        # A held attack is lifted immediately on the first frame a kibo plate appears, before any run away
+        elite = frame('combat/field_elite')
+        elite_kibo = elite.copy()
+        elite_kibo[300:400, 440:600] = frame('kibo/plate_world_night')[300:400, 440:600]
+        seq = [elite] * 6 + [elite_kibo] * 10
+        idx = [0]
+
+        def next_frame():
+            im = seq[min(idx[0], len(seq) - 1)]
+            idx[0] += 1
+            return im
+
+        main = field(clock, next_frame)
+        main.control_attack = 'hold'
+        assert main.field_fight(timeout=30) == 'avoid'
+        assert ('hold-attack',) in main.inputs
+        hold_idx = main.inputs.index(('hold-attack',))
+        rel_idx = main.inputs.index(('release-attack',))
+        away_idx = next(i for i, item in enumerate(main.inputs) if item[0] == 'hold')
+        # Released before running away, and no attacks/skills after the release
+        assert hold_idx < rel_idx < away_idx
+        assert not main._control_held
+        assert all(item[0] == 'hold' for item in main.inputs[rel_idx + 1:])
+
+    def test_hold_released_on_special_kibo_and_end(self, clock):
+        # Held attack is also lifted immediately when a special kibo nears or when the fight goes idle
+        elite = frame('combat/field_elite')
+        clean = frame('combat/team_s1_start')
+        frames = [elite] * 6 + [clean] * 10
+        idx = [0]
+
+        def next_frame():
+            im = frames[min(idx[0], len(frames) - 1)]
+            idx[0] += 1
+            return im
+
+        main = field(clock, next_frame)
+        main.control_attack = 'hold'
+        assert main.field_fight(timeout=30) == 'win'
+        assert ('hold-attack',) in main.inputs and ('release-attack',) in main.inputs
+        assert not main._control_held
+
+        # Special kibo appears mid-hold: released before the first kibo_away run
+        idx[0] = 0
+        near = [None] * 6 + [('special_kibo', 310., -140., 1)] * 10
+        s_idx = [0]
+
+        def next_special():
+            v = near[min(s_idx[0], len(near) - 1)]
+            s_idx[0] += 1
+            return v
+
+        main2 = field(clock, lambda: elite, special=next_special)
+        main2.control_attack = 'hold'
+        assert main2.field_fight(timeout=30) == 'avoid'
+        rel_idx = main2.inputs.index(('release-attack',))
+        away_idx = next(i for i, item in enumerate(main2.inputs) if item[0] == 'hold')
+        assert rel_idx < away_idx
+        assert not main2._control_held
+
+    def test_reengage_after_kibo_away_preserves_team_and_relocks(self, clock):
+        # Running away from a kibo and re-engaging preserves the learned team, avoids attacking on the kibo frames,
+        # and re-locks onto the enemy once safe
+        elite = frame('combat/field_elite')
+        elite_kibo = elite.copy()
+        elite_kibo[300:400, 440:600] = frame('kibo/plate_world_night')[300:400, 440:600]
+        seq = [elite] * 6 + [elite_kibo] * 3 + [elite] * 6
+        idx = [0]
+
+        def next_frame():
+            im = seq[min(idx[0], len(seq) - 1)]
+            idx[0] += 1
+            return im
+
+        main = field(clock, next_frame)
+        main.field_fight(timeout=14)
+        team_obj = main._control_team
+        away_idx = next(i for i, item in enumerate(main.inputs) if item[0] == 'hold')
+        lock_indices = [i for i, item in enumerate(main.inputs) if item == ('tap', 'FIGHT_LOCKON')]
+        assert any(i < away_idx for i in lock_indices)
+        assert any(i > away_idx for i in lock_indices)
+        assert main._control_team is team_obj
+
+    def test_field_fight_runs_zero_hud_ocr(self, clock, monkeypatch):
+        # Open-world field fights have no stage clock or wave counter: zero OCR calls to CombatClock / CombatWave /
+        # CombatDamage even if control_record_ocr was enabled on the instance
+        import tasks.combat.controller as controller_module
+        elite = frame('combat/field_elite')
+        clean = frame('combat/team_s1_start')
+        frames = [elite] * 8 + [clean] * 10
+        idx = [0]
+
+        def next_frame():
+            im = frames[min(idx[0], len(frames) - 1)]
+            idx[0] += 1
+            return im
+
+        ocr_calls = []
+
+        class _NoOcr:
+            def __init__(self, *args, name='', **kwargs):
+                self.name = name
+
+            def ocr_single_line(self, image):
+                ocr_calls.append(self.name)
+                return ''
+
+        monkeypatch.setattr(controller_module, 'Ocr', _NoOcr)
+        monkeypatch.setattr(controller_module, 'Digit', _NoOcr)
+
+        main = field(clock, next_frame)
+        main.control_record_ocr = True
+        reader_calls = []
+        main.control_clock = lambda: reader_calls.append('clock')
+        main.control_wave = lambda: reader_calls.append('wave')
+        main.control_damage = lambda: reader_calls.append('damage')
+
+        assert main.field_fight(timeout=30) == 'win'
+        assert ocr_calls == []
+        assert reader_calls == []
+
 
 class TestWorldGuard:
     def test_census(self, monkeypatch):
@@ -253,6 +395,45 @@ class TestWorldGuard:
         # No fix of the minimap: the census cannot tell
         guard.minimap.position = None
         assert guard.field_special_kibo() is None
+
+    def test_minimap_refreshes_when_stale(self, monkeypatch):
+        # During a field fight/walk, minimap.update keeps position current so walking into 40 m of a special kibo
+        # cannot hide behind a stale pre-fight position
+        import time
+        import tasks.combat.field as field_module
+        from tasks.combat.field import FieldWorldGuard
+        from tasks.story.story import StoryQuest
+        from tasks.stroll.stroll import Stroll
+
+        assert issubclass(StoryQuest, FieldWorldGuard)
+        assert issubclass(Stroll, FieldWorldGuard)
+
+        updated = []
+
+        class Mini:
+            plane = 100000
+            map = object()
+            position = (100., 100.)
+            position_time = time.time() - 2.0
+
+            def update(self, image, rotation=True):
+                updated.append(rotation)
+                self.position = (305., -141.)
+                self.position_time = time.time()
+
+        def near(cfg, pl, pos, metres=40., since=0):
+            return ('special_kibo', 310., -140., 1) if pos == (305., -141.) else None
+
+        monkeypatch.setattr(field_module, 'special_kibo_near', near)
+        guard = FieldWorldGuard()
+        guard.config = 'template'
+        guard.minimap = Mini()
+        guard.device = type('Dev', (), {'image': frame('combat/field_elite')})()
+        assert guard.field_special_kibo()[0] == 'special_kibo'
+        assert updated == [False]
+        # Fresh position skips redundant minimap.update() on back-to-back looks
+        assert guard.field_special_kibo()[0] == 'special_kibo'
+        assert updated == [False]
 
 
 

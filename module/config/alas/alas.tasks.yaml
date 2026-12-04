@@ -2,8 +2,10 @@ Alas:
   global_bind: true
   groups:
     Game:
+    CloudGame:
   displays:
     - Game
+    - CloudGame
     - [{ task: Device, group: Emulator }]
     - [{ task: Device, group: Error }]
     - [{ task: Device, group: Optimization }]

@@ -19,6 +19,7 @@ from tasks.combat.stamina import STAMINA_MINUTES
 from tasks.combat.team import CombatTeam
 from tasks.dungeon.keywords import DailyDungeon, MainQuestStage
 from tasks.dungeon.main_quest import MainQuest
+from tasks.planner.dungeon import DungeonPlanner
 from tasks.weekly.keywords import WeeklyBoss
 
 DUNGEON_TAB = Switch('DungeonTab', is_selector=True)
@@ -64,7 +65,7 @@ WEEKLY_TASK_COUNTERS = {
 }
 
 
-class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePassProgress):
+class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePassProgress, DungeonPlanner):
     def dungeon_title(self):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
@@ -254,6 +255,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
             return None
         stage, difficulty = selected
         cost = self.dungeon_get_cost(stage, difficulty)
+        self.combat_enemies = stage.stage(difficulty).enemy_elements
         slot = self.config.Dungeon.ActiveSlot
         if not slot:
             return stage, difficulty, cost
@@ -268,6 +270,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         if selected is None:
             return None
         stage, difficulty = selected
+        self.combat_enemies = stage.stage(difficulty).enemy_elements
         return stage, difficulty, cost
 
     def dungeon_week_counter(self, stage):
@@ -329,9 +332,9 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         prepared = self.dungeon_prepare(stage, reserve, losses=0)
         if prepared is None:
             return 0, True
-        _, _, cost = prepared
+        stage, difficulty, cost = prepared
         self.combat(cost=cost, limit=need, reserve=reserve)
-        self.dungeon_claimed_add(stage)
+        self.dungeon_claimed_add(stage, difficulty)
         if self.combat_defeated:
             logger.warning(f'Lost the fight of {stage.cn}, the weekly runs wait for tomorrow')
             self.config.DungeonWeeklyLosses.add()
@@ -450,20 +453,26 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
                 return False
         return True
 
-    def dungeon_run(self, dungeon, reserve):
+    def dungeon_run(self, dungeon, reserve, limit=0):
         """
         Run the configured stage while the stamina and the potions last: a lower difficulty every FallbackLosses
         lost fights of the day, the fallback stage once every difficulty was lost.
 
+        Args:
+            dungeon (DailyDungeon):
+            reserve (int): Stamina to keep
+            limit (int): Claims of this stage to make at most, 0 for no limit
+
         Returns:
             str: 'stamina' when the stamina ran out, 'max' at the max runs of the day,
-                'lost' when nothing is left to try today
+                'lost' when nothing is left to try today, 'limit' when the claims of `limit` are made
 
         Pages:
             in: Any
             out: page_dungeon_daily
         """
         cost = max(dungeon.stage(d).stamina for d in dungeon.difficulties)
+        claimed = 0
         # A lost fight spends nothing, the next try needs no look into the bag
         potion = True
         while 1:
@@ -472,13 +481,16 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
             left = self.dungeon_runs_left()
             if left is not None and left <= 0:
                 return 'max'
+            if limit:
+                left = limit - claimed if left is None else min(left, limit - claimed)
             prepared = self.dungeon_prepare(dungeon, reserve)
             if prepared is None:
                 return 'lost'
             stage, difficulty, cost = prepared
             name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
             self.combat(cost=cost, limit=left or 0, reserve=reserve)
-            self.dungeon_claimed_add(stage)
+            self.dungeon_claimed_add(stage, difficulty)
+            claimed += self.combat_claimed
             if self.combat_defeated:
                 self.config.DungeonLossesToday.add()
                 logger.warning(f'Lost the fight of {name}, {self.config.DungeonLossesToday.Value} lost today')
@@ -489,15 +501,42 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
                 potion = False
                 continue
             potion = True
+            if limit and claimed >= limit:
+                return 'limit'
             if not self.combat_claimed or not self.dungeon_potion_left():
                 return 'stamina'
 
-    def dungeon_claimed_add(self, stage):
+    def dungeon_auto_run(self, reserve):
         """
-        Count the claims of the last combat()
+        Dungeon.Stage = auto: the stage the growth plan lacks most, for the claims it stays that, then the next one,
+        while the stamina lasts.
+
+        Returns:
+            str: As dungeon_run()
+        """
+        conf = self.config.Dungeon
+        lower = difficulty_lower(self.config.DungeonLossesToday.Value, conf.Fallback, conf.FallbackLosses)
+        stage, runs = self.dungeon_auto_next(lower)
+        while 1:
+            result = self.dungeon_run(stage, reserve, limit=runs)
+            if result != 'limit':
+                return result
+            # The claims of that stage are made, another one is worth a look only with the stamina for it
+            self.ui_ensure(page_dungeon_daily)
+            stamina = self.stamina_get()
+            lower = difficulty_lower(self.config.DungeonLossesToday.Value, conf.Fallback, conf.FallbackLosses)
+            stage, runs = self.dungeon_auto_next(lower)
+            cost = min(stage.stage(d).stamina for d in stage.difficulties)
+            if stamina is not None and stamina < cost + reserve and not self.dungeon_potion_left():
+                return 'stamina'
+
+    def dungeon_claimed_add(self, stage, difficulty):
+        """
+        Count the claims of the last combat(), in the growth plan too
         """
         if not self.combat_claimed:
             return
+        self.dungeon_auto_claimed(stage, difficulty, self.combat_claimed)
         self.config.DungeonRunsToday.add(self.combat_claimed)
         counter = self.dungeon_week_counter(stage)
         if counter is not None:
@@ -563,10 +602,16 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
 
     @alasio_task('Dungeon')
     def run(self):
-        dungeon = DailyDungeon.find(self.config.Dungeon.Stage)
-        logger.attr('DungeonStage', dungeon.cn)
         self.config.DungeonRunsToday.update()
         self.config.DungeonLossesToday.update()
+        if self.dungeon_is_auto():
+            # The stage the growth plan lacks most now; the weekly runs of its tab and the wait are counted with it
+            conf = self.config.Dungeon
+            dungeon, _ = self.dungeon_auto_next(
+                difficulty_lower(self.config.DungeonLossesToday.Value, conf.Fallback, conf.FallbackLosses))
+        else:
+            dungeon = DailyDungeon.find(self.config.Dungeon.Stage)
+        logger.attr('DungeonStage', dungeon.cn)
         left = self.dungeon_runs_left()
         if left is not None and left <= 0:
             logger.info('Reached the max runs of today')
@@ -579,7 +624,10 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         result = 'stamina'
         self.dungeon_weekly_sync(dungeon)
         if self.dungeon_weekly(dungeon, reserve):
-            result = self.dungeon_run(dungeon, reserve)
+            if self.dungeon_is_auto():
+                result = self.dungeon_auto_run(reserve)
+            else:
+                result = self.dungeon_run(dungeon, reserve)
         if self.config.DungeonRunsToday.Value > runs:
             self.combat_call_quests()
         left = self.dungeon_runs_left()

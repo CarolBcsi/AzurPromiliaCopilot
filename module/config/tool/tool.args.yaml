@@ -6,6 +6,8 @@
 # Empty group to create group._info, the title and help of the card
 DeviceCheck:
 
+CloudLogin:
+
 # 全图逛街: a tool, and run once at the next chance when switched on; it turns itself off when the sweep is complete
 Stroll:
   args:

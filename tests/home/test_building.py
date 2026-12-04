@@ -1,6 +1,7 @@
 from alasio.testing.screenshot import image
 
 from assets.home.produce.asset import BUILDING_COLLECT
+from tasks.home.building import BuildingLayoutRecord, building_icon
 from tasks.home.home import Home
 from tasks.home.keywords import HomeBuilding
 
@@ -30,3 +31,91 @@ class TestBuildingList:
         assert not main.appear(BUILDING_COLLECT)
         x, y = center(main.building_find(HomeBuilding.find('风铜矿场')))
         assert 800 < x < 880 and 480 < y < 560
+
+    @image('home/building_top_bubble.webp')
+    def test_bubbled_anchor_resolution(self, main: Home, tmp_path):
+        # On building_top_bubble.webp, NO.1 工作台 (shared pixel sprite) is bubbled so cropped label OCR
+        # cannot confirm it; anchor NO.4 + BuildingLayoutRecord resolves NO.1 cleanly, while NO.3 林果园
+        # matches directly via its unique pixel sprite!
+        layout = BuildingLayoutRecord.for_config('bld_test', folder=str(tmp_path))
+        workbench = HomeBuilding.find('工作台')
+        orchard = HomeBuilding.find('林果园')
+        layout.update_slots({1: workbench.id, 3: orchard.id}, now=1000)
+        found, anchors = main.building_view_scan(targets=[workbench, orchard], layout=layout)
+        assert [b.id for b, _, _ in found] == [workbench.id, orchard.id]
+        by_id = {b.id: t for b, t, _ in found}
+        cx1, cy1 = center(by_id[workbench.id])
+        cx3, cy3 = center(by_id[orchard.id])
+        assert 190 < cx1 < 310 and 200 < cy1 < 310
+        assert 770 < cx3 < 900 and 200 < cy3 < 310
+        assert any(num == 4 for num, _ in anchors)
+
+        # Layout persistence & known_absent check
+        layout.mark_scanned({1: workbench.id, 3: orchard.id}, max_seen=6, now=1000)
+        layout.save()
+        reloaded = BuildingLayoutRecord.for_config('bld_test', folder=str(tmp_path))
+        assert reloaded.slots_of(workbench.id) == [1]
+        assert reloaded.known_absent(2022, now=1200)
+        assert not reloaded.known_absent(2022, now=1200 + 7 * 3600)
+
+    @image('home/building_top_bubble.webp')
+    def test_pixel_sprites_top_bubble(self, main: Home, monkeypatch):
+        # NO.1 工作台, NO.2 星辉矿场, NO.3 林果园, NO.6 风铜矿场 are all bubbled (names hidden).
+        # Unique pixel sprites locate 共鸣石台, 烹饪锅 (and even bubbled 林果园) with zero OCR!
+        from tasks.home import building as home_building
+
+        def no_ocr(*args, **kwargs):
+            raise AssertionError('OCR should not run')
+
+        monkeypatch.setattr(home_building.OCR_BUILDING_LIST, 'detect_and_ocr', no_ocr)
+        bench = HomeBuilding.find('共鸣石台')
+        pot = HomeBuilding.find('烹饪锅')
+        found, anchors = main.building_view_scan(targets=[bench, pot])
+        assert anchors == []
+        assert [b.id for b, _, _ in found] == [bench.id, pot.id]
+        cx, cy = center(found[0][1])
+        assert 190 < cx < 310 and 470 < cy < 560
+        # Bubbled 林果园 (no OCR, no cache!) still matches directly via BuildingIcon
+        orchard_btn = building_icon(HomeBuilding.find('林果园')).find(main.device.image)
+        assert orchard_btn is not None and 770 < center(orchard_btn)[0] < 900 and 200 < center(orchard_btn)[1] < 310
+
+    @image('home/building_bubble_mid.webp')
+    def test_pixel_sprites_mid_bubble(self, main: Home, monkeypatch):
+        from tasks.home import building as home_building
+
+        def no_ocr(*args, **kwargs):
+            raise AssertionError('OCR should not run')
+
+        monkeypatch.setattr(home_building.OCR_BUILDING_LIST, 'detect_and_ocr', no_ocr)
+        wanted = [HomeBuilding.find(i) for i in (9001, 3023, 2007, 2008)]
+        found, _ = main.building_view_scan(targets=wanted)
+        assert {b.id for b, _, _ in found} == {9001, 3023, 2007, 2008}
+        assert building_icon(HomeBuilding.find('共鸣石台')).find(main.device.image) is None
+
+    @image('home/building_after_collect.webp')
+    def test_pixel_sprites_after_collect(self, main: Home):
+        bench = main.building_find(HomeBuilding.find('共鸣石台'))
+        assert bench is not None and 190 < center(bench)[0] < 310 and 470 < center(bench)[1] < 560
+        workbench = main.building_find(HomeBuilding.find('工作台'))
+        assert workbench is not None and 190 < center(workbench)[0] < 310 and 210 < center(workbench)[1] < 310
+
+    def test_sprite_only_sweep_does_not_poison_known_absent(self, tmp_path):
+        from module.config.config_file import ConfigFile
+        from tasks.home.building import BuildingLayoutRecord
+        file = ConfigFile('apc', 'buildings', folder=str(tmp_path))
+        rec = BuildingLayoutRecord(file)
+        # Sprite-only sweep leaves slots empty, marks only unfound targets absent
+        rec.mark_scanned({}, max_seen=0, now=1000)
+        rec.mark_absent([2015], now=1000)
+        rec.save()
+        reloaded = BuildingLayoutRecord(file)
+        assert reloaded.known_absent(2015, now=1060) is True
+        assert reloaded.known_absent(11001, now=1060) is False
+        assert reloaded.known_absent(2004, now=1060) is False
+        # Later seeing 2015 via sprite clears absence
+        reloaded.mark_present(2015)
+        assert reloaded.known_absent(2015, now=1060) is False
+        # Invalidate clears absent too
+        reloaded.mark_absent([2015], now=1000)
+        reloaded.invalidate()
+        assert reloaded.known_absent(2015, now=1060) is False

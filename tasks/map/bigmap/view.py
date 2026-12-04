@@ -24,7 +24,7 @@ from alasio.ext import env
 from alasio.logger import logger
 
 from module.ocr.keyword import normalize
-from tasks.map.keywords import MapLabel
+from tasks.map.keywords import MapLabel, MapRegion
 
 TEXTURE_FOLDER = 'assets/map/bigmap/texture'
 SCREEN_CENTRE = (640, 360)
@@ -53,6 +53,20 @@ FOG_THRESHOLD = 50
 # Texture matching acceptance
 TEXTURE_SIMILARITY = 0.5
 TEXTURE_MARGIN = 0.15
+# Block-voting texture fallback when partial clouds or overlays hide part of the map
+BLOCK_GRID = (5, 4)
+BLOCK_MIN_COVERAGE = 0.25
+BLOCK_MIN_STD = 10.
+BLOCK_MIN_LAPLACIAN = 4.0
+BLOCK_SIMILARITY = 0.55
+BLOCK_VOTE_THRESHOLD = 0.58
+BLOCK_DIFF_GLOBAL = 0.02
+BLOCK_DIFF_PRIOR = 0.08
+BLOCK_SCORE_MIN = 0.50
+BLOCK_SCORE_MARGIN = 1.3
+BLOCK_FINE_SIMILARITY = 0.68
+BLOCK_INLIER_MIN_PIXELS = 20000
+BLOCK_MAX_MAD = 45.
 # Area labels: OCR box centre to label point, px
 LABEL_TOLERANCE = 12
 
@@ -212,8 +226,9 @@ class BigmapTexture:
         self.plane = plane
         self.image = image.astype(np.float32)
         self.image_scale = image.shape[1] / plane.texture_size[0]
-        # The first search runs at half size
+        # The first search runs at half size, global block voting at quarter size
         self.coarse = cv2.resize(self.image, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        self.quarter = cv2.resize(self.image, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
 
     @classmethod
     def get(cls, plane):
@@ -230,6 +245,202 @@ def _subpixel(left, centre, right):
     if d == 0:
         return 0.
     return float(np.clip(0.5 * (left - right) / d, -0.5, 0.5))
+
+
+def _fine_match(texture, template, scale, tx, ty, cx, cy, pad=6, mask=None):
+    """
+    Fine texture match in a small window around predicted full-res coordinates `(cx, cy)`.
+
+    Returns:
+        tuple[float, tuple[float, float], float | None] | None:
+            `(fine, origin, mad)` where `mad` is set when `mask` is given, or None if window out of bounds
+    """
+    ratio = texture.image_scale / scale
+    large = cv2.resize(template, None, fx=ratio, fy=ratio, interpolation=cv2.INTER_AREA)
+    th, tw = large.shape
+    wx1, wy1 = max(0, cx - pad), max(0, cy - pad)
+    wx2 = min(texture.image.shape[1], cx + tw + pad)
+    wy2 = min(texture.image.shape[0], cy + th + pad)
+    window = texture.image[wy1:wy2, wx1:wx2]
+    if window.shape[0] < th or window.shape[1] < tw:
+        return None
+    lmask = None
+    if mask is not None:
+        lmask = (cv2.resize(mask.astype(np.float32), (tw, th), interpolation=cv2.INTER_AREA) > 0.5).astype(np.uint8)
+        if not lmask.any():
+            return None
+    result = cv2.matchTemplate(window, large, cv2.TM_CCOEFF_NORMED, mask=lmask)
+    _, fine, _, (px, py) = cv2.minMaxLoc(result)
+    mad = None
+    if lmask is not None:
+        patch = window[py:py + th, px:px + tw]
+        mad = float(np.abs(patch[lmask > 0] - large[lmask > 0]).mean())
+    dx = _subpixel(result[py, px - 1], result[py, px], result[py, px + 1]) if 0 < px < result.shape[1] - 1 else 0.
+    dy = _subpixel(result[py - 1, px], result[py, px], result[py + 1, px]) if 0 < py < result.shape[0] - 1 else 0.
+    u0 = (wx1 + px + dx) / texture.image_scale
+    v0 = (wy1 + py + dy) / texture.image_scale
+    return fine, (tx - scale * u0, ty - scale * v0), mad
+
+
+def _block_vote_candidates(grey, valid, texture, scale, prior=None, radius=300):
+    """
+    Match grid blocks independently and vote for a consistent screen-(0, 0) origin in coarse pixels.
+    """
+    coarse_factor, base_map = (0.5, texture.coarse) if prior is not None else (0.25, texture.quarter)
+    c_ratio = texture.image_scale * coarse_factor / scale
+    pad_u = radius / scale * texture.image_scale * coarse_factor if prior is not None else 0.
+    uniq_limit = 0.12 if prior is not None else 0.02
+    diff_min = BLOCK_DIFF_PRIOR if prior is not None else BLOCK_DIFF_GLOBAL
+
+    gh, gw = grey.shape
+    cols, rows = BLOCK_GRID
+    bw, bh = gw // cols, gh // rows
+    mh, mw = base_map.shape
+    score_acc = np.zeros((mh, mw), dtype=np.float32)
+    votes = np.zeros((mh, mw), dtype=np.int32)
+    dilate_kernel = np.ones((5, 5), dtype=np.float32)
+
+    candidates = []
+    for r in range(rows):
+        by1, by2 = r * bh, (r + 1) * bh if r < rows - 1 else gh
+        for c in range(cols):
+            bx1, bx2 = c * bw, (c + 1) * bw if c < cols - 1 else gw
+            bm = valid[by1:by2, bx1:bx2]
+            if bm.sum() < BLOCK_MIN_COVERAGE * (by2 - by1) * (bx2 - bx1):
+                continue
+            bg = grey[by1:by2, bx1:bx2].copy()
+            bg[~bm] = bg[bm].mean()
+            if bg[bm].std() < BLOCK_MIN_STD:
+                continue
+            if np.abs(cv2.Laplacian(bg, cv2.CV_32F))[bm].mean() < BLOCK_MIN_LAPLACIAN:
+                continue
+
+            small = cv2.resize(bg, None, fx=c_ratio, fy=c_ratio, interpolation=cv2.INTER_AREA)
+            sm = cv2.resize(bm.astype(np.float32), (small.shape[1], small.shape[0]), interpolation=cv2.INTER_AREA) > 0.5
+            if sm.sum() < 40:
+                continue
+            th, tw = small.shape
+            if prior is not None:
+                u0 = (bx1 - prior.origin[0]) / scale * texture.image_scale * coarse_factor
+                v0 = (by1 - prior.origin[1]) / scale * texture.image_scale * coarse_factor
+                sx1, sy1 = int(max(0, u0 - pad_u)), int(max(0, v0 - pad_u))
+                sx2, sy2 = int(min(mw, u0 + tw + pad_u)), int(min(mh, v0 + th + pad_u))
+                if sx2 - sx1 <= tw or sy2 - sy1 <= th:
+                    continue
+                search, off_x, off_y = base_map[sy1:sy2, sx1:sx2], sx1, sy1
+            else:
+                if mh < th or mw < tw:
+                    continue
+                search, off_x, off_y = base_map, 0, 0
+
+            bres = cv2.matchTemplate(search, small, cv2.TM_CCOEFF_NORMED)
+            _, bmax, _, bloc = cv2.minMaxLoc(bres)
+            if bmax < BLOCK_SIMILARITY or (bres >= BLOCK_SIMILARITY).mean() > uniq_limit:
+                continue
+            rx, ry = max(tw // 4, 3), max(th // 4, 3)
+            mres = bres.copy()
+            mres[max(0, bloc[1] - ry):bloc[1] + ry + 1, max(0, bloc[0] - rx):bloc[0] + rx + 1] = -1
+            bsec = float(mres.max()) if mres.size else -1.
+            if bmax - bsec < diff_min:
+                continue
+
+            vx1, vy1 = off_x - int(round(bx1 * c_ratio)), off_y - int(round(by1 * c_ratio))
+            rh, rw = bres.shape
+            tx1, ty1 = max(0, vx1), max(0, vy1)
+            tx2, ty2 = min(mw, vx1 + rw), min(mh, vy1 + rh)
+            if tx2 <= tx1 or ty2 <= ty1:
+                continue
+            dilated = cv2.dilate(bres, dilate_kernel)
+            patch = dilated[ty1 - vy1:ty2 - vy1, tx1 - vx1:tx2 - vx1]
+            score_acc[ty1:ty2, tx1:tx2] += np.clip(patch - 0.50, 0, None)
+            votes[ty1:ty2, tx1:tx2] += (patch >= BLOCK_VOTE_THRESHOLD)
+            candidates.append((bx1, by1, bx2, by2, bg, bm, bres, off_x, off_y))
+
+    if len(candidates) < 2:
+        return None
+    score_acc[votes < 2] = 0
+    _, best_score, _, best_loc = cv2.minMaxLoc(score_acc)
+    if best_score < BLOCK_SCORE_MIN:
+        return None
+    masked = score_acc.copy()
+    nr = max(8, int(round(bw * 0.25 * c_ratio)))
+    masked[max(0, best_loc[1] - nr):best_loc[1] + nr + 1, max(0, best_loc[0] - nr):best_loc[0] + nr + 1] = 0
+    sec_score = float(masked.max())
+    if sec_score > 0 and best_score <= sec_score * BLOCK_SCORE_MARGIN:
+        return None
+    return coarse_factor, c_ratio, best_loc, best_score, sec_score, candidates
+
+
+def _locate_blocks(grey, valid, texture, scale, prior=None, radius=300):
+    """
+    Fallback texture matching for screens partially hidden by clouds or large overlays:
+    block-correlation voting followed by two-stage full-resolution masked verification.
+    """
+    voted = _block_vote_candidates(grey, valid, texture, scale, prior=prior, radius=radius)
+    if voted is None:
+        return None
+    coarse_factor, c_ratio, best_loc, best_score, sec_score, candidates = voted
+
+    scored = []
+    for bx1, by1, bx2, by2, bg, bm, bres, off_x, off_y in candidates:
+        lx = int(round(best_loc[0] + bx1 * c_ratio)) - off_x
+        ly = int(round(best_loc[1] + by1 * c_ratio)) - off_y
+        y0, y1_ = max(0, ly - 3), min(bres.shape[0], ly + 4)
+        x0, x1_ = max(0, lx - 3), min(bres.shape[1], lx + 4)
+        peak = float(bres[y0:y1_, x0:x1_].max()) if y1_ > y0 and x1_ > x0 else -1.
+        scored.append((peak, bx1, by1, bx2, by2, bg, bm))
+    scored.sort(key=lambda item: -item[0])
+
+    # Stage 1: snap full-res origin from the highest-voting block
+    f_ratio = texture.image_scale / scale
+    _, bx1, by1, _, _, bg, bm = scored[0]
+    cx0 = int(round(best_loc[0] / coarse_factor + bx1 * f_ratio))
+    cy0 = int(round(best_loc[1] / coarse_factor + by1 * f_ratio))
+    snapped = _fine_match(texture, bg, scale, bx1, by1, cx0, cy0, pad=16, mask=bm)
+    if snapped is None or snapped[0] < BLOCK_SIMILARITY:
+        return None
+    snap_ox = -snapped[1][0] * f_ratio
+    snap_oy = -snapped[1][1] * f_ratio
+
+    # Stage 2: verify every candidate block at the snapped position to drop storm/noise voters
+    inlier_mask = np.zeros_like(valid, dtype=bool)
+    inliers = 0
+    for peak, bx1, by1, bx2, by2, bg, bm in scored:
+        if peak < 0.50:
+            continue
+        matched = _fine_match(
+            texture, bg, scale, bx1, by1,
+            int(round(snap_ox + bx1 * f_ratio)), int(round(snap_oy + by1 * f_ratio)),
+            pad=6, mask=bm,
+        )
+        if matched is not None and matched[0] >= BLOCK_VOTE_THRESHOLD:
+            inlier_mask[by1:by2, bx1:bx2] |= bm
+            inliers += 1
+    if inliers < 2 or inlier_mask.sum() < BLOCK_INLIER_MIN_PIXELS:
+        return None
+
+    # Stage 3: masked full-res match over the verified inlier footprint
+    ys, xs = np.nonzero(inlier_mask)
+    ix1, iy1, ix2, iy2 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    imsk = inlier_mask[iy1:iy2, ix1:ix2]
+    itpl = grey[iy1:iy2, ix1:ix2].copy()
+    itpl[~imsk] = itpl[imsk].mean()
+    final = _fine_match(
+        texture, itpl, scale, ix1, iy1,
+        int(round(snap_ox + ix1 * f_ratio)), int(round(snap_oy + iy1 * f_ratio)),
+        pad=4, mask=imsk,
+    )
+    if final is None:
+        return None
+    fine, origin, mad = final
+    if fine < BLOCK_FINE_SIMILARITY or mad > BLOCK_MAX_MAD:
+        return None
+    view = BigmapView(texture.plane, scale, origin, similarity=fine, method='texture')
+    logger.info(
+        f'Bigmap texture (blocks): {view}, inliers {inliers}, score {best_score:.3f}/{sec_score:.3f}, '
+        f'fine {fine:.3f}, mad {mad:.1f}'
+    )
+    return view
 
 
 def locate_texture(image, plane, scale=None, panel=False, prior=None, radius=300):
@@ -289,30 +500,17 @@ def locate_texture(image, plane, scale=None, panel=False, prior=None, radius=300
     masked[max(0, loc[1] - ry):loc[1] + ry + 1, max(0, loc[0] - rx):loc[0] + rx + 1] = -1
     second = float(masked.max()) if masked.size else -1.
     if similarity < TEXTURE_SIMILARITY or similarity - second < TEXTURE_MARGIN:
+        view = _locate_blocks(grey, valid, texture, scale, prior=prior, radius=radius)
+        if view is not None:
+            return view
         logger.info(f'Bigmap texture: no match, similarity {similarity:.3f}, second {second:.3f}')
         return None
 
     # Fine search around the coarse result, at the full texture image
-    ratio = texture.image_scale / scale
-    large = cv2.resize(template, None, fx=ratio, fy=ratio, interpolation=cv2.INTER_AREA)
-    th, tw = large.shape
-    cx = (loc[0] + offset[0]) * 2
-    cy = (loc[1] + offset[1]) * 2
-    pad = 6
-    wx1, wy1 = max(0, cx - pad), max(0, cy - pad)
-    wx2 = min(texture.image.shape[1], cx + tw + pad)
-    wy2 = min(texture.image.shape[0], cy + th + pad)
-    window = texture.image[wy1:wy2, wx1:wx2]
-    if window.shape[0] < th or window.shape[1] < tw:
+    matched = _fine_match(texture, template, scale, x1, y1, (loc[0] + offset[0]) * 2, (loc[1] + offset[1]) * 2, pad=6)
+    if matched is None:
         return None
-    result = cv2.matchTemplate(window, large, cv2.TM_CCOEFF_NORMED)
-    _, fine, _, (px, py) = cv2.minMaxLoc(result)
-    dx = _subpixel(result[py, px - 1], result[py, px], result[py, px + 1]) if 0 < px < result.shape[1] - 1 else 0.
-    dy = _subpixel(result[py - 1, px], result[py, px], result[py + 1, px]) if 0 < py < result.shape[0] - 1 else 0.
-    # Texture px of the template's top left
-    u0 = (wx1 + px + dx) / texture.image_scale
-    v0 = (wy1 + py + dy) / texture.image_scale
-    origin = (x1 - scale * u0, y1 - scale * v0)
+    fine, origin, _ = matched
     view = BigmapView(plane, scale, origin, similarity=max(similarity, fine), method='texture')
     logger.info(f'Bigmap texture: {view}, coarse {similarity:.3f}, second {second:.3f}, fine {fine:.3f}')
     return view
@@ -330,7 +528,29 @@ def plane_labels(plane):
     return labels
 
 
-def locate_labels(results, plane, scale=None):
+def _edit_distance_one(a, b):
+    """True if normalized OCR texts differ by at most one character edit (substitution, insertion, deletion)."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    short, long = (a, b) if len(a) < len(b) else (b, a)
+    return any(long[:i] + long[i + 1:] == short for i in range(len(long)))
+
+
+def _plane_anchors(plane):
+    """Sub-place labels (MapLabel) and zoomed-out region banners (MapRegion.area_pos) of `plane`."""
+    anchors = {}
+    for label in MapLabel.instances.values():
+        if label.plane_id == plane.id:
+            anchors.setdefault(normalize(label.cn), []).append((label.cn, label.position))
+    for region in MapRegion.instances.values():
+        if region.plane_id == plane.id and region.area_pos:
+            anchors.setdefault(normalize(region.cn), []).append((region.cn, region.area_pos))
+    return anchors
+
+
+def locate_labels(results, plane, scale=None, panel=False):
     """
     Fit the area labels found by OCR to their positions, screen = scale * (u, v) + origin.
 
@@ -339,24 +559,30 @@ def locate_labels(results, plane, scale=None):
         plane (MapPlane):
         scale (float): Screen px per texture px, None for the opening zoom, 0 to fit it too
             (needs two labels)
+        panel (bool): If the detail panel covers the right of the screen
 
     Returns:
         BigmapView | None:
     """
     if scale is None:
         scale = default_scale(plane)
-    labels = plane_labels(plane)
+    anchors = _plane_anchors(plane)
+    ignored = UI_AREAS + (PANEL_AREA,) if panel else UI_AREAS
     # (name, screen x, screen y, u, v), a name written twice gives two candidates
     points = []
     for result in results:
         x, y = result.center
-        if any(x1 <= x <= x2 and y1 <= y <= y2 for x1, y1, x2, y2 in UI_AREAS):
+        if any(x1 <= x <= x2 and y1 <= y <= y2 for x1, y1, x2, y2 in ignored):
             # The map name at the top and the buttons are no labels of the map: 弗利斯城邦 is also an area label of
             # its map, a map all fog (live, 探索度 lv0) was fitted to its own name
             continue
-        for label in labels.get(normalize(result.ocr_text), []):
-            u, v = plane.world_to_map(*label.position)
-            points.append((label.cn, x, y, u, v))
+        key = normalize(result.ocr_text)
+        matched = anchors.get(key, [])
+        if not matched and len(key) >= 3:
+            matched = [item for k, items in anchors.items() if _edit_distance_one(key, k) for item in items]
+        for cn, position in matched:
+            u, v = plane.world_to_map(*position)
+            points.append((cn, x, y, u, v))
     if not points:
         logger.info('Bigmap labels: no area label on screen')
         return None
@@ -480,10 +706,19 @@ class NodeIcon:
             raise FileNotFoundError(file)
         rgb = cv2.cvtColor(data[:, :, :3], cv2.COLOR_BGR2RGB)
         self.templates = []
+        self.masks = []
         for scale in self.SCALES:
             size = (round(rgb.shape[1] * scale), round(rgb.shape[0] * scale))
-            mask = (cv2.resize(data[:, :, 3], size, interpolation=cv2.INTER_AREA) >= 250).astype(np.uint8)
-            self.templates.append((cv2.resize(rgb, size, interpolation=cv2.INTER_AREA), cv2.merge([mask] * 3)))
+            alpha = (cv2.resize(data[:, :, 3], size, interpolation=cv2.INTER_AREA) >= 250).astype(np.uint8)
+            resized = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+            self.templates.append((resized, cv2.merge([alpha] * 3)))
+            r, g, b = (resized[..., k].astype(np.int16) for k in range(3))
+            opaque = alpha > 0
+            crystal = opaque & (b - r >= 50) & (b >= 150)
+            cmin = np.minimum(np.minimum(r, g), b)
+            cmax = np.maximum(np.maximum(r, g), b)
+            white = opaque & (cmin >= 180) & (cmax - cmin <= 45)
+            self.masks.append((crystal, white))
 
     @classmethod
     def get(cls, file):
@@ -494,7 +729,7 @@ class NodeIcon:
             cls._cache[file] = icon
             return icon
 
-    def find(self, image, point, radius=24):
+    def match(self, image, point, radius=24):
         """
         Args:
             image (np.ndarray): Screenshot, RGB
@@ -502,10 +737,11 @@ class NodeIcon:
             radius (int): Search radius, px
 
         Returns:
-            tuple[float, tuple[float, float]]: Similarity and the centre of the best match
+            tuple[float, tuple[float, float], int]: Similarity, centre of the best match, and template index
+                (-1 if none)
         """
-        best = (0., point)
-        for template, mask in self.templates:
+        best = (0., point, -1)
+        for idx, (template, mask) in enumerate(self.templates):
             h, w = template.shape[:2]
             x1, y1 = int(point[0] - w / 2 - radius), int(point[1] - h / 2 - radius)
             x2, y2 = x1 + w + 2 * radius, y1 + h + 2 * radius
@@ -517,5 +753,17 @@ class NodeIcon:
             result[~np.isfinite(result)] = 0
             _, similarity, _, loc = cv2.minMaxLoc(result)
             if similarity > best[0]:
-                best = (float(similarity), (ox + loc[0] + w / 2, oy + loc[1] + h / 2))
+                best = (float(similarity), (ox + loc[0] + w / 2, oy + loc[1] + h / 2), idx)
         return best
+
+    def find(self, image, point, radius=24):
+        """
+        Args:
+            image (np.ndarray): Screenshot, RGB
+            point (tuple[float, float]): Where the icon is expected, its centre
+            radius (int): Search radius, px
+
+        Returns:
+            tuple[float, tuple[float, float]]: Similarity and the centre of the best match
+        """
+        return self.match(image, point, radius=radius)[:2]

@@ -14,6 +14,7 @@ ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'SpecialExchange')
 SHOP_FILTER_I18N = {
     'gacha': ('抽卡券（忆痕）', 'Gacha tickets'),
+    'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)'),
     'runes': ('灵子与星赐', 'Runes and 星赐'),
     'gear': ('装备与装备材料', 'Equipment'),
     'kibo': ('奇波养成（潜能、源脉、因子、回响）', 'Kibo growth'),
@@ -52,7 +53,8 @@ class Generator(IndexGenerator):
     @args_yaml_postprocess('combat')
     def combat_options(cls, data):
         from tasks.weekly.keywords import WeeklyBoss
-        data = deep_set(data, keys='Dungeon.args.Stage.option', value=[d.name for d in _daily_dungeons()])
+        # auto: the stage the growth plan needs most (tasks/planner/farm.py)
+        data = deep_set(data, keys='Dungeon.args.Stage.option', value=['auto'] + [d.name for d in _daily_dungeons()])
         data = deep_set(data, keys='Dungeon.args.FallbackStage.option',
                         value=['next', 'none'] + [d.name for d in _daily_dungeons()])
         # The tabs of the weekly tasks of the battle pass: 3 武备获取, 1 基础材料
@@ -73,6 +75,8 @@ class Generator(IndexGenerator):
     def combat_i18n(cls, data):
         from tasks.weekly.keywords import WeeklyBoss
         for lang in LANGS:
+            data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', 'auto'],
+                            value='自动（按养成规划）' if lang == 'zh-CN' else 'Auto (by the growth plan)')
             for d in _daily_dungeons():
                 label = f'{d.tab_keyword.text(lang)} - {d.text(lang)}'
                 data = deep_set(data, keys=['Dungeon', 'Stage', lang, 'option_i18n', d.name], value=label)
@@ -98,15 +102,22 @@ class Generator(IndexGenerator):
 
     @args_yaml_postprocess('home')
     def home_options(cls, data):
+        from tasks.home.cards import CARD_TIERS, tier_recipes
         from tasks.home.cook import cook_recipes
         from tasks.home.feed import food_options
         data = deep_set(data, keys='HomeCook.args.Recipe.option', value=[r.name for r in cook_recipes()])
         # every food the game data has an icon for, see tasks/home/strip.py
         data = deep_set(data, keys='HomeFeed.args.Foods.option', value=[f.name for f in food_options()])
+        for tier, key in zip(CARD_TIERS, ('BasicCard', 'BlueCard', 'BossCard')):
+            data = deep_set(
+                data, keys=f'HomeProduce.args.{key}.option',
+                value=['auto'] + [r.name for r in tier_recipes(tier)] + ['none'],
+            )
         return data
 
     @i18n_json_postprocess('home')
     def home_i18n(cls, data):
+        from tasks.home.cards import CARD_TIERS, tier_recipes
         from tasks.home.cook import cook_recipes
         from tasks.home.feed import food_options
         for lang in ('zh-CN', 'en-US'):
@@ -118,6 +129,16 @@ class Generator(IndexGenerator):
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],
                                 value=f'{food.text(lang)} (+{food.pet_satiety})')
+            auto_text = '自动（已解锁最高）' if lang == 'zh-CN' else 'Auto (highest unlocked)'
+            none_text = '不制作' if lang == 'zh-CN' else 'Disabled'
+            for tier, key in zip(CARD_TIERS, ('BasicCard', 'BlueCard', 'BossCard')):
+                data = deep_set(data, keys=['HomeProduce', key, lang, 'option_i18n', 'auto'], value=auto_text)
+                for recipe in tier_recipes(tier):
+                    data = deep_set(
+                        data, keys=['HomeProduce', key, lang, 'option_i18n', recipe.name],
+                        value=recipe.text(lang),
+                    )
+                data = deep_set(data, keys=['HomeProduce', key, lang, 'option_i18n', 'none'], value=none_text)
         return data
 
     @args_yaml_postprocess('gather')
@@ -153,10 +174,11 @@ class Generator(IndexGenerator):
 
     @args_yaml_postprocess('shop')
     def shop_options(cls, data):
-        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS
+        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT
         for group in SHOP_FILTER_GROUPS:
+            default = SHINY_FILTER_DEFAULT if group == 'ShopShiny' else FILTER_DEFAULT
             data = deep_set(data, keys=f'{group}.args.Filter.option', value=list(FILTER_OPTIONS))
-            data = deep_set(data, keys=f'{group}.args.Filter.value', value=FILTER_DEFAULT)
+            data = deep_set(data, keys=f'{group}.args.Filter.value', value=default)
         return data
 
     @i18n_json_postprocess('shop')
@@ -165,6 +187,25 @@ class Generator(IndexGenerator):
             for name, texts in SHOP_FILTER_I18N.items():
                 for lang, text in zip(LANGS, texts):
                     data = deep_set(data, keys=[group, 'Filter', lang, 'option_i18n', name], value=text)
+        return data
+
+    @args_yaml_postprocess('grow')
+    def grow_options(cls, data):
+        from tasks.planner.model import PLANNER_SLOTS, character_options
+        for group in PLANNER_SLOTS:
+            data = deep_set(data, keys=f'{group}.args.Character.option', value=character_options())
+        return data
+
+    @i18n_json_postprocess('grow')
+    def grow_i18n(cls, data):
+        from tasks.combat.keywords import CharacterKit
+        from tasks.planner.model import PLANNER_SLOTS, SLOT_I18N, character_options
+        for group in PLANNER_SLOTS:
+            for name in character_options():
+                for lang, text in zip(LANGS, SLOT_I18N.get(name, ('', ''))):
+                    if name not in SLOT_I18N:
+                        text = CharacterKit.find(name).text(lang)
+                    data = deep_set(data, keys=[group, 'Character', lang, 'option_i18n', name], value=text)
         return data
 
     @args_yaml_postprocess('kibo')

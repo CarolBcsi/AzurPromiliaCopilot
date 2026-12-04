@@ -5,12 +5,14 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
-from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
+from tasks.map.bigmap.bigmap import (
+    OCR_LABELS, BigMap, classify_teleport_icon, is_teleport_title, nearest_teleport)
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import BigmapView, NodeIcon, default_scale, find_player, locate_labels, locate_texture
 from tests.sim import SimDevice
 
 VALLEY = MapPlane.find(100000)
+FRIS = MapPlane.find(101000)
 VILLAGE = MapPlane.find(200000)
 
 
@@ -141,6 +143,17 @@ class TestZoom:
         assert main.match_template(BIGMAP_ZOOM_KNOB, similarity=0.7)
         x1, _, x2, _ = get_button(BIGMAP_ZOOM_KNOB).area
         assert 775 <= (x1 + x2) / 2 <= 783
+
+    @image('map/bigmap/fris_zoom15.webp')
+    def test_zoom_measure_storm_15(self, main: BigMap):
+        # 弗利斯城邦 at 15% zoom: real scale is ~0.995 px/m (~7% below guess 1.073) with swirling storm overlay
+        main.plane = FRIS
+        main._bigmap_zoom_knob_settled = lambda: main.bigmap_zoom_knob()
+        main.loop = lambda timeout=None: iter([None])
+        assert main.bigmap_zoom_set(15)
+        assert abs(main.view.px_per_m - 0.995) < 0.015
+        # 贡多洛镇·简易节点 sits on the un-occluded west side at ~(88, 370)
+        assert distance(main.view.screen(*Teleport.find(1010001).position), (88, 370)) < 6
 
 
 class TestLocate:
@@ -335,6 +348,50 @@ class TestArrival:
         found = locate_texture(main.device.image, VALLEY, prior=view.moved(60, -40))
         assert found is not None and distance(found.origin, view.origin) < 1
 
+    @image('map/bigmap/fris_storm.webp')
+    def test_storm_occluded(self, main: BigMap):
+        # Central swirling storm covers the middle/right; block-voting locates from the clear western terrain
+        view = locate_texture(main.device.image, FRIS)
+        assert view is not None and distance(view.centre, (941.4, 364.9)) < 4
+        shifted = locate_texture(main.device.image, FRIS, prior=view.moved(80, -60))
+        assert shifted is not None and distance(shifted.origin, view.origin) < 2
+
+    @image('map/bigmap/fris_storm_edge.webp')
+    def test_storm_occluded_edge(self, main: BigMap):
+        # ~80% of the screen is covered by the storm vortex at north-west 弗利斯城邦
+        view = locate_texture(main.device.image, FRIS)
+        assert view is not None and distance(view.centre, (940.2, 705.0)) < 5
+        shifted = locate_texture(main.device.image, FRIS, prior=view.moved(-60, 50))
+        assert shifted is not None and distance(shifted.origin, view.origin) < 3
+
+    @image('map/bigmap/fris_zoom15.webp')
+    def test_region_labels(self, main: BigMap):
+        # At zoomed-out scales, MapLabel names are hidden and MapRegion banners (area_pos) appear instead
+        from dataclasses import dataclass
+        from tasks.map.keywords import MapRegion
+
+        results = OCR_LABELS.detect_and_ocr(main.device.image)
+        view = locate_labels(results, FRIS, scale=0.995 / FRIS.px_per_m)
+        assert view is not None and view.method == 'label'
+        assert distance(view.screen(*MapRegion.find(101004).area_pos), (1139, 447)) < 4
+        assert distance(view.centre, (1205, 581)) < 8
+        # When the right detail panel is open, labels inside PANEL_AREA are ignored
+        assert locate_labels(results, FRIS, scale=0.995 / FRIS.px_per_m, panel=True) is None
+
+        @dataclass
+        class Result:
+            ocr_text: str
+            center: tuple
+
+        # Tolerate 1-char OCR typo on region banners (live: 狼嚎平原 read as 狼豪平原 at min zoom)
+        typo_fit = locate_labels([
+            Result('雾叶密林', (399, 16)),
+            Result('缘岩山地', (1024, 26)),
+            Result('倚风林地', (795, 282)),
+            Result('狼豪平原', (536, 360)),
+        ], VALLEY, scale=0)
+        assert typo_fit is not None and abs(typo_fit.px_per_m - 0.6514) < 0.01 and typo_fit.residual < 2
+
 
 class TestDrag:
     @image('map/bigmap/open.webp')
@@ -347,9 +404,15 @@ class TestDrag:
 
     @image('map/bigmap/open.webp')
     def test_drag_clamped(self, main: BigMap):
-        # One drag goes at most across the drag area
+        # One drag goes at most across DRAG_AREA (150, 145, 1135, 575): ~656.7 horizontal, ~286.7 vertical
+        from tasks.map.bigmap.bigmap import DRAG_AREA
         dx, dy = main._bigmap_drag(-2000, 900)
-        assert -680 < dx < -650 and 320 < dy < 330
+        assert -680 < dx < -650 and 280 < dy < 290
+        # Endpoints stay inside DRAG_AREA, clear of the top (y<=132) and bottom (y>=587) pinned-marker bands
+        x1, y1, x2, y2 = DRAG_AREA
+        (p1, p2), = [drag[:2] for drag in main.device.drags]
+        assert x1 <= p1[0] <= x2 and y1 <= p1[1] <= y2
+        assert x1 <= p2[0] <= x2 and y1 <= p2[1] <= y2
 
 
 class TestNodeIcon:
@@ -493,3 +556,235 @@ class TestOutdoors:
         assert [c.name for c in device.clicks] == ['MAIN_GOTO_BIGMAP']
         # Opened again: at the opening zoom
         assert main.bigmap_scale is None
+
+
+class GotoMap(SimDevice):
+    """Big map that drags with the finger, stops at `max_oy` if set, and zooms out around the screen centre"""
+
+    def __init__(self, clock, centre=(0., -500.), scale=None, max_oy=None, zoom_ok=True):
+        from tasks.map.bigmap.view import SCREEN_CENTRE
+        root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+        self.frame = image_load(os.path.join(root, 'collection', 'map', 'bigmap', 'open.webp'))
+        self.scale = default_scale(VALLEY) if scale is None else scale
+        u, v = VALLEY.world_to_map(*centre)
+        self.origin = (SCREEN_CENTRE[0] - self.scale * u, SCREEN_CENTRE[1] - self.scale * v)
+        self.max_oy = self.origin[1] if max_oy is True else max_oy
+        self.zoom_ok = zoom_ok
+        self.zooms = []
+        super().__init__(clock)
+
+    def render(self):
+        return self.frame
+
+    def on_drag(self, p1, p2):
+        from tasks.map.bigmap.bigmap import DRAG_RATIO
+        dx = (p2[0] - p1[0]) * DRAG_RATIO
+        dy = (p2[1] - p1[1]) * DRAG_RATIO
+        ox = self.origin[0] + dx
+        oy = min(self.origin[1] + dy, self.max_oy) if self.max_oy is not None else self.origin[1] + dy
+        self.origin = BigmapView(VALLEY, self.scale, (ox, oy)).clamped().origin
+
+    def bind(self, main: BigMap):
+        from tasks.map.bigmap.bigmap import ZOOM_SCALE_DEFAULT, ZOOM_SCALE_MAX, ZOOM_SCALE_MIN
+        from tasks.map.bigmap.view import SCREEN_CENTRE
+        main.plane = VALLEY
+        main.bigmap_locate = lambda prior=None, labels=True: BigmapView(
+            VALLEY, self.scale, self.origin, method='texture')
+
+        def zoom_set(percent):
+            self.zooms.append(percent)
+            if not self.zoom_ok:
+                return False
+            cx, cz = BigmapView(VALLEY, self.scale, self.origin, method='texture').centre
+            self.scale = (ZOOM_SCALE_MIN + (ZOOM_SCALE_MAX - ZOOM_SCALE_MIN) * percent / 100) * (
+                default_scale(VALLEY) / ZOOM_SCALE_DEFAULT)
+            u, v = VALLEY.world_to_map(cx, cz)
+            self.origin = BigmapView(
+                VALLEY, self.scale, (SCREEN_CENTRE[0] - self.scale * u, SCREEN_CENTRE[1] - self.scale * v)
+            ).clamped().origin
+            if self.max_oy is not None:
+                self.max_oy = self.origin[1]
+            main.bigmap_scale = self.scale
+            main.view = BigmapView(VALLEY, self.scale, self.origin, method='texture')
+            return True
+
+        main.bigmap_zoom_set = zoom_set
+        return main
+
+
+class TestGotoZoomOut:
+    def test_scroll_edge_zooms_out(self, clock):
+        # The map stops scrolling north at (0, -500): (0, -280) is off screen at 50% zoom, inside MAP_TAP_AREA at 15%
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT, MAP_TAP_AREA
+        device = GotoMap(clock, centre=(0., -500.), max_oy=True)
+        main = device.bind(BigMap(Config('template'), device=device))
+        point = main.bigmap_goto((0., -280.))
+        assert point is not None
+        x1, y1, x2, y2 = MAP_TAP_AREA
+        assert x1 <= point[0] <= x2 and y1 <= point[1] <= y2
+        assert device.zooms == [GOTO_ZOOM_OUT]
+        assert main.bigmap_scale == device.scale
+        assert distance(main.view.screen(0., -280.), point) < 1e-6
+
+    def test_drag_limit_zooms_out(self, clock):
+        # With drags=2, (0, -100) from (0, -650) is still off screen after 2 drags; zooming out resets count and
+        # finishes in one more drag
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT, MAP_TAP_AREA
+        device = GotoMap(clock, centre=(0., -650.))
+        main = device.bind(BigMap(Config('template'), device=device))
+        point = main.bigmap_goto((0., -100.), drags=2)
+        assert point is not None
+        x1, y1, x2, y2 = MAP_TAP_AREA
+        assert x1 <= point[0] <= x2 and y1 <= point[1] <= y2
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+    def test_unreachable_does_not_zoom_twice(self, clock):
+        # Even at 15% zoom (0, 400) stays off screen: bigmap_goto zooms out at most once and returns None
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT
+        device = GotoMap(clock, centre=(0., -500.), max_oy=True)
+        main = device.bind(BigMap(Config('template'), device=device))
+        assert main.bigmap_goto((0., 400.)) is None
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+        # Same when count >= drags is hit a second time after zooming out
+        device = GotoMap(clock, centre=(0., -650.))
+        main = device.bind(BigMap(Config('template'), device=device))
+        assert main.bigmap_goto((0., 400.), drags=1) is None
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+    def test_zoom_out_fails_and_already_at_min(self, clock):
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import GOTO_ZOOM_OUT, ZOOM_SCALE_MIN
+        device = GotoMap(clock, centre=(0., -500.), max_oy=True, zoom_ok=False)
+        main = device.bind(BigMap(Config('template'), device=device))
+        assert main.bigmap_goto((0., -280.)) is None
+        assert device.zooms == [GOTO_ZOOM_OUT]
+
+        device = GotoMap(clock, centre=(0., -500.), scale=ZOOM_SCALE_MIN, max_oy=True)
+        main = device.bind(BigMap(Config('template'), device=device))
+        main.bigmap_scale = ZOOM_SCALE_MIN
+        assert main.bigmap_goto((0., 400.)) is None
+        assert device.zooms == []
+
+    def test_nudge_drag_triggers_retry(self, clock):
+        # A drag intercepted by a UI widget can nudge ~15 px (<15% of a >300 px drag); bigmap_goto must retry
+        # from DRAG_RETRY_SHIFT instead of repeating the same stuck drag
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import DRAG_RETRY_SHIFT, MAP_TAP_AREA
+
+        device = GotoMap(clock, centre=(0., -500.))
+        orig_on_drag = device.on_drag
+
+        def flaky_drag(p1, p2):
+            if abs(p1[0] - 642.5) < 50:
+                # Primary drag near centre gets intercepted and barely nudges 15 px
+                device.origin = (device.origin[0], device.origin[1] + 15)
+            else:
+                orig_on_drag(p1, p2)
+
+        device.on_drag = flaky_drag
+        main = device.bind(BigMap(Config('template'), device=device))
+        point = main.bigmap_goto((0., -200.))
+        assert point is not None
+        x1, y1, x2, y2 = MAP_TAP_AREA
+        assert x1 <= point[0] <= x2 and y1 <= point[1] <= y2
+        assert device.zooms == []
+        # Should have shifted away from primary centre via DRAG_RETRY_SHIFT rather than staying stuck
+        assert any(abs((d[0][0] + d[1][0]) / 2 - 642.5 - DRAG_RETRY_SHIFT[0][0]) < 20 for d in device.drags)
+
+    def test_storm_occlusion_preserves_prior(self, clock):
+        # If local and whole-map locate both return None with fog_ratio < FOG_MIN (100% storm occlusion),
+        # bigmap_goto searches the whole map once, then trusts prior instead of falling into BLIND_DRAGS
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import BLIND_DRAGS, MAP_TAP_AREA
+
+        device = GotoMap(clock, centre=(0., -500.))
+        main = device.bind(BigMap(Config('template'), device=device))
+        seen = []
+
+        def locate_with_blackout(prior=None, labels=True):
+            seen.append((prior is None, labels))
+            view = BigmapView(VALLEY, device.scale, device.origin, method='texture')
+            # Pretend target neighbourhood (z > -320) is completely hidden by storm clouds
+            if view.centre[1] > -320:
+                return None
+            return view
+
+        main.bigmap_locate = locate_with_blackout
+        point = main.bigmap_goto((0., -280.))
+        assert point is not None
+        x1, y1, x2, y2 = MAP_TAP_AREA
+        assert x1 <= point[0] <= x2 and y1 <= point[1] <= y2
+        assert device.zooms == []
+        # Whole-map recovery pass attempted with labels=True, without wandering into BLIND_DRAGS
+        assert (True, True) in seen
+        assert len(device.drags) < len(BLIND_DRAGS)
+
+
+class TestClassifyTeleportIcon:
+    @image('map/bigmap/open.webp')
+    def test_open_mixed(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        # 狼嚎平原·星脉节点 (unlocked) and 残迹深涧·简易节点 (locked) in the same view
+        wolf = Teleport.find(1000001)
+        deep = Teleport.find(1000012)
+        assert classify_teleport_icon(main.device.image, view.screen(*wolf.position), wolf.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*deep.position), deep.kind) == 'locked'
+
+    @image('map/bigmap/label_under_name.webp')
+    def test_label_under_name_mixed(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        # 缘岩山地·星脉节点 (unlocked) and 风障山坞·简易节点 (locked) in the same view
+        ridge = Teleport.find(1000004)
+        wind = Teleport.find(1000014)
+        assert classify_teleport_icon(main.device.image, view.screen(*ridge.position), ridge.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*wind.position), wind.kind) == 'locked'
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_locked_star_in_fog(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        fog = Teleport.find(1000003)
+        assert classify_teleport_icon(main.device.image, view.screen(*fog.position), fog.kind) == 'locked'
+
+    @image('map/bigmap/node_under_arrow.webp')
+    def test_occluded_and_simple_activated(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        # 倚风林地·星脉节点 is covered by the player's orange arrow -> None (falls back to click)
+        wind_star = Teleport.find(1000002)
+        breeze = Teleport.find(1000013)
+        assert classify_teleport_icon(main.device.image, view.screen(*wind_star.position), wind_star.kind) is None
+        assert classify_teleport_icon(main.device.image, view.screen(*breeze.position), breeze.kind) == 'activated'
+
+    @image('map/bigmap/elites.webp')
+    def test_star_activated_and_simple_occluded(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        wind_star = Teleport.find(1000002)
+        breeze = Teleport.find(1000013)
+        assert classify_teleport_icon(
+            main.device.image, view.screen(*wind_star.position), wind_star.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*breeze.position), breeze.kind) is None
+
+    @image('map/bigmap/arrival.webp')
+    def test_not_drawn_yet(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        wolf = Teleport.find(1000001)
+        deep = Teleport.find(1000012)
+        assert classify_teleport_icon(main.device.image, view.screen(*wolf.position), wolf.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*deep.position), deep.kind) is None
+
+    @image('map/bigmap/village.webp')
+    def test_village_and_edge_cases(self, main: BigMap):
+        view = locate_texture(main.device.image, VILLAGE)
+        village = Teleport.find(2000001)
+        assert classify_teleport_icon(main.device.image, view.screen(*village.position), village.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, (640, 360), 'gate') is None
+        assert classify_teleport_icon(main.device.image, (-50, -50), 'star_node') is None
+
+    @image('map/bigmap/fris_storm_edge.webp')
+    def test_fris_simple_activated(self, main: BigMap):
+        view = locate_texture(main.device.image, FRIS)
+        gondolo = Teleport.find(1010001)
+        assert classify_teleport_icon(main.device.image, view.screen(*gondolo.position), gondolo.kind) == 'activated'

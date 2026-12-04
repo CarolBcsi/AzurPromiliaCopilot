@@ -52,12 +52,15 @@ class Page:
     @classmethod
     def iter_check_buttons(cls):
         for page in cls.all_pages.values():
-            yield page.check_button
+            if isinstance(page.check_button, (list, tuple)):
+                yield from page.check_button
+            else:
+                yield page.check_button
 
     def __init__(self, check_button):
         """
         Args:
-            check_button (Asset): An asset that appears on this page only
+            check_button (Asset | tuple[Asset, ...]): Asset(s) that appear on this page only
         """
         self.check_button = check_button
         self.links = {}
@@ -256,7 +259,7 @@ from assets.home.food.asset import FOOD_CHECK  # noqa: E402
 from assets.home.hatch.asset import HATCH_CHECK  # noqa: E402
 from assets.home.labour.asset import HOME_GOTO_LABOUR, LABOUR_CHECK  # noqa: E402
 from assets.home.scene.asset import HOME_GOTO_RARE_SHOP, RARE_SHOP_BACK, RARE_SHOP_CHECK  # noqa: E402
-from assets.home.produce.asset import FORGE_CHECK, PRODUCE_CHECK  # noqa: E402
+from assets.home.produce.asset import FORGE_CHECK, PRODUCE_CHECK, PRODUCE_LOCKED  # noqa: E402
 from assets.home.hub.asset import (  # noqa: E402
     HOME_CHECK, HOME_GOTO_BUILDING, HOME_GOTO_FARM, HOME_GOTO_FOOD, HOME_GOTO_ORDER, MENU_GOTO_HOME)
 from assets.home.order.asset import ORDER_CHECK  # noqa: E402
@@ -290,8 +293,9 @@ page_home_cook.link(MENU_CLOSE, destination=page_home_building)
 # 孵化桩, one panel per hatchery; tasks/home/hatch.py finds the tiles in the building list
 page_home_hatch = Page(HATCH_CHECK)
 page_home_hatch.link(MENU_CLOSE, destination=page_home_building)
-# The panel of any production building (熔炉, 工作台 ...); the cooking pot is one too and is found first
-page_home_produce = Page(PRODUCE_CHECK)
+# The panel of any production building (熔炉, 工作台 ...); the cooking pot is one too and is found first.
+# Locked recipes replace 开始生产 (PRODUCE_CHECK) with 前往查看 (PRODUCE_LOCKED).
+page_home_produce = Page((PRODUCE_CHECK, PRODUCE_LOCKED))
 page_home_produce.link(MENU_CLOSE, destination=page_home_building)
 # 锻造铺, its own panel 装备制作
 page_home_forge = Page(FORGE_CHECK)
@@ -415,14 +419,15 @@ page_soul_picker = Page(SOUL_PICKER_CHECK)
 page_soul = Page(SOUL_CHECK)
 page_soul_picker.link(SOUL_PICKER_CLOSE, destination=page_soul)
 page_soul.link(SOUL_CLOSE, destination=page_soul_replace)
-# The confirm of 一键赐予 (星赐) with the runes and the cost; a run cut off on it leaves by 取消
-from assets.grow.gear.asset import STAR_CANCEL, STAR_CONFIRM_CHECK  # noqa: E402
+# 装备强化 (强化 / 升星 / 继承), opened from 装备替换 -> 强化, its return arrow goes back there
+from assets.grow.gear.asset import GEAR_ENHANCE_CHECK, STAR_CANCEL, STAR_CONFIRM_CHECK, STAR_RESULT  # noqa: E402
 
+page_gear_enhance = Page(GEAR_ENHANCE_CHECK)
+page_gear_enhance.link(SOUL_REPLACE_BACK, destination=page_soul_replace)
+# The confirm of 一键赐予 (星赐) with the runes and the cost; a run cut off on it leaves by 取消
 page_star_confirm = Page(STAR_CONFIRM_CHECK)
 page_star_confirm.link(STAR_CANCEL, destination=page_character)
 # Its result, LEVEL UP of the rune, closed by a tap below the panel
-from assets.grow.gear.asset import STAR_RESULT  # noqa: E402
-
 STAR_RESULT_CLOSE = ClickButton((560, 600, 720, 660), name='STAR_RESULT_CLOSE')
 page_star_result = Page(STAR_RESULT)
 page_star_result.link(STAR_RESULT_CLOSE, destination=page_character)

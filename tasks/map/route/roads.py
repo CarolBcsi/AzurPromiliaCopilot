@@ -391,7 +391,7 @@ class RoadNetwork:
                 best = np.minimum(best, np.where(valid, total, np.inf))
         return best
 
-    def route(self, walk, a, b):
+    def route(self, walk, a, b, max_cost=np.inf):
         """
         Returns:
             RoadRoute | None: The way from a to b over the roads, None if there is none
@@ -410,7 +410,7 @@ class RoadNetwork:
                 total = OFFROAD * ca[0, s] + float(dist[s, t]) + OFFROAD * cb[0, t]
                 if best is None or total < best[0]:
                     best = (total, int(valid_a[s]), int(valid_b[t]), float(ca[0, s]), float(cb[0, t]))
-        if best is None:
+        if best is None or best[0] >= max_cost:
             return None
         total, i, j, start, end = best
         nodes = self.node_path(i, j)

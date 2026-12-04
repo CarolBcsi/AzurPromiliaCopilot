@@ -53,9 +53,21 @@ SNAP_M = 6.
 # a whole triangle with a bush in it; the grid answers those
 MESH_DETOUR = 1.5
 MESH_DETOUR_M = 10.
+# An obstacle the mesh does not know on its way (a bush, an ore, a stuck spot) is walked round on the walk grid from
+# this many metres of the way before it to this many after it; the detour is kept while it is at most
+# OBSTACLE_DETOUR times that part of the way plus OBSTACLE_DETOUR_M, else the mesh is asked without the triangles
+OBSTACLE_SPAN_M = 6.
+OBSTACLE_DETOUR = 2.
+OBSTACLE_DETOUR_M = 20.
+# plan() takes the grid's own way over a mesh way with detours only when it is under this share of its length: mesh
+# ways arrived 45 / 46 and grid ways 7 / 9 on the 12-04 bench (雾叶密林 from 灰石遗迹: 367 m against 717 m, 0.51)
+GRID_OVER_DETOUR = 0.6
 # Via points closer than this to the one before are left out where the line past them is not blocked and costs at
 # most VIA_MIN_M more: the walk steers by straight segments, a few metres of zigzag along a wall do not help it
 VIA_MIN_M = 4.
+# Verified ROAD cells tolerate transient bumps: more corroboration in one run and across runs before blocking
+ROAD_OBSTACLE_RUN = 2
+ROAD_OBSTACLE_PERSIST = 5
 NEIGHBOURS = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
 
 
@@ -112,6 +124,7 @@ class WalkGrid:
         self._cost = None
         self._labels = None
         self._lowest = None
+        self._mesh_obstacles = None
         # The navigation mesh of the plane (navmesh.py), False if it has none
         self._mesh = None
 
@@ -144,6 +157,7 @@ class WalkGrid:
             self._cost = cost
             self._labels = None
             self._lowest = None
+            self._mesh_obstacles = None
         return self._cost
 
     @property
@@ -254,6 +268,11 @@ class WalkGrid:
         a = np.asarray(starts, dtype=np.float64).reshape(-1, 2)
         b = np.asarray(ends, dtype=np.float64).reshape(-1, 2)
         out = np.empty(len(a))
+        order = None
+        if len(a) > 256:
+            order = np.argsort(np.hypot(b[:, 0] - a[:, 0], b[:, 1] - a[:, 1]))
+            a, b = a[order], b[order]
+            chunk = min(chunk, 512)
         cost = self.cost
         for k in range(0, len(a), chunk):
             sa, sb = a[k:k + chunk], b[k:k + chunk]
@@ -281,6 +300,10 @@ class WalkGrid:
             blocked = np.isinf(c).any(axis=1)
             total = np.where(np.isinf(c), 1., c).sum(axis=1) * length / n
             out[k:k + chunk] = np.where(blocked, np.inf, total)
+        if order is not None:
+            res = np.empty(len(out))
+            res[order] = out
+            return res
         return out
 
     def path(self, a, b):
@@ -309,6 +332,16 @@ class WalkGrid:
             return WalkPath([b], 'straight')
         found = self.mesh_route(a, b, radius=radius, heights=heights) if self.mesh is not None else None
         if found is not None and found.status == 'mesh':
+            if found.reason == 'grid detour':
+                # The mesh's way round obstacles against the grid's own: a long mesh way with detours lost to a
+                # grid way half its length (雾叶密林 from 灰石遗迹, 717 m against 367 m)
+                mesh_len = self.length(a, found.points)
+                if mesh_len * GRID_OVER_DETOUR > math.dist(a, b):
+                    cells = self.astar(a, b)
+                    if cells is not None:
+                        grid = self.simplify(a, b, cells)
+                        if self.length(a, grid) < mesh_len * GRID_OVER_DETOUR:
+                            return WalkPath(grid, 'grid', 'mesh detour longer')
             return WalkPath(found.points, 'mesh', found.reason)
         cells = self.astar(a, b)
         if cells is not None:
@@ -319,8 +352,10 @@ class WalkGrid:
 
     def mesh_route(self, a, b, radius=0., heights=None, rounds=6):
         """
-        mesh_path() with the mesh's NavRoute: where its way goes over an obstacle the mesh does not know, the
-        triangles there are left out and the mesh is asked again, `rounds` times at most.
+        mesh_path() with the mesh's NavRoute. Where its way goes over an obstacle the mesh does not know, the
+        triangles there are left out and the mesh is asked again, `rounds` times at most. Each way over obstacles
+        also gets the walk grid's way round them on those parts (obstacle_detour); where the mesh finds no clean
+        way, the shortest of these detours is taken (reason 'grid detour') instead of no way.
 
         Returns:
             NavRoute: None if the plane has no mesh
@@ -331,25 +366,165 @@ class WalkGrid:
         from tasks.map.route.navmesh import NavRoute
         a = (float(a[0]), float(a[1]))
         obstacles = self.mesh_obstacles()
+        # An end sealed off by closed gates / added obstacles within SNAP_M has no clean way on the mesh
+        for p in (a, b):
+            cell = self.cell_of(*p)
+            if self.contains(*cell):
+                s = self.snap(cell)
+                if not self.labels[s[1], s[0]] and obstacles[s[1], s[0]]:
+                    return NavRoute([], 'no_route', 'obstacles')
         blocked = set()
+        detour = None
+
         for _ in range(rounds):
             found = mesh.route(a, b, frozenset(blocked), radius=radius, heights=heights)
             if found.status != 'mesh':
+                if detour is not None:
+                    return detour
                 # Without the triangles of the obstacles a failed search says what they cut off, not a search limit
                 return NavRoute([], 'no_route', 'obstacles') if blocked and found.status == 'search_limit' else found
             via = found.points
             ends = {a, via[-1]}
             hits, here = [], a
             for point in via:
-                hits += self._crossings(here, point, obstacles, ends)
+                if getattr(here, 'kind', None) is None:
+                    hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
+                # A clean way of the mesh is kept: the detours are for where the mesh has none (nav's bench replay:
+                # taking a shorter detour, then the grid, moved walks that arrive on their mesh way off it)
                 return found
+            way = self.obstacle_detour(a, via, obstacles)
+            if way is not None and (detour is None or self.length(a, way) < self.length(a, detour.points)):
+                detour = NavRoute(way, 'mesh', 'grid detour')
             more = {mesh.locate(p, metres=0.) for p in hits} - {-1} - blocked
             if not more:
-                return NavRoute([], 'no_route', 'obstacles')
+                break
             blocked |= more
-        return NavRoute([], 'no_route', 'obstacles')
+        return detour if detour is not None else NavRoute([], 'no_route', 'obstacles')
+
+    def _prune_span(self, a, span, obstacles, ends):
+        from tasks.map.route.navmesh import prune_ground_span
+        return prune_ground_span(
+            a, span, lambda p, q: not self._crossings(p, q, obstacles, ends) and not self.line(p, q).is_blocked)
+
+    def _detour_span(self, a, span, obstacles, ends):
+        points = [a] + list(span)
+        stations, crossings = [0.], []
+        for here, point in zip(points, points[1:]):
+            crossings += [stations[-1] + math.dist(here, p) for p in self._crossings(here, point, obstacles, ends)]
+            stations.append(stations[-1] + math.dist(here, point))
+        if not crossings:
+            return list(span)
+        total = stations[-1]
+        parts = []
+        for s in sorted(crossings):
+            if parts and s - parts[-1][1] <= 2 * OBSTACLE_SPAN_M:
+                parts[-1][1] = s
+            else:
+                parts.append([s, s])
+
+        def at(s):
+            k = min(max(int(np.searchsorted(stations, s, side='right')) - 1, 0), len(points) - 2)
+            length = stations[k + 1] - stations[k]
+            t = (s - stations[k]) / length if length > 0 else 0.
+            return (points[k][0] + (points[k + 1][0] - points[k][0]) * t,
+                    points[k][1] + (points[k + 1][1] - points[k][1]) * t)
+
+        out, done = [], 0.
+        for first, last in parts:
+            enter, leave = max(first - OBSTACLE_SPAN_M, done), min(last + OBSTACLE_SPAN_M, total)
+            out += [p for p, s in zip(points[1:], stations[1:]) if done < s < enter]
+            start, end = (at(enter) if enter > done else (out[-1] if out else a)), at(leave)
+            if enter > done:
+                out.append(start)
+            if leave >= total:
+                end = points[-1]
+            cells = self.astar(start, end,
+                               margin=min(SEARCH_MARGIN, (leave - enter) * OBSTACLE_DETOUR + OBSTACLE_DETOUR_M),
+                               fallback=False)
+            if cells is None:
+                return None
+            way = self.simplify(start, end, cells)
+            length = sum(math.dist(p, q) for p, q in zip([start] + way, way))
+            if length > (leave - enter) * OBSTACLE_DETOUR + OBSTACLE_DETOUR_M:
+                return None
+            out += way
+            done = leave
+        out += [p for p, s in zip(points[1:], stations[1:]) if s > done]
+        if out and hasattr(span[-1], 'kind') and not hasattr(out[-1], 'kind'):
+            out[-1] = span[-1]
+        return self._prune_span(a, out, obstacles, ends)
+
+    def obstacle_detour(self, a, via, obstacles):
+        """
+        The mesh's way with the walk grid's way round each part of it over obstacles the mesh does not know: from
+        OBSTACLE_SPAN_M before the first crossing of a part to OBSTACLE_SPAN_M after its last one (crossings closer
+        than twice that go round together), split across LinkPoint hops so airborne jumps are never routed on the 2D
+        grid and LinkPoint metadata is kept intact.
+
+        Args:
+            a: (x, z) start
+            via: Points of the mesh's way, ending at its end
+            obstacles: mesh_obstacles()
+
+        Returns:
+            list[tuple]: Points ending where via ends, None if a part has no way round on the grid or one much longer
+                than the way it replaces
+        """
+        if not via:
+            return []
+        ends = {a, via[-1]}
+        out, seg, cur = [], [], a
+        it = iter(via)
+        for point in it:
+            seg.append(point)
+            if getattr(point, 'kind', None) is not None:
+                part = self._detour_span(cur, seg, obstacles, ends)
+                if part is None:
+                    return None
+                out += part
+                landing = next(it, None)
+                if landing is None:
+                    break
+                out.append(landing)
+                cur, seg = landing, []
+        if seg:
+            part = self._detour_span(cur, seg, obstacles, ends)
+            if part is None:
+                return None
+            out += part
+        return [p if hasattr(p, 'kind') else (float(p[0]), float(p[1])) for p in out]
+
+    def filter_blocked(self, run_counts, saved_counts, persist=2, road_persist=ROAD_OBSTACLE_PERSIST):
+        """Cells trusted as blocked obstacles: ROAD cells require higher corroboration than off-road terrain."""
+        cells = set()
+        for (i, j), count in run_counts.items():
+            if not self.contains(i, j):
+                continue
+            need = ROAD_OBSTACLE_RUN if self.classes[j, i] == ROAD else 1
+            if count >= need:
+                cells.add((i, j))
+        for (i, j), count in saved_counts.items():
+            if not self.contains(i, j):
+                continue
+            need = road_persist if self.classes[j, i] == ROAD else persist
+            if count >= need:
+                cells.add((i, j))
+        return cells
+
+    def decay_road_obstacles(self, saved_counts, active_cells):
+        """Decay uncorroborated saved ROAD obstacles by 1 hit so transient road collisions heal across clean runs."""
+        changed = False
+        for cell in list(saved_counts):
+            if cell in active_cells or not self.contains(*cell):
+                continue
+            if self.classes[cell[1], cell[0]] == ROAD:
+                saved_counts[cell] -= 1
+                if saved_counts[cell] <= 0:
+                    del saved_counts[cell]
+                changed = True
+        return changed
 
     """
     Paths on the navigation mesh
@@ -372,11 +547,14 @@ class WalkGrid:
             np.ndarray: bool, cells blocked here that the mesh walks through: the objects in the way (OBSTACLE) and
                 cells blocked on top of the generated grid (the obstacles stuck walks found)
         """
-        out = self.classes == OBSTACLE
-        base = load_walk(self.plane)
-        if base is not None and base is not self and base.classes.shape == self.classes.shape:
-            out |= (self.classes == BLOCKED) & (base.classes != BLOCKED)
-        return out
+        _ = self.cost
+        if self._mesh_obstacles is None:
+            out = self.classes == OBSTACLE
+            base = load_walk(self.plane)
+            if base is not None and base is not self and base.classes.shape == self.classes.shape:
+                out |= (self.classes == BLOCKED) & (base.classes != BLOCKED)
+            self._mesh_obstacles = out
+        return self._mesh_obstacles
 
     def _crossings(self, a, b, obstacles, ends):
         """
@@ -424,7 +602,8 @@ class WalkGrid:
             ends = {a, via[-1]}
             hits, here = [], a
             for point in via:
-                hits += self._crossings(here, point, obstacles, ends)
+                if getattr(here, 'kind', None) is None:
+                    hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
                 return via
@@ -495,7 +674,7 @@ class WalkGrid:
         # Short zigzags
         return self._unzigzag(a, out)
 
-    def astar(self, a, b, margin=SEARCH_MARGIN):
+    def astar(self, a, b, margin=SEARCH_MARGIN, fallback=True):
         """
         Returns:
             list[tuple]: [((i, j), g), ...] cells from the cell of a to the cell of b with the cost from the
@@ -506,10 +685,13 @@ class WalkGrid:
             return None
         start, goal = self.snap(start), self.snap(goal)
         # Not joined on the grid: an end on a small island (a fruit tree, a rock top) moves to the other's part
-        # nearby, else there is no path and no search
+        # nearby, else there is no path and no search. An end with no walkable cell within SNAP_M (part == 0,
+        # e.g. inside a closed world gate) is surrounded by blocked cells and cannot be reached
         labels = self.labels
         part_start, part_goal = labels[start[1], start[0]], labels[goal[1], goal[0]]
-        if part_start and part_goal and part_start != part_goal:
+        if not part_start or not part_goal:
+            return None
+        if part_start != part_goal:
             moved = self.snap(goal, part=part_start)
             if moved is not None:
                 goal = moved
@@ -522,7 +704,7 @@ class WalkGrid:
         box = (max(0, min(start[0], goal[0]) - pad), max(0, min(start[1], goal[1]) - pad),
                min(self.width - 1, max(start[0], goal[0]) + pad), min(self.height - 1, max(start[1], goal[1]) + pad))
         found = self._astar(start, goal, box)
-        if found is None and box != (0, 0, self.width - 1, self.height - 1):
+        if found is None and fallback and box != (0, 0, self.width - 1, self.height - 1):
             found = self._astar(start, goal, (0, 0, self.width - 1, self.height - 1))
         return found
 

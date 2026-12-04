@@ -22,6 +22,7 @@ def ref(table, ident, amount):
 def make_projection(folder):
     os.makedirs(os.path.join(folder, 'icons'))
     Image.new('RGBA', (252, 252), (200, 180, 90, 255)).save(os.path.join(folder, 'icons', 'abc.png'))
+    Image.new('RGBA', (64, 98), (180, 140, 80, 255)).save(os.path.join(folder, 'icons', 'wb.png'))
     data = {
         'manifest': {'kind': 'apc_projection', 'source_kind': 'local_client', 'client_version': '1.0.1',
                      'resource_versions': VERSIONS, 'locales': ['zh-CN']},
@@ -36,11 +37,16 @@ def make_projection(folder):
              'type': 1, 'icon': ''},
         ],
         'icons': [{'icon': 'UI/Icon/Item/seed.png', 'status': 'exported', 'file': 'icons/abc.png',
-                   'sha256': 'ab' * 32, 'width': 252, 'height': 252}],
+                   'sha256': 'ab' * 32, 'width': 252, 'height': 252},
+                  {'icon': 'UI/Icon/HomeBuilding/wb.png', 'status': 'exported', 'file': 'icons/wb.png',
+                   'sha256': 'cd' * 32, 'width': 64, 'height': 98}],
         'daily_stages': [{'id': str(10100 + d), 'name': zh('银光闪闪'), 'family': '101', 'family_sort': 101,
                           'tab': '1', 'tab_name': zh('基础材料'), 'tab_sort': 30, 'difficulty': d,
                           'dungeon_id': '3580', 'recommended_level': 15, 'cost': [ref('currency', 3, 30)],
-                          'unlock': '2004#1', 'reward_preview': [ref('currency', 3, 1)]} for d in (2, 1)],
+                          'unlock': '2004#1',
+                          'reward_preview': [ref('currency', 3, d), {'type': 33, 'table': 'accessory_customed',
+                                                                     'id': '50017', 'amount': '-1'}]}
+                         for d in (2, 1)],
         'main_quest_chapters': [{'id': '1', 'label': zh('Chp.Ⅰ'), 'name': zh('萨满手札'), 'sort': 1, 'unlock': '2004#1',
                                  'stages': ['2', '1']}],
         'main_quest_stages': [{'id': str(i), 'code': f'1-{i}', 'name': zh(name), 'chapter': 1, 'sort': i,
@@ -52,14 +58,15 @@ def make_projection(folder):
                            'cost': [ref('currency', 3, 1)], 'reward_preview': [], 'unlock': ''}],
         'weekly_stages': [{'id': '101', 'name': zh('暗焰兽'), 'group': '1', 'difficulty': 1, 'recommended_level': 20,
                            'dungeon_id': '35750', 'sort': 101, 'cost': [ref('currency', 3, 40)], 'unlock': '',
-                           'reward_preview': []}],
+                           'reward_preview': [ref('common_item', 400101, 3)]}],
         'stamina': [{'key': 'currency:3', 'id': '3'}],
         'activity_quests': [{'id': '1', 'name': zh('每日登录'), 'tab': 'daily', 'target': 1, 'points': 20,
                              'jump': None, 'finish_condition': '12001#1'}],
         'battle_pass_tasks': [{'id': '1001101', 'name': zh('登录游戏'), 'tab': 'daily', 'target': 1,
                                'exp': [ref('currency', 50, 300)], 'jump': None, 'condition': '12001|1'}],
         'home_buildings': [{'id': '10000', 'name': zh('工作台'), 'group': '1000', 'group_name': zh('工作台'),
-                            'type': 2, 'level': 1, 'production_tabs': ['301']},
+                            'type': 2, 'level': 1, 'production_tabs': ['301'],
+                            'pixel_icon': 'UI/Icon/HomeBuilding/wb.png'},
                            {'id': '130011', 'name': zh('林果园'), 'group': '13001', 'group_name': zh('林果园'),
                             'type': 9, 'level': 1, 'production_tabs': []},
                            {'id': '30011', 'name': zh('耕作小屋'), 'group': '3001', 'group_name': zh('耕作小屋'),
@@ -74,7 +81,8 @@ def make_projection(folder):
                          'start': None, 'end': None, 'size': None, 'unlock': '2004|5'}],
         'home_field_types': [{'id': '1', 'name': zh('旱田'), 'building': 20161}],
         'home_recipes': [{'id': '306001', 'name': zh('尘石砖'), 'output': [ref('common_item', 400101, 1)],
-                          'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2}],
+                          'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2,
+                          'unlock': '11012#10024#1', 'is_quick_product': True}],
         'home_cooking': [{'id': '1051', 'name': zh('小份波波饼'),
                           'materials': [{'amount': '4', 'options': [{'id': '400101', 'quality': 1}]}],
                           'variants': [{'quality': 1, 'recipe': 'home_recipe:9102001',
@@ -128,6 +136,12 @@ def make_projection(folder):
     data.update(grow_projection())
     data.update(abyss_projection())
     data.update(combat_projection())
+    data.update(talent_projection())
+    # The elements of the stages' enemies, the boss first
+    data['stage_enemies'] = [{'id': '3580', 'elements': [3, 5], 'boss': 310024},
+                             {'id': '3591', 'elements': [4], 'boss': None},
+                             {'id': '3001', 'elements': [9, 2], 'boss': 400070},
+                             {'id': '35750', 'elements': [1], 'boss': 400106}]
     # A door of 弗利斯城邦 that leads to 新芽山谷, a point a quest moves the player to
     data['scene_doors'] = [{'id': '101:600877', 'scene': 101, 'plane': 101000, 'object': 600877,
                             'position': [188.045, 267.164, 622.635], 'region': 101001, 'interact': 8,
@@ -166,7 +180,8 @@ def grow_projection():
 def abyss_projection():
     """Minimal 日渡尘影 datasets: a fixed mode of two stages, the rotating mode, a rotation of a two-team stage"""
     room = {'dungeon': '34760', 'monster_level': 40, 'time_limit': 300, 'fail_condition': '2901#300||3009#1',
-            'need_power': 20, 'elements': [2], 'buff_group': None, 'buff_choices': []}
+            'need_power': 20, 'elements': [2], 'buff_group': None, 'buff_choices': [], 'enemy_elements': [5, 3],
+            'boss': 310086}
     tasks = [{'condition': '3006#99999', 'text': zh('击败所有敌人')},
              {'condition': '60007#0#1', 'text': zh('无人倒地')}]
     stage = {'id': '10001', 'name': zh('塑流圜影Ⅰ'), 'mode': 1, 'index': 1, 'rotation': None, 'teams': 1,
@@ -226,6 +241,30 @@ def combat_projection():
     }
 
 
+def talent_projection():
+    """Minimal 星赐临阶 and gear datasets: a rank, a rune, a recipe, a box, a ring of two levels, a quality, a custom
+    gear row, the level-up gold constants"""
+    rune_item = 'common_item:400101'
+    return {
+        'talent_ranks': [{'id': '6', 'hero': 199001, 'rank': 6, 'runes': [29, 27, 37, 52, 52],
+                          'cost': [ref('currency', 3, 20000), ref('common_item', 400101, 1)], 'level': 70,
+                          'condition': '2009|2', 'attributes': '1#8', 'visible': True}],
+        'talent_runes': [{'id': '22', 'item': rune_item, 'name': zh('铁鬃统御·烁'), 'quality': 1, 'tier': '烁',
+                          'uni': 2000, 'cost': [ref('currency', 3, 20)], 'skill': [2, 1], 'attributes': '229#13',
+                          'type': 'SKILLGIFT', 'drop': False}],
+        'rune_recipes': [{'id': '400101', 'item': rune_item, 'name': zh('普通金麦'),
+                          'materials': [ref('common_item', 310001, 5)], 'condition': '13044#1#1'}],
+        'rune_boxes': [{'id': '310001', 'item': 'common_item:310001', 'name': zh('普通金麦种子'),
+                        'contents': [ref('common_item', 400101, 1)], 'use_type': 3}],
+        'gear': [{'id': '1250211', 'name': zh('卓行先锋之戒'), 'rarity': 2, 'slot': 5, 'set': None, 'position': 0,
+                  'element': None, 'levels': [{'level': 0, 'cost': [ref('currency', 3, 500)]},
+                                              {'level': 1, 'cost': []}]}],
+        'gear_qualities': [{'id': '1', 'name': zh('新手'), 'value': 6000}],
+        'gear_customs': [{'id': '50017', 'gear': 1250211}],
+        'grow_constants': [{'id': 'HERO_LEVELUP_GOLD', 'value': 2000}, {'id': 'PET_LEVELUP_GOLD', 'value': 0}],
+    }
+
+
 def world_projection(folder):
     """Minimal open-world datasets: one plane with a region, a zone, a place, a teleport and a boss"""
     os.makedirs(os.path.join(folder, 'map_textures'))
@@ -279,7 +318,7 @@ def world_projection(folder):
                           'landing': {'position': [-161.681, 107.156, -367.974]}, 'enemy_group': 102,
                           'enemies': [400062], 'enemy': 400062, 'pet': 0, 'element': [7, 3], 'appear': '2007#106013',
                           'unlock': None, 'reborn': '6|60', 'icon': None, 'levels': [[1, 30], [2, 48]],
-                          'catch_hp': 2100,
+                          'catch_hp': 2100, 'group_type': 0, 'battle_radius': 30,
                           'first_chest': {'id': 101, 'reward_display': [ref('currency', 3, 1)]}}],
         'gather_items': [{'id': '1001', 'name': zh('红果'), 'category': 1, 'category_name': zh('浆果'),
                           'item': 'common_item:400101', 'spawners': [11000], 'placed': {'100': 75}}],
@@ -296,7 +335,8 @@ def world_projection(folder):
         'kibo_eggs': [{'id': '20004001', 'name': zh('苗鸡蛋'), 'rarity': 2, 'element': 4, 'icon': '', 'pet': None,
                        'hatch_seconds': 18000, 'world_item': 551100}],
         'starlink_cards': [{'id': '1', 'item': 'common_item:1000001', 'name': zh('普通的星结卡'), 'quality': 0,
-                            'rarity_order': 1, 'catch_value': 20, 'fixed': False},
+                            'rarity_order': 1, 'catch_value': 20, 'fixed': False,
+                            'boss_start_num': [9999], 'boss_up_rate': [10000]},
                            {'id': '10', 'item': None, 'name': {}, 'quality': None, 'rarity_order': 10,
                             'catch_value': 9999, 'fixed': True}],
         'kibo_sources': [{'id': '500001', 'name': zh('迅狼'), 'codex': 1, 'codex_suffix': '', 'rarity': 3,
@@ -458,6 +498,24 @@ def test_generation_idempotent(tmp_path):
     assert 'landing=(-89.28, -966.04)' in door and "appear='2004#25'" in door and 'disappear' not in door
     point = files['tasks/map/keywords/point.py']
     assert 'plane_id=263000' in point and 'position=(119.9, 86.32)' in point and 'yaw=10' in point
+    # The elements of the stages' enemies, the boss first
+    assert 'enemy_elements=(3, 5)' in files['tasks/dungeon/keywords/dungeon.py']
+    assert 'enemy_elements=(4,)' in files['tasks/dungeon/keywords/main_quest.py']
+    assert 'enemy_elements=(9, 2)' in files['tasks/crisis/keywords/crisis.py']
+    assert 'enemy_elements=(1,)' in files['tasks/weekly/keywords/weekly.py']
+    assert 'enemy_elements=(5, 3)' in stage and 'boss=310086' in stage
+    # Stage drops per difficulty, the gear a claim gives one of; 星赐临阶, runes, gear and their costs
+    dungeon = files['tasks/dungeon/keywords/dungeon.py']
+    assert "rewards=(('currency', 3, 1),)" in dungeon and 'gear=(1250211,)' in dungeon
+    assert "rewards=(('common_item', 400101, 3),)" in files['tasks/weekly/keywords/weekly.py']
+    talent = files['tasks/grow/keywords/talent.py']
+    assert 'runes=(29, 27, 37, 52, 52)' in talent and 'level=70' in talent and "cn='星临者'" in talent
+    assert "tier='烁'" in talent and 'skill=(2, 1)' in talent and 'drop=False' in talent
+    assert "materials=(('common_item', 310001, 5),)" in talent and 'use_type=3' in talent
+    gear = files['tasks/grow/keywords/gear.py']
+    assert "cn='卓行先锋之戒'" in gear and "levels=((('currency', 3, 500),), ())" in gear and 'value=6000' in gear
+    line = files['tasks/grow/keywords/line.py']
+    assert 'gold_per_exp=0.2' in line and 'gold_per_exp=0,' in line
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
@@ -480,6 +538,7 @@ def test_generation_idempotent(tmp_path):
     assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
     assert 'levels=((1, 30), (2, 48))' in files['tasks/world/keywords/boss.py']
     assert 'catch_hp=2100' in files['tasks/world/keywords/boss.py']
+    assert 'battle_radius=30' in files['tasks/world/keywords/boss.py']
     assert 'fog_hidden=True' in teleport
     # Gather items register their item, so the icon template comes along
     assert 'Item_400101' in files['tasks/item/keywords/item.py']
@@ -493,13 +552,18 @@ def test_generation_idempotent(tmp_path):
     assert quest.index("code='1-1'") < quest.index("code='1-2'") and 'level=15' in quest and 'stamina=30' in quest
     # The homestead's places for kibo: a production building one of its first type, a gathering building one, the
     # farm one per job (耕作 sowing and harvest, 浇水 watering); the plots the fields allow
+    assert 'technology=1002401' in files['tasks/home/keywords/product.py']
+    assert 'is_quick_product=True' in files['tasks/home/keywords/product.py']
     building = files['tasks/home/keywords/building.py']
+    assert "pixel_icon='UI/Icon/HomeBuilding/wb.png'" in building
+    assert "pixel_icon_file='assets/home/icons/" in building
     assert 'list_type=2' in building and 'labor_places=((2, 1),)' in building
     assert 'labor_places=((3, 1),)' in building and 'labor_places=((5, 2), (6, 1))' in building
     assert 'plots=4' in level and 'plots=6' in level
     # 星结卡 with an item, the HUD rows with a text
     card = files['tasks/kibo/keywords/card.py']
-    assert 'StarlinkCardKind_1' in card and 'power=20' in card and 'StarlinkCardKind_10' not in card
+    assert 'StarlinkCardKind_1' in card and 'power=20' in card and 'boss_start_num=(9999,)' in card
+    assert 'StarlinkCardKind_10' not in card
     # Where species come from, the homestead's areas
     source = files['tasks/kibo/keywords/source.py']
     assert 'wild=((100000, -74.9, -510.4),)' in source

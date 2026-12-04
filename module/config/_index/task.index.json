@@ -22,7 +22,8 @@
   },
   "Alas": {
     "group": {
-      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"}
+      "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
+      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"}
     },
     "config": {"task": ["Alas"], "group": []}
   },
@@ -153,6 +154,25 @@
     },
     "config": {"task": ["Grow"], "group": []}
   },
+  "Planner": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Planner"},
+      "Planner": {"file": "grow/grow_model.py", "cls": "Planner", "task": "Planner"},
+      "PlannerCharacter1": {"file": "grow/grow_model.py", "cls": "PlannerCharacter1", "task": "Planner"},
+      "PlannerCharacter2": {"file": "grow/grow_model.py", "cls": "PlannerCharacter2", "task": "Planner"},
+      "PlannerCharacter3": {"file": "grow/grow_model.py", "cls": "PlannerCharacter3", "task": "Planner"},
+      "PlannerCharacter4": {"file": "grow/grow_model.py", "cls": "PlannerCharacter4", "task": "Planner"},
+      "PlanOverall": {"file": "grow/grow_model.py", "cls": "PlanOverall", "task": "Planner"},
+      "PlanExp": {"file": "grow/grow_model.py", "cls": "PlanExp", "task": "Planner"},
+      "PlanUni": {"file": "grow/grow_model.py", "cls": "PlanUni", "task": "Planner"},
+      "PlanFruit": {"file": "grow/grow_model.py", "cls": "PlanFruit", "task": "Planner"},
+      "PlanCharacter1": {"file": "grow/grow_model.py", "cls": "PlanCharacter1", "task": "Planner"},
+      "PlanCharacter2": {"file": "grow/grow_model.py", "cls": "PlanCharacter2", "task": "Planner"},
+      "PlanCharacter3": {"file": "grow/grow_model.py", "cls": "PlanCharacter3", "task": "Planner"},
+      "PlanCharacter4": {"file": "grow/grow_model.py", "cls": "PlanCharacter4", "task": "Planner"}
+    },
+    "config": {"task": ["Planner"], "group": []}
+  },
   "Home": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "Home"},
@@ -266,6 +286,10 @@
     "group": {},
     "config": {"task": [], "group": []}
   },
+  "CloudLogin": {
+    "group": {},
+    "config": {"task": [], "group": []}
+  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
@@ -273,6 +297,7 @@
       "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
+      "CloudGame": {"file": "alas/alas_model.py", "cls": "CloudGame", "task": "Alas"},
       "Stamina": {"file": "dashboard/dashboard_model.py", "cls": "Stamina", "task": "Dashboard"},
       "DailyActivity": {"file": "dashboard/dashboard_model.py", "cls": "DailyActivity", "task": "Dashboard"},
       "WeeklyActivity": {"file": "dashboard/dashboard_model.py", "cls": "WeeklyActivity", "task": "Dashboard"},

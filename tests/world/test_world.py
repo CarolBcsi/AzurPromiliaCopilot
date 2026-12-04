@@ -62,7 +62,7 @@ class Script:
         if not real_start:
             world.world_start = self.world_start
 
-    def world_start(self, plane, position, standing=None, radius=None, landing=False):
+    def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None):
         self.calls.append(('start', tuple(position), landing))
         if not self.starts:
             return None
@@ -230,7 +230,7 @@ class TestWorldGoto:
         far = max(main.world_teleports(100000), key=lambda t: math.dist(t.landing, wolf.landing))
         script = Script(main, nearest=far, real_start=True)
         walks = []
-        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        main.route_walk = lambda via, stop, threshold=None, height=None: walks.append((via, stop.position)) or 'arrive'
         main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
         # A node 36 m from where the player stands: walk from there, along the road where it is cheaper
         assert main.world_goto(100000, (-252.3, -627.9))
@@ -265,7 +265,7 @@ class TestWorldGoto:
         monkeypatch.setattr(module, 'route_points', lambda *args, **kwargs: RoadRoute([], 0., 0., (0., 0.)))
         Script(main, real_start=True)
         walks = []
-        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        main.route_walk = lambda via, stop, threshold=None, height=None: walks.append((via, stop.position)) or 'arrive'
         wolf = Teleport.find(1000001)
         main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
         assert main.world_goto(100000, (-252.3, -627.9))
@@ -284,6 +284,58 @@ class TestWorldGoto:
         assert main.world_goto(263000, (117.4, 78.3)) is False
         assert opened == []
         del main.bigmap_player, main.world_position
+
+
+class TestLayers:
+    """
+    The 灯炭矿场 entrance (733.8, 1057.3) at y 208.66 (story's step 10201907, 12-04 23:00): the mesh has a cliff layer
+    at 296.7 m over it. Planned in 2D, she was put on the cliff and walked a 16 m "mesh way" across the layers
+    """
+    HERE, DOOR, DOOR_Y = (749.06, 1055.91), (733.8, 1057.3), 208.66
+
+    def test_plan_keeps_to_the_layers(self):
+        from tasks.map.route.walk import load_walk
+        walk = load_walk(101000)
+        # 2D: the way across the layers, as live
+        assert walk.plan(self.HERE, self.DOOR, radius=2., heights=None).status == 'mesh'
+        # The entrance's layer: no mesh way there from her spot, the cross-layer way is gone
+        assert walk.mesh.reaches(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)) is False
+        assert walk.plan(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)).status != 'mesh'
+
+    def test_pocket_is_unresolved(self):
+        # The entrance's layer is a one-way pocket of the mesh: no start reaches it, not the grid's 2D line either
+        from tasks.map.keywords import Teleport
+        from tasks.map.route.select import choose_start
+        from tasks.map.route.walk import load_walk
+        walk = load_walk(101000)
+        landings = [t for t in Teleport.instances.values() if t.arrival_plane_id == 101000 and t.landing
+                    and not t.is_gate]
+        choice = choose_start(walk, self.HERE, self.DOOR, landings, radius=2., heights=(None, self.DOOR_Y))
+        assert choice.kind == 'unresolved'
+        # Without the height: the 2D choice as before
+        assert choose_start(walk, self.HERE, self.DOOR, landings, radius=2.).kind == 'walk'
+
+    @image('base/world_day.webp')
+    def test_world_goto_passes_the_height(self, main: World, monkeypatch):
+        import tasks.map.world.world as module
+        from tasks.map.route.select import StartChoice
+        seen = []
+        monkeypatch.setattr(module, 'choose_start', lambda *args, **kwargs: seen.append(kwargs.get('heights'))
+                            or StartChoice('unresolved'))
+        Script(main, real_start=True)
+        main.world_position = lambda toward=None: (MapPlane.find(101000), self.HERE)
+        assert not main.world_goto(101000, self.DOOR, height=self.DOOR_Y)
+        # Her height unknown here: the target's layer only
+        assert seen[-1] == (None, self.DOOR_Y)
+        # Known within 8 m of where it was set: both ends
+        main.nav_height_set(296.7, (750., 1056.))
+        main.world_goto(101000, self.DOOR, height=self.DOOR_Y)
+        assert seen[-1] == (296.7, self.DOOR_Y)
+        # No height: 2D as before
+        main.world_goto(101000, self.DOOR)
+        assert seen[-1] is None
+        main.nav_height_set(None, None)
+        del main.world_position
 
 
 class TestIndoors:
@@ -485,14 +537,55 @@ def test_teleport_record(tmp_path):
     from tasks.map.world.teleports import TeleportRecord
     file = ConfigFile('apc', 'teleports', folder=str(tmp_path))
     record = TeleportRecord(file)
-    fog, far = Teleport.find(1000003), Teleport.find(1000005)
+    wolf, fog, far = Teleport.find(1000001), Teleport.find(1000003), Teleport.find(1000005)
     now = 1796170000.
-    record.update({fog, far}, now=now)
+    record.update({fog, far}, {wolf}, now=now)
     record.save()
-    # Locked until the next daily reset, then tried again
+    # Locked until the next daily reset, then cleared; activated persists across daily reset
     again = TeleportRecord(file)
     assert again.teleports(now=now + 60) == {fog, far}
-    assert again.teleports(now=next_daily_reset(now) + 1) == set()
-    # One that worked since leaves the record, the other keeps its time
-    again.update({far}, now=now + 120)
-    assert again.locked == {far.id: int(next_daily_reset(now))}
+    assert again.activated_teleports() == {wolf}
+    after_reset = next_daily_reset(now) + 1
+    assert again.teleports(now=after_reset) == set()
+    assert again.activated_teleports() == {wolf}
+    # One that worked since leaves locked and enters activated; the other keeps its time
+    again.update({far}, {wolf, fog}, now=now + 120)
+    again.save()
+    reloaded = TeleportRecord(file)
+    assert reloaded.locked == {far.id: int(next_daily_reset(now))}
+    assert reloaded.activated_teleports() == {wolf, fog}
+    # Stale activated node later reported locked is removed from activated
+    reloaded.update({wolf, far}, {fog}, now=after_reset)
+    assert wolf.id not in reloaded.activated
+    assert wolf in reloaded.teleports(now=after_reset + 60)
+    # Partial caller updating with only newly activated node preserves previously activated nodes
+    reloaded.update(set(), {far}, now=after_reset + 60)
+    assert reloaded.activated_teleports() == {fog, far}
+
+
+class TestRouteHeightWiring:
+    @image('base/world_day.webp')
+    def test_route_leg_wires_target_height_and_preserves_links(self, main: World, monkeypatch):
+        import tasks.map.world.world as module
+        from tasks.map.route.navmesh import LinkPoint
+        from tasks.map.route.select import StartChoice
+        from tasks.map.route.walk import WalkPath
+
+        seen_starts, seen_walk = [], []
+        monkeypatch.setattr(module, 'choose_start',
+                            lambda walk, pos, tgt, landings=(), radius=0., heights=None:
+                            seen_starts.append(heights)
+                            or StartChoice('walk', None, WalkPath([LinkPoint(1., 2., 'pad', 13.3), (3., 4.),
+                                                                   (10., 10.)], 'mesh'), 10.))
+        Script(main, real_start=True)
+        main.minimap.position = (0., 0.)
+        main.goto = lambda *waypoints: seen_walk.extend(waypoints) or ['arrive'] * len(waypoints)
+        from tasks.map.route.target import RouteTarget
+        t = RouteTarget(position=(10., 10.), kind='flower', object_id=1, spawner=11420, plane=101000, height=289.6)
+        tp = FakeTeleport(1, 'one', (0., 0.), arrival_plane=101000, arrival_plane_id=101000)
+        plan = RoutePlan(plane=101000, legs=[RouteLeg(teleport=tp, stops=stops(t))], unreachable=[])
+        run = main.route_run(plan, lambda stop: DONE)
+        del main.goto
+        assert run.done == 1
+        assert seen_starts and seen_starts[0][1] == 289.6
+        assert seen_walk[0].position.kind == 'pad' and seen_walk[-1].height == 289.6

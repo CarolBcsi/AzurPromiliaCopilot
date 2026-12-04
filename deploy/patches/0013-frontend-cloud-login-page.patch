@@ -1,0 +1,931 @@
+Replace the Device placeholder page with interactive Cloud Game Login UI
+
+Turns `/config/[config_name]/device` (previously a 1-line placeholder hidden by
+patch 0005) into APC's native Cloud Game account & interactive login page, and
+restores its sidebar row under Overview (`Cloud Game` / `云游戏`):
+- Shows current platform (`cloud_web` vs `android`) with a one-click switcher
+- Shows persistent credential status (masked UID, Unlimited Card remaining days,
+  free/paid cloud minutes, detected browser executable, local profile path)
+- Supports in-app interactive login (live clickable/draggable 1280x720 view +
+  quick phone/SMS bar + keyboard bar, working on both desktop and remote servers)
+  as well as local desktop browser window login, online verification, and logout
+- Calls `/api/mod/apc/cloud/*` mounted by patch 0012
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/frontend/src/i18n/Device.json b/frontend/src/i18n/Device.json
+index 40de787..483d811 100644
+--- a/frontend/src/i18n/Device.json
++++ b/frontend/src/i18n/Device.json
+@@ -5,5 +5,257 @@
+     "ja-JP": "デバイス",
+     "zh-TW": "設備",
+     "es-ES": "Dispositivo"
++  },
++  "CloudTitle": {
++    "en-US": "Cloud Game",
++    "zh-CN": "云游戏",
++    "ja-JP": "クラウドゲーム",
++    "zh-TW": "雲遊戲",
++    "es-ES": "Juego en la nube"
++  },
++  "CloudSubtitle": {
++    "en-US": "Run Azur Promilia via the official Web Cloud Game in a local browser — no Android emulator or ADB required. Credentials stay stored locally in this config's browser profile.",
++    "zh-CN": "通过本机浏览器直接运行官方《云·蓝色星原》网页端，无需安装安卓模拟器与 ADB。登录凭证持久化保存在当前配置的本机浏览器目录中。",
++    "ja-JP": "ローカルブラウザで公式クラウド版を直接実行します（エミュレーター・ADB 不要）。ログイン情報は設定ごとのローカルプロファイルに保存されます。",
++    "zh-TW": "透過本機瀏覽器直接執行官方《雲·藍色星原》網頁端，無需安裝模擬器與 ADB。登入憑證會持久化保存在目前設定的本機瀏覽器目錄中。",
++    "es-ES": "Ejecuta Azur Promilia mediante el juego en la nube oficial en un navegador local, sin emulador Android ni ADB. Las credenciales se guardan localmente por configuración."
++  },
++  "PlatformLabel": {
++    "en-US": "Current Platform",
++    "zh-CN": "当前运行平台",
++    "ja-JP": "現在のプラットフォーム",
++    "zh-TW": "目前執行平台",
++    "es-ES": "Plataforma actual"
++  },
++  "PlatformCloud": {
++    "en-US": "Cloud Game (Web Browser)",
++    "zh-CN": "云·蓝色星原（网页端）",
++    "ja-JP": "クラウドゲーム（Web）",
++    "zh-TW": "雲·藍色星原（網頁端）",
++    "es-ES": "Juego en la nube (Web)"
++  },
++  "PlatformAndroid": {
++    "en-US": "Android Emulator / Phone (ADB)",
++    "zh-CN": "安卓模拟器 / 手机（ADB）",
++    "ja-JP": "Android（ADB）",
++    "zh-TW": "Android 模擬器 / 手機（ADB）",
++    "es-ES": "Emulador / Teléfono Android (ADB)"
++  },
++  "SwitchToCloud": {
++    "en-US": "Switch to Cloud Game",
++    "zh-CN": "切换为云游戏（网页端）",
++    "ja-JP": "クラウド版に切替",
++    "zh-TW": "切換為雲遊戲（網頁端）",
++    "es-ES": "Cambiar a juego en la nube"
++  },
++  "SwitchToAndroid": {
++    "en-US": "Switch to Android (ADB)",
++    "zh-CN": "切回安卓（ADB）",
++    "ja-JP": "Android (ADB) に切替",
++    "zh-TW": "切回 Android（ADB）",
++    "es-ES": "Cambiar a Android (ADB)"
++  },
++  "StatusLabel": {
++    "en-US": "Login Status",
++    "zh-CN": "登录状态",
++    "ja-JP": "ログイン状態",
++    "zh-TW": "登入狀態",
++    "es-ES": "Estado de sesión"
++  },
++  "StatusLoggedIn": {
++    "en-US": "Signed In",
++    "zh-CN": "已登录",
++    "ja-JP": "ログイン済み",
++    "zh-TW": "已登入",
++    "es-ES": "Sesión iniciada"
++  },
++  "StatusNotLoggedIn": {
++    "en-US": "Not Signed In",
++    "zh-CN": "未登录",
++    "ja-JP": "未ログイン",
++    "zh-TW": "未登入",
++    "es-ES": "Sin iniciar sesión"
++  },
++  "UnlimitedCard": {
++    "en-US": "Unlimited Card: {days}d",
++    "zh-CN": "畅玩卡剩余 {days} 天",
++    "ja-JP": "無制限カード残り {days} 日",
++    "zh-TW": "暢玩卡剩餘 {days} 天",
++    "es-ES": "Pase ilimitado: {days}d"
++  },
++  "FreeMinutes": {
++    "en-US": "Free: {minutes} min",
++    "zh-CN": "免费时长 {minutes} 分钟",
++    "ja-JP": "無料 {minutes} 分",
++    "zh-TW": "免費時長 {minutes} 分鐘",
++    "es-ES": "Gratis: {minutes} min"
++  },
++  "PaidMinutes": {
++    "en-US": "Paid: {minutes} min",
++    "zh-CN": "付费时长 {minutes} 分钟",
++    "ja-JP": "有料 {minutes} 分",
++    "zh-TW": "付費時長 {minutes} 分鐘",
++    "es-ES": "Pago: {minutes} min"
++  },
++  "BrowserLabel": {
++    "en-US": "Detected Browser",
++    "zh-CN": "检测到的浏览器",
++    "ja-JP": "検出されたブラウザ",
++    "zh-TW": "偵測到的瀏覽器",
++    "es-ES": "Navegador detectado"
++  },
++  "BrowserMissing": {
++    "en-US": "No Chrome / Edge / Chromium found. Install Edge or Chrome, or set CloudGame.BrowserPath.",
++    "zh-CN": "未检测到 Chrome / Edge / Chromium，请安装浏览器或在「APC 设置 → 云游戏设置」中手动填写浏览器路径。",
++    "ja-JP": "Chrome / Edge / Chromium が見つかりません。ブラウザをインストールするかパスを指定してください。",
++    "zh-TW": "未偵測到 Chrome / Edge / Chromium，請安裝瀏覽器或在設定中填寫路徑。",
++    "es-ES": "No se encontró Chrome / Edge / Chromium. Instala uno o configura CloudGame.BrowserPath."
++  },
++  "ProfileLabel": {
++    "en-US": "Credential Profile",
++    "zh-CN": "凭证持久化目录",
++    "ja-JP": "認証プロファイル",
++    "zh-TW": "憑證持久化目錄",
++    "es-ES": "Perfil de credenciales"
++  },
++  "StartInAppLogin": {
++    "en-US": "Sign In Here (In-App)",
++    "zh-CN": "在 APC 内登录（推荐）",
++    "ja-JP": "APC 内でログイン",
++    "zh-TW": "在 APC 內登入（推薦）",
++    "es-ES": "Iniciar sesión aquí"
++  },
++  "StartWindowLogin": {
++    "en-US": "Open Browser Window",
++    "zh-CN": "独立浏览器窗口登录",
++    "ja-JP": "ブラウザウィンドウでログイン",
++    "zh-TW": "獨立瀏覽器視窗登入",
++    "es-ES": "Abrir ventana del navegador"
++  },
++  "StopLogin": {
++    "en-US": "Close Login Session",
++    "zh-CN": "关闭登录会话",
++    "ja-JP": "ログインセッションを閉じる",
++    "zh-TW": "關閉登入會話",
++    "es-ES": "Cerrar sesión de acceso"
++  },
++  "VerifySession": {
++    "en-US": "Verify & Refresh",
++    "zh-CN": "在线校验凭证",
++    "ja-JP": "セッション確認",
++    "zh-TW": "線上校驗憑證",
++    "es-ES": "Verificar sesión"
++  },
++  "LogoutClear": {
++    "en-US": "Sign Out & Clear",
++    "zh-CN": "退出并清除凭证",
++    "ja-JP": "ログアウト・消去",
++    "zh-TW": "登出並清除憑證",
++    "es-ES": "Cerrar sesión y borrar"
++  },
++  "WorkerRunningHint": {
++    "en-US": "This config's scheduler or tool is currently running. Stop it before changing Cloud Login credentials.",
++    "zh-CN": "当前配置的调度器或工具正在运行，请先停止后再进行云游戏登录或清除凭证。",
++    "ja-JP": "スケジューラーが実行中です。ログイン操作の前に停止してください。",
++    "zh-TW": "目前設定的排程或工具正在執行，請先停止後再進行登入操作。",
++    "es-ES": "El programador está en ejecución. Detenlo antes de gestionar la sesión."
++  },
++  "QuickSmsTitle": {
++    "en-US": "Quick Phone / SMS Sign-In",
++    "zh-CN": "快捷手机号 / 验证码登录",
++    "ja-JP": "携帯番号・SMS ログイン",
++    "zh-TW": "快捷手機號 / 驗證碼登入",
++    "es-ES": "Acceso rápido por SMS"
++  },
++  "PhonePlaceholder": {
++    "en-US": "Phone number",
++    "zh-CN": "输入手机号",
++    "ja-JP": "電話番号",
++    "zh-TW": "輸入手機號",
++    "es-ES": "Número de teléfono"
++  },
++  "SendSms": {
++    "en-US": "Send Code",
++    "zh-CN": "获取验证码",
++    "ja-JP": "認証コード送信",
++    "zh-TW": "取得驗證碼",
++    "es-ES": "Enviar código"
++  },
++  "CodePlaceholder": {
++    "en-US": "SMS code",
++    "zh-CN": "输入短信验证码",
++    "ja-JP": "SMS 認証コード",
++    "zh-TW": "輸入簡訊驗證碼",
++    "es-ES": "Código SMS"
++  },
++  "SubmitLogin": {
++    "en-US": "Sign In",
++    "zh-CN": "提交登录",
++    "ja-JP": "ログイン",
++    "zh-TW": "提交登入",
++    "es-ES": "Iniciar sesión"
++  },
++  "LiveViewTitle": {
++    "en-US": "Interactive Cloud Login View",
++    "zh-CN": "云游戏实时交互画面",
++    "ja-JP": "クラウドログイン画面",
++    "zh-TW": "雲遊戲即時互動畫面",
++    "es-ES": "Vista interactiva de acceso"
++  },
++  "LiveViewHint": {
++    "en-US": "Click or drag directly on the screen below (e.g. password login, policy checkboxes, or slider verification). Once login completes, credentials are saved automatically.",
++    "zh-CN": "可直接点击或拖动下方实时画面（切换密码登录、勾选协议、拖动安全滑块等）。登录成功后会自动持久化保存凭证并关闭临时浏览器。",
++    "ja-JP": "下の画面を直接クリックまたはドラッグして操作できます（パスワードログインやスライダー認証に対応）。ログイン完了後に認証情報が自動保存されます。",
++    "zh-TW": "可直接點擊或拖動下方即時畫面（切換密碼登入、勾選協議、拖動安全滑塊等）。登入成功後會自動保存憑證並關閉臨時瀏覽器。",
++    "es-ES": "Haz clic o arrastra directamente en la pantalla inferior (contraseña, casillas o deslizador). Las credenciales se guardarán automáticamente."
++  },
++  "KeyboardPlaceholder": {
++    "en-US": "Type text to send to focused input in view...",
++    "zh-CN": "向画面当前焦点输入框发送文字（如密码）...",
++    "ja-JP": "画面内の入力欄へテキストを送信...",
++    "zh-TW": "向畫面目前焦點輸入框發送文字...",
++    "es-ES": "Escribe texto para enviar al campo activo..."
++  },
++  "SendText": {
++    "en-US": "Send",
++    "zh-CN": "发送",
++    "ja-JP": "送信",
++    "zh-TW": "發送",
++    "es-ES": "Enviar"
++  },
++  "KeyBackspace": {
++    "en-US": "Backspace",
++    "zh-CN": "退格",
++    "ja-JP": "削除",
++    "zh-TW": "退格",
++    "es-ES": "Borrar"
++  },
++  "KeyEnter": {
++    "en-US": "Enter",
++    "zh-CN": "回车",
++    "ja-JP": "Enter",
++    "zh-TW": "Enter",
++    "es-ES": "Enter"
++  },
++  "WindowLoginActiveHint": {
++    "en-US": "A desktop browser window has been opened for login. Complete sign-in there; this page will detect and save your session automatically.",
++    "zh-CN": "已在桌面弹出独立浏览器窗口，请在该窗口中完成登录；登录成功后本页面会自动检测并持久化保存凭证。",
++    "ja-JP": "デスクトップにブラウザウィンドウを開きました。ログイン完了後に自動で検出・保存されます。",
++    "zh-TW": "已在桌面彈出獨立瀏覽器視窗，請於該視窗完成登入；成功後本頁面會自動偵測並保存憑證。",
++    "es-ES": "Se abrió una ventana del navegador. Completa el inicio de sesión allí; esta página detectará y guardará tu sesión automáticamente."
++  },
++  "LoginSuccessToast": {
++    "en-US": "Cloud game login saved persistently!",
++    "zh-CN": "云游戏登录成功，会话凭证已持久化保存！",
++    "ja-JP": "クラウドゲームのログイン情報を保存しました！",
++    "zh-TW": "雲遊戲登入成功，會話憑證已持久化保存！",
++    "es-ES": "¡Sesión guardada de forma persistente!"
++  },
++  "PlatformSwitchedToast": {
++    "en-US": "Platform updated.",
++    "zh-CN": "已切换运行平台。",
++    "ja-JP": "プラットフォームを切り替えました。",
++    "zh-TW": "已切換執行平台。",
++    "es-ES": "Plataforma actualizada."
+   }
+ }
+diff --git a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+index f125d7f..e5affb6 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/ConfigNav.svelte
+@@ -177,7 +177,7 @@
+     // reference topic data first
+     const navData = topicClient.data;
+     if (ui.isOverview) return t.Overview.OverviewTitle();
+-    if (ui.isDevice) return t.Device.DeviceTitle();
++    if (ui.isDevice) return t.Device.CloudTitle();
+     // The header is a bar of a fixed height, so a nav name of multiple lines
+     // is flattened here; the navigation below shows the lines one under the other
+     return i18nTextToOneLine(navData?.[ui.nav_name]?._info?.i18n) || ui.nav_name;
+@@ -201,8 +201,9 @@
+     <SidebarRow active={ui.isOverview} onclick={onOverviewClick}>
+       <SafeBold active={ui.isOverview} text={t.Overview.OverviewTitle()} normalClass="font-medium" />
+     </SidebarRow>
+-    <!-- APC: no Device row, the device page is an upstream placeholder and the device
+-         settings are cards of the mod's own nav -->
++    <SidebarRow active={ui.isDevice} onclick={onDeviceClick}>
++      <SafeBold active={ui.isDevice} text={t.Device.CloudTitle()} normalClass="font-medium" />
++    </SidebarRow>
+   </div>
+ 
+   {#if navItems.length}
+diff --git a/frontend/src/routes/(private)/config/[config_name]/device/+page.svelte b/frontend/src/routes/(private)/config/[config_name]/device/+page.svelte
+index d76e194..89d9b0d 100644
+--- a/frontend/src/routes/(private)/config/[config_name]/device/+page.svelte
++++ b/frontend/src/routes/(private)/config/[config_name]/device/+page.svelte
+@@ -1 +1,623 @@
+-<div>Device</div>
++<script lang="ts">
++  import { onDestroy, untrack } from "svelte";
++  import { toast } from "svelte-sonner";
++  import type { WORKER_STATE } from "$lib/components/aside/types";
++  import { Badge } from "$lib/components/ui/badge";
++  import { Button } from "$lib/components/ui/button";
++  import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "$lib/components/ui/card";
++  import { Input } from "$lib/components/ui/input";
++  import { t } from "$lib/i18n";
++  import { useTopic } from "$lib/ws";
++
++  type CloudMeta = {
++    logged_in?: boolean;
++    uid_masked?: string;
++    unlimited_card?: boolean;
++    unlimited_days?: number;
++    free_minutes?: number;
++    paid_minutes?: number;
++    browser_path?: string;
++    updated_at?: number;
++  };
++
++  type CloudSession = {
++    config_name: string;
++    state: "idle" | "starting" | "ready" | "logged_in" | "error" | "closed";
++    headless: boolean;
++    message: string;
++    viewport?: { width: number; height: number };
++    meta?: CloudMeta;
++  };
++
++  type CloudStatusResponse = {
++    config_name: string;
++    platform: "android" | "cloud_web" | string;
++    meta: CloudMeta;
++    browsers: string[];
++    configured_browser: string;
++    profile_dir: string;
++    session: CloudSession | null;
++  };
++
++  let { data } = $props();
++  const config_name = $derived(data.config_name);
++
++  const workerClient = useTopic<Record<string, WORKER_STATE> | undefined>("Worker");
++  const workerState = $derived(workerClient.data?.[config_name] || "idle");
++  const workerBusy = $derived(
++    workerState === "starting" ||
++      workerState === "running" ||
++      workerState === "scheduler-stopping" ||
++      workerState === "killing",
++  );
++
++  let statusData = $state<CloudStatusResponse | null>(null);
++  let loading = $state(false);
++  let actionBusy = $state(false);
++  let phone = $state("");
++  let smsCode = $state("");
++  let keyboardText = $state("");
++  let screenUrl = $state<string | null>(null);
++  let dragging = $state(false);
++  let lastMoveTs = 0;
++
++  let statusTimer: ReturnType<typeof setInterval> | null = null;
++  let screenTimer: ReturnType<typeof setInterval> | null = null;
++  let screenBusy = false;
++  let prevSessionState = $state<string>("idle");
++
++  const session = $derived(statusData?.session ?? null);
++  const sessionActive = $derived(session?.state === "starting" || session?.state === "ready");
++  const isLoggedIn = $derived(Boolean(statusData?.meta?.logged_in));
++  const isCloudPlatform = $derived(statusData?.platform === "cloud_web");
++  const detectedBrowser = $derived(statusData?.browsers?.[0] || statusData?.meta?.browser_path || "");
++  const viewportW = $derived(session?.viewport?.width || 1280);
++  const viewportH = $derived(session?.viewport?.height || 720);
++
++  async function apiJson<T = any>(path: string, init?: RequestInit): Promise<T> {
++    const resp = await fetch(`/api/mod/apc/cloud${path}`, {
++      credentials: "same-origin",
++      headers: {
++        Accept: "application/json",
++        ...(init?.body ? { "Content-Type": "application/json" } : {}),
++      },
++      ...init,
++    });
++    const text = await resp.text();
++    let parsed: any = null;
++    try {
++      parsed = text ? JSON.parse(text) : null;
++    } catch {
++      parsed = null;
++    }
++    if (!resp.ok) {
++      const msg = parsed?.data?.message || parsed?.err || `HTTP ${resp.status}`;
++      throw new Error(msg);
++    }
++    return parsed as T;
++  }
++
++  function revokeScreen() {
++    if (screenUrl) {
++      URL.revokeObjectURL(screenUrl);
++      screenUrl = null;
++    }
++  }
++
++  function stopPolling() {
++    if (statusTimer) {
++      clearInterval(statusTimer);
++      statusTimer = null;
++    }
++    if (screenTimer) {
++      clearInterval(screenTimer);
++      screenTimer = null;
++    }
++  }
++
++  async function fetchStatus(silent = false) {
++    const cfg = config_name;
++    if (!cfg) return;
++    if (!silent) loading = true;
++    try {
++      const res = await apiJson<CloudStatusResponse>(`/status?config=${encodeURIComponent(cfg)}`);
++      if (cfg !== config_name) return;
++      const nextState = res.session?.state || "idle";
++      if (prevSessionState !== "logged_in" && nextState === "logged_in") {
++        toast.success(t.Device.LoginSuccessToast());
++        smsCode = "";
++        revokeScreen();
++      }
++      prevSessionState = nextState;
++      statusData = res;
++    } catch (e: any) {
++      if (!silent) {
++        toast.error(e?.message || "Failed to load Cloud Game status");
++      }
++    } finally {
++      if (!silent) loading = false;
++    }
++  }
++
++  async function fetchScreenFrame() {
++    if (screenBusy || !sessionActive || !session?.headless) return;
++    const cfg = config_name;
++    screenBusy = true;
++    try {
++      const resp = await fetch(`/api/mod/apc/cloud/screen?config=${encodeURIComponent(cfg)}&t=${Date.now()}`, {
++        credentials: "same-origin",
++      });
++      if (resp.status === 200 && cfg === config_name) {
++        const blob = await resp.blob();
++        const nextUrl = URL.createObjectURL(blob);
++        const old = screenUrl;
++        screenUrl = nextUrl;
++        if (old) URL.revokeObjectURL(old);
++      }
++    } catch {
++      // ignore transient poll errors
++    } finally {
++      screenBusy = false;
++    }
++  }
++
++  $effect(() => {
++    const cfg = config_name;
++    untrack(() => {
++      stopPolling();
++      revokeScreen();
++      statusData = null;
++      prevSessionState = "idle";
++      if (cfg) {
++        fetchStatus(false);
++      }
++    });
++  });
++
++  $effect(() => {
++    const active = sessionActive;
++    const isHeadless = Boolean(session?.headless);
++    untrack(() => {
++      stopPolling();
++      if (active) {
++        statusTimer = setInterval(() => {
++          fetchStatus(true);
++        }, 1500);
++        if (isHeadless) {
++          fetchScreenFrame();
++          screenTimer = setInterval(() => {
++            fetchScreenFrame();
++          }, 450);
++        }
++      } else {
++        revokeScreen();
++      }
++    });
++  });
++
++  onDestroy(() => {
++    stopPolling();
++    revokeScreen();
++  });
++
++  async function switchPlatform(platform: "cloud_web" | "android") {
++    actionBusy = true;
++    try {
++      await apiJson("/platform", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name, platform }),
++      });
++      toast.success(t.Device.PlatformSwitchedToast());
++      await fetchStatus(true);
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to switch platform");
++    } finally {
++      actionBusy = false;
++    }
++  }
++
++  async function startLogin(headless: boolean) {
++    actionBusy = true;
++    try {
++      await apiJson("/login/start", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name, headless }),
++      });
++      await fetchStatus(true);
++      if (headless) {
++        setTimeout(() => fetchScreenFrame(), 300);
++      }
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to start Cloud Login");
++    } finally {
++      actionBusy = false;
++    }
++  }
++
++  async function stopLogin() {
++    actionBusy = true;
++    try {
++      await apiJson("/login/stop", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name }),
++      });
++      revokeScreen();
++      await fetchStatus(true);
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to close login session");
++    } finally {
++      actionBusy = false;
++    }
++  }
++
++  async function verifySession() {
++    actionBusy = true;
++    try {
++      const res = await apiJson<CloudStatusResponse>("/verify", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name }),
++      });
++      statusData = res;
++      if (res.meta?.logged_in) {
++        toast.success(t.Device.StatusLoggedIn());
++      } else {
++        toast.warning(t.Device.StatusNotLoggedIn());
++      }
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to verify session");
++    } finally {
++      actionBusy = false;
++    }
++  }
++
++  async function logoutClear() {
++    actionBusy = true;
++    try {
++      const res = await apiJson<CloudStatusResponse>("/logout", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name }),
++      });
++      revokeScreen();
++      statusData = res;
++      toast.success(t.Device.StatusNotLoggedIn());
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to clear credentials");
++    } finally {
++      actionBusy = false;
++    }
++  }
++
++  async function handleSendSms() {
++    if (!phone.trim()) return;
++    actionBusy = true;
++    try {
++      await apiJson("/login/sms_send", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name, phone: phone.trim() }),
++      });
++      await fetchStatus(true);
++      setTimeout(() => fetchScreenFrame(), 300);
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to send SMS code");
++    } finally {
++      actionBusy = false;
++    }
++  }
++
++  async function handleSubmitSms() {
++    if (!smsCode.trim()) return;
++    actionBusy = true;
++    try {
++      await apiJson("/login/sms_submit", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name, code: smsCode.trim() }),
++      });
++      await fetchStatus(true);
++      setTimeout(() => fetchScreenFrame(), 300);
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to submit code");
++    } finally {
++      actionBusy = false;
++    }
++  }
++
++  function mapCanvasCoords(e: PointerEvent) {
++    const target = e.currentTarget as HTMLElement;
++    const rect = target.getBoundingClientRect();
++    const x = Math.max(0, Math.min(viewportW - 1, ((e.clientX - rect.left) / rect.width) * viewportW));
++    const y = Math.max(0, Math.min(viewportH - 1, ((e.clientY - rect.top) / rect.height) * viewportH));
++    return { x, y };
++  }
++
++  async function postMouse(type: string, x: number, y: number, button = "left") {
++    try {
++      await apiJson("/input/mouse", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name, type, x, y, button }),
++      });
++    } catch {
++      // ignore transient input errors
++    }
++  }
++
++  function onCanvasPointerDown(e: PointerEvent) {
++    if (!sessionActive || !session?.headless) return;
++    e.preventDefault();
++    const el = e.currentTarget as HTMLElement;
++    el.focus();
++    el.setPointerCapture?.(e.pointerId);
++    dragging = true;
++    const { x, y } = mapCanvasCoords(e);
++    postMouse("mousePressed", x, y, "left");
++  }
++
++  function onCanvasPointerMove(e: PointerEvent) {
++    if (!dragging || !sessionActive || !session?.headless) return;
++    const now = performance.now();
++    if (now - lastMoveTs < 40) return;
++    lastMoveTs = now;
++    const { x, y } = mapCanvasCoords(e);
++    postMouse("mouseMoved", x, y, "left_held");
++  }
++
++  function onCanvasPointerUp(e: PointerEvent) {
++    if (!dragging) return;
++    dragging = false;
++    const el = e.currentTarget as HTMLElement;
++    el.releasePointerCapture?.(e.pointerId);
++    const { x, y } = mapCanvasCoords(e);
++    postMouse("mouseReleased", x, y, "left").then(() => {
++      setTimeout(() => fetchScreenFrame(), 180);
++    });
++  }
++
++  async function sendRemoteText(text: string) {
++    if (!text) return;
++    try {
++      await apiJson("/input/text", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name, text }),
++      });
++      setTimeout(() => fetchScreenFrame(), 180);
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to send text");
++    }
++  }
++
++  async function sendRemoteKey(key: string) {
++    try {
++      await apiJson("/input/text", {
++        method: "POST",
++        body: JSON.stringify({ config: config_name, key }),
++      });
++      setTimeout(() => fetchScreenFrame(), 180);
++    } catch (e: any) {
++      toast.error(e?.message || "Failed to send key");
++    }
++  }
++
++  function onCanvasKeyDown(e: KeyboardEvent) {
++    if (!sessionActive || !session?.headless) return;
++    if (e.key === "Backspace" || e.key === "Enter" || e.key === "Tab" || e.key === "Escape") {
++      e.preventDefault();
++      sendRemoteKey(e.key);
++    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
++      e.preventDefault();
++      sendRemoteText(e.key);
++    }
++  }
++
++  async function handleKeyboardBarSend() {
++    const val = keyboardText;
++    if (!val) return;
++    keyboardText = "";
++    await sendRemoteText(val);
++  }
++</script>
++
++<div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
++  <Card>
++    <CardHeader>
++      <div class="flex flex-wrap items-center justify-between gap-2">
++        <div>
++          <CardTitle>{t.Device.CloudTitle()}</CardTitle>
++          <CardDescription class="mt-1">{t.Device.CloudSubtitle()}</CardDescription>
++        </div>
++        <div class="flex items-center gap-2">
++          <Badge variant={isLoggedIn ? "default" : "secondary"}>
++            {isLoggedIn ? t.Device.StatusLoggedIn() : t.Device.StatusNotLoggedIn()}
++          </Badge>
++          {#if statusData?.meta?.uid_masked}
++            <Badge variant="outline">{statusData.meta.uid_masked}</Badge>
++          {/if}
++        </div>
++      </div>
++    </CardHeader>
++    <CardContent class="flex flex-col gap-4">
++      {#if workerBusy}
++        <div class="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300">
++          {t.Device.WorkerRunningHint()}
++        </div>
++      {/if}
++
++      <div class="grid gap-3 text-sm sm:grid-cols-2">
++        <div class="flex flex-col gap-1 rounded-md border p-3">
++          <span class="text-xs text-muted-foreground">{t.Device.PlatformLabel()}</span>
++          <div class="flex flex-wrap items-center justify-between gap-2">
++            <span class="font-medium">
++              {isCloudPlatform ? t.Device.PlatformCloud() : t.Device.PlatformAndroid()}
++            </span>
++            {#if isCloudPlatform}
++              <Button size="sm" variant="outline" disabled={actionBusy || workerBusy} onclick={() => switchPlatform("android")}>
++                {t.Device.SwitchToAndroid()}
++              </Button>
++            {:else}
++              <Button size="sm" disabled={actionBusy || workerBusy} onclick={() => switchPlatform("cloud_web")}>
++                {t.Device.SwitchToCloud()}
++              </Button>
++            {/if}
++          </div>
++        </div>
++
++        <div class="flex flex-col gap-1 rounded-md border p-3">
++          <span class="text-xs text-muted-foreground">{t.Device.StatusLabel()}</span>
++          <div class="flex flex-wrap items-center gap-2">
++            {#if statusData?.meta?.unlimited_card}
++              <Badge variant="secondary">
++                {t.Device.UnlimitedCard({ days: String(statusData.meta.unlimited_days ?? 0) })}
++              </Badge>
++            {/if}
++            {#if isLoggedIn}
++              <Badge variant="outline">
++                {t.Device.FreeMinutes({ minutes: String(statusData?.meta?.free_minutes ?? 0) })}
++              </Badge>
++              <Badge variant="outline">
++                {t.Device.PaidMinutes({ minutes: String(statusData?.meta?.paid_minutes ?? 0) })}
++              </Badge>
++            {:else}
++              <span class="text-muted-foreground">{t.Device.StatusNotLoggedIn()}</span>
++            {/if}
++          </div>
++        </div>
++      </div>
++
++      <div class="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
++        <div class="truncate">
++          <span class="font-medium text-foreground">{t.Device.BrowserLabel()}:</span>
++          {#if detectedBrowser}
++            <span class="ml-1 font-mono">{detectedBrowser}</span>
++          {:else}
++            <span class="ml-1 text-destructive">{t.Device.BrowserMissing()}</span>
++          {/if}
++        </div>
++        {#if statusData?.profile_dir}
++          <div class="truncate">
++            <span class="font-medium text-foreground">{t.Device.ProfileLabel()}:</span>
++            <span class="ml-1 font-mono">{statusData.profile_dir}</span>
++          </div>
++        {/if}
++      </div>
++
++      <div class="flex flex-wrap items-center gap-2">
++        {#if !sessionActive}
++          <Button disabled={actionBusy || workerBusy || loading} onclick={() => startLogin(true)}>
++            {t.Device.StartInAppLogin()}
++          </Button>
++          <Button variant="outline" disabled={actionBusy || workerBusy || loading} onclick={() => startLogin(false)}>
++            {t.Device.StartWindowLogin()}
++          </Button>
++        {:else}
++          <Button variant="destructive" disabled={actionBusy} onclick={stopLogin}>
++            {t.Device.StopLogin()}
++          </Button>
++        {/if}
++        <Button variant="outline" disabled={actionBusy || workerBusy || sessionActive} onclick={verifySession}>
++          {t.Device.VerifySession()}
++        </Button>
++        {#if isLoggedIn}
++          <Button variant="ghost" disabled={actionBusy || workerBusy || sessionActive} onclick={logoutClear}>
++            {t.Device.LogoutClear()}
++          </Button>
++        {/if}
++      </div>
++    </CardContent>
++  </Card>
++
++  {#if sessionActive}
++    <Card>
++      <CardHeader>
++        <div class="flex flex-wrap items-center justify-between gap-2">
++          <div>
++            <CardTitle>{t.Device.LiveViewTitle()}</CardTitle>
++            <CardDescription class="mt-1">
++              {session?.headless ? t.Device.LiveViewHint() : t.Device.WindowLoginActiveHint()}
++            </CardDescription>
++          </div>
++          {#if session?.message}
++            <Badge variant="outline">{session.message}</Badge>
++          {/if}
++        </div>
++      </CardHeader>
++
++      {#if session?.headless}
++        <CardContent class="flex flex-col gap-3">
++          <div class="flex flex-col gap-2 rounded-md border bg-muted/30 p-3">
++            <span class="text-xs font-medium text-muted-foreground">{t.Device.QuickSmsTitle()}</span>
++            <div class="flex flex-wrap items-center gap-2">
++              <Input
++                class="w-44"
++                type="tel"
++                bind:value={phone}
++                placeholder={t.Device.PhonePlaceholder()}
++                disabled={actionBusy}
++              />
++              <Button size="sm" variant="secondary" disabled={actionBusy || !phone.trim()} onclick={handleSendSms}>
++                {t.Device.SendSms()}
++              </Button>
++              <Input
++                class="w-36"
++                type="text"
++                inputmode="numeric"
++                bind:value={smsCode}
++                placeholder={t.Device.CodePlaceholder()}
++                disabled={actionBusy}
++              />
++              <Button size="sm" disabled={actionBusy || !smsCode.trim()} onclick={handleSubmitSms}>
++                {t.Device.SubmitLogin()}
++              </Button>
++            </div>
++          </div>
++
++          <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
++          <div
++            role="application"
++            tabindex="0"
++            class="relative aspect-video w-full select-none overflow-hidden rounded-md border bg-black outline-none focus:ring-2 focus:ring-ring"
++            onpointerdown={onCanvasPointerDown}
++            onpointermove={onCanvasPointerMove}
++            onpointerup={onCanvasPointerUp}
++            onpointercancel={onCanvasPointerUp}
++            onkeydown={onCanvasKeyDown}
++          >
++            {#if screenUrl}
++              <img
++                src={screenUrl}
++                alt="Cloud Game Login"
++                class="pointer-events-none h-full w-full object-contain"
++                draggable="false"
++              />
++            {:else}
++              <div class="flex h-full w-full items-center justify-center text-sm text-muted-foreground">
++                {session?.message || "..."}
++              </div>
++            {/if}
++          </div>
++
++          <div class="flex flex-wrap items-center gap-2">
++            <Input
++              class="min-w-48 flex-1"
++              type="text"
++              bind:value={keyboardText}
++              placeholder={t.Device.KeyboardPlaceholder()}
++              onkeydown={(e) => {
++                if (e.key === "Enter") {
++                  e.preventDefault();
++                  handleKeyboardBarSend();
++                }
++              }}
++            />
++            <Button size="sm" variant="secondary" onclick={handleKeyboardBarSend} disabled={!keyboardText}>
++              {t.Device.SendText()}
++            </Button>
++            <Button size="sm" variant="outline" onclick={() => sendRemoteKey("Backspace")}>
++              {t.Device.KeyBackspace()}
++            </Button>
++            <Button size="sm" variant="outline" onclick={() => sendRemoteKey("Enter")}>
++              {t.Device.KeyEnter()}
++            </Button>
++          </div>
++        </CardContent>
++      {/if}
++    </Card>
++  {/if}
++</div>

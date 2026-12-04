@@ -51,6 +51,10 @@
     "zh-CN": "养成",
     "en-US": "Growth"
   },
+  "Planner": {
+    "zh-CN": "养成规划",
+    "en-US": "Growth Plan"
+  },
   "Home": {
     "zh-CN": "家园",
     "en-US": "Homestead"
@@ -106,6 +110,10 @@
   "DeviceCheck": {
     "zh-CN": "设备检查",
     "en-US": "Device check"
+  },
+  "CloudLogin": {
+    "zh-CN": "云游戏登录",
+    "en-US": "Cloud Login"
   },
   "Stroll": {
     "zh-CN": "全图逛街",

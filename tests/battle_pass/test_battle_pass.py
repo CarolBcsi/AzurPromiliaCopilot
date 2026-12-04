@@ -48,3 +48,9 @@ class TestBattlePass:
         from assets.battle_pass.asset import MENU_GOTO_BATTLE_PASS
         assert main.appear(MENU_GOTO_BATTLE_PASS)
         assert not main.ui_page_appear(page_battle_pass)
+
+    @image('battle_pass/weekly_cap_dialog.webp')
+    def test_weekly_cap_dialog(self, main: BattlePass):
+        assert not main.ui_page_appear(page_battle_pass)
+        assert main.handle_weekly_cap()
+        assert str(main.device.clicks[-1]) == 'POPUP_CONFIRM'

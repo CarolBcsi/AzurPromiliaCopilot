@@ -15,21 +15,36 @@ import math
 import time
 from dataclasses import replace
 
+import cv2
 import numpy as np
 
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
+from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
 from tasks.map.control.joystick import Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.keywords import MapRegion, WorldGate, closed_gates
-from tasks.map.minimap.minimap import MinimapTracker
+from tasks.map.minimap.minimap import MinimapTracker, annulus_corr
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
-from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, STEEP, WATER, WalkGrid, WalkPath, load_walk
+from tasks.map.route.walk import (
+    BLOCKED,
+    LAND,
+    OBSTACLE,
+    ROAD,
+    ROAD_OBSTACLE_PERSIST,
+    STEEP,
+    WATER,
+    WalkGrid,
+    WalkPath,
+    load_walk,
+)
 from tasks.story.progress import story_condition
+
+FIGHT_LOCKON = ClickButton((819, 519, 843, 543), name='FIGHT_LOCKON')
 
 
 class MountMotion(MotionModel):
@@ -85,6 +100,13 @@ class MapControl(NavState):
     OBSTACLE_SIDE = (-4., 0., 4.)
     # An obstacle of an earlier run is only trusted when walks got stuck on it this many times
     OBSTACLE_PERSIST = 2
+    ROAD_OBSTACLE_PERSIST = ROAD_OBSTACLE_PERSIST
+    # Outer-annulus minimap freeze & target-lock hijack thresholds
+    MINIMAP_FREEZE_CORR = 0.93
+    MINIMAP_FREEZE_DIFF = 0.35
+    LOCKON_GOLD_SHARE = 0.30
+    SKIP_VIA_MAX = 8.0
+    SKIP_VIA_LAT = 6.0
     # Save the learned walk grid after this many metres walked, fixes closer than TRACK_STEP to the last one kept
     # are not part of the track
     LEARN_SAVE_METRES = 200.
@@ -97,9 +119,11 @@ class MapControl(NavState):
     # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
     # way across; one that did not is a stuck walk there, marked so the plan stops using it
     LINK_TAKEOFF = 1.
+    PAD_TAKEOFF = 2.0
+    PAD_CROSS = 6.
     LINK_JUMPS = {'jump': 2, 'gap': 2}
     LINK_JUMP_GAP = 0.35
-    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2}
+    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2, 'pad': 8.0}
     LINK_ACROSS = 0.8
     # Seconds at most at a walk towards the landing before a jump, until the player's arrow is this close to it;
     # at most this long for her to stand after
@@ -157,6 +181,11 @@ class MapControl(NavState):
     map_camera = None
     # Riding is allowed: off for indoor features or when the caller wants to stay on foot
     map_mount = True
+    # Her height (y) and where it was known (nav_height_set), and how far from there it still counts: plans to a
+    # target of known height keep to the mesh layers of both ends
+    nav_height = None
+    nav_height_at = None
+    NAV_HEIGHT_NEAR = 8.
     # Riding now, as the last mount_set() saw it
     nav_riding = False
     # Where the HUD last refused to ride, None if it did not
@@ -164,6 +193,7 @@ class MapControl(NavState):
     # Put the follower kibo away when stuck twice at one spot (nav_follower_away: it is away now, by the walk)
     NAV_FOLLOWER_AWAY = True
     nav_follower_away = False
+    _nav_dismounting = False
 
     def map_init(self, plane, position=None, radius=None):
         """
@@ -212,6 +242,10 @@ class MapControl(NavState):
             dict: plane -> {(i, j): count} cells found blocked by the earlier runs of this config
         """
         return {}
+
+    @cached_property
+    def _nav_blocked_decayed(self):
+        return set()
 
     @cached_property
     def _nav_track(self):
@@ -335,20 +369,29 @@ class MapControl(NavState):
     def nav_blocked_cells(self, plane):
         """
         Returns:
-            set: Cells blocked for the walks of this run: found this run, or found by OBSTACLE_PERSIST earlier stuck
-                walks of this config
+            set: Cells blocked for the walks of this run: found this run, or found by earlier stuck walks
+                (verified ROAD cells require ROAD_OBSTACLE_PERSIST corroboration)
         """
-        cells = set(self._nav_blocked.get(plane, {}))
-        for cell, count in self._nav_blocked_saved.get(plane, {}).items():
+        run_counts = self._nav_blocked.get(plane, {})
+        saved_counts = self._nav_blocked_saved.get(plane, {})
+        walk = load_walk(plane) if plane else None
+        if walk is not None:
+            return walk.filter_blocked(run_counts, saved_counts, persist=self.OBSTACLE_PERSIST,
+                                       road_persist=self.ROAD_OBSTACLE_PERSIST)
+        cells = set(run_counts)
+        for cell, count in saved_counts.items():
             if count >= self.OBSTACLE_PERSIST:
                 cells.add(cell)
         return cells
 
-    def nav_plan(self, start, end, plane=None, radius=0.):
+    def nav_plan(self, start, end, plane=None, radius=0., heights=None):
         """
         The way from start to end (WalkGrid.plan): the straight line if it is good, the game's navigation mesh to
         within `radius` of end, else the walk grid's A* around lakes, cliffs and the obstacles found by stuck walks.
         A plan that found nothing has no points, never the line to end (outside review 12-03, section 2).
+
+        Args:
+            heights: (y of start, y of end) where known, each may be None: the mesh layers nearest them
 
         Returns:
             WalkPath: .points ending at end or near it, .status, .ok
@@ -356,9 +399,36 @@ class MapControl(NavState):
         walk = self.nav_walk(plane) if self.NAV_GRID else None
         if walk is None:
             return WalkPath([tuple(end)], 'straight')
-        return walk.plan(start, end, radius=radius)
+        return walk.plan(start, end, radius=radius, heights=heights)
 
-    def nav_reaches(self, start, end, plane=None, metres=None):
+    def nav_height_set(self, height, position):
+        """
+        Her height (y) where the walk knows it: the landing after a teleport, a target of known height she arrived
+        at. It counts within NAV_HEIGHT_NEAR metres of where it was set
+        """
+        self.nav_height = height if height else None
+        self.nav_height_at = tuple(position) if position is not None and height else None
+
+    def nav_height_here(self, position):
+        """
+        Returns:
+            float | None: Her height if the walk knows it for this position, else None
+        """
+        if self.nav_height is None or self.nav_height_at is None or position is None:
+            return None
+        return self.nav_height if distance(position, self.nav_height_at) <= self.NAV_HEIGHT_NEAR else None
+
+    def nav_heights(self, here, waypoint):
+        """
+        Returns:
+            tuple | None: (her height, the waypoint's) for a plan to a waypoint of known height, None to plan in 2D
+                as before
+        """
+        if getattr(waypoint, 'height', None) is None:
+            return None
+        return self.nav_height_here(here), waypoint.height
+
+    def nav_reaches(self, start, end, plane=None, metres=None, heights=None):
         """
         If the game's navigation mesh has a way from start to somewhere within `metres` of end: the mesh's exact
         directed reachability, through its triangles both ways, over the player's links only the way they go
@@ -366,6 +436,7 @@ class MapControl(NavState):
 
         Args:
             metres: Where standing reaches end, default NAV_REACH_METRES
+            heights: (y of start, y of end) where known: the mesh layers nearest them
 
         Returns:
             bool | None: None if the plane has no mesh or an end is off it
@@ -374,7 +445,7 @@ class MapControl(NavState):
         mesh = walk.mesh if walk is not None else None
         if mesh is None or start is None or end is None:
             return None
-        return mesh.reaches(start, end, radius=self.NAV_REACH_METRES if metres is None else metres)
+        return mesh.reaches(start, end, radius=self.NAV_REACH_METRES if metres is None else metres, heights=heights)
 
     def nav_road_path(self, start, end, plane=None):
         """
@@ -508,24 +579,33 @@ class MapControl(NavState):
     def nav_blocked_save(self):
         """
         Add the obstacles found this run to the ones of earlier runs and save them; a cell the character walked
-        through since is not an obstacle
+        through since is not an obstacle, and unhit ROAD cells decay over clean runs.
         """
-        for plane, cells in self._nav_blocked.items():
+        for plane in sorted(set(self._nav_blocked) | set(self._nav_blocked_saved)):
             walk = load_walk(plane)
-            if walk is None or not cells:
+            if walk is None:
                 continue
+            cells = self._nav_blocked.get(plane, {})
             saved = self._nav_blocked_saved.setdefault(plane, {})
             flushed = self._nav_blocked_flushed.setdefault(plane, {})
+            changed = False
             for cell, count in cells.items():
                 new = count - flushed.get(cell, 0)
                 if new > 0:
                     saved[cell] = saved.get(cell, 0) + new
                     flushed[cell] = count
+                    changed = True
             for cell in list(saved):
                 if walk.walked[cell[1], cell[0]] and cell not in cells:
                     del saved[cell]
-            self._blocked_file(plane).save({'plane': plane, 'cell': walk.cell, 'origin': list(walk.origin),
-                                            'blocked': [[i, j, n] for (i, j), n in sorted(saved.items())]})
+                    changed = True
+            if plane not in self._nav_blocked_decayed:
+                if walk.decay_road_obstacles(saved, cells):
+                    changed = True
+                self._nav_blocked_decayed.add(plane)
+            if cells or changed:
+                self._blocked_file(plane).save({'plane': plane, 'cell': walk.cell, 'origin': list(walk.origin),
+                                                'blocked': [[i, j, n] for (i, j), n in sorted(saved.items())]})
 
     """
     Mount
@@ -604,6 +684,78 @@ class MapControl(NavState):
     Walk
     """
 
+    def is_locked_on(self, image=None):
+        """True when the on-foot combat lock-on button shows active golden target lock."""
+        image = self.device.image if image is None else image
+        if image is None:
+            return False
+        x1, y1, x2, y2 = FIGHT_LOCKON.area
+        patch = image[y1:y2, x1:x2]
+        if patch.size == 0:
+            return False
+        p16 = patch.astype(np.int16)
+        hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
+        gold = ((hsv[..., 0] >= 15) & (hsv[..., 0] <= 32) & (hsv[..., 1] >= 75) & (hsv[..., 2] >= 120)
+                & (p16[..., 0] >= p16[..., 1] - 4) & (p16[..., 0] - p16[..., 2] >= 28))
+        return float(gold.mean()) >= self.LOCKON_GOLD_SHARE
+
+    def _nav_unlock(self):
+        tap = getattr(self.joystick, 'tap', None)
+        if tap is not None:
+            x1, y1, x2, y2 = FIGHT_LOCKON.area
+            tap(((x1 + x2) // 2, (y1 + y2) // 2))
+        else:
+            self.device.click(FIGHT_LOCKON)
+        self._nav_count('unlock_hijack')
+
+    def _minimap_frozen(self, freeze_hist, now):
+        """Verify stationary outer-annulus across [0.45..0.85]s and [1.0..1.8]s lags with live viewport change."""
+        cur_vp, cur_s = freeze_hist[-1][1], freeze_hist[-1][2]
+        near_lags = [(abs((now - t) - 0.65), vp, s) for t, vp, s in freeze_hist[:-1] if 0.45 <= now - t <= 0.85]
+        far_lags = [(abs((now - t) - 1.4), vp, s) for t, vp, s in freeze_hist[:-1] if 1.0 <= now - t <= 1.8]
+        if not near_lags or not far_lags:
+            return None
+        _, vp1, s1 = min(near_lags, key=lambda x: x[0])
+        _, vp2, s2 = min(far_lags, key=lambda x: x[0])
+        d1 = float(np.abs(cur_vp.astype(np.int16) - vp1.astype(np.int16)).mean())
+        d2 = float(np.abs(cur_vp.astype(np.int16) - vp2.astype(np.int16)).mean())
+        if d1 < self.MINIMAP_FREEZE_DIFF or d2 < self.MINIMAP_FREEZE_DIFF:
+            return None
+        c1, c2 = annulus_corr(cur_s, s1), annulus_corr(cur_s, s2)
+        if c1 is not None and c2 is not None and c1 >= self.MINIMAP_FREEZE_CORR and c2 >= self.MINIMAP_FREEZE_CORR:
+            return c1, c2
+        return None
+
+    def _should_skip_via(self, target, next_pt, threshold=None):
+        """
+        True if already within `target`'s arrival radius or coasted past `target` along `target -> next_pt`
+        with an unobstructed chord to `next_pt` (prevents 180-deg yo-yo U-turns).
+        """
+        here = self.minimap.position
+        if here is None or next_pt is None:
+            return False
+        thresh = Waypoint(target).get_threshold(False) if threshold is None else threshold
+        if distance(here, target) <= thresh:
+            return True
+        seg = distance(target, next_pt)
+        if seg <= 1e-6 or distance(here, target) > self.SKIP_VIA_MAX:
+            return False
+        dx, dz = next_pt[0] - target[0], next_pt[1] - target[1]
+        wx, wz = here[0] - target[0], here[1] - target[1]
+        proj = (wx * dx + wz * dz) / seg
+        lat = abs(wx * dz - wz * dx) / seg
+        if proj <= 0 or lat > self.SKIP_VIA_LAT or distance(here, next_pt) >= seg:
+            return False
+        walk = load_walk(self.minimap.plane) if self.minimap.plane else None
+        if walk is not None and walk.contains(*walk.cell_of(*here)) and walk.contains(*walk.cell_of(*next_pt)):
+            if walk._crossings(here, next_pt, walk.mesh_obstacles(), {here, tuple(next_pt)}):
+                return False
+            if walk.line(here, next_pt).is_blocked:
+                mid = ((here[0] + next_pt[0]) / 2, (here[1] + next_pt[1]) / 2)
+                if walk.mesh is None or walk.mesh.locate(mid, metres=2.) < 0:
+                    return False
+        return True
+
     def _goto(self, waypoint: Waypoint, end=True, motion=MotionModel):
         """
         Point to point walk.
@@ -623,6 +775,9 @@ class MapControl(NavState):
         # Where the last fix of the reckoning put her, RELOCATE_STILL
         relocated = None
         dashed = 0.
+        unlock_time = 0.
+        prev_fix = None
+        freeze_hist = []
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -657,6 +812,13 @@ class MapControl(NavState):
                     self.nav_riding = False
                     controller.motion = MotionModel
             result = self.minimap.update(self.device.image, now=now, rotation=False)
+            freeze_fn = getattr(self.minimap, 'freeze_sample', None)
+            if callable(freeze_fn) and self.device.image is not None:
+                sample = freeze_fn(self.device.image)
+                if sample is not None:
+                    vp = self.device.image[200:520:16, 400:880:16]
+                    freeze_hist = [h for h in freeze_hist if now - h[0] <= 2.2]
+                    freeze_hist.append((now, vp, sample))
             position, local = result.position, result.local
             if position is not None:
                 # Walking is progress, the stuck detection of the device is for screens that never change
@@ -728,6 +890,32 @@ class MapControl(NavState):
             reckoned = f' reckoned ({position[0]:.1f}, {position[1]:.1f})' if reckon is not None else ''
             logger.info(f'{result}{reckoned} -> {command.action} {command.bearing:.0f} run={command.run} '
                         f'camera={command.camera:.0f}')
+            if result.position is None and reckon is not None and len(freeze_hist) >= 2 and controller.down \
+                    and not controller.settling and now - controller.down_time >= 1.2:
+                frozen = self._minimap_frozen(freeze_hist, now)
+                if frozen is not None:
+                    logger.warning(f'Goto {waypoint}: minimap annulus frozen (corr={frozen[0]:.3f}/{frozen[1]:.3f}), '
+                                   f'stuck')
+                    self._nav_count('minimap_freeze')
+                    joystick.release()
+                    if not self.nav_riding and now - unlock_time >= 1.5 and self.is_locked_on(self.device.image):
+                        self._nav_unlock()
+                    return ['stuck']
+            diverged = (result.position is not None and prev_fix is not None and distance(prev_fix, position) >= 0.8
+                        and abs(angle_diff(bearing(prev_fix, position),
+                                           bearing(position, waypoint.position))) > 25.)
+            if result.position is not None:
+                prev_fix = position
+            if command.action in ('steer', 'jump', 'stuck') and not self.nav_riding and now - unlock_time >= 1.5 \
+                    and (command.action == 'stuck' or diverged) and self.is_locked_on(self.device.image):
+                logger.info(f'Goto {waypoint}: target lock hijack detected, unlocking')
+                joystick.release()
+                self._nav_unlock()
+                unlock_time = now
+                prev_fix = None
+                controller.down = False
+                controller.best_time = now
+                continue
             if command.action == 'steer':
                 joystick.camera = command.camera
                 joystick.steer(command.bearing, run=command.run)
@@ -860,8 +1048,16 @@ class MapControl(NavState):
                     logger.info(f'Goto {waypoint}: around by the roads')
                     self._nav_count('road_detour')
             if path is None and here is not None:
-                plan = self.nav_plan(here, waypoint.position, radius=max(waypoint.get_threshold(end),
-                                                                          waypoint.blocked_threshold))
+                radius = max(waypoint.get_threshold(end), waypoint.blocked_threshold)
+                heights = self.nav_heights(here, waypoint)
+                if heights is not None and self.nav_reaches(here, waypoint.position, metres=radius,
+                                                            heights=heights) is False:
+                    # No mesh way to the waypoint's layer: the 2D grid's way would cross the layers
+                    logger.warning(f'Goto {waypoint}: no way to its layer at y {waypoint.height:.1f} from '
+                                   f'({here[0]:.1f}, {here[1]:.1f})')
+                    self._nav_count('unreachable')
+                    return ['unreachable']
+                plan = self.nav_plan(here, waypoint.position, radius=radius, heights=heights)
                 if not plan.ok:
                     # Neither the mesh nor the grid has a way: not walked, the caller chooses another start
                     logger.warning(f'Goto {waypoint}: no way from ({here[0]:.1f}, {here[1]:.1f}), '
@@ -885,12 +1081,24 @@ class MapControl(NavState):
                 target = point if isinstance(point, tuple) else tuple(point)
                 kind = getattr(point, 'kind', None)
                 link = kind in self.LINK_HOLD
+                prev_link = k > 0 and getattr(via[k - 1], 'kind', None) in self.LINK_HOLD
+                next_pt = via[k + 1] if k + 1 < len(via) else waypoint.position
+                if not link and not prev_link and self._should_skip_via(target, next_pt):
+                    here_pos = self.minimap.position
+                    logger.info(f'Skip passed via ({target[0]:.1f}, {target[1]:.1f}) '
+                                f'at ({here_pos[0]:.1f}, {here_pos[1]:.1f})')
+                    self._nav_count('skip_via')
+                    continue
+                takeoff = self.PAD_TAKEOFF if kind == 'pad' else self.LINK_TAKEOFF
+                stop = Waypoint(target, threshold=takeoff if link else None, expected_end=waypoint.expected_end)
                 if link and self.nav_riding:
-                    # A jump on a mount clears nothing
-                    self.mount_set(False)
+                    # A jump/pad on a mount clears nothing: ride up close, dismount, then brake onto takeoff
+                    if not self._nav_dismounting:
+                        self._ride_to_dismount(stop)
+                    else:
+                        self.mount_set(False)
                     motion = MotionModel
-                result = self._goto(Waypoint(target, threshold=self.LINK_TAKEOFF if link else None,
-                                             expected_end=waypoint.expected_end), end=False, motion=motion)
+                result = self._goto(stop, end=link, motion=motion)
                 if result != ['arrive']:
                     break
                 if link:
@@ -905,6 +1113,9 @@ class MapControl(NavState):
             position = self.minimap.position
             if result != ['stuck'] or position is None:
                 return result
+            if not self.nav_riding and self.is_locked_on(self.device.image):
+                logger.info(f'Goto {waypoint}: stuck while locked on, unlocking')
+                self._nav_unlock()
             if self.nav_riding:
                 # A mount is wider than the character: get off and try again on foot
                 logger.info(f'Goto {waypoint}: stuck riding, go on foot')
@@ -934,19 +1145,69 @@ class MapControl(NavState):
             self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
 
+    def _nav_update_link_height(self, takeoff, landing, height):
+        prev = self.nav_height_here(takeoff)
+        self.nav_height_set((prev + height) if prev is not None and height else None, landing)
+
+    def _nav_link_pad(self, takeoff, landing, height=0.):
+        """Jump onto a bounce mushroom / jump pad center and wait for launch and landing near `landing`."""
+        joystick = self.joystick
+        joystick.camera = self.map_camera or 0.
+        last = here = None
+        launched = False
+        jumped = 0.
+        try:
+            for _ in self.loop(timeout=self.LINK_HOLD.get('pad', 8.), skip_first=False):
+                fix = self.minimap.update(self.device.image, rotation=False).position
+                if fix is not None:
+                    last, here = here, fix
+                if here is None:
+                    continue
+                to_landing = distance(here, landing)
+                if to_landing <= self.PAD_CROSS:
+                    joystick.release()
+                    if last is not None and distance(last, here) < 0.4:
+                        break
+                    continue
+                to_takeoff = distance(here, takeoff)
+                if to_takeoff > 2.5 and to_landing < distance(takeoff, landing) * 0.7:
+                    launched = True
+                    joystick.release()
+                elif not launched:
+                    now = time.time()
+                    if to_takeoff > 0.35:
+                        joystick.steer(bearing(here, takeoff), run=to_takeoff > 1.2)
+                    if now - jumped >= 1.1:
+                        joystick.jump()
+                        jumped = now
+                else:
+                    joystick.release()
+        finally:
+            joystick.release()
+        if here is None:
+            logger.warning('Link pad: no fix after it, unknown')
+            return 'unknown'
+        dist_land = distance(here, landing)
+        ok = dist_land <= self.PAD_CROSS
+        logger.info(f'Link pad: {dist_land:.1f}m from landing, {"over" if ok else "failed"}')
+        if ok:
+            self._nav_count('link_pad_ok')
+            self._nav_update_link_height(takeoff, landing, height)
+        return 'over' if ok else 'failed'
+
     def nav_link(self, kind, takeoff, landing):
         """
         Cross a link of the navigation mesh from its take-off point: face the landing, launch, hold until across,
         wait until she stands, then judge where she stands.
 
         Args:
-            kind (str): 'jump', 'gap' or 'drop'
+            kind (str): 'jump', 'gap', 'drop' or 'pad'
             takeoff: (x, z) where the character stands, a LinkPoint
             landing: (x, z) on the other part
 
         Returns:
-            str: 'over' if she stands across, within LINK_CROSS m of the line; 'failed' if not; 'alignment' if she
-                could not be turned to face the landing (no jump then); 'unknown' if the minimap can not tell
+            str: 'over' if she stands across; 'failed' if not; 'alignment' if she could not be turned to face the
+                landing (no jump then); 'unknown' if the minimap can not tell
         """
         if self.nav_riding:
             self.mount_set(False)
@@ -956,6 +1217,8 @@ class MapControl(NavState):
         logger.info(f'Link {kind} ({takeoff[0]:.1f}, {takeoff[1]:.1f}) -> ({landing[0]:.1f}, {landing[1]:.1f}), '
                     f'{across:.1f}m across, {height:+.1f}m')
         self._nav_count(f'link_{kind}')
+        if kind == 'pad':
+            return self._nav_link_pad(takeoff, landing, height)
         joystick = self.joystick
         joystick.camera = self.map_camera or 0.
         rad = math.radians(heading)
@@ -1018,6 +1281,7 @@ class MapControl(NavState):
                     f'{"over" if ok else "failed"}')
         if ok:
             self._nav_count(f'link_{kind}_ok')
+            self._nav_update_link_height(takeoff, landing, height)
         return 'over' if ok else 'failed'
 
     def nav_beacon_fix(self):
@@ -1102,15 +1366,32 @@ class MapControl(NavState):
                     end = index == len(waypoints) - 1
                     kind = getattr(waypoint.position, 'kind', None)
                     link = kind in self.LINK_HOLD and not end
+                    prev_link = (index > 0
+                                 and getattr(waypoints[index - 1].position, 'kind', None) in self.LINK_HOLD)
+                    if (not end and not link and not prev_link and waypoint.speed == 'run'
+                            and waypoint.threshold is None):
+                        next_pt = waypoints[index + 1].position
+                        if self._should_skip_via(waypoint.position, next_pt):
+                            here_pos = self.minimap.position
+                            logger.info(
+                                f'Skip passed waypoint ({waypoint.position[0]:.1f}, {waypoint.position[1]:.1f}) '
+                                f'at ({here_pos[0]:.1f}, {here_pos[1]:.1f})')
+                            self._nav_count('skip_via')
+                            results.append('arrive')
+                            continue
                     if link:
                         # A take-off point of the caller (World keeps the LinkPoints of its plan)
-                        if self.nav_riding:
-                            self.mount_set(False)
-                        if waypoint.threshold is None or waypoint.threshold > self.LINK_TAKEOFF:
-                            waypoint = replace(waypoint, threshold=self.LINK_TAKEOFF)
-                    if self.nav_riding and end:
+                        takeoff = self.PAD_TAKEOFF if kind == 'pad' else self.LINK_TAKEOFF
+                        if waypoint.threshold is None or waypoint.threshold > takeoff:
+                            waypoint = replace(waypoint, threshold=takeoff)
+                    if self.nav_riding and (end or link) and not self._nav_dismounting:
                         self._ride_to_dismount(waypoint)
-                    result = self._goto_around(waypoint, end=end)
+                    elif link and self.nav_riding:
+                        self.mount_set(False)
+                    result = self._goto_around(waypoint, end=end or link)
+                    if result == ['arrive'] and waypoint.height is not None:
+                        # She stands at the height of where she arrived
+                        self.nav_height_set(waypoint.height, self.minimap.position or waypoint.position)
                     if result == ['arrive'] and link:
                         landing = waypoints[index + 1].position
                         if self.nav_link(kind, waypoint.position, landing) in ('failed', 'alignment'):
@@ -1144,7 +1425,11 @@ class MapControl(NavState):
             point = (waypoint.position[0] + self.DISMOUNT_DISTANCE * math.sin(heading),
                      waypoint.position[1] + self.DISMOUNT_DISTANCE * math.cos(heading))
             stop = Waypoint(point, threshold=4., expected_end=waypoint.expected_end)
-            result = self._goto_around(stop, end=True)
+            self._nav_dismounting = True
+            try:
+                result = self._goto_around(stop, end=True)
+            finally:
+                self._nav_dismounting = False
             logger.info(f'Ride to {stop}: {result}')
         if self.nav_riding:
             self.mount_set(False)

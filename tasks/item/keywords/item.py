@@ -3809,6 +3809,198 @@ Item_1520033 = Item(
     icon='UI/Icon/Item/tex_icon_item_universalbox03.png',
     icon_file='assets/item/icons/dc14836a86c1649a.webp',
 )
+# 初始的星光·荧
+Item_1530001 = Item(
+    id=1530001,
+    name='Item_1530001',
+    cn='初始的星光·荧',
+    en='',
+    jp='原初の星灯り・蛍',
+    quality=0,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_0_001.png',
+    icon_file='assets/item/icons/7e19bfc07b471c49.webp',
+)
+# 嘹亮的胜利·荧
+Item_1530002 = Item(
+    id=1530002,
+    name='Item_1530002',
+    cn='嘹亮的胜利·荧',
+    en='',
+    jp='高らかな勝利・蛍',
+    quality=0,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_0_002.png',
+    icon_file='assets/item/icons/3c4500848b1e8d4c.webp',
+)
+# 剪空之羽·荧
+Item_1530003 = Item(
+    id=1530003,
+    name='Item_1530003',
+    cn='剪空之羽·荧',
+    en='',
+    jp='断空の翼・蛍',
+    quality=0,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_0_003.png',
+    icon_file='assets/item/icons/61083d84ceabd5b8.webp',
+)
+# 天光的凝华·荧
+Item_1530004 = Item(
+    id=1530004,
+    name='Item_1530004',
+    cn='天光的凝华·荧',
+    en='',
+    jp='天光の凝華・蛍',
+    quality=0,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_0_004.png',
+    icon_file='assets/item/icons/443ecc3bb4ee95fa.webp',
+)
+# 狼神之影·荧
+Item_1530005 = Item(
+    id=1530005,
+    name='Item_1530005',
+    cn='狼神之影·荧',
+    en='',
+    jp='大狼の影・蛍',
+    quality=0,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_0_005.png',
+    icon_file='assets/item/icons/62b59db163a92c01.webp',
+)
+# 潮水的回声·荧
+Item_1530006 = Item(
+    id=1530006,
+    name='Item_1530006',
+    cn='潮水的回声·荧',
+    en='',
+    jp='潮水のエコー・蛍',
+    quality=0,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_0_006.png',
+    icon_file='assets/item/icons/9722be98c68fe0ff.webp',
+)
+# 披荆斩棘·荧
+Item_1530007 = Item(
+    id=1530007,
+    name='Item_1530007',
+    cn='披荆斩棘·荧',
+    en='',
+    jp='荊棘を破る者・蛍',
+    quality=0,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_0_007.png',
+    icon_file='assets/item/icons/987e62b8401aa709.webp',
+)
+# 嘹亮的胜利·烁
+Item_1531001 = Item(
+    id=1531001,
+    name='Item_1531001',
+    cn='嘹亮的胜利·烁',
+    en='',
+    jp='高らかな勝利・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_002.png',
+    icon_file='assets/item/icons/1ef11129f6252a7b.webp',
+)
+# 剪空之羽·烁
+Item_1531002 = Item(
+    id=1531002,
+    name='Item_1531002',
+    cn='剪空之羽·烁',
+    en='',
+    jp='断空の翼・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_003.png',
+    icon_file='assets/item/icons/f3bdb857d5642f7b.webp',
+)
+# 天光的凝华·烁
+Item_1531003 = Item(
+    id=1531003,
+    name='Item_1531003',
+    cn='天光的凝华·烁',
+    en='',
+    jp='天光の凝華・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_004.png',
+    icon_file='assets/item/icons/e04e3ccc7df747a5.webp',
+)
+# 狼神之影·烁
+Item_1531004 = Item(
+    id=1531004,
+    name='Item_1531004',
+    cn='狼神之影·烁',
+    en='',
+    jp='大狼の影・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_005.png',
+    icon_file='assets/item/icons/12b4c7cd6e39c1fc.webp',
+)
+# 潮水的回声·烁
+Item_1531005 = Item(
+    id=1531005,
+    name='Item_1531005',
+    cn='潮水的回声·烁',
+    en='',
+    jp='潮水のエコー・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_006.png',
+    icon_file='assets/item/icons/8328d51c83571fff.webp',
+)
+# 披荆斩棘·烁
+Item_1531006 = Item(
+    id=1531006,
+    name='Item_1531006',
+    cn='披荆斩棘·烁',
+    en='',
+    jp='荊棘を破る者・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_007.png',
+    icon_file='assets/item/icons/5eea845e1c824468.webp',
+)
+# 金穂满盈·烁
+Item_1531007 = Item(
+    id=1531007,
+    name='Item_1531007',
+    cn='金穂满盈·烁',
+    en='',
+    jp='金穂満ちて・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_008.png',
+    icon_file='assets/item/icons/da7a35c4364ac299.webp',
+)
+# 风语岚歌·烁
+Item_1531008 = Item(
+    id=1531008,
+    name='Item_1531008',
+    cn='风语岚歌·烁',
+    en='',
+    jp='風の言葉と嵐の歌・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_009.png',
+    icon_file='assets/item/icons/62d9fe8e4a0a37bc.webp',
+)
+# 花之冠冕·烁
+Item_1531009 = Item(
+    id=1531009,
+    name='Item_1531009',
+    cn='花之冠冕·烁',
+    en='',
+    jp='花の冠・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_010.png',
+    icon_file='assets/item/icons/471b7c8466498ec0.webp',
+)
 # 角斗尖刺·烁
 Item_1531010 = Item(
     id=1531010,
@@ -3820,6 +4012,54 @@ Item_1531010 = Item(
     type=424,
     icon='UI/Icon/Item/tex_icon_item_gift_1_050.png',
     icon_file='assets/item/icons/eaa42eb7247815cc.webp',
+)
+# 断空凶翼·烁
+Item_1531011 = Item(
+    id=1531011,
+    name='Item_1531011',
+    cn='断空凶翼·烁',
+    en='',
+    jp='断空の凶翼・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_051.png',
+    icon_file='assets/item/icons/3452fece8586d59e.webp',
+)
+# 轰鸣雷霆·烁
+Item_1531012 = Item(
+    id=1531012,
+    name='Item_1531012',
+    cn='轰鸣雷霆·烁',
+    en='',
+    jp='轟く雷霆・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_052.png',
+    icon_file='assets/item/icons/21220a5d3e01bc94.webp',
+)
+# 猩红魅影·烁
+Item_1531013 = Item(
+    id=1531013,
+    name='Item_1531013',
+    cn='猩红魅影·烁',
+    en='',
+    jp='緋色の幽霊・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_053.png',
+    icon_file='assets/item/icons/f5c5517f428b94eb.webp',
+)
+# 蝶影幻梦·烁
+Item_1531014 = Item(
+    id=1531014,
+    name='Item_1531014',
+    cn='蝶影幻梦·烁',
+    en='',
+    jp='蝶影の幻夢・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_054.png',
+    icon_file='assets/item/icons/f28dd7b899f917ed.webp',
 )
 # 铁鬃统御·烁
 Item_1531015 = Item(
@@ -3833,6 +4073,198 @@ Item_1531015 = Item(
     icon='UI/Icon/Item/tex_icon_item_gift_1_055.png',
     icon_file='assets/item/icons/fb5b7e6bc3c6de9f.webp',
 )
+# 炎鬃燃魂·烁
+Item_1531016 = Item(
+    id=1531016,
+    name='Item_1531016',
+    cn='炎鬃燃魂·烁',
+    en='',
+    jp='フレイムラーガの燃魂・爍',
+    quality=1,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_1_056.png',
+    icon_file='assets/item/icons/c816d436a39f3c92.webp',
+)
+# 嘹亮的胜利·辉
+Item_1532001 = Item(
+    id=1532001,
+    name='Item_1532001',
+    cn='嘹亮的胜利·辉',
+    en='',
+    jp='高らかな勝利・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_002.png',
+    icon_file='assets/item/icons/d7bda80e3b708b24.webp',
+)
+# 剪空之羽·辉
+Item_1532002 = Item(
+    id=1532002,
+    name='Item_1532002',
+    cn='剪空之羽·辉',
+    en='',
+    jp='断空の翼・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_003.png',
+    icon_file='assets/item/icons/5e80d6a4ed06585f.webp',
+)
+# 天光的凝华·辉
+Item_1532003 = Item(
+    id=1532003,
+    name='Item_1532003',
+    cn='天光的凝华·辉',
+    en='',
+    jp='天光の凝華・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_004.png',
+    icon_file='assets/item/icons/cbce2d154cced730.webp',
+)
+# 狼神之影·辉
+Item_1532004 = Item(
+    id=1532004,
+    name='Item_1532004',
+    cn='狼神之影·辉',
+    en='',
+    jp='大狼の影・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_005.png',
+    icon_file='assets/item/icons/728eefe2cf1427e5.webp',
+)
+# 潮水的回声·辉
+Item_1532005 = Item(
+    id=1532005,
+    name='Item_1532005',
+    cn='潮水的回声·辉',
+    en='',
+    jp='潮水のエコー・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_006.png',
+    icon_file='assets/item/icons/10c0a740deb07f2d.webp',
+)
+# 披荆斩棘·辉
+Item_1532006 = Item(
+    id=1532006,
+    name='Item_1532006',
+    cn='披荆斩棘·辉',
+    en='',
+    jp='荊棘を破る者・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_007.png',
+    icon_file='assets/item/icons/20f4d68930425dfb.webp',
+)
+# 金穂满盈·辉
+Item_1532007 = Item(
+    id=1532007,
+    name='Item_1532007',
+    cn='金穂满盈·辉',
+    en='',
+    jp='金穂満ちて・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_008.png',
+    icon_file='assets/item/icons/090711b7d21a0a8d.webp',
+)
+# 风语岚歌·辉
+Item_1532008 = Item(
+    id=1532008,
+    name='Item_1532008',
+    cn='风语岚歌·辉',
+    en='',
+    jp='風の言葉と嵐の歌・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_009.png',
+    icon_file='assets/item/icons/f4c99bb2060de68a.webp',
+)
+# 花之冠冕·辉
+Item_1532009 = Item(
+    id=1532009,
+    name='Item_1532009',
+    cn='花之冠冕·辉',
+    en='',
+    jp='花の冠・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_010.png',
+    icon_file='assets/item/icons/da32fdf2f9c2cc8f.webp',
+)
+# 长河悬空·辉
+Item_1532010 = Item(
+    id=1532010,
+    name='Item_1532010',
+    cn='长河悬空·辉',
+    en='',
+    jp='長河懸空・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_011.png',
+    icon_file='assets/item/icons/f4744849de31d8d9.webp',
+)
+# 雾月之心·辉
+Item_1532011 = Item(
+    id=1532011,
+    name='Item_1532011',
+    cn='雾月之心·辉',
+    en='',
+    jp='霧月の心・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_012.png',
+    icon_file='assets/item/icons/9e75d2f8814c8da8.webp',
+)
+# 垂光镇厄·辉
+Item_1532012 = Item(
+    id=1532012,
+    name='Item_1532012',
+    cn='垂光镇厄·辉',
+    en='',
+    jp='垂光鎮厄・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_013.png',
+    icon_file='assets/item/icons/6ebc0ace4807fe60.webp',
+)
+# 妙笔丹青·辉
+Item_1532013 = Item(
+    id=1532013,
+    name='Item_1532013',
+    cn='妙笔丹青·辉',
+    en='',
+    jp='妙筆丹青・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_014.png',
+    icon_file='assets/item/icons/ddafa8da7fa1f497.webp',
+)
+# 桃华迷梦·辉
+Item_1532014 = Item(
+    id=1532014,
+    name='Item_1532014',
+    cn='桃华迷梦·辉',
+    en='',
+    jp='桃華の迷夢・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_015.png',
+    icon_file='assets/item/icons/4a2d45ae5f77c244.webp',
+)
+# 角斗尖刺·辉
+Item_1532015 = Item(
+    id=1532015,
+    name='Item_1532015',
+    cn='角斗尖刺·辉',
+    en='',
+    jp='猛角の棘・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_050.png',
+    icon_file='assets/item/icons/7867f9967bcea01c.webp',
+)
 # 断空凶翼·辉
 Item_1532016 = Item(
     id=1532016,
@@ -3844,6 +4276,18 @@ Item_1532016 = Item(
     type=424,
     icon='UI/Icon/Item/tex_icon_item_gift_2_051.png',
     icon_file='assets/item/icons/f3df87554be5be75.webp',
+)
+# 轰鸣雷霆·辉
+Item_1532017 = Item(
+    id=1532017,
+    name='Item_1532017',
+    cn='轰鸣雷霆·辉',
+    en='',
+    jp='轟く雷霆・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_052.png',
+    icon_file='assets/item/icons/f4e8bf3dfab12811.webp',
 )
 # 猩红魅影·辉
 Item_1532018 = Item(
@@ -3868,6 +4312,138 @@ Item_1532019 = Item(
     type=424,
     icon='UI/Icon/Item/tex_icon_item_gift_2_054.png',
     icon_file='assets/item/icons/0ed8fc4ef0dd51bf.webp',
+)
+# 铁鬃统御·辉
+Item_1532020 = Item(
+    id=1532020,
+    name='Item_1532020',
+    cn='铁鬃统御·辉',
+    en='',
+    jp='ラーガの統御・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_055.png',
+    icon_file='assets/item/icons/68c198a4523e6f46.webp',
+)
+# 炎鬃燃魂·辉
+Item_1532021 = Item(
+    id=1532021,
+    name='Item_1532021',
+    cn='炎鬃燃魂·辉',
+    en='',
+    jp='フレイムラーガの燃魂・輝',
+    quality=2,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_2_056.png',
+    icon_file='assets/item/icons/8d5bf14805fa5d1c.webp',
+)
+# 金穂满盈·耀
+Item_1533001 = Item(
+    id=1533001,
+    name='Item_1533001',
+    cn='金穂满盈·耀',
+    en='',
+    jp='金穂満ちて・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_008.png',
+    icon_file='assets/item/icons/950f47192533e303.webp',
+)
+# 风语岚歌·耀
+Item_1533002 = Item(
+    id=1533002,
+    name='Item_1533002',
+    cn='风语岚歌·耀',
+    en='',
+    jp='風の言葉と嵐の歌・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_009.png',
+    icon_file='assets/item/icons/45d061f84af6e325.webp',
+)
+# 花之冠冕·耀
+Item_1533003 = Item(
+    id=1533003,
+    name='Item_1533003',
+    cn='花之冠冕·耀',
+    en='',
+    jp='花の冠・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_010.png',
+    icon_file='assets/item/icons/b0b27bfe914897b1.webp',
+)
+# 长河悬空·耀
+Item_1533004 = Item(
+    id=1533004,
+    name='Item_1533004',
+    cn='长河悬空·耀',
+    en='',
+    jp='長河懸空・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_011.png',
+    icon_file='assets/item/icons/f10234969bed1521.webp',
+)
+# 雾月之心·耀
+Item_1533005 = Item(
+    id=1533005,
+    name='Item_1533005',
+    cn='雾月之心·耀',
+    en='',
+    jp='霧月の心・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_012.png',
+    icon_file='assets/item/icons/dfbcabec1f2445b1.webp',
+)
+# 垂光镇厄·耀
+Item_1533006 = Item(
+    id=1533006,
+    name='Item_1533006',
+    cn='垂光镇厄·耀',
+    en='',
+    jp='垂光鎮厄・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_013.png',
+    icon_file='assets/item/icons/edea7d859ca094ac.webp',
+)
+# 妙笔丹青·耀
+Item_1533007 = Item(
+    id=1533007,
+    name='Item_1533007',
+    cn='妙笔丹青·耀',
+    en='',
+    jp='妙筆丹青・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_014.png',
+    icon_file='assets/item/icons/856ca182b9e60abf.webp',
+)
+# 桃华迷梦·耀
+Item_1533008 = Item(
+    id=1533008,
+    name='Item_1533008',
+    cn='桃华迷梦·耀',
+    en='',
+    jp='桃華の迷夢・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_015.png',
+    icon_file='assets/item/icons/a2c19fb168990fc5.webp',
+)
+# 龙行九天·耀
+Item_1533009 = Item(
+    id=1533009,
+    name='Item_1533009',
+    cn='龙行九天·耀',
+    en='',
+    jp='龍行九天・耀',
+    quality=3,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_3_016.png',
+    icon_file='assets/item/icons/a4f19f16cd59f88a.webp',
 )
 # 角斗尖刺·耀
 Item_1533010 = Item(
@@ -3964,6 +4540,102 @@ Item_1534000 = Item(
     type=424,
     icon='UI/Icon/Item/tex_icon_item_gift_4_100.png',
     icon_file='assets/item/icons/91f43ef96a424387.webp',
+)
+# 金穂满盈·煌
+Item_1534001 = Item(
+    id=1534001,
+    name='Item_1534001',
+    cn='金穂满盈·煌',
+    en='',
+    jp='金穂満ちて・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_008.png',
+    icon_file='assets/item/icons/e2009e5b0c01bd79.webp',
+)
+# 风语岚歌·煌
+Item_1534002 = Item(
+    id=1534002,
+    name='Item_1534002',
+    cn='风语岚歌·煌',
+    en='',
+    jp='風の言葉と嵐の歌・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_009.png',
+    icon_file='assets/item/icons/31f06677dd4f684d.webp',
+)
+# 长河悬空·煌
+Item_1534003 = Item(
+    id=1534003,
+    name='Item_1534003',
+    cn='长河悬空·煌',
+    en='',
+    jp='長河懸空・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_011.png',
+    icon_file='assets/item/icons/8f56ca42c52de4ea.webp',
+)
+# 雾月之心·煌
+Item_1534004 = Item(
+    id=1534004,
+    name='Item_1534004',
+    cn='雾月之心·煌',
+    en='',
+    jp='霧月の心・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_012.png',
+    icon_file='assets/item/icons/603ea7ae63020ba9.webp',
+)
+# 垂光镇厄·煌
+Item_1534005 = Item(
+    id=1534005,
+    name='Item_1534005',
+    cn='垂光镇厄·煌',
+    en='',
+    jp='垂光鎮厄・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_013.png',
+    icon_file='assets/item/icons/f0e9f85349e1cd24.webp',
+)
+# 妙笔丹青·煌
+Item_1534006 = Item(
+    id=1534006,
+    name='Item_1534006',
+    cn='妙笔丹青·煌',
+    en='',
+    jp='妙筆丹青・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_014.png',
+    icon_file='assets/item/icons/a654cd01ef08cf17.webp',
+)
+# 桃华迷梦·煌
+Item_1534007 = Item(
+    id=1534007,
+    name='Item_1534007',
+    cn='桃华迷梦·煌',
+    en='',
+    jp='桃華の迷夢・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_015.png',
+    icon_file='assets/item/icons/1f57f0cbf56d8ce0.webp',
+)
+# 龙行九天·煌
+Item_1534008 = Item(
+    id=1534008,
+    name='Item_1534008',
+    cn='龙行九天·煌',
+    en='',
+    jp='龍行九天・煌',
+    quality=4,
+    type=424,
+    icon='UI/Icon/Item/tex_icon_item_gift_4_016.png',
+    icon_file='assets/item/icons/00bb9a45015805a4.webp',
 )
 # 角斗尖刺·煌
 Item_1534009 = Item(

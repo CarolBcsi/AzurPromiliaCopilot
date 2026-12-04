@@ -20,13 +20,18 @@ from assets.combat.finish.asset import DEFEAT_EXIT
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from module.ui.draggable_list import DragList
-from tasks.abyss.keywords import AbyssMode, AbyssStage
+from tasks.abyss.keywords import AbyssMode, AbyssStage, AbyssText
 from tasks.base.page import page_abyss, page_abyss_stages
 from tasks.combat.combat import Combat
 from tasks.combat.controller import parse_clock
 
 # Name labels of the modes on the mode page, they float a little with the 3D ring
 OCR_ABYSS_MODES = (60, 240, 1200, 560)
+# The toast of a locked mode above the ring, 需要通关上一难度才能解锁 (AbyssText notice_ui_abyys_3)
+OCR_ABYSS_TOAST = (440, 100, 840, 145)
+# A mode label that moved less than this between two reads: the ring of the page stands still. It turns in when the
+# page opens and after a lost fight it turned for 12 s, clicks on its moving labels open nothing (live 12-04)
+LABEL_STILL = 12
 # Title of the stage list, the name of the mode
 OCR_ABYSS_TITLE = (60, 70, 330, 130)
 # Labels under the stage cards, e.g. "塑流圜影IV"
@@ -389,13 +394,37 @@ class AbyssUI(Combat):
     Pages
     """
 
+    def abyss_mode_label(self, mode):
+        """
+        Returns:
+            BoxedResult | None: The label of the mode on the mode page
+
+        Pages:
+            in: page_abyss
+        """
+        for result in Ocr(OCR_ABYSS_MODES, name='AbyssModes').detect_and_ocr(self.device.image):
+            if mode_text(result.ocr_text, mode) is not None:
+                return result
+        return None
+
+    def is_abyss_mode_locked(self):
+        """
+        Returns:
+            bool: If the toast of a locked mode shows, 需要通关上一难度才能解锁
+
+        Pages:
+            in: page_abyss
+        """
+        toast = Ocr(OCR_ABYSS_TOAST, name='AbyssToast').ocr_single_line(self.device.image)
+        return AbyssText.find(944379185).cn in toast.replace(' ', '')
+
     def abyss_mode_enter(self, mode, skip_first_screenshot=True):
         """
         Args:
             mode (AbyssMode):
 
         Returns:
-            bool: If the stage list of the mode shows, False if the mode is locked
+            bool: If the stage list of the mode shows, False if the mode is locked (its toast read) or not entered
 
         Pages:
             in: page_abyss, or the stage list of any mode
@@ -403,7 +432,9 @@ class AbyssUI(Combat):
         """
         logger.hr(f'Abyss mode {mode.cn}', level=2)
         click_timer = Timer(3, count=3)
-        clicks = 0
+        # Center of the mode's label on the last read, it is clicked once two reads agree
+        last = None
+        clicked = False
         misses = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=40):
             if self.appear(ABYSS_STAGES_CHECK):
@@ -414,24 +445,32 @@ class AbyssUI(Combat):
                 self.appear_then_click(MENU_BACK, interval=3)
                 continue
             if self.ui_page_appear(page_abyss):
+                # A locked mode only toasts above the ring
+                if clicked and self.is_abyss_mode_locked():
+                    logger.info(f'Abyss mode {mode.cn} is locked')
+                    return False
                 if not click_timer.reached():
                     continue
-                for result in Ocr(OCR_ABYSS_MODES, name='AbyssModes').detect_and_ocr(self.device.image):
-                    if mode_text(result.ocr_text, mode) is not None:
-                        self.device.click(result.button)
-                        click_timer.reset()
-                        clicks += 1
-                        break
-                else:
+                label = self.abyss_mode_label(mode)
+                if label is None:
                     # The labels come after the ring of the page has turned in
+                    last = None
                     misses += 1
                     if misses > 1:
                         logger.warning(f'Abyss mode {mode.cn} not on the mode page')
                     click_timer.reset()
-                # A locked mode only toasts 需要通关上一难度才能解锁
-                if clicks > 3:
-                    logger.info(f'Abyss mode {mode.cn} does not open, it is locked')
-                    return False
+                    continue
+                x1, y1, x2, y2 = label.box
+                center = ((x1 + x2) // 2, (y1 + y2) // 2)
+                if last is not None and abs(center[0] - last[0]) <= LABEL_STILL \
+                        and abs(center[1] - last[1]) <= LABEL_STILL:
+                    self.device.click(label.button)
+                    click_timer.reset()
+                    clicked = True
+                    last = None
+                else:
+                    # Read again before the click, the ring may be turning
+                    last = center
                 continue
         logger.warning(f'Abyss mode {mode.cn} not entered')
         return False
@@ -635,6 +674,8 @@ class AbyssUI(Combat):
             if self.appear(ABYSS_START):
                 opened = self.abyss_stage_opened(mode)
                 if opened == index:
+                    # The fight by hand picks the damage dealer against the room's boss (塑流 rooms are one team)
+                    self.combat_enemies = AbyssStage.find(mode.stages[index - 1]).rooms[0].enemy_elements
                     return True
                 if opened is not None:
                     logger.warning(f'Opened {ROMAN[opened]} instead of {ROMAN[index]}, back')

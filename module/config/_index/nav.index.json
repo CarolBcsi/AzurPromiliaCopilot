@@ -12,6 +12,12 @@
         "en-US": "Game Settings"
       }
     },
+    "card-Alas-CloudGame": {
+      "i18n": {
+        "zh-CN": "云游戏设置",
+        "en-US": "Cloud Game Settings"
+      }
+    },
     "card-Alas-Emulator": {
       "i18n": {
         "zh-CN": "模拟器设置",
@@ -106,6 +112,43 @@
       "i18n": {
         "zh-CN": "养成",
         "en-US": "Growth"
+      }
+    },
+    "card-Planner-Planner": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "养成规划",
+        "en-US": "Growth Plan"
+      }
+    },
+    "card-Planner-PlanCharacter1": {
+      "i18n": {
+        "zh-CN": "规划角色 1",
+        "en-US": "Planned Character 1"
+      }
+    },
+    "card-Planner-PlannerCharacter1": {
+      "i18n": {
+        "zh-CN": "自定义角色 1",
+        "en-US": "Custom Character 1"
+      }
+    },
+    "card-Planner-PlannerCharacter2": {
+      "i18n": {
+        "zh-CN": "自定义角色 2",
+        "en-US": "Custom Character 2"
+      }
+    },
+    "card-Planner-PlannerCharacter3": {
+      "i18n": {
+        "zh-CN": "自定义角色 3",
+        "en-US": "Custom Character 3"
+      }
+    },
+    "card-Planner-PlannerCharacter4": {
+      "i18n": {
+        "zh-CN": "自定义角色 4",
+        "en-US": "Custom Character 4"
       }
     }
   },
@@ -378,6 +421,12 @@
       "i18n": {
         "zh-CN": "设备检查",
         "en-US": "Device check"
+      }
+    },
+    "card-CloudLogin-CloudLogin": {
+      "i18n": {
+        "zh-CN": "云游戏登录（桌面窗口）",
+        "en-US": "Cloud Login (Desktop Window)"
       }
     },
     "card-Stroll-Stroll": {

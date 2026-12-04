@@ -44,7 +44,7 @@ class StubKibo(KiboCatch):
     def map_init(self, plane, position=None, radius=None):
         pass
 
-    def route_walk(self, via, stop, threshold=None):
+    def route_walk(self, via, stop, threshold=None, height=None):
         self.walked.append((via, stop))
         return self.walks.pop(0) if self.walks else 'arrive'
 

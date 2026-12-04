@@ -25,9 +25,9 @@ from tasks.home.produce import item_recipe
 
 WORKBENCH = 1000
 # HomeBuilding ids in the order they are crafted: 闪锡矿场 (a mine of a new ore), 磨坊 (flours), 孵化桩 (more eggs),
-# the second 熔炉 and 纺车 (青铜锭 and 月麻布 of the forge and the orders), the other second copies, 元素星楔 (more
-# element particles kept), the dorm, the display
-CONSTRUCT_ORDER = (13011, 2014, 3023, 2004, 2008, 10001, 1000, 2007, 8001, 5001, 13010)
+# 共鸣石台 (starlink cards), the second 熔炉 and 纺车 (青铜锭 and 月麻布 of the forge and the orders), the other second
+# copies, 元素星楔 (more element particles kept), the dorm, the display
+CONSTRUCT_ORDER = (13011, 2014, 3023, 11001, 2004, 2008, 10001, 1000, 2007, 8001, 5001, 13010)
 # Columns of the cards of the tab, x of the middle of the name under the picture
 CARD_COLUMNS = (430, 535, 640, 745)
 
@@ -65,6 +65,8 @@ def building_recipe(building):
 class HomeConstruct(ProductionPanel, HomeBuildingList):
     # Products the buildings to craft lack, (table, id) -> amount, made by HomeProduce (needs file "make")
     construct_make = {}
+    # Total craftable material quantities reserved for buildings to construct
+    construct_reserve = {}
 
     def construct_cards(self, caps):
         """
@@ -129,6 +131,7 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
                         self.home_needs[ref] += short
                 else:
                     self.construct_make[ref] = self.construct_make.get(ref, 0) + short
+                    self.construct_reserve[ref] = self.construct_reserve.get(ref, 0) + need
             return False
         if not self.panel_idle_rows():
             logger.info('No free row in the 工作台')
@@ -173,6 +176,7 @@ class HomeConstruct(ProductionPanel, HomeBuildingList):
         PanelTabs(len(workbench.tabs)).set(workbench.tabs.index('301'), main=self)
         crafted = []
         self.construct_make = {}
+        self.construct_reserve = {}
         # the raw materials production keeps
         reserve = self.config.cross_get('HomeProduce', 'HomeProduce', 'MaterialReserve', default=100)
         cards = self.construct_cards(caps)

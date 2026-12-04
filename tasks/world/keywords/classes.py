@@ -49,6 +49,9 @@ class WorldBoss(Keyword):
     # Catching parameter of the enemy table (enemy.catchHp: 3000 for the elites, 1500-2500 for the bosses), like
     # KiboSpecies.catch_hp. Not the fight HP: the client builds that from attribute templates, no table holds it
     catch_hp: int = 0
+    # world_enemy_group.groupType (0/1) and battleRadius (metres)
+    group_type: int = 0
+    battle_radius: int = 0
 
     def level(self, difficulty):
         """
