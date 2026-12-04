@@ -23,6 +23,7 @@ from module.ui.draggable_list import DragList
 from tasks.abyss.keywords import AbyssMode, AbyssStage
 from tasks.base.page import page_abyss, page_abyss_stages
 from tasks.combat.combat import Combat
+from tasks.combat.controller import parse_clock
 
 # Name labels of the modes on the mode page, they float a little with the 3D ring
 OCR_ABYSS_MODES = (60, 240, 1200, 560)
@@ -32,6 +33,8 @@ OCR_ABYSS_TITLE = (60, 70, 330, 130)
 OCR_ABYSS_CARDS = (0, 440, 1280, 600)
 # Stars of the mode under the cards, e.g. "3/21"
 OCR_ABYSS_STARS = (732, 598, 828, 634)
+# TIME on BATTLE RESULTS: the game clock the stage took, "TIME: 0:24"
+OCR_ABYSS_RESULT_TIME = (740, 372, 900, 408)
 # Level of the boss on the stage panel, "Lv.40" left of its name
 OCR_ABYSS_BOSS_LEVEL = (512, 358, 600, 390)
 # Preset numbers ("01") in the preset list over the stage panel
@@ -217,6 +220,7 @@ class AbyssUI(Combat):
     # The fight of a stage ends on its own pages, there is no chest goal to leave at
     combat_leave_at_chest = False
     combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
+    combat_auto_exists = False
 
     """
     The fight, hooks of Combat
@@ -267,8 +271,26 @@ class AbyssUI(Combat):
             return False
         return super().combat_execute_end()
 
+    # Game clock of the last stage won (TIME on BATTLE RESULTS), seconds
+    abyss_result_time = None
+    _abyss_result_reads = ()
+
     def handle_combat_result(self):
-        # 返回 of BATTLE RESULTS, a loading screen, then the stage list
+        """
+        BATTLE RESULTS: its TIME read twice the same (it counts up while the page comes in), then 返回, a loading
+        screen, the stage list.
+        """
+        if not self.appear(ABYSS_RESULT_BACK):
+            return False
+        if self.abyss_result_time is None and len(self._abyss_result_reads) < 8:
+            seconds = parse_clock(Ocr(OCR_ABYSS_RESULT_TIME, name='AbyssResultTime').ocr_single_line(self.device.image))
+            reads = self._abyss_result_reads
+            if seconds is not None and reads and reads[-1] == seconds:
+                self.abyss_result_time = seconds
+                logger.attr('AbyssResultTime', f'{seconds // 60}:{seconds % 60:02d}')
+            self._abyss_result_reads = reads + (seconds,)
+            if self.abyss_result_time is None:
+                return True
         return self.appear_then_click(ABYSS_RESULT_BACK, interval=3)
 
     def combat_defeat_exit(self, skip_first_screenshot=True):
@@ -322,6 +344,8 @@ class AbyssUI(Combat):
             out: page_abyss_stages
         """
         logger.hr('Abyss fight', level=2)
+        self.abyss_result_time = None
+        self._abyss_result_reads = ()
         self.combat_cost = 0
         self.combat_limit = 1
         self.combat_reserve = 0
