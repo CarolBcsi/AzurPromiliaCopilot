@@ -412,6 +412,27 @@ class TestGridCells:
             assert x0 <= x < x0 + 4 and z0 - 4 < z <= z0
 
 
+class TestDash:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_dash_due(self, main: MapControl):
+        """On foot, running, with a fix, once a second, more than 8 m from a waypoint that is not a take-off"""
+        from tasks.map.route.navmesh import LinkPoint
+        far, near = Waypoint((0., 30.)), Waypoint((0., 6.))
+        here = (0., 0.)
+        assert main._nav_dash_due(far, here, run=True, reckoned=False, since=1.2)
+        assert not main._nav_dash_due(far, here, run=True, reckoned=False, since=0.5)
+        assert not main._nav_dash_due(near, here, run=True, reckoned=False, since=5.)
+        assert not main._nav_dash_due(far, here, run=False, reckoned=False, since=5.)
+        assert not main._nav_dash_due(far, here, run=True, reckoned=True, since=5.)
+        assert not main._nav_dash_due(Waypoint(LinkPoint(0., 30., 'jump', 1.)), here, run=True, reckoned=False,
+                                      since=5.)
+        main.nav_riding = True
+        assert not main._nav_dash_due(far, here, run=True, reckoned=False, since=5.)
+        main.nav_riding = False
+        main.NAV_DASH = False
+        assert not main._nav_dash_due(far, here, run=True, reckoned=False, since=5.)
+
+
 class TestReckonedStill:
     @image('map/control/hud_on_foot.webp')
     def test_relocated_at_the_same_spot_is_stuck(self, main: MapControl):

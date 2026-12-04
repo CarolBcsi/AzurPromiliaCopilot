@@ -106,6 +106,14 @@ class MapControl(NavState):
     LINK_SETTLE = 0.8
     # Metres off the line take-off -> landing that still count as across, an overshoot along it is fine
     LINK_CROSS = 2.
+    # On foot, the dash (冲刺) every DASH_INTERVAL seconds while running to a waypoint more than DASH_REMAIN metres
+    # away: 78 m in 12.4 s against 20.7 s, 6.3 against 3.75 m/s (dash probe 12-04, 12 dashes a run). A member's dash
+    # has 3 charges that come back one a second (skillsub_logic 1000 ms); a swap to the next member gained nothing
+    # (5.6 m/s, the swap takes 0.6 s). Not riding (the mount's own, 2 s, the camera swings), not by dead reckoning (it
+    # would not know the speed), not to a link's take-off (it has to stop there)
+    NAV_DASH = True
+    DASH_INTERVAL = 1.
+    DASH_REMAIN = 8.
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -603,6 +611,7 @@ class MapControl(NavState):
         reckon_relocate = self.RECKON_RELOCATE
         # Where the last fix of the reckoning put her, RELOCATE_STILL
         relocated = None
+        dashed = 0.
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -701,6 +710,10 @@ class MapControl(NavState):
             if command.action == 'steer':
                 joystick.camera = command.camera
                 joystick.steer(command.bearing, run=command.run)
+                if self._nav_dash_due(waypoint, position, command.run, reckon is not None, now - dashed):
+                    joystick.dash()
+                    dashed = now
+                    self._nav_count('dash')
             elif command.action == 'jump':
                 joystick.camera = command.camera
                 joystick.steer(command.bearing, run=command.run)
@@ -734,6 +747,18 @@ class MapControl(NavState):
                     joystick.release()
                 logger.info(f'Goto {waypoint}: {command.action}, at {position}')
                 return [command.action]
+
+    def _nav_dash_due(self, waypoint, position, run, reckoned, since):
+        """
+        Returns:
+            bool: If the walk dashes now (NAV_DASH): on foot, running, with a fix, DASH_INTERVAL seconds after the
+                last dash, more than DASH_REMAIN metres from a waypoint that is not a link's take-off
+        """
+        if not self.NAV_DASH or not run or self.nav_riding or reckoned or since < self.DASH_INTERVAL:
+            return False
+        if getattr(waypoint.position, 'kind', None) is not None:
+            return False
+        return distance(position, waypoint.position) > self.DASH_REMAIN
 
     def _nav_relocated_still(self, waypoint, relocated, fixed):
         """
