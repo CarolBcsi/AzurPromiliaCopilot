@@ -8,10 +8,15 @@ player stands in its middle, enters star-link mode and sweeps the camera for kib
 turns around and sweeps again. Spots where kibo were caught are written down and come first next time; the
 route record keeps a visited spot out until the 04:00 refresh, a spot without kibo is tried again later.
 """
+import math
+
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from tasks.kibo.catch import KiboCatchUI
+from tasks.codex.record import CodexRecord
+from tasks.kibo.catch import CROSSHAIR, KiboCatchUI
+from tasks.kibo.plate import kibo_plates
+from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.target import KIBO_PLANES, KiboSpotLog, kibo_spots, target_species
 from tasks.map.route.planner import plan_route
@@ -25,8 +30,23 @@ TELEPORT_SECONDS = 20.
 SPOT_SECONDS = 60.
 # Kibo caught at one spot before going on, a spot rarely has more in reach
 SPOT_CATCHES = 3
+# Kibo tried at one spot, caught or not
+SPOT_TRIES = 4
+# Looks round for a name plate at a spot, the camera turns 360 / KIBO_LOOKS degrees between them
+KIBO_LOOKS = 6
+# Steps towards a kibo before star-link, each a run of ~2.5 m while its plate is high on the screen (far), then a
+# short walk that turns the character to it
+KIBO_APPROACH_STEPS = 4
+KIBO_APPROACH_SECONDS = 0.6
+KIBO_FACE_SECONDS = 0.15
+# A plate whose icon is above this screen y belongs to a kibo far away (~10 m and more at the usual camera pitch)
+KIBO_FAR_Y = 260
+# Focal length of the camera in px (FOV 60 degrees over 720 px, PetCatchCameraConfig): screen x -> bearing
+FOCAL_PX = 623.5
 # Hours before the next try when the kibo near the teleports ran out
 RETRY_HOURS = 6
+# A spot of a species the codex lacks weighs this many kibo in the order of the legs
+MISSING_WEIGHT = 2
 
 
 class KiboHuntOver(Exception):
@@ -46,6 +66,8 @@ class KiboCatch(KiboCatchUI, World):
     kibo_caught = 0
     kibo_no_card = False
     kibo_record: RouteRecord = None
+    # If the follower kibo was out before the hunt put it away, None before the first spot
+    kibo_follower_was_out = None
     kibo_log: KiboSpotLog = None
 
     def kibo_missing(self):
@@ -82,16 +104,24 @@ class KiboCatch(KiboCatchUI, World):
         """
         species = self.kibo_species()
         log = self.kibo_log
+        # Any species counts for the quests; one the codex lacks also moves the codex and 奇波侦查队, its spots first
+        missing = set()
+        if species is None:
+            missing = {s.id for s in missing_species(CodexRecord.for_config(self.config))}
 
         def value(leg):
-            kibo = sum(max(log.caught(t) if log is not None else 0, 1) for t in leg.targets)
+            kibo = sum(max(log.caught(t) if log is not None else 0, 1) * (MISSING_WEIGHT if t.ref in missing else 1)
+                       for t in leg.targets)
             seconds = leg.length / 6 + TELEPORT_SECONDS + len(leg.targets) * SPOT_SECONDS
             return kibo / seconds
 
         plans = []
         for plane in KIBO_PLANES:
             teleports = self.world_teleports(plane)
-            spots = record.filter(kibo_spots(plane, teleports, species=species, log=log))
+            spots = kibo_spots(plane, teleports, species=species, log=log)
+            if missing:
+                spots.sort(key=lambda t: t.ref not in missing)
+            spots = record.filter(spots)
             spots = spots[:max(need * 2, 8)]
             if not spots:
                 continue
@@ -117,22 +147,88 @@ class KiboCatch(KiboCatchUI, World):
             self.kibo_log.add(spot, caught=False)
             self.kibo_log.save()
 
-    def kibo_turn_around(self):
+    def kibo_follower_away(self):
         """
-        Turn the camera to the other half of the circle, closed loop on the view cone of the minimap
+        Put the follower kibo away for the hunt: a big follower stands next to the character and hides the kibo
+        around it (live 12-04: the 2 m wolf of the account filled a third of the screen); kibo_hunt brings it back.
+
+        Pages:
+            in: page_main
+        """
+        if self.kibo_follower_was_out is not None:
+            return
+        self.device.screenshot()
+        state = self.follower_state()
+        self.kibo_follower_was_out = state == 'out'
+        if state == 'out':
+            self.follower_set(False)
+
+    def kibo_look(self):
+        """
+        Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
+
+        Returns:
+            float | None: World bearing of the kibo nearest to the middle of the screen, None if none in sight
 
         Pages:
             in: page_main
         """
         result = self.minimap.update(self.device.screenshot())
-        if result.camera is not None and self.camera_set((result.camera + 180) % 360, threshold=25):
-            return
-        logger.info('Turn around without the view cone')
-        self.joystick.camera_turn(180)
+        start = result.camera
+        for k in range(KIBO_LOOKS):
+            if k and start is not None:
+                self.camera_set((start + 360 / KIBO_LOOKS * k) % 360, threshold=15)
+            elif k:
+                self.joystick.camera_turn(360 / KIBO_LOOKS)
+            self.device.screenshot()
+            plates = kibo_plates(self.device.image)
+            if not plates:
+                continue
+            camera = self.minimap.update(self.device.image).camera
+            if camera is None:
+                continue
+            plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+            bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
+            logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}')
+            return bearing
+        logger.info('No kibo in sight')
+        return None
+
+    def kibo_approach(self, bearing):
+        """
+        Turn to a kibo and close in on it a few steps at a time: kibo walk about, a single long run ends beside or
+        past them (live 12-04: 3 of 3 runs of 5 m left the kibo out of view). Each step faces the kibo, looks for its
+        plate again and runs only while the plate is high on the screen (far); the character then faces the kibo, and
+        star-link mode opens facing it.
+
+        Args:
+            bearing (float): World bearing of the kibo when it was seen
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        for _ in range(KIBO_APPROACH_STEPS):
+            result = self.minimap.update(self.device.screenshot())
+            camera = result.camera if result.camera is not None else bearing
+            plates = kibo_plates(self.device.image)
+            if plates:
+                plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+                bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
+                far = plate.icon[1] < KIBO_FAR_Y
+            else:
+                far = False
+            self.joystick.camera = camera
+            with self.joystick:
+                # A short step faces the character to the kibo, a run closes in on a far one
+                self.joystick.hold(bearing, KIBO_APPROACH_SECONDS if far else KIBO_FACE_SECONDS, run=far)
+            if not far:
+                return
+            self.camera_set(bearing, threshold=10)
 
     def kibo_stop(self, stop):
         """
-        Route handler at a spot: look around for kibo and catch them, then turn around and look again.
+        Route handler at a spot: find a kibo by its name plate, run a few metres towards it, catch it; the next one.
 
         Returns:
             str: 'done' if a kibo was caught here, 'failed' if not
@@ -147,27 +243,29 @@ class KiboCatch(KiboCatchUI, World):
         spot = stop.target
         kibo = target_species(spot) if spot is not None else None
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
+        self.kibo_follower_away()
         caught = 0
-        for look in range(2):
-            if look:
-                self.kibo_turn_around()
-            result = None
-            while caught < SPOT_CATCHES:
-                result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
-                if result == 'caught':
-                    caught += 1
-                    self.kibo_caught_add(spot)
-                    if self.kibo_caught >= self.kibo_need:
-                        # The route stops here, the stop is not counted by route_run
-                        self.kibo_record.done(spot)
-                        raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
-                    continue
-                if result == 'no_card':
-                    self.kibo_no_card = True
-                    raise KiboHuntOver('No 星结卡 left above the reserve')
-                if self.kibo_seen:
-                    self.kibo_seen_add(spot)
+        for _ in range(SPOT_TRIES):
+            bearing = self.kibo_look()
+            if bearing is None:
                 break
+            self.kibo_approach(bearing)
+            result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
+            if result == 'caught':
+                caught += 1
+                self.kibo_caught_add(spot)
+                if self.kibo_caught >= self.kibo_need:
+                    # The route stops here, the stop is not counted by route_run
+                    self.kibo_record.done(spot)
+                    raise KiboHuntOver(f'Caught {self.kibo_caught} kibo')
+                if caught >= SPOT_CATCHES:
+                    break
+                continue
+            if result == 'no_card':
+                self.kibo_no_card = True
+                raise KiboHuntOver('No 星结卡 left above the reserve')
+            if self.kibo_seen:
+                self.kibo_seen_add(spot)
             if result == 'refused':
                 # Star-link does not open here, e.g. in a fight
                 break
@@ -189,11 +287,12 @@ class KiboCatch(KiboCatchUI, World):
         if record is None:
             record = RouteRecord.for_config(self.config.config_name)
         if self.kibo_log is None:
-            self.kibo_log = KiboSpotLog.for_config(self.config.config_name)
+            self.kibo_log = KiboSpotLog.for_config(self.config)
         self.kibo_need = need
         self.kibo_caught = 0
         self.kibo_no_card = False
         self.kibo_record = record
+        self.kibo_follower_was_out = None
         try:
             for plan in self.kibo_plans(record, need):
                 run = self.route_run(plan, self.kibo_stop, record=record)
@@ -203,8 +302,12 @@ class KiboCatch(KiboCatchUI, World):
         except KiboHuntOver as e:
             logger.info(f'Kibo hunt over: {e}')
             record.save()
-            return self.kibo_caught
-        logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, none left near the teleports for now')
+        else:
+            logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, none left near the teleports for now')
+        if self.kibo_follower_was_out:
+            # The follower as the player had it
+            self.ui_goto_main()
+            self.follower_set(True)
         return self.kibo_caught
 
     @alasio_task('KiboCatch')
