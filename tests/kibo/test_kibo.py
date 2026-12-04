@@ -212,8 +212,9 @@ class TestKiboCodexOrder:
         assert main.kibo_plans(record_at(tmp_path), need=4)
         plans = main.kibo_plans(record_at(tmp_path), need=4)
         keep = [t for leg in plans[0].legs for t in leg.targets][-1].ref
-        everything = {t.ref for plan in plans for leg in plan.legs for t in leg.targets}
-        # A codex with everything but the species of the last spot: its spots lead the first map now
+        from tasks.kibo.keywords import KiboSpecies
+        everything = set(KiboSpecies.instances)
+        # A codex with every species but the one of the last spot: its spots lead the first map now
         (tmp_path / 'apc.codex.json').write_text(
             json.dumps({'collected': sorted(everything - {keep}), 'time': 1}), encoding='utf-8')
         file = ConfigFile('apc', 'codex', folder=str(tmp_path))
