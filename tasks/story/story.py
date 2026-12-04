@@ -34,7 +34,7 @@ from alasio.logger import logger
 
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.map.bigmap.asset import BIGMAP_GOTO_WORLD
-from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET
+from assets.story.quest.asset import HANDIN_CLOSE, HANDIN_SUBMIT, QUEST_GOTO_TARGET, QUEST_PANEL_GOTO
 from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
@@ -96,8 +96,10 @@ DOOR_ROW = '前往'
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
 # The message of the dialog 提示
 OCR_POPUP_TEXT = Ocr((300, 316, 1000, 404), name='OCR_POPUP_TEXT')
-# Dialogs of a quest that are confirmed: the game's own free teleport near the target (words notice_task_goto)
-QUEST_DIALOGS = ('是否传送至目标附近',)
+# Dialogs of a quest that are confirmed: the game's own free teleport near the target (words notice_task_goto),
+# 是否传送至目标附近？, and 当前并未身处「弗利斯领主家」，是否传送至附近? of the quest panel's 前往 away from
+# the target's map (live 12-04)
+QUEST_DIALOGS = ('是否传送至目标附近', '是否传送至附近')
 # The counts under the item cards of the hand-in panel, "0/1"
 OCR_HANDIN_COUNTS = Ocr((830, 560, 1190, 606), name='OCR_HANDIN_COUNTS')
 COUNT = re.compile(r'(\d+)\s*/\s*(\d+)')
@@ -109,6 +111,8 @@ OCR_STORY_LINE = Ocr((240, 566, 1040, 602), name='OCR_STORY_LINE')
 GATE_WARNINGS = ('看起来很不妙', '不去那边')
 # Seconds between two reads of that line during a walk
 GATE_INTERVAL = 2
+# Seconds for the way in through the quest panel: the tap, the panel, the teleport and its loading
+STORY_ENTER_TIMEOUT = 40
 # A screen that is not the world HUD and that no popup handler takes, on a walk or at the target: a cutscene or a
 # dialogue whose SKIP does not show (live 12-04: the walk to 讨论下一步旅程 waited 60 s on one until GameStuckError).
 # After this many seconds it is played as a player does, a tap on its dialogue line every this many seconds, given
@@ -485,10 +489,60 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     self._row_part = True
         return None
 
+    def story_tracker_box(self, state):
+        """
+        Returns:
+            tuple | None: Area of the quest's name in the HUD tracker, None if it is not there
+        """
+        image = tracker_image(self.device.image)
+        for entry in tracker_entries(image, OCR_TRACKER.detect_and_ocr(image)):
+            read = quest_state(entry)
+            if read is not None and read.quest == state.quest and entry.box:
+                return entry.box
+        return None
+
+    def story_enter(self, state, skip_first_screenshot=True):
+        """
+        Into the place without a map a step is in, from outside, as a player does (live 12-04): a tap on the quest in
+        the HUD tracker opens the big map on its target with the quest's panel, its 前往 asks 当前并未身处
+        「弗利斯领主家」，是否传送至附近? and 确认 teleports her inside for free.
+
+        Returns:
+            bool: If the world HUD came back after the teleport
+
+        Pages:
+            in: page_main
+            out: page_main
+        """
+        logger.hr(f'Story enter {state.target.cn if state.target else state.text}', level=3)
+        teleported = False
+        timeout = Timer(STORY_ENTER_TIMEOUT).start()
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if timeout.reached():
+                break
+            if self.is_in_main():
+                if teleported:
+                    logger.info('Story enter: in')
+                    return True
+                box = self.story_tracker_box(state)
+                if box is not None:
+                    self.click_interval(ClickButton(box, name='STORY_TRACKER_QUEST'), interval=3)
+                continue
+            if self.handle_quest_popup():
+                teleported = True
+                continue
+            if self.appear_then_click(QUEST_PANEL_GOTO, interval=3):
+                continue
+            if self.ui_additional():
+                continue
+        logger.warning('Story enter: the quest panel did not take her in')
+        self.ui_goto_main()
+        return False
+
     def handle_quest_popup(self, interval=2):
         """
-        The dialog 提示 of a quest that APC answers: 是否传送至目标附近？ is confirmed, the game teleports near the
-        target for free. Any other 提示 is left to the caller.
+        The dialog 提示 of a quest that APC answers: 是否传送至目标附近？ / 是否传送至附近? is confirmed, the game
+        teleports near the target for free. Any other 提示 is left to the caller.
 
         Returns:
             bool: If clicked
@@ -695,13 +749,16 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         goal = self.story_goal(objectives)
         if goal is not None:
             self.story_indoors = MapPlane.find(goal.plane) if load_walk(goal.plane) is None else None
-        if goal is not None and load_walk(goal.plane) is None and state.goto \
-                and MapPlane.find_ocr(state.goto) == MapPlane.find(goal.plane):
-            # 前往弗利斯领主家 under the step: the target is in there and she is outside (production 12-04, after the
-            # other tasks took her out); the way in (its door) is not in the data yet
-            logger.warning(f'Story step {state.target.cn} is inside {state.goto}, the character is outside')
-            self.story_blocker = 'outside'
-            return
+        if goal is not None and load_walk(goal.plane) is None:
+            plane = MapPlane.find(goal.plane)
+            # She is outside when the tracker says 前往弗利斯领主家 under the step or the minimap places her (production
+            # 12-04: the other tasks had taken her out): in through the quest panel's teleport
+            outside = bool(state.goto) and MapPlane.find_ocr(state.goto) == plane
+            if outside or self.world_locate(timeout=2) is not None:
+                logger.info(f'Story step {state.target.cn} is inside {plane.cn}, the character is outside')
+                if not self.story_enter(state):
+                    self.story_blocker = 'outside'
+                    return
         if goal is not None and load_walk(goal.plane) is None:
             # A place without a world map (弗利斯领主家, inside a house): no minimap fix, no big map to ask (live
             # 12-04: the minimap was tapped 12 times for it); the HUD's marker shows the way there

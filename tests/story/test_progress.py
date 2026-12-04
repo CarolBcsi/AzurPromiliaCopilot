@@ -149,8 +149,31 @@ class TestRunEnd:
         # (production 12-04)
         st = state(102015, 10201513)
         st.goto = '弗利斯领主家'
-        walked = []
+        walked, entered = [], []
         main.story_walk_marker = lambda *args, **kwargs: walked.append(1)
+        # The quest panel's teleport did not take her in
+        main.story_enter = lambda s: entered.append(s) or False
         main.story_step(st)
-        assert main.story_blocker == 'outside'
+        assert entered and main.story_blocker == 'outside'
         assert not walked
+        # It did: the marker inside (the HUD of the test stays as it is)
+        main.device.screenshot = lambda: main.device.image
+        main.story_blocker = ''
+        main.story_enter = lambda s: True
+        main.story_act = lambda *args, **kwargs: False
+        main.story_step(st)
+        assert walked and not main.story_blocker
+
+
+class TestEnter:
+    @image('story/quest_panel.webp')
+    def test_panel(self, main: StoryQuest):
+        # A tap on the quest in the HUD tracker: the big map on its target, the quest's panel with 前往 (live 12-04)
+        from assets.story.quest.asset import QUEST_PANEL_GOTO
+        assert main.appear(QUEST_PANEL_GOTO)
+
+    @image('story/quest_teleport_dialog.webp')
+    def test_teleport_dialog(self, main: StoryQuest):
+        # 当前并未身处「弗利斯领主家」，是否传送至附近? : the game's free teleport, confirmed
+        assert main.handle_quest_popup()
+        assert [str(c) for c in main.device.clicks] == ['POPUP_CONFIRM']
