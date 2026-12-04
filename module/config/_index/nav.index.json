@@ -387,5 +387,20 @@
         "en-US": "Full-map Stroll"
       }
     }
+  },
+  "story": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "剧情",
+        "en-US": "Story"
+      }
+    },
+    "card-StoryQuest-StoryQuest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "推进主线",
+        "en-US": "Main Story"
+      }
+    }
   }
 }

@@ -99,6 +99,10 @@
     "zh-CN": "特殊兑换",
     "en-US": "Special Exchange"
   },
+  "StoryQuest": {
+    "zh-CN": "推进主线",
+    "en-US": "Main Story"
+  },
   "DeviceCheck": {
     "zh-CN": "设备检查",
     "en-US": "Device check"
