@@ -438,28 +438,23 @@ class TestManualFight:
         assert not main.appear(COMBAT_AUTO_ON) and not main.appear(COMBAT_AUTO_OFF)
         assert not main.is_auto_standby() and not main.is_auto_fighting()
         assert main.appear(COMBAT_APPROACH)
-        held = []
-        main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
-        # The step before the controller (combat_control off)
-        main.combat_control = False
+        inputs = manual_inputs(main)
         main.combat_manual_reset()
         main.combat_manual_step()
-        assert held and held[0][0] == 0 and held[0][1] < 0
+        assert inputs.held and inputs.held[0][0] == 0 and inputs.held[0][1] < 0
 
     @image('combat/manual_wave.webp')
     def test_uncleared_wave(self, main: Combat):
-        # The wave of Lv.45 wolves came, nobody attacks without auto battle: lock on, then the rotation
+        # The wave of Lv.45 wolves came, nobody attacks without auto battle: one input a look, the lock on among them,
+        # then attacks
         from tasks.combat.enemy import enemy_bars
         assert enemy_bars(main.device.image)
-        taps, attacks = [], []
-        main.field_tap = lambda button: taps.append(str(button))
-        main.field_attack = lambda taps=3: attacks.append(taps)
-        main.joystick_hold = lambda dx, dy, duration=2.0: None
-        main.combat_control = False
+        inputs = manual_inputs(main)
         main.combat_manual_reset()
-        main.combat_manual_step()
-        assert 'FIGHT_LOCKON' in taps
-        assert attacks
+        for _ in range(5):
+            main.combat_manual_step()
+        assert 'FIGHT_LOCKON' in inputs.taps
+        assert 'FIGHT_ATTACK' in inputs.taps
 
     @image('combat/manual_weapon_combo.webp')
     def test_weapon_flash(self, main: Combat):
@@ -469,21 +464,17 @@ class TestManualFight:
         from tasks.combat.enemy import enemy_bars
         assert not enemy_bars(main.device.image)
         assert not main.is_combo()
-        held, attacks = [], []
-        main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
-        main.field_tap = lambda button: None
-        main.field_attack = lambda taps=3: attacks.append(taps)
-        main.combat_control = False
+        inputs = manual_inputs(main)
         main.combat_progress_reset()
         main.combat_manual_reset()
         main._manual_seek = type('Due', (), {'reached': lambda self: True, 'reset': lambda self: None})()
         main._progress_time = time.time() - 2
         main.combat_manual_step()
-        assert attacks and not held
+        assert inputs.taps and not inputs.held
         # Nothing hit for a while and nothing in sight: a turn of the spiral looks for the wave
         main._progress_time = time.time() - 60
         main.combat_manual_step()
-        assert held
+        assert inputs.held
 
     @image('combat/manual_weapon_elite.webp')
     def test_weapon_elite(self, main: Combat):
@@ -505,3 +496,28 @@ class TestManualFight:
     def test_not_cleared_yet(self, main: Combat):
         from assets.combat.state.asset import COMBAT_CHEST_GOAL
         assert not main.appear(COMBAT_CHEST_GOAL)
+
+
+class ManualInputs:
+    """Inputs of the fight by hand, recorded instead of sent"""
+
+    def __init__(self):
+        self.taps = []
+        self.held = []
+
+
+def manual_inputs(main):
+    from tasks.combat.field import FIGHT_ATTACK
+    inputs = ManualInputs()
+
+    def tap(button):
+        inputs.taps.append('FIGHT_ATTACK' if button == FIGHT_ATTACK else str(button))
+
+    main.control_tap = tap
+    main.control_hold = lambda: inputs.held.append('hold')
+    main.control_release = lambda: None
+    main.joystick_hold = lambda dx, dy, duration=2.0: inputs.held.append((dx, dy))
+    main.field_switch = lambda hp: False
+    main._control_grab = lambda: None
+    main.device.stuck_record_clear = lambda: None
+    return inputs

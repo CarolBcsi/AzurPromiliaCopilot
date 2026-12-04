@@ -60,7 +60,7 @@ class TestControlStep:
         # 银光闪闪 III, never won: 前往调查, nothing to fight yet, a walk of a second towards it
         inputs = Inputs(main)
         main.combat_manual_reset()
-        main.combat_control_step()
+        main.combat_manual_step()
         assert inputs.holds and inputs.holds[0][0] == 0 and inputs.holds[0][1] < 0
 
     @image('combat/manual_wave.webp')

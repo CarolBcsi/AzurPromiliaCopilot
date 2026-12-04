@@ -24,7 +24,7 @@ from module.base.button import ClickButton
 from tasks.base.page import Page
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.controller import CombatController
-from tasks.combat.field import FIGHT_LOCKON, FieldCombat
+from tasks.combat.field import FieldCombat
 from tasks.combat.stamina import CombatStamina
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
 
@@ -78,8 +78,6 @@ class Combat(FieldCombat, CombatStamina, CombatController):
     # False for stages known to have no auto battle: the fight by hand starts at once, without 3 s looking for the
     # toggle (日渡尘影)
     combat_auto_exists = None
-    # The fight by hand at the speed of the screen (tasks/combat/controller.py), False for the old step
-    combat_control = True
 
     """
     Hooks, overridden by stages with another currency or another catalog
@@ -221,7 +219,7 @@ class Combat(FieldCombat, CombatStamina, CombatController):
         try:
             win = self._combat_execute_loop(skip_first_screenshot, stuck_timer, fight_timeout, no_toggle)
         finally:
-            if self.combat_manual and self.combat_control:
+            if self.combat_manual:
                 self.control_end()
         self.device.screenshot_interval_set()
         return win
@@ -272,10 +270,7 @@ class Combat(FieldCombat, CombatStamina, CombatController):
                         self.combat_leave()
                         win = 'cleared'
                         break
-                    if self.combat_control:
-                        self.combat_control_step()
-                    else:
-                        self.combat_manual_step()
+                    self.combat_manual_step()
                     continue
                 if self.handle_combat_auto():
                     continue
@@ -297,7 +292,7 @@ class Combat(FieldCombat, CombatStamina, CombatController):
             if self.handle_combat_popup():
                 continue
             # Loading screens and skill cut-ins have no HUD, just wait. A held attack is lifted until the HUD is back
-            if self.combat_manual and self.combat_control:
+            if self.combat_manual:
                 self.control_release()
             if self.handle_auto_collect_popup():
                 continue
@@ -352,22 +347,24 @@ class Combat(FieldCombat, CombatStamina, CombatController):
         self._manual_locked = False
         self._manual_seek = Timer(MANUAL_SEEK).start()
         self._manual_holds = 0
-        if self.combat_control:
-            self.control_reset()
+        self.control_reset()
 
-    def combat_control_step(self):
+    def combat_manual_step(self):
         """
-        One look of the fight by hand with the controller (tasks/combat/controller.py): the walk to 前往调查 and the
-        search for the next wave as in combat_manual_step(), the fight one input a look.
+        One look of a fight by hand (tasks/combat/controller.py: a look every ~0.25 s, one input a look). 前往调查 is
+        walked to, an outward spiral looks for the next wave.
 
         Pages:
             in: dungeon HUD
         """
         bars = enemy_bars(self.device.image)
         if not bars and self.is_combat_approach():
+            # The place to investigate is ahead of the character when the fight begins
             self.control_step(bars, approach=True)
             return
-        if bars or self.is_combo():
+        # In a fight: an enemy bar, the COMBO counter, or damage dealt a moment ago. The bar of a big enemy close by
+        # is often cut at the top of the screen or drawn with its level beside it (苍雷之卫 I, live 12-03)
+        if bars or self.is_combo() or time.time() - self._progress_time < MANUAL_SEEK:
             self._manual_seek.reset()
             self._manual_holds = 0
             self.control_step(bars)
@@ -383,45 +380,6 @@ class Combat(FieldCombat, CombatStamina, CombatController):
             return
         # Enemies hidden by the camera or the HUD: the attacks reach what is close
         self.control_step(bars)
-
-    def combat_manual_step(self):
-        """
-        One step of a fight by hand in the dungeon HUD, the rotation of the field fight: lock on, bursts of normal
-        attacks, the skill and the ultimate when they come back, the kibo skill when its ring is full, the next
-        member when the one on the field is low. 前往调查 is walked to, an outward spiral looks for the next wave.
-
-        Pages:
-            in: dungeon HUD
-        """
-        bars = enemy_bars(self.device.image)
-        if not bars and self.is_combat_approach():
-            # The place to investigate is ahead of the character when the fight begins
-            self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=2.)
-            return
-        hp = self.hp_ratio() if self.is_hp_bar() else None
-        if self.field_switch(hp):
-            self._manual_locked = False
-            return
-        # In a fight: an enemy bar, the COMBO counter, or damage dealt a moment ago. The bar of a big enemy close by
-        # is often cut at the top of the screen or drawn with its level beside it (苍雷之卫 I, live 12-03)
-        if bars or self.is_combo() or time.time() - self._progress_time < MANUAL_SEEK:
-            self._manual_seek.reset()
-            self._manual_holds = 0
-            if not self._manual_locked:
-                self.field_tap(FIGHT_LOCKON)
-                self._manual_locked = True
-            self.field_manual(bars)
-            return
-        self._manual_locked = False
-        if self._manual_seek.reached() and self._manual_holds < len(WALK_SPIRAL):
-            dx, dy, duration = WALK_SPIRAL[self._manual_holds]
-            self._manual_holds += 1
-            logger.info(f'Nothing to fight in sight, walk ({dx}, {dy}) for {duration}s')
-            self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
-            self._manual_seek.reset()
-            return
-        # Enemies hidden by the camera or the HUD: the attacks reach what is close
-        self.field_attack()
 
     """
     Finish
