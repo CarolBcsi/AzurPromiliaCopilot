@@ -440,6 +440,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     return None
                 continue
             misses = 0
+            if state.target is None and not state.text:
+                # The step's line between two steps: the old one faded out, the next not in yet (live 12-04 at the
+                # end of the 小麦穗 follow, read twice and taken as a step not in the data)
+                last = None
+                continue
             if state.same(last):
                 state = self.story_resolve(state)
                 logger.attr('StoryTracker', state)
