@@ -156,7 +156,8 @@ class WorldFight(FieldCombat, World, ActivityUI):
         if result == 'win' and stop is not None and stop.target is not None and here is not None:
             if math.dist(here, stop.target.position) <= ELITE_DOMAIN:
                 self.world_fight_beaten_on_way = stop.target
-        return result in ('win', 'none')
+        # Away from a kibo next to the fight, the walk goes on
+        return result in ('win', 'none', 'avoid')
 
     def world_fight_stop(self, stop):
         """

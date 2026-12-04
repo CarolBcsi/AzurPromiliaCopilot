@@ -1,6 +1,12 @@
+import os
+
+from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
-from tasks.combat.field import KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill
+from module.config.config import Config
+
+from tasks.combat.field import KIBO_AWAY_TRIES, KIBO_RING_CENTER, KIBO_RING_RADIUS, FieldCombat, ring_fill
+from tests.sim import SimDevice
 
 
 class TestFieldHud:
@@ -123,3 +129,98 @@ class TestFarBar:
         # A thin floating bar high on the screen: a mob far away, walk toward it
         main.field_manual([EnemyBar(900, 200, 30, 2)])
         assert len(held) == 1 and held[0][0] > 0
+
+
+class TestKiboGuard:
+    """
+    The owner's rule: a special kibo (异色 / 星彩 / 珍迹 / 特殊奇波) is never attacked. Field fights attack only what
+    fights, run away from a kibo name plate next to a fight, and press nothing near a special kibo.
+    """
+
+    @image('kibo/plate_world_night.webp')
+    def test_plate(self, main: FieldCombat):
+        # A 嘟噜 Lv.9 at night on the world HUD: its plate is next to the character
+        plates = main.field_kibo_plates()
+        assert len(plates) == 1 and abs(plates[0].icon[0] - 517) <= 4
+
+    @image('combat/abyss_hud_icon.webp')
+    def test_hud_icon(self, main: FieldCombat):
+        # A skill button of the HUD looks like the icon of a plate (0.71), it is no kibo
+        assert main.field_kibo_plates() == []
+
+    @image('combat/field_elite.webp')
+    def test_elite(self, main: FieldCombat):
+        # An elite in its fight: its bar at the top, no plate
+        assert main.field_kibo_plates() == []
+
+    @image('combat/abyss_kibo_enemies.webp')
+    def test_kibo_enemies(self, main: FieldCombat):
+        # 日渡尘影 IV before its fight: kibo enemies carry plates until they fight (dungeon fights have no guard)
+        assert len(main.field_kibo_plates()) == 2
+
+
+class Screens(SimDevice):
+    """The same screen every time"""
+    screenshot_cost = 1.
+
+    def __init__(self, clock, frame):
+        self.frame = frame
+        super().__init__(clock)
+
+    def render(self):
+        return self.frame
+
+    def screenshot_interval_set(self, interval=None):
+        pass
+
+    def stuck_record_clear(self):
+        pass
+
+
+def field(clock, frame, special=None):
+    main = FieldCombat(config=Config('template', task='WorldFight'), device=Screens(clock, frame))
+    main.device.click_record_remove = lambda button: None
+    main.inputs = []
+    main.joystick_hold = lambda dx, dy, duration=2.0: main.inputs.append(('hold', round(dx), round(dy)))
+    main.field_attack = lambda taps=3: main.inputs.append(('attack', taps))
+    main.field_tap = lambda button: main.inputs.append(('tap', str(button)))
+    main.field_special_kibo = lambda: special
+    return main
+
+
+def frame(name):
+    return image_load(os.path.join(os.path.dirname(__file__), '..', '..', 'collection', f'{name}.webp'))
+
+
+class TestKiboFight:
+    def test_kibo_only(self, clock):
+        # A kibo grazing next to the character and nothing fighting: nothing is attacked, the look around walks
+        main = field(clock, frame('kibo/plate_world_night'))
+        assert main.field_fight(timeout=120) == 'none'
+        assert main.inputs and all(kind == 'hold' for kind, *_ in main.inputs)
+
+    def test_fight_next_to_kibo(self, clock):
+        # The elite fights with a kibo plate next to the character (the plate of the night frame laid over the
+        # elite frame): away from it, never a lock or an attack, then the fight is left
+        screen = frame('combat/field_elite').copy()
+        screen[300:400, 440:600] = frame('kibo/plate_world_night')[300:400, 440:600]
+        main = field(clock, screen)
+        assert main.field_kibo_plates()
+        assert main.field_fight(timeout=120) == 'avoid'
+        assert [kind for kind, *_ in main.inputs] == ['hold'] * KIBO_AWAY_TRIES
+        # Away from a plate left of the middle: to the right and back
+        assert all(dx > 0 and dy > 0 for _, dx, dy in main.inputs)
+
+    def test_special_kibo(self, clock):
+        # A special kibo known near: no input of the fight at all, straight back, then left
+        main = field(clock, frame('combat/field_elite'), special=(310., -140.))
+        assert main.field_fight(timeout=120) == 'avoid'
+        assert [kind for kind, *_ in main.inputs] == ['hold'] * KIBO_AWAY_TRIES
+        assert all(dx == 0 and dy > 0 for _, dx, dy in main.inputs)
+
+    def test_elite(self, clock):
+        # The elite alone: locked and attacked as before
+        main = field(clock, frame('combat/field_elite'))
+        main.field_fight(timeout=4)
+        kinds = [kind for kind, *_ in main.inputs]
+        assert ('tap', 'FIGHT_LOCKON') in main.inputs and 'attack' in kinds
