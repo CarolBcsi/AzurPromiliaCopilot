@@ -1,18 +1,242 @@
+from collections import Counter
+from functools import cache
+import os
+import re
+import time
+
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
+from alasio.ext import env
 from alasio.logger import logger
 
 from assets.home.produce.asset import BUILDING_COLLECT
 from module.base.button import ClickButton
+from module.config.config_file import ConfigFile
 from module.ocr.ocr import Ocr
 from module.ui.draggable_list import DragList
 from tasks.base.page import page_home_building
 from tasks.home.base import HomeUI
 from tasks.home.keywords import HomeBuilding
 
-# Tiles of 建筑管理, tab 生产建筑, dragged by about two rows
+# Tiles of 建筑管理, tab 生产建筑: 3 columns, dragged ~1.5-1.8 rows per swipe without skipping a row
 BUILDING_LIST = (60, 85, 1040, 660)
 OCR_BUILDING_LIST = Ocr(BUILDING_LIST, name='OCR_BUILDING_LIST')
-BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.4, 0.5))
+BUILDING_LIST_DRAG = DragList('BUILDING_LIST', BUILDING_LIST, drag_vector=(0.65, 0.78))
+
+LIST_COLUMNS = 3
+LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
+LABEL_NUMBER = re.compile(r'^N[OU0]\.?(\d+)$')
+LAYOUT_RESCAN_TTL = 6 * 3600
+# buildingPixelIcon sprites are drawn at ~0.88x source size on the isometric grass diamonds
+BUILDING_SPRITE_SCALES = (0.88, 0.85, 0.925)
+BUILDING_SPRITE_SIMILARITY = 0.65
+
+
+@cache
+def shared_building_icons():
+    """Return `pixel_icon_file` paths shared by more than one HomeBuilding (e.g. 工作台/防具台)."""
+    counts = Counter(b.pixel_icon_file for b in HomeBuilding.all() if b.pixel_icon_file)
+    return frozenset(path for path, count in counts.items() if count > 1)
+
+
+class BuildingIcon:
+    """
+    Matcher for a building's pixel-art sprite (`HomeBuilding.pixel_icon_file`) inside 建筑管理.
+
+    Uses a half-scale alpha-masked template pyramid with a 1px eroded opaque mask so sprites match
+    cleanly even when floating bubbles hide NO.x and name text above the tile.
+    """
+
+    def __init__(self, building):
+        if not building.pixel_icon_file:
+            raise ValueError(f'{building} has no pixel_icon_file')
+        self.building = building
+        self._image = None
+        self._templates = {}
+
+    @property
+    def image(self):
+        if self._image is None:
+            file = os.path.join(str(env.PROJECT_ROOT), self.building.pixel_icon_file)
+            data = cv2.imdecode(np.fromfile(file, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+            self._image = cv2.cvtColor(data[:, :, :3], cv2.COLOR_BGR2RGB), data[:, :, 3]
+        return self._image
+
+    def template(self, scale):
+        try:
+            return self._templates[scale]
+        except KeyError:
+            pass
+        rgb, alpha = self.image
+        h, w = rgb.shape[:2]
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        rs = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+        al = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA)
+        mask = (al >= 250).astype(np.uint8)
+        eroded = cv2.erode(mask, np.ones((3, 3), np.uint8), iterations=1)
+        m = eroded if eroded.sum() >= 25 else mask
+        tpl = (rs, cv2.merge([m, m, m]))
+        self._templates[scale] = tpl
+        return tpl
+
+    def match(self, image, area=BUILDING_LIST):
+        """
+        Args:
+            image (np.ndarray): Screenshot in RGB
+            area (tuple[int, int, int, int]): Search region (default BUILDING_LIST)
+
+        Returns:
+            tuple[float, tuple[int, int, int, int]]: Best similarity and (x1, y1, x2, y2) box
+        """
+        x1, y1, x2, y2 = area
+        cropped = image[y1:y2, x1:x2]
+        small = cv2.resize(cropped, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        rgb0, mask0 = self.template(BUILDING_SPRITE_SCALES[0])
+        s_rgb = cv2.resize(rgb0, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        s_mask = cv2.resize(mask0, (s_rgb.shape[1], s_rgb.shape[0]), interpolation=cv2.INTER_NEAREST)
+        if s_rgb.shape[0] > small.shape[0] or s_rgb.shape[1] > small.shape[1] or not s_mask.any():
+            return 0.0, (x1, y1, x1, y1)
+        res0 = cv2.matchTemplate(small, s_rgb, cv2.TM_CCOEFF_NORMED, mask=s_mask)
+        res0[~np.isfinite(res0)] = 0
+        cands = []
+        hh, ww = s_rgb.shape[:2]
+        for _ in range(3):
+            _, sim, _, (cx, cy) = cv2.minMaxLoc(res0)
+            if sim < 0.3:
+                break
+            cands.append((cx * 2, cy * 2))
+            res0[max(cy - hh // 2, 0):cy + hh // 2 + 1, max(cx - ww // 2, 0):cx + ww // 2 + 1] = 0
+
+        best = (0.0, (x1, y1, x1, y1))
+        for px, py in cands:
+            for sc in BUILDING_SPRITE_SCALES:
+                rgb, mask = self.template(sc)
+                h, w = rgb.shape[:2]
+                wx1, wy1 = max(px - 8, 0), max(py - 8, 0)
+                win = cropped[wy1:py + h + 8, wx1:px + w + 8]
+                if win.shape[0] < h or win.shape[1] < w or not mask.any():
+                    continue
+                res = cv2.matchTemplate(win, rgb, cv2.TM_CCOEFF_NORMED, mask=mask)
+                res[~np.isfinite(res)] = 0
+                _, sim, _, pt = cv2.minMaxLoc(res)
+                if sim > best[0]:
+                    bx, by = pt[0] + wx1 + x1, pt[1] + wy1 + y1
+                    best = (float(sim), (bx, by, bx + w, by + h))
+        return best
+
+    def find(self, image, area=BUILDING_LIST, similarity=BUILDING_SPRITE_SIMILARITY):
+        """Return ClickButton for this building's sprite on screen, or None if not found/clipped."""
+        sim, where = self.match(image, area=area)
+        if sim < similarity or where[3] > BUILDING_LIST[3] - 20:
+            return None
+        return ClickButton(where, name=f'BUILDING_{self.building.id}')
+
+
+@cache
+def building_icon(building):
+    """Cached BuildingIcon per HomeBuilding."""
+    return BuildingIcon(building)
+
+
+class BuildingLayoutRecord:
+    """
+    Cached NO.x -> HomeBuilding.id layout on page_home_building (`config/<name>.buildings.json`).
+
+    Lets HomeBuildingList resolve tiles whose NO.x/name text is covered by a floating production
+    bubble from neighboring NO.x grid anchors, and skip buildings known unbuilt since the last full scan.
+    """
+
+    def __init__(self, file, readonly=False):
+        self.file = file
+        self.readonly = readonly
+        data = file.load() if (not readonly and file.exists()) else {}
+        self.slots = {}
+        for k, v in (data.get('slots') or {}).items():
+            try:
+                self.slots[int(k)] = int(v)
+            except (TypeError, ValueError):
+                continue
+        self.absent = {}
+        for k, v in (data.get('absent') or {}).items():
+            try:
+                self.absent[int(k)] = int(v)
+            except (TypeError, ValueError):
+                continue
+        self.time = int(data.get('time', 0) or 0)
+        self.scan_time = int(data.get('scan_time', 0) or 0)
+
+    @classmethod
+    def for_config(cls, config, folder=None):
+        readonly = folder is None and bool(getattr(config, 'is_template_config', False))
+        return cls(ConfigFile(config, 'buildings', folder=folder), readonly=readonly)
+
+    def slots_of(self, building_id):
+        """Return sorted NO.x slot indices recorded for `building_id`."""
+        return sorted(no for no, bid in self.slots.items() if bid == building_id)
+
+    def update_slots(self, mapping, now=None):
+        """Merge newly observed `{slot_no: building_id}` entries."""
+        if not mapping:
+            return
+        for no, bid in mapping.items():
+            bid_int = int(bid)
+            self.slots[int(no)] = bid_int
+            self.absent.pop(bid_int, None)
+        self.time = int(time.time() if now is None else now)
+
+    def mark_present(self, building_id):
+        """Clear any cached absence entry when `building_id` is matched on screen (e.g. via pixel sprite)."""
+        self.absent.pop(int(building_id), None)
+
+    def mark_absent(self, building_ids, now=None):
+        """Record specific `building_ids` not found during a complete top-to-bottom sweep."""
+        if not building_ids:
+            return
+        ts = int(time.time() if now is None else now)
+        for bid in building_ids:
+            bid_int = int(bid)
+            if not self.slots_of(bid_int):
+                self.absent[bid_int] = ts
+        self.time = ts
+
+    def mark_scanned(self, seen_slots, max_seen=0, now=None):
+        """Record completion of a full OCR slot scan, pruning slots past `max_seen`."""
+        ts = int(time.time() if now is None else now)
+        self.update_slots(seen_slots, now=ts)
+        if max_seen > 0:
+            self.slots = {no: bid for no, bid in self.slots.items() if no <= max_seen}
+        # Never mark a full slot census complete if no NO.x slots were collected (e.g. sprite-only sweep)
+        if self.slots:
+            self.scan_time = ts
+        self.time = ts
+
+    def known_absent(self, building_id, now=None, ttl=LAYOUT_RESCAN_TTL):
+        """True if a recent full sweep proved `building_id` is not placed on the homestead."""
+        ts = time.time() if now is None else now
+        bid = int(building_id)
+        absent_at = self.absent.get(bid, 0)
+        if absent_at and (ts - absent_at) < ttl and not self.slots_of(bid):
+            return True
+        if not self.scan_time or not self.slots:
+            return False
+        return (ts - self.scan_time) < ttl and not self.slots_of(bid)
+
+    def invalidate(self):
+        self.scan_time = 0
+        self.absent.clear()
+
+    def save(self):
+        if self.readonly:
+            return
+        data = {
+            'time': self.time,
+            'scan_time': self.scan_time,
+            'slots': {str(k): v for k, v in sorted(self.slots.items())},
+        }
+        if self.absent:
+            data['absent'] = {str(k): v for k, v in sorted(self.absent.items())}
+        self.file.save(data)
 
 
 def building_tile(box):
@@ -133,27 +357,192 @@ class HomeBuildingList(HomeUI):
         logger.attr('Buildings', [b.cn for b in found.values()])
         return list(found.values())
 
+    _building_layout = None
+
+    def building_layout(self):
+        """Session-cached BuildingLayoutRecord for the current config."""
+        if self._building_layout is None:
+            self._building_layout = BuildingLayoutRecord.for_config(self.config)
+        return self._building_layout
+
+    def building_match_sprite(self, building):
+        """
+        Match a single building by its pixel-art sprite (disambiguating shared sprites via small label OCR).
+
+        Returns:
+            ClickButton | None: Tile/sprite button if matched unambiguously, else None
+        """
+        if not building.pixel_icon_file:
+            return None
+        button = building_icon(building).find(self.device.image)
+        if button is None:
+            return None
+        if building.pixel_icon_file not in shared_building_icons():
+            return button
+        # Shared sprite (e.g. 工作台 vs 防具台): confirm via tight cropped OCR above the sprite
+        sx1, sy1, sx2, _ = button.area
+        label_area = (
+            max(sx1 - 60, BUILDING_LIST[0]),
+            max(sy1 - 95, BUILDING_LIST[1]),
+            min(sx2 + 20, BUILDING_LIST[2]),
+            sy1,
+        )
+        if label_area[2] > label_area[0] and label_area[3] > label_area[1]:
+            hits = Ocr(label_area, name='OCR_BUILDING_LABEL').matched_ocr(self.device.image, [HomeBuilding])
+            for hit in hits:
+                if hit.matched_keyword.id == building.id:
+                    return building_tile(hit.box)
+            if hits:
+                return None
+        return None
+
+    def building_view_scan(self, targets=None, layout=None):
+        """
+        Inspect the current page_home_building viewport via pixel sprites first, falling back to
+        single-pass OCR + NO.x grid anchor resolution when needed.
+
+        Args:
+            targets (list[HomeBuilding] | None): Buildings sought in this view (None matches all)
+            layout (BuildingLayoutRecord | None): Layout cache override
+
+        Returns:
+            tuple[list[tuple[HomeBuilding, ClickButton, int]], list[tuple[int, tuple[int, int]]]]:
+                ([(building, tile_button, slot_no), ...] sorted by slot/position, visible NO.x anchors)
+        """
+        if layout is None:
+            layout = self.building_layout()
+
+        sprite_hits = []
+        sprite_hit_ids = set()
+        if targets is not None:
+            shared = shared_building_icons()
+            for b in targets:
+                if b.pixel_icon_file:
+                    btn = self.building_match_sprite(b)
+                    if btn is not None:
+                        layout.mark_present(b.id)
+                        sprite_hits.append((b, btn, 0))
+                        sprite_hit_ids.add(b.id)
+            if len(sprite_hits) == len(targets):
+                sprite_hits.sort(key=lambda item: (item[1].area[1] // 120, item[1].area[0]))
+                return sprite_hits, []
+            all_unique_prod = all(
+                b.pixel_icon_file and b.pixel_icon_file not in shared and b.production_group
+                for b in targets
+            )
+            if all_unique_prod and (sprite_hits or not any(layout.slots_of(b.id) for b in targets)):
+                sprite_hits.sort(key=lambda item: (item[1].area[1] // 120, item[1].area[0]))
+                return sprite_hits, []
+
+        ocr_results = OCR_BUILDING_LIST.detect_and_ocr(self.device.image)
+
+        anchors = []
+        raw_names = []
+        for result in ocr_results:
+            found_num = LABEL_NUMBER.match(result.ocr_text.replace(' ', ''))
+            if found_num:
+                anchors.append((int(found_num.group(1)), tuple(result.box[:2])))
+                continue
+            kw = OCR_BUILDING_LIST._match_result(result.ocr_text, [HomeBuilding])
+            if kw is not None:
+                raw_names.append((kw, tuple(result.box)))
+
+        seen_slots = {}
+        matched = []
+        matched_ids = set()
+        for kw, box in raw_names:
+            tile = building_tile(box)
+            if tile.area[3] > BUILDING_LIST[3]:
+                continue
+            slot_no = 0
+            bx, by = box[:2]
+            for num, (ax, ay) in anchors:
+                if abs(bx - ax) <= 45 and 0 <= by - ay <= 45:
+                    slot_no = num
+                    seen_slots[num] = kw.id
+                    break
+            matched.append((kw, tile, slot_no))
+            matched_ids.add(kw.id)
+
+        if seen_slots:
+            layout.update_slots(seen_slots)
+
+        if targets is not None:
+            target_by_id = {b.id: b for b in targets}
+            wanted = list(sprite_hits)
+            wanted_ids = set(sprite_hit_ids)
+            for item in matched:
+                if item[0].id in target_by_id and item[0].id not in wanted_ids:
+                    wanted.append(item)
+                    wanted_ids.add(item[0].id)
+            # Anchor fallback for targets hidden by a bubble (text unreadable in OCR)
+            if anchors:
+                ax_no, (ax, ay) = anchors[0]
+                for b in targets:
+                    if b.id in wanted_ids or b.id in matched_ids:
+                        continue
+                    for slot_no in list(layout.slots_of(b.id)):
+                        dcol = (slot_no - 1) % LIST_COLUMNS - (ax_no - 1) % LIST_COLUMNS
+                        drow = (slot_no - 1) // LIST_COLUMNS - (ax_no - 1) // LIST_COLUMNS
+                        nx = ax + dcol * LIST_COLUMN_DX
+                        ny = ay + drow * LIST_ROW_DY
+                        tile = ClickButton((nx - 12, ny + 67, nx + 178, ny + 157), name='BUILDING_TILE')
+                        if (ny < BUILDING_LIST[1] or tile.area[3] > BUILDING_LIST[3]
+                                or tile.area[0] < BUILDING_LIST[0] or tile.area[2] > BUILDING_LIST[2]):
+                            continue
+                        # If a different readable building is at that exact grid slot, layout shifted
+                        conflict = any(
+                            other.id != b.id
+                            and abs(t.area[0] - tile.area[0]) <= 30
+                            and abs(t.area[1] - tile.area[1]) <= 30
+                            for other, t, _ in matched
+                        )
+                        if conflict:
+                            layout.slots.pop(slot_no, None)
+                            continue
+                        logger.info(f'Resolved bubbled {b.cn} at NO.{slot_no} from anchor NO.{ax_no}')
+                        wanted.append((b, tile, slot_no))
+                        wanted_ids.add(b.id)
+                        break
+            wanted.sort(key=lambda item: (item[2] or 999, item[1].area[1], item[1].area[0]))
+            return wanted, anchors
+
+        matched.sort(key=lambda item: (item[2] or 999, item[1].area[1], item[1].area[0]))
+        return matched, anchors
+
     def building_find(self, building):
         """
-        Drag the list down until the tile of a building shows.
+        Drag the list down until the tile of a building shows (via text match or NO.x anchor cache).
 
         Args:
             building (HomeBuilding):
 
         Returns:
-            ClickButton | None: Its tile, None if it is not in the list or its name is hidden
+            ClickButton | None: Its tile, None if it is not in the list or hidden without cache
 
         Pages:
             in: page_home_building, the list at its top or above the building
         """
+        layout = self.building_layout()
+
         def find():
-            for result in OCR_BUILDING_LIST.matched_ocr(self.device.image, HomeBuilding, candidates=[building]):
-                tile = building_tile(result.box)
-                if tile.area[3] <= BUILDING_LIST[3]:
-                    return tile
-            return None
+            found, _ = self.building_view_scan(targets=[building], layout=layout)
+            return found[0][1] if found else None
 
         tile = BUILDING_LIST_DRAG.insight(self, find=find)
+        layout.save()
         if tile is None:
             logger.info(f'No tile of {building.cn} in the building list')
         return tile
+
+    def building_scroll_down_to_next(self):
+        """
+        Drag down once, tolerating one brief unmoved hitch before concluding the bottom is reached.
+
+        Returns:
+            bool: True if the list moved down, False at bottom
+        """
+        for _ in range(2):
+            if self.building_scroll(down=True):
+                return True
+        return False

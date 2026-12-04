@@ -945,6 +945,118 @@
         "name": "Materials to keep",
         "help": "Keep at least this many of every raw material (ores, wood, element particles ...), it is not used for orders; processed goods such as 木炭 or 尘石砖 are not kept"
       }
+    },
+    "CraftCards": {
+      "zh-CN": {
+        "name": "按需制作星结卡",
+        "help": "订单与每周锻造需求之外有余料时，在共鸣石台补齐各档位星结卡，并自动排产上游细碎的星结之辉、月麻布、青铜锭等中间产物；绝不会挪用订单、锻造和建筑预留的材料。"
+      },
+      "en-US": {
+        "name": "Craft star bond cards",
+        "help": "After fulfilling orders, forging, and building reservations, craft missing star bond cards at 共鸣石台 and expand upstream intermediates (细碎的星结之辉, 月麻布, 青铜锭 ...)."
+      }
+    },
+    "BasicCard": {
+      "zh-CN": {
+        "name": "白/绿星结卡（孵化与抓捕）",
+        "help": "用于孵蛋和低级奇波抓捕的白绿星结卡配方；自动模式优先选用当前已解锁的最高级白/绿卡。",
+        "option_i18n": {
+          "auto": "自动（已解锁最高）",
+          "HomeProduct_501001": "普通的星结卡",
+          "HomeProduct_501002": "奇特的星结卡",
+          "HomeProduct_501003": "精美的星结卡",
+          "none": "不制作"
+        }
+      },
+      "en-US": {
+        "name": "White/green card (hatch & catch)",
+        "help": "Recipe for basic hatch and capture cards; Auto picks the highest unlocked white/green card.",
+        "option_i18n": {
+          "auto": "Auto (highest unlocked)",
+          "HomeProduct_501001": "普通的星结卡",
+          "HomeProduct_501002": "奇特的星结卡",
+          "HomeProduct_501003": "精美的星结卡",
+          "none": "Disabled"
+        }
+      }
+    },
+    "BasicCardTarget": {
+      "zh-CN": {
+        "name": "白/绿卡目标库存",
+        "help": "该档位希望维持的最小库存，低于目标时补充制作；设 0 为不补充。"
+      },
+      "en-US": {
+        "name": "Basic card target stock",
+        "help": "Minimum white/green card stock to maintain; 0 disables crafting this tier."
+      }
+    },
+    "BlueCard": {
+      "zh-CN": {
+        "name": "蓝星结卡（日常抓捕）",
+        "help": "用于中级奇波抓捕与孵化的蓝色星结卡配方；消耗细碎的星结之辉、月麻布和青铜锭（不抢占锻造和订单预留）。",
+        "option_i18n": {
+          "auto": "自动（已解锁最高）",
+          "HomeProduct_501004": "珍贵的星结卡",
+          "HomeProduct_501005": "出众的星结卡",
+          "none": "不制作"
+        }
+      },
+      "en-US": {
+        "name": "Blue card (general catch)",
+        "help": "Recipe for blue capture cards; uses excess 细碎的星结之辉, 月麻布 and 青铜锭 after orders and weekly forging.",
+        "option_i18n": {
+          "auto": "Auto (highest unlocked)",
+          "HomeProduct_501004": "珍贵的星结卡",
+          "HomeProduct_501005": "出众的星结卡",
+          "none": "Disabled"
+        }
+      }
+    },
+    "BlueCardTarget": {
+      "zh-CN": {
+        "name": "蓝卡目标库存",
+        "help": "蓝色星结卡希望维持的最小库存，0 为不补充。"
+      },
+      "en-US": {
+        "name": "Blue card target stock",
+        "help": "Minimum blue card stock to maintain; 0 disables crafting this tier."
+      }
+    },
+    "BossCard": {
+      "zh-CN": {
+        "name": "紫/金星结卡（首领抓捕）",
+        "help": "用于大世界霸主/稀有奇波抓捕的紫/金星结卡配方；未解锁对应科技或高级纺/熔建筑时自动跳过。",
+        "option_i18n": {
+          "auto": "自动（已解锁最高）",
+          "HomeProduct_501006": "闪耀的星结卡",
+          "HomeProduct_501007": "卓然的星结卡",
+          "HomeProduct_501008": "鎏光的星结卡",
+          "HomeProduct_501009": "无瑕的星结卡",
+          "none": "不制作"
+        }
+      },
+      "en-US": {
+        "name": "Purple/gold card (boss catch)",
+        "help": "Recipe for purple/gold boss cards; automatically skipped while locked or missing advanced buildings.",
+        "option_i18n": {
+          "auto": "Auto (highest unlocked)",
+          "HomeProduct_501006": "闪耀的星结卡",
+          "HomeProduct_501007": "卓然的星结卡",
+          "HomeProduct_501008": "鎏光的星结卡",
+          "HomeProduct_501009": "无瑕的星结卡",
+          "none": "Disabled"
+        }
+      }
+    },
+    "BossCardTarget": {
+      "zh-CN": {
+        "name": "紫/金卡目标库存",
+        "help": "紫/金星结卡希望维持的最小库存，0 为不补充。"
+      },
+      "en-US": {
+        "name": "Boss card target stock",
+        "help": "Minimum purple/gold card stock to maintain; 0 disables crafting this tier."
+      }
     }
   },
   "HomeOrder": {

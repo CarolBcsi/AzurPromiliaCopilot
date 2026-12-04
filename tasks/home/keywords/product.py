@@ -31,6 +31,8 @@ HomeProduct_160002 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 水元素微粒
 HomeProduct_160003 = HomeProduct(
@@ -58,6 +60,8 @@ HomeProduct_160003 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 火元素微粒
 HomeProduct_160004 = HomeProduct(
@@ -85,6 +89,8 @@ HomeProduct_160004 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 风元素微粒
 HomeProduct_160005 = HomeProduct(
@@ -112,6 +118,8 @@ HomeProduct_160005 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 冰元素微粒
 HomeProduct_160006 = HomeProduct(
@@ -139,6 +147,8 @@ HomeProduct_160006 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 雷元素微粒
 HomeProduct_160007 = HomeProduct(
@@ -166,6 +176,8 @@ HomeProduct_160007 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 木元素微粒
 HomeProduct_160008 = HomeProduct(
@@ -193,6 +205,8 @@ HomeProduct_160008 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 光元素微粒
 HomeProduct_160009 = HomeProduct(
@@ -220,6 +234,8 @@ HomeProduct_160009 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 暗元素微粒
 HomeProduct_160010 = HomeProduct(
@@ -247,6 +263,8 @@ HomeProduct_160010 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 寻识图腾（大）
 HomeProduct_180009 = HomeProduct(
@@ -263,6 +281,8 @@ HomeProduct_180009 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=99,
+    unlock='11012#33025#1',
+    technology=3302501,
 )
 # 寻识图腾（小）
 HomeProduct_180010 = HomeProduct(
@@ -279,6 +299,8 @@ HomeProduct_180010 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=99,
+    unlock='11012#33020#1',
+    technology=3302001,
 )
 # 感应行灯（大）
 HomeProduct_180013 = HomeProduct(
@@ -295,6 +317,8 @@ HomeProduct_180013 = HomeProduct(
     group=(20,),
     choices=(),
     limit=99,
+    unlock='11012#33045#1',
+    technology=3304501,
 )
 # 感应行灯（小）
 HomeProduct_180014 = HomeProduct(
@@ -311,6 +335,8 @@ HomeProduct_180014 = HomeProduct(
     group=(20,),
     choices=(),
     limit=99,
+    unlock='11012#33040#1',
+    technology=3304001,
 )
 # 恩赞星律罗盘
 HomeProduct_180100 = HomeProduct(
@@ -327,6 +353,8 @@ HomeProduct_180100 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=99,
+    unlock='11012#33025#1',
+    technology=3302501,
 )
 # 丰壤星律罗盘
 HomeProduct_180101 = HomeProduct(
@@ -343,6 +371,8 @@ HomeProduct_180101 = HomeProduct(
     group=(20,),
     choices=(),
     limit=99,
+    unlock='11012#33045#1',
+    technology=3304501,
 )
 # 硬木
 HomeProduct_301001 = HomeProduct(
@@ -359,6 +389,8 @@ HomeProduct_301001 = HomeProduct(
     group=(7,),
     choices=(),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 木炭
 HomeProduct_301002 = HomeProduct(
@@ -375,6 +407,8 @@ HomeProduct_301002 = HomeProduct(
     group=(4, 17),
     choices=((('common_item', 300000, 1), ('common_item', 300001, 1)),),
     limit=500,
+    unlock='11012#11010#1',
+    technology=1101001,
 )
 # 软木板
 HomeProduct_302001 = HomeProduct(
@@ -391,6 +425,8 @@ HomeProduct_302001 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=500,
+    unlock='11012#11005#1',
+    technology=1100501,
 )
 # 硬木板
 HomeProduct_302002 = HomeProduct(
@@ -407,6 +443,8 @@ HomeProduct_302002 = HomeProduct(
     group=(20,),
     choices=(),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 闪锡矿
 HomeProduct_303001 = HomeProduct(
@@ -435,6 +473,8 @@ HomeProduct_303001 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11020#1',
+    technology=1102001,
 )
 # 镜铁矿
 HomeProduct_303002 = HomeProduct(
@@ -463,6 +503,8 @@ HomeProduct_303002 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 空铁矿
 HomeProduct_303003 = HomeProduct(
@@ -491,6 +533,8 @@ HomeProduct_303003 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11045#1',
+    technology=1104501,
 )
 # 细碎的星结之辉
 HomeProduct_303004 = HomeProduct(
@@ -519,6 +563,8 @@ HomeProduct_303004 = HomeProduct(
         ),
     ),
     limit=500,
+    unlock='11012#11015#1',
+    technology=1101501,
 )
 # 风铜锭
 HomeProduct_304001 = HomeProduct(
@@ -535,6 +581,8 @@ HomeProduct_304001 = HomeProduct(
     group=(4, 17),
     choices=(),
     limit=500,
+    unlock='11012#11010#1',
+    technology=1101001,
 )
 # 镜铁锭
 HomeProduct_304003 = HomeProduct(
@@ -551,6 +599,8 @@ HomeProduct_304003 = HomeProduct(
     group=(17,),
     choices=(),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 空铁锭
 HomeProduct_304005 = HomeProduct(
@@ -567,6 +617,8 @@ HomeProduct_304005 = HomeProduct(
     group=(17,),
     choices=(),
     limit=500,
+    unlock='11012#11045#1',
+    technology=1104501,
 )
 # 青铜锭
 HomeProduct_304006 = HomeProduct(
@@ -583,6 +635,8 @@ HomeProduct_304006 = HomeProduct(
     group=(4, 17),
     choices=(),
     limit=500,
+    unlock='11012#11020#1',
+    technology=1102001,
 )
 # 坚岩
 HomeProduct_305001 = HomeProduct(
@@ -599,6 +653,8 @@ HomeProduct_305001 = HomeProduct(
     group=(7,),
     choices=(),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 尘石砖
 HomeProduct_306001 = HomeProduct(
@@ -615,6 +671,8 @@ HomeProduct_306001 = HomeProduct(
     group=(4, 17),
     choices=(),
     limit=500,
+    unlock='11012#11010#1',
+    technology=1101001,
 )
 # 坚岩砖
 HomeProduct_306002 = HomeProduct(
@@ -631,6 +689,8 @@ HomeProduct_306002 = HomeProduct(
     group=(17,),
     choices=(),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 完整的兽皮
 HomeProduct_307001 = HomeProduct(
@@ -647,6 +707,8 @@ HomeProduct_307001 = HomeProduct(
     group=(7,),
     choices=(),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 粗糙皮革
 HomeProduct_308001 = HomeProduct(
@@ -663,6 +725,8 @@ HomeProduct_308001 = HomeProduct(
     group=(6, 18),
     choices=(),
     limit=500,
+    unlock='11012#11020#1',
+    technology=1102001,
 )
 # 精鞣皮革
 HomeProduct_308002 = HomeProduct(
@@ -679,6 +743,8 @@ HomeProduct_308002 = HomeProduct(
     group=(18,),
     choices=(),
     limit=500,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 云棉布
 HomeProduct_309001 = HomeProduct(
@@ -695,6 +761,8 @@ HomeProduct_309001 = HomeProduct(
     group=(19,),
     choices=(),
     limit=500,
+    unlock='11012#33030#1',
+    technology=3303001,
 )
 # 月麻布
 HomeProduct_309002 = HomeProduct(
@@ -711,6 +779,8 @@ HomeProduct_309002 = HomeProduct(
     group=(5, 19),
     choices=(),
     limit=500,
+    unlock='11012#33020#1',
+    technology=3302001,
 )
 # 普通金麦面粉
 HomeProduct_400101 = HomeProduct(
@@ -727,6 +797,8 @@ HomeProduct_400101 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质金麦面粉
 HomeProduct_400102 = HomeProduct(
@@ -743,6 +815,8 @@ HomeProduct_400102 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越金麦面粉
 HomeProduct_400103 = HomeProduct(
@@ -759,6 +833,8 @@ HomeProduct_400103 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美金麦面粉
 HomeProduct_400104 = HomeProduct(
@@ -775,6 +851,8 @@ HomeProduct_400104 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品金麦面粉
 HomeProduct_400105 = HomeProduct(
@@ -791,6 +869,8 @@ HomeProduct_400105 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通新月薯泥
 HomeProduct_400201 = HomeProduct(
@@ -807,6 +887,8 @@ HomeProduct_400201 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质新月薯泥
 HomeProduct_400202 = HomeProduct(
@@ -823,6 +905,8 @@ HomeProduct_400202 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越新月薯泥
 HomeProduct_400203 = HomeProduct(
@@ -839,6 +923,8 @@ HomeProduct_400203 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美新月薯泥
 HomeProduct_400204 = HomeProduct(
@@ -855,6 +941,8 @@ HomeProduct_400204 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品新月薯泥
 HomeProduct_400205 = HomeProduct(
@@ -871,6 +959,8 @@ HomeProduct_400205 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通狼椒粉
 HomeProduct_400301 = HomeProduct(
@@ -887,6 +977,8 @@ HomeProduct_400301 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质狼椒粉
 HomeProduct_400302 = HomeProduct(
@@ -903,6 +995,8 @@ HomeProduct_400302 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越狼椒粉
 HomeProduct_400303 = HomeProduct(
@@ -919,6 +1013,8 @@ HomeProduct_400303 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美狼椒粉
 HomeProduct_400304 = HomeProduct(
@@ -935,6 +1031,8 @@ HomeProduct_400304 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品狼椒粉
 HomeProduct_400305 = HomeProduct(
@@ -951,6 +1049,8 @@ HomeProduct_400305 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通红茄酱
 HomeProduct_400401 = HomeProduct(
@@ -967,6 +1067,8 @@ HomeProduct_400401 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质红茄酱
 HomeProduct_400402 = HomeProduct(
@@ -983,6 +1085,8 @@ HomeProduct_400402 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越红茄酱
 HomeProduct_400403 = HomeProduct(
@@ -999,6 +1103,8 @@ HomeProduct_400403 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美红茄酱
 HomeProduct_400404 = HomeProduct(
@@ -1015,6 +1121,8 @@ HomeProduct_400404 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品红茄酱
 HomeProduct_400405 = HomeProduct(
@@ -1031,6 +1139,8 @@ HomeProduct_400405 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通玉米粉
 HomeProduct_400501 = HomeProduct(
@@ -1047,6 +1157,8 @@ HomeProduct_400501 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质玉米粉
 HomeProduct_400502 = HomeProduct(
@@ -1063,6 +1175,8 @@ HomeProduct_400502 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越玉米粉
 HomeProduct_400503 = HomeProduct(
@@ -1079,6 +1193,8 @@ HomeProduct_400503 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美玉米粉
 HomeProduct_400504 = HomeProduct(
@@ -1095,6 +1211,8 @@ HomeProduct_400504 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品玉米粉
 HomeProduct_400505 = HomeProduct(
@@ -1111,6 +1229,8 @@ HomeProduct_400505 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通派派粉
 HomeProduct_400601 = HomeProduct(
@@ -1127,6 +1247,8 @@ HomeProduct_400601 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质派派粉
 HomeProduct_400602 = HomeProduct(
@@ -1143,6 +1265,8 @@ HomeProduct_400602 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越派派粉
 HomeProduct_400603 = HomeProduct(
@@ -1159,6 +1283,8 @@ HomeProduct_400603 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美派派粉
 HomeProduct_400604 = HomeProduct(
@@ -1175,6 +1301,8 @@ HomeProduct_400604 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品派派粉
 HomeProduct_400605 = HomeProduct(
@@ -1191,6 +1319,8 @@ HomeProduct_400605 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 盐
 HomeProduct_400701 = HomeProduct(
@@ -1207,6 +1337,8 @@ HomeProduct_400701 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通的星结卡
 HomeProduct_501001 = HomeProduct(
@@ -1223,6 +1355,9 @@ HomeProduct_501001 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='2004#1',
+    player_level=1,
+    is_quick_product=True,
 )
 # 奇特的星结卡
 HomeProduct_501002 = HomeProduct(
@@ -1239,6 +1374,8 @@ HomeProduct_501002 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='12045#106010#127',
+    is_quick_product=True,
 )
 # 精美的星结卡
 HomeProduct_501003 = HomeProduct(
@@ -1255,6 +1392,9 @@ HomeProduct_501003 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='11012#33015#1',
+    technology=3301501,
+    is_quick_product=True,
 )
 # 珍贵的星结卡
 HomeProduct_501004 = HomeProduct(
@@ -1271,6 +1411,8 @@ HomeProduct_501004 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='11012#33020#1',
+    technology=3302001,
 )
 # 出众的星结卡
 HomeProduct_501005 = HomeProduct(
@@ -1287,6 +1429,8 @@ HomeProduct_501005 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='11012#33025#1',
+    technology=3302501,
 )
 # 闪耀的星结卡
 HomeProduct_501006 = HomeProduct(
@@ -1303,6 +1447,8 @@ HomeProduct_501006 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='11012#33035#1',
+    technology=3303501,
 )
 # 卓然的星结卡
 HomeProduct_501007 = HomeProduct(
@@ -1319,6 +1465,8 @@ HomeProduct_501007 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='11012#33045#1',
+    technology=3304501,
 )
 # 鎏光的星结卡
 HomeProduct_501008 = HomeProduct(
@@ -1335,6 +1483,8 @@ HomeProduct_501008 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='11012#33055#1',
+    technology=3305501,
 )
 # 无瑕的星结卡
 HomeProduct_501009 = HomeProduct(
@@ -1351,6 +1501,8 @@ HomeProduct_501009 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    unlock='11012#39060#1',
+    technology=3906001,
 )
 # 未开封的平凡记忆
 HomeProduct_502001 = HomeProduct(
@@ -1367,6 +1519,8 @@ HomeProduct_502001 = HomeProduct(
     group=(8,),
     choices=(),
     limit=10,
+    unlock='11012#33015#1',
+    technology=3301501,
 )
 # 未开封的特别记忆
 HomeProduct_502002 = HomeProduct(
@@ -1383,6 +1537,8 @@ HomeProduct_502002 = HomeProduct(
     group=(8,),
     choices=(),
     limit=10,
+    unlock='11012#33030#1',
+    technology=3303001,
 )
 # 未开封的珍贵记忆
 HomeProduct_502003 = HomeProduct(
@@ -1399,6 +1555,8 @@ HomeProduct_502003 = HomeProduct(
     group=(8,),
     choices=(),
     limit=10,
+    unlock='11012#33045#1',
+    technology=3304501,
 )
 # 苗鸡木雕
 HomeProduct_800001 = HomeProduct(
@@ -1415,6 +1573,8 @@ HomeProduct_800001 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='11012#11005#1',
+    technology=1100501,
 )
 # 迷你狼神石俑
 HomeProduct_800002 = HomeProduct(
@@ -1431,6 +1591,8 @@ HomeProduct_800002 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='11012#11010#1',
+    technology=1101001,
 )
 # 皮制加多利摆件
 HomeProduct_800003 = HomeProduct(
@@ -1447,6 +1609,8 @@ HomeProduct_800003 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='11012#11020#1',
+    technology=1102001,
 )
 # 旋转小马音乐盒
 HomeProduct_800005 = HomeProduct(
@@ -1463,6 +1627,8 @@ HomeProduct_800005 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='11012#11045#1',
+    technology=1104501,
 )
 # 拼色皮革风景画
 HomeProduct_800007 = HomeProduct(
@@ -1479,6 +1645,8 @@ HomeProduct_800007 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 铁艺花园雕塑
 HomeProduct_800008 = HomeProduct(
@@ -1495,6 +1663,8 @@ HomeProduct_800008 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='11012#11045#1',
+    technology=1104501,
 )
 # 森镜木鼓
 HomeProduct_800011 = HomeProduct(
@@ -1511,6 +1681,8 @@ HomeProduct_800011 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='11012#11025#1',
+    technology=1102501,
 )
 # 古力炉
 HomeProduct_800012 = HomeProduct(
@@ -1527,6 +1699,8 @@ HomeProduct_800012 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 浮音风铃
 HomeProduct_800013 = HomeProduct(
@@ -1543,6 +1717,8 @@ HomeProduct_800013 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='11012#11010#1',
+    technology=1101001,
 )
 # 公正之仪摆件
 HomeProduct_800015 = HomeProduct(
@@ -1559,6 +1735,8 @@ HomeProduct_800015 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 木关节岩蹄玩具
 HomeProduct_800016 = HomeProduct(
@@ -1575,6 +1753,8 @@ HomeProduct_800016 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='11012#11030#1',
+    technology=1103001,
 )
 # 彩窗装饰
 HomeProduct_800017 = HomeProduct(
@@ -1591,6 +1771,8 @@ HomeProduct_800017 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='11012#11045#1',
+    technology=1104501,
 )
 # 雕花首饰盒
 HomeProduct_800018 = HomeProduct(
@@ -1607,6 +1789,8 @@ HomeProduct_800018 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='11012#11025#1',
+    technology=1102501,
 )
 # 轻羽冠
 HomeProduct_800021 = HomeProduct(
@@ -1623,6 +1807,8 @@ HomeProduct_800021 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='11012#11020#1',
+    technology=1102001,
 )
 # 凝辉吊坠
 HomeProduct_800022 = HomeProduct(
@@ -1639,6 +1825,7 @@ HomeProduct_800022 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='61001#11#4',
 )
 # 密文环饰
 HomeProduct_800023 = HomeProduct(
@@ -1655,6 +1842,7 @@ HomeProduct_800023 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='61001#11#1',
 )
 # 新芽塔香
 HomeProduct_800024 = HomeProduct(
@@ -1671,6 +1859,7 @@ HomeProduct_800024 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='61001#10#4',
 )
 # 凝质晶球
 HomeProduct_800025 = HomeProduct(
@@ -1687,6 +1876,7 @@ HomeProduct_800025 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='61001#10#1',
 )
 # 软绒围巾
 HomeProduct_800026 = HomeProduct(
@@ -1703,6 +1893,7 @@ HomeProduct_800026 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='61001#12#1',
 )
 # 灵角摆饰
 HomeProduct_800027 = HomeProduct(
@@ -1719,6 +1910,7 @@ HomeProduct_800027 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='61001#12#3',
 )
 # 锋喙契印
 HomeProduct_800028 = HomeProduct(
@@ -1735,6 +1927,7 @@ HomeProduct_800028 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    unlock='61001#12#4',
 )
 # 斑斓羽冠
 HomeProduct_800029 = HomeProduct(
@@ -1751,6 +1944,7 @@ HomeProduct_800029 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    unlock='61001#12#2',
 )
 # 祖灵水滴
 HomeProduct_1600022 = HomeProduct(
@@ -1779,6 +1973,8 @@ HomeProduct_1600022 = HomeProduct(
         ),
     ),
     limit=40,
+    unlock='11012#33010#1',
+    technology=3301001,
 )
 # 祖灵之雨
 HomeProduct_1600023 = HomeProduct(
@@ -1818,6 +2014,8 @@ HomeProduct_1600023 = HomeProduct(
         ),
     ),
     limit=40,
+    unlock='11012#33010#1',
+    technology=3301001,
 )
 # 玻璃镜片
 HomeProduct_1800001 = HomeProduct(
@@ -1834,6 +2032,7 @@ HomeProduct_1800001 = HomeProduct(
     group=(4,),
     choices=(),
     limit=1,
+    unlock='12045#312022#4',
 )
 # 「孢子快跑解毒瓶」
 HomeProduct_1800003 = HomeProduct(
@@ -1850,6 +2049,8 @@ HomeProduct_1800003 = HomeProduct(
     group=(30,),
     choices=(),
     limit=1,
+    unlock='12045#106015#63',
+    is_quick_product=True,
 )
 # 黏黏球弹
 HomeProduct_1800004 = HomeProduct(
@@ -1866,6 +2067,8 @@ HomeProduct_1800004 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=1,
+    unlock='12045#107016#24',
+    is_quick_product=True,
 )
 # 夏露露村祭祀武器
 HomeProduct_1800005 = HomeProduct(
@@ -1882,6 +2085,7 @@ HomeProduct_1800005 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=1,
+    unlock='12045#806005#11',
 )
 # 夏露露村仪式篝火
 HomeProduct_1800006 = HomeProduct(
@@ -1898,6 +2102,7 @@ HomeProduct_1800006 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=1,
+    unlock='12045#806007#20',
 )
 # 世界树圣楔
 HomeProduct_1800008 = HomeProduct(
@@ -1914,6 +2119,7 @@ HomeProduct_1800008 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=3,
+    unlock='12045#106020#5',
 )
 # 普通金麦面包
 HomeProduct_9100101 = HomeProduct(
@@ -1930,6 +2136,8 @@ HomeProduct_9100101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质金麦面包
 HomeProduct_9100102 = HomeProduct(
@@ -1946,6 +2154,8 @@ HomeProduct_9100102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越金麦面包
 HomeProduct_9100103 = HomeProduct(
@@ -1962,6 +2172,8 @@ HomeProduct_9100103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美金麦面包
 HomeProduct_9100104 = HomeProduct(
@@ -1978,6 +2190,8 @@ HomeProduct_9100104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品金麦面包
 HomeProduct_9100105 = HomeProduct(
@@ -1994,6 +2208,8 @@ HomeProduct_9100105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通玉米煎饼
 HomeProduct_9100201 = HomeProduct(
@@ -2010,6 +2226,8 @@ HomeProduct_9100201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 优质玉米煎饼
 HomeProduct_9100202 = HomeProduct(
@@ -2026,6 +2244,8 @@ HomeProduct_9100202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 卓越玉米煎饼
 HomeProduct_9100203 = HomeProduct(
@@ -2042,6 +2262,8 @@ HomeProduct_9100203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 完美玉米煎饼
 HomeProduct_9100204 = HomeProduct(
@@ -2058,6 +2280,8 @@ HomeProduct_9100204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 臻品玉米煎饼
 HomeProduct_9100205 = HomeProduct(
@@ -2074,6 +2298,8 @@ HomeProduct_9100205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 普通惊奇爆谷
 HomeProduct_9100301 = HomeProduct(
@@ -2090,6 +2316,8 @@ HomeProduct_9100301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 优质惊奇爆谷
 HomeProduct_9100302 = HomeProduct(
@@ -2106,6 +2334,8 @@ HomeProduct_9100302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 卓越惊奇爆谷
 HomeProduct_9100303 = HomeProduct(
@@ -2122,6 +2352,8 @@ HomeProduct_9100303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 完美惊奇爆谷
 HomeProduct_9100304 = HomeProduct(
@@ -2138,6 +2370,8 @@ HomeProduct_9100304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 臻品惊奇爆谷
 HomeProduct_9100305 = HomeProduct(
@@ -2154,6 +2388,8 @@ HomeProduct_9100305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 普通禽肉卷饼
 HomeProduct_9100401 = HomeProduct(
@@ -2170,6 +2406,8 @@ HomeProduct_9100401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质禽肉卷饼
 HomeProduct_9100402 = HomeProduct(
@@ -2186,6 +2424,8 @@ HomeProduct_9100402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越禽肉卷饼
 HomeProduct_9100403 = HomeProduct(
@@ -2202,6 +2442,8 @@ HomeProduct_9100403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美禽肉卷饼
 HomeProduct_9100404 = HomeProduct(
@@ -2218,6 +2460,8 @@ HomeProduct_9100404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品禽肉卷饼
 HomeProduct_9100405 = HomeProduct(
@@ -2234,6 +2478,8 @@ HomeProduct_9100405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通大块头炭烤肉
 HomeProduct_9100501 = HomeProduct(
@@ -2250,6 +2496,8 @@ HomeProduct_9100501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 优质大块头炭烤肉
 HomeProduct_9100502 = HomeProduct(
@@ -2266,6 +2514,8 @@ HomeProduct_9100502 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 卓越大块头炭烤肉
 HomeProduct_9100503 = HomeProduct(
@@ -2282,6 +2532,8 @@ HomeProduct_9100503 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 完美大块头炭烤肉
 HomeProduct_9100504 = HomeProduct(
@@ -2298,6 +2550,8 @@ HomeProduct_9100504 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 臻品大块头炭烤肉
 HomeProduct_9100505 = HomeProduct(
@@ -2314,6 +2568,8 @@ HomeProduct_9100505 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 普通卷卷蛋饼
 HomeProduct_9100601 = HomeProduct(
@@ -2330,6 +2586,8 @@ HomeProduct_9100601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质卷卷蛋饼
 HomeProduct_9100602 = HomeProduct(
@@ -2346,6 +2604,8 @@ HomeProduct_9100602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越卷卷蛋饼
 HomeProduct_9100603 = HomeProduct(
@@ -2362,6 +2622,8 @@ HomeProduct_9100603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美卷卷蛋饼
 HomeProduct_9100604 = HomeProduct(
@@ -2378,6 +2640,8 @@ HomeProduct_9100604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品卷卷蛋饼
 HomeProduct_9100605 = HomeProduct(
@@ -2394,6 +2658,8 @@ HomeProduct_9100605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通奶香薯泥
 HomeProduct_9100701 = HomeProduct(
@@ -2410,6 +2676,8 @@ HomeProduct_9100701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质奶香薯泥
 HomeProduct_9100702 = HomeProduct(
@@ -2426,6 +2694,8 @@ HomeProduct_9100702 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越奶香薯泥
 HomeProduct_9100703 = HomeProduct(
@@ -2442,6 +2712,8 @@ HomeProduct_9100703 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美奶香薯泥
 HomeProduct_9100704 = HomeProduct(
@@ -2458,6 +2730,8 @@ HomeProduct_9100704 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品奶香薯泥
 HomeProduct_9100705 = HomeProduct(
@@ -2474,6 +2748,8 @@ HomeProduct_9100705 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通红茄汁
 HomeProduct_9100801 = HomeProduct(
@@ -2490,6 +2766,8 @@ HomeProduct_9100801 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 优质红茄汁
 HomeProduct_9100802 = HomeProduct(
@@ -2506,6 +2784,8 @@ HomeProduct_9100802 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 卓越红茄汁
 HomeProduct_9100803 = HomeProduct(
@@ -2522,6 +2802,8 @@ HomeProduct_9100803 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 完美红茄汁
 HomeProduct_9100804 = HomeProduct(
@@ -2538,6 +2820,8 @@ HomeProduct_9100804 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 臻品红茄汁
 HomeProduct_9100805 = HomeProduct(
@@ -2554,6 +2838,8 @@ HomeProduct_9100805 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 普通茄红肉丸
 HomeProduct_9100901 = HomeProduct(
@@ -2570,6 +2856,8 @@ HomeProduct_9100901 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 优质茄红肉丸
 HomeProduct_9100902 = HomeProduct(
@@ -2586,6 +2874,8 @@ HomeProduct_9100902 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 卓越茄红肉丸
 HomeProduct_9100903 = HomeProduct(
@@ -2602,6 +2892,8 @@ HomeProduct_9100903 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 完美茄红肉丸
 HomeProduct_9100904 = HomeProduct(
@@ -2618,6 +2910,8 @@ HomeProduct_9100904 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 臻品茄红肉丸
 HomeProduct_9100905 = HomeProduct(
@@ -2634,6 +2928,8 @@ HomeProduct_9100905 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 普通暖洋洋炖菜
 HomeProduct_9101001 = HomeProduct(
@@ -2650,6 +2946,8 @@ HomeProduct_9101001 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 优质暖洋洋炖菜
 HomeProduct_9101002 = HomeProduct(
@@ -2666,6 +2964,8 @@ HomeProduct_9101002 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 卓越暖洋洋炖菜
 HomeProduct_9101003 = HomeProduct(
@@ -2682,6 +2982,8 @@ HomeProduct_9101003 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 完美暖洋洋炖菜
 HomeProduct_9101004 = HomeProduct(
@@ -2698,6 +3000,8 @@ HomeProduct_9101004 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 臻品暖洋洋炖菜
 HomeProduct_9101005 = HomeProduct(
@@ -2714,6 +3018,8 @@ HomeProduct_9101005 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 普通红烩肉排
 HomeProduct_9101101 = HomeProduct(
@@ -2730,6 +3036,8 @@ HomeProduct_9101101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质红烩肉排
 HomeProduct_9101102 = HomeProduct(
@@ -2746,6 +3054,8 @@ HomeProduct_9101102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越红烩肉排
 HomeProduct_9101103 = HomeProduct(
@@ -2762,6 +3072,8 @@ HomeProduct_9101103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美红烩肉排
 HomeProduct_9101104 = HomeProduct(
@@ -2778,6 +3090,8 @@ HomeProduct_9101104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品红烩肉排
 HomeProduct_9101105 = HomeProduct(
@@ -2794,6 +3108,8 @@ HomeProduct_9101105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通新月炖肉
 HomeProduct_9101201 = HomeProduct(
@@ -2810,6 +3126,8 @@ HomeProduct_9101201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质新月炖肉
 HomeProduct_9101202 = HomeProduct(
@@ -2826,6 +3144,8 @@ HomeProduct_9101202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越新月炖肉
 HomeProduct_9101203 = HomeProduct(
@@ -2842,6 +3162,8 @@ HomeProduct_9101203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美新月炖肉
 HomeProduct_9101204 = HomeProduct(
@@ -2858,6 +3180,8 @@ HomeProduct_9101204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品新月炖肉
 HomeProduct_9101205 = HomeProduct(
@@ -2874,6 +3198,8 @@ HomeProduct_9101205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通狼牙月薯
 HomeProduct_9101301 = HomeProduct(
@@ -2890,6 +3216,8 @@ HomeProduct_9101301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质狼牙月薯
 HomeProduct_9101302 = HomeProduct(
@@ -2906,6 +3234,8 @@ HomeProduct_9101302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越狼牙月薯
 HomeProduct_9101303 = HomeProduct(
@@ -2922,6 +3252,8 @@ HomeProduct_9101303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美狼牙月薯
 HomeProduct_9101304 = HomeProduct(
@@ -2938,6 +3270,8 @@ HomeProduct_9101304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品狼牙月薯
 HomeProduct_9101305 = HomeProduct(
@@ -2954,6 +3288,8 @@ HomeProduct_9101305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通夏露露风味烤串
 HomeProduct_9101401 = HomeProduct(
@@ -2970,6 +3306,8 @@ HomeProduct_9101401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质夏露露风味烤串
 HomeProduct_9101402 = HomeProduct(
@@ -2986,6 +3324,8 @@ HomeProduct_9101402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越夏露露风味烤串
 HomeProduct_9101403 = HomeProduct(
@@ -3002,6 +3342,8 @@ HomeProduct_9101403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美夏露露风味烤串
 HomeProduct_9101404 = HomeProduct(
@@ -3018,6 +3360,8 @@ HomeProduct_9101404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品夏露露风味烤串
 HomeProduct_9101405 = HomeProduct(
@@ -3034,6 +3378,8 @@ HomeProduct_9101405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通甘味酱菜
 HomeProduct_9101501 = HomeProduct(
@@ -3050,6 +3396,8 @@ HomeProduct_9101501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 优质甘味酱菜
 HomeProduct_9101502 = HomeProduct(
@@ -3066,6 +3414,8 @@ HomeProduct_9101502 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 卓越甘味酱菜
 HomeProduct_9101503 = HomeProduct(
@@ -3082,6 +3432,8 @@ HomeProduct_9101503 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 完美甘味酱菜
 HomeProduct_9101504 = HomeProduct(
@@ -3098,6 +3450,8 @@ HomeProduct_9101504 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 臻品甘味酱菜
 HomeProduct_9101505 = HomeProduct(
@@ -3114,6 +3468,8 @@ HomeProduct_9101505 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 普通浓郁茄汁烩面
 HomeProduct_9101601 = HomeProduct(
@@ -3130,6 +3486,8 @@ HomeProduct_9101601 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 优质浓郁茄汁烩面
 HomeProduct_9101602 = HomeProduct(
@@ -3146,6 +3504,8 @@ HomeProduct_9101602 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 卓越浓郁茄汁烩面
 HomeProduct_9101603 = HomeProduct(
@@ -3162,6 +3522,8 @@ HomeProduct_9101603 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 完美浓郁茄汁烩面
 HomeProduct_9101604 = HomeProduct(
@@ -3178,6 +3540,8 @@ HomeProduct_9101604 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 臻品浓郁茄汁烩面
 HomeProduct_9101605 = HomeProduct(
@@ -3194,6 +3558,8 @@ HomeProduct_9101605 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 普通红萝排骨汤
 HomeProduct_9101701 = HomeProduct(
@@ -3210,6 +3576,8 @@ HomeProduct_9101701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 优质红萝排骨汤
 HomeProduct_9101702 = HomeProduct(
@@ -3226,6 +3594,8 @@ HomeProduct_9101702 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 卓越红萝排骨汤
 HomeProduct_9101703 = HomeProduct(
@@ -3242,6 +3612,8 @@ HomeProduct_9101703 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 完美红萝排骨汤
 HomeProduct_9101704 = HomeProduct(
@@ -3258,6 +3630,8 @@ HomeProduct_9101704 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 臻品红萝排骨汤
 HomeProduct_9101705 = HomeProduct(
@@ -3274,6 +3648,8 @@ HomeProduct_9101705 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 普通金麦腿扒千层
 HomeProduct_9101801 = HomeProduct(
@@ -3290,6 +3666,8 @@ HomeProduct_9101801 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 优质金麦腿扒千层
 HomeProduct_9101802 = HomeProduct(
@@ -3306,6 +3684,8 @@ HomeProduct_9101802 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 卓越金麦腿扒千层
 HomeProduct_9101803 = HomeProduct(
@@ -3322,6 +3702,8 @@ HomeProduct_9101803 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 完美金麦腿扒千层
 HomeProduct_9101804 = HomeProduct(
@@ -3338,6 +3720,8 @@ HomeProduct_9101804 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 臻品金麦腿扒千层
 HomeProduct_9101805 = HomeProduct(
@@ -3354,6 +3738,8 @@ HomeProduct_9101805 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22040#1',
+    technology=2204001,
 )
 # 普通蛋烧满味
 HomeProduct_9101901 = HomeProduct(
@@ -3370,6 +3756,8 @@ HomeProduct_9101901 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质蛋烧满味
 HomeProduct_9101902 = HomeProduct(
@@ -3386,6 +3774,8 @@ HomeProduct_9101902 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越蛋烧满味
 HomeProduct_9101903 = HomeProduct(
@@ -3402,6 +3792,8 @@ HomeProduct_9101903 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美蛋烧满味
 HomeProduct_9101904 = HomeProduct(
@@ -3418,6 +3810,8 @@ HomeProduct_9101904 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品蛋烧满味
 HomeProduct_9101905 = HomeProduct(
@@ -3434,6 +3828,8 @@ HomeProduct_9101905 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通小份波波饼
 HomeProduct_9102001 = HomeProduct(
@@ -3450,6 +3846,8 @@ HomeProduct_9102001 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    unlock='2004#1',
+    player_level=1,
 )
 # 优质小份波波饼
 HomeProduct_9102002 = HomeProduct(
@@ -3466,6 +3864,8 @@ HomeProduct_9102002 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    unlock='2004#1',
+    player_level=1,
 )
 # 卓越小份波波饼
 HomeProduct_9102003 = HomeProduct(
@@ -3482,6 +3882,8 @@ HomeProduct_9102003 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    unlock='2004#1',
+    player_level=1,
 )
 # 完美小份波波饼
 HomeProduct_9102004 = HomeProduct(
@@ -3498,6 +3900,8 @@ HomeProduct_9102004 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    unlock='2004#1',
+    player_level=1,
 )
 # 臻品小份波波饼
 HomeProduct_9102005 = HomeProduct(
@@ -3514,6 +3918,8 @@ HomeProduct_9102005 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    unlock='2004#1',
+    player_level=1,
 )
 # 璐璐卡爱心药膳(改)
 HomeProduct_9102101 = HomeProduct(
@@ -3530,6 +3936,7 @@ HomeProduct_9102101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106016#30',
 )
 # 普通璐璐卡营养餐
 HomeProduct_9102201 = HomeProduct(
@@ -3546,6 +3953,7 @@ HomeProduct_9102201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106013#17',
 )
 # 优质璐璐卡营养餐
 HomeProduct_9102202 = HomeProduct(
@@ -3562,6 +3970,7 @@ HomeProduct_9102202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106013#17',
 )
 # 卓越璐璐卡营养餐
 HomeProduct_9102203 = HomeProduct(
@@ -3578,6 +3987,7 @@ HomeProduct_9102203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106013#17',
 )
 # 完美璐璐卡营养餐
 HomeProduct_9102204 = HomeProduct(
@@ -3594,6 +4004,7 @@ HomeProduct_9102204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106013#17',
 )
 # 臻品璐璐卡营养餐
 HomeProduct_9102205 = HomeProduct(
@@ -3610,6 +4021,7 @@ HomeProduct_9102205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106013#17',
 )
 # 普通星临者素肉丸
 HomeProduct_9102301 = HomeProduct(
@@ -3626,6 +4038,7 @@ HomeProduct_9102301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106016#30',
 )
 # 优质星临者素肉丸
 HomeProduct_9102302 = HomeProduct(
@@ -3642,6 +4055,7 @@ HomeProduct_9102302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106016#30',
 )
 # 卓越星临者素肉丸
 HomeProduct_9102303 = HomeProduct(
@@ -3658,6 +4072,7 @@ HomeProduct_9102303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106016#30',
 )
 # 完美星临者素肉丸
 HomeProduct_9102304 = HomeProduct(
@@ -3674,6 +4089,7 @@ HomeProduct_9102304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106016#30',
 )
 # 臻品星临者素肉丸
 HomeProduct_9102305 = HomeProduct(
@@ -3690,6 +4106,7 @@ HomeProduct_9102305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#106016#30',
 )
 # 普通清爽沙拉
 HomeProduct_9102401 = HomeProduct(
@@ -3706,6 +4123,8 @@ HomeProduct_9102401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质清爽沙拉
 HomeProduct_9102402 = HomeProduct(
@@ -3722,6 +4141,8 @@ HomeProduct_9102402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越清爽沙拉
 HomeProduct_9102403 = HomeProduct(
@@ -3738,6 +4159,8 @@ HomeProduct_9102403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美清爽沙拉
 HomeProduct_9102404 = HomeProduct(
@@ -3754,6 +4177,8 @@ HomeProduct_9102404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品清爽沙拉
 HomeProduct_9102405 = HomeProduct(
@@ -3770,6 +4195,8 @@ HomeProduct_9102405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通风拂麦田
 HomeProduct_9102501 = HomeProduct(
@@ -3786,6 +4213,8 @@ HomeProduct_9102501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质风拂麦田
 HomeProduct_9102502 = HomeProduct(
@@ -3802,6 +4231,8 @@ HomeProduct_9102502 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越风拂麦田
 HomeProduct_9102503 = HomeProduct(
@@ -3818,6 +4249,8 @@ HomeProduct_9102503 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美风拂麦田
 HomeProduct_9102504 = HomeProduct(
@@ -3834,6 +4267,8 @@ HomeProduct_9102504 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品风拂麦田
 HomeProduct_9102505 = HomeProduct(
@@ -3850,6 +4285,8 @@ HomeProduct_9102505 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通丰获恩典
 HomeProduct_9102601 = HomeProduct(
@@ -3866,6 +4303,8 @@ HomeProduct_9102601 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 优质丰获恩典
 HomeProduct_9102602 = HomeProduct(
@@ -3882,6 +4321,8 @@ HomeProduct_9102602 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 卓越丰获恩典
 HomeProduct_9102603 = HomeProduct(
@@ -3898,6 +4339,8 @@ HomeProduct_9102603 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 完美丰获恩典
 HomeProduct_9102604 = HomeProduct(
@@ -3914,6 +4357,8 @@ HomeProduct_9102604 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 臻品丰获恩典
 HomeProduct_9102605 = HomeProduct(
@@ -3930,6 +4375,8 @@ HomeProduct_9102605 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 普通南瓜杰克蛋糕
 HomeProduct_9102701 = HomeProduct(
@@ -3946,6 +4393,8 @@ HomeProduct_9102701 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 优质南瓜杰克蛋糕
 HomeProduct_9102702 = HomeProduct(
@@ -3962,6 +4411,8 @@ HomeProduct_9102702 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 卓越南瓜杰克蛋糕
 HomeProduct_9102703 = HomeProduct(
@@ -3978,6 +4429,8 @@ HomeProduct_9102703 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 完美南瓜杰克蛋糕
 HomeProduct_9102704 = HomeProduct(
@@ -3994,6 +4447,8 @@ HomeProduct_9102704 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 臻品南瓜杰克蛋糕
 HomeProduct_9102705 = HomeProduct(
@@ -4010,6 +4465,8 @@ HomeProduct_9102705 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22030#1',
+    technology=2203001,
 )
 # 普通浮浮云朵糖
 HomeProduct_9102801 = HomeProduct(
@@ -4026,6 +4483,8 @@ HomeProduct_9102801 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质浮浮云朵糖
 HomeProduct_9102802 = HomeProduct(
@@ -4042,6 +4501,8 @@ HomeProduct_9102802 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越浮浮云朵糖
 HomeProduct_9102803 = HomeProduct(
@@ -4058,6 +4519,8 @@ HomeProduct_9102803 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美浮浮云朵糖
 HomeProduct_9102804 = HomeProduct(
@@ -4074,6 +4537,8 @@ HomeProduct_9102804 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品浮浮云朵糖
 HomeProduct_9102805 = HomeProduct(
@@ -4090,6 +4555,8 @@ HomeProduct_9102805 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通秋日田园派
 HomeProduct_9102901 = HomeProduct(
@@ -4106,6 +4573,8 @@ HomeProduct_9102901 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质秋日田园派
 HomeProduct_9102902 = HomeProduct(
@@ -4122,6 +4591,8 @@ HomeProduct_9102902 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越秋日田园派
 HomeProduct_9102903 = HomeProduct(
@@ -4138,6 +4609,8 @@ HomeProduct_9102903 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美秋日田园派
 HomeProduct_9102904 = HomeProduct(
@@ -4154,6 +4627,8 @@ HomeProduct_9102904 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品秋日田园派
 HomeProduct_9102905 = HomeProduct(
@@ -4170,6 +4645,8 @@ HomeProduct_9102905 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通圆滚滚南瓜包
 HomeProduct_9103001 = HomeProduct(
@@ -4186,6 +4663,8 @@ HomeProduct_9103001 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质圆滚滚南瓜包
 HomeProduct_9103002 = HomeProduct(
@@ -4202,6 +4681,8 @@ HomeProduct_9103002 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越圆滚滚南瓜包
 HomeProduct_9103003 = HomeProduct(
@@ -4218,6 +4699,8 @@ HomeProduct_9103003 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美圆滚滚南瓜包
 HomeProduct_9103004 = HomeProduct(
@@ -4234,6 +4717,8 @@ HomeProduct_9103004 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品圆滚滚南瓜包
 HomeProduct_9103005 = HomeProduct(
@@ -4250,6 +4735,8 @@ HomeProduct_9103005 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通双色派派糖
 HomeProduct_9103101 = HomeProduct(
@@ -4266,6 +4753,8 @@ HomeProduct_9103101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质双色派派糖
 HomeProduct_9103102 = HomeProduct(
@@ -4282,6 +4771,8 @@ HomeProduct_9103102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越双色派派糖
 HomeProduct_9103103 = HomeProduct(
@@ -4298,6 +4789,8 @@ HomeProduct_9103103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美双色派派糖
 HomeProduct_9103104 = HomeProduct(
@@ -4314,6 +4807,8 @@ HomeProduct_9103104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品双色派派糖
 HomeProduct_9103105 = HomeProduct(
@@ -4330,6 +4825,8 @@ HomeProduct_9103105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通友爱团子
 HomeProduct_9103201 = HomeProduct(
@@ -4346,6 +4843,8 @@ HomeProduct_9103201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 优质友爱团子
 HomeProduct_9103202 = HomeProduct(
@@ -4362,6 +4861,8 @@ HomeProduct_9103202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 卓越友爱团子
 HomeProduct_9103203 = HomeProduct(
@@ -4378,6 +4879,8 @@ HomeProduct_9103203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 完美友爱团子
 HomeProduct_9103204 = HomeProduct(
@@ -4394,6 +4897,8 @@ HomeProduct_9103204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 臻品友爱团子
 HomeProduct_9103205 = HomeProduct(
@@ -4410,6 +4915,8 @@ HomeProduct_9103205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22010#1',
+    technology=2201001,
 )
 # 普通幸运甜糕
 HomeProduct_9103301 = HomeProduct(
@@ -4426,6 +4933,8 @@ HomeProduct_9103301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质幸运甜糕
 HomeProduct_9103302 = HomeProduct(
@@ -4442,6 +4951,8 @@ HomeProduct_9103302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越幸运甜糕
 HomeProduct_9103303 = HomeProduct(
@@ -4458,6 +4969,8 @@ HomeProduct_9103303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美幸运甜糕
 HomeProduct_9103304 = HomeProduct(
@@ -4474,6 +4987,8 @@ HomeProduct_9103304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品幸运甜糕
 HomeProduct_9103305 = HomeProduct(
@@ -4490,6 +5005,8 @@ HomeProduct_9103305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通红茄蜜
 HomeProduct_9103401 = HomeProduct(
@@ -4506,6 +5023,8 @@ HomeProduct_9103401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 优质红茄蜜
 HomeProduct_9103402 = HomeProduct(
@@ -4522,6 +5041,8 @@ HomeProduct_9103402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 卓越红茄蜜
 HomeProduct_9103403 = HomeProduct(
@@ -4538,6 +5059,8 @@ HomeProduct_9103403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 完美红茄蜜
 HomeProduct_9103404 = HomeProduct(
@@ -4554,6 +5077,8 @@ HomeProduct_9103404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 臻品红茄蜜
 HomeProduct_9103405 = HomeProduct(
@@ -4570,6 +5095,8 @@ HomeProduct_9103405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22015#1',
+    technology=2201501,
 )
 # 金红蜜语
 HomeProduct_9103501 = HomeProduct(
@@ -4586,6 +5113,7 @@ HomeProduct_9103501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='61001#10#2',
 )
 # 普通汁汁炖肉
 HomeProduct_9103601 = HomeProduct(
@@ -4602,6 +5130,8 @@ HomeProduct_9103601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质汁汁炖肉
 HomeProduct_9103602 = HomeProduct(
@@ -4618,6 +5148,8 @@ HomeProduct_9103602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越汁汁炖肉
 HomeProduct_9103603 = HomeProduct(
@@ -4634,6 +5166,8 @@ HomeProduct_9103603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美汁汁炖肉
 HomeProduct_9103604 = HomeProduct(
@@ -4650,6 +5184,8 @@ HomeProduct_9103604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品汁汁炖肉
 HomeProduct_9103605 = HomeProduct(
@@ -4666,6 +5202,8 @@ HomeProduct_9103605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 飞燕舒芙蕾
 HomeProduct_9103701 = HomeProduct(
@@ -4682,6 +5220,7 @@ HomeProduct_9103701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='61001#11#2',
 )
 # 普通派派酥
 HomeProduct_9103801 = HomeProduct(
@@ -4698,6 +5237,8 @@ HomeProduct_9103801 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质派派酥
 HomeProduct_9103802 = HomeProduct(
@@ -4714,6 +5255,8 @@ HomeProduct_9103802 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越派派酥
 HomeProduct_9103803 = HomeProduct(
@@ -4730,6 +5273,8 @@ HomeProduct_9103803 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美派派酥
 HomeProduct_9103804 = HomeProduct(
@@ -4746,6 +5291,8 @@ HomeProduct_9103804 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品派派酥
 HomeProduct_9103805 = HomeProduct(
@@ -4762,6 +5309,8 @@ HomeProduct_9103805 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通珍珠薯泥
 HomeProduct_9103901 = HomeProduct(
@@ -4778,6 +5327,8 @@ HomeProduct_9103901 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 优质珍珠薯泥
 HomeProduct_9103902 = HomeProduct(
@@ -4794,6 +5345,8 @@ HomeProduct_9103902 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 卓越珍珠薯泥
 HomeProduct_9103903 = HomeProduct(
@@ -4810,6 +5363,8 @@ HomeProduct_9103903 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 完美珍珠薯泥
 HomeProduct_9103904 = HomeProduct(
@@ -4826,6 +5381,8 @@ HomeProduct_9103904 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 臻品珍珠薯泥
 HomeProduct_9103905 = HomeProduct(
@@ -4842,6 +5399,8 @@ HomeProduct_9103905 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    unlock='11012#22035#1',
+    technology=2203501,
 )
 # 普通跑得快
 HomeProduct_9104001 = HomeProduct(
@@ -4858,6 +5417,8 @@ HomeProduct_9104001 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质跑得快
 HomeProduct_9104002 = HomeProduct(
@@ -4874,6 +5435,8 @@ HomeProduct_9104002 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越跑得快
 HomeProduct_9104003 = HomeProduct(
@@ -4890,6 +5453,8 @@ HomeProduct_9104003 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美跑得快
 HomeProduct_9104004 = HomeProduct(
@@ -4906,6 +5471,8 @@ HomeProduct_9104004 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品跑得快
 HomeProduct_9104005 = HomeProduct(
@@ -4922,6 +5489,8 @@ HomeProduct_9104005 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通蜜汁新月薯
 HomeProduct_9104101 = HomeProduct(
@@ -4938,6 +5507,8 @@ HomeProduct_9104101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22005#1',
+    technology=2200501,
 )
 # 优质蜜汁新月薯
 HomeProduct_9104102 = HomeProduct(
@@ -4954,6 +5525,8 @@ HomeProduct_9104102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22005#1',
+    technology=2200501,
 )
 # 卓越蜜汁新月薯
 HomeProduct_9104103 = HomeProduct(
@@ -4970,6 +5543,8 @@ HomeProduct_9104103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22005#1',
+    technology=2200501,
 )
 # 完美蜜汁新月薯
 HomeProduct_9104104 = HomeProduct(
@@ -4986,6 +5561,8 @@ HomeProduct_9104104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22005#1',
+    technology=2200501,
 )
 # 臻品蜜汁新月薯
 HomeProduct_9104105 = HomeProduct(
@@ -5002,6 +5579,8 @@ HomeProduct_9104105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22005#1',
+    technology=2200501,
 )
 # 三花露
 HomeProduct_9104201 = HomeProduct(
@@ -5018,6 +5597,7 @@ HomeProduct_9104201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='61001#11#3',
 )
 # 普通火辣辣辣红果
 HomeProduct_9104301 = HomeProduct(
@@ -5034,6 +5614,8 @@ HomeProduct_9104301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 优质火辣辣辣红果
 HomeProduct_9104302 = HomeProduct(
@@ -5050,6 +5632,8 @@ HomeProduct_9104302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 卓越火辣辣辣红果
 HomeProduct_9104303 = HomeProduct(
@@ -5066,6 +5650,8 @@ HomeProduct_9104303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 完美火辣辣辣红果
 HomeProduct_9104304 = HomeProduct(
@@ -5082,6 +5668,8 @@ HomeProduct_9104304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 臻品火辣辣辣红果
 HomeProduct_9104305 = HomeProduct(
@@ -5098,6 +5686,8 @@ HomeProduct_9104305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22020#1',
+    technology=2202001,
 )
 # 普通谷仓满溢
 HomeProduct_9104401 = HomeProduct(
@@ -5114,6 +5704,8 @@ HomeProduct_9104401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质谷仓满溢
 HomeProduct_9104402 = HomeProduct(
@@ -5130,6 +5722,8 @@ HomeProduct_9104402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越谷仓满溢
 HomeProduct_9104403 = HomeProduct(
@@ -5146,6 +5740,8 @@ HomeProduct_9104403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美谷仓满溢
 HomeProduct_9104404 = HomeProduct(
@@ -5162,6 +5758,8 @@ HomeProduct_9104404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品谷仓满溢
 HomeProduct_9104405 = HomeProduct(
@@ -5178,6 +5776,8 @@ HomeProduct_9104405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 滋滋盐焗肉
 HomeProduct_9104501 = HomeProduct(
@@ -5194,6 +5794,7 @@ HomeProduct_9104501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='61001#10#3',
 )
 # 普通隔夜金麦
 HomeProduct_9104601 = HomeProduct(
@@ -5210,6 +5811,8 @@ HomeProduct_9104601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 优质隔夜金麦
 HomeProduct_9104602 = HomeProduct(
@@ -5226,6 +5829,8 @@ HomeProduct_9104602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 卓越隔夜金麦
 HomeProduct_9104603 = HomeProduct(
@@ -5242,6 +5847,8 @@ HomeProduct_9104603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 完美隔夜金麦
 HomeProduct_9104604 = HomeProduct(
@@ -5258,6 +5865,8 @@ HomeProduct_9104604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 臻品隔夜金麦
 HomeProduct_9104605 = HomeProduct(
@@ -5274,6 +5883,8 @@ HomeProduct_9104605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='11012#22025#1',
+    technology=2202501,
 )
 # 普通红茄烘蛋
 HomeProduct_9104901 = HomeProduct(
@@ -5290,6 +5901,7 @@ HomeProduct_9104901 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#340004#9',
 )
 # 优质红茄烘蛋
 HomeProduct_9104902 = HomeProduct(
@@ -5306,6 +5918,7 @@ HomeProduct_9104902 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#340004#9',
 )
 # 卓越红茄烘蛋
 HomeProduct_9104903 = HomeProduct(
@@ -5322,6 +5935,7 @@ HomeProduct_9104903 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#340004#9',
 )
 # 完美红茄烘蛋
 HomeProduct_9104904 = HomeProduct(
@@ -5338,6 +5952,7 @@ HomeProduct_9104904 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#340004#9',
 )
 # 臻品红茄烘蛋
 HomeProduct_9104905 = HomeProduct(
@@ -5354,6 +5969,7 @@ HomeProduct_9104905 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#340004#9',
 )
 # 普通蜂蜜松饼
 HomeProduct_9105601 = HomeProduct(
@@ -5370,6 +5986,7 @@ HomeProduct_9105601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#31',
 )
 # 优质蜂蜜松饼
 HomeProduct_9105602 = HomeProduct(
@@ -5386,6 +6003,7 @@ HomeProduct_9105602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#31',
 )
 # 卓越蜂蜜松饼
 HomeProduct_9105603 = HomeProduct(
@@ -5402,6 +6020,7 @@ HomeProduct_9105603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#31',
 )
 # 完美蜂蜜松饼
 HomeProduct_9105604 = HomeProduct(
@@ -5418,6 +6037,7 @@ HomeProduct_9105604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#31',
 )
 # 臻品蜂蜜松饼
 HomeProduct_9105605 = HomeProduct(
@@ -5434,6 +6054,7 @@ HomeProduct_9105605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#31',
 )
 # 普通金麦奶早餐
 HomeProduct_9105701 = HomeProduct(
@@ -5450,6 +6071,7 @@ HomeProduct_9105701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#6',
 )
 # 优质金麦奶早餐
 HomeProduct_9105702 = HomeProduct(
@@ -5466,6 +6088,7 @@ HomeProduct_9105702 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#6',
 )
 # 卓越金麦奶早餐
 HomeProduct_9105703 = HomeProduct(
@@ -5482,6 +6105,7 @@ HomeProduct_9105703 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#6',
 )
 # 完美金麦奶早餐
 HomeProduct_9105704 = HomeProduct(
@@ -5498,6 +6122,7 @@ HomeProduct_9105704 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#6',
 )
 # 臻品金麦奶早餐
 HomeProduct_9105705 = HomeProduct(
@@ -5514,4 +6139,5 @@ HomeProduct_9105705 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    unlock='12045#102030#6',
 )

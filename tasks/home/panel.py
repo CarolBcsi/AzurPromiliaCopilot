@@ -18,7 +18,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.home.cook.asset import COOK_FINISHED, COOK_IDLE, COOK_START
-from assets.home.produce.asset import PANEL_MIN
+from assets.home.produce.asset import PANEL_MIN, PRODUCE_LOCKED
 from module.base.button import ClickButton, get_button
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Duration, Ocr
@@ -168,6 +168,41 @@ class ProductionPanel(HomeUI):
         text, target = normalize(OCR_PANEL_NAME.ocr_single_line(self.device.image)), normalize(name)
         return text == target or (text.endswith(target) and text[:-len(target)] in DISH_QUALITIES)
 
+    def _panel_recipe_cells(self, grid=True):
+        """
+        Read the recipe cells in the current view as `(normalized_text, click_button, cx, y1)`.
+        """
+        cells = []
+        for result in OCR_PANEL_RECIPES.detect_and_ocr(self.device.image):
+            # neighbouring captions may come back as one line, "大块头炭烤肉 红萝排骨汤"
+            parts = result.ocr_text.split()
+            x1, y1, x2, y2 = result.box
+            width = (x2 - x1) / max(len(parts), 1)
+            for index, part in enumerate(parts):
+                cx = int(x1 + width * (index + 0.5))
+                if grid:
+                    # the picture above its caption
+                    button = ClickButton((cx - 30, y1 - 70, cx + 30, y1 - 20), name=f'RECIPE_{part}')
+                else:
+                    button = ClickButton(result.box, name=f'RECIPE_{part}')
+                cells.append((normalize(part), button, cx, y1))
+        return cells
+
+    def _match_recipe_cell(self, name, cells, grid=True):
+        target = normalize(name)
+        for text, button, _, _ in cells:
+            if text == target:
+                return ClickButton(button.area, name=f'RECIPE_{name}')
+        if grid:
+            # A long caption on a grid tile can wrap across two vertically aligned lines (e.g. "细碎的星结之" + "辉")
+            for head, button, hx, hy in cells:
+                if not head or not target.startswith(head):
+                    continue
+                for tail, _, tx, ty in cells:
+                    if 0 < ty - hy <= 32 and abs(tx - hx) <= 55 and head + tail == target:
+                        return ClickButton(button.area, name=f'RECIPE_{name}')
+        return None
+
     def panel_recipe_cell(self, name, grid=True):
         """
         Args:
@@ -177,21 +212,47 @@ class ProductionPanel(HomeUI):
         Returns:
             ClickButton | None: The cell of a recipe in view
         """
-        target = normalize(name)
-        for result in OCR_PANEL_RECIPES.detect_and_ocr(self.device.image):
-            # neighbouring captions may come back as one line, "大块头炭烤肉 红萝排骨汤"
-            parts = result.ocr_text.split()
-            for index, part in enumerate(parts):
-                if normalize(part) != target:
-                    continue
-                x1, y1, x2, y2 = result.box
-                if grid:
-                    # the picture above its caption
-                    width = (x2 - x1) / len(parts)
-                    x = int(x1 + width * (index + 0.5))
-                    return ClickButton((x - 30, y1 - 70, x + 30, y1 - 20), name=f'RECIPE_{name}')
-                return ClickButton(result.box, name=f'RECIPE_{name}')
-        return None
+        return self._match_recipe_cell(name, self._panel_recipe_cells(grid=grid), grid=grid)
+
+    def panel_visible_recipes(self, names, tab=None, tabs=0, grid=True):
+        """
+        Scan `tab` downward once and return the subset of `names` shown in the recipe list.
+
+        Args:
+            names (Iterable[str]): Candidate recipe names to look for
+            tab (int | None): Index of the tab to open before scanning
+            tabs (int): Tabs of the building
+            grid (bool): The recipes are a grid, else a list
+
+        Returns:
+            set[str]: Subset of `names` seen on the tab
+
+        Pages:
+            in: page_home_produce
+        """
+        targets = list(names)
+        if not targets:
+            return set()
+        if tab is not None and tabs > 1:
+            PanelTabs(tabs).set(tab, main=self)
+        visible = set()
+        for _ in self.loop(skip_first=False, timeout=20):
+            cells = self._panel_recipe_cells(grid=grid)
+            for name in targets:
+                if name not in visible and self._match_recipe_cell(name, cells, grid=grid) is not None:
+                    visible.add(name)
+            if len(visible) == len(targets):
+                break
+            if not PANEL_RECIPES.drag(self, forward=True):
+                break
+        return visible
+
+    def panel_is_locked(self):
+        """
+        Returns:
+            bool: If the selected recipe displays 前往查看 instead of 开始生产
+        """
+        return self.appear(PRODUCE_LOCKED)
 
     def panel_select(self, name, tab=None, tabs=0, grid=True):
         """
@@ -217,13 +278,20 @@ class ProductionPanel(HomeUI):
             PanelTabs(tabs).set(tab, main=self)
         forward = True
         ends = 0
+        # Stop early if a visible cell keeps failing to select (e.g. locked recipe)
+        unresponsive = Timer(8, count=4)
         for _ in self.loop(skip_first=False, timeout=40):
             if self.panel_selected(name):
                 return True
             cell = self.panel_recipe_cell(name, grid=grid)
             if cell is not None:
+                unresponsive.start()
+                if unresponsive.reached():
+                    logger.warning(f'Recipe {name} did not open after clicking (locked?)')
+                    return False
                 self.click_interval(cell, interval=2)
                 continue
+            unresponsive.clear()
             if not PANEL_RECIPES.drag(self, forward=forward):
                 ends += 1
                 if ends >= 2:

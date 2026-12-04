@@ -1,0 +1,399 @@
+{
+ "icons": {
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_Alchemyplatform_pixel.png": {
+   "file": "7579a57b9e26345f.webp",
+   "size": [
+    104,
+    88
+   ],
+   "source_sha256": "7579a57b9e26345fbfdd31303b3793396a266c890e6ac065db2c528b53b776f5",
+   "source_size": [
+    104,
+    88
+   ],
+   "used_by": [
+    "HomeBuilding_9001"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_armorcraftingbenchl2_pixel.png": {
+   "file": "a44eb98bc092f9dd.webp",
+   "size": [
+    106,
+    112
+   ],
+   "source_sha256": "a44eb98bc092f9ddf8a8e56ba239082b294c631371c9ccb224f6dbc7fe82b640",
+   "source_size": [
+    106,
+    112
+   ],
+   "used_by": [
+    "HomeBuilding_2025"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_elementalalter_pixel.png": {
+   "file": "1aeef4137ce8e51f.webp",
+   "size": [
+    112,
+    104
+   ],
+   "source_sha256": "1aeef4137ce8e51f9e654d3ab22bf94d87683e453a152fec7f119a6d9c14a24d",
+   "source_size": [
+    112,
+    104
+   ],
+   "used_by": [
+    "HomeBuilding_13004"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_factoryore_pixel.png": {
+   "file": "218d5726a2a48666.webp",
+   "size": [
+    84,
+    60
+   ],
+   "source_sha256": "218d5726a2a4866664cd640a89e917ec836025e116f16a7bf97e1a6b9521f76f",
+   "source_size": [
+    84,
+    60
+   ],
+   "used_by": [
+    "HomeBuilding_13002",
+    "HomeBuilding_13011",
+    "HomeBuilding_13012",
+    "HomeBuilding_13013"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_factorystone_pixel.png": {
+   "file": "3ae5279ea48f1653.webp",
+   "size": [
+    82,
+    60
+   ],
+   "source_sha256": "3ae5279ea48f1653d66f006511689f89a3ea52cf8f15998899454999693433e6",
+   "source_size": [
+    82,
+    60
+   ],
+   "used_by": [
+    "HomeBuilding_13003"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_feedingfarm_pixel.png": {
+   "file": "13575d2f52d3736e.webp",
+   "size": [
+    112,
+    112
+   ],
+   "source_sha256": "13575d2f52d3736eda9c04ca53f3ff96af6f7f76599c5fd9bf525772ef5a37ae",
+   "source_size": [
+    112,
+    112
+   ],
+   "used_by": [
+    "HomeBuilding_13005"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_loggingfactory_pixel.png": {
+   "file": "f6bf1f2222681659.webp",
+   "size": [
+    82,
+    94
+   ],
+   "source_sha256": "f6bf1f2222681659ab4c6fd393a656afb22d4117a0b26f9472fe67776f979157",
+   "source_size": [
+    82,
+    94
+   ],
+   "used_by": [
+    "HomeBuilding_13001"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_cookingpot_pixel.png": {
+   "file": "7883e3e788147df3.webp",
+   "size": [
+    78,
+    76
+   ],
+   "source_sha256": "7883e3e788147df351a8f483f77b1b6095acf9663ccaef20914afa3c4a2e7565",
+   "source_size": [
+    78,
+    76
+   ],
+   "used_by": [
+    "HomeBuilding_10001"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_cookingpotl2_pixel.png": {
+   "file": "26261a0706f4f1ee.webp",
+   "size": [
+    108,
+    112
+   ],
+   "source_sha256": "26261a0706f4f1eecb258a78eee5638cec26d8c87fefff0e522b14b49ea8189e",
+   "source_size": [
+    108,
+    112
+   ],
+   "used_by": [
+    "HomeBuilding_2027"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_elementstonefurnace_pixel.png": {
+   "file": "83e55d87a0de90ed.webp",
+   "size": [
+    104,
+    78
+   ],
+   "source_sha256": "83e55d87a0de90ed15a7e1b0ab287e3a4b96ff14ec77f8c8dab14e3bc092a93c",
+   "source_size": [
+    104,
+    78
+   ],
+   "used_by": [
+    "HomeBuilding_2009"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_farminghut_harvest_pixel.png": {
+   "file": "a9b09bceb1f9037a.webp",
+   "size": [
+    260,
+    212
+   ],
+   "source_sha256": "a9b09bceb1f9037ade79488a71584a4029a2c5720d4029c0039877a6b3f0ede0",
+   "source_size": [
+    260,
+    212
+   ],
+   "used_by": [
+    "HomeBuilding_2033"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_farminghut_pixel.png": {
+   "file": "7cb015916dc023db.webp",
+   "size": [
+    340,
+    308
+   ],
+   "source_sha256": "7cb015916dc023db150b2fb57477b7eb947113d4603f4f09f9f5de163f8bf45b",
+   "source_size": [
+    340,
+    308
+   ],
+   "used_by": [
+    "HomeBuilding_2017"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_farminghut_sow_pixel.png": {
+   "file": "31df0b5a6d8a5c17.webp",
+   "size": [
+    260,
+    260
+   ],
+   "source_sha256": "31df0b5a6d8a5c17e3e9025636be0ecb7fbc45ca8be985d7210c091fd157ac02",
+   "source_size": [
+    260,
+    260
+   ],
+   "used_by": [
+    "HomeBuilding_2016"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_furnace_pixel.png": {
+   "file": "741fe7553a1c3351.webp",
+   "size": [
+    88,
+    92
+   ],
+   "source_sha256": "741fe7553a1c33514ac1e5b59fa716c323add10ff3c418ee8061125bdbed491e",
+   "source_size": [
+    88,
+    92
+   ],
+   "used_by": [
+    "HomeBuilding_2004"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_furnacel2_pixel.png": {
+   "file": "0a24e48b8487f3f1.webp",
+   "size": [
+    98,
+    112
+   ],
+   "source_sha256": "0a24e48b8487f3f18596ff110945b9d0699ccd67754f8e57fdc03817042a7fd2",
+   "source_size": [
+    98,
+    112
+   ],
+   "used_by": [
+    "HomeBuilding_2020"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_hatcherybed_pixel.png": {
+   "file": "504e392f06c4d2b6.webp",
+   "size": [
+    76,
+    74
+   ],
+   "source_sha256": "504e392f06c4d2b6037416f5fd952a93fdbac52a299e8aac7415537cb4ee395a",
+   "source_size": [
+    76,
+    74
+   ],
+   "used_by": [
+    "HomeBuilding_3023"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_mill_pixel.png": {
+   "file": "d96d5e13e4d1f85c.webp",
+   "size": [
+    78,
+    78
+   ],
+   "source_sha256": "d96d5e13e4d1f85c8ee91d37fcbb524ba88d0e06c5765b479b682619b2ad623c",
+   "source_size": [
+    78,
+    78
+   ],
+   "used_by": [
+    "HomeBuilding_2014"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_petworkshop_pixel.png": {
+   "file": "6a25bd11e0c1c87b.webp",
+   "size": [
+    88,
+    66
+   ],
+   "source_sha256": "6a25bd11e0c1c87b83189623774bfcfed6ba689e525e6fad7cb843969de49639",
+   "source_size": [
+    88,
+    66
+   ],
+   "used_by": [
+    "HomeBuilding_11001"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_spinningwheel_pixel.png": {
+   "file": "2f877d1ce2cf3254.webp",
+   "size": [
+    96,
+    72
+   ],
+   "source_sha256": "2f877d1ce2cf32549e15b9beb776000c5c46abf438259de77feeaf7b89517932",
+   "source_size": [
+    96,
+    72
+   ],
+   "used_by": [
+    "HomeBuilding_2008"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_spinningwheell2_pixel.png": {
+   "file": "08a41145152a7340.webp",
+   "size": [
+    104,
+    86
+   ],
+   "source_sha256": "08a41145152a7340b8a6dac8f677e0990f7ac7c7f0e4082878d629f9fb2b6d50",
+   "source_size": [
+    104,
+    86
+   ],
+   "used_by": [
+    "HomeBuilding_2022"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_tannerymachine_pixel.png": {
+   "file": "702d7604270ed4f1.webp",
+   "size": [
+    104,
+    86
+   ],
+   "source_sha256": "702d7604270ed4f1c1b656386b46038827a02e7f33a291bef7784d9b4f93575d",
+   "source_size": [
+    104,
+    86
+   ],
+   "used_by": [
+    "HomeBuilding_2007"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_tannerymachinel2_pixel.png": {
+   "file": "05f85794fe75dde3.webp",
+   "size": [
+    98,
+    112
+   ],
+   "source_sha256": "05f85794fe75dde3ee77782790506bb1988bf793a2166921bdc317c7b734479f",
+   "source_size": [
+    98,
+    112
+   ],
+   "used_by": [
+    "HomeBuilding_2021"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_weaponcraftingbench_pixel.png": {
+   "file": "7910b477ffe62a13.webp",
+   "size": [
+    96,
+    80
+   ],
+   "source_sha256": "7910b477ffe62a13f6ea2aec84e59984ffec615bb3b1652f012fa863b2a05b14",
+   "source_size": [
+    96,
+    80
+   ],
+   "used_by": [
+    "HomeBuilding_2005"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_weaponcraftingbenchl2_pixel.png": {
+   "file": "e9a05a2611c31e7a.webp",
+   "size": [
+    104,
+    112
+   ],
+   "source_sha256": "e9a05a2611c31e7ab43c8e4de58407e118eb0b98dd14b3797a7743dba51aec9d",
+   "source_size": [
+    104,
+    112
+   ],
+   "used_by": [
+    "HomeBuilding_2024"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_workbench_pixel.png": {
+   "file": "05c94f2760f32b6e.webp",
+   "size": [
+    98,
+    64
+   ],
+   "source_sha256": "05c94f2760f32b6eb56cc80a0c0ca84771f11e2a531b87eccd5e035586b08fdd",
+   "source_size": [
+    98,
+    64
+   ],
+   "used_by": [
+    "HomeBuilding_1000",
+    "HomeBuilding_2010"
+   ]
+  },
+  "UI/Icon/HomeBuilding/tex_icon_homebuilding_workbenchl2_pixel.png": {
+   "file": "b3bd9f0bd0704389.webp",
+   "size": [
+    108,
+    112
+   ],
+   "source_sha256": "b3bd9f0bd0704389d533ce99f987d9d01a534181bb99dbab882176cf1ed1351a",
+   "source_size": [
+    108,
+    112
+   ],
+   "used_by": [
+    "HomeBuilding_2023"
+   ]
+  }
+ },
+ "source": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092\n# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915"
+}

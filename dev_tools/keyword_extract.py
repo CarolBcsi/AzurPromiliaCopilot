@@ -27,6 +27,8 @@ ICON_SIZE = 128
 MAP_ICON_DIR = 'assets/map/icons'
 # Combat textures (skill battle icons, battle HUD portraits), same format as the map icons
 COMBAT_ICON_DIR = 'assets/combat/icons'
+# Homestead building pixel-art sprites for 建筑管理 matching, lossless WebP at source resolution
+HOME_ICON_DIR = 'assets/home/icons'
 TELEPORT_KINDS = {2: 'star_node', 44: 'simple_node', 201: 'tower', 16: 'gate'}
 # Columns of assets/map/<plane>/objects.json, `ref` depends on the category, see OBJECT_REFS
 OBJECT_COLUMNS = ('x', 'z', 'y', 'id', 'spawner', 'region', 'ref')
@@ -81,6 +83,18 @@ def _work(work):
     if work.get('score_upper'):
         out['score_upper'] = tuple(work['score_upper'])
     return out
+
+
+def _unlock_fields(unlock, technologies):
+    """Parse unlock string into unlock / technology id / player_level fields."""
+    unlock = unlock or ''
+    fields = {'unlock': unlock}
+    parts = unlock.split('#')
+    if parts[0] == '11012' and len(parts) > 2:
+        fields['technology'] = technologies.get((_int(parts[1]), _int(parts[2])), 0)
+    elif parts[0] == '2004' and len(parts) > 1:
+        fields['player_level'] = _int(parts[1])
+    return fields
 
 
 def _snake(name):
@@ -270,6 +284,8 @@ class Generator:
         self.map_icon_index = {}
         self._map_textures = None
         self.combat_icon_index = {}
+        self.home_icon_index = {}
+        self._item_icons = None
         self._stage_elements = None
 
     def module(self, feature, name, classes):
@@ -644,6 +660,9 @@ class Generator:
                 kwargs.update(limits=tuple(sorted(limits[group])))
             if rows[0].get('size'):
                 kwargs.update(size=tuple(rows[0]['size']))
+            pixel_icon = next((r.get('pixel_icon') or '' for r in rows if r.get('pixel_icon')), '')
+            if pixel_icon:
+                kwargs.update(pixel_icon=pixel_icon, pixel_icon_file=self.home_icon(pixel_icon, kwargs['name']))
             building.add('HomeBuilding', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(building)
         block = self.module('home', 'block', ['HomeBlock'])
@@ -655,6 +674,7 @@ class Generator:
             block.add('HomeBlock', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(block)
         # Production recipes
+        technologies = {(r['type'], r['level']): _int(r['id']) for r in self.data.load('home_technologies')}
         product = self.module('home', 'product', ['HomeProduct'])
         for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
             output = _refs(row['output'])
@@ -668,6 +688,9 @@ class Generator:
                           time=row['time_seconds'] or 0, tab=row['tab'], type=row['type'],
                           group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)),
                           choices=tuple(c for c in choices if c), limit=_int(row.get('queue_limit')))
+            kwargs.update(_unlock_fields(row.get('unlock'), technologies))
+            if row.get('is_quick_product'):
+                kwargs['is_quick_product'] = True
             product.add('HomeProduct', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(product)
         # Cooking
@@ -729,11 +752,13 @@ class Generator:
                           reward=self.use(_refs(row['reward'])))
             order.add('HomeOrder', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(order)
-        modules += self.gen_home_economy(items)
+        modules += self.gen_home_economy(items, technologies)
         self.finish('home', modules)
 
-    def gen_home_economy(self, items):
+    def gen_home_economy(self, items, technologies=None):
         """Home levels, kibo labour, talents, prices, the 栗栗花商店 goods, technologies, forging, ranch"""
+        if technologies is None:
+            technologies = {(r['type'], r['level']): _int(r['id']) for r in self.data.load('home_technologies')}
         modules = []
         level = self.module('home', 'level', ['HomeLevel'])
         rows = sorted(self.data.load('home_levels'), key=lambda r: r['level'])
@@ -823,7 +848,6 @@ class Generator:
         modules.append(forging)
         # The 工作台 makes buildings and decorations (output home_building:<level id>, tabs 301 and 303)
         group_of = {_int(r['id']): _int(r['group']) for r in self.data.load('home_buildings')}
-        technologies = {(r['type'], r['level']): _int(r['id']) for r in self.data.load('home_technologies')}
         recipe = self.module('home', 'building_recipe', ['HomeBuildingRecipe'])
         for row in sorted(self.data.load('home_recipes'), key=lambda r: _int(r['id'])):
             output = [o for o in row['output'] if o.get('table') == 'home_building']
@@ -833,16 +857,11 @@ class Generator:
             kwargs = self.kw(row, 'HomeBuildingRecipe', _int(row['id']))
             choices = tuple(self.use(_refs(options)) for _, options in sorted(
                 (row.get('material_choices') or {}).items(), key=lambda kv: _int(kv[0])))
-            unlock = row['unlock'] or ''
-            parts = unlock.split('#')
             kwargs.update(building=group_of[level], level=level, tab=row['tab'],
                           materials=self.use(_refs(row['materials'])),
                           choices=tuple(c for c in choices if c), time=row['time_seconds'] or 0,
-                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0, unlock=unlock)
-            if parts[0] == '11012' and len(parts) > 2:
-                kwargs['technology'] = technologies.get((_int(parts[1]), _int(parts[2])), 0)
-            elif parts[0] == '2004' and len(parts) > 1:
-                kwargs['player_level'] = _int(parts[1])
+                          limit=_int(row.get('queue_limit')), satiety=row['satiety_cost'] or 0)
+            kwargs.update(_unlock_fields(row.get('unlock'), technologies))
             recipe.add('HomeBuildingRecipe', kwargs['name'], comment=kwargs['cn'], **kwargs)
         modules.append(recipe)
         ranch = self.module('home', 'ranch', ['HomeRanchDrop'])
@@ -883,30 +902,55 @@ class Generator:
         """The same for the combat textures (skill battle icons, battle HUD portraits), in COMBAT_ICON_DIR"""
         return self.texture_icon(icon, user, COMBAT_ICON_DIR, self.combat_icon_index)
 
-    def texture_icon(self, icon, user, folder, index):
+    @property
+    def item_icons(self):
+        """Exported UI icons of the projection (icons.json) keyed by icon path"""
+        if self._item_icons is None:
+            path = os.path.join(self.data.folder, 'icons.json')
+            if os.path.exists(path):
+                self._item_icons = {i['icon']: i for i in self.data.load('icons') if i['status'] == 'exported'}
+            else:
+                self._item_icons = {}
+        return self._item_icons
+
+    def home_icon(self, icon, user):
+        """Export a building pixel sprite cleanly at its native source resolution into HOME_ICON_DIR"""
         if not icon:
             return ''
-        record = self.map_textures.get('Assets/Arts/' + icon) or self.map_textures.get('Assets/ResourcesAssets/' + icon)
+        return self._save_icon(self.item_icons.get(icon), icon, user, HOME_ICON_DIR, self.home_icon_index,
+                               resize=False)
+
+    def _save_icon(self, record, key, user, folder, index, resize=True):
         if record is None:
+            return ''
+        source = os.path.join(self.data.folder, record['file'])
+        if not os.path.exists(source):
             return ''
         name = record['sha256'][:16] + '.webp'
         path = f'{folder}/{name}'
-        entry = index.get(icon)
+        entry = index.get(key)
         if entry is None:
             from PIL import Image
-            with Image.open(os.path.join(self.data.folder, record['file'])) as image:
+            with Image.open(source) as image:
                 image = image.convert('RGBA')
-                image.thumbnail((ICON_SIZE, ICON_SIZE), Image.LANCZOS)
+                if resize:
+                    image.thumbnail((ICON_SIZE, ICON_SIZE), Image.LANCZOS)
                 buffer = io.BytesIO()
                 image.save(buffer, format='WEBP', lossless=True, exact=True)
                 size = image.size
             self.files[path] = buffer.getvalue()
-            entry = index[icon] = {
+            entry = index[key] = {
                 'file': name, 'source_sha256': record['sha256'], 'source_size': [record['width'], record['height']],
                 'size': list(size), 'used_by': []}
         if user not in entry['used_by']:
             entry['used_by'].append(user)
         return path
+
+    def texture_icon(self, icon, user, folder, index):
+        if not icon:
+            return ''
+        record = self.map_textures.get('Assets/Arts/' + icon) or self.map_textures.get('Assets/ResourcesAssets/' + icon)
+        return self._save_icon(record, icon, user, folder, index, resize=True)
 
     def gen_map(self):
         planes = {}
@@ -1087,7 +1131,8 @@ class Generator:
                 first_chest_reward=self.use(_refs(chest['reward_display'])) if chest else (),
                 reborn=row['reborn'] or '', icon=row['icon'] or '',
                 icon_file=self.map_icon(row['icon'], f'WorldBoss_{ident}'),
-                levels=tuple(tuple(lv) for lv in row.get('levels') or ()), catch_hp=row.get('catch_hp') or 0)
+                levels=tuple(tuple(lv) for lv in row.get('levels') or ()), catch_hp=row.get('catch_hp') or 0,
+                group_type=row.get('group_type') or 0, battle_radius=row.get('battle_radius') or 0)
             module.add('WorldBoss', kwargs['name'], comment=f'{kwargs["cn"]} / {row["kind"]}', **kwargs)
         self.finish('world', [module])
 
@@ -1172,7 +1217,9 @@ class Generator:
             self.use((('common_item', item, None),))
             kwargs = self.kw(row, 'StarlinkCardKind', _int(row['id']))
             kwargs.update(item=item, power=row['catch_value'], quality=row['quality'] or 0,
-                          rarity_order=row['rarity_order'], fixed=row['fixed'])
+                          rarity_order=row['rarity_order'], fixed=row['fixed'],
+                          boss_start_num=tuple(row.get('boss_start_num') or ()),
+                          boss_up_rate=tuple(row.get('boss_up_rate') or ()))
             card.add('StarlinkCardKind', kwargs['name'], comment=kwargs['cn'], **kwargs)
         # Where each codex species is obtained
         source = self.module('kibo', 'source', ['KiboSource'])
@@ -1527,10 +1574,7 @@ class Generator:
 
     def gen_items(self):
         """Items referenced by the other features, plus the stamina items"""
-        icons = {}
-        icons_path = os.path.join(self.data.folder, 'icons.json')
-        if os.path.exists(icons_path):
-            icons = {i['icon']: i for i in self.data.load('icons') if i['status'] == 'exported'}
+        icons = self.item_icons
         for row in self.data.load('stamina'):
             if row['key'].split(':')[0] in ('common_item', 'currency'):
                 self.items_used.add((row['key'].split(':')[0], _int(row['id'])))
@@ -1602,6 +1646,9 @@ class Generator:
         combat = {'source': self.data.version, 'icons': dict(sorted(self.combat_icon_index.items()))}
         self.files[f'{COMBAT_ICON_DIR}/index.json'] = json.dumps(
             combat, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
+        home_icons = {'source': self.data.version, 'icons': dict(sorted(self.home_icon_index.items()))}
+        self.files[f'{HOME_ICON_DIR}/index.json'] = json.dumps(
+            home_icons, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
         return self.files
 
 
@@ -1622,7 +1669,7 @@ def write(files, root=ROOT, check=False):
             os.makedirs(os.path.dirname(full), exist_ok=True)
             with open(full, 'wb') as f:
                 f.write(data)
-    for folder in (ICON_DIR, MAP_ICON_DIR, COMBAT_ICON_DIR):
+    for folder in (ICON_DIR, MAP_ICON_DIR, COMBAT_ICON_DIR, HOME_ICON_DIR):
         icon_dir = os.path.join(root, folder)
         if not os.path.isdir(icon_dir):
             continue

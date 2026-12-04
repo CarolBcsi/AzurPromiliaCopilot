@@ -157,19 +157,20 @@ class HomeUI(UI):
             self.config.HomeWorkers.set(max(level.worker_max - self.hub_chips['workers'], 0), level.worker_max)
         return self.hub_chips
 
-    def home_needs_save(self, source, make=None):
+    def home_needs_save(self, source, make=None, reserve=None):
         """
         Write what the chores of this task are short of into the needs file (tasks/home/needs.py), Gather brings
         the raw materials of it; call Gather if anything is.
 
         Args:
             source (str): 'home' or 'orders'
-            make (dict[tuple[str, int], int]): Products the forge lacks, for HomeProduce
+            make (dict[tuple[str, int], int] | None): Products the forge/construct lack, for HomeProduce
+            reserve (dict[tuple[str, int], int] | None): Total quantities reserved for forge/construct
         """
         if self.home_needs is None or self.config.is_template_config:
             return
         short = {key: amount for key, amount in self.home_needs.items() if amount > 0}
-        needs_save(self.config, source, short, make=make)
+        needs_save(self.config, source, short, make=make, reserve=reserve)
         logger.attr('HomeNeeds', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
         if short:
             self.config.task_call('Gather', force_call=False)

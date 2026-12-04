@@ -5,8 +5,8 @@ forging, the ranch and the workbench's building recipes.
 """
 from tasks.home.keywords import (HomeBuilding, HomeBuildingRecipe, HomeCooking, HomeFood, HomeForging,
                                  HomeLaborEfficiency,
-                                 HomeLaborJob, HomeLaborType, HomeLevel, HomeRanchDrop, HomeSeed, HomeSellPrice,
-                                 HomeShopGoods, HomeTalent, HomeTechnology)
+                                 HomeLaborJob, HomeLaborType, HomeLevel, HomeProduct, HomeRanchDrop, HomeSeed,
+                                 HomeSellPrice, HomeShopGoods, HomeTalent, HomeTechnology)
 from tasks.item.keywords import Currency, Item
 from tasks.kibo.keywords import KiboSpecies
 
@@ -88,3 +88,16 @@ def test_building_recipes():
     assert (furnace.unlock, furnace.technology) == ('11012#11010#1', 1101001)
     assert HomeTechnology.find(1101001).cn == '基础工业II'
     assert (HomeBuildingRecipe.find(710000).player_level, HomeBuildingRecipe.find(710001).technology) == (1, 0)
+
+
+def test_product_unlocks():
+    normal = HomeProduct.find(501001)
+    blue = HomeProduct.find(501004)
+    gold = HomeProduct.find(501009)
+    assert (normal.unlock, normal.player_level, normal.technology) == ('2004#1', 1, 0)
+    assert (blue.unlock, blue.technology) == ('11012#33020#1', 3302001)
+    assert HomeTechnology.find(blue.technology).player_level == 20
+    assert (gold.unlock, gold.technology) == ('11012#39060#1', 3906001)
+    assert HomeTechnology.find(gold.technology).player_level == 60
+    assert normal.is_quick_product and not blue.is_quick_product and not gold.is_quick_product
+    assert HomeBuilding.find(11001).pixel_icon_file.startswith('assets/home/icons/')

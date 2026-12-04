@@ -22,3 +22,5 @@ class TestCards:
         assert [card.cn for card in family_cards('green')] == ['奇特的星结卡', '精美的星结卡']
         assert [card.colour for card in CARDS] == [
             'white', 'green', 'green', 'blue', 'blue', 'purple', 'purple', 'gold', 'gold']
+        assert all(min(c.boss_start_num) == 1 for c in CARDS if c.colour in ('purple', 'gold'))
+        assert all(min(c.boss_start_num) > 1 for c in CARDS if c.colour in ('white', 'green', 'blue'))

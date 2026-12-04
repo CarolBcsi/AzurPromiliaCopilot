@@ -13,11 +13,16 @@ from alasio.logger import logger
 
 from tasks.base.page import page_home_building, page_home_order, page_home_produce
 from tasks.home.building import HomeBuildingList
+from tasks.home.cards import (
+    CARD_BENCH_ID, card_production_plan, card_tier_specs, compute_gather_short,
+    tier_candidates, tier_recipes,
+)
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.needs import needs_load
 from tasks.home.order import HomeOrder
 from tasks.home.panel import PANEL_QUEUE, ProductionPanel
 from tasks.item.keywords import resolve_item
+from tasks.kibo.stock import CardStockRecord
 
 # Most of one product per run, whatever the orders and the stock allow
 PRODUCE_BATCH = 200
@@ -129,6 +134,124 @@ def material_keys(recipe, materials):
     return [None] * len(materials)
 
 
+@cache
+def recipe_height(ref):
+    """Bottom-up chain height of a craftable item (1 for recipes of raw materials, higher for downstream)."""
+    recipe = item_recipe(ref) if ref[0] == 'common_item' else None
+    if recipe is None:
+        return 0
+    return 1 + max((recipe_height((t, i)) for t, i, _ in recipe.materials), default=0)
+
+
+def plan_priority_needs(demands, make_loaded, reserve_loaded):
+    """
+    Combine Priority 1 needs (HomeOrder + HomeForge + HomeConstruct) without double-counting
+    shared owned inventory.
+
+    Returns:
+        dict: order_need, order_have, direct, extra_make, have, make, raw, want, unstarted
+    """
+    order_need = defaultdict(int)
+    order_have = defaultdict(int)
+    for order, owned, amount in demands:
+        key = tuple(order.needs[0][:2])
+        order_need[key] += amount
+        order_have[key] = max(order_have[key], owned)
+
+    extra_make = {
+        k: max(reserve_loaded.get(k, 0), make_loaded.get(k, 0))
+        for k in set(make_loaded) | set(reserve_loaded)
+        if item_recipe(k) is not None
+    }
+    direct = {}
+    for k in set(order_need) | set(make_loaded) | set(reserve_loaded):
+        direct[k] = order_need.get(k, 0) + max(reserve_loaded.get(k, 0), make_loaded.get(k, 0))
+
+    have = {}
+    for k in set(order_have) | set(extra_make):
+        if k in order_have:
+            have[k] = order_have[k]
+        else:
+            have[k] = max(reserve_loaded.get(k, 0) - make_loaded.get(k, 0), 0)
+
+    missing = {
+        k: max(direct[k] - have.get(k, 0), 0)
+        for k in set(order_need) | set(extra_make)
+        if direct[k] > have.get(k, 0)
+    }
+    make, raw = production_needs(missing)
+    want = {k: amount + have.get(k, 0) for k, amount in make.items()}
+    unstarted = {k: max(want[k] - have.get(k, 0), 0) for k in make}
+    return {
+        'order_need': dict(order_need),
+        'order_have': dict(order_have),
+        'extra_make': extra_make,
+        'direct': direct,
+        'have': have,
+        'make': make,
+        'raw': raw,
+        'want': want,
+        'unstarted': unstarted,
+    }
+
+
+def p2_material_reserves(p1_direct, p1_unstarted):
+    """
+    Compute per-item reserve protections for Priority 2 (card crafting) so it never steals
+    intermediates/materials needed by HomeOrder, HomeForge, HomeConstruct, or unstarted Priority 1 recipes.
+    """
+    res = dict(p1_direct)
+    for key, amt in p1_unstarted.items():
+        if amt <= 0 or key[0] != 'common_item':
+            continue
+        recipe = item_recipe(key)
+        if recipe is None:
+            continue
+        for table, ident, per in recipe.materials:
+            mk = (table, ident)
+            if item_recipe(mk) is not None:
+                res[mk] = res.get(mk, 0) + per * amt
+    return res
+
+
+def merge_building_entries(p1, card_plan, unavailable_buildings=(), reserve_fn=None):
+    """
+    Merge Priority 1 (`orders`/`forge`/`construct`) and Priority 2 (`card_plan` intermediates)
+    per production building, ordered inside each building by `(recipe_height, priority)`.
+
+    Returns:
+        dict[int, tuple[HomeBuilding, list]]: building_id -> (HomeBuilding, entries)
+    """
+    raw_entries = defaultdict(list)
+    p1_make = p1['make']
+    p1_want = p1['want']
+    p1_direct = p1['direct']
+    p2_make = card_plan.make if card_plan is not None else {}
+    p2_wants = card_plan.make_wants if card_plan is not None else {}
+
+    all_keys = list(p1_make) + [k for k in p2_make if k not in p1_make]
+    for key in all_keys:
+        recipe = item_recipe(key)
+        if recipe is None:
+            continue
+        candidates = [b for b in recipe_buildings(recipe) if b.id not in unavailable_buildings]
+        building = candidates[0] if candidates else recipe_buildings(recipe)[0]
+        h = recipe_height(key)
+        if key in p1_make:
+            raw_entries[building.id].append((h, 0, building, recipe, p1_want[key], p1_direct, True))
+        if key in p2_make:
+            total_want = p1_want.get(key, p1_direct.get(key, 0)) + p2_wants[key]
+            raw_entries[building.id].append((h, 1, building, recipe, total_want, reserve_fn, False))
+
+    merged = {}
+    for bid, items in raw_entries.items():
+        items.sort(key=lambda item: (item[0], item[1]))
+        building = items[0][2]
+        entries = [(recipe, want, res, is_p1) for _, _, _, recipe, want, res, is_p1 in items]
+        merged[bid] = (building, entries)
+    return merged
+
+
 class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
     # Products started by the last produce()
     produce_made = 0
@@ -146,32 +269,44 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         tab = building.tabs.index(recipe.tab) if recipe.tab in building.tabs else None
         return self.panel_select(recipe.cn, tab=tab, tabs=len(building.tabs), grid=building.list_type != 2)
 
-    def produce_recipe(self, building, recipe, want, reserve):
+    def produce_recipe(self, building, recipe, want, reserve, reserves=None, queued=0, busy=False):
         """
-        Make what the stock of a product misses of `want`, from the materials in stock,
-        keeping `reserve` of each raw material.
+        Make what the stock of a product misses of `want` (counting `queued` already started this visit),
+        from the materials in stock, keeping `reserve` of each raw material plus per-item `reserves`.
 
         Returns:
-            tuple[int, int, list[tuple[int, int]]]: Made, stock before, (owned, needed) of the materials
+            tuple[int, int | None, list[tuple[int, int]]]:
+                Made, stock before (None if unselectable/locked), (owned, needed) of the materials
 
         Pages:
             in: page_home_produce
             out: page_home_produce
         """
         if not self.produce_select(building, recipe):
-            return 0, 0, []
+            return 0, None, []
         card = self.panel_card([m[2] for m in recipe.materials] + [c[0][2] for c in recipe.choices])
         if card is None:
-            return 0, 0, []
+            return 0, None, []
         stock, materials = card
         logger.attr('Product', f'{recipe.cn} stock {stock}, materials {materials}')
-        # the reserve keeps raw materials, the goods the plan makes for the orders are for the orders
+        if self.panel_is_locked():
+            logger.info(f'{recipe.cn} is locked on {building.cn}')
+            return 0, stock, materials
+        if busy:
+            return 0, stock, materials
         keys = material_keys(recipe, materials)
-        keep = [reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0 for key in keys]
-        can = min((owned - k) // need for (owned, need), k in zip(materials, keep)) if materials else 0
-        make = min(want - stock, can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
+        # keep `reserve` on raw items, plus any explicit per-item reservation (orders/forge/construct)
+        keep = [
+            (reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0)
+            + (reserves.get(key, 0) if reserves and key is not None else 0)
+            for key in keys
+        ]
+        can = min(max(owned - k, 0) // need for (owned, need), k in zip(materials, keep)) if materials else 0
+        make = min(want - (stock + queued), can, recipe.limit or PRODUCE_BATCH, PRODUCE_BATCH)
         if make <= 0:
-            logger.info(f'Make no {recipe.cn}: want {want}, stock {stock}, materials allow {max(can, 0)}')
+            logger.info(
+                f'Make no {recipe.cn}: want {want}, stock {stock}, queued {queued}, materials allow {max(can, 0)}'
+            )
             return 0, stock, materials
         if not self.panel_idle_rows():
             logger.info(f'No free row in {building.cn}')
@@ -183,31 +318,14 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             return 0, stock, materials
         return make, stock, materials
 
-    def produce_building(self, building, plan, reserve, stock):
+    def produce_open_tile(self, tile):
         """
-        Open a building and make what the plan asks of it.
-
-        Args:
-            building (HomeBuilding):
-            plan (list[tuple[HomeProduct, int]]): Recipes of the building, the stock the orders and the
-                products made of them need
-            reserve (int):
-            stock (dict[tuple[str, int], int]): Filled with the stock of the materials the cards show
-
-        Returns:
-            list[int]: Seconds until each working row of the building is done, with what was started
+        Open a building tile from page_home_building, settle, and collect any finished rows.
 
         Pages:
             in: page_home_building
-            out: page_home_building
+            out: page_home_produce
         """
-        logger.hr(f'Produce {building.cn}', level=2)
-        self.building_collect()
-        tile = self.building_find(building)
-        if tile is None:
-            # the search ends at the bottom, the next one starts at the top
-            self.building_list_enter()
-            return []
         for _ in self.loop(skip_first=False):
             if self.ui_page_appear(page_home_produce):
                 break
@@ -218,15 +336,152 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                 continue
         self.wait_until_stable(PANEL_QUEUE)
         self.panel_collect()
+
+    def produce_cards(self, bench, specs, record, home_level, stock, queued, p1_reserves, reserve, tile=None):
+        """
+        Visit 共鸣石台 (once), collect finished cards, craft any unlocked configured cards whose
+        materials are on hand above reserves, and populate `record` / `stock` / locked recipes.
+
+        Returns:
+            tuple[list[int], bool]: (busy finish times, True if 共鸣石台 is not placed yet)
+        """
+        if tile is None:
+            tile = self.building_find(bench)
+            if tile is None:
+                return [], True
+        logger.hr(f'Produce {bench.cn}', level=2)
+        self.produce_open_tile(tile)
+        busy = self.panel_finish_times()
+        if busy and record.known:
+            logger.info(f'{bench.cn} is still producing, done in {max(busy)}s')
+            self.ui_goto(page_home_building)
+            return busy, False
+
+        # Scan visible recipes per tab once so unreached tiers aren't searched individually
+        active_tiers = [(tier, choice, target) for tier, choice, target in specs
+                        if target > 0 and choice and choice != 'none']
+        by_tab = {}
+        seen_ids = set()
+        locked_set = record.locked_recipes(home_level=home_level)
+        for tier, choice, _ in active_tiers:
+            for recipe in tier_candidates(tier, choice=choice, locked=locked_set):
+                if recipe.id in seen_ids:
+                    continue
+                seen_ids.add(recipe.id)
+                by_tab.setdefault(recipe.tab, []).append(recipe)
+        for tab_id, group in by_tab.items():
+            tab = bench.tabs.index(tab_id) if tab_id in bench.tabs else None
+            visible = self.panel_visible_recipes(
+                [r.cn for r in group], tab=tab, tabs=len(bench.tabs), grid=bench.list_type != 2,
+            )
+            for recipe in group:
+                if recipe.cn not in visible:
+                    logger.info(f'{recipe.cn} not shown on {bench.cn}, remembering')
+                    record.mark_locked(recipe.id, home_level=home_level)
+
+        started = 0
+        for tier, choice, target in active_tiers:
+            candidates = tier_candidates(tier, choice=choice, locked=record.locked_recipes(home_level=home_level))
+            for recipe in candidates:
+                key = recipe.output[:2]
+                if choice == 'auto':
+                    other = sum(
+                        record.count(r.output[1], 0) + queued.get(r.output[:2], 0)
+                        for r in tier_recipes(tier) if r.id != recipe.id
+                    )
+                    want = max(target - other, 0)
+                else:
+                    want = target
+                idle = self.panel_idle_rows()
+                made, card_stock, materials = self.produce_recipe(
+                    bench, recipe, want, reserve,
+                    reserves=p1_reserves, queued=queued.get(key, 0), busy=bool(busy or not idle),
+                )
+                if card_stock is None:
+                    logger.info(f'{recipe.cn} unavailable/locked on {bench.cn}, remembering')
+                    record.mark_locked(recipe.id, home_level=home_level)
+                    continue
+                record.set_card(key[1], card_stock)
+                stock[key] = card_stock
+                for mkey, (owned, need) in zip(material_keys(recipe, materials), materials):
+                    if mkey is not None:
+                        stock[mkey] = owned - made * need
+                if self.panel_is_locked():
+                    logger.info(f'{recipe.cn} is locked on {bench.cn}, remembering')
+                    record.mark_locked(recipe.id, home_level=home_level)
+                    continue
+                record.clear_locked(recipe.id)
+                if made:
+                    started += made
+                    queued[key] = queued.get(key, 0) + made
+                    self.produce_made += made
+                break
+
+        record.save()
+        if started:
+            self.device.screenshot()
+            busy = self.panel_finish_times()
+        self.ui_goto(page_home_building)
+        return busy, False
+
+    def produce_building(self, building, plan, reserve, stock, queued=None, tile=None,
+                         reset_list=True, p1_unstarted=None):
+        """
+        Open a building and make what the plan asks of it.
+
+        Args:
+            building (HomeBuilding):
+            plan (list): Tuples `(recipe, want)` or `(recipe, want, reserves[, is_p1])`
+            reserve (int):
+            stock (dict[tuple[str, int], int]): Updated with live stock read from cards
+            queued (dict[tuple[str, int], int] | None): Already queued items in this pass
+            tile (ClickButton | None): Pre-located tile on page_home_building
+            reset_list (bool): Whether to scroll back to top after returning
+            p1_unstarted (dict[tuple[str, int], int] | None): Updated as Priority 1 recipes run
+
+        Returns:
+            list[int]: Seconds until each working row of the building is done
+        """
+        if queued is None:
+            queued = {}
+        logger.hr(f'Produce {building.cn}', level=2)
+        if tile is None:
+            self.building_collect()
+            tile = self.building_find(building)
+            if tile is None:
+                if reset_list:
+                    self.building_list_enter()
+                return []
+        self.produce_open_tile(tile)
         busy = self.panel_finish_times()
         if busy:
             # what the rows make is not in stock yet, making it again would waste the materials
             logger.info(f'{building.cn} is still producing, done in {max(busy)}s')
             plan = []
         started = 0
-        for recipe, want in plan:
-            made, _, materials = self.produce_recipe(building, recipe, want, reserve)
+        for entry in plan:
+            if len(entry) == 2:
+                recipe, want = entry
+                reserves_arg, is_p1 = None, False
+            elif len(entry) == 3:
+                recipe, want, reserves_arg = entry
+                is_p1 = False
+            else:
+                recipe, want, reserves_arg, is_p1 = entry
+            reserves = reserves_arg() if callable(reserves_arg) else reserves_arg
+            out_key = recipe.output[:2]
+            made, item_stock, materials = self.produce_recipe(
+                building, recipe, want, reserve, reserves=reserves, queued=queued.get(out_key, 0),
+            )
             started += made
+            if item_stock is not None:
+                stock[out_key] = item_stock
+            queued[out_key] = queued.get(out_key, 0) + made
+            if is_p1 and p1_unstarted is not None:
+                if item_stock is not None:
+                    p1_unstarted[out_key] = max(want - (item_stock + queued[out_key]), 0)
+                else:
+                    p1_unstarted[out_key] = max(p1_unstarted.get(out_key, 0) - made, 0)
             for key, (owned, need) in zip(material_keys(recipe, materials), materials):
                 if key is not None:
                     stock[key] = owned - made * need
@@ -235,12 +490,15 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             self.device.screenshot()
             busy = self.panel_finish_times()
         self.ui_goto(page_home_building)
-        self.building_list_enter()
+        if reset_list:
+            self.building_list_enter()
         return busy
 
     def produce(self):
         """
-        Make what the orders of the board miss, from the materials in stock.
+        Make what Priority 1 (orders, forging, construction) and Priority 2 (starlink cards) miss,
+        protecting Priority 1 reserves across every intermediate material and visiting placed
+        buildings in a single top-to-bottom sweep.
 
         Returns:
             list[int]: Seconds until each working row of the buildings visited is done
@@ -257,39 +515,130 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         self.ui_ensure(page_home_order)
         demands = sorted((d for d in self.order_demands() if d[0].level in ranks),
                          key=lambda d: (ranks.index(d[0].level), -d[0].reward[0][2] if d[0].reward else 0))
-        # the counter of a card shows the stock, shared by every order of the item
-        need = defaultdict(int)
-        have = defaultdict(int)
-        for order, owned, amount in demands:
-            key = tuple(order.needs[0][:2])
-            need[key] += amount
-            have[key] = max(have[key], owned)
-        missing = {key: need[key] - have[key] for key in need if need[key] > have[key]}
-        # the forging of the week, see HomeForge.forge(): its products are made with the order goods
-        for key, amount in needs_load(self.config, 'make').items():
-            if item_recipe(key) is not None:
-                missing[key] = missing.get(key, 0) + amount
-        make, raw = production_needs(missing)
-        logger.attr('ProduceMake', {resolve_item(k).cn: v for k, v in make.items()})
-        logger.attr('ProduceRaw', {getattr(resolve_item(k), 'cn', k): v for k, v in raw.items()})
-        # the buildings of the products, the deepest material first; the stock an order misses
-        # is counted again on the card, goods taken from the queue of its building are in it
-        plan = {}
-        for key, amount in make.items():
-            recipe = item_recipe(key)
-            building = recipe_buildings(recipe)[0]
-            plan.setdefault(building.id, (building, []))[1].append((recipe, amount + have.get(key, 0)))
-        finish = []
+
+        p1 = plan_priority_needs(
+            demands,
+            needs_load(self.config, 'make'),
+            needs_load(self.config, 'reserve'),
+        )
+        logger.attr('ProduceMake', {resolve_item(k).cn: v for k, v in p1['make'].items()})
+        logger.attr('ProduceRaw', {getattr(resolve_item(k), 'cn', k): v for k, v in p1['raw'].items()})
+
         stock = {}
-        if plan:
-            self.building_list_enter()
-            for building, recipes in plan.values():
-                finish += self.produce_building(building, recipes, conf.MaterialReserve, stock)
-        # what gathering has to bring: the raw materials of the chains beyond what the cards showed in stock
-        short = {key: amount - max(stock.get(key, 0), 0) for key, amount in raw.items()}
-        short = {key: amount for key, amount in short.items() if amount > 0}
+        queued = defaultdict(int)
+        finish = []
+        unavailable_buildings = set()
+        busy_buildings = set()
+        p1_unstarted = dict(p1['unstarted'])
+
+        home_level = int(self.config.cross_get('Dashboard', 'HomeLevel', 'Value', default=0) or 0)
+        specs = card_tier_specs(self.config)
+        card_record = CardStockRecord.for_config(self.config)
+        layout = self.building_layout()
+        list_ready = False
+        cards_visited = False
+
+        if specs:
+            pre_stock = {**card_record.stock_dict(), **stock}
+            pre_plan = card_production_plan(
+                specs, stock=pre_stock, reserved=p1['direct'],
+                locked=card_record.locked_recipes(home_level=home_level),
+            )
+            if layout.known_absent(CARD_BENCH_ID):
+                unavailable_buildings.add(CARD_BENCH_ID)
+            elif pre_plan.targets or not card_record.known:
+                self.building_list_enter()
+                self.building_collect()
+                list_ready = True
+                bench = HomeBuilding.find(CARD_BENCH_ID)
+                card_busy, bench_missing = self.produce_cards(
+                    bench, specs, card_record, home_level, stock, queued, p1['direct'], conf.MaterialReserve,
+                )
+                finish += card_busy
+                if bench_missing:
+                    unavailable_buildings.add(CARD_BENCH_ID)
+                    layout.mark_absent([CARD_BENCH_ID])
+                else:
+                    layout.mark_present(CARD_BENCH_ID)
+                    if card_busy:
+                        busy_buildings.add(CARD_BENCH_ID)
+                cards_visited = not bench_missing
+
+        card_plan = None
+        if specs and CARD_BENCH_ID not in unavailable_buildings:
+            combined_stock = {**card_record.stock_dict(), **stock}
+            card_plan = card_production_plan(
+                specs, stock=combined_stock, queued=queued, reserved=p1['direct'],
+                locked=card_record.locked_recipes(home_level=home_level),
+            )
+            logger.attr('CardMake', {HomeProduct.find(r.id).cn: n for r, n in card_plan.targets.items()})
+
+        building_entries = merge_building_entries(
+            p1, card_plan,
+            unavailable_buildings=unavailable_buildings,
+            reserve_fn=lambda: p2_material_reserves(p1['direct'], p1_unstarted),
+        )
+
+        if building_entries:
+            if not list_ready:
+                self.building_list_enter()
+                self.building_collect()
+            elif cards_visited:
+                bench_slots = layout.slots_of(CARD_BENCH_ID)
+                if not bench_slots or bench_slots[0] > 6:
+                    self.building_list_enter()
+
+            for bid in list(building_entries):
+                if layout.known_absent(bid):
+                    unavailable_buildings.add(bid)
+            remaining = {bid: b for bid, (b, _) in building_entries.items() if bid not in unavailable_buildings}
+
+            max_seen = 0
+            at_bottom = False
+            steps = 0
+            while remaining and steps < 20:
+                steps += 1
+                found, anchors = self.building_view_scan(targets=list(remaining.values()), layout=layout)
+                for num, _ in anchors:
+                    max_seen = max(max_seen, num)
+                for b, tile, slot_no in found:
+                    max_seen = max(max_seen, slot_no)
+                    entries = building_entries[b.id][1]
+                    busy = self.produce_building(
+                        b, entries, conf.MaterialReserve, stock,
+                        queued=queued, tile=tile, reset_list=False, p1_unstarted=p1_unstarted,
+                    )
+                    finish += busy
+                    if busy:
+                        busy_buildings.add(b.id)
+                    remaining.pop(b.id, None)
+                    if remaining and len(found) > 1:
+                        break
+                else:
+                    if not remaining:
+                        break
+                    if not self.building_scroll_down_to_next():
+                        at_bottom = True
+                        break
+            if at_bottom:
+                if max_seen > 0 and layout.slots:
+                    layout.mark_scanned(layout.slots, max_seen=max_seen)
+                layout.mark_absent(remaining.keys())
+                unavailable_buildings.update(remaining.keys())
+            layout.save()
+
+        short = compute_gather_short(
+            p1_order_need=p1['order_need'],
+            p1_order_have=p1['order_have'],
+            p1_extra_make=p1['extra_make'],
+            p2_cards_missing=card_plan.targets if card_plan is not None else {},
+            stock=stock,
+            queued=queued,
+            reserve=conf.MaterialReserve,
+            unavailable_buildings=unavailable_buildings,
+            busy_buildings=busy_buildings,
+        )
         logger.attr('OrderShort', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
-        # see HomeUI.home_needs_save()
         if self.home_needs is not None:
             self.home_needs.update(short)
         logger.attr('ProduceFinish', finish)

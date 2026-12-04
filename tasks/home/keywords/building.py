@@ -24,6 +24,8 @@ HomeBuilding_1000 = HomeBuilding(
     labor_places=((2, 1),),
     limits=((1, 1), (15, 1)),
     size=(3, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_workbench_pixel.png',
+    pixel_icon_file='assets/home/icons/05c94f2760f32b6e.webp',
 )
 # 奇波餐桌
 HomeBuilding_1001 = HomeBuilding(
@@ -57,6 +59,8 @@ HomeBuilding_2004 = HomeBuilding(
     labor_places=((1, 1),),
     limits=((1, 1), (10, 1)),
     size=(2, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_furnace_pixel.png',
+    pixel_icon_file='assets/home/icons/741fe7553a1c3351.webp',
 )
 # 武器台
 HomeBuilding_2005 = HomeBuilding(
@@ -76,6 +80,8 @@ HomeBuilding_2005 = HomeBuilding(
     list_type=0,
     labor_places=((11, 1),),
     size=(3, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_weaponcraftingbench_pixel.png',
+    pixel_icon_file='assets/home/icons/7910b477ffe62a13.webp',
 )
 # 制革台
 HomeBuilding_2007 = HomeBuilding(
@@ -96,6 +102,8 @@ HomeBuilding_2007 = HomeBuilding(
     labor_places=((2, 1),),
     limits=((1, 1), (25, 1)),
     size=(3, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_tannerymachine_pixel.png',
+    pixel_icon_file='assets/home/icons/702d7604270ed4f1.webp',
 )
 # 纺车
 HomeBuilding_2008 = HomeBuilding(
@@ -116,6 +124,8 @@ HomeBuilding_2008 = HomeBuilding(
     labor_places=((2, 1),),
     limits=((1, 1), (25, 1)),
     size=(2, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_spinningwheel_pixel.png',
+    pixel_icon_file='assets/home/icons/2f877d1ce2cf3254.webp',
 )
 # 元素石炉
 HomeBuilding_2009 = HomeBuilding(
@@ -136,6 +146,8 @@ HomeBuilding_2009 = HomeBuilding(
     labor_places=((4, 1),),
     limits=((1, 1),),
     size=(2, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_elementstonefurnace_pixel.png',
+    pixel_icon_file='assets/home/icons/83e55d87a0de90ed.webp',
 )
 # 防具台
 HomeBuilding_2010 = HomeBuilding(
@@ -155,6 +167,8 @@ HomeBuilding_2010 = HomeBuilding(
     list_type=0,
     labor_places=((10, 1),),
     size=(3, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_workbench_pixel.png',
+    pixel_icon_file='assets/home/icons/05c94f2760f32b6e.webp',
 )
 # 磨坊
 HomeBuilding_2014 = HomeBuilding(
@@ -175,6 +189,8 @@ HomeBuilding_2014 = HomeBuilding(
     labor_places=((2, 1),),
     limits=((1, 1),),
     size=(2, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_mill_pixel.png',
+    pixel_icon_file='assets/home/icons/d96d5e13e4d1f85c.webp',
 )
 # 旱田
 HomeBuilding_2016 = HomeBuilding(
@@ -202,6 +218,8 @@ HomeBuilding_2016 = HomeBuilding(
         (45, 2),
     ),
     size=(2, 2),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_farminghut_sow_pixel.png',
+    pixel_icon_file='assets/home/icons/31df0b5a6d8a5c17.webp',
 )
 # 耕作小屋
 HomeBuilding_2017 = HomeBuilding(
@@ -216,6 +234,8 @@ HomeBuilding_2017 = HomeBuilding(
     labor_places=((5, 2), (6, 1)),
     limits=((1, 1),),
     size=(3, 2),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_farminghut_pixel.png',
+    pixel_icon_file='assets/home/icons/7cb015916dc023db.webp',
 )
 # 熔炼铺
 HomeBuilding_2020 = HomeBuilding(
@@ -236,6 +256,8 @@ HomeBuilding_2020 = HomeBuilding(
     labor_places=((1, 1),),
     limits=((1, 1),),
     size=(6, 8),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_furnacel2_pixel.png',
+    pixel_icon_file='assets/home/icons/0a24e48b8487f3f1.webp',
 )
 # 制革铺
 HomeBuilding_2021 = HomeBuilding(
@@ -256,6 +278,8 @@ HomeBuilding_2021 = HomeBuilding(
     labor_places=((2, 1),),
     limits=((1, 1),),
     size=(6, 8),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_tannerymachinel2_pixel.png',
+    pixel_icon_file='assets/home/icons/05f85794fe75dde3.webp',
 )
 # 纺织铺
 HomeBuilding_2022 = HomeBuilding(
@@ -276,6 +300,8 @@ HomeBuilding_2022 = HomeBuilding(
     labor_places=((2, 1),),
     limits=((1, 1),),
     size=(6, 8),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_spinningwheell2_pixel.png',
+    pixel_icon_file='assets/home/icons/08a41145152a7340.webp',
 )
 # 工作室
 HomeBuilding_2023 = HomeBuilding(
@@ -296,6 +322,8 @@ HomeBuilding_2023 = HomeBuilding(
     labor_places=((2, 1),),
     limits=((1, 1),),
     size=(6, 8),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_workbenchl2_pixel.png',
+    pixel_icon_file='assets/home/icons/b3bd9f0bd0704389.webp',
 )
 # 锻造铺
 HomeBuilding_2024 = HomeBuilding(
@@ -316,6 +344,8 @@ HomeBuilding_2024 = HomeBuilding(
     labor_places=((11, 1),),
     limits=((1, 1),),
     size=(6, 8),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_weaponcraftingbenchl2_pixel.png',
+    pixel_icon_file='assets/home/icons/e9a05a2611c31e7a.webp',
 )
 # 防具铺
 HomeBuilding_2025 = HomeBuilding(
@@ -335,6 +365,8 @@ HomeBuilding_2025 = HomeBuilding(
     list_type=1,
     labor_places=((10, 1),),
     size=(6, 8),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_armorcraftingbenchl2_pixel.png',
+    pixel_icon_file='assets/home/icons/a44eb98bc092f9dd.webp',
 )
 # 料理铺
 HomeBuilding_2027 = HomeBuilding(
@@ -355,6 +387,8 @@ HomeBuilding_2027 = HomeBuilding(
     labor_places=((1, 1),),
     limits=((1, 1),),
     size=(6, 8),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_cookingpotl2_pixel.png',
+    pixel_icon_file='assets/home/icons/26261a0706f4f1ee.webp',
 )
 # 良田
 HomeBuilding_2033 = HomeBuilding(
@@ -385,6 +419,8 @@ HomeBuilding_2033 = HomeBuilding(
         (85, 2),
     ),
     size=(2, 2),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_farminghut_harvest_pixel.png',
+    pixel_icon_file='assets/home/icons/a9b09bceb1f9037a.webp',
 )
 # 汁石木船
 HomeBuilding_3005 = HomeBuilding(
@@ -638,6 +674,8 @@ HomeBuilding_3023 = HomeBuilding(
     labor_places=((9, 1),),
     limits=((1, 1), (25, 1), (35, 1)),
     size=(2, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_hatcherybed_pixel.png',
+    pixel_icon_file='assets/home/icons/504e392f06c4d2b6.webp',
 )
 # 奇波神龛
 HomeBuilding_3024 = HomeBuilding(
@@ -735,6 +773,8 @@ HomeBuilding_9001 = HomeBuilding(
     labor_places=((4, 1),),
     limits=((1, 1),),
     size=(3, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_Alchemyplatform_pixel.png',
+    pixel_icon_file='assets/home/icons/7579a57b9e26345f.webp',
 )
 # 烹饪锅
 HomeBuilding_10001 = HomeBuilding(
@@ -755,6 +795,8 @@ HomeBuilding_10001 = HomeBuilding(
     labor_places=((1, 1),),
     limits=((1, 1), (15, 1)),
     size=(2, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_cookingpot_pixel.png',
+    pixel_icon_file='assets/home/icons/7883e3e788147df3.webp',
 )
 # 共鸣石台
 HomeBuilding_11001 = HomeBuilding(
@@ -775,6 +817,8 @@ HomeBuilding_11001 = HomeBuilding(
     labor_places=((4, 1),),
     limits=((1, 1),),
     size=(3, 4),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_petworkshop_pixel.png',
+    pixel_icon_file='assets/home/icons/6a25bd11e0c1c87b.webp',
 )
 # 林果园
 HomeBuilding_13001 = HomeBuilding(
@@ -789,6 +833,8 @@ HomeBuilding_13001 = HomeBuilding(
     labor_places=((3, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_loggingfactory_pixel.png',
+    pixel_icon_file='assets/home/icons/f6bf1f2222681659.webp',
 )
 # 风铜矿场
 HomeBuilding_13002 = HomeBuilding(
@@ -803,6 +849,8 @@ HomeBuilding_13002 = HomeBuilding(
     labor_places=((7, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_factoryore_pixel.png',
+    pixel_icon_file='assets/home/icons/218d5726a2a48666.webp',
 )
 # 星辉矿场
 HomeBuilding_13003 = HomeBuilding(
@@ -817,6 +865,8 @@ HomeBuilding_13003 = HomeBuilding(
     labor_places=((7, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_factorystone_pixel.png',
+    pixel_icon_file='assets/home/icons/3ae5279ea48f1653.webp',
 )
 # 元素祭坛
 HomeBuilding_13004 = HomeBuilding(
@@ -831,6 +881,8 @@ HomeBuilding_13004 = HomeBuilding(
     labor_places=((4, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_elementalalter_pixel.png',
+    pixel_icon_file='assets/home/icons/1aeef4137ce8e51f.webp',
 )
 # 投食点
 HomeBuilding_13005 = HomeBuilding(
@@ -845,6 +897,8 @@ HomeBuilding_13005 = HomeBuilding(
     labor_places=((9, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_feedingfarm_pixel.png',
+    pixel_icon_file='assets/home/icons/13575d2f52d3736e.webp',
 )
 # 奇波展示台
 HomeBuilding_13010 = HomeBuilding(
@@ -872,6 +926,8 @@ HomeBuilding_13011 = HomeBuilding(
     labor_places=((7, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_factoryore_pixel.png',
+    pixel_icon_file='assets/home/icons/218d5726a2a48666.webp',
 )
 # 镜铁矿场
 HomeBuilding_13012 = HomeBuilding(
@@ -886,6 +942,8 @@ HomeBuilding_13012 = HomeBuilding(
     labor_places=((7, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_factoryore_pixel.png',
+    pixel_icon_file='assets/home/icons/218d5726a2a48666.webp',
 )
 # 空铁矿场
 HomeBuilding_13013 = HomeBuilding(
@@ -900,6 +958,8 @@ HomeBuilding_13013 = HomeBuilding(
     labor_places=((7, 1),),
     limits=((1, 1),),
     size=(6, 5),
+    pixel_icon='UI/Icon/HomeBuilding/tex_icon_homebuilding_collection_factoryore_pixel.png',
+    pixel_icon_file='assets/home/icons/218d5726a2a48666.webp',
 )
 # 图腾柱
 HomeBuilding_14000 = HomeBuilding(

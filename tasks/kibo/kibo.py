@@ -14,10 +14,12 @@ from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from tasks.codex.record import CodexRecord
+from tasks.home.cards import needs_card_crafting
 from tasks.kibo.catch import CROSSHAIR, KiboCatchUI
 from tasks.kibo.plate import kibo_plates
 from tasks.kibo.hunt import missing_species
 from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.stock import CardStockRecord
 from tasks.kibo.target import KIBO_PLANES, KiboSpotLog, kibo_spots, target_species
 from tasks.map.route.planner import plan_route
 from tasks.map.route.record import RouteRecord
@@ -324,6 +326,10 @@ class KiboCatch(KiboCatchUI, World):
         if caught:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
+        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+            stock = CardStockRecord.for_config(self.config)
+            if self.kibo_no_card or (caught and needs_card_crafting(self.config, stock_record=stock)):
+                self.config.task_call('HomeProduce', force_call=False)
         if caught >= need or self.kibo_no_card:
             self.config.task_delay(server_update=True)
         else:

@@ -17,6 +17,8 @@ StarlinkCardKind_1 = StarlinkCardKind(
     quality=0,
     rarity_order=1,
     fixed=False,
+    boss_start_num=(9999, 9999, 9999, 9999, 9999, 9999, 9999),
+    boss_up_rate=(10000, 10000, 10000, 10000, 10000, 10000, 10000),
 )
 # 奇特的星结卡
 StarlinkCardKind_2 = StarlinkCardKind(
@@ -30,6 +32,8 @@ StarlinkCardKind_2 = StarlinkCardKind(
     quality=1,
     rarity_order=2,
     fixed=False,
+    boss_start_num=(9999, 9999, 9999, 9999, 9999, 9999, 9999),
+    boss_up_rate=(10000, 10000, 10000, 10000, 10000, 10000, 10000),
 )
 # 精美的星结卡
 StarlinkCardKind_7 = StarlinkCardKind(
@@ -43,6 +47,8 @@ StarlinkCardKind_7 = StarlinkCardKind(
     quality=1,
     rarity_order=3,
     fixed=False,
+    boss_start_num=(9999, 9999, 9999, 9999, 9999, 9999, 9999),
+    boss_up_rate=(10000, 10000, 10000, 10000, 10000, 10000, 10000),
 )
 # 珍贵的星结卡
 StarlinkCardKind_3 = StarlinkCardKind(
@@ -56,6 +62,8 @@ StarlinkCardKind_3 = StarlinkCardKind(
     quality=2,
     rarity_order=4,
     fixed=False,
+    boss_start_num=(9999, 9999, 9999, 9999, 9999, 9999, 9999),
+    boss_up_rate=(11000, 10800, 10600, 10400, 10200, 10100, 10050),
 )
 # 出众的星结卡
 StarlinkCardKind_8 = StarlinkCardKind(
@@ -69,6 +77,8 @@ StarlinkCardKind_8 = StarlinkCardKind(
     quality=2,
     rarity_order=5,
     fixed=False,
+    boss_start_num=(9999, 9999, 9999, 9999, 9999, 9999, 9999),
+    boss_up_rate=(11200, 11000, 10800, 10600, 10400, 10200, 10100),
 )
 # 闪耀的星结卡
 StarlinkCardKind_4 = StarlinkCardKind(
@@ -82,6 +92,8 @@ StarlinkCardKind_4 = StarlinkCardKind(
     quality=3,
     rarity_order=6,
     fixed=False,
+    boss_start_num=(1, 1, 1, 1, 1, 1, 1),
+    boss_up_rate=(11600, 11400, 11200, 11000, 10800, 10600, 10400),
 )
 # 卓然的星结卡
 StarlinkCardKind_6 = StarlinkCardKind(
@@ -95,6 +107,8 @@ StarlinkCardKind_6 = StarlinkCardKind(
     quality=3,
     rarity_order=7,
     fixed=False,
+    boss_start_num=(1, 1, 1, 1, 1, 1, 1),
+    boss_up_rate=(12000, 11800, 11600, 11400, 11200, 11000, 10800),
 )
 # 鎏光的星结卡
 StarlinkCardKind_5 = StarlinkCardKind(
@@ -108,6 +122,8 @@ StarlinkCardKind_5 = StarlinkCardKind(
     quality=4,
     rarity_order=8,
     fixed=False,
+    boss_start_num=(1, 1, 1, 1, 1, 1, 1),
+    boss_up_rate=(12400, 12200, 12000, 11800, 11600, 11400, 11200),
 )
 # 无瑕的星结卡
 StarlinkCardKind_9 = StarlinkCardKind(
@@ -121,6 +137,8 @@ StarlinkCardKind_9 = StarlinkCardKind(
     quality=4,
     rarity_order=9,
     fixed=False,
+    boss_start_num=(1, 1, 1, 1, 1, 1, 1),
+    boss_up_rate=(12800, 12600, 12400, 12200, 12000, 11800, 11600),
 )
 # 幻彩的星结卡
 StarlinkCardKind_10 = StarlinkCardKind(
@@ -134,4 +152,6 @@ StarlinkCardKind_10 = StarlinkCardKind(
     quality=4,
     rarity_order=10,
     fixed=True,
+    boss_start_num=(1, 1, 1, 1, 1, 1, 1),
+    boss_up_rate=(12800, 12600, 12400, 12200, 12000, 11800, 11600),
 )

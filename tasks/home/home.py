@@ -78,7 +78,10 @@ class Home(HomeCollect, HomeExpand, HomeFarm, HomeFeed, HomeLabour, HomeForge, H
         make = dict(self.forge_short or {})
         for ref, amount in self.construct_make.items():
             make[ref] = make.get(ref, 0) + amount
-        self.home_needs_save('home', make=make)
+        reserve = dict(self.forge_reserve or {})
+        for ref, amount in self.construct_reserve.items():
+            reserve[ref] = reserve.get(ref, 0) + amount
+        self.home_needs_save('home', make=make, reserve=reserve)
         if quest:
             self.config.task_call('DailyQuest', force_call=False)
             self.config.task_call('BattlePass', force_call=False)
@@ -111,6 +114,12 @@ class HomeHatchTask(HomeHatch):
         Take the kibo of the hatcheries and start new eggs.
         """
         self.hatch()
+        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
+            from tasks.home.cards import needs_card_crafting
+            from tasks.kibo.stock import CardStockRecord
+            stock = CardStockRecord.for_config(self.config)
+            if self.hatch_cards_out or needs_card_crafting(self.config, stock_record=stock):
+                self.config.task_call('HomeProduce', force_call=False)
         chore_delay(self.config, [])
 
 
