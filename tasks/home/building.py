@@ -1,7 +1,13 @@
+from collections import Counter
+from functools import cache
+import os
 import re
 import time
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
+from alasio.ext import env
 from alasio.logger import logger
 
 from assets.home.produce.asset import BUILDING_COLLECT
@@ -22,6 +28,115 @@ LIST_COLUMNS = 3
 LIST_COLUMN_DX, LIST_ROW_DY = 289, 255
 LABEL_NUMBER = re.compile(r'^N[OU0]\.?(\d+)$')
 LAYOUT_RESCAN_TTL = 6 * 3600
+# buildingPixelIcon sprites are drawn at ~0.88x source size on the isometric grass diamonds
+BUILDING_SPRITE_SCALES = (0.88, 0.85, 0.925)
+BUILDING_SPRITE_SIMILARITY = 0.65
+
+
+@cache
+def shared_building_icons():
+    """Return `pixel_icon_file` paths shared by more than one HomeBuilding (e.g. 工作台/防具台)."""
+    counts = Counter(b.pixel_icon_file for b in HomeBuilding.all() if b.pixel_icon_file)
+    return frozenset(path for path, count in counts.items() if count > 1)
+
+
+class BuildingIcon:
+    """
+    Matcher for a building's pixel-art sprite (`HomeBuilding.pixel_icon_file`) inside 建筑管理.
+
+    Uses a half-scale alpha-masked template pyramid with a 1px eroded opaque mask so sprites match
+    cleanly even when floating bubbles hide NO.x and name text above the tile.
+    """
+
+    def __init__(self, building):
+        if not building.pixel_icon_file:
+            raise ValueError(f'{building} has no pixel_icon_file')
+        self.building = building
+        self._image = None
+        self._templates = {}
+
+    @property
+    def image(self):
+        if self._image is None:
+            file = os.path.join(str(env.PROJECT_ROOT), self.building.pixel_icon_file)
+            data = cv2.imdecode(np.fromfile(file, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+            self._image = cv2.cvtColor(data[:, :, :3], cv2.COLOR_BGR2RGB), data[:, :, 3]
+        return self._image
+
+    def template(self, scale):
+        try:
+            return self._templates[scale]
+        except KeyError:
+            pass
+        rgb, alpha = self.image
+        h, w = rgb.shape[:2]
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        rs = cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+        al = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA)
+        mask = (al >= 250).astype(np.uint8)
+        eroded = cv2.erode(mask, np.ones((3, 3), np.uint8), iterations=1)
+        m = eroded if eroded.sum() >= 25 else mask
+        tpl = (rs, cv2.merge([m, m, m]))
+        self._templates[scale] = tpl
+        return tpl
+
+    def match(self, image, area=BUILDING_LIST):
+        """
+        Args:
+            image (np.ndarray): Screenshot in RGB
+            area (tuple[int, int, int, int]): Search region (default BUILDING_LIST)
+
+        Returns:
+            tuple[float, tuple[int, int, int, int]]: Best similarity and (x1, y1, x2, y2) box
+        """
+        x1, y1, x2, y2 = area
+        cropped = image[y1:y2, x1:x2]
+        small = cv2.resize(cropped, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        rgb0, mask0 = self.template(BUILDING_SPRITE_SCALES[0])
+        s_rgb = cv2.resize(rgb0, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+        s_mask = cv2.resize(mask0, (s_rgb.shape[1], s_rgb.shape[0]), interpolation=cv2.INTER_NEAREST)
+        if s_rgb.shape[0] > small.shape[0] or s_rgb.shape[1] > small.shape[1] or not s_mask.any():
+            return 0.0, (x1, y1, x1, y1)
+        res0 = cv2.matchTemplate(small, s_rgb, cv2.TM_CCOEFF_NORMED, mask=s_mask)
+        res0[~np.isfinite(res0)] = 0
+        cands = []
+        hh, ww = s_rgb.shape[:2]
+        for _ in range(3):
+            _, sim, _, (cx, cy) = cv2.minMaxLoc(res0)
+            if sim < 0.3:
+                break
+            cands.append((cx * 2, cy * 2))
+            res0[max(cy - hh // 2, 0):cy + hh // 2 + 1, max(cx - ww // 2, 0):cx + ww // 2 + 1] = 0
+
+        best = (0.0, (x1, y1, x1, y1))
+        for px, py in cands:
+            for sc in BUILDING_SPRITE_SCALES:
+                rgb, mask = self.template(sc)
+                h, w = rgb.shape[:2]
+                wx1, wy1 = max(px - 8, 0), max(py - 8, 0)
+                win = cropped[wy1:py + h + 8, wx1:px + w + 8]
+                if win.shape[0] < h or win.shape[1] < w or not mask.any():
+                    continue
+                res = cv2.matchTemplate(win, rgb, cv2.TM_CCOEFF_NORMED, mask=mask)
+                res[~np.isfinite(res)] = 0
+                _, sim, _, pt = cv2.minMaxLoc(res)
+                if sim > best[0]:
+                    bx, by = pt[0] + wx1 + x1, pt[1] + wy1 + y1
+                    best = (float(sim), (bx, by, bx + w, by + h))
+        return best
+
+    def find(self, image, area=BUILDING_LIST, similarity=BUILDING_SPRITE_SIMILARITY):
+        """Return ClickButton for this building's sprite on screen, or None if not found/clipped."""
+        sim, where = self.match(image, area=area)
+        if sim < similarity or where[3] > BUILDING_LIST[3] - 20:
+            return None
+        return ClickButton(where, name=f'BUILDING_{self.building.id}')
+
+
+@cache
+def building_icon(building):
+    """Cached BuildingIcon per HomeBuilding."""
+    return BuildingIcon(building)
 
 
 class BuildingLayoutRecord:
@@ -217,13 +332,41 @@ class HomeBuildingList(HomeUI):
             self._building_layout = BuildingLayoutRecord.for_config(self.config)
         return self._building_layout
 
+    def building_match_sprite(self, building):
+        """
+        Match a single building by its pixel-art sprite (disambiguating shared sprites via small label OCR).
+
+        Returns:
+            ClickButton | None: Tile/sprite button if matched unambiguously, else None
+        """
+        if not building.pixel_icon_file:
+            return None
+        button = building_icon(building).find(self.device.image)
+        if button is None:
+            return None
+        if building.pixel_icon_file not in shared_building_icons():
+            return button
+        # Shared sprite (e.g. 工作台 vs 防具台): confirm via tight cropped OCR above the sprite
+        sx1, sy1, sx2, _ = button.area
+        label_area = (
+            max(sx1 - 60, BUILDING_LIST[0]),
+            max(sy1 - 95, BUILDING_LIST[1]),
+            min(sx2 + 20, BUILDING_LIST[2]),
+            sy1,
+        )
+        if label_area[2] > label_area[0] and label_area[3] > label_area[1]:
+            hits = Ocr(label_area, name='OCR_BUILDING_LABEL').matched_ocr(self.device.image, [HomeBuilding])
+            for hit in hits:
+                if hit.matched_keyword.id == building.id:
+                    return building_tile(hit.box)
+            if hits:
+                return None
+        return None
+
     def building_view_scan(self, targets=None, layout=None):
         """
-        Inspect the current page_home_building viewport in a single OCR pass.
-
-        Matches every readable `HomeBuilding` label, binds it to its `NO.x` slot when visible
-        to update `layout`, and resolves any requested `targets` whose label is currently hidden
-        under a production bubble via neighboring `NO.x` grid anchors.
+        Inspect the current page_home_building viewport via pixel sprites first, falling back to
+        single-pass OCR + NO.x grid anchor resolution when needed.
 
         Args:
             targets (list[HomeBuilding] | None): Buildings sought in this view (None matches all)
@@ -235,6 +378,28 @@ class HomeBuildingList(HomeUI):
         """
         if layout is None:
             layout = self.building_layout()
+
+        sprite_hits = []
+        sprite_hit_ids = set()
+        if targets is not None:
+            shared = shared_building_icons()
+            for b in targets:
+                if b.pixel_icon_file:
+                    btn = self.building_match_sprite(b)
+                    if btn is not None:
+                        sprite_hits.append((b, btn, 0))
+                        sprite_hit_ids.add(b.id)
+            if len(sprite_hits) == len(targets):
+                sprite_hits.sort(key=lambda item: (item[1].area[1] // 120, item[1].area[0]))
+                return sprite_hits, []
+            all_unique_prod = all(
+                b.pixel_icon_file and b.pixel_icon_file not in shared and b.production_group
+                for b in targets
+            )
+            if all_unique_prod and (sprite_hits or not any(layout.slots_of(b.id) for b in targets)):
+                sprite_hits.sort(key=lambda item: (item[1].area[1] // 120, item[1].area[0]))
+                return sprite_hits, []
+
         ocr_results = OCR_BUILDING_LIST.detect_and_ocr(self.device.image)
 
         anchors = []
@@ -270,12 +435,17 @@ class HomeBuildingList(HomeUI):
 
         if targets is not None:
             target_by_id = {b.id: b for b in targets}
-            wanted = [item for item in matched if item[0].id in target_by_id]
+            wanted = list(sprite_hits)
+            wanted_ids = set(sprite_hit_ids)
+            for item in matched:
+                if item[0].id in target_by_id and item[0].id not in wanted_ids:
+                    wanted.append(item)
+                    wanted_ids.add(item[0].id)
             # Anchor fallback for targets hidden by a bubble (text unreadable in OCR)
             if anchors:
                 ax_no, (ax, ay) = anchors[0]
                 for b in targets:
-                    if b.id in matched_ids:
+                    if b.id in wanted_ids or b.id in matched_ids:
                         continue
                     for slot_no in list(layout.slots_of(b.id)):
                         dcol = (slot_no - 1) % LIST_COLUMNS - (ax_no - 1) % LIST_COLUMNS
@@ -298,6 +468,7 @@ class HomeBuildingList(HomeUI):
                             continue
                         logger.info(f'Resolved bubbled {b.cn} at NO.{slot_no} from anchor NO.{ax_no}')
                         wanted.append((b, tile, slot_no))
+                        wanted_ids.add(b.id)
                         break
             wanted.sort(key=lambda item: (item[2] or 999, item[1].area[1], item[1].area[0]))
             return wanted, anchors
