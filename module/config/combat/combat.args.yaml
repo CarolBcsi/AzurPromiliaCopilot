@@ -1,9 +1,10 @@
 Dungeon:
   args:
+    # auto: the stage the growth plan needs most each day (tasks/planner/farm.py), else a stage of its own
     Stage:
-      value: DailyDungeon_101
+      value: auto
       # option list is generated from tasks/dungeon/keywords, see module/config/gen.py
-      option: [ DailyDungeon_101 ]
+      option: [ auto ]
     Difficulty:
       value: highest
       option: [ highest, I, II, III, IV, V, VI ]

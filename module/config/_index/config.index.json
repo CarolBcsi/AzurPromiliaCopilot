@@ -81,10 +81,11 @@
     "file": "grow/grow_config.json",
     "i18n": [
       "alasio/alasio_i18n.json",
+      "alasio/store_i18n.json",
       "grow/grow_i18n.json"
     ],
     "config": {
-      "task": ["Grow"],
+      "task": ["Grow", "Planner"],
       "group": []
     }
   },
