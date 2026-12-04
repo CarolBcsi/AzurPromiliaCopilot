@@ -56,10 +56,13 @@ class StubKibo(KiboCatch):
         return self.results.pop(0) if self.results else 'none'
 
     def kibo_look(self):
-        return self.sights.pop(0) if self.sights else self.sight_default
+        bearing = self.sights.pop(0) if self.sights else self.sight_default
+        self.kibo_sighted = {'plate_y': 300, 'bearing': bearing}
+        return bearing
 
-    def kibo_approach(self, bearing):
+    def kibo_approach(self, bearing, far=True):
         self.approached.append(bearing)
+        return 0
 
     def kibo_follower_away(self):
         pass

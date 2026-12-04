@@ -192,41 +192,50 @@ class KiboCatch(KiboCatchUI, World):
             plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
             bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
             logger.info(f'Kibo in sight: {plate}, bearing {bearing:.0f}')
+            self.kibo_sighted = {'plate_y': plate.icon[1], 'bearing': round(bearing)}
             return bearing
         logger.info('No kibo in sight')
         return None
 
-    def kibo_approach(self, bearing):
+    def kibo_approach(self, bearing, far=True):
         """
-        Turn to a kibo and close in on it a few steps at a time: kibo walk about, a single long run ends beside or
-        past them (live 12-04: 3 of 3 runs of 5 m left the kibo out of view). Each step faces the kibo, looks for its
-        plate again and runs only while the plate is high on the screen (far); the character then faces the kibo, and
-        star-link mode opens facing it.
+        Close in on a kibo to ~5-8 m with it ahead, a few steps at a time: kibo walk about, a single long run ends
+        beside or past them (live 12-04: 3 of 3 runs of 5 m). Each step faces the kibo and looks for its plate again:
+        a plate high on the screen is far, a run follows; a plate low on the screen is near, the approach ends. Plates
+        of kibo at ~20 m are often missed, so a kibo that was far is run towards on its last bearing until its plate
+        shows near or the steps are used up (live 12-04: one step, then no plate, star-link at ~20 m found nothing).
+        The last step is a short walk that turns the character to the kibo, star-link mode opens facing it.
 
         Args:
             bearing (float): World bearing of the kibo when it was seen
+            far (bool): If its plate was high on the screen when it was seen
 
         Pages:
             in: page_main
             out: page_main
         """
+        steps = 0
         for _ in range(KIBO_APPROACH_STEPS):
-            result = self.minimap.update(self.device.screenshot())
-            camera = result.camera if result.camera is not None else bearing
-            plates = kibo_plates(self.device.image)
-            if plates:
-                plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
-                bearing = (camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
-                far = plate.icon[1] < KIBO_FAR_Y
-            else:
-                far = False
-            self.joystick.camera = camera
-            with self.joystick:
-                # A short step faces the character to the kibo, a run closes in on a far one
-                self.joystick.hold(bearing, KIBO_APPROACH_SECONDS if far else KIBO_FACE_SECONDS, run=far)
             if not far:
-                return
+                break
+            result = self.minimap.update(self.device.screenshot())
+            self.joystick.camera = result.camera if result.camera is not None else bearing
+            with self.joystick:
+                self.joystick.hold(bearing, KIBO_APPROACH_SECONDS, run=True)
+            steps += 1
             self.camera_set(bearing, threshold=10)
+            result = self.minimap.update(self.device.screenshot())
+            plates = kibo_plates(self.device.image)
+            if plates and result.camera is not None:
+                plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
+                bearing = (result.camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
+                far = plate.icon[1] < KIBO_FAR_Y
+        logger.info(f'Kibo approach: {steps} runs, then a turn to {bearing:.0f}')
+        result = self.minimap.update(self.device.screenshot())
+        self.joystick.camera = result.camera if result.camera is not None else bearing
+        with self.joystick:
+            self.joystick.hold(bearing, KIBO_FACE_SECONDS, run=False)
+        return steps
 
     def kibo_stop(self, stop):
         """
@@ -251,7 +260,8 @@ class KiboCatch(KiboCatchUI, World):
             bearing = self.kibo_look()
             if bearing is None:
                 break
-            self.kibo_approach(bearing)
+            steps = self.kibo_approach(bearing, far=self.kibo_sighted['plate_y'] < KIBO_FAR_Y)
+            self.kibo_sighted['runs'] = steps
             result = self.catch(card=self.config.KiboCatch.Card, reserve=self.config.KiboCatch.CardReserve)
             if result == 'caught':
                 caught += 1

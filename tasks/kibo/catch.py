@@ -79,8 +79,12 @@ OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
 
 # ms of still camera before the selection is read: the rate shows a few hundred ms after the crosshair came near
 AIM_SETTLE = 500
-# The release while the finger moves: 16 moves of 4 px back and forth, a quarter of a second. Untested live: the unit
-# of minInput is not known, the next session tries several shakes
+# Small finger moves for the aim assist, px from where the finger is, and ms after each: a few px each way, the
+# camera turns ~4 px of scene per px
+AIM_NUDGE = ((4, 0), (8, 0), (4, 0), (0, 0), (-4, 0), (-8, 0), (-4, 0), (0, 0), (0, 4), (0, 8), (0, 4), (0, 0))
+AIM_NUDGE_WAIT = 120
+# The release while the finger moves (AimHold.release_moving, not used by starlink_aim since a held lock is released
+# still): 16 moves of 4 px back and forth, a quarter of a second
 AIM_RELEASE_STEPS = 16
 AIM_RELEASE_STEP = 4
 # Finger px between two probes of the selection, and how far from where it was found its edge is looked for
@@ -258,6 +262,11 @@ class KiboCatchUI(UI):
     aim_last = None
     # px from the crosshair to the aimed point at the last look, the way the finger moves at the release
     aim_error = None
+    # How the last throw was aimed ('ahead', 'assist', 'plate', 'sweep+plate', 'sweep') and the rate it showed
+    aim_how = ''
+    aim_rate = 0.
+    # What the hunt knew of the kibo before star-link (plate y on the world HUD, approach steps), for the throw log
+    kibo_sighted = None
     # The throws of the last catch(): dict(plate, offset, rate, result 'hit' / 'miss')
     throws_log = []
     _card_stock = None
@@ -645,15 +654,51 @@ class KiboCatchUI(UI):
         logger.info('Crosshair not on the kibo within the looks')
         return False
 
+    def aim_nudge(self, hold):
+        """
+        Small finger moves around where the crosshair is: the aim assist of the game (准心吸附, mobile strength 3,
+        capture within ~127 px on 1280x720, minInput 0.02) pulls the crosshair onto a kibo only while there is input.
+        Stops at the first frame that shows the rate of a kibo.
+
+        Returns:
+            bool: If a kibo is locked (its rate shows)
+
+        Pages:
+            in: star-link mode, the throw button held
+        """
+        x, y = hold.offset
+        for dx, dy in AIM_NUDGE:
+            hold.move((x + dx, y + dy), wait=AIM_NUDGE_WAIT)
+            self.device.screenshot()
+            if self.is_target_locked():
+                logger.info(f'Star-link lock by the assist at {x + dx:+d},{y + dy:+d}')
+                return True
+        return False
+
+    def aim_lock_still(self, hold):
+        """
+        Hold the finger still until the camera settles, the throw goes on a lock that holds: on 12-02 three releases
+        on held 100 % locks were three catches, the misses since were releases on a sweep or at 15-20 m.
+
+        Returns:
+            bool: If the rate still shows after the settle
+        """
+        hold.move(hold.offset, wait=AIM_SETTLE)
+        self.device.screenshot()
+        return self.is_target_locked()
+
     def starlink_aim(self, sweep=None, centre=False, offset=(0, 0)):
         """
-        Hold the throw button, sweep the camera until a kibo is selected, put the crosshair in the middle of the
-        selection and release: the throw. Without a kibo the finger is released on the red X, nothing is thrown.
+        Hold the throw button and release on a held lock (the rate of a kibo showing on a still camera), in this
+        order: a kibo locked at once (the approach put it ahead), a lock the aim assist pulls on with small finger
+        moves, the crosshair onto the body under a plate in sight, a sweep of the camera. Without a lock the finger
+        is released where it went down, a throw at nothing is refunded.
 
         Args:
             sweep: Finger offsets to go through, see aim_sweep()
-            centre (bool): Search the middle of the selection when no plate is in sight, False to throw where it
-                was found (default: the search lost walking kibo)
+            centre (bool): Search the middle of the selection when the sweep found one (the search lost walking
+                kibo, off by default)
+            offset (tuple): Screen px from the body point under a plate, see AIM_PATTERN
 
         Returns:
             bool: If thrown at a kibo
@@ -664,24 +709,35 @@ class KiboCatchUI(UI):
         """
         hold = self.aim_hold()
         thrown = False
+        self.aim_last = None
+        self.aim_error = None
+        self.aim_rate = 0.
+        self.aim_how = ''
         try:
-            # A kibo with its plate on the screen: aim at it at once
-            self.aim_last = None
-            self.aim_error = None
-            if self.aim_plate(hold, offset=offset):
-                thrown = True
+            if self.aim_lock_still(hold):
+                self.aim_how = 'ahead'
+            elif self.aim_nudge(hold) and self.aim_lock_still(hold):
+                self.aim_how = 'assist'
+            elif self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
+                self.aim_how = 'plate'
             elif self.aim_find(hold, sweep):
-                # The sweep stopped at a kibo, its plate is near the crosshair now. Without a plate in sight the throw
-                # goes where the kibo is selected: a miss costs nothing (the card comes back, the kibo stays), and a
-                # search for the middle of the selection lost a walking kibo every time (live 12-03 / 12-04: 5 of 5)
-                thrown = self.aim_plate(hold, offset=offset) or (self.aim_centre(hold) if centre else True)
+                if self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
+                    self.aim_how = 'sweep+plate'
+                elif centre and self.aim_centre(hold):
+                    self.aim_how = 'sweep+centre'
+                elif self.aim_lock_still(hold):
+                    self.aim_how = 'sweep'
+            if self.aim_how:
+                self.aim_rate = self.starlink_rate()
+                thrown = True
         finally:
             if thrown:
-                hold.release_moving(self.aim_error if self.aim_error is not None else (1, 0))
+                hold.release()
             else:
                 hold.cancel()
         if thrown:
-            logger.info(f'Star-link throw at {hold.offset[0]:+d},{hold.offset[1]:+d}')
+            logger.info(f'Star-link throw ({self.aim_how}) at {hold.offset[0]:+d},{hold.offset[1]:+d}, '
+                        f'rate {self.aim_rate}%')
         return thrown
 
     """
@@ -852,9 +908,9 @@ class KiboCatchUI(UI):
             self.kibo_seen = True
             throw_timer.reset()
             plate = self.aim_last[0] if self.aim_last else None
-            self.throws_log.append({'plate': plate, 'offset': offset if plate else None,
-                                    'rate': OCR_RATE.ocr_single_line(self.device.image), 'count': card_count,
-                                    'result': 'unknown'})
+            self.throws_log.append({'how': self.aim_how, 'rate': self.aim_rate, 'plate': plate,
+                                    'offset': offset if plate else None, 'sighted': self.kibo_sighted,
+                                    'count': card_count, 'result': 'unknown'})
             logger.info(f'Star-link throw {thrown}: plate {plate}, offset {offset if plate else "-"}')
 
         if result == 'caught' and self.throws_log:
