@@ -487,3 +487,17 @@ class TestManualFight:
         from tasks.combat.enemy import enemy_bars
         bars = enemy_bars(main.device.image)
         assert any(bar.y < 60 for bar in bars)
+
+    @image('combat/manual_cleared.webp')
+    def test_cleared_by_hand(self, main: Combat):
+        # 烈炎之佑 II won by hand (live 12-04 09:03): 打开宝箱，领取任务奖励, the three goals ticked. The stage
+        # is cleared, the next run has auto battle
+        from assets.combat.state.asset import COMBAT_APPROACH, COMBAT_CHEST_GOAL
+        assert main.is_combat_executing()
+        assert main.appear(COMBAT_CHEST_GOAL)
+        assert not main.appear(COMBAT_APPROACH)
+
+    @image('combat/manual_approach.webp')
+    def test_not_cleared_yet(self, main: Combat):
+        from assets.combat.state.asset import COMBAT_CHEST_GOAL
+        assert not main.appear(COMBAT_CHEST_GOAL)

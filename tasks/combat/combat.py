@@ -18,7 +18,8 @@ from assets.combat.finish.asset import (
     RESULT_BACK,
 )
 from assets.combat.prepare.asset import COMBAT_SOLO, CRISIS_SOLO, SETUP_START
-from assets.combat.state.asset import COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON, COMBAT_EXIT
+from assets.combat.state.asset import (
+    COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON, COMBAT_CHEST_GOAL, COMBAT_EXIT)
 from module.base.button import ClickButton
 from tasks.base.page import Page
 from tasks.combat.enemy import enemy_bars
@@ -192,7 +193,8 @@ class Combat(FieldCombat, CombatStamina):
             out: chest popup (victory) or the CHALLENGE FAILED page
 
         Returns:
-            bool: True on victory, False on defeat
+            bool | str: True on victory, False on defeat, 'cleared' when a stage fought by hand was won and left
+                before its chest: its first clear is done, the next run has auto battle
         """
         logger.hr('Combat execute', level=2)
         self.device.screenshot_interval_set('combat')
@@ -235,6 +237,14 @@ class Combat(FieldCombat, CombatStamina):
                             self.combat_manual = True
                             self.combat_manual_reset()
                 if self.combat_manual:
+                    if self.appear(COMBAT_CHEST_GOAL):
+                        # 打开宝箱，领取任务奖励: every wave beaten, the stage is cleared (live 12-04: 银光闪闪 III,
+                        # 苍雷之卫 I and 烈炎之佑 II won by hand had auto battle the next run). The chest stands
+                        # somewhere in the arena, leave without it, the next run has auto battle and opens it
+                        logger.info('Stage cleared by hand, leave before the chest')
+                        self.combat_leave()
+                        win = 'cleared'
+                        break
                     self.combat_manual_step()
                     continue
                 if self.handle_combat_auto():
@@ -509,7 +519,12 @@ class Combat(FieldCombat, CombatStamina):
                         f'done={self.combat_done}')
             if not self.combat_prepare():
                 break
-            if not self.combat_execute():
+            result = self.combat_execute()
+            if result == 'cleared':
+                # Out of the arena the way of a defeat, then the run again, with auto battle now
+                self.combat_defeat_exit()
+                continue
+            if not result:
                 self.combat_defeated = True
                 self.combat_defeat_exit()
                 break
