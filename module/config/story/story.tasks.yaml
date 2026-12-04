@@ -1,0 +1,6 @@
+StoryQuest:
+  groups:
+    Scheduler: SchedulerU04
+    StoryQuest:
+  displays:
+    - [ StoryQuest, Scheduler ]

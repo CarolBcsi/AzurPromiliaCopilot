@@ -127,7 +127,8 @@
       "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
-      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -247,6 +248,13 @@
     },
     "config": {"task": ["SpecialExchange"], "group": []}
   },
+  "StoryQuest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "StoryQuest"},
+      "StoryQuest": {"file": "story/story_model.py", "cls": "StoryQuest", "task": "StoryQuest"}
+    },
+    "config": {"task": ["StoryQuest"], "group": []}
+  },
   "Stroll": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "Stroll"},
@@ -297,7 +305,8 @@
       "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
-      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

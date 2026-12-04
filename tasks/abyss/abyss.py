@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from typing import Optional, Tuple
 
 import cv2
+import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -64,6 +65,17 @@ REWARDS_BADGE = (938, 620, 958, 640)
 TEAM_SLOTS = (740, 320, 1200, 390)
 # The check mark of a preset row, from the top left of its number
 PRESET_APPLY = (453, 9)
+# A scene whose minimap draws no map: indoors (the 弗利斯 manor where the story stops: the quest star 26 m away on dark
+# grey), and its big map does not open (stroll, 12-04 14:46). A fight of 日渡尘影 brings the character back where it
+# was (live 12-04 16:05-16:24: the open world, the homestead), so a run started indoors ends indoors and the World
+# tasks after it find no map. The ring around the arrow is grey there (saturation 21), 65 and more everywhere in the
+# world, the fog, the villages and the homestead included (collection/map/minimap)
+MINIMAP_CENTER = (133, 112)
+MINIMAP_RING = (22, 70)
+MINIMAP_GREY = 40
+# Where the character goes from such a scene: 日渡尘影·日渡塔遗迹, the teleport outside the tower in 新芽山谷
+# (activated by the story that opens 日渡尘影), or the nearest activated one
+TOWER_TELEPORT = 100101
 # A stage that gained nothing this many times in a row waits for the team to grow, or for MISS_DAYS days
 MISS_TIMES = 2
 MISS_DAYS = 2
@@ -330,6 +342,54 @@ class AbyssUI(Combat):
             self.combat_finish()
         else:
             self.combat_defeat_exit()
+        return True
+
+    def is_minimap_blank(self):
+        """
+        Returns:
+            bool: If the minimap of the world HUD draws no map: indoors, where the big map does not open
+
+        Pages:
+            in: page_main
+        """
+        image = self.device.image
+        cx, cy = MINIMAP_CENTER
+        r1, r2 = MINIMAP_RING
+        crop = image[cy - r2:cy + r2, cx - r2:cx + r2]
+        yy, xx = np.mgrid[-r2:r2, -r2:r2]
+        ring = (np.hypot(xx, yy) > r1) & (np.hypot(xx, yy) < r2)
+        saturation = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)[..., 1][ring].mean()
+        return bool(saturation < MINIMAP_GREY)
+
+    def abyss_end_outdoors(self, skip_first_screenshot=True):
+        """
+        The task ends where the big map opens, for the World tasks after it: a run started indoors comes back
+        indoors. Live 12-04 15:59-16:04: the menu's 家园中枢 is a page that moves nobody, the homestead scene and back
+        lands indoors again; from the homestead its big map opens and a teleport lands in the open world.
+
+        Returns:
+            bool: If the character was moved out
+
+        Pages:
+            in: any
+            out: page_main, where the big map opens
+        """
+        self.ui_goto_main()
+        if not skip_first_screenshot:
+            self.device.screenshot()
+        if not self.is_minimap_blank():
+            return False
+        logger.info('Indoors, the big map does not open here: through the homestead to the teleport of 日渡塔遗迹')
+        from tasks.home.scene import HomeScene
+        from tasks.map.keywords import Teleport
+        scene = HomeScene(config=self.config, device=self.device)
+        scene.scene_enter()
+        tower = Teleport.find(TOWER_TELEPORT)
+        scene.teleport_nearest(tower.plane_id, tower.position)
+        self.ui_goto_main()
+        self.device.screenshot()
+        if self.is_minimap_blank():
+            logger.warning('Still in a scene without a map')
         return True
 
     def abyss_fight(self):
@@ -952,4 +1012,6 @@ class Abyss(AbyssUI):
         self.combat_leftover()
         self.ui_ensure(page_abyss)
         self.abyss_mode_run(AbyssMode.find(1))
+        # A run started indoors ends indoors: out, where the big map opens, for the World tasks after this one
+        self.abyss_end_outdoors()
         self.config.task_delay(server_update=True)

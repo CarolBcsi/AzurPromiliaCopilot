@@ -22,7 +22,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from tasks.chest.chest import ChestOpen
-from tasks.combat.field import FieldCombat
+from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.map.bigmap.track import marker_position, tracked_marker
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport, WorldInteraction_31
@@ -140,7 +140,7 @@ class ExploreWays:
         return best
 
 
-class Explore(FieldCombat, ChestOpen):
+class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
     # Random chests met on the way are opened (ChestOpen)
     WORLD_CHESTS = True
     # Seconds to wait for the row 激活星脉节点 at the node, the list fills in a moment after arriving

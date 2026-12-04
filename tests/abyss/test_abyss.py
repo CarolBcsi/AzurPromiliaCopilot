@@ -201,3 +201,28 @@ class TestAbyssResultTime:
         assert main.handle_combat_result()
         assert main.abyss_result_time == 24
         assert main.device.clicks[-1].name == 'ABYSS_RESULT_BACK'
+
+
+class TestAbyssIndoors:
+    @image('abyss/indoor_scene.webp')
+    def test_indoors(self, main: Abyss):
+        # After production's fight of VII (12-04 14:52), where the story had stopped: indoors, the minimap draws no
+        # map (the quest star 26 m away on grey), the big map does not open
+        assert main.is_minimap_blank()
+
+    @image('map/minimap/fog_all.webp')
+    def test_fog(self, main: Abyss):
+        # A map all fog is dark too, but blue: the world
+        assert not main.is_minimap_blank()
+
+    @image('map/minimap/home.webp')
+    def test_home(self, main: Abyss):
+        assert not main.is_minimap_blank()
+
+    @image('map/minimap/village_running.webp')
+    def test_village(self, main: Abyss):
+        assert not main.is_minimap_blank()
+
+    @image('map/minimap/night.webp')
+    def test_night(self, main: Abyss):
+        assert not main.is_minimap_blank()

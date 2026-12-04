@@ -8,6 +8,8 @@ from module.base.button import ClickButton
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL, CombatState
 from tasks.combat.team import SIDE_PORTRAITS, CombatTeam
+from tasks.kibo.plate import kibo_plates
+from tasks.stroll.census import special_kibo_near
 
 # The skill cluster, the same on the world HUD and the dungeon HUD
 FIGHT_ATTACK = (1023, 530)
@@ -26,8 +28,24 @@ SWITCH_INTERVAL = 25
 
 # Nothing left on screen this long after fighting: the fight is over
 FIELD_END = 5
-# Seconds of attacks at the start to provoke what stands around
+# Seconds to wait at the start for something to fight before looking around
 FIELD_ENGAGE = 8
+# The owner's rule for every fight in the open world: a 异色 / 星彩 / 闪光 kibo, a 珍迹 kibo, any kibo with a marker
+# of its own (特殊奇波) is never attacked ("这种你绝对不能打他"). So nothing starts a fight here: attacks only answer
+# enemies that fight (an HP bar, the COMBO counter, native auto battle), and a kibo name plate around the character
+# during a fight (a creature that is not fighting: a wild kibo, a special one among them) is run away from before
+# anything is pressed. Near a special kibo nothing is pressed at all, skills and ultimates reach it too.
+# Plates are looked for around the character; the skill cluster and the side portraits carry round icons like theirs
+KIBO_GUARD_AREA = (150, 60, 1100, 600)
+KIBO_GUARD_HUD = (800, 320, 1280, 720)
+# A run away from a kibo, seconds; after this many runs the fight is left to it ('avoid')
+KIBO_AWAY_RUN = 2.5
+KIBO_AWAY_TRIES = 3
+# A special kibo the big-map scans saw (tasks/stroll/census.py) is near within this many metres, and still counts this
+# long after it was last seen: 异色 sightings last a day (their letters go after 86400 s), a 珍迹 kibo stays until the
+# Monday / Thursday refresh
+SPECIAL_KIBO_METRES = 40.
+SPECIAL_KIBO_AGE = 86400
 # Leave the fight below this HP of the member on the field, running back this many seconds: out of the
 # battle field of a field elite (20 m, world_enemy_group battleRadius), which ends its fight
 FIELD_RETREAT_HP = 0.2
@@ -71,6 +89,9 @@ class FieldCombat(CombatState, CombatTeam):
     otherwise the enemies on screen are fought by hand: lock-on, bursts of normal attacks, the skill and
     the ultimate when they come back, the kibo skill when its ring is full, the next member now and then.
 
+    Kibo guard (the owner's rule, KIBO_GUARD_AREA): nothing is attacked that does not fight, a kibo name plate
+    next to a fight is run away from before any input, nothing at all is pressed near a special kibo.
+
     Tasks bring the character next to the enemies (World.world_goto, a route) and call field_fight().
     """
     _field_switch = None
@@ -108,6 +129,44 @@ class FieldCombat(CombatState, CombatTeam):
 
     def is_kibo_ready(self):
         return ring_fill(self.device.image, KIBO_RING_CENTER, KIBO_RING_RADIUS) > 0.9
+
+    """
+    Kibo guard
+    """
+
+    def field_kibo_plates(self):
+        """
+        Returns:
+            list[KiboPlate]: Kibo name plates around the character on this screenshot (tasks/kibo/plate.py), a
+                creature that is not fighting: the plate of a kibo enemy gives way to its HP bar once it fights
+        """
+        x1, y1, x2, y2 = KIBO_GUARD_HUD
+        return [plate for plate in kibo_plates(self.device.image, area=KIBO_GUARD_AREA)
+                if not (x1 <= plate.icon[0] <= x2 and y1 <= plate.icon[1] <= y2)]
+
+    def field_special_kibo(self):
+        """
+        A special kibo (异色 / 星彩 / 闪光, 珍迹, 特殊奇波) known near the character. Tasks that know where the
+        character is give it.
+
+        Returns:
+            tuple | None: Where it is, None if none is known near
+        """
+        return None
+
+    def field_kibo_away(self, plates=()):
+        """
+        Run away from a kibo: from plates on screen towards the other side and back, otherwise straight back.
+        Any input also takes the control from native auto battle for a while, it does not swing at it either.
+
+        Args:
+            plates (list[KiboPlate]):
+        """
+        dx = 0.
+        if plates:
+            x = sum(plate.body[0] for plate in plates) / len(plates)
+            dx = -0.7 if x > 640 else 0.7
+        self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=JOYSTICK_RADIUS, duration=KIBO_AWAY_RUN)
 
     def field_manual(self, bars):
         """
@@ -169,16 +228,21 @@ class FieldCombat(CombatState, CombatTeam):
         logger.info('Retreat')
         self.joystick_hold(dx=0, dy=JOYSTICK_RADIUS, duration=FIELD_RETREAT_RUN)
 
-    def field_fight(self, timeout=240, skip_first_screenshot=True):
+    def field_fight(self, timeout=240, skip_first_screenshot=True, provoke=False):
         """
-        Fight what is around until nothing is left on screen.
+        Fight what is around until nothing is left on screen. Nothing is attacked that does not fight, and no input
+        is made next to a kibo that is not fighting (see KIBO_GUARD_AREA).
 
         Args:
             timeout (int): Seconds a fight may take
+            provoke (bool): The caller knows that enemies stand here (a quest fight, an elite at its spot): what
+                stands still is locked on to and attacked to start the fight, only while no kibo plate is on screen
+                and no special kibo is near. False: nothing starts a fight
 
         Returns:
             str: 'win' fought and nothing left, 'none' nothing to fight here,
-                'retreat' HP of the member on the field went low, 'timeout'
+                'retreat' HP of the member on the field went low, 'avoid' a kibo stayed next to the fight,
+                'timeout'
 
         Pages:
             in: page_main
@@ -193,8 +257,11 @@ class FieldCombat(CombatState, CombatTeam):
         idle = Timer(FIELD_END, count=3)
         engage = Timer(FIELD_ENGAGE, count=6).start()
         holds = 0
-        # Bars of the last frame: a bar alone counts from its second frame, a red effect may look like one
+        aways = 0
+        # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
+        # bar, the flash of a skill like the icon of a plate
         last_bars = []
+        last_plates = []
         result = 'timeout'
         # Native auto battle fights without a click, the stuck detector must not count it as stuck
         stuck_timer = Timer(10).start()
@@ -206,13 +273,44 @@ class FieldCombat(CombatState, CombatTeam):
                 self.device.stuck_record_clear()
                 stuck_timer.reset()
 
+            special = self.field_special_kibo()
+            if special is not None:
+                # Nothing pressed near a special kibo, not even the lock: away, then look again
+                if aways >= KIBO_AWAY_TRIES:
+                    logger.warning(f'A special kibo stays near {special}, leave the fight')
+                    result = 'avoid'
+                    break
+                logger.warning(f'A special kibo is near {special}: no attack, move away')
+                aways += 1
+                self.field_kibo_away()
+                locked = False
+                last_bars, last_plates = [], []
+                continue
+
             bars = enemy_bars(self.device.image)
+            plates = self.field_kibo_plates()
             auto = self.is_auto_fighting()
             combo = self.is_combo()
             seen, last_bars = bars and last_bars, bars
+            kibo, last_plates = plates and last_plates, plates
             if seen or auto or combo:
                 fought = True
                 idle.clear()
+                if plates and not kibo:
+                    # A plate on this frame only: nothing pressed until the next frame tells
+                    continue
+                if kibo:
+                    # Enemies fight next to a kibo that does not: away from it first, then fight
+                    if aways >= KIBO_AWAY_TRIES:
+                        logger.warning(f'A kibo stays next to the fight {plates}, leave the fight')
+                        result = 'avoid'
+                        break
+                    logger.warning(f'A kibo is next to the fight {plates}: move away from it first')
+                    aways += 1
+                    self.field_kibo_away(plates)
+                    locked = False
+                    last_bars, last_plates = [], []
+                    continue
                 hp = self.hp_ratio() if self.is_hp_bar() else None
                 if self.field_switch(hp):
                     continue
@@ -231,7 +329,7 @@ class FieldCombat(CombatState, CombatTeam):
                 self.field_manual(bars)
                 continue
 
-            # Nothing on screen
+            # Nothing fights on screen: nothing is pressed, what attacks shows up again with its bar or the counter
             if fought:
                 if not idle.started():
                     idle.start()
@@ -239,19 +337,17 @@ class FieldCombat(CombatState, CombatTeam):
                     logger.info('Nothing left on screen, the fight is over')
                     result = 'win'
                     break
-                # Attacks go on: an enemy out of sight for a moment (a jump, a burrow, a phase change) shows up
-                # again in the COMBO counter, a dead one does not
-                self.field_attack()
                 continue
-            # Creatures that are not fighting show a name label only, no HP bar: lock on to the nearest
-            # one and attack, it starts the fight (a creature that does not attack ignores native auto)
+            # Nothing fights yet: wait a moment, then look around, an outward spiral like the commission walk. A
+            # creature that does not fight is never attacked to start one, except enemies the caller knows of
+            # (provoke), and then never with a kibo plate in sight
             if not engage.reached():
-                if not locked:
-                    self.field_tap(FIGHT_LOCKON)
-                    locked = True
-                self.field_attack()
+                if provoke and not plates and not last_plates:
+                    if not locked:
+                        self.field_tap(FIGHT_LOCKON)
+                        locked = True
+                    self.field_attack()
                 continue
-            # Look around: an outward spiral, like the commission walk, then try again
             if holds >= len(WALK_SPIRAL) // 2:
                 logger.info('Nothing to fight here')
                 result = 'none'
@@ -282,9 +378,9 @@ class FieldCombat(CombatState, CombatTeam):
     def handle_world_combat(self):
         """
         Returns:
-            bool: If handled, the walk goes on after the fight
+            bool: If handled, the walk goes on after the fight (or away from a kibo it was next to)
         """
-        return self.field_fight() in ('win', 'none')
+        return self.field_fight() in ('win', 'none', 'avoid')
 
     def handle_walk_combat(self):
         """
@@ -293,4 +389,22 @@ class FieldCombat(CombatState, CombatTeam):
         Returns:
             bool: True to walk on, False to end the walk ('combat')
         """
-        return self.field_fight() in ('win', 'none')
+        return self.field_fight() in ('win', 'none', 'avoid')
+
+
+class FieldWorldGuard:
+    """
+    Mixin of the open-world tasks that fight (FieldCombat with World, before FieldCombat in the bases): a special kibo
+    the census of the big map saw near the minimap position counts as near, nothing is pressed there.
+    """
+
+    def field_special_kibo(self):
+        """
+        Returns:
+            tuple | None: (kind, x, z, last seen) of a special kibo within SPECIAL_KIBO_METRES, None if none known
+        """
+        plane, position = self.minimap.plane, self.minimap.position
+        if not plane or position is None:
+            return None
+        return special_kibo_near(self.config, plane, position, metres=SPECIAL_KIBO_METRES,
+                                 since=time.time() - SPECIAL_KIBO_AGE)

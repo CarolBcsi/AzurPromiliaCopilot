@@ -1,0 +1,24 @@
+{
+  "StoryQuest": {
+    "_info": {
+      "zh-CN": {
+        "name": "推进主线",
+        "help": "像玩家一样推进主线「星之旅谣」：看任务追踪，去任务标记的目标，对话和剧情自动跳过，需要在某个时间段继续的步骤自动调整游戏时间，路上的战斗自动打。做不了的步骤（小游戏、打不过的战斗、缺少物品）会留下截图并停在那一步，下次运行再试。不花秘虹晶、不买体力、不改队伍。"
+      },
+      "en-US": {
+        "name": "Main Story",
+        "help": "Advance the main story 星之旅谣 like a player: follow the quest tracker to the target the game marks, skip dialogues and cutscenes, set the game clock for steps that wait for a time of day, fight what comes. A step APC cannot do (a mini-game, a fight that is lost, missing items) is left with a screenshot and tried again next run. No premium currency, no stamina purchases, no team changes."
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "每次最多推进多少分钟，到时间后先让其他任务运行，之后接着推进。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes one run may take at most; the story goes on after the other tasks had their turn."
+      }
+    }
+  }
+}
