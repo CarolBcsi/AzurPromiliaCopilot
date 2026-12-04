@@ -296,7 +296,7 @@ class Grow(GrowKibo, GrowGear, GrowSoul, ActivityUI):
             dict[int, Stats]: HP / ATK / DEF of each team member (row -> stats)
         """
         self.character_enter()
-        return {row: self.gear_stats(row) for row in self.roster_team_rows()}
+        return {row: self.character_stats(row) for row in self.roster_team_rows()}
 
     def grow_team_gear(self):
         """

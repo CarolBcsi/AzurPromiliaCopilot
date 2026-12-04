@@ -1,12 +1,10 @@
-from dataclasses import dataclass
-
 import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
 from assets.grow.gear.asset import (
-    GEAR_DETAIL, GEAR_DETAIL_CHECK, GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
+    GEAR_ENHANCE_CHECK, GEAR_ENHANCE_CONFIRM, GEAR_ONE_KEY, GEAR_QUICK_ON,
     STAR_CANCEL, STAR_CONFIRM, STAR_CONFIRM_CHECK, STAR_ONE_KEY, STAR_RESULT, STAR_TAB_ON)
 from assets.grow.soul.asset import SOUL_ENHANCE, SOUL_REPLACE_BACK, SOUL_REPLACE_CHECK
 from module.base.button import ClickButton
@@ -23,12 +21,6 @@ GEAR_SLOTS = (
     ClickButton((1139, 400, 1179, 480), name='GEAR_SLOT_5'),
 )
 STAR_TAB = ClickButton((235, 660, 315, 686), name='STAR_TAB')
-# 详情 of the tab 装备: "2443+512" of 生命, 攻击, 防御 (base + gear)
-OCR_STATS = {
-    'hp': Ocr((290, 499, 412, 523), name='OCR_STAT_HP'),
-    'atk': Ocr((290, 528, 412, 552), name='OCR_STAT_ATK'),
-    'def': Ocr((290, 558, 412, 582), name='OCR_STAT_DEF'),
-}
 # 装备强化: the current level of "02 » 03", the materials, the 尤尼 of 强化
 OCR_GEAR_LEVEL = Digit((988, 128, 1036, 166), name='OCR_GEAR_LEVEL')
 GEAR_MATERIALS = tuple((x1 + 4, 557, x2 - 4, 579) for x1, x2 in ((860, 947), (955, 1042), (1050, 1137), (1145, 1232)))
@@ -41,38 +33,12 @@ OCR_STAR_OWNED = Digit((1160, 24, 1252, 52), name='OCR_STAR_OWNED')
 STAR_UNI_BOUND = 10000
 
 
-def parse_stat(text):
-    """
-    Args:
-        text (str): '2443+512', the base and what gear and 灵子 add
-
-    Returns:
-        int: The total, 0 if unreadable
-    """
-    total = 0
-    for part in text.replace(' ', '').split('+'):
-        digits = ''.join(c for c in part if c.isdigit())
-        if digits:
-            total += int(digits)
-    return total
-
-
 def red_pixels(image, area):
     """Pixels of red text, the count of a material the game has too few of"""
     x1, y1, x2, y2 = area
     pixels = image[y1:y2, x1:x2].reshape(-1, 3).astype(np.int16)
     r, g, b = pixels[:, 0], pixels[:, 1], pixels[:, 2]
     return int(((r > 170) & (r - g > 60) & (r - b > 60)).sum())
-
-
-@dataclass
-class Stats:
-    hp: int
-    atk: int
-    defence: int
-
-    def __str__(self):
-        return f'HP {self.hp} / ATK {self.atk} / DEF {self.defence}'
 
 
 class GrowGear(GrowSoul):
@@ -95,39 +61,6 @@ class GrowGear(GrowSoul):
                 self.interval_reset(EQUIP_TAB, interval=3)
         # The pieces fade in with the tab
         self.wait_until_stable(GEAR_ONE_KEY)
-
-    def gear_stats(self, row):
-        """
-        Returns:
-            Stats: HP, ATK, DEF of the character with its gear and 灵子 (详情 of the tab 装备)
-
-        Pages:
-            in: Any
-            out: page_character, tab 装备
-        """
-        self.gear_tab_enter(row)
-        for _ in self.loop(timeout=20):
-            if self.appear(GEAR_DETAIL_CHECK):
-                break
-            if self.appear_then_click(GEAR_DETAIL, interval=3):
-                continue
-        self.wait_until_stable(GEAR_DETAIL_CHECK)
-        # The rows fade in: a frame mid-fade read 末音's DEF "118+46" as "40118+46"; two equal reads
-        stats, last = None, None
-        for _ in self.loop(timeout=6):
-            stats = Stats(*(parse_stat(ocr.ocr_single_line(self.device.image)) for ocr in OCR_STATS.values()))
-            if stats == last and stats.hp:
-                break
-            last = stats
-        logger.attr(f'Stats {row}', stats)
-        for _ in self.loop(timeout=20):
-            if not self.appear(GEAR_DETAIL_CHECK) and self.appear(EQUIP_TAB_ON):
-                break
-            # 详情 toggles the summary
-            if self.appear(GEAR_DETAIL_CHECK) and self.get_interval_timer(GEAR_DETAIL, interval=3).reached():
-                self.device.click(GEAR_DETAIL)
-                self.interval_reset(GEAR_DETAIL, interval=3)
-        return stats
 
     def gear_one_key(self, row):
         """
