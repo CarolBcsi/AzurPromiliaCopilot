@@ -459,6 +459,24 @@ class TestHeight:
         assert main.nav_heights((0., 20.), Waypoint((0., 30.), height=208.66)) == (None, 208.66)
 
 
+class TestLayerUnreachable:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_way_to_the_layer(self, main: MapControl):
+        # A waypoint of known height on a layer the mesh has no way to: not walked, the caller has a way of its own
+        walker = Walker(main, (-220., -612.))
+        layers = []
+
+        def nav_reaches(start, end, plane=None, metres=None, heights=None):
+            layers.append(heights)
+            return False
+
+        main.nav_reaches = nav_reaches
+        assert main.goto(Waypoint((-220., -580.), height=208.66)) == ['unreachable']
+        assert walker.visited == [] and layers == [(None, 208.66)]
+        # Without a height: walked as before
+        assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+
+
 class TestReckonedStill:
     @image('map/control/hud_on_foot.webp')
     def test_relocated_at_the_same_spot_is_stuck(self, main: MapControl):

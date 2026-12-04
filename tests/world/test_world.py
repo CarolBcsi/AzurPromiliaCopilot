@@ -302,6 +302,19 @@ class TestLayers:
         assert walk.mesh.reaches(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)) is False
         assert walk.plan(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)).status != 'mesh'
 
+    def test_pocket_is_unresolved(self):
+        # The entrance's layer is a one-way pocket of the mesh: no start reaches it, not the grid's 2D line either
+        from tasks.map.keywords import Teleport
+        from tasks.map.route.select import choose_start
+        from tasks.map.route.walk import load_walk
+        walk = load_walk(101000)
+        landings = [t for t in Teleport.instances.values() if t.arrival_plane_id == 101000 and t.landing
+                    and not t.is_gate]
+        choice = choose_start(walk, self.HERE, self.DOOR, landings, radius=2., heights=(None, self.DOOR_Y))
+        assert choice.kind == 'unresolved'
+        # Without the height: the 2D choice as before
+        assert choose_start(walk, self.HERE, self.DOOR, landings, radius=2.).kind == 'walk'
+
     @image('base/world_day.webp')
     def test_world_goto_passes_the_height(self, main: World, monkeypatch):
         import tasks.map.world.world as module

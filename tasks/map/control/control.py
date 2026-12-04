@@ -387,7 +387,7 @@ class MapControl(NavState):
             return None
         return self.nav_height_here(here), waypoint.height
 
-    def nav_reaches(self, start, end, plane=None, metres=None):
+    def nav_reaches(self, start, end, plane=None, metres=None, heights=None):
         """
         If the game's navigation mesh has a way from start to somewhere within `metres` of end: the mesh's exact
         directed reachability, through its triangles both ways, over the player's links only the way they go
@@ -395,6 +395,7 @@ class MapControl(NavState):
 
         Args:
             metres: Where standing reaches end, default NAV_REACH_METRES
+            heights: (y of start, y of end) where known: the mesh layers nearest them
 
         Returns:
             bool | None: None if the plane has no mesh or an end is off it
@@ -403,7 +404,7 @@ class MapControl(NavState):
         mesh = walk.mesh if walk is not None else None
         if mesh is None or start is None or end is None:
             return None
-        return mesh.reaches(start, end, radius=self.NAV_REACH_METRES if metres is None else metres)
+        return mesh.reaches(start, end, radius=self.NAV_REACH_METRES if metres is None else metres, heights=heights)
 
     def nav_road_path(self, start, end, plane=None):
         """
@@ -879,9 +880,16 @@ class MapControl(NavState):
                     logger.info(f'Goto {waypoint}: around by the roads')
                     self._nav_count('road_detour')
             if path is None and here is not None:
-                plan = self.nav_plan(here, waypoint.position, radius=max(waypoint.get_threshold(end),
-                                                                          waypoint.blocked_threshold),
-                                     heights=self.nav_heights(here, waypoint))
+                radius = max(waypoint.get_threshold(end), waypoint.blocked_threshold)
+                heights = self.nav_heights(here, waypoint)
+                if heights is not None and self.nav_reaches(here, waypoint.position, metres=radius,
+                                                            heights=heights) is False:
+                    # No mesh way to the waypoint's layer: the 2D grid's way would cross the layers
+                    logger.warning(f'Goto {waypoint}: no way to its layer at y {waypoint.height:.1f} from '
+                                   f'({here[0]:.1f}, {here[1]:.1f})')
+                    self._nav_count('unreachable')
+                    return ['unreachable']
+                plan = self.nav_plan(here, waypoint.position, radius=radius, heights=heights)
                 if not plan.ok:
                     # Neither the mesh nor the grid has a way: not walked, the caller chooses another start
                     logger.warning(f'Goto {waypoint}: no way from ({here[0]:.1f}, {here[1]:.1f}), '

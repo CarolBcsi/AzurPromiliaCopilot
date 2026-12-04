@@ -59,7 +59,8 @@ def choose_start(walk, position, target, landings=(), radius=0., heights=None):
         radius (float): the caller's arrival range around the target, metres
         heights: (y of the start, y of the target) where known; with the target's, a landing's start is its
             landing_height, every option keeps to the mesh layers of both ends (the 灯炭矿场 entrance at 208.7 m under
-            a cliff at 300 m)
+            a cliff at 300 m), and a start whose mesh has no way to the target's layer is left out: the walk grid is
+            2D, its way would cross the layers (no start left: 'unresolved', the caller has a way of its own)
 
     Returns:
         StartChoice:
@@ -69,7 +70,9 @@ def choose_start(walk, position, target, landings=(), radius=0., heights=None):
     target_y = heights[1] if heights is not None else None
     options = []
     if position is not None:
-        options.append(('walk', None, (float(position[0]), float(position[1])), 0., heights))
+        here = (float(position[0]), float(position[1]))
+        if target_y is None or mesh is None or mesh.reaches(here, target, radius=radius, heights=heights) is not False:
+            options.append(('walk', None, here, 0., heights))
     ranked = []
     for teleport in landings:
         start = (float(teleport.landing[0]), float(teleport.landing[1]))
