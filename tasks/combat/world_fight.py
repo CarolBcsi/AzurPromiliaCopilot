@@ -139,10 +139,10 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
         logger.info(f'World fight plans: {[(p.plane, p.legs[:3]) for p in plans]}')
         return plans
 
-    def route_walk(self, via, stop, threshold=None):
+    def route_walk(self, via, stop, threshold=None, height=None):
         self.world_fight_walking = stop
         try:
-            return super().route_walk(via, stop, threshold=threshold)
+            return super().route_walk(via, stop, threshold=threshold, height=height)
         finally:
             self.world_fight_walking = None
 

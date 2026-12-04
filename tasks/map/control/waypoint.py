@@ -37,6 +37,9 @@ class Waypoint:
     expected_end: list = field(default_factory=list)
     # Seconds allowed, None for an estimate from the distance
     timeout: float = None
+    # Height (y) of the position where known, e.g. a quest's target: the plan keeps to the mesh layer nearest it
+    # (the 灯炭矿场 entrance at 208.7 m under a cliff at 300 m); None plans in 2D as before
+    height: float = None
 
     def __str__(self):
         return f'Waypoint(({self.position[0]:.1f}, {self.position[1]:.1f}), {self.speed})'

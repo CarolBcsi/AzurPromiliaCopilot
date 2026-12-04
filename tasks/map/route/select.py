@@ -42,7 +42,9 @@ def plan_seconds(path, start):
         metres += math.hypot(point[0] - here[0], point[1] - here[1])
         here = point
     seconds = metres / WALK_M_PER_S
-    if path.status == 'grid' and path.reason in ('no_route', 'search_limit'):
+    # A grid way the mesh has none for, or one plan() took over a mesh way with obstacle detours (walk.py,
+    # GRID_OVER_DETOUR): unconfirmed by the mesh either way
+    if path.status == 'grid' and path.reason in ('no_route', 'search_limit', 'mesh detour longer'):
         seconds *= GRID_PENALTY
     return seconds
 
@@ -55,33 +57,40 @@ def choose_start(walk, position, target, landings=(), radius=0., heights=None):
         target: (x, z)
         landings (iterable[Teleport]): the user's usable landing teleports of the plane
         radius (float): the caller's arrival range around the target, metres
-        heights: (y of the start, y of the target) where known
+        heights: (y of the start, y of the target) where known; with the target's, a landing's start is its
+            landing_height, every option keeps to the mesh layers of both ends (the 灯炭矿场 entrance at 208.7 m under
+            a cliff at 300 m), and a start whose mesh has no way to the target's layer is left out: the walk grid is
+            2D, its way would cross the layers (no start left: 'unresolved', the caller has a way of its own)
 
     Returns:
         StartChoice:
     """
     mesh = walk.mesh
     target = (float(target[0]), float(target[1]))
+    target_y = heights[1] if heights is not None else None
     options = []
     if position is not None:
-        options.append(('walk', None, (float(position[0]), float(position[1])), 0.))
+        here = (float(position[0]), float(position[1]))
+        if target_y is None or mesh is None or mesh.reaches(here, target, radius=radius, heights=heights) is not False:
+            options.append(('walk', None, here, 0., heights))
     ranked = []
     for teleport in landings:
         start = (float(teleport.landing[0]), float(teleport.landing[1]))
-        reach = mesh.reaches(start, target, radius=radius) if mesh is not None else None
+        layers = ((getattr(teleport, 'landing_height', 0.) or None), target_y) if target_y is not None else None
+        reach = mesh.reaches(start, target, radius=radius, heights=layers) if mesh is not None else None
         if reach is False:
             continue
-        ranked.append((math.hypot(target[0] - start[0], target[1] - start[1]), teleport, start))
-    for _, teleport, start in sorted(ranked, key=lambda r: r[0])[:LANDINGS]:
-        options.append(('teleport', teleport, start, TELEPORT_S))
+        ranked.append((math.hypot(target[0] - start[0], target[1] - start[1]), teleport, start, layers))
+    for _, teleport, start, layers in sorted(ranked, key=lambda r: r[0])[:LANDINGS]:
+        options.append(('teleport', teleport, start, TELEPORT_S, layers))
     best = StartChoice('unresolved')
     # The straight line is the least a walk takes: plan in that order, none whose least cannot beat the best so far
     options.sort(key=lambda o: math.hypot(target[0] - o[2][0], target[1] - o[2][1]) / WALK_M_PER_S + o[3])
-    for kind, teleport, start, extra in options:
+    for kind, teleport, start, extra, layers in options:
         bound = math.hypot(target[0] - start[0], target[1] - start[1]) / WALK_M_PER_S + extra
         if bound >= best.seconds:
             break
-        found = walk.plan(start, target, radius=radius, heights=heights if kind == 'walk' else None)
+        found = walk.plan(start, target, radius=radius, heights=layers)
         if not found.ok:
             continue
         seconds = plan_seconds(found, start) + extra

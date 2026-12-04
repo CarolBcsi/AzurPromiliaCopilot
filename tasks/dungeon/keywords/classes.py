@@ -14,6 +14,9 @@ class DailyStage(NamedTuple):
     recommended_level: int
     # Raw unlock condition of the game, e.g. '2004#15|13112#10101#1'
     unlock: str
+    # Elements of the stage's enemies (Element / element_type ids), the boss first: boss, elite, normal, then the
+    # stage's order, without repeats; () if not known
+    enemy_elements: Tuple[int, ...] = ()
 
 
 @dataclass(repr=False, eq=False)
@@ -76,6 +79,8 @@ class MainQuestStage(Keyword):
     dungeon_id: int
     # Raw unlock condition of the game, e.g. '2004#1'
     unlock: str = ''
+    # Elements of the stage's enemies (Element ids), the boss first, see DailyStage.enemy_elements
+    enemy_elements: Tuple[int, ...] = ()
 
     @classmethod
     def find_code(cls, code):
