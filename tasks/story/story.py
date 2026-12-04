@@ -544,7 +544,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         walked = False
         while not timer.reached():
             new = self.story_tracker()
-            if new is None or not new.same(state):
+            if new is None or (new.target is not None and not new.same(state)):
                 return
             if self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG):
                 # Near it: its row may start the walk (带驮驮龙回去), dialogues on the way

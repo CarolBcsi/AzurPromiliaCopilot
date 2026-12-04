@@ -217,3 +217,23 @@ class TestGate:
         handlers = {check.__name__: handler for check, handler in main.world_hud_interrupts()}
         with pytest.raises(story.StoryGated):
             handlers['is_story_gated']()
+
+
+class TestTrackerLive:
+    @image('story/tracker_spikes.webp')
+    def test_spikes_behind(self, main: StoryQuest):
+        # 见习骑士的邂逅 / 带驮驮龙回去 with a kibo's glowing blue spikes behind the line (live 12-04): a target by its
+        # bullet, not a name by its colour; the side quest's 前往新芽山谷 (read 。前往新芽山谷) is its map line
+        entries, mains = main_entry(main)
+        state = quest_state(mains[0])
+        assert state.target == QuestTarget.find(10201024)
+        assert entries[1].goto == '新芽山谷'
+        assert len(entries) == 2
+
+    @image('story/tracker_fris.webp')
+    def test_fris(self, main: StoryQuest):
+        # In 弗利斯城邦 at night: 前往乌尔找到的地方, the side quest 米蒂的成人礼 with its map line
+        entries, mains = main_entry(main)
+        assert quest_state(mains[0]).target == QuestTarget.find(10201023)
+        assert entries[1].lines == ['法兰塔的请求']
+        assert entries[1].goto == '新芽山谷'

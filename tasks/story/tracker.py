@@ -39,7 +39,7 @@ WINDOW_TODAY = re.compile(r'[(（]?\s*在\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*
 # "{0}天后的{1}点到{2}点可继续进行"
 WINDOW_DAYS = re.compile(r'[(（]?\s*(\d+)\s*天后的\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*点' + GO_ON)
 # The yellow line of a target on another map, ui_task_main_goto 前往{0}
-GOTO_MAP = re.compile(r'^前往(.+)$')
+GOTO_MAP = re.compile(r'^\W*前往(.+)$')
 # The white diamond before each target, x 85-91 whatever the entry; a wrapped line has none. Pixels brighter than
 # 190 in all channels there: 18-21 before a target on world_day / world_night / st07, 0-2 before a wrapped line
 BULLET_X = (84, 93)
@@ -156,20 +156,24 @@ def tracker_entries(image, results):
         text = result.ocr_text.strip()
         if not text:
             continue
-        colour = line_colour(image, result.box)
+        # A target starts with its white bullet: a target, whatever is behind its text (live 12-04: a kibo's glowing
+        # blue spikes behind 带驮驮龙回去 made the line look coloured, a name)
+        bullet = has_bullet(image, result.box)
+        # 前往<map> under a target: the yellow line with a pin, its colour may not tell over a bright scene
+        matched = GOTO_MAP.match(text)
+        if not bullet and entries and entries[-1].lines and matched and MapPlane.find_ocr(matched.group(1)):
+            entries[-1].goto = matched.group(1)
+            continue
+        colour = None if bullet else line_colour(image, result.box)
         if colour is not None:
-            matched = GOTO_MAP.match(text)
-            if entries and entries[-1].lines and matched and MapPlane.find_ocr(matched.group(1)) is not None:
-                entries[-1].goto = matched.group(1)
-                continue
             entries.append(TrackerEntry(name=text, colour=colour, box=result.box))
             continue
         if not entries:
             # A white line above every name: the scene, or the entry above is out of the area
             continue
         entry = entries[-1]
-        # A target starts with its bullet, a line without one is the one above wrapped
-        if entry.lines and not has_bullet(image, result.box):
+        # A line without a bullet is the one above wrapped
+        if entry.lines and not bullet:
             entry.lines[-1] += text
         else:
             entry.lines.append(text)
