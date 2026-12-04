@@ -187,6 +187,14 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     # The place without a map of the last step done in one (MapPlane), None after steps outside
     story_indoors = None
 
+    @property
+    def WORLD_LEAVE_INDOORS(self):
+        """
+        World leaves a place without a map through the homestead when it needs a position (nav). Not for a step in
+        there: it walks to the quest's marker inside; a step outside leaves as every World task does.
+        """
+        return self.story_indoors is None
+
     """
     Walking: an area not opened yet
     """
