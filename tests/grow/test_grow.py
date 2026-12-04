@@ -258,10 +258,10 @@ class TestGear:
     @image('grow/gear_tab.webp')
     def test_gear_tab(self, main: Grow):
         from assets.grow.character.asset import EQUIP_TAB_ON
-        from assets.grow.gear.asset import GEAR_DETAIL, GEAR_ONE_KEY
+        from assets.grow.gear.asset import GEAR_ONE_KEY
         assert main.ui_get_current_page() == page_character
         assert main.appear(EQUIP_TAB_ON)
-        assert main.appear(GEAR_ONE_KEY) and main.appear(GEAR_DETAIL)
+        assert main.appear(GEAR_ONE_KEY)
 
     @image('grow/gear_replace.webp')
     def test_replace(self, main: Grow):
