@@ -139,3 +139,19 @@ class TestFollow:
         goal = next_goal(Quest.find(106016), QuestStep.find(1621))
         assert goal.position == (575.94, -297.02)
         assert goal.plane == 100000
+
+
+def test_follow_along_path():
+    # Following an NPC up the stairs of 弗利斯城 (live 12-04): where it is on its path is where the marker's distance
+    # puts it, from where it was on, and the walk goes to a few metres behind it
+    from tasks.story.story import follow_point, path_densify
+    path = path_densify([(0., 0.), (3., 0.)])
+    assert path == [(0., 0.), (1., 0.), (2., 0.), (3., 0.)]
+    line = path_densify([(0., 0.), (30., 0.)])
+    assert len(line) == 31
+    assert follow_point(line, (0., 0.), 5.) == 3, 'the first point within the slack'
+    assert follow_point(line, (0., 0.), 5., start=10) == 10, 'never back: the best fit from where it was'
+    # A path that comes back past the player: the first fit along it
+    loop = path_densify([(10., 0.), (20., 0.), (20., 10.), (0., 10.)])
+    assert loop[follow_point(loop, (0., 0.), 10.)] == (10., 0.)
+    assert follow_point(loop, (0., 0.), 10., start=5) > 30

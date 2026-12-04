@@ -107,6 +107,27 @@ class TestRecord:
 
 class TestResolve:
     @image('base/world_day.webp')
+    def test_scene_goto_done(self, main: StoryQuest):
+        # 跟随小麦穗游览弗利斯城 is 10201514 (go to 弗利斯城邦: the quest moves her out of the manor), 10201515 (the
+        # follow) and 10201516: on 弗利斯城邦 already, the go-to is done (live 12-04: taken for the go-to, the follow
+        # was walked at as a fixed marker)
+        from tasks.map.keywords import MapPlane
+        from tasks.story.story import scene_goto
+        from tasks.story.tracker import same_text
+        quest = Quest.find(102015)
+        target = QuestTarget.find(10201514)
+        assert scene_goto(quest, target) == 101000
+        assert scene_goto(quest, QuestTarget.find(10201515)) == 0
+        read = QuestState(quest=quest, target=target, text='跟随小麦穗游览弗利斯城',
+                          candidates=same_text(quest, target))
+        main.story_progress = QuestState(quest=quest, target=QuestTarget.find(10201513))
+        main.world_position = lambda: (MapPlane.find(101000), (180., 625.))
+        assert main.story_resolve(read).target.id == 10201515
+        # Still inside the manor: the go-to is the open step
+        main.world_position = lambda: None
+        assert main.story_resolve(read).target.id == 10201514
+
+    @image('base/world_day.webp')
     def test_after_progress(self, main: StoryQuest, tmp_path, monkeypatch):
         # 前往庄园 is the line of 10201026 and 10201027; StoryQuest did 10201027 last: not back to 10201026
         from tasks.story.tracker import same_text
@@ -149,8 +170,31 @@ class TestRunEnd:
         # (production 12-04)
         st = state(102015, 10201513)
         st.goto = '弗利斯领主家'
-        walked = []
+        walked, entered = [], []
         main.story_walk_marker = lambda *args, **kwargs: walked.append(1)
+        # The quest panel's teleport did not take her in
+        main.story_enter = lambda s: entered.append(s) or False
         main.story_step(st)
-        assert main.story_blocker == 'outside'
+        assert entered and main.story_blocker == 'outside'
         assert not walked
+        # It did: the marker inside (the HUD of the test stays as it is)
+        main.device.screenshot = lambda: main.device.image
+        main.story_blocker = ''
+        main.story_enter = lambda s: True
+        main.story_act = lambda *args, **kwargs: False
+        main.story_step(st)
+        assert walked and not main.story_blocker
+
+
+class TestEnter:
+    @image('story/quest_panel.webp')
+    def test_panel(self, main: StoryQuest):
+        # A tap on the quest in the HUD tracker: the big map on its target, the quest's panel with 前往 (live 12-04)
+        from assets.story.quest.asset import QUEST_PANEL_GOTO
+        assert main.appear(QUEST_PANEL_GOTO)
+
+    @image('story/quest_teleport_dialog.webp')
+    def test_teleport_dialog(self, main: StoryQuest):
+        # 当前并未身处「弗利斯领主家」，是否传送至附近? : the game's free teleport, confirmed
+        assert main.handle_quest_popup()
+        assert [str(c) for c in main.device.clicks] == ['POPUP_CONFIRM']

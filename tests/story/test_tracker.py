@@ -264,3 +264,15 @@ def test_count_progress():
     assert not zero.same(one)
     assert zero.same(QuestState(quest=quest, target=target, text='在客厅中四处走走 0/4'))
     assert zero.same(QuestState(quest=quest, target=target, text='在客厅中四处走走'))
+
+
+def test_line_cut_short():
+    # The HUD marker over the end of the line is blanked before the OCR (live 12-04): the read starts the target's text
+    from tasks.story.tracker import match_target, same_text
+    quest = Quest.find(102015)
+    assert match_target(quest, '跟随小麦穗游览克') == QuestTarget.find(10201514)
+    assert match_target(quest, '跟随小麦穗游览') == QuestTarget.find(10201514)
+    assert match_target(quest, '游览卡尔侬疗养') == QuestTarget.find(10201517)
+    assert match_target(quest, '跟随') is None, 'too short to tell'
+    # 10201516 has the line too, its node is not in the play (no node leads to it, it leads nowhere)
+    assert [t.id for t in same_text(quest, QuestTarget.find(10201514))] == [10201514, 10201515]
