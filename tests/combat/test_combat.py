@@ -341,6 +341,22 @@ class TestHudState:
         assert main.is_hp_bar()
         assert main.hp_ratio() == 1.
 
+    @image('combat/hp_blue.webp')
+    def test_blue_bar(self, main: CombatState):
+        # 塑流圜影VII, the bar drawn light blue while a buff of the team is up: 2999/4116, the lost part lavender
+        assert main.is_hp_bar()
+        assert abs(main.hp_ratio() - 0.729) < 0.01
+
+    @image('combat/skill_moyin_one.webp')
+    def test_blue_bar_full(self, main: CombatState):
+        assert main.is_hp_bar()
+        assert main.hp_ratio() == 1.
+
+    @image('combat/defeat.webp')
+    def test_no_bar_defeat(self, main: CombatState):
+        # DUEL DEFEAT: bright art where the bar would be, no dark edges around it
+        assert not main.is_hp_bar()
+
     @image('combat/enemy_cutin.webp')
     def test_no_bar_cutin(self, main: CombatState):
         # A skill cut-in hides the HUD: no reading, not an empty bar
