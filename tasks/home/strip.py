@@ -100,6 +100,10 @@ class HomeStrip(HomeUI):
         """
         Drag a strip by six cells. A drag holds before releasing, so the strip does not fling.
 
+        Not a DragList (module/ui/draggable_list.py): every search of the seeds and the food rewinds the strip
+        first, and a DragList tells its end after 3 s of drags that do not move it. A strip does not snap, a drag of
+        six cells moves it unless it is at its end, so here the first drag that does not move it is the end.
+
         Args:
             strip (tuple): (x1, y1, x2, y2) of the strip
             forward (bool): True to show the stacks after the visible ones, False to go back to the start

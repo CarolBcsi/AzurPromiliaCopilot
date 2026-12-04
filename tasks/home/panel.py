@@ -1,0 +1,376 @@
+"""
+The production panel of 建筑管理: one screen for the cooking pot, the 工作台, the 熔炉 and every production building
+(SRC: one mixin per screen, CombatPrepare; ALAS: IslandUI).
+
+    | building, queue of 4 rows | tabs, recipes | the card of the selected recipe: name, 拥有数量, materials, quantity |
+
+- The queue: a row is 空闲中, working (made/total and the time left) or 制作完成! with a basket to take the goods.
+- The tabs (烹饪锅: 近期 全部 恢复 战斗 生存; 工作台: 生产 装饰 商品 冒险) sit centred over the recipes, 96 px
+  apart; the selected one is drawn orange. A building of one tab shows none.
+- The recipes: a grid with the name under each picture, or a list with the name in each cell (HomeBuilding.list_type
+  2); dragged up for the ones further down.
+- The card: the quantity between MIN - and + is a number field, a tap opens the input box of Android. The card of a
+  dish has its quality and effects above it, its quantity row is 12 px higher than the one of goods: PANEL_MIN tells.
+"""
+import re
+
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+from assets.home.cook.asset import COOK_FINISHED, COOK_IDLE, COOK_START
+from assets.home.produce.asset import PANEL_MIN
+from module.base.button import ClickButton, get_button
+from module.ocr.keyword import normalize
+from module.ocr.ocr import Digit, Duration, Ocr
+from module.ui.draggable_list import DragList
+from module.ui.switch import Switch
+from tasks.base.page import page_home_produce
+from tasks.home.base import HomeUI
+from tasks.home.ocr import NeedCounter
+
+# The recipes in the middle, under the tabs if the building has some
+OCR_PANEL_RECIPES = Ocr((345, 120, 825, 640), name='OCR_PANEL_RECIPES')
+PANEL_RECIPES = DragList('PANEL_RECIPES', (345, 175, 825, 640))
+# The card: name with its quality ("普通小份波波饼"), "拥有数量: 10", owned/needed under each material along a curved
+# path ("2850/3", "2.1万/1")
+OCR_PANEL_NAME = Ocr((866, 146, 1001, 169), name='OCR_PANEL_NAME')
+OCR_PANEL_STOCK = Digit((865, 171, 977, 193), name='OCR_PANEL_STOCK')
+OCR_PANEL_MATERIALS = Ocr((845, 255, 1060, 385), name='OCR_PANEL_MATERIALS')
+REGEX_MATERIAL = re.compile(r'(\d+(?:\.\d+)?)(万?)/(\d+)')
+# The qualities a dish is named with on its card, 1 to 5
+DISH_QUALITIES = ('普通', '优质', '卓越', '完美', '臻品')
+# The queue: 空闲中 of the first row at y=395, a working row shows made/total and the time left
+PANEL_QUEUE = ClickButton((150, 370, 345, 645), name='PANEL_QUEUE')
+PANEL_ROWS = 4
+PANEL_ROW_Y = 395
+PANEL_ROW_PITCH = 66
+# Tabs, centred on x=585 above the recipes, the selected one orange
+PANEL_TAB_CENTRE = 585
+PANEL_TAB_PITCH = 96
+PANEL_TAB_Y = (115, 170)
+
+
+def parse_material(text):
+    """
+    Args:
+        text (str): "2850/3", "2.1万/1", "0/2"
+
+    Returns:
+        tuple[int, int] | None: (owned, needed of one product), owned rounded down as shown
+    """
+    result = REGEX_MATERIAL.search(text.replace(',', '').replace(' ', ''))
+    if result is None:
+        return None
+    owned = float(result.group(1)) * (10000 if result.group(2) else 1)
+    return int(owned), int(result.group(3))
+
+
+class PanelTabs(Switch):
+    """
+    The tabs of a panel, `count` of them (5 on the cooking pot, 4 on the 工作台), state = index. The selected tab is
+    drawn orange: get() counts the orange of each tab instead of an asset of every tab of every building.
+    """
+
+    def __init__(self, count):
+        super().__init__(name=f'PanelTabs{count}', is_selector=True)
+        for index in range(count):
+            x = int(PANEL_TAB_CENTRE + PANEL_TAB_PITCH * (index - (count - 1) / 2))
+            button = ClickButton((x - 30, PANEL_TAB_Y[0], x + 30, PANEL_TAB_Y[1]), name=f'PANEL_TAB_{index}')
+            self.add_state(index, check_button=button, click_button=button)
+
+    def get(self, main):
+        image = main.device.image
+        for data in self.state_list:
+            x1, y1, x2, y2 = data['check_button'].area
+            area = image[y1:y2, x1:x2].astype(int)
+            r, g, b = area[..., 0], area[..., 1], area[..., 2]
+            orange = ((r - b > 70) & (r > 180) & (g > 90) & (g < 190)).sum()
+            if orange > 150:
+                return data['state']
+        return 'unknown'
+
+
+class ProductionPanel(HomeUI):
+    def panel_idle_rows(self):
+        """
+        Returns:
+            int: Rows of the queue showing 空闲中
+        """
+        return len(self.match_multi(COOK_IDLE, search=PANEL_QUEUE.area))
+
+    def panel_finished_rows(self):
+        """
+        Returns:
+            list[ClickButton]: The baskets of the rows showing 制作完成!
+        """
+        return self.match_multi(COOK_FINISHED, search=None)
+
+    def panel_collect(self):
+        """
+        Take the finished goods of the queue, rows are needed free.
+
+        Returns:
+            int: Rows taken
+
+        Pages:
+            in: page_home_produce
+            out: page_home_produce
+        """
+        taken = 0
+        # the basket fades out a moment after the click
+        empty = Timer(1.5, count=3)
+        for _ in self.loop(skip_first=False):
+            if not self.on_page(page_home_produce):
+                empty.clear()
+                continue
+            rows = self.panel_finished_rows()
+            if not rows:
+                empty.start()
+                if empty.reached():
+                    break
+                continue
+            empty.clear()
+            if self.click_interval(rows[0], interval=2):
+                logger.info(f'Take finished goods at {rows[0].area}')
+                taken += 1
+        return taken
+
+    def panel_finish_times(self):
+        """
+        Returns:
+            list[int]: Seconds until each working row of the queue is done, the idle rows left out
+
+        Pages:
+            in: page_home_produce, finished goods taken
+        """
+        idle = [b.area[1] for b in self.match_multi(COOK_IDLE, search=PANEL_QUEUE.area)]
+        out = []
+        for row in range(PANEL_ROWS):
+            y = PANEL_ROW_Y + PANEL_ROW_PITCH * row
+            if any(abs(y - i) < 15 for i in idle):
+                continue
+            left = Duration((236, y + 10, 330, y + 32), name='OCR_ROW_TIME').ocr_single_line(self.device.image)
+            out.append(int(left.total_seconds()) or 60)
+        return out
+
+    def panel_busy_seconds(self):
+        """
+        Returns:
+            int: Seconds until every working row of the queue is done, 0 if every row is idle
+        """
+        return max(self.panel_finish_times(), default=0)
+
+    def panel_selected(self, name):
+        """
+        Args:
+            name (str): Name of a recipe, a dish is shown with its quality in front (普通小份波波饼)
+        """
+        text, target = normalize(OCR_PANEL_NAME.ocr_single_line(self.device.image)), normalize(name)
+        return text == target or (text.endswith(target) and text[:-len(target)] in DISH_QUALITIES)
+
+    def panel_recipe_cell(self, name, grid=True):
+        """
+        Args:
+            name (str):
+            grid (bool): The name under the picture, else inside the cell of a list
+
+        Returns:
+            ClickButton | None: The cell of a recipe in view
+        """
+        target = normalize(name)
+        for result in OCR_PANEL_RECIPES.detect_and_ocr(self.device.image):
+            # neighbouring captions may come back as one line, "大块头炭烤肉 红萝排骨汤"
+            parts = result.ocr_text.split()
+            for index, part in enumerate(parts):
+                if normalize(part) != target:
+                    continue
+                x1, y1, x2, y2 = result.box
+                if grid:
+                    # the picture above its caption
+                    width = (x2 - x1) / len(parts)
+                    x = int(x1 + width * (index + 0.5))
+                    return ClickButton((x - 30, y1 - 70, x + 30, y1 - 20), name=f'RECIPE_{name}')
+                return ClickButton(result.box, name=f'RECIPE_{name}')
+        return None
+
+    def panel_select(self, name, tab=None, tabs=0, grid=True):
+        """
+        Select a recipe: its tab, then its cell, dragging the recipes down while it is not in view and back up from
+        the end of the list (a search before may have left it down).
+
+        Args:
+            name (str): Name of the recipe
+            tab (int): Index of its tab, None for a building of one tab
+            tabs (int): Tabs of the building
+            grid (bool): The recipes are a grid, else a list
+
+        Returns:
+            bool: If the card shows it
+
+        Pages:
+            in: page_home_produce
+        """
+        if self.panel_selected(name):
+            return True
+        logger.info(f'Select recipe {name}')
+        if tab is not None and tabs > 1:
+            PanelTabs(tabs).set(tab, main=self)
+        forward = True
+        ends = 0
+        for _ in self.loop(skip_first=False, timeout=40):
+            if self.panel_selected(name):
+                return True
+            cell = self.panel_recipe_cell(name, grid=grid)
+            if cell is not None:
+                self.click_interval(cell, interval=2)
+                continue
+            if not PANEL_RECIPES.drag(self, forward=forward):
+                ends += 1
+                if ends >= 2:
+                    break
+                forward = not forward
+        logger.warning(f'Recipe {name} not found')
+        return False
+
+    def panel_quantity_row(self):
+        """
+        Returns:
+            int: y of the middle of the quantity row of the card, 0 if the card shows none
+
+        Pages:
+            in: page_home_produce, a recipe selected
+        """
+        if not self.appear(PANEL_MIN):
+            return 0
+        _, y1, _, y2 = get_button(PANEL_MIN).button
+        return (y1 + y2) // 2
+
+    def panel_quantity_ocr(self, y):
+        """
+        Returns:
+            Digit: The number of the quantity field of the row at `y`, read on the field itself (a box on its edge
+                read 29 as 20)
+        """
+        return Digit((960, y - 13, 1045, y + 13), name='OCR_PANEL_QUANTITY')
+
+    def panel_quantity_min(self):
+        """
+        Tap MIN: the quantity 1, the counters of the materials show the needs of one product.
+
+        Returns:
+            bool: If the field shows 1
+
+        Pages:
+            in: page_home_produce, a recipe selected
+        """
+        for _ in self.loop(skip_first=False, timeout=6):
+            y = self.panel_quantity_row()
+            if not y:
+                continue
+            if self.panel_quantity_ocr(y).ocr_single_line(self.device.image) == 1:
+                return True
+            self.click_interval(PANEL_MIN, interval=2)
+        logger.warning('The quantity did not go to 1')
+        return False
+
+    def panel_set_quantity(self, quantity):
+        """
+        Type the quantity into the number field of the card.
+
+        Returns:
+            bool: If the card shows the quantity
+
+        Pages:
+            in: page_home_produce, a recipe selected
+            out: page_home_produce
+        """
+        y = 0
+        for _ in self.loop(skip_first=False, timeout=3):
+            y = self.panel_quantity_row()
+            if y:
+                break
+        if not y:
+            logger.warning('No quantity on the card')
+            return False
+        field = ClickButton((955, y - 16, 1050, y + 17), name='PANEL_QUANTITY')
+        letter = self.panel_quantity_ocr(y)
+        if self.ui_input_number(quantity, button=field, letter=letter):
+            return True
+        logger.error(f'Bug: quantity {quantity} not set, the field reads {letter.ocr_single_line(self.device.image)}')
+        self.bug_capture('panel_quantity')
+        return False
+
+    def panel_materials(self, needs=()):
+        """
+        Args:
+            needs (list[int]): The amounts the recipe may need of one material, to read counters missing their slash
+
+        Returns:
+            list[tuple[int, int]]: (owned, needed) of each material of the card, along its path
+        """
+        out = []
+        for result in sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0]):
+            if '万' in result.ocr_text or not re.search(r'\d', result.ocr_text):
+                counter = parse_material(result.ocr_text)
+            else:
+                # the loose read may take the slash for a digit ("67/1" -> "6771"), the ink is read again tightly
+                x1, y1, x2, y2 = result.box
+                ocr = NeedCounter((x1, y1 - 1, x2, y2 + 1), needs=needs, name='OCR_PANEL_MATERIAL')
+                owned, _, need = ocr.ocr_single_line(self.device.image)
+                counter = (owned, need) if need else None
+            if counter is not None:
+                out.append(counter)
+        return out
+
+    def panel_card(self, needs, quantity=True):
+        """
+        The card at the quantity 1, read until its counters show the needs of one product.
+
+        Args:
+            needs (list[int]): What one product needs of each material, in any order
+            quantity (bool): The card has a quantity row; the card of a building (工作台, tab 生产) has none, it makes
+                one at a time
+
+        Returns:
+            tuple[int, list[tuple[int, int]]] | None: The stock of the product and (owned, needed) of each material
+                along the card, None if they are unreadable
+
+        Pages:
+            in: page_home_produce, a recipe selected
+        """
+        if quantity and not self.panel_quantity_min():
+            return None
+        materials = []
+        for _ in self.loop(skip_first=False, timeout=3):
+            # the card fades the new numbers in
+            materials = self.panel_materials(sorted(needs))
+            if sorted(need for _, need in materials) == sorted(needs):
+                return OCR_PANEL_STOCK.ocr_single_line(self.device.image), materials
+        logger.warning(f'Materials unreadable: {materials}, expect {sorted(needs)}')
+        return None
+
+    def panel_start(self):
+        """
+        Start the batch of the card on a free row.
+
+        Returns:
+            bool: If a row took it
+
+        Pages:
+            in: page_home_produce, the card at its quantity
+            out: page_home_produce
+        """
+        idle = self.panel_idle_rows()
+        if not idle:
+            logger.info('No free row in the queue')
+            return False
+        for _ in self.loop(skip_first=False, timeout=10):
+            # the materials are taken at once, the row shows the batch a moment later
+            if self.panel_idle_rows() < idle or self.panel_finished_rows():
+                return True
+            if self.appear_then_click(COOK_START, interval=3):
+                continue
+            if self.ui_additional():
+                continue
+        logger.warning('The batch did not start')
+        return False

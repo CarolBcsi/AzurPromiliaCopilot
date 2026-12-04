@@ -3,7 +3,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import GET_REWARD, POPUP_CANCEL, POPUP_CONFIRM, PREMIUM_FURNITURE_CHECK
+from assets.base.popup.asset import GET_REWARD, IME_CHECK, POPUP_CANCEL, POPUP_CONFIRM, PREMIUM_FURNITURE_CHECK
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.kiboduel.asset import DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE
 from assets.story.asset import (
@@ -30,6 +30,21 @@ class PopupHandler(ModuleBase):
             bool: If clicked
         """
         if self.appear_then_click(GET_REWARD, interval=interval):
+            return True
+        return False
+
+    def handle_ime(self, interval=2):
+        """
+        The input box of Android (a number field of the game, its keyboard) left open over the game, e.g. by a run
+        stopped while it typed (production 2026-12-04 06:34, the furnace): BACK closes it, the game keeps what its
+        field had.
+
+        Returns:
+            bool: If closed
+        """
+        if self.appear(IME_CHECK, interval=interval):
+            logger.info('The input box of Android is open, close it')
+            self.device.key_back()
             return True
         return False
 

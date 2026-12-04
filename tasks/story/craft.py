@@ -8,14 +8,14 @@ and collected. The quest hands over the materials of its own dishes (the reward 
 """
 from alasio.logger import logger
 
-from assets.home.cook.asset import COOK_START
 from tasks.base.page import page_home_cook
-from tasks.home.cook import OCR_COOK_MATERIAL, OCR_COOK_STOCK, HomeCook
+from tasks.home.cook import COOK_TAB_ALL, COOK_TABS, HomeCook
 from tasks.home.keywords import HomeCooking
 
 # HaveCommonItem of task_condition: '12041|<item>|<count>'
 HAVE_ITEM = '12041'
-# Seconds to wait for the batch to be cooked and collected: 10 s a dish
+# Seconds the story waits at the pot: for a busy row to free up, for its own batch to be cooked (a dish of the
+# story takes 10 s)
 STORY_COOK_WAIT = 120
 
 
@@ -49,6 +49,19 @@ def cooking_of(item):
 
 
 class StoryCraft(HomeCook):
+    def story_cook_wait(self, seconds):
+        """
+        Wait for a row of the queue to finish, then take what is done.
+
+        Pages:
+            in: page_home_cook
+            out: page_home_cook
+        """
+        for _ in self.loop(timeout=seconds):
+            if self.panel_finished_rows():
+                break
+        self.panel_collect()
+
     def story_cook(self, item, count):
         """
         Have `count` of a dish: cook the rest at the pot.
@@ -58,7 +71,8 @@ class StoryCraft(HomeCook):
             count (int):
 
         Returns:
-            bool: True if the dishes are there or cooked, False if the recipe or its materials are missing
+            bool: True if the dishes are there or cooked, False if the recipe, its materials or a free row is
+                missing
 
         Pages:
             in: Any
@@ -70,35 +84,29 @@ class StoryCraft(HomeCook):
             return False
         logger.hr(f'Story cook {recipe.cn} x{count}', level=2)
         self.ui_ensure(page_home_cook)
-        for _ in self.loop(skip_first=False, timeout=3):
-            if self.appear(COOK_START):
-                break
-        self.cook_collect()
-        if not self.cook_select_recipe(recipe):
+        self.panel_collect()
+        if not self.panel_select(recipe.cn, tab=COOK_TAB_ALL, tabs=COOK_TABS):
             return False
-        # the card fades in the numbers of the recipe
-        for _ in self.loop(skip_first=False, timeout=1):
-            pass
-        stock = OCR_COOK_STOCK.ocr_single_line(self.device.image)
-        owned, _, total = OCR_COOK_MATERIAL.ocr_single_line(self.device.image)
-        need = recipe.materials[0].amount
-        logger.attr('StoryCook', f'{recipe.cn}: have {stock}/{count}, material {owned}, {need} a dish')
+        card = self.panel_card([m.amount for m in recipe.materials])
+        if card is None:
+            return False
+        stock, materials = card
+        logger.attr('StoryCook', f'{recipe.cn}: have {stock}/{count}, materials {materials}')
         if stock >= count:
             return True
         quantity = count - stock
-        if total <= 0 or owned < need * quantity:
-            logger.warning(f'Story cook: material {owned} is not enough for {quantity} x {need}')
+        short = [(owned, need) for owned, need in materials if owned < need * quantity]
+        if short:
+            logger.warning(f'Story cook: materials {short} are not enough for {quantity}')
             return False
-        if not self.cook_idle_rows():
-            self.cook_wait(STORY_COOK_WAIT)
-        quantity = self.cook_set_quantity(quantity)
-        idle = self.cook_idle_rows()
-        for _ in self.loop(skip_first=False):
-            if self.cook_idle_rows() < idle or self.cook_finished_rows():
-                break
-            if self.appear_then_click(COOK_START, interval=3):
-                continue
-            if self.ui_additional():
-                continue
-        self.cook_wait(min(STORY_COOK_WAIT, 10 + 10 * quantity))
+        if not self.panel_idle_rows():
+            # the account's own batches fill the queue: wait only if one is about done
+            busy = min(self.panel_finish_times(), default=0)
+            if busy > STORY_COOK_WAIT:
+                logger.warning(f'Story cook: no free row for {busy}s')
+                return False
+            self.story_cook_wait(busy + 5)
+        if not self.panel_set_quantity(quantity) or not self.panel_start():
+            return False
+        self.story_cook_wait(min(STORY_COOK_WAIT, 5 + recipe.time * quantity))
         return True

@@ -1053,9 +1053,9 @@ class Generator:
         self.finish('shop', [shop_module, goods_module])
 
     def gen_grow(self):
-        """Level curves and breakthrough ranks of characters, kibo and 灵子, experience items, world difficulties"""
+        """Level curves of characters, kibo and 灵子, the 灵子 breakthrough ranks, experience items, world levels"""
         def condition(text, kind):
-            # '2004|20' -> 20 for kind 2004 (星识等级), '2009|3' -> 3 for kind 2009 (世界难度)
+            # '2004|20' -> 20 for kind 2004 (星识等级), '2009|3' -> 3 for kind 2009 (世界等级, world_difficulty)
             parts = str(text or '').split('|')
             return _int(parts[1]) if len(parts) > 1 and _int(parts[0]) == kind else 0
 
@@ -1070,17 +1070,17 @@ class Generator:
                 for r in sorted(rows, key=lambda r: r['rank']))
 
         def same(records, what):
-            # The game gives every character (every 灵子 of a rarity) the same ranks, one line stands for all
+            # The game gives every 灵子 of a rarity the same ranks, one line stands for all
             signatures = {json.dumps(r['ranks'], sort_keys=True) for r in records}
             if len(signatures) != 1:
                 raise SystemExit(f'{what}: ranks differ between rows, GrowLine needs one line per row')
             return records[0]['ranks']
 
         module = self.module('grow', 'line', ['GrowLine', 'LevelStep', 'RankStep'])
-        heroes = self.data.load('heroes')
+        # A character's level cap is the 星识 condition of its levels alone: the client never reads hero_rank (the
+        # projection leaves it out) and its rank pages (临阶, talent_rank) need a level but cap none
         module.add('GrowLine', 'GrowLine_1', comment='角色', id=1, name='GrowLine_1', cn='角色', en='',
-                   jp='キャラクター', kind='hero', rarity=0, levels=levels(self.data.load('hero_levels')),
-                   ranks=ranks(same(heroes, 'heroes')))
+                   jp='キャラクター', kind='hero', rarity=0, levels=levels(self.data.load('hero_levels')), ranks=())
         module.add('GrowLine', 'GrowLine_2', comment='奇波', id=2, name='GrowLine_2', cn='奇波', en='', jp='キボ',
                    kind='kibo', rarity=0, levels=levels(self.data.load('kibo_levels')), ranks=())
         souls = defaultdict(list)

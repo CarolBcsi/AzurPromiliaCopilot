@@ -424,8 +424,12 @@ page_feed = Page(FEED_CHECK)
 page_feed.link(MENU_BACK, destination=page_kibo)
 page_feed_refund.link(FEED_REFUND_CLOSE, destination=page_feed)
 # 编队: the team of the main menu, or the kibo of a member opened from 角色; never changed here, only left
+# (and read: the profession tags of the members, tasks/battle_pass/soul.py)
+from assets.battle_pass.asset import MENU_GOTO_TEAM  # noqa: E402
+
 page_team = Page(TEAM_CHECK)
 page_team.link(MENU_CLOSE, destination=page_menu)
+page_menu.link(MENU_GOTO_TEAM, destination=page_team)
 
 """
 Story (tasks/story): the quest log 任务 and the dialog 时间调整.

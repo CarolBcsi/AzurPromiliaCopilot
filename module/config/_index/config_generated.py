@@ -19,6 +19,7 @@ if t.TYPE_CHECKING:
     from ..reward import reward_model as reward
     from ..shop import shop_model as shop
     from ..story import story_model as story
+    from ..tool import tool_model as tool
 
 
 # This file was auto-generated, do not modify it manually. To generate:
@@ -84,13 +85,22 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCollect: "home.HomeCollect"
     HomeFarm: "home.HomeFarm"
     HomeBuild: "home.HomeBuild"
-    HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
-    HomeHatch: "home.HomeHatch"
     HomeLabour: "home.HomeLabour"
     HomeForge: "home.HomeForge"
-    HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
+
+    # ----- HomeCook -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeCook: "home.HomeCook"
+
+    # ----- HomeHatch -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeHatch: "home.HomeHatch"
+
+    # ----- HomeProduce -----
+    # Scheduler: "alasio.SchedulerU04"
+    HomeProduce: "home.HomeProduce"
 
     """
     ========== nav: gather ==========
@@ -107,6 +117,7 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- BattlePass -----
     # Scheduler: "alasio.SchedulerEnableU04"
+    BattlePass: "reward.BattlePass"
 
     # ----- Freebies -----
     # Scheduler: "alasio.SchedulerEnableU04"
@@ -173,6 +184,10 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: tool ==========
     """
 
+    # ----- Stroll -----
+    # Scheduler: "alasio.Scheduler"
+    Stroll: "tool.Stroll"
+
     """
     ========== nav: story ==========
     """
@@ -214,3 +229,6 @@ class ConfigGenerated(AlasioConfigBase):
     KiboEggWeek: "dashboard.KiboEggWeek"
     GrowTeamLevel: "dashboard.GrowTeamLevel"
     GrowCrystalExp: "dashboard.GrowCrystalExp"
+    StrollValley: "dashboard.StrollValley"
+    StrollCity: "dashboard.StrollCity"
+    StrollVillage: "dashboard.StrollVillage"

@@ -1,10 +1,7 @@
-import json
 import math
-import os
 from functools import cache
 
 from alasio.base.timer import Timer
-from alasio.ext import env
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
@@ -15,6 +12,7 @@ from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
 from tasks.home.keywords import HomeSeed
+from tasks.home.needs import needs_load
 from tasks.home.seed_shop import HomeSeedShop, plan_seed_purchase, seeds_wanted, stock_with_shop
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.icon import item_find
@@ -130,26 +128,14 @@ def plan_seeds(stock, queued, plots, hours, demand, reserve, free_slots, filler=
 
 def farm_demand(config):
     """
-    Crops the orders are short of, from the needs file the production plan writes.
+    Crops the homestead is short of, from the needs file (tasks/home/needs.py).
 
     Returns:
         dict[int, int]: Crop item id -> amount
     """
-    if config.is_template_config:
-        return {}
     crops = {seed_crop(seed)[0] for seed in HomeSeed.all() if seed_crop(seed)}
-    file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{config.config_name}.needs.json')
-    try:
-        with open(file, encoding='utf-8') as f:
-            items = json.load(f).get('items', {})
-    except (OSError, ValueError):
-        return {}
-    out = {}
-    for key, amount in items.items():
-        table, _, ident = key.partition(':')
-        if table == 'common_item' and ident.isdigit() and int(ident) in crops:
-            out[int(ident)] = int(amount)
-    return out
+    return {ident: amount for (table, ident), amount in needs_load(config).items()
+            if table == 'common_item' and ident in crops}
 
 
 def seed_item(seed):
@@ -354,24 +340,12 @@ class HomeFarm(HomeStrip, HomeSeedShop):
             out: page_home_seed, card closed
         """
         box = self.seed_card_area(SEED_CARD_QUANTITY)
-        typed = False
-        for _ in range(2):
-            self.device.click(ClickButton(box, name='SEED_QUANTITY'))
-            for _ in self.loop(skip_first=False, timeout=1.5):
-                if not self.appear(SEED_DEPOSIT):
-                    # the number input covers the card
-                    break
-            # a key per digit replaces the selected number, then Enter
-            keys = ' '.join(str(7 + int(d)) for d in str(quantity))
-            self.device.adb_shell(f'input keyevent {keys} 66')
-            for _ in self.loop(skip_first=False, timeout=3):
-                if self.get_seed_card() == seed and \
-                        Digit(box, name='OCR_SEED_QUANTITY').ocr_single_line(self.device.image) == quantity:
-                    typed = True
-                    break
-            if typed:
-                break
-        if not typed:
+
+        def letter(image):
+            # the number of the card of this seed, 0 on another card
+            return Digit(box, name='OCR_SEED_QUANTITY').ocr_single_line(image) if self.get_seed_card() == seed else 0
+
+        if not self.ui_input_number(quantity, button=ClickButton(box, name='SEED_QUANTITY'), letter=letter):
             logger.error(f'Bug: quantity {quantity} of {seed.cn} not set')
             self.bug_capture('seed_quantity')
             return 0
@@ -403,10 +377,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
                 self.seed_card_close()
                 return False
             if self.appear(SEED_CHECK):
-                timer = self.get_interval_timer(stack, interval=3)
-                if timer.reached():
-                    self.device.click(stack)
-                    timer.reset()
+                if self.click_interval(stack, interval=3):
                     clicked = True
                 continue
             if self.ui_additional():
@@ -451,7 +422,7 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         level = self.home_level()
         if level is None:
             return 0
-        return max(level.cap(2016) + level.cap(2033) - self.hub_chips.get('plots', 0), 0)
+        return max(level.plots - self.hub_chips.get('plots', 0), 0)
 
     def farm_buy_seeds(self, stock, queued, plots, hours, demand, free):
         """

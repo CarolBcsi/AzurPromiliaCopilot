@@ -114,7 +114,10 @@
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
       "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
       "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
-      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
+      "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
+      "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -146,15 +149,33 @@
       "HomeCollect": {"file": "home/home_model.py", "cls": "HomeCollect", "task": "Home"},
       "HomeFarm": {"file": "home/home_model.py", "cls": "HomeFarm", "task": "Home"},
       "HomeBuild": {"file": "home/home_model.py", "cls": "HomeBuild", "task": "Home"},
-      "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "Home"},
       "HomeFeed": {"file": "home/home_model.py", "cls": "HomeFeed", "task": "Home"},
-      "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "Home"},
       "HomeLabour": {"file": "home/home_model.py", "cls": "HomeLabour", "task": "Home"},
       "HomeForge": {"file": "home/home_model.py", "cls": "HomeForge", "task": "Home"},
-      "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "Home"},
       "HomeOrder": {"file": "home/home_model.py", "cls": "HomeOrder", "task": "Home"}
     },
     "config": {"task": ["Home"], "group": []}
+  },
+  "HomeCook": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "HomeCook"},
+      "HomeCook": {"file": "home/home_model.py", "cls": "HomeCook", "task": "HomeCook"}
+    },
+    "config": {"task": ["HomeCook"], "group": []}
+  },
+  "HomeHatch": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "HomeHatch"},
+      "HomeHatch": {"file": "home/home_model.py", "cls": "HomeHatch", "task": "HomeHatch"}
+    },
+    "config": {"task": ["HomeHatch"], "group": []}
+  },
+  "HomeProduce": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "HomeProduce"},
+      "HomeProduce": {"file": "home/home_model.py", "cls": "HomeProduce", "task": "HomeProduce"}
+    },
+    "config": {"task": ["HomeProduce"], "group": []}
   },
   "KiboCatch": {
     "group": {
@@ -185,7 +206,8 @@
   },
   "BattlePass": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "BattlePass"}
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "BattlePass"},
+      "BattlePass": {"file": "reward/reward_model.py", "cls": "BattlePass", "task": "BattlePass"}
     },
     "config": {"task": ["BattlePass"], "group": []}
   },
@@ -221,6 +243,13 @@
       "StoryQuest": {"file": "story/story_model.py", "cls": "StoryQuest", "task": "StoryQuest"}
     },
     "config": {"task": ["StoryQuest"], "group": []}
+  },
+  "Stroll": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "Stroll"},
+      "Stroll": {"file": "tool/tool_model.py", "cls": "Stroll", "task": "Stroll"}
+    },
+    "config": {"task": ["Stroll"], "group": []}
   },
   "DeviceCheck": {
     "group": {},
@@ -262,7 +291,10 @@
       "KiboShell": {"file": "dashboard/dashboard_model.py", "cls": "KiboShell", "task": "Dashboard"},
       "KiboEggWeek": {"file": "dashboard/dashboard_model.py", "cls": "KiboEggWeek", "task": "Dashboard"},
       "GrowTeamLevel": {"file": "dashboard/dashboard_model.py", "cls": "GrowTeamLevel", "task": "Dashboard"},
-      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"}
+      "GrowCrystalExp": {"file": "dashboard/dashboard_model.py", "cls": "GrowCrystalExp", "task": "Dashboard"},
+      "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
+      "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
+      "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

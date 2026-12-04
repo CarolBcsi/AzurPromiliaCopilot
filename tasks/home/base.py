@@ -7,8 +7,8 @@ from assets.home.labour.asset import LABOUR_FILTER_CHECK
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.ui import UI
-from tasks.gather import needs as gather_needs
 from tasks.home.keywords import HomeLevel
+from tasks.home.needs import needs_save
 
 # Satiety counter above the 奇波餐桌 button of the hub, "550/12400". It is centred, more digits widen it both ways
 OCR_HUB_SATIETY = DigitCounter((816, 565, 922, 591), name='OCR_HUB_SATIETY')
@@ -19,6 +19,29 @@ HUB_CHIPS = {'未派驻': 'workers', '未开垦': 'plots', '未放养': 'pasture
 LABOUR_FILTER_CLOSE = ClickButton((1222, 105, 1255, 138), name='LABOUR_FILTER_CLOSE')
 # Level badge on top of the 收获物品 receipt
 OCR_HOME_LEVEL = Digit((610, 72, 670, 118), name='OCR_HOME_LEVEL')
+
+
+def home_arg(config, group, arg, default):
+    """
+    An arg of a group of the Home task, also for the tasks of its chores (HomeCook plans with the feeding of Home)
+
+    Args:
+        config (Config):
+        group (str): e.g. 'HomeFeed'
+        arg (str): e.g. 'TargetSatiety'
+        default: If the arg can not be read
+    """
+    if config.task == 'Home':
+        return getattr(getattr(config, group), arg)
+    return config.cross_get('Home', group, arg, default=default)
+
+
+def home_hours(config):
+    """
+    Returns:
+        int: Hours between two runs of the Home task (Home.RunInterval)
+    """
+    return home_arg(config, 'Home', 'RunInterval', 4)
 
 
 class HomeUI(UI):
@@ -130,20 +153,23 @@ class HomeUI(UI):
         self.record_satiety(*self.hub_satiety)
         level = self.home_level()
         if level is not None:
-            plots = level.cap(2016) + level.cap(2033)
-            self.config.HomePlots.set(max(plots - self.hub_chips['plots'], 0), plots)
+            self.config.HomePlots.set(max(level.plots - self.hub_chips['plots'], 0), level.plots)
             self.config.HomeWorkers.set(max(level.worker_max - self.hub_chips['workers'], 0), level.worker_max)
         return self.hub_chips
 
-    def home_needs_save(self):
+    def home_needs_save(self, source, make=None):
         """
-        Write what the orders and the building plan are short of into the needs file of Gather
-        (config/<config>.needs.json, see tasks/gather/needs.py), and call Gather if anything is.
+        Write what the chores of this task are short of into the needs file (tasks/home/needs.py), Gather brings
+        the raw materials of it; call Gather if anything is.
+
+        Args:
+            source (str): 'home' or 'orders'
+            make (dict[tuple[str, int], int]): Products the forge lacks, for HomeProduce
         """
         if self.home_needs is None or self.config.is_template_config:
             return
         short = {key: amount for key, amount in self.home_needs.items() if amount > 0}
-        gather_needs.save_needs(self.config.config_name, short)
+        needs_save(self.config, source, short, make=make)
         logger.attr('HomeNeeds', {f'{t}:{i}': n for (t, i), n in sorted(short.items())})
         if short:
             self.config.task_call('Gather', force_call=False)

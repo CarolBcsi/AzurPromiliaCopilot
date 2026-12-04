@@ -268,5 +268,41 @@
         "help": "Experience in all the 星脉结晶 in the bag"
       }
     }
+  },
+  "StrollValley": {
+    "_info": {
+      "zh-CN": {
+        "name": "逛街·新芽山谷",
+        "help": "全图逛街已经扫过的新芽山谷地面的比例，迷雾里和到不了的地方也算在总数里。"
+      },
+      "en-US": {
+        "name": "Stroll · 新芽山谷",
+        "help": "Share of the ground of 新芽山谷 the Full-map Stroll has swept; ground under fog or out of reach counts in the total."
+      }
+    }
+  },
+  "StrollCity": {
+    "_info": {
+      "zh-CN": {
+        "name": "逛街·弗利斯城邦",
+        "help": "全图逛街已经扫过的弗利斯城邦地面的比例，迷雾里和到不了的地方也算在总数里。"
+      },
+      "en-US": {
+        "name": "Stroll · 弗利斯城邦",
+        "help": "Share of the ground of 弗利斯城邦 the Full-map Stroll has swept; ground under fog or out of reach counts in the total."
+      }
+    }
+  },
+  "StrollVillage": {
+    "_info": {
+      "zh-CN": {
+        "name": "逛街·夏露露村",
+        "help": "全图逛街已经扫过的夏露露村地面的比例，迷雾里和到不了的地方也算在总数里。"
+      },
+      "en-US": {
+        "name": "Stroll · 夏露露村",
+        "help": "Share of the ground of 夏露露村 the Full-map Stroll has swept; ground under fog or out of reach counts in the total."
+      }
+    }
   }
 }

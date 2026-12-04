@@ -135,3 +135,15 @@ class GrowTeamLevel(a.DashboardDynamicTotal):
 
 class GrowCrystalExp(a.DashboardAmount):
     pass
+
+
+class StrollValley(a.DashboardProgress):
+    pass
+
+
+class StrollCity(a.DashboardProgress):
+    pass
+
+
+class StrollVillage(a.DashboardProgress):
+    pass

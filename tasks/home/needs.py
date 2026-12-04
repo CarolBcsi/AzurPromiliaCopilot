@@ -1,0 +1,79 @@
+"""
+What the homestead is short of, config/<config>.needs.json through ConfigFile:
+
+    {"version": 1, "time": 1796172000,
+     "items": {"common_item:303000": 40},          # the sum of the sources, read by Gather (tasks/gather/needs.py)
+     "sources": {"home": {...}, "orders": {...}},  # the part of each task: Home (buildings, forge), HomeProduce
+     "make": {"common_item:353016": 30}}           # products the forge lacks, made by HomeProduce
+
+Keys are "<table>:<id>", values amounts. Each task writes its own source; the other sources stay.
+"""
+import time
+
+from module.config.config_file import ConfigFile
+
+
+def needs_file(config):
+    return ConfigFile(config, 'needs')
+
+
+def needs_key(ref):
+    return f'{ref[0]}:{ref[1]}'
+
+
+def needs_ref(key):
+    """
+    Returns:
+        tuple[str, int] | None: (table, id) of a key, None if it is none
+    """
+    table, _, ident = key.partition(':')
+    if not table or not ident.isdigit():
+        return None
+    return table, int(ident)
+
+
+def needs_load(config, part='items'):
+    """
+    Args:
+        config (Config):
+        part (str): 'items' for everything short, 'make' for the products the forge lacks
+
+    Returns:
+        dict[tuple[str, int], int]: (table, id) -> amount, {} without a file
+    """
+    file = needs_file(config)
+    if config.is_template_config or not file.exists():
+        return {}
+    out = {}
+    for key, amount in file.load().get(part, {}).items():
+        ref = needs_ref(key)
+        if ref is not None and amount > 0:
+            out[ref] = int(amount)
+    return out
+
+
+def needs_save(config, source, short, make=None):
+    """
+    Write the part of a task, the parts of the others stay.
+
+    Args:
+        config (Config):
+        source (str): 'home' or 'orders'
+        short (dict[tuple[str, int], int]): (table, id) -> amount short
+        make (dict[tuple[str, int], int]): Products the forge lacks, None to keep the ones written before
+    """
+    if config.is_template_config:
+        return
+    file = needs_file(config)
+    data = file.load() if file.exists() else {}
+    sources = data.get('sources', {})
+    sources[source] = {needs_key(ref): int(n) for ref, n in sorted(short.items()) if n > 0}
+    items = {}
+    for part in sources.values():
+        for key, amount in part.items():
+            items[key] = items.get(key, 0) + amount
+    if make is None:
+        make = data.get('make', {})
+    else:
+        make = {needs_key(ref): int(n) for ref, n in sorted(make.items()) if n > 0}
+    file.save({'time': int(time.time()), 'items': items, 'sources': sources, 'make': make})

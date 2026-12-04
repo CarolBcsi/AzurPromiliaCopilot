@@ -58,9 +58,17 @@ class TestFarmMode:
 
     @image('home/scene_farm_mode_snap.webp')
     def test_snap(self, main: Home):
-        # a field made with the hoe: 25 of 44
+        # a field made with the hoe: 25 of 44; the character stands on it, the hoe is grey
+        from assets.home.scene.asset import FIELD_HOE_ON
         assert main.field_counts() == ((25, 44), (0, 20))
         assert main.appear(FARM_SNAP_ON)
+        assert not main.appear(FIELD_HOE_ON)
+
+    @image('home/scene_farm_mode.webp')
+    def test_hoe_lit(self, main: Home):
+        # free ground under the character: the hoe is lit
+        from assets.home.scene.asset import FIELD_HOE_ON
+        assert main.appear(FIELD_HOE_ON)
 
     @image('home/scene_farm_guide.webp')
     def test_guide(self, main: Home):
@@ -104,20 +112,45 @@ class TestSeedShop:
         assert main.appear(SHOP_BUY)
 
 
-class TestBuildFields:
-    def test_skip(self):
+class TestBuildSkip:
+    def test_nothing_waits(self):
         from module.config.config import Config
         from tasks.home.home import Home as H
         home = H.__new__(H)
         home.config = Config('template', task='Home')
         home.config.HomeLevel.Value = 36
-        # nothing to place
+        home.scene_enter = lambda: (_ for _ in ()).throw(AssertionError('scene entered'))
+        # nothing to place: the scene is not entered
         home.hub_chips = {'workers': 0, 'plots': 0, 'pasture': 12}
-        assert home.build_fields() == 0
-        # 14 to place, but the last try at this level found no free land
+        assert home.build() == 0
+
+    def test_every_spot_full(self, monkeypatch):
+        # 14 fields to place, but every spot was found full at these counts of the hub
+        from module.config.config import Config
+        from tasks.home import scene
+        from tasks.home.home import Home as H
+        from tasks.home.place import FIELD_SIZE, PlaceMemory
+        home = H.__new__(H)
+        home.config = Config('template', task='Home')
+        home.config.HomeLevel.Value = 36
         home.hub_chips = {'workers': 0, 'plots': 14, 'pasture': 12}
-        home.config.HomeBuild.NoLandLevel = 36
-        assert home.build_fields() == 0
+        home.nav_walk = lambda plane: None
+        home.scene_enter = lambda: (_ for _ in ()).throw(AssertionError('scene entered'))
+        memory = PlaceMemory(home.config)
+        memory.key = home.place_key(14)
+        home.place_memory = memory
+        for spot in home.build_spots(FIELD_SIZE):
+            memory.mark(spot, FIELD_SIZE)
+        monkeypatch.setattr(scene, 'PlaceMemory', lambda config: memory)
+        assert home.build() == 0
+        # a field removed by hand: 15 on the hub, the full spots are forgotten
+        home.hub_chips = {'workers': 0, 'plots': 15, 'pasture': 12}
+        entered = []
+        home.scene_enter = lambda: entered.append(True)
+        home.scene_leave = lambda: None
+        home.build_fields = lambda count: 0
+        home.build()
+        assert entered and not memory.full
 
 
 class TestBuildMode:
@@ -143,8 +176,17 @@ class TestBuildMode:
 
     @image('home/scene_area.webp')
     def test_shortcut(self, main: Home):
-        # the crafted 锻造铺 waits in the first cell of the 快捷栏
+        # the crafted 锻造铺 waits in the first cell of the 快捷栏, shown in the building areas
+        from assets.home.scene.asset import SHORTCUT_BAR
         assert main.build_shortcut_count() == 1
+        assert main.appear(SHORTCUT_BAR)
+
+    @image('home/scene_spawn.webp')
+    def test_no_shortcut(self, main: Home):
+        # the spawn lies outside the building areas: no 快捷栏, though the 耕作模式 pill shows
+        from assets.home.scene.asset import SHORTCUT_BAR
+        assert not main.appear(SHORTCUT_BAR)
+        assert main.appear(FARM_MODE_ENTER)
 
     @image('home/scene_forge_placed.webp')
     def test_placed(self, main: Home):
@@ -314,6 +356,21 @@ class TestPackFrames:
         assert self.settle([previous, melon, melon], HomeShopGoods.find(2010110))[0] == melon[0]
 
 
+class TestPackLimit:
+    @image('home/seed_pack_limit.webp')
+    def test_left_today(self, main: Home):
+        # 月麻种子*10 at 4 packs, past the 3 planned (live 2026-12-03 22:56); 本日限购: 5 left today
+        from tasks.home.seed_shop import OCR_PACK_LIMIT, OCR_PACK_NAME, OCR_PACK_QUANTITY, PACK_MINUS, PACK_PLUS
+        assert ocr(main, OCR_PACK_NAME) == '月麻种子*10'
+        assert ocr(main, OCR_PACK_QUANTITY) == 4
+        assert ocr(main, OCR_PACK_LIMIT) == 5
+        # - and + on both sides of the count
+        x, _ = center(PACK_MINUS)
+        assert 880 < x < 935
+        x, _ = center(PACK_PLUS)
+        assert 1110 < x < 1160
+
+
 class TestShopOpening:
     @image('home/seed_shop_opening.webp')
     def test_opening(self, main: Home):
@@ -331,3 +388,43 @@ class TestShopOpening:
     def test_menu_row(self, main: Home):
         from assets.home.scene.asset import TALK_SHOP_ROW
         assert main.appear(TALK_SHOP_ROW)
+
+
+class TestShortcut:
+    @image('home/scene_shortcut_four.webp')
+    def test_four(self, main: Home):
+        # 闪锡矿场, 磨坊, 孵化桩, 熔炉 crafted, one each
+        assert main.build_shortcut_cells() == {0: 1, 1: 1, 2: 1, 3: 1}
+
+    @image('home/scene_shortcut_first_empty.webp')
+    def test_first_placed(self, main: Home):
+        # the mine placed: its cell stays empty, the others do not move up
+        assert main.build_shortcut_cells() == {1: 1, 2: 1, 3: 1}
+        assert main.build_shortcut_count() == 3
+
+
+class TestPackLeft:
+    def main(self, clock, name):
+        import os
+        from alasio.base.image.imfile import image_load
+        from module.config.config import Config
+        from tasks.home.home import Home as H
+        from tests.sim import SimDevice
+        image = image_load(os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home', f'{name}.webp'))
+
+        class Panel(SimDevice):
+            def render(self):
+                return image
+
+        return H(Config('template', task='Home'), device=Panel(clock))
+
+    def test_capped(self, clock):
+        # 月麻种子*10, 本日限购: 5 left: a plan of 8 buys 5, a plan of 3 stays
+        main = self.main(clock, 'seed_pack_limit')
+        assert main.seed_shop_left(HEMP_PACK, 8) == 5
+        assert main.seed_shop_left(HEMP_PACK, 3) == 3
+
+    def test_other_pack(self, clock):
+        # the panel shows another pack: the plan stays, the settle taps the card again
+        main = self.main(clock, 'seed_pack_limit')
+        assert main.seed_shop_left(WHEAT_PACK, 8) == 8
