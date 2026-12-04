@@ -268,7 +268,7 @@ class ShopClerk(ShopUI):
             if g.price <= spendable and (budget is None or goods_class(g) == GACHA or g.price <= budget)
         ]
         if not affordable:
-            logger.info(f'Skip grid scan: balance {balance} (reserve {reserve}, budget {budget}) affords nothing wanted')
+            logger.info(f'Skip grid scan: balance {balance} (reserve {reserve}, budget {budget}) affords nothing')
             logger.attr('ShopPlan', 'nothing')
             logger.attr('ShopPlanned', 'nothing')
             logger.attr('ShopBought', 'nothing')
