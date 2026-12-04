@@ -61,6 +61,9 @@ class StubKibo(KiboCatch):
     def kibo_approach(self, bearing):
         self.approached.append(bearing)
 
+    def kibo_follower_away(self):
+        pass
+
 
 def record_at(tmp_path):
     return RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))

@@ -61,6 +61,8 @@ class KiboCatch(KiboCatchUI, World):
     kibo_caught = 0
     kibo_no_card = False
     kibo_record: RouteRecord = None
+    # If the follower kibo was out before the hunt put it away, None before the first spot
+    kibo_follower_was_out = None
     kibo_log: KiboSpotLog = None
 
     def kibo_missing(self):
@@ -140,6 +142,22 @@ class KiboCatch(KiboCatchUI, World):
             self.kibo_log.add(spot, caught=False)
             self.kibo_log.save()
 
+    def kibo_follower_away(self):
+        """
+        Put the follower kibo away for the hunt: a big follower stands next to the character and hides the kibo
+        around it (live 12-04: the 2 m wolf of the account filled a third of the screen); kibo_hunt brings it back.
+
+        Pages:
+            in: page_main
+        """
+        if self.kibo_follower_was_out is not None:
+            return
+        self.device.screenshot()
+        state = self.follower_state()
+        self.kibo_follower_was_out = state == 'out'
+        if state == 'out':
+            self.follower_set(False)
+
     def kibo_look(self):
         """
         Turn the camera round in steps until the name plate of a kibo shows on the world HUD.
@@ -202,6 +220,7 @@ class KiboCatch(KiboCatchUI, World):
         spot = stop.target
         kibo = target_species(spot) if spot is not None else None
         logger.hr(f'Kibo spot {kibo.cn if kibo else stop}', level=2)
+        self.kibo_follower_away()
         caught = 0
         for _ in range(SPOT_TRIES):
             bearing = self.kibo_look()
@@ -250,6 +269,7 @@ class KiboCatch(KiboCatchUI, World):
         self.kibo_caught = 0
         self.kibo_no_card = False
         self.kibo_record = record
+        self.kibo_follower_was_out = None
         try:
             for plan in self.kibo_plans(record, need):
                 run = self.route_run(plan, self.kibo_stop, record=record)
@@ -259,8 +279,12 @@ class KiboCatch(KiboCatchUI, World):
         except KiboHuntOver as e:
             logger.info(f'Kibo hunt over: {e}')
             record.save()
-            return self.kibo_caught
-        logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, none left near the teleports for now')
+        else:
+            logger.warning(f'Kibo left to catch: {need - self.kibo_caught}, none left near the teleports for now')
+        if self.kibo_follower_was_out:
+            # The follower as the player had it
+            self.ui_goto_main()
+            self.follower_set(True)
         return self.kibo_caught
 
     @alasio_task('KiboCatch')
