@@ -35,6 +35,9 @@ MAX_LEG_STOPS = 30
 # closer ones the cost of their line on the walk grid
 LINE_PAIRS_M = 250.
 BLOCKED_FACTOR = 1.6
+# A pair that neither the mesh's directed graph (a drop it cannot climb back) nor the grid's connected parts join
+# (joined()) costs this many times its line, each way on its own: the order goes down a drop, not up it
+UNREACHABLE_FACTOR = 20.
 # Targets closer than LINK_M are one cluster; a cluster farther than REMOTE_M from every landing goes whole to
 # the landing nearest to it, so its long approach is walked once
 LINK_M = 120.
@@ -180,10 +183,47 @@ def walk_costs(walk, starts, ends):
     return np.where(np.isinf(costs), straight * BLOCKED_FACTOR, np.maximum(costs, straight))
 
 
+class _Reach:
+    """joined() for many pairs at once: the mesh's components and the grid's part of each point"""
+
+    def __init__(self, walk, points):
+        self.walk = walk
+        self.mesh = walk.mesh if walk is not None else None
+        self.sets, self.labels = [], []
+        if walk is None:
+            return
+        component = self.mesh.strong()[0] if self.mesh is not None else None
+        for p in points:
+            self.sets.append(sorted({int(component[t]) for t in self.mesh.candidates(p)})
+                             if self.mesh is not None else [])
+            cell = walk.cell_of(*p)
+            if walk.contains(*cell):
+                i, j = walk.snap(cell)
+                self.labels.append(int(walk.labels[j, i]))
+            else:
+                self.labels.append(-1)
+
+    def factors(self, i, j):
+        """UNREACHABLE_FACTOR where neither the mesh's directed graph nor the grid's parts join point i to point j"""
+        out = np.ones(len(i))
+        if self.walk is None:
+            return out
+        for n, (u, v) in enumerate(zip(i.tolist(), j.tolist())):
+            lu, lv = self.labels[u], self.labels[v]
+            if lu < 0 or lv < 0 or (lu and lu == lv):
+                continue
+            starts, goals = self.sets[u], self.sets[v]
+            if starts and goals and any(self.mesh._reachable(c)[goals].any() for c in starts):
+                continue
+            out[n] = UNREACHABLE_FACTOR
+        return out
+
+
 def distance_matrix(points, walk=None, roads=None):
     """
-    Walking cost estimates between points: on the walk grid for pairs closer than LINE_PAIRS_M, OFFROAD times
-    that when the plane has roads, or over the roads where cheaper
+    Walking cost estimates between points, each way on its own: on the walk grid for pairs closer than
+    LINE_PAIRS_M (UNREACHABLE_FACTOR times that a way the mesh does not join), OFFROAD times that when the plane
+    has roads, or over the roads where cheaper
     """
     d = _euclid(points)
     if walk is None or len(points) < 2:
@@ -193,11 +233,11 @@ def distance_matrix(points, walk=None, roads=None):
     a, b = a[near], b[near]
     points = np.asarray(points, dtype=np.float64)
     costs = walk_costs(walk, points[a], points[b])
-    d[a, b] = costs
-    d[b, a] = costs
+    reach = _Reach(walk, points)
+    d[a, b] = costs * reach.factors(a, b)
+    d[b, a] = costs * reach.factors(b, a)
     if roads is not None:
         d = np.minimum(d * OFFROAD, roads.costs(walk, points, points))
-        d = np.minimum(d, d.T)
         np.fill_diagonal(d, 0.)
     return d
 
@@ -215,7 +255,8 @@ def cost_matrix(starts, ends, walk=None, roads=None):
     if walk is None or not len(a) or not len(b):
         return d
     i, j = np.nonzero(d <= LINE_PAIRS_M)
-    d[i, j] = walk_costs(walk, a[i], b[j])
+    reach = _Reach(walk, np.concatenate([a, b]))
+    d[i, j] = walk_costs(walk, a[i], b[j]) * reach.factors(i, j + len(a))
     if roads is not None:
         d = np.minimum(d * OFFROAD, roads.costs(walk, a, b))
     return d
@@ -235,7 +276,12 @@ def route_points(walk, roads, a, b, detours=True):
         road = roads.route(walk, a, b)
         if road is not None and road.cost < OFFROAD * float(walk_costs(walk, [a], [b])[0]):
             return road
-    points = walk.path(a, b) if walk is not None and detours else [b]
+    if walk is not None and detours:
+        found = walk.plan(a, b)
+        # No way known: no points, the leg leaves the target unresolved instead of walking the line blind
+        points = found.points if found.ok else []
+    else:
+        points = [b]
     metres, here = 0., a
     for point in points:
         metres += math.hypot(point[0] - here[0], point[1] - here[1])
@@ -279,7 +325,7 @@ def order_tour(d, start=0, passes=30, deadline=None):
     Open tour from `start` over every node: nearest neighbour, then 2-opt.
 
     Args:
-        d (np.ndarray): (n, n) symmetric costs
+        d (np.ndarray): (n, n) costs, d[i, j] from i to j (not symmetric: a drop is walked one way)
         start (int):
         passes (int): Max 2-opt passes
         deadline (float): time.time() after which 2-opt stops
@@ -299,13 +345,17 @@ def order_tour(d, start=0, passes=30, deadline=None):
     for _ in range(passes):
         improved = False
         for i in range(1, n - 1):
+            # Reversing tour[i..j] walks its steps the other way: the forward and backward sums of the steps
+            forward = np.concatenate([[0.], np.cumsum(d[tour[:-1], tour[1:]])])
+            backward = np.concatenate([[0.], np.cumsum(d[tour[1:], tour[:-1]])])
             a, b = tour[i - 1], tour[i]
             j = np.arange(i + 1, n)
             c = tour[j]
             # Next node after j, none after the end of an open tour
             nxt = np.append(tour[i + 2:], -1)
+            inside = (backward[j] - backward[i]) - (forward[j] - forward[i])
             after = np.where(nxt >= 0, d[b, np.maximum(nxt, 0)] - d[c, np.maximum(nxt, 0)], 0.)
-            delta = d[a, c] - d[a, b] + after
+            delta = d[a, c] - d[a, b] + inside + after
             k = int(np.argmin(delta))
             if delta[k] < -1e-9:
                 tour[i:j[k] + 1] = tour[i:j[k] + 1][::-1]
@@ -379,7 +429,8 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
         d = distance_matrix(points, walk, roads)
         order = order_tour(d, start=0, deadline=deadline)[1:]
         ordered = [group[k - 1] for k in order]
-        for leg_targets, leg_teleport in _split(ordered, teleport, nearest, walk, max_leg_length, max_leg_stops):
+        for leg_targets, leg_teleport in _split(ordered, teleport, nearest, walk, max_leg_length, max_leg_stops,
+                                                landings=teleports, unresolved=plan.unreachable):
             legs.append(_leg(leg_teleport, leg_targets, walk, roads, detours, plan))
     plan.seconds = time.time() - started
     return plan
@@ -389,15 +440,48 @@ def _cost(walk, roads, a, b):
     return float(cost_matrix([a], [b], walk, roads)[0, 0])
 
 
-def _split(ordered, teleport, nearest, walk, max_length, max_stops):
+def joined(walk, a, b):
+    """
+    Whether a walk from a to b can have a plan: the mesh's directed graph joins them, or the walk grid has them in one
+    connected part (as its A* snaps the ends). True without a grid or for an end off it.
+    """
+    if walk is None:
+        return True
+    mesh = walk.mesh
+    if mesh is not None and mesh.reaches(a, b):
+        return True
+    ca, cb = walk.cell_of(*a), walk.cell_of(*b)
+    if not walk.contains(*ca) or not walk.contains(*cb):
+        return True
+    sa, sb = walk.snap(ca), walk.snap(cb)
+    la, lb = walk.labels[sa[1], sa[0]], walk.labels[sb[1], sb[0]]
+    if la and la == lb:
+        return True
+    return bool(la) and walk.snap(sb, part=la) is not None
+
+
+def _split(ordered, teleport, nearest, walk, max_length, max_stops, landings=(), unresolved=None):
     """
     Cut an ordered group into legs. Past the bounds a new leg starts at the landing nearest to the next target,
     if walking from there is at most RESTART_SLACK longer than walking on: a remote cluster is walked through in
     one leg instead of walking out from the same landing again and again. The bounds are in metres of the walk
-    grid, without the off-road factor of the roads.
+    grid, without the off-road factor of the roads. A target that the leg's last point does not join (joined():
+    a drop away, another part) starts a new leg at the nearest of `landings` that joins it, the same choice as
+    select.choose_start makes for a single target; one that no landing joins goes to `unresolved`, not walked
+    blind.
     """
     leg, length, here, start = [], 0., teleport.landing, teleport
     for target in ordered:
+        if not joined(walk, here, target.position):
+            fit = [t for t in landings if joined(walk, t.landing, target.position)]
+            if not fit:
+                if unresolved is not None:
+                    unresolved.append(target)
+                continue
+            best = min(fit, key=lambda t: _cost(walk, None, t.landing, target.position))
+            if leg:
+                yield leg, start
+            start, leg, length, here = best, [], 0., best.landing
         step = _cost(walk, None, here, target.position)
         if leg and (length + step > max_length or len(leg) >= max_stops):
             best, _ = nearest[id(target)]
@@ -424,6 +508,9 @@ def _leg(teleport, targets, walk, roads, detours, plan):
             plan.segments_blocked += line.is_blocked
         route = route_points(walk, roads, here, target.position, detours=detours)
         points = route.points
+        if not points:
+            plan.unreachable.append(target)
+            continue
         if route.road > 0:
             plan.segments_road += 1
             plan.road_ends.extend(route.ends)
