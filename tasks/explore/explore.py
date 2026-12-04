@@ -39,8 +39,10 @@ EXPLORE_WALK = 700.
 # The same on a map all fog, where the walk homes on the marker of the node: the first 星脉节点 of 弗利斯城邦 is 817 m
 # from its landing on the navmesh grid (弗利斯城·星脉节点), every other one farther
 EXPLORE_FOG_WALK = 1000.
-# Metres from the node object that count as arrived, the row 激活星脉节点 shows within 6 m
+# Metres from the node object that count as arrived, the row 激活星脉节点 shows within 6 m (WorldInteraction 31
+# range 6): a walk planned to the node may stop at the mesh's edge within that range
 EXPLORE_THRESHOLD = 3.
+EXPLORE_ROW_RANGE = 5.
 # Checks in a row the big map cannot be read in before a plane is given up
 EXPLORE_UNREAD = 2
 # Metres the HUD distance of the tracked node may change between two reads (one every 8 m reckoned)
@@ -274,8 +276,10 @@ class Explore(FieldWorldGuard, FieldCombat, ChestOpen):
             walk = self.nav_walk(plane)
             roads = load_roads(plane) if walk is not None else None
             points = route_points(walk, roads, teleport.landing, node.position).points
-            stop = RouteStop(position=points[-1], kind='goto')
-            arrived = self.route_walk(points[:-1], stop, threshold=EXPLORE_THRESHOLD) == 'arrive'
+            # To the node itself, within its row's range: the planner ends at the mesh point nearest a target off
+            # the mesh (feat-route-strict), 19 m from 护林员之家·简易节点 (production 12-04: stuck there, nav)
+            stop = RouteStop(position=tuple(node.position), kind='goto')
+            arrived = self.route_walk(points[:-1], stop, threshold=EXPLORE_ROW_RANGE) == 'arrive'
         finally:
             self.explore_beacon = None
             self.explore_beacon_heights = None
