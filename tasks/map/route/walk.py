@@ -65,6 +65,9 @@ GRID_OVER_DETOUR = 0.6
 # Via points closer than this to the one before are left out where the line past them is not blocked and costs at
 # most VIA_MIN_M more: the walk steers by straight segments, a few metres of zigzag along a wall do not help it
 VIA_MIN_M = 4.
+# Verified ROAD cells tolerate transient bumps: more corroboration in one run and across runs before blocking
+ROAD_OBSTACLE_RUN = 2
+ROAD_OBSTACLE_PERSIST = 5
 NEIGHBOURS = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
 
 
@@ -384,7 +387,8 @@ class WalkGrid:
             ends = {a, via[-1]}
             hits, here = [], a
             for point in via:
-                hits += self._crossings(here, point, obstacles, ends)
+                if getattr(here, 'kind', None) is None:
+                    hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
                 # A clean way of the mesh is kept: the detours are for where the mesh has none (nav's bench replay:
@@ -399,28 +403,19 @@ class WalkGrid:
             blocked |= more
         return detour if detour is not None else NavRoute([], 'no_route', 'obstacles')
 
-    def obstacle_detour(self, a, via, obstacles):
-        """
-        The mesh's way with the walk grid's way round each part of it over obstacles the mesh does not know: from
-        OBSTACLE_SPAN_M before the first crossing of a part to OBSTACLE_SPAN_M after its last one (crossings closer
-        than twice that go round together). Leaving out a whole triangle for one bush next to the goal cut the
-        goal off (弗利斯城邦, the manor front, 12-04).
+    def _prune_span(self, a, span, obstacles, ends):
+        from tasks.map.route.navmesh import prune_ground_span
+        return prune_ground_span(
+            a, span, lambda p, q: not self._crossings(p, q, obstacles, ends) and not self.line(p, q).is_blocked)
 
-        Args:
-            a: (x, z) start
-            via: Points of the mesh's way, ending at its end
-            obstacles: mesh_obstacles()
-
-        Returns:
-            list[tuple]: Points ending where via ends, None if a part has no way round on the grid or one much longer
-                than the way it replaces
-        """
-        points = [a] + list(via)
-        ends = {a, points[-1]}
+    def _detour_span(self, a, span, obstacles, ends):
+        points = [a] + list(span)
         stations, crossings = [0.], []
         for here, point in zip(points, points[1:]):
             crossings += [stations[-1] + math.dist(here, p) for p in self._crossings(here, point, obstacles, ends)]
             stations.append(stations[-1] + math.dist(here, point))
+        if not crossings:
+            return list(span)
         total = stations[-1]
         parts = []
         for s in sorted(crossings):
@@ -457,7 +452,79 @@ class WalkGrid:
             out += way
             done = leave
         out += [p for p, s in zip(points[1:], stations[1:]) if s > done]
-        return [(float(x), float(z)) for x, z in out]
+        if out and hasattr(span[-1], 'kind') and not hasattr(out[-1], 'kind'):
+            out[-1] = span[-1]
+        return self._prune_span(a, out, obstacles, ends)
+
+    def obstacle_detour(self, a, via, obstacles):
+        """
+        The mesh's way with the walk grid's way round each part of it over obstacles the mesh does not know: from
+        OBSTACLE_SPAN_M before the first crossing of a part to OBSTACLE_SPAN_M after its last one (crossings closer
+        than twice that go round together), split across LinkPoint hops so airborne jumps are never routed on the 2D
+        grid and LinkPoint metadata is kept intact.
+
+        Args:
+            a: (x, z) start
+            via: Points of the mesh's way, ending at its end
+            obstacles: mesh_obstacles()
+
+        Returns:
+            list[tuple]: Points ending where via ends, None if a part has no way round on the grid or one much longer
+                than the way it replaces
+        """
+        if not via:
+            return []
+        ends = {a, via[-1]}
+        out, seg, cur = [], [], a
+        it = iter(via)
+        for point in it:
+            seg.append(point)
+            if getattr(point, 'kind', None) is not None:
+                part = self._detour_span(cur, seg, obstacles, ends)
+                if part is None:
+                    return None
+                out += part
+                landing = next(it, None)
+                if landing is None:
+                    break
+                out.append(landing)
+                cur, seg = landing, []
+        if seg:
+            part = self._detour_span(cur, seg, obstacles, ends)
+            if part is None:
+                return None
+            out += part
+        return [p if hasattr(p, 'kind') else (float(p[0]), float(p[1])) for p in out]
+
+    def filter_blocked(self, run_counts, saved_counts, persist=2, road_persist=ROAD_OBSTACLE_PERSIST):
+        """Cells trusted as blocked obstacles: ROAD cells require higher corroboration than off-road terrain."""
+        cells = set()
+        for (i, j), count in run_counts.items():
+            if not self.contains(i, j):
+                continue
+            need = ROAD_OBSTACLE_RUN if self.classes[j, i] == ROAD else 1
+            if count >= need:
+                cells.add((i, j))
+        for (i, j), count in saved_counts.items():
+            if not self.contains(i, j):
+                continue
+            need = road_persist if self.classes[j, i] == ROAD else persist
+            if count >= need:
+                cells.add((i, j))
+        return cells
+
+    def decay_road_obstacles(self, saved_counts, active_cells):
+        """Decay uncorroborated saved ROAD obstacles by 1 hit so transient road collisions heal across clean runs."""
+        changed = False
+        for cell in list(saved_counts):
+            if cell in active_cells or not self.contains(*cell):
+                continue
+            if self.classes[cell[1], cell[0]] == ROAD:
+                saved_counts[cell] -= 1
+                if saved_counts[cell] <= 0:
+                    del saved_counts[cell]
+                changed = True
+        return changed
 
     """
     Paths on the navigation mesh
@@ -535,7 +602,8 @@ class WalkGrid:
             ends = {a, via[-1]}
             hits, here = [], a
             for point in via:
-                hits += self._crossings(here, point, obstacles, ends)
+                if getattr(here, 'kind', None) is None:
+                    hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
                 return via

@@ -579,8 +579,10 @@ LINK_MIN_PART = 10
 # LINK_COLLIDER_M), but for what is overhead (its underside more than the body over the higher end: a crown, a bridge)
 LINK_CLEAR_M = 0.5
 LINK_COLLIDER_M = 0.25
-# Kinds: walked up a step, jumped up, dropped down (one way), jumped across a gap
-LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap'}
+# Kinds: walked up a step, jumped up, dropped down (one way), jumped across a gap, bounce/jump pad
+LINK_KINDS = {1: 'step', 2: 'jump', 3: 'drop', 4: 'gap', 5: 'pad'}
+PAD_SPAWNER_ID = 8001410
+PAD_KIND = 5
 
 
 def border_samples(mesh, heights, portal_links, starts):
@@ -799,7 +801,59 @@ def portal_overlap(a0, a1, b0, b1, tolerance=0.01):
     return tuple((a0 + u * lo).tolist()), tuple((a0 + u * hi).tolist())
 
 
-def nav_asset(mesh, grid, outside, colliders=None):
+def _tables_dir(data_folder, tables_folder=None):
+    if tables_folder:
+        return tables_folder
+    sibling = os.path.join(os.path.dirname(os.path.abspath(data_folder)), 'CN', 'tables')
+    return sibling if os.path.isdir(sibling) else None
+
+
+def _scene_pads(tables_folder, scene):
+    """Jump/bounce pads (`spawnerId=8001410`) with `endPos` from `worldmap_<scene>.json`."""
+    if not tables_folder:
+        return []
+    path = os.path.join(tables_folder, f'worldmap_{scene}.json')
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as f:
+        data = json.load(f)
+    rows = data.get('rows', ()) if isinstance(data, dict) else data
+    out = []
+    for row in rows:
+        if row.get('spawnerId') != PAD_SPAWNER_ID:
+            continue
+        pos = row.get('position') or ''
+        ep = row.get('expandParams') or ''
+        if '|' not in pos or 'endPos#' not in ep:
+            continue
+        px, py, pz = (float(v) for v in pos.split('|'))
+        params = dict(item.split('#', 1) for item in ep.split('|') if '#' in item)
+        if 'endPos' not in params:
+            continue
+        ex, ey, ez = (float(v) for v in params['endPos'].split(','))
+        out.append(((px, py, pz), (ex, ey, ez)))
+    return out
+
+
+def pad_links(mesh, pads):
+    """One-way jump/bounce pad links (`LINK_KINDS[5] == 'pad'`) between nearest height-matched triangles."""
+    src, dst, points, kind = [], [], [], []
+    for (px, py, pz), (ex, ey, ez) in pads:
+        sc = mesh.candidates((px, pz), height=py)
+        dc = mesh.candidates((ex, ez), height=ey)
+        if not sc or not dc:
+            continue
+        s, d = int(sc[0]), int(dc[0])
+        if s == d:
+            continue
+        src.append(s)
+        dst.append(d)
+        points.append([px, pz, py, ex, ez, ey])
+        kind.append(PAD_KIND)
+    return {'src': src, 'dst': dst, 'points': points, 'kind': kind}
+
+
+def nav_asset(mesh, grid, outside, colliders=None, pads=()):
     """
     The navigation mesh of the playable part of a plane for the route planner (tasks/map/route/navmesh.py):
     triangles whose centre is in the playable area, their connections and the portal of each connection.
@@ -861,18 +915,29 @@ def nav_asset(mesh, grid, outside, colliders=None):
     }
     # Links of the player between the parts of the mesh
     from tasks.map.route.navmesh import NavMesh
+    vertex_y = mesh['vertices'][used, 1].astype(np.float64)
     navmesh = NavMesh(arrays['vertices'], arrays['triangles'], arrays['tags'], arrays['link_starts'],
-                      arrays['links'], arrays['portal_links'], arrays['portal_points'])
+                      arrays['links'], arrays['portal_links'], arrays['portal_points'], vertex_y=vertex_y)
     fine = Grid(grid.plane, NAV_RASTER_M)
     _, _, top, _ = nav_raster(mesh, fine.origin, fine.width, fine.height)
-    found = player_links(navmesh, mesh['vertices'][used, 1].astype(np.float64), arrays['portal_links'],
+    found = player_links(navmesh, vertex_y, arrays['portal_links'],
                          arrays['link_starts'], fine, top, colliders=colliders)
-    arrays.update(player_src=np.asarray(found['src'], np.int32), player_dst=np.asarray(found['dst'], np.int32),
-                  player_points=np.asarray(found['points'], np.float32).reshape(-1, 6),
-                  player_kind=np.asarray(found['kind'], np.uint8))
+    p_src = list(found['src'])
+    p_dst = list(found['dst'])
+    p_points = list(found['points'])
+    p_kind = list(found['kind'])
+    if pads:
+        pad_found = pad_links(navmesh, pads)
+        p_src.extend(pad_found['src'])
+        p_dst.extend(pad_found['dst'])
+        p_points.extend(pad_found['points'])
+        p_kind.extend(pad_found['kind'])
+    arrays.update(player_src=np.asarray(p_src, np.int32), player_dst=np.asarray(p_dst, np.int32),
+                  player_points=np.asarray(p_points, np.float32).reshape(-1, 6),
+                  player_kind=np.asarray(p_kind, np.uint8))
     # Heights of the vertices (the layers: a bridge over the ground), and the strong components of the directed
     # graph of the connections and the links (a drop joins one way): exact reachability for the planner
-    arrays['vertex_y'] = mesh['vertices'][used, 1].astype(np.float32)
+    arrays['vertex_y'] = vertex_y.astype(np.float32)
     linked = NavMesh(arrays['vertices'], arrays['triangles'], arrays['tags'], arrays['link_starts'], arrays['links'],
                      arrays['portal_links'], arrays['portal_points'], player_src=arrays['player_src'],
                      player_dst=arrays['player_dst'], player_points=arrays['player_points'],
@@ -882,7 +947,8 @@ def nav_asset(mesh, grid, outside, colliders=None):
                   component_links=component_links.astype(np.int32))
     counts = {'triangles': int(keep.sum()), 'vertices': int(len(used)), 'links': int(len(dst)),
               'portal_links': len(portal_links), 'links_dropped': int(len(drop)),
-              'player_links': {LINK_KINDS[k]: int(sum(1 for v in found['kind'] if v == k)) for k in LINK_KINDS},
+              'player_links': {LINK_KINDS[k]: c for k in LINK_KINDS
+                               if (c := int(sum(1 for v in p_kind if v == k))) or k != PAD_KIND},
               'player_links_blocked': found['blocked'], 'components': int(len(component_starts) - 1),
               'component_links': int(len(component_links))}
     return _npz(arrays), counts
@@ -904,11 +970,12 @@ def check_objects(classes, grid, objects, water):
     return out
 
 
-def generate(data_folder, planes=GRID_PLANES):
+def generate(data_folder, planes=GRID_PLANES, tables_folder=None):
     import module  # noqa: F401
     from tasks.map.keywords import MapPlane
     data = Data(data_folder)
     source = Source(data)
+    tables = _tables_dir(data_folder, tables_folder)
     meshes = {}
     if os.path.exists(os.path.join(data.folder, 'nav_meshes.json')):
         meshes = {r['scene']: r for r in data.load('nav_meshes') if r['status'] == 'exported'}
@@ -927,7 +994,7 @@ def generate(data_folder, planes=GRID_PLANES):
             classes, meta, outside = build_nav_grid(source, plane, objects, mesh, record, colliders=colliders,
                                                     walked=walked)
             files[f'assets/map/{ident}/navmesh.npz'], meta['nav_mesh']['asset'] = nav_asset(
-                mesh, Grid(plane, NAV_CELL), outside, colliders=colliders)
+                mesh, Grid(plane, NAV_CELL), outside, colliders=colliders, pads=_scene_pads(tables, plane.scene))
             if colliders is not None:
                 meta['colliders'] = {'scene': plane.scene, 'sha256': next(
                     r['sha256'] for r in data.load('colliders') if r['scene'] == plane.scene)}
@@ -1494,7 +1561,7 @@ def main(argv=None):
     if not args.data:
         parser.error('--data or APC_DATA is required')
     if args.command in ('grid', 'roads'):
-        files = generate(args.data) if args.command == 'grid' else generate_roads(args.data)
+        files = generate(args.data, tables_folder=args.tables) if args.command == 'grid' else generate_roads(args.data)
         changed = write(files, check=args.check)
         for path in changed:
             print(('outdated: ' if args.check else 'updated: ') + path)
