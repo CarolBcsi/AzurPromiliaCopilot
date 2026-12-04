@@ -633,14 +633,15 @@ class KiboCatchUI(UI):
         logger.info('Crosshair not on the kibo within the looks')
         return False
 
-    def starlink_aim(self, sweep=None, centre=True, offset=(0, 0)):
+    def starlink_aim(self, sweep=None, centre=False, offset=(0, 0)):
         """
         Hold the throw button, sweep the camera until a kibo is selected, put the crosshair in the middle of the
         selection and release: the throw. Without a kibo the finger is released on the red X, nothing is thrown.
 
         Args:
             sweep: Finger offsets to go through, see aim_sweep()
-            centre (bool): Aim at the middle of the selection, False to throw where it was found
+            centre (bool): Search the middle of the selection when no plate is in sight, False to throw where it
+                was found (default: the search lost walking kibo)
 
         Returns:
             bool: If thrown at a kibo
@@ -658,8 +659,9 @@ class KiboCatchUI(UI):
             if self.aim_plate(hold, offset=offset):
                 thrown = True
             elif self.aim_find(hold, sweep):
-                # The sweep stopped at a kibo, its plate is near the crosshair now; without a plate in sight the
-                # middle of the selection. A miss costs nothing, the card comes back
+                # The sweep stopped at a kibo, its plate is near the crosshair now. Without a plate in sight the throw
+                # goes where the kibo is selected: a miss costs nothing (the card comes back, the kibo stays), and a
+                # search for the middle of the selection lost a walking kibo every time (live 12-03 / 12-04: 5 of 5)
                 thrown = self.aim_plate(hold, offset=offset) or (self.aim_centre(hold) if centre else True)
         finally:
             if thrown:
