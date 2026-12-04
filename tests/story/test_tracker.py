@@ -214,5 +214,6 @@ class TestGate:
                             lambda image: '呜哇…那边看起来很不妙，我们还是…不要过去吧…')
         assert main.is_story_gated()
         assert not main.is_story_gated(), 'read every GATE_INTERVAL seconds'
+        handlers = {check.__name__: handler for check, handler in main.world_hud_interrupts()}
         with pytest.raises(story.StoryGated):
-            main.handle_world_interrupt('is_story_gated')
+            handlers['is_story_gated']()

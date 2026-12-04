@@ -64,8 +64,11 @@ NO_BUTTON = ('', '-')
 # Forms of objectives StoryQuest leaves: a 星识等级 gate. Mini-games and game-status checks (净化…的苏亚化) are tried
 # through the row of their target as a player would; one that does not move is a blocker by STORY_STEP_TRIES
 BLOCKER_FORMS = ('level',)
-# Seconds to wait at the end of a follow for the NPC to arrive and the step to move on
+# Following an NPC: seconds without getting near it before giving up, metres to keep from it (its tree walks while
+# the player is within MoveStart#4 m), seconds of one walk to its marker
 FOLLOW_WAIT = 90
+FOLLOW_NEAR = 4
+FOLLOW_LEG = 30
 # Walking to the HUD marker: metres to it that count as there, seconds at most, degrees the camera turns to bring a
 # target out of view into it, seconds without the distance falling that count as a stall, stalls before giving up
 MARKER_ARRIVE = 4
@@ -167,13 +170,12 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         text = OCR_STORY_LINE.ocr_single_line(self.device.image)
         return any(warning in text for warning in GATE_WARNINGS)
 
-    def world_interrupts(self):
-        return super().world_interrupts() + [self.is_story_gated]
+    def handle_story_gated(self):
+        raise StoryGated('is_story_gated')
 
-    def handle_world_interrupt(self, name):
-        if name == 'is_story_gated':
-            raise StoryGated(name)
-        return super().handle_world_interrupt(name)
+    def world_hud_interrupts(self):
+        # The companion's line is read on the world HUD only
+        return super().world_hud_interrupts() + [(self.is_story_gated, self.handle_story_gated)]
 
     def story_goto(self, plane, position, threshold):
         """
@@ -528,29 +530,43 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
 
     def story_follow(self, state, objective):
         """
-        A follow step (跟随米蒂): the NPC walks a path ahead (its behaviour tree's world_path_node, in the data) and
-        the step moves on when it arrives. Walk the same path behind it at a walk, then wait for the step to move
-        on; without the path, walk to where it ends (the next step's target) and wait there.
+        A follow step (跟随米蒂, 带驮驮龙回去): the NPC walks its path (its behaviour tree's world_path_node) only while
+        the player keeps up with it (live 12-04: walked ahead to the path's end, 驮驮龙 stayed 40 m behind and the
+        step did not move). Keep near it as a player does: walk to its marker on the HUD whenever it gets farther
+        than FOLLOW_NEAR, until the step moves on. Without a marker, walk the path, or to where it ends.
 
         Args:
             state (QuestState):
             objective (QuestObjective):
         """
-        if objective.path_points and objective.plane:
-            logger.info(f'Story follow {state.target.cn} along path {objective.path}, '
-                        f'{len(objective.path_points)} points')
-            self.story_follow_path(objective)
-        else:
-            goal = next_goal(state.quest, state.step)
-            if goal is None:
-                logger.warning(f'Story follow {state.target.cn}: no end known')
-                self.story_blocker = 'follow'
+        logger.info(f'Story follow {state.target.cn}')
+        timer = Timer(FOLLOW_WAIT).start()
+        walked = False
+        while not timer.reached():
+            new = self.story_tracker()
+            if new is None or not new.same(state):
                 return
-            logger.info(f'Story follow {state.target.cn} to {goal}')
-            self.story_goto(goal.plane, goal.position, threshold=goal.radius)
-        if self.story_blocker:
-            return
-        self.story_wait_step(state, FOLLOW_WAIT)
+            if self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG):
+                # Near it: its row may start the walk (带驮驮龙回去), dialogues on the way
+                self.story_act(state)
+                timer.reset()
+                continue
+            if walked:
+                break
+            # No marker: the path in the data, or where it ends
+            walked = True
+            if objective.path_points and objective.plane:
+                self.story_follow_path(objective)
+            else:
+                goal = next_goal(state.quest, state.step)
+                if goal is None:
+                    break
+                self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+            if self.story_blocker:
+                return
+        if not self.story_wait_step(state, FOLLOW_NEAR * 5):
+            logger.warning(f'Story follow {state.target.cn}: the step does not move on')
+            self.story_blocker = 'follow'
 
     def story_follow_path(self, objective):
         """
@@ -566,7 +582,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             return False
         points = [xz(p) for p in objective.path_points]
         start = min(range(len(points)), key=lambda i: math.dist(points[i], here[1]))
-        waypoints = [Waypoint(p, speed='walk', expected_end=self.world_interrupts()) for p in points[start:]]
+        checks = [check for check, _ in self.world_interrupts()]
+        waypoints = [Waypoint(p, speed='walk', expected_end=checks) for p in points[start:]]
         results = self.goto(*waypoints)
         return bool(results) and results[-1] == 'arrive'
 

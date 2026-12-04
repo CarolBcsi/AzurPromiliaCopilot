@@ -20,11 +20,12 @@ from alasio.ext import env
 from module.ocr.ocr import Digit
 from tasks.story.keywords import QuestType
 
-# Where the HUD draws its own buttons and lists: the minimap and the quest tracker, the top bar, the team column
-MARKER_EXCLUDE = ((0, 0, 360, 480), (0, 0, 1280, 90), (1100, 0, 1280, 720), (0, 650, 1280, 720))
-# The star's glow: gold pixels, blobs of this many pixels at least and no larger than this
-GOLD_AREA = 25
-GOLD_SIZE = 80
+# Where the HUD draws its own buttons: the minimap, the icons of the quest tracker (the marker may pass over the
+# tracker's text, live 12-04: 10m at (275, 295)), the top bar, the team column, the bottom bar
+MARKER_EXCLUDE = ((0, 0, 240, 210), (30, 210, 82, 420), (0, 0, 1280, 90), (1100, 0, 1280, 720), (0, 650, 1280, 720))
+# The star's glow: gold pixels, blobs (dilated 5 px) of this many pixels at least and no larger than this
+GOLD_AREA = 60
+GOLD_SIZE = 90
 # Scales of the map icon on the HUD and the match that makes a marker (0.70-0.77 on the captures of 12-03, other
 # gold things of the scene below 0.6)
 MARKER_SCALES = (0.5, 0.6, 0.7)
@@ -35,9 +36,10 @@ DISTANCE_WHITE = 215
 # Horizontal field of view of the world camera, degrees [estimate, as the chest indicator]
 CAMERA_FOV = 70.
 SCREEN_CENTRE_X = 640
-# A star this close to the edge of its area is clamped there: the target is out of view on that side
+# A star this close to the edge of its area is clamped there, the target out of view on that side: x ~1052 on the right
+# (captures of 12-03), the left edge as far from the centre
 EDGE_RIGHT = 1040
-EDGE_LEFT = 380
+EDGE_LEFT = 235
 
 
 @dataclass
@@ -134,6 +136,8 @@ def gold_blobs(image):
     mask = ((r > 200) & (g > 120) & (g < 215) & (b < 120) & (r - b > 110)).astype(np.uint8)
     for x1, y1, x2, y2 in MARKER_EXCLUDE:
         mask[y1:y2, x1:x2] = 0
+    # The glow of a near marker at night breaks into pieces (live 12-04: 23 + 11 px at 10 m)
+    mask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
     count, _, stats, centres = cv2.connectedComponentsWithStats(mask, 8)
     out = []
     for k in range(1, count):

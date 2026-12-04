@@ -43,3 +43,12 @@ class TestMarker:
     @image('story/dialogue.webp')
     def test_dialogue(self, main: StoryQuest):
         assert quest_marker(main.device.image) is None
+
+    @image('story/marker_near.webp')
+    def test_near_over_tracker(self, main: StoryQuest):
+        # 带驮驮龙回去 at night, 10 m: drawn over the quest tracker's text, its glow broken into pieces (live 12-04)
+        marker = quest_marker(main.device.image)
+        assert marker.distance == 10
+        assert marker.point == pytest.approx((273, 294), abs=4)
+        assert marker.side == '', 'on screen, not held at an edge'
+        assert -25 < marker.bearing < -18
