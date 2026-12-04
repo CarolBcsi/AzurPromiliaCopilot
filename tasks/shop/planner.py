@@ -1,31 +1,44 @@
 """
-What to buy in the shops that sell for a soft currency, the same rule for every shop (owner, 2026-12-03:
-"特殊兑换之类的一般都是先换抽卡资源之类的，就是先换那些有次数限制的资源"; coordinator's tables, ref/shop-plan.md):
+What to buy in the shops that sell for a soft currency, using ALAS-style filter rules (module/shop):
 
-1. Gacha tickets first, everywhere (纯粹 / 璀璨 / 析光忆痕, the costItem of every banner).
-2. The other limited goods by value class, in the order of the shop's filter (ALAS module/shop filters):
-   runes (灵子, 灵子 material, 星赐 and its boxes) > gear (equipment, 织造图谱) > kibo (potential, 源脉, factors,
-   回响, the egg select box) > materials (灵粹) > exp > cards. For a currency with a steady income every limit of the
-   period (daily, weekly, monthly) goes before the permanent ones, a permanent one can wait for the next income; for
-   a finite one (精致的贝壳) the value class alone decides.
+1. Gacha tickets first, everywhere (纯粹 / 璀璨 / 析光忆痕, the costItem of every banner), regardless of period.
+2. Limited goods ordered by the shop's ALAS-style filter tokens (``ShopFilter``): value class / filter order ALWAYS
+   takes precedence over refresh period (a low-value periodic growth item never beats a higher-value permanent one).
+   Within the same filter slot and value class, ``permanent`` limited goods come before recurring ``daily`` /
+   ``weekly`` / ``monthly`` limits so one-time milestones and deep discounts are cleared instead of starved forever.
+   Shops like 闪亮奇珍 default to ``gacha > permanent > ...`` so permanent one-time items clear before recurring
+   growth materials; finite-currency shops like 特殊兑换 keep pure value-class ordering.
 3. Eggs: species the codex lacks, then species with a strong labour score, random eggs last (tasks/codex/plan.py).
 Never: a price in 秘虹晶, stamina (原初水滴), goods without a limit (the currency waits for the next limited goods),
 vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild). Not in the default filter:
 kibo evolution items, affection gifts, home buildings, lore books, 尤尼.
-Within one item the cheapest tier first; a tier at twice the price of the item's cheapest tier or more is left
-unless the shop allows expensive tiers, gacha tickets always bought.
+Within one item the cheapest tier first; a recurring periodic tier at twice the price of the item's cheapest tier or
+more is left unless the shop allows expensive tiers (one-time permanent discount tiers and gacha tickets are kept).
 """
+import re
 from dataclasses import dataclass
 
+from module.ocr.keyword import normalize
 from tasks.codex.plan import LABOUR_PRIORITY, egg_rank
 from tasks.item.keywords import Item
 from tasks.kibo.keywords import KiboEgg
+from tasks.shop.keywords import ShopGoods
 
 # Value classes of goods, the filter tokens of the config
 GACHA = 'gacha'
+PERMANENT = 'permanent'
+CLASS_OPTIONS = ('gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts',
+                 'buildings', 'books', 'currency')
 FILTER_DEFAULT = 'gacha > runes > gear > kibo > materials > exp > cards > eggs'
-FILTER_OPTIONS = ('gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts',
-                  'buildings', 'books', 'currency')
+SHINY_FILTER_DEFAULT = 'gacha > permanent > runes > gear > kibo > materials > exp > eggs > cards'
+FILTER_OPTIONS = ('gacha', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution',
+                  'gifts', 'buildings', 'books', 'currency')
+PERIODIC_PERIODS = ('daily', 'weekly', 'monthly')
+PERIOD_TOKENS = ('daily', 'weekly', 'monthly', 'permanent', 'periodic')
+# Unicode > and - variants normalized like alasio.base.filter
+_RE_GT = re.compile(r'[＞﹥›˃ᐳ❯\n]')
+_RE_DASH = re.compile(r'[‐‑‒–—―−－﹣﹘⁃]')
+
 # common_item.type -> class
 ITEM_TYPE_CLASS = {
     501: 'gacha',  # 抽卡券
@@ -57,15 +70,17 @@ TABLE_CLASS = {'soulessence': 'runes', 'accessory_customed': 'gear', 'pet_custom
 # 幻彩的星结卡 is never thrown by APC
 NEVER_ITEMS = {1000091}
 PREMIUM = ('currency', 1)
-PERIOD_ORDER = {'daily': 0, 'weekly': 1, 'monthly': 2, 'permanent': 3}
-# A tier at this times the price of its item's cheapest tier or more is an expensive tier
+# Within the same class/slot, clear permanent limits before refreshing periodic limits; gacha prefers periodic first
+PERIOD_ORDER = {'permanent': 0, 'daily': 1, 'weekly': 2, 'monthly': 3}
+GACHA_PERIOD_ORDER = {'daily': 0, 'weekly': 1, 'monthly': 2, 'permanent': 3}
+# A recurring tier at this times the price of its item's cheapest tier or more is an expensive tier
 EXPENSIVE_TIER = 2
 
 
 def goods_class(goods):
     """
     Returns:
-        str: One of FILTER_OPTIONS, or 'never'
+        str: One of CLASS_OPTIONS, or 'never'
     """
     table, ident, _ = goods.item
     if tuple(goods.cost[:2]) == PREMIUM or ident in NEVER_ITEMS:
@@ -80,18 +95,176 @@ def goods_class(goods):
     return TABLE_CLASS.get(table, 'never')
 
 
+def _goods_name_index():
+    """Normalized ShopGoods.cn -> canonical cn, and valid ShopGoods/item integer IDs."""
+    names = {}
+    ids = set()
+    for goods in ShopGoods.instances.values():
+        names.setdefault(normalize(goods.cn), goods.cn)
+        ids.add(goods.id)
+        ids.add(goods.item[1])
+    return names, ids
+
+
+def _period_matches(period, rule_period):
+    if rule_period == 'periodic':
+        return period in PERIODIC_PERIODS
+    return period == rule_period
+
+
+def _normalize_token(raw, names, ids):
+    token = str(raw).strip()
+    if not token:
+        return None
+    low = token.lower()
+    if low in CLASS_OPTIONS or low in PERIOD_TOKENS:
+        return low
+    dash = _RE_DASH.sub('-', token)
+    if '-' in dash:
+        left, right = (part.strip() for part in dash.split('-', 1))
+        l_low, r_low = left.lower(), right.lower()
+        if l_low in CLASS_OPTIONS and r_low in PERIOD_TOKENS:
+            return f'{l_low}-{r_low}'
+        if l_low in PERIOD_TOKENS and r_low in CLASS_OPTIONS:
+            return f'{r_low}-{l_low}'
+        if r_low in PERIOD_TOKENS:
+            canon = names.get(normalize(left))
+            if canon is not None:
+                return f'{canon}-{r_low}'
+        if l_low in PERIOD_TOKENS:
+            canon = names.get(normalize(right))
+            if canon is not None:
+                return f'{canon}-{l_low}'
+    if token.isdigit() and int(token) in ids:
+        return token
+    return names.get(normalize(token))
+
+
 def parse_filter(value):
     """
+    Parse an ALAS-style shop filter into normalized selector tokens.
+
+    Supported tokens:
+    - Value classes: ``gacha``, ``runes``, ``gear``, ``kibo``, ``materials``, ``exp``, ``cards``, ``eggs``,
+      ``evolution``, ``gifts``, ``buildings``, ``books``, ``currency``
+    - Periods: ``permanent``, ``daily``, ``weekly``, ``monthly``, ``periodic``
+    - Compound class/name + period: ``runes-permanent``, ``eggs-permanent``, ``kibo-monthly``, ``斗士之果-permanent``
+    - Specific goods name or ID: ``斗士之果``, ``星彩的恩赞奇波蛋``, ``2040307``
+
     Args:
-        value (str | tuple[str, ...]): The classes to buy in order, 'gacha > runes > ...' or the value of a
-            filter-order arg, ('gacha', 'runes', ...)
+        value (str | tuple[str, ...] | list[str]): Filter DSL string or tuple from a filter-order arg
 
     Returns:
         list[str]:
     """
     if isinstance(value, str):
-        value = value.replace('\n', '>').split('>')
-    return [token.strip() for token in value if token.strip() in FILTER_OPTIONS]
+        lines = []
+        for line in value.splitlines():
+            left, sep, _ = line.partition('#')
+            lines.append(left if sep else line)
+        cleaned = _RE_GT.sub('>', '>'.join(lines))
+        raw_tokens = cleaned.split('>')
+    else:
+        raw_tokens = value
+    names, ids = _goods_name_index()
+    out = []
+    for raw in raw_tokens:
+        norm = _normalize_token(raw, names, ids)
+        if norm is not None and norm not in out:
+            out.append(norm)
+    return out
+
+
+class ShopFilter:
+    """ALAS-style cascading selector filter for shop goods."""
+
+    def __init__(self, value=FILTER_DEFAULT):
+        self.tokens = parse_filter(value)
+        self.rules = []
+        explicit_classes = []
+        for token in self.tokens:
+            if token in CLASS_OPTIONS:
+                self.rules.append(('class', token, None))
+                if token != GACHA:
+                    explicit_classes.append(token)
+            elif token in PERIOD_TOKENS:
+                self.rules.append(('period', token, None))
+            elif '-' in token:
+                left, period = token.rsplit('-', 1)
+                if left in CLASS_OPTIONS:
+                    self.rules.append(('class_period', left, period))
+                    if left != GACHA:
+                        explicit_classes.append(left)
+                else:
+                    self.rules.append(('name_period', left, period))
+            elif token.isdigit():
+                self.rules.append(('id', int(token), None))
+            else:
+                self.rules.append(('name', token, None))
+
+        # Bare period tokens like 'permanent' scope to explicitly enabled classes when any non-gacha class is listed
+        self.allowed_classes = set(explicit_classes) if explicit_classes else None
+        class_order = []
+        for kind, arg1, _ in self.rules:
+            if kind in ('class', 'class_period') and arg1 not in class_order:
+                class_order.append(arg1)
+        for cls in CLASS_OPTIONS:
+            if cls not in class_order:
+                class_order.append(cls)
+        self._class_rank = {cls: i for i, cls in enumerate(class_order)}
+
+    def class_rank(self, cls):
+        return self._class_rank.get(cls, len(self._class_rank))
+
+    def match_slot(self, goods, cls=None):
+        """
+        Returns:
+            int | None: Index of the first matching rule in the filter, None if excluded
+        """
+        if cls is None:
+            cls = goods_class(goods)
+        if cls == 'never':
+            return None
+        for idx, (kind, arg1, arg2) in enumerate(self.rules):
+            if kind == 'class':
+                if cls == arg1:
+                    return idx
+            elif kind == 'period':
+                allowed = self.allowed_classes is None or cls in self.allowed_classes
+                if allowed and _period_matches(goods.period, arg1):
+                    return idx
+            elif kind == 'class_period':
+                if cls == arg1 and _period_matches(goods.period, arg2):
+                    return idx
+            elif kind == 'id':
+                if goods.id == arg1 or goods.item[1] == arg1:
+                    return idx
+            elif kind == 'name':
+                if goods.cn == arg1:
+                    return idx
+            elif kind == 'name_period':
+                if goods.cn == arg1 and _period_matches(goods.period, arg2):
+                    return idx
+        return None
+
+    def matches(self, goods, cls=None):
+        return self.match_slot(goods, cls=cls) is not None
+
+
+def filter_wanted(candidates, filter_text=FILTER_DEFAULT):
+    """
+    Goods of a shop that the purchase plan may buy (always includes limited gacha tickets, excludes 'never' and
+    unlimited goods).
+    """
+    sf = ShopFilter(filter_text)
+    out = []
+    for goods in candidates:
+        cls = goods_class(goods)
+        if goods.limit < 0 or cls == 'never':
+            continue
+        if cls == GACHA or sf.matches(goods, cls):
+            out.append(goods)
+    return out
 
 
 def cheapest_tiers(goods_list):
@@ -119,39 +292,40 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
     Args:
         offers (list[Offer]): Goods in the shop and the purchases left
         balance (int): The currency owned
-        filter_text (str): Classes to buy, in order
-        steady (bool): The currency comes in every period: periodic limits before permanent ones
+        filter_text (str | tuple[str, ...]): ALAS-style filter ordering classes / periods / items to buy
+        steady (bool): Retained for caller compatibility; filter order always decides across classes and permanent
+            limited goods take priority over recurring periodic ones within the same slot/class
         level (int): 星识等级 of the account
         reserve (int): The currency never spent
         budget (int | None): The currency to spend at most on goods other than gacha tickets, None for no cap
-        expensive (bool): Buy tiers at twice the cheapest price of their item too
+        expensive (bool): Buy recurring periodic tiers at twice the cheapest price of their item too
         record (CodexRecord): The codex, for the order of eggs
         labour (tuple[int, ...]): Work types by need, for the order of eggs
 
     Returns:
         list[tuple[ShopGoods, int]]: (goods, how many) in the order to buy
     """
-    order = parse_filter(filter_text)
+    sf = ShopFilter(filter_text)
     cheapest = cheapest_tiers([o.goods for o in offers])
     # (sort key, goods, purchases at most)
     candidates = []
     for offer in offers:
         goods = offer.goods
         cls = goods_class(goods)
-        if offer.left <= 0 or goods.limit < 0 or goods.player_level > level:
+        if offer.left <= 0 or goods.limit < 0 or goods.player_level > level or cls == 'never':
             continue
         if cls == GACHA:
             # tickets first everywhere, whatever the filter
-            candidates.append(((0, 0, 0, PERIOD_ORDER.get(goods.period, 3), -goods.rarity, goods.price, goods.order,
-                                goods.id), goods, offer.left))
+            candidates.append(((0, 0, 0, GACHA_PERIOD_ORDER.get(goods.period, 3), -goods.rarity, goods.price,
+                                goods.order, goods.id), goods, offer.left))
             continue
-        if cls not in order:
+        slot = sf.match_slot(goods, cls)
+        if slot is None:
             continue
-        if not expensive and goods.price >= EXPENSIVE_TIER * cheapest[tuple(goods.item[:2])] > 0:
+        min_price = cheapest[tuple(goods.item[:2])]
+        if not expensive and goods.period != 'permanent' and goods.price >= EXPENSIVE_TIER * min_price > 0:
             continue
-        periodic = goods.period in ('daily', 'weekly', 'monthly')
-        group = 0 if (not steady or periodic) else 1
-        key = (1, group, order.index(cls), PERIOD_ORDER.get(goods.period, 3))
+        key = (1, slot, sf.class_rank(cls), PERIOD_ORDER.get(goods.period, 3))
         # the better good first, then within one item its cheapest tier
         tail = (-goods.rarity, goods.price, goods.order, goods.id)
         if cls == 'eggs':

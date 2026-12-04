@@ -14,6 +14,7 @@ ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'SpecialExchange')
 SHOP_FILTER_I18N = {
     'gacha': ('抽卡券（忆痕）', 'Gacha tickets'),
+    'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)'),
     'runes': ('灵子与星赐', 'Runes and 星赐'),
     'gear': ('装备与装备材料', 'Equipment'),
     'kibo': ('奇波养成（潜能、源脉、因子、回响）', 'Kibo growth'),
@@ -153,10 +154,11 @@ class Generator(IndexGenerator):
 
     @args_yaml_postprocess('shop')
     def shop_options(cls, data):
-        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS
+        from tasks.shop.planner import FILTER_DEFAULT, FILTER_OPTIONS, SHINY_FILTER_DEFAULT
         for group in SHOP_FILTER_GROUPS:
+            default = SHINY_FILTER_DEFAULT if group == 'ShopShiny' else FILTER_DEFAULT
             data = deep_set(data, keys=f'{group}.args.Filter.option', value=list(FILTER_OPTIONS))
-            data = deep_set(data, keys=f'{group}.args.Filter.value', value=FILTER_DEFAULT)
+            data = deep_set(data, keys=f'{group}.args.Filter.value', value=default)
         return data
 
     @i18n_json_postprocess('shop')

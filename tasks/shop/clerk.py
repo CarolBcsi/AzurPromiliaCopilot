@@ -15,7 +15,7 @@ from module.ocr.ocr import Digit, Ocr
 from tasks.codex.plan import labour_order
 from tasks.codex.record import CodexRecord
 from tasks.shop.keywords import ShopGoods
-from tasks.shop.planner import FILTER_DEFAULT, GACHA, Offer, goods_class, parse_filter, plan_purchase
+from tasks.shop.planner import FILTER_DEFAULT, Offer, filter_wanted, plan_purchase
 from tasks.shop.ui import PriceOcr, ShopUI, parse_price, same_goods, shop_offers
 
 
@@ -226,7 +226,7 @@ class ShopClerk(ShopUI):
         # end of its section: the purchase counts as made (live: the twin read 2 -> 2 at the place of the one bought)
         twins = [g for g in candidates if g != goods and same_goods(g, goods)]
         if not twins:
-            for other in self.shop_cards(grid, candidates):
+            for other in self.shop_cards(grid, candidates, wanted_names={goods.cn}, read_unique_price=False):
                 if other.goods == goods:
                     after = other
                     break
@@ -239,7 +239,7 @@ class ShopClerk(ShopUI):
             logger.warning(f'{goods.cn}: bought x{quantity}, the card says x{bought}')
         return bought
 
-    def shop_trade(self, grid, dialog, candidates, balance, **plan_kwargs):
+    def shop_trade(self, grid, dialog, candidates, balance, sections=None, **plan_kwargs):
         """
         Read the grid, plan, buy, check (ALAS GeneralShop.run).
 
@@ -248,6 +248,7 @@ class ShopClerk(ShopUI):
             dialog (ShopDialog):
             candidates (list[ShopGoods]): Goods of the shop(s) of the page
             balance (int): The currency owned
+            sections (tuple[int, ...] | list[int] | None): Ordered shop sections for early-stop scanning
             **plan_kwargs: plan_purchase()
 
         Returns:
@@ -257,14 +258,16 @@ class ShopClerk(ShopUI):
             in: the page of the grid
             out: the page of the grid
         """
-        classes = parse_filter(plan_kwargs.get('filter_text', FILTER_DEFAULT))
-        wanted = [g for g in candidates if goods_class(g) == GACHA or goods_class(g) in classes]
-        cards = self.shop_scan(grid, candidates, wanted=wanted)
+        filter_text = plan_kwargs.get('filter_text', FILTER_DEFAULT)
+        wanted = filter_wanted(candidates, filter_text)
+        cards = self.shop_scan(grid, candidates, wanted=wanted, sections=sections)
+        cur_view = getattr(self, '_shop_scan_view', 0)
         first = unseen_first(cards, wanted, balance, **plan_kwargs)
         if first is not None:
             # a scan that missed a part of the grid plans the wrong goods (live: 危机讨伐 read from its end)
             logger.warning(f'{first.cn}({first.id}) would come first and was not seen, scan again')
-            again = self.shop_scan(grid, candidates, wanted=wanted)
+            again = self.shop_scan(grid, candidates, wanted=wanted, sections=sections)
+            cur_view = getattr(self, '_shop_scan_view', cur_view)
             for goods, card in again.items():
                 if goods not in cards or (cards[goods].left < 0 <= card.left):
                     cards[goods] = card
@@ -274,14 +277,18 @@ class ShopClerk(ShopUI):
         plan = plan_purchase(shop_offers(cards), balance, **plan_kwargs)
         logger.attr('ShopPlan', plan_text(plan))
         bought = []
-        # the grid is at its end after the scan, buy from the end back
+        # the grid is where the scan stopped, buy from the end back
         order = list(cards)
         plan.sort(key=lambda p: -order.index(p[0]) if p[0] in order else 0)
         for goods, count in plan:
-            card = self.shop_find(grid, goods, candidates, forward=False)
+            target = cards[goods].view if goods in cards and cards[goods].view >= 0 else -1
+            forward = target > cur_view if target >= 0 else False
+            card = self.shop_find(grid, goods, candidates, forward=forward)
             if card is None or card.locked or card.left == 0:
                 bought.append((goods, 0))
                 continue
+            if target >= 0:
+                cur_view = target
             if card.left > 0:
                 count = min(count, card.left)
             bought.append((goods, self.shop_buy(grid, dialog, card, count, candidates)))

@@ -84,7 +84,8 @@ class ShinyShop(ShopClerk):
         logger.attr('ShinyBudget', f'{budget} of {conf.WeeklySpend} this week, keep {reserve}')
         candidates = [g for shop in SHINY_SHOPS for g in shop.goods]
         bought = self.shop_trade(SHINY_GRID, SHINY_DIALOG, candidates, balance, filter_text=conf.Filter,
-                                 reserve=reserve, budget=budget, record=self.shop_codex, labour=self.shop_labour)
+                                 sections=tuple(s.id for s in SHINY_SHOPS), reserve=reserve, budget=budget,
+                                 record=self.shop_codex, labour=self.shop_labour)
         capped = spent([(g, n) for g, n in bought if goods_class(g) != GACHA])
         if capped:
             week.add(capped)
