@@ -29,6 +29,9 @@ import math
 import time
 from dataclasses import dataclass, field
 
+import cv2
+import numpy as np
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -43,6 +46,25 @@ from tasks.map.route.select import StartChoice, choose_start
 from tasks.map.world.teleports import TeleportRecord
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
+# A scene whose minimap draws no map: indoors (the 弗利斯 manor where the story stops, the airship's rooms, 日渡塔),
+# where the big map does not open (stroll, 12-04 14:46). The ring around the arrow is grey there (saturation 21), 65
+# and more everywhere in the world, the fog, the villages and the homestead included (fight, collection/map/minimap)
+MINIMAP_CENTER = (133, 112)
+MINIMAP_RING = (22, 70)
+MINIMAP_GREY = 40
+# Out of such a scene when the walk has no target of its own: the teleport nearest to 日渡尘影·日渡塔遗迹 in 新芽山谷
+INDOORS_TELEPORT = 100101
+
+
+def world_has_map(plane):
+    """
+    Returns:
+        bool: If a plane has a map of its own on the minimap and the big map. The houses of 弗利斯城邦 (弗利斯领主家
+            263000, the auction house, the duel hall, the airship rooms) show the generic minimap and their big map
+            does not open (story, 12-04 14:27: MAIN_GOTO_BIGMAP tapped 12 times until GameTooManyClickError)
+    """
+    plane = MapPlane.find(plane)
+    return not plane.texture.endswith('/tex_miniMap_General.png')
 
 
 @dataclass
@@ -96,6 +118,9 @@ class World(MapControl, BigmapScan):
     # Stuck on the way: step DETOUR_BACK metres back and DETOUR_SIDE aside, right then left, then give up. Off:
     # MapControl.goto goes around obstacles on the walk grid itself (feat-nav), (1, -1) to add these steps
     DETOUR_SIDES = ()
+    # Indoors, where the big map does not open: out through the homestead once per world_position()
+    # (world_leave_indoors). StoryQuest walks indoors by the quest marker and turns it off
+    WORLD_LEAVE_INDOORS = True
     # A walk that loses the position this many times gives up: stuck where the minimap cannot follow (an air wall
     # at the edge of the map), the big map finds the same spot every time
     RELOCATIONS = 3
@@ -128,9 +153,13 @@ class World(MapControl, BigmapScan):
                 return MapPlane.find(result.plane), result.position
         return None
 
-    def world_position(self):
+    def world_position(self, toward=None):
         """
-        Where the player is: the minimap tracker, the big map when the tracker cannot tell.
+        Where the player is: the minimap tracker, the big map when the tracker cannot tell. Indoors, where the big map
+        does not open, out through the homestead first (world_leave_indoors), unless WORLD_LEAVE_INDOORS is off.
+
+        Args:
+            toward (tuple): (plane, (x, z)) where the caller goes, the teleport out of indoors is the one nearest to it
 
         Returns:
             tuple[MapPlane, tuple[float, float]] | None: Map and world (x, z), None if unknown
@@ -143,6 +172,15 @@ class World(MapControl, BigmapScan):
         found = self.world_locate()
         if found is not None:
             return found
+        if self.is_indoors():
+            # The big map does not open in here (its button tapped until GameTooManyClickError, 12-04)
+            plane, position = toward if toward is not None else (None, None)
+            if not self.WORLD_LEAVE_INDOORS or not self.world_leave_indoors(plane, position):
+                logger.warning('World position unknown: indoors, where the big map does not open')
+                return None
+            found = self.world_locate()
+            if found is not None:
+                return found
         found = self.bigmap_player()
         self.ui_goto_main()
         if found is None:
@@ -196,7 +234,11 @@ class World(MapControl, BigmapScan):
         plane = MapPlane.find(plane)
         position = (float(position[0]), float(position[1]))
         logger.hr(f'World goto {plane.cn} ({position[0]:.1f}, {position[1]:.1f})', level=2)
-        here = self.world_position()
+        if not world_has_map(plane):
+            # Nothing tells where she is in there: the minimap shows no map, the big map does not open
+            logger.warning(f'World goto: {plane.cn} is a house without a map of its own, no position to walk by')
+            return False
+        here = self.world_position(toward=(plane, position))
         standing = here[1] if here is not None and here[0].id == plane.id else None
         choice = self.world_start(plane, position, standing, radius=self.route_radius(threshold or self.STOP_THRESHOLD))
         if choice is None:
@@ -361,6 +403,57 @@ class World(MapControl, BigmapScan):
         if found is None or (plane and found[0].id != plane):
             return False
         self.map_init(found[0], position=found[1], radius=30)
+        return True
+
+    def is_indoors(self):
+        """
+        Returns:
+            bool: If the minimap of the world HUD draws no map: indoors, where the big map does not open
+
+        Pages:
+            in: page_main
+        """
+        image = self.device.image
+        cx, cy = MINIMAP_CENTER
+        r1, r2 = MINIMAP_RING
+        crop = image[cy - r2:cy + r2, cx - r2:cx + r2]
+        yy, xx = np.mgrid[-r2:r2, -r2:r2]
+        ring = (np.hypot(xx, yy) > r1) & (np.hypot(xx, yy) < r2)
+        saturation = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)[..., 1][ring].mean()
+        return bool(saturation < MINIMAP_GREY)
+
+    def world_leave_indoors(self, plane=None, position=None):
+        """
+        Out of a scene whose big map does not open (fight, live 12-04 15:59-16:04): into the homestead, whose big map
+        opens, then the activated teleport nearest to where the walk goes. The menu's 家园中枢 is only a page that
+        moves nobody, and the homestead and back lands indoors again.
+
+        Args:
+            plane (MapPlane | int): Map of where the walk goes, None for the open world near 日渡塔遗迹
+            position (tuple[float, float]): Where the walk goes
+
+        Returns:
+            bool: If out, where the big map opens
+
+        Pages:
+            in: page_main indoors
+            out: page_main at a landing, or in the homestead if the walk goes there
+        """
+        from tasks.home.scene import SCENE_PLANE, SCENE_SPAWN, HomeScene
+        logger.hr('World leave indoors', level=2)
+        scene = self if isinstance(self, HomeScene) else HomeScene(config=self.config, device=self.device)
+        scene.scene_enter()
+        if plane is not None and MapPlane.find(plane).id == SCENE_PLANE:
+            self.map_init(SCENE_PLANE, position=SCENE_SPAWN, radius=30)
+            return True
+        if plane is None or position is None or not self.world_teleports(plane):
+            tower = Teleport.find(INDOORS_TELEPORT)
+            plane, position = tower.arrival_plane, tower.landing
+        teleport = self.teleport_nearest(plane, position)
+        if teleport is None:
+            logger.warning('Out of indoors: no teleport to land on')
+            return False
+        self.map_init(teleport.arrival_plane, teleport.landing)
         return True
 
     def nav_relocate(self):
