@@ -22,7 +22,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from module.ui.draggable_list import DragList
 from tasks.abyss.keywords import AbyssMode, AbyssStage
-from tasks.base.page import page_abyss, page_abyss_stages, page_home
+from tasks.base.page import page_abyss, page_abyss_stages
 from tasks.combat.combat import Combat
 
 # Name labels of the modes on the mode page, they float a little with the 3D ring
@@ -62,13 +62,17 @@ REWARDS_BADGE = (938, 620, 958, 640)
 TEAM_SLOTS = (740, 320, 1200, 390)
 # The check mark of a preset row, from the top left of its number
 PRESET_APPLY = (453, 9)
-# The minimap of 日渡塔, where a fight of 日渡尘影 leaves the character: no map drawn, only the arrow and the node of
-# 日渡尘影 on dark grey, and the big map does not open there (stroll, 12-04 14:46). The ring around the arrow is grey
-# there (saturation 21), 65 and more everywhere in the world, the fog, the villages and the homestead included
-# (collection/map/minimap)
+# A scene whose minimap draws no map: indoors (the 弗利斯 manor where the story stops: the quest star 26 m away on dark
+# grey), and its big map does not open (stroll, 12-04 14:46). A fight of 日渡尘影 brings the character back where it
+# was (live 12-04 16:05-16:24: the open world, the homestead), so a run started indoors ends indoors and the World
+# tasks after it find no map. The ring around the arrow is grey there (saturation 21), 65 and more everywhere in the
+# world, the fog, the villages and the homestead included (collection/map/minimap)
 MINIMAP_CENTER = (133, 112)
 MINIMAP_RING = (22, 70)
 MINIMAP_GREY = 40
+# Where the character goes from such a scene: 日渡尘影·日渡塔遗迹, the teleport outside the tower in 新芽山谷
+# (activated by the story that opens 日渡尘影), or the nearest activated one
+TOWER_TELEPORT = 100101
 # A stage that gained nothing this many times in a row waits for the team to grow, or for MISS_DAYS days
 MISS_TIMES = 2
 MISS_DAYS = 2
@@ -321,7 +325,7 @@ class AbyssUI(Combat):
     def is_minimap_blank(self):
         """
         Returns:
-            bool: If the minimap of the world HUD draws no map: the character is in 日渡塔
+            bool: If the minimap of the world HUD draws no map: indoors, where the big map does not open
 
         Pages:
             in: page_main
@@ -335,25 +339,35 @@ class AbyssUI(Combat):
         saturation = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)[..., 1][ring].mean()
         return bool(saturation < MINIMAP_GREY)
 
-    def abyss_leave_tower(self, skip_first_screenshot=True):
+    def abyss_end_outdoors(self, skip_first_screenshot=True):
         """
-        A fight of 日渡尘影 leaves the character in 日渡塔, whose big map does not open: the World tasks after this
-        one would find no way out. The homestead is a place where it opens, Home tasks leave the character there.
+        The task ends where the big map opens, for the World tasks after it: a run started indoors comes back
+        indoors. Live 12-04 15:59-16:04: the menu's 家园中枢 is a page that moves nobody, the homestead scene and back
+        lands indoors again; from the homestead its big map opens and a teleport lands in the open world.
+
+        Returns:
+            bool: If the character was moved out
 
         Pages:
             in: any
-            out: page_main, out of 日渡塔
+            out: page_main, where the big map opens
         """
         self.ui_goto_main()
         if not skip_first_screenshot:
             self.device.screenshot()
         if not self.is_minimap_blank():
             return False
-        logger.info('In 日渡塔 after the fight, its big map does not open: go home')
-        self.ui_ensure(page_home)
+        logger.info('Indoors, the big map does not open here: through the homestead to the teleport of 日渡塔遗迹')
+        from tasks.home.scene import HomeScene
+        from tasks.map.keywords import Teleport
+        scene = HomeScene(config=self.config, device=self.device)
+        scene.scene_enter()
+        tower = Teleport.find(TOWER_TELEPORT)
+        scene.teleport_nearest(tower.plane_id, tower.position)
         self.ui_goto_main()
+        self.device.screenshot()
         if self.is_minimap_blank():
-            logger.warning('Still in a scene without a map after going home')
+            logger.warning('Still in a scene without a map')
         return True
 
     def abyss_fight(self):
@@ -974,6 +988,6 @@ class Abyss(AbyssUI):
         self.combat_leftover()
         self.ui_ensure(page_abyss)
         self.abyss_mode_run(AbyssMode.find(1))
-        # A fight won, lost or left leaves the character in 日渡塔, out of it for the tasks after this one
-        self.abyss_leave_tower()
+        # A run started indoors ends indoors: out, where the big map opens, for the World tasks after this one
+        self.abyss_end_outdoors()
         self.config.task_delay(server_update=True)

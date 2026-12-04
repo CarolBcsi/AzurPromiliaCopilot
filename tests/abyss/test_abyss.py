@@ -190,10 +190,11 @@ class TestAbyssLater:
         assert main.abyss_stars() == 16
 
 
-class TestAbyssTower:
-    @image('abyss/tower_interior.webp')
-    def test_tower(self, main: Abyss):
-        # After production's fight of VII (12-04 14:52): 日渡塔, the minimap without a map, the big map does not open
+class TestAbyssIndoors:
+    @image('abyss/indoor_scene.webp')
+    def test_indoors(self, main: Abyss):
+        # After production's fight of VII (12-04 14:52), where the story had stopped: indoors, the minimap draws no
+        # map (the quest star 26 m away on grey), the big map does not open
         assert main.is_minimap_blank()
 
     @image('map/minimap/fog_all.webp')
