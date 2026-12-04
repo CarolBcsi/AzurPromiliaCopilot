@@ -128,11 +128,22 @@ class ExploreWays:
                 with the cheapest way to it; None if none is within limit. A 星脉节点 (70) also opens the map of its
                 region, it goes before a 简易节点 (15) four times nearer
         """
-        best, best_value = None, 0.
+        if not landings:
+            return None
+        candidates = []
         for node in nodes:
+            min_dist = min(math.dist(landing.landing, node.position) for landing in landings)
+            if min_dist <= limit:
+                candidates.append((explore_value(node, max(min_dist - 10., 0.)), node))
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        best, best_value = None, 0.
+        for bound, node in candidates:
+            if bound <= best_value:
+                break
             cost = math.inf
             for landing in landings:
-                if math.dist(landing.landing, node.position) > limit:
+                dist = math.dist(landing.landing, node.position)
+                if dist > limit or explore_value(node, max(dist - 10., 0.)) <= best_value:
                     continue
                 metres, way = self.way(landing, node)
                 if metres <= limit:

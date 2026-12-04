@@ -121,6 +121,7 @@ class WalkGrid:
         self._cost = None
         self._labels = None
         self._lowest = None
+        self._mesh_obstacles = None
         # The navigation mesh of the plane (navmesh.py), False if it has none
         self._mesh = None
 
@@ -153,6 +154,7 @@ class WalkGrid:
             self._cost = cost
             self._labels = None
             self._lowest = None
+            self._mesh_obstacles = None
         return self._cost
 
     @property
@@ -263,6 +265,11 @@ class WalkGrid:
         a = np.asarray(starts, dtype=np.float64).reshape(-1, 2)
         b = np.asarray(ends, dtype=np.float64).reshape(-1, 2)
         out = np.empty(len(a))
+        order = None
+        if len(a) > 256:
+            order = np.argsort(np.hypot(b[:, 0] - a[:, 0], b[:, 1] - a[:, 1]))
+            a, b = a[order], b[order]
+            chunk = min(chunk, 512)
         cost = self.cost
         for k in range(0, len(a), chunk):
             sa, sb = a[k:k + chunk], b[k:k + chunk]
@@ -290,6 +297,10 @@ class WalkGrid:
             blocked = np.isinf(c).any(axis=1)
             total = np.where(np.isinf(c), 1., c).sum(axis=1) * length / n
             out[k:k + chunk] = np.where(blocked, np.inf, total)
+        if order is not None:
+            res = np.empty(len(out))
+            res[order] = out
+            return res
         return out
 
     def path(self, a, b):
@@ -321,11 +332,13 @@ class WalkGrid:
             if found.reason == 'grid detour':
                 # The mesh's way round obstacles against the grid's own: a long mesh way with detours lost to a
                 # grid way half its length (雾叶密林 from 灰石遗迹, 717 m against 367 m)
-                cells = self.astar(a, b)
-                if cells is not None:
-                    grid = self.simplify(a, b, cells)
-                    if self.length(a, grid) < self.length(a, found.points) * GRID_OVER_DETOUR:
-                        return WalkPath(grid, 'grid', 'mesh detour longer')
+                mesh_len = self.length(a, found.points)
+                if mesh_len * GRID_OVER_DETOUR > math.dist(a, b):
+                    cells = self.astar(a, b)
+                    if cells is not None:
+                        grid = self.simplify(a, b, cells)
+                        if self.length(a, grid) < mesh_len * GRID_OVER_DETOUR:
+                            return WalkPath(grid, 'grid', 'mesh detour longer')
             return WalkPath(found.points, 'mesh', found.reason)
         cells = self.astar(a, b)
         if cells is not None:
@@ -350,6 +363,13 @@ class WalkGrid:
         from tasks.map.route.navmesh import NavRoute
         a = (float(a[0]), float(a[1]))
         obstacles = self.mesh_obstacles()
+        # An end sealed off by closed gates / added obstacles within SNAP_M has no clean way on the mesh
+        for p in (a, b):
+            cell = self.cell_of(*p)
+            if self.contains(*cell):
+                s = self.snap(cell)
+                if not self.labels[s[1], s[0]] and obstacles[s[1], s[0]]:
+                    return NavRoute([], 'no_route', 'obstacles')
         blocked = set()
         detour = None
 
@@ -425,7 +445,9 @@ class WalkGrid:
                 out.append(start)
             if leave >= total:
                 end = points[-1]
-            cells = self.astar(start, end)
+            cells = self.astar(start, end,
+                               margin=min(SEARCH_MARGIN, (leave - enter) * OBSTACLE_DETOUR + OBSTACLE_DETOUR_M),
+                               fallback=False)
             if cells is None:
                 return None
             way = self.simplify(start, end, cells)
@@ -458,11 +480,14 @@ class WalkGrid:
             np.ndarray: bool, cells blocked here that the mesh walks through: the objects in the way (OBSTACLE) and
                 cells blocked on top of the generated grid (the obstacles stuck walks found)
         """
-        out = self.classes == OBSTACLE
-        base = load_walk(self.plane)
-        if base is not None and base is not self and base.classes.shape == self.classes.shape:
-            out |= (self.classes == BLOCKED) & (base.classes != BLOCKED)
-        return out
+        _ = self.cost
+        if self._mesh_obstacles is None:
+            out = self.classes == OBSTACLE
+            base = load_walk(self.plane)
+            if base is not None and base is not self and base.classes.shape == self.classes.shape:
+                out |= (self.classes == BLOCKED) & (base.classes != BLOCKED)
+            self._mesh_obstacles = out
+        return self._mesh_obstacles
 
     def _crossings(self, a, b, obstacles, ends):
         """
@@ -581,7 +606,7 @@ class WalkGrid:
         # Short zigzags
         return self._unzigzag(a, out)
 
-    def astar(self, a, b, margin=SEARCH_MARGIN):
+    def astar(self, a, b, margin=SEARCH_MARGIN, fallback=True):
         """
         Returns:
             list[tuple]: [((i, j), g), ...] cells from the cell of a to the cell of b with the cost from the
@@ -592,10 +617,13 @@ class WalkGrid:
             return None
         start, goal = self.snap(start), self.snap(goal)
         # Not joined on the grid: an end on a small island (a fruit tree, a rock top) moves to the other's part
-        # nearby, else there is no path and no search
+        # nearby, else there is no path and no search. An end with no walkable cell within SNAP_M (part == 0,
+        # e.g. inside a closed world gate) is surrounded by blocked cells and cannot be reached
         labels = self.labels
         part_start, part_goal = labels[start[1], start[0]], labels[goal[1], goal[0]]
-        if part_start and part_goal and part_start != part_goal:
+        if not part_start or not part_goal:
+            return None
+        if part_start != part_goal:
             moved = self.snap(goal, part=part_start)
             if moved is not None:
                 goal = moved
@@ -608,7 +636,7 @@ class WalkGrid:
         box = (max(0, min(start[0], goal[0]) - pad), max(0, min(start[1], goal[1]) - pad),
                min(self.width - 1, max(start[0], goal[0]) + pad), min(self.height - 1, max(start[1], goal[1]) + pad))
         found = self._astar(start, goal, box)
-        if found is None and box != (0, 0, self.width - 1, self.height - 1):
+        if found is None and fallback and box != (0, 0, self.width - 1, self.height - 1):
             found = self._astar(start, goal, (0, 0, self.width - 1, self.height - 1))
         return found
 

@@ -299,8 +299,10 @@ class Chest(ChestOpen, ActivityUI):
         heights = node_heights(plane)
         walk = load_walk(plane)
         roads = load_roads(plane) if walk is not None else None
+        gates = self.nav_gates_closed(plane)
         targets = [t for t in record.filter(select_targets(plane, categories=['chest']))
-                   if reachable(t, teleports, heights)
+                   if not any(g.covers(*t.position) for g in gates)
+                   and reachable(t, teleports, heights)
                    and chest_walk(t, teleports, walk, roads) <= OFFROAD * CHEST_WALK]
         logger.attr('ChestTargets', f'{MapPlane.find(plane).cn}: {len(targets)}')
         return targets
