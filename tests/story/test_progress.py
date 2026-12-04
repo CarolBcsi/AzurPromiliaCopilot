@@ -1,7 +1,10 @@
+from alasio.testing.screenshot import image
+
 from tasks.map.keywords import MapRegion, Teleport, WorldGate, closed_gates
 from tasks.story.keywords import Quest, QuestStep, QuestTarget
 from tasks.story.objective import step_objectives
 from tasks.story.progress import main_chain, story_done
+from tasks.story.story import StoryQuest
 from tasks.story.tracker import QuestState
 
 
@@ -79,3 +82,20 @@ class TestRecord:
         done = story_condition('test')
         assert done('12045#106019#4') is False
         assert done('2007#106015') is True
+
+
+class TestResolve:
+    @image('base/world_day.webp')
+    def test_after_progress(self, main: StoryQuest, tmp_path, monkeypatch):
+        # 前往庄园 is the line of 10201026 and 10201027; StoryQuest did 10201027 last: not back to 10201026
+        from tasks.story.tracker import same_text
+        quest = Quest.find(102010)
+        target = QuestTarget.find(10201026)
+        candidates = same_text(quest, target)
+        assert [t.id for t in candidates] == [10201026, 10201027]
+        read = QuestState(quest=quest, target=target, text='前往庄园', candidates=candidates)
+        main.story_progress = QuestState(quest=quest, target=QuestTarget.find(10201027))
+        assert main.story_resolve(read).target.id == 10201027
+        # Before them: the first of the two
+        main.story_progress = QuestState(quest=quest, target=QuestTarget.find(10201024))
+        assert main.story_resolve(read).target.id == 10201026

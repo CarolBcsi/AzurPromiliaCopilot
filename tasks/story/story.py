@@ -25,7 +25,7 @@ import math
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
@@ -48,7 +48,7 @@ from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import quest_marker
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
-from tasks.story.progress import story_done, story_save
+from tasks.story.progress import story_done, story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
@@ -69,9 +69,12 @@ BLOCKER_FORMS = ('level',)
 FOLLOW_WAIT = 90
 FOLLOW_NEAR = 4
 FOLLOW_LEG = 30
-# Walking to the HUD marker: metres to it that count as there, seconds at most, degrees the camera turns to bring a
-# target out of view into it, seconds without the distance falling that count as a stall, stalls before giving up
-MARKER_ARRIVE = 4
+# Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
+# at 2 m, live 12-04), seconds at most, degrees the camera turns to bring a target out of view into it, seconds
+# without the distance falling that count as a stall, stalls before giving up
+MARKER_ARRIVE = 1
+# A marker farther than this after the walk to the data's point: the target is on there
+MARKER_FAR = 10
 MARKER_TIMEOUT = 150
 MARKER_TURN = 70
 MARKER_STALL = 4
@@ -240,9 +243,50 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 continue
             misses = 0
             if state.same(last):
+                state = self.story_resolve(state)
                 logger.attr('StoryTracker', state)
                 return state
             last = state
+
+    def story_resolve(self, state):
+        """
+        A line the quest shows for several steps (前往庄园 for 10201026 and 10201027): the story only moves on, so not
+        a step before the one read last; of the rest, the one whose place lies as far as the HUD marker says (the
+        marker is the game's own open target). Live 12-04: 10201026 was done and the marker on 10201027's door, the
+        same line read as no progress.
+
+        Args:
+            state (QuestState): A stable read of the tracker
+
+        Returns:
+            QuestState: With the target chosen
+        """
+        candidates = list(state.candidates)
+        if len(candidates) < 2:
+            return state
+        last = self.story_progress or story_load(self.config)
+        if last is not None and last.target is not None and last.quest == state.quest:
+            order = [t.id for t in state.quest.target_keywords]
+            if last.target.id in order:
+                done = order.index(last.target.id)
+                later = [t for t in candidates if order.index(t.id) >= done]
+                candidates = later or candidates
+        if len(candidates) > 1:
+            marker = quest_marker(self.device.image)
+            here = self.minimap.update(self.device.image).position if self.minimap.plane else None
+            if marker is not None and marker.distance and here is not None:
+                def error(target):
+                    objectives = step_objectives(state.quest, target.step_keyword, target)
+                    goal = objective_goal(objectives[0]) if objectives else None
+                    if goal is None or goal.plane != self.minimap.plane:
+                        return math.inf
+                    return abs(math.dist(here, goal.position) - marker.distance)
+
+                candidates.sort(key=error)
+        if candidates[0] != state.target:
+            logger.info(f'Story line {state.text}: {candidates[0].name} of {[t.name for t in state.candidates]}')
+            state = replace(state, target=candidates[0])
+        return state
 
     def story_state(self):
         """
@@ -517,6 +561,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.story_target_goto(state)
         if self.story_blocker:
             return
+        # The game's marker has the last word: the data's point of a go-to may be where the way starts (live 12-04:
+        # 前往庄园 at (157.8, 1093.9), the marker 42 m on, at the manor)
+        self.device.screenshot()
+        marker = quest_marker(self.device.image) if self.is_in_main() else None
+        if marker is not None and marker.distance > MARKER_FAR and form != 'fight':
+            logger.info(f'Story step: the marker is {marker.distance} m on, walk to it')
+            self.story_walk_marker(state)
         self.story_act(state, fight=form == 'fight')
 
     def story_target_goto(self, state):

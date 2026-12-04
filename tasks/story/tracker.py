@@ -205,6 +205,9 @@ class QuestState:
     window: TimeWindow = None
     # 前往<map>: the target is on another map
     goto: str = ''
+    # Every target of the quest with the line's text, in play order: 61 lines repeat within a main quest (继续前进
+    # x7 in 见习骑士的邂逅, 前往庄园 for 10201026 and 10201027), the reader picks one of them (StoryQuest.story_resolve)
+    candidates: tuple = ()
 
     @property
     def step(self):
@@ -296,4 +299,15 @@ def quest_state(entry, main=True):
     target = match_target(quest, text)
     if target is not None and target.quest != quest.id:
         quest = Quest.instances.get(target.quest, quest)
-    return QuestState(quest=quest, target=target, text=text, window=window, goto=entry.goto)
+    return QuestState(quest=quest, target=target, text=text, window=window, goto=entry.goto,
+                      candidates=same_text(quest, target))
+
+
+def same_text(quest, target):
+    """
+    Returns:
+        tuple[QuestTarget, ...]: The targets of the quest with the text of `target`, in play order; () if none
+    """
+    if target is None:
+        return ()
+    return tuple(t for t in quest.target_keywords if t.cn == target.cn)
