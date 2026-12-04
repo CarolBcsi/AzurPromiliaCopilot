@@ -480,6 +480,11 @@ class HomeBuild(HomeScene):
             self.scene_leave()
         # the fields made are no more 未开垦 on the hub
         memory.save(self.place_key(plots - made))
+        if placed:
+            from tasks.home.building import BuildingLayoutRecord
+            layout = BuildingLayoutRecord.for_config(self.config)
+            layout.invalidate()
+            layout.save()
         return placed + made
 
     def build_goto(self, spot):
