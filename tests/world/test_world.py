@@ -62,7 +62,7 @@ class Script:
         if not real_start:
             world.world_start = self.world_start
 
-    def world_start(self, plane, position, standing=None, radius=None, landing=False):
+    def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None):
         self.calls.append(('start', tuple(position), landing))
         if not self.starts:
             return None
@@ -230,7 +230,7 @@ class TestWorldGoto:
         far = max(main.world_teleports(100000), key=lambda t: math.dist(t.landing, wolf.landing))
         script = Script(main, nearest=far, real_start=True)
         walks = []
-        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        main.route_walk = lambda via, stop, threshold=None, height=None: walks.append((via, stop.position)) or 'arrive'
         main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
         # A node 36 m from where the player stands: walk from there, along the road where it is cheaper
         assert main.world_goto(100000, (-252.3, -627.9))
@@ -265,7 +265,7 @@ class TestWorldGoto:
         monkeypatch.setattr(module, 'route_points', lambda *args, **kwargs: RoadRoute([], 0., 0., (0., 0.)))
         Script(main, real_start=True)
         walks = []
-        main.route_walk = lambda via, stop, threshold=None: walks.append((via, stop.position)) or 'arrive'
+        main.route_walk = lambda via, stop, threshold=None, height=None: walks.append((via, stop.position)) or 'arrive'
         wolf = Teleport.find(1000001)
         main.world_position = lambda toward=None: (MapPlane.find(100000), wolf.landing)
         assert main.world_goto(100000, (-252.3, -627.9))
@@ -284,6 +284,45 @@ class TestWorldGoto:
         assert main.world_goto(263000, (117.4, 78.3)) is False
         assert opened == []
         del main.bigmap_player, main.world_position
+
+
+class TestLayers:
+    """
+    The 灯炭矿场 entrance (733.8, 1057.3) at y 208.66 (story's step 10201907, 12-04 23:00): the mesh has a cliff layer
+    at 296.7 m over it. Planned in 2D, she was put on the cliff and walked a 16 m "mesh way" across the layers
+    """
+    HERE, DOOR, DOOR_Y = (749.06, 1055.91), (733.8, 1057.3), 208.66
+
+    def test_plan_keeps_to_the_layers(self):
+        from tasks.map.route.walk import load_walk
+        walk = load_walk(101000)
+        # 2D: the way across the layers, as live
+        assert walk.plan(self.HERE, self.DOOR, radius=2., heights=None).status == 'mesh'
+        # The entrance's layer: no mesh way there from her spot, the cross-layer way is gone
+        assert walk.mesh.reaches(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)) is False
+        assert walk.plan(self.HERE, self.DOOR, radius=2., heights=(None, self.DOOR_Y)).status != 'mesh'
+
+    @image('base/world_day.webp')
+    def test_world_goto_passes_the_height(self, main: World, monkeypatch):
+        import tasks.map.world.world as module
+        from tasks.map.route.select import StartChoice
+        seen = []
+        monkeypatch.setattr(module, 'choose_start', lambda *args, **kwargs: seen.append(kwargs.get('heights'))
+                            or StartChoice('unresolved'))
+        Script(main, real_start=True)
+        main.world_position = lambda toward=None: (MapPlane.find(101000), self.HERE)
+        assert not main.world_goto(101000, self.DOOR, height=self.DOOR_Y)
+        # Her height unknown here: the target's layer only
+        assert seen[-1] == (None, self.DOOR_Y)
+        # Known within 8 m of where it was set: both ends
+        main.nav_height_set(296.7, (750., 1056.))
+        main.world_goto(101000, self.DOOR, height=self.DOOR_Y)
+        assert seen[-1] == (296.7, self.DOOR_Y)
+        # No height: 2D as before
+        main.world_goto(101000, self.DOOR)
+        assert seen[-1] is None
+        main.nav_height_set(None, None)
+        del main.world_position
 
 
 class TestIndoors:

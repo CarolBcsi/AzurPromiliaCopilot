@@ -151,6 +151,11 @@ class MapControl(NavState):
     map_camera = None
     # Riding is allowed: off for indoor features or when the caller wants to stay on foot
     map_mount = True
+    # Her height (y) and where it was known (nav_height_set), and how far from there it still counts: plans to a
+    # target of known height keep to the mesh layers of both ends
+    nav_height = None
+    nav_height_at = None
+    NAV_HEIGHT_NEAR = 8.
     # Riding now, as the last mount_set() saw it
     nav_riding = False
     # Where the HUD last refused to ride, None if it did not
@@ -338,11 +343,14 @@ class MapControl(NavState):
                 cells.add(cell)
         return cells
 
-    def nav_plan(self, start, end, plane=None, radius=0.):
+    def nav_plan(self, start, end, plane=None, radius=0., heights=None):
         """
         The way from start to end (WalkGrid.plan): the straight line if it is good, the game's navigation mesh to
         within `radius` of end, else the walk grid's A* around lakes, cliffs and the obstacles found by stuck walks.
         A plan that found nothing has no points, never the line to end (outside review 12-03, section 2).
+
+        Args:
+            heights: (y of start, y of end) where known, each may be None: the mesh layers nearest them
 
         Returns:
             WalkPath: .points ending at end or near it, .status, .ok
@@ -350,7 +358,34 @@ class MapControl(NavState):
         walk = self.nav_walk(plane) if self.NAV_GRID else None
         if walk is None:
             return WalkPath([tuple(end)], 'straight')
-        return walk.plan(start, end, radius=radius)
+        return walk.plan(start, end, radius=radius, heights=heights)
+
+    def nav_height_set(self, height, position):
+        """
+        Her height (y) where the walk knows it: the landing after a teleport, a target of known height she arrived
+        at. It counts within NAV_HEIGHT_NEAR metres of where it was set
+        """
+        self.nav_height = height if height else None
+        self.nav_height_at = tuple(position) if position is not None and height else None
+
+    def nav_height_here(self, position):
+        """
+        Returns:
+            float | None: Her height if the walk knows it for this position, else None
+        """
+        if self.nav_height is None or self.nav_height_at is None or position is None:
+            return None
+        return self.nav_height if distance(position, self.nav_height_at) <= self.NAV_HEIGHT_NEAR else None
+
+    def nav_heights(self, here, waypoint):
+        """
+        Returns:
+            tuple | None: (her height, the waypoint's) for a plan to a waypoint of known height, None to plan in 2D
+                as before
+        """
+        if getattr(waypoint, 'height', None) is None:
+            return None
+        return self.nav_height_here(here), waypoint.height
 
     def nav_reaches(self, start, end, plane=None, metres=None):
         """
@@ -845,7 +880,8 @@ class MapControl(NavState):
                     self._nav_count('road_detour')
             if path is None and here is not None:
                 plan = self.nav_plan(here, waypoint.position, radius=max(waypoint.get_threshold(end),
-                                                                          waypoint.blocked_threshold))
+                                                                          waypoint.blocked_threshold),
+                                     heights=self.nav_heights(here, waypoint))
                 if not plan.ok:
                     # Neither the mesh nor the grid has a way: not walked, the caller chooses another start
                     logger.warning(f'Goto {waypoint}: no way from ({here[0]:.1f}, {here[1]:.1f}), '
@@ -1095,6 +1131,9 @@ class MapControl(NavState):
                     if self.nav_riding and end:
                         self._ride_to_dismount(waypoint)
                     result = self._goto_around(waypoint, end=end)
+                    if result == ['arrive'] and waypoint.height is not None:
+                        # She stands at the height of where she arrived
+                        self.nav_height_set(waypoint.height, self.minimap.position or waypoint.position)
                     if result == ['arrive'] and link:
                         landing = waypoints[index + 1].position
                         if self.nav_link(kind, waypoint.position, landing) in ('failed', 'alignment'):
