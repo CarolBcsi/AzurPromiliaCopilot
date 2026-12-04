@@ -132,6 +132,30 @@ class CrisisRunsToday(a.DashboardAmount):
     ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
 
 
+LITERAL_Abyss_Preset = t.Literal[1, 2, 3, 4]
+
+
+class Abyss(a.GroupBase):
+    Preset: LITERAL_Abyss_Preset = 1
+    SecondPreset: LITERAL_Abyss_Preset = 2
+    LostStage: int = 0
+    LostTimes: int = 0
+    LostLevel: int = 0
+    LostDay: str = ''
+
+
+class AbyssStars(a.DashboardTotal):
+    Value: e.Annotated[int, m.Meta(ge=0, le=21)] = 0
+
+
+class AbyssRetriesToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
+class AbyssLossesToday(a.DashboardAmount):
+    ServerUpdate: LITERAL_PotionUsedToday_ServerUpdate = '04:00'
+
+
 class WorldFight(a.GroupBase):
     Count: e.Annotated[int, m.Meta(ge=0, le=10)] = 0
 

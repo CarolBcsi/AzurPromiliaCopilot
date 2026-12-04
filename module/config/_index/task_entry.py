@@ -33,6 +33,10 @@ class TaskEntryGenerated(AlasioScheduler):
     ========== normal tasks ==========
     """
 
+    def Abyss(self):
+        from tasks.abyss.abyss import Abyss
+        Abyss(config=self.config, device=self.device).run()
+
     def BattlePass(self):
         from tasks.battle_pass.battle_pass import BattlePass
         BattlePass(config=self.config, device=self.device).run()

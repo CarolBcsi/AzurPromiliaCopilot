@@ -171,6 +171,24 @@ page_main_quest = Page(MAIN_QUEST_CHECK)
 page_main_quest.link(MENU_BACK, destination=page_commission)
 page_commission.link(COMMISSION_GOTO_MAIN, destination=page_main_quest)
 
+# 日渡尘影 (tasks/abyss), the card next to 危机讨伐: its mode page (塑流 / 恒溯 / 汐变 圜影) closes with the X,
+# the stage list of a mode, the panel of a stage and the star milestones go back with the return arrow.
+# A mode is chosen on the mode page by the task, there is no link to the stage list
+from assets.abyss.page.asset import (  # noqa: E402
+    ABYSS_CHECK, ABYSS_REWARDS_CHECK, ABYSS_STAGES_CHECK, ABYSS_START,
+)
+from assets.combat.page.asset import COMMISSION_GOTO_ABYSS  # noqa: E402
+
+page_abyss = Page(ABYSS_CHECK)
+page_abyss.link(MENU_CLOSE, destination=page_commission_star)
+page_commission_star.link(COMMISSION_GOTO_ABYSS, destination=page_abyss)
+page_abyss_stages = Page(ABYSS_STAGES_CHECK)
+page_abyss_stages.link(MENU_BACK, destination=page_abyss)
+page_abyss_prepare = Page(ABYSS_START)
+page_abyss_prepare.link(MENU_BACK, destination=page_abyss_stages)
+page_abyss_rewards = Page(ABYSS_REWARDS_CHECK)
+page_abyss_rewards.link(MENU_BACK, destination=page_abyss_stages)
+
 # What a commission leaves on screen when a session stops after its fight (tasks/combat). Combat flows handle
 # them themselves; these are the ways out when no task expects them: the chest 打开宝箱 is left with
 # 不领取结算, which costs nothing, the result page BATTLE RESULTS with 返回 to the catalog of the stage

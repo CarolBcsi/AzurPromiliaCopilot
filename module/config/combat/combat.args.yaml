@@ -152,6 +152,60 @@ CrisisRunsToday:
       dt: static-hide
       value: "04:00"
 
+# 日渡尘影: the stages of a mode one after another, a stage lost ends the day
+Abyss:
+  args:
+    # The row of 预设编队 that fills the team of a stage while it is empty, a team set on a stage is kept
+    Preset:
+      value: 1
+      option: [ 1, 2, 3, 4 ]
+    # The second team of 恒溯圜影 and 汐变圜影
+    SecondPreset:
+      value: 2
+      option: [ 1, 2, 3, 4 ]
+    # A stage lost twice in a row waits until the team grows (the weakest level of Grow) or for two days.
+    # State, not shown: the stage, how often in a row, the level of the weakest member then, the game day of the loss
+    LostStage:
+      value: 0
+      hide: true
+    LostTimes:
+      value: 0
+      hide: true
+    LostLevel:
+      value: 0
+      hide: true
+    LostDay:
+      dt: input
+      hide: true
+      value: ""
+
+# Stars of 塑流圜影
+AbyssStars:
+  parent: DashboardTotal
+  dashboard_color: "#7aa6d8"
+  args:
+    Value:
+      value: 0
+      range: "0~21"
+
+# Stages fought again today for their missing stars: one a day (not on the dashboard)
+AbyssRetriesToday:
+  parent: DashboardAmount
+  dashboard_color: "#7aa6d8"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
+# Stages lost today: one loss ends 日渡尘影 for the day (not on the dashboard)
+AbyssLossesToday:
+  parent: DashboardAmount
+  dashboard_color: "#e05a5a"
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "04:00"
+
 WorldFight:
   args:
     # Elites beaten a day beyond what the quests ask for, for their drops
