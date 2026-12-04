@@ -53,6 +53,8 @@ PLANE_DRAG = (0, 150)
 PLANE_UNKNOWN = 3
 # Times another map may open after choosing one on the world map before giving up
 PLANE_SWITCHES = 3
+# Zoom (percent of the slider) a goto falls back to when the map does not scroll to its target
+GOTO_ZOOM_OUT = 15
 # Taps on the minimap, BIGMAP_OPEN_INTERVAL s apart, before the big map counts as not available here
 BIGMAP_OPEN_TAPS = 3
 BIGMAP_OPEN_INTERVAL = 2.5
@@ -537,6 +539,20 @@ class BigMap(UI):
         self.device.click_record_remove('BIGMAP_DRAG')
         return moved
 
+    def _bigmap_goto_zoom_out(self, zoomed):
+        """
+        The drags of a goto do not bring the target: the map does not scroll there (live: 弗利斯城邦 explored only in
+        part stops scrolling north of a centre at z 140, 贡多洛镇 lies 430 m further). Zoomed out the target is on
+        screen without scrolling, once per goto.
+
+        Returns:
+            bool: If zoomed out now
+        """
+        if zoomed or (self.bigmap_scale is not None and self.bigmap_scale <= ZOOM_SCALE_MIN * 1.1):
+            return False
+        logger.info(f'Bigmap goto: the map does not scroll there, zoom out to {GOTO_ZOOM_OUT}%')
+        return self.bigmap_zoom_set(GOTO_ZOOM_OUT)
+
     def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8, prior=None):
         """
         Drag the big map until a world position is inside an area of the screen.
@@ -564,6 +580,7 @@ class BigMap(UI):
         expected = None
         retry = 0
         blind = 0
+        zoomed = False
         for _ in self.loop():
             # A panel open on the right turns a drag into a tap that closes it
             if self.appear(BIGMAP_DETAIL_CHECK) or self.appear(BIGMAP_MARK_CHECK):
@@ -621,9 +638,17 @@ class BigMap(UI):
                     logger.info('Bigmap at its edge, target near the edge of the screen')
                     self.view = view
                     return point
+                if self._bigmap_goto_zoom_out(zoomed):
+                    zoomed = True
+                    prior, last, moved, expected, retry, count = None, None, None, None, 0, 0
+                    continue
                 logger.warning(f'Bigmap cannot bring {position} on screen')
                 return None
             if count >= drags:
+                if self._bigmap_goto_zoom_out(zoomed):
+                    zoomed = True
+                    prior, last, moved, expected, retry, count = None, None, None, None, 0, 0
+                    continue
                 logger.warning(f'Bigmap goto {position}: too many drags')
                 return None
             moved = point
