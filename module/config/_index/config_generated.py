@@ -84,13 +84,22 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCollect: "home.HomeCollect"
     HomeFarm: "home.HomeFarm"
     HomeBuild: "home.HomeBuild"
-    HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
-    HomeHatch: "home.HomeHatch"
     HomeLabour: "home.HomeLabour"
     HomeForge: "home.HomeForge"
-    HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
+
+    # ----- HomeCook -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeCook: "home.HomeCook"
+
+    # ----- HomeHatch -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeHatch: "home.HomeHatch"
+
+    # ----- HomeProduce -----
+    # Scheduler: "alasio.SchedulerU04"
+    HomeProduce: "home.HomeProduce"
 
     """
     ========== nav: gather ==========

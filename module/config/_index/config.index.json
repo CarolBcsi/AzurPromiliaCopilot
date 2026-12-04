@@ -95,7 +95,7 @@
       "home/home_i18n.json"
     ],
     "config": {
-      "task": ["Home"],
+      "task": ["Home", "HomeCook", "HomeHatch", "HomeProduce"],
       "group": []
     }
   },

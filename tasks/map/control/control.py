@@ -104,6 +104,8 @@ class MapControl(NavState):
     # Every RECKON_BEACON metres reckoned, nav_beacon_fix() (a tracked node on the world HUD) resets the reckoning
     RECKON_BEACON = 8.
     RECKON_RADIUS = 3.
+    # Metres between two big map lookups of reckoned arrivals in one walk under which the character made no way
+    RELOCATE_STILL = 1.5
     RECKON_DRIFT = 0.15
     # Walk through the via points of the walk grid where the straight line is bad
     NAV_GRID = True
@@ -277,9 +279,11 @@ class MapControl(NavState):
         """
         plane = plane or self.minimap.plane
         walk = self.nav_walk(plane)
-        if walk is None or not self.NAV_ROADS:
+        roads = load_roads(plane)
+        # a plane without a road network (the homestead) walks the grid only
+        if walk is None or roads is None or not self.NAV_ROADS:
             return None
-        route = load_roads(plane).route(walk, start, end)
+        route = roads.route(walk, start, end)
         if route is None or route.road < self.ROAD_DETOUR_MIN:
             return None
         length, here = 0., start
@@ -510,6 +514,8 @@ class MapControl(NavState):
         dismounted = 0
         reckon = None
         reckon_relocate = self.RECKON_RELOCATE
+        # where the last reckoned arrival was found on the big map: found there again, the walk makes no way
+        relocated = None
         self.device.stuck_record_clear()
         self.device.click_record_clear()
         while 1:
@@ -618,6 +624,15 @@ class MapControl(NavState):
                     joystick.release()
                     fixed = self.nav_relocate()
                     if fixed is not None and distance(fixed, waypoint.position) > controller.threshold:
+                        if relocated is not None and distance(fixed, relocated) < self.RELOCATE_STILL:
+                            # an obstacle the minimap cannot see: reckoning walks on, the character does not
+                            # (2026-12-04 09:28 in the homestead: the big map opened and closed until
+                            # GameTooManyClickError)
+                            logger.warning(f'Relocated where the last reckoned arrival was, '
+                                           f'({fixed[0]:.1f}, {fixed[1]:.1f}): stuck')
+                            self._nav_count('relocate')
+                            return ['stuck']
+                        relocated = fixed
                         logger.info(f'Reckoned arrival, relocated ({fixed[0]:.1f}, {fixed[1]:.1f}): go on')
                         self._nav_count('relocate')
                         self.minimap.reckon(fixed, self.RECKON_RADIUS)

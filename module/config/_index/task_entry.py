@@ -81,6 +81,18 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.home.home import Home
         Home(config=self.config, device=self.device).run()
 
+    def HomeCook(self):
+        from tasks.home.home import HomeCookTask
+        HomeCookTask(config=self.config, device=self.device).run()
+
+    def HomeHatch(self):
+        from tasks.home.home import HomeHatchTask
+        HomeHatchTask(config=self.config, device=self.device).run()
+
+    def HomeProduce(self):
+        from tasks.home.home import HomeProduceTask
+        HomeProduceTask(config=self.config, device=self.device).run()
+
     def KiboCatch(self):
         from tasks.kibo.kibo import KiboCatch
         KiboCatch(config=self.config, device=self.device).run()
