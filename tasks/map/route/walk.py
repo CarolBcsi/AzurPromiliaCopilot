@@ -59,6 +59,9 @@ MESH_DETOUR_M = 10.
 OBSTACLE_SPAN_M = 6.
 OBSTACLE_DETOUR = 2.
 OBSTACLE_DETOUR_M = 20.
+# plan() takes the grid's own way over a mesh way with detours only when it is under this share of its length: mesh
+# ways arrived 45 / 46 and grid ways 7 / 9 on the 12-04 bench (雾叶密林 from 灰石遗迹: 367 m against 717 m, 0.51)
+GRID_OVER_DETOUR = 0.6
 # Via points closer than this to the one before are left out where the line past them is not blocked and costs at
 # most VIA_MIN_M more: the walk steers by straight segments, a few metres of zigzag along a wall do not help it
 VIA_MIN_M = 4.
@@ -321,7 +324,7 @@ class WalkGrid:
                 cells = self.astar(a, b)
                 if cells is not None:
                     grid = self.simplify(a, b, cells)
-                    if self.length(a, grid) < self.length(a, found.points):
+                    if self.length(a, grid) < self.length(a, found.points) * GRID_OVER_DETOUR:
                         return WalkPath(grid, 'grid', 'mesh detour longer')
             return WalkPath(found.points, 'mesh', found.reason)
         cells = self.astar(a, b)

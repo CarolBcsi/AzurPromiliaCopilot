@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from tasks.map.route.walk import LAND, OBSTACLE, WalkGrid
+from tasks.map.route.walk import GRID_OVER_DETOUR, LAND, OBSTACLE, WalkGrid
 from tests.route.test_navmesh import square_mesh
 
 
@@ -62,15 +62,15 @@ def test_clear_way_is_the_mesh_way():
     assert (found.status, found.reason) == ('mesh', 'found') and found.points[-1] == (58., 15.)
 
 
-def test_plan_takes_the_shorter_of_detour_and_grid():
+def test_plan_keeps_the_detour_unless_the_grid_is_much_shorter():
     grid = corridor([(i, j) for i in (20, 21, 22) for j in (11, 12, 13)])
     a, b = (2., 15.), (58., 15.)
     found = grid.plan(a, b)
     detour = grid.mesh_route(a, b)
     cells = grid.astar(a, b)
     own = grid.simplify(a, b, cells)
-    # The shorter of the two, the mesh's with its detour on a tie
-    if grid.length(a, own) < grid.length(a, detour.points):
+    # The mesh's with its detour, unless the grid's own is much shorter
+    if grid.length(a, own) < grid.length(a, detour.points) * GRID_OVER_DETOUR:
         assert (found.status, found.reason) == ('grid', 'mesh detour longer')
     else:
         assert (found.status, found.reason) == ('mesh', 'grid detour')
