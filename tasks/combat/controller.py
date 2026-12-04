@@ -78,8 +78,10 @@ SKILL_DIM = 0.7
 SKILL_BRIGHT = 0.84
 # The ready share of an icon not seen ready yet is taken as at least this (ready icons measure 0.65-0.85)
 SKILL_LEVEL_FLOOR = 0.5
-# A skill tap is taken when the reading drops this much within ACK_TIMEOUT (末音 two charges to one: 0.96 to 0.87)
+# A skill tap is taken when the reading drops this much within ACK_TIMEOUT (末音 two charges to one: 0.96 to 0.87).
+# A skill cut-in hides the HUD: without a reading the tap waits up to SKILL_ACK_HIDDEN for one
 SKILL_ACK_DROP = 0.06
+SKILL_ACK_HIDDEN = 4.
 # No reading below this match of the member's own icon: an effect or an animation over the button (its icon scores
 # 0.46-0.88, ready or dark)
 SKILL_READ_SCORE = 0.35
@@ -297,6 +299,9 @@ class CombatController:
     Mixin of Combat (FieldCombat): the fight by hand at the speed of the screen.
     """
     control_attack = CONTROL_ATTACK
+    # False: no kits, the generic rotation for every team (a switch every 25 s, the skill on a timer), for paired
+    # measurements of the kits
+    control_kits = True
     _control_pending = None
     _control_rest = None
     _control_held = False
@@ -330,7 +335,7 @@ class CombatController:
         self._control_followup = 0.
         self._control_stay = 0.
         self._control_refused = {}
-        self._control_generic = False
+        self._control_generic = not self.control_kits
         self._control_resolved = False
         self._control_sides = [None, None]
         self._control_transit = 0.
@@ -727,7 +732,7 @@ class CombatController:
                 member.misses = 0
                 record.count(record.acks, 'skill')
                 del self._control_pending['skill']
-            elif now - pending.issued >= ACK_TIMEOUT:
+            elif now - pending.issued >= (ACK_TIMEOUT if reading is not None else SKILL_ACK_HIDDEN):
                 record.count(record.fails, 'skill')
                 del self._control_pending['skill']
                 member.misses += 1
@@ -943,7 +948,7 @@ class CombatController:
 
         ultimate_taken = self._control_track('ultimate', ultimate, now)
         self._control_track('kibo', kibo, now)
-        member = self.control_who(now)
+        member = self.control_who(now) if self.control_kits else None
         if ultimate_taken:
             # A damage dealer keeps the field after its ultimate, a support only for the animation
             support = member is not None and member.profile.is_support
