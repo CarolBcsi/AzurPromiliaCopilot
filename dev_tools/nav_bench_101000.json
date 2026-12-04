@@ -492,7 +492,58 @@
      ]
     }
    ]
+  },
+  {
+   "teleport": 1010005,
+   "landing": [
+    640.98,
+    80.76
+   ],
+   "walks": [
+    {
+     "category": "node",
+     "object": 1010009,
+     "target": [
+      916.79,
+      -115.85
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1010004,
+   "landing": [
+    87.0,
+    316.79
+   ],
+   "walks": [
+    {
+     "category": "node",
+     "object": 1010008,
+     "target": [
+      -144.14,
+      89.09
+     ]
+    }
+   ]
+  },
+  {
+   "teleport": 1010002,
+   "landing": [
+    427.105,
+    1208.387
+   ],
+   "walks": [
+    {
+     "category": "node",
+     "object": 1010010,
+     "target": [
+      676.5,
+      1092.36
+     ]
+    }
+   ]
   }
  ],
- "note": "tours from the 10 activated landings of the account (1010006 / 08 / 09 / 10 locked); nodes: the teleport nodes Explore walks to (blocked range 6 m, the 激活星脉节点 row); the last tour is Explore's stuck walk of 12-04 08:31 to 护林员之家 from the nearest activated landing"
+ "note": "tours from the 10 activated landings of the account (1010006 / 08 / 09 / 10 locked); nodes: the teleport nodes Explore walks to (blocked range 6 m, the 激活星脉节点 row); the last tour is Explore's stuck walk of 12-04 08:31 to 护林员之家 from the nearest activated landing; then Explore's other locked nodes (壬阳关, 花林幽境, 执言者祭坛) from their nearest activated landings"
 }
