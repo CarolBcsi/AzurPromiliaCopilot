@@ -28,7 +28,7 @@ from tasks.map.keywords import MapRegion, WorldGate, closed_gates
 from tasks.map.minimap.minimap import MinimapTracker
 from tasks.map.resource.resource import angle_diff, bearing, distance
 from tasks.map.route.roads import load_roads
-from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, WalkGrid, WalkPath, load_walk
+from tasks.map.route.walk import BLOCKED, LAND, OBSTACLE, ROAD, STEEP, WATER, WalkGrid, WalkPath, load_walk
 from tasks.story.progress import story_condition
 
 
@@ -114,6 +114,11 @@ class MapControl(NavState):
     NAV_DASH = True
     DASH_INTERVAL = 1.
     DASH_REMAIN = 8.
+    # Metres ahead on the way to the waypoint that have to be land for a dash, no water, no cliff, nothing blocked: a
+    # dash in water dives and overshoots, one at an edge goes over it (bench 12-04 18:24: the two herbs on the island
+    # west of 灰石遗迹, reached at 3.1 m without dashes, one ended in the lake below the island's west edge, one under
+    # water)
+    DASH_AHEAD = 6.
     # Fog of war: without a fix of the minimap the walk goes on by dead reckoning (DeadReckoning). Every
     # RECKON_RELOCATE metres reckoned nav_relocate() bounds the drift; a walk that can not relocate is lost after
     # RECKON_MAX metres. The local search of the minimap goes around the reckoned position, RECKON_RADIUS metres
@@ -752,13 +757,28 @@ class MapControl(NavState):
         """
         Returns:
             bool: If the walk dashes now (NAV_DASH): on foot, running, with a fix, DASH_INTERVAL seconds after the
-                last dash, more than DASH_REMAIN metres from a waypoint that is not a link's take-off
+                last dash, more than DASH_REMAIN metres from a waypoint that is not a link's take-off, on land with
+                DASH_AHEAD metres of land ahead (no water, no cliff, nothing blocked)
         """
         if not self.NAV_DASH or not run or self.nav_riding or reckoned or since < self.DASH_INTERVAL:
             return False
         if getattr(waypoint.position, 'kind', None) is not None:
             return False
-        return distance(position, waypoint.position) > self.DASH_REMAIN
+        remain = distance(position, waypoint.position)
+        if remain <= self.DASH_REMAIN:
+            return False
+        walk = load_walk(self.minimap.plane) if self.minimap.plane else None
+        if walk is not None:
+            # The cells from where she is to DASH_AHEAD metres on, her own included (WalkGrid.line() lets an end
+            # stand in a blocked cell, a dash may not)
+            t = self.DASH_AHEAD / remain
+            ahead = (position[0] + (waypoint.position[0] - position[0]) * t,
+                     position[1] + (waypoint.position[1] - position[1]) * t)
+            i, j, _, _ = walk._samples(position, ahead)
+            inside = (i >= 0) & (i < walk.width) & (j >= 0) & (j < walk.height)
+            if not inside.all() or np.isin(walk.classes[j, i], (BLOCKED, WATER, STEEP)).any():
+                return False
+        return True
 
     def _nav_relocated_still(self, waypoint, relocated, fixed):
         """

@@ -432,6 +432,21 @@ class TestDash:
         main.NAV_DASH = False
         assert not main._nav_dash_due(far, here, run=True, reckoned=False, since=5.)
 
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_dash_in_water_or_at_an_edge(self, main: MapControl):
+        """
+        Bench 12-04 18:24: the herbs on the island west of 灰石遗迹, one ended in the lake below its west edge, one
+        under water. The walk grid of 新芽山谷 tells the lake and the island's rocks
+        """
+        main.__dict__['minimap'] = FakeTracker((0., 0.))
+        island = Waypoint((-444.6, -364.4))
+        # Swimming in the lake east of the island
+        assert not main._nav_dash_due(island, (-415., -360.), run=True, reckoned=False, since=5.)
+        # On the island, its rocks between her and the herb
+        assert not main._nav_dash_due(Waypoint((-480., -362.)), (-460., -363.), run=True, reckoned=False, since=5.)
+        # The open road south of 狼嚎平原: dash
+        assert main._nav_dash_due(Waypoint((-175., -689.8)), (-215., -620.5), run=True, reckoned=False, since=5.)
+
 
 class TestReckonedStill:
     @image('map/control/hud_on_foot.webp')
