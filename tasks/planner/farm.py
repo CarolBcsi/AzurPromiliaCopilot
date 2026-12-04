@@ -29,6 +29,8 @@ class Source:
     # Stamina of one claim
     cost: int
     drops: Tuple[Tuple[tuple, int], ...]
+    # Gear keyword ids dropped randomly by 武备获取 (DailyStage.gear)
+    gear: Tuple[int, ...] = ()
 
     @property
     def text(self):
@@ -45,7 +47,7 @@ def source_of(stage, difficulty):
         difficulty (int): 1 is I
 
     Returns:
-        Source: What one claim gives, the gear of 武备获取 (one random piece) left out
+        Source: What one claim gives (fixed rewards + DailyStage.gear metadata)
     """
     step = stage.stage(difficulty)
     drops = {}
@@ -56,7 +58,17 @@ def source_of(stage, difficulty):
         drops[item] = drops.get(item, 0) + item_amount(ref)
     cost = getattr(step, 'stamina', 0) or sum(amount for table, ident, amount in getattr(step, 'cost', ())
                                               if (table, ident) == ('currency', 3))
-    return Source(stage=stage, difficulty=difficulty, cost=cost, drops=tuple(drops.items()))
+    gear = tuple(getattr(step, 'gear', ()))
+    return Source(stage=stage, difficulty=difficulty, cost=cost, drops=tuple(drops.items()), gear=gear)
+
+
+def gear_sources(gear, sources):
+    """
+    Returns:
+        list[Source]: Sources whose `DailyStage.gear` pool contains `gear`
+    """
+    ident = gear.id if hasattr(gear, 'id') else int(gear)
+    return [source for source in sources if ident in source.gear]
 
 
 def fight_difficulty(stage, player_level, difficulty='highest', lower=0):
@@ -76,7 +88,9 @@ def fight_difficulty(stage, player_level, difficulty='highest', lower=0):
     """
     opened = [d for d in stage.difficulties if unlock_player_level(stage.stage(d).unlock) <= player_level]
     if not opened:
-        return None
+        if player_level > 0 or not stage.difficulties:
+            return None
+        opened = [min(stage.difficulties)]
     if difficulty != 'highest':
         wanted = ROMAN.index(difficulty) + 1
         opened = [d for d in opened if d <= wanted] or opened[:1]

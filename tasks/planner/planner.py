@@ -7,10 +7,11 @@ from alasio.logger import logger
 from tasks.combat.keywords import CharacterKit
 from tasks.planner.farm import daily_sources, farm_days, source_of
 from tasks.planner.model import (
-    AVATAR, PLANNER_SLOTS, Plan, Targets, auto_order, item_text, level_text, plan_needs, plan_save, stock_text)
+    AVATAR, PLANNER_SLOTS, Plan, Targets, auto_order, character_bill, item_text, level_text, plan_needs, plan_save,
+    stock_text)
 from tasks.planner.report import dashboard_values, plan_lines, unfarmable
 from tasks.planner.scan import PlannerScan
-from tasks.planner.stock import PlannerStock
+from tasks.planner.stock import PlannerStock, stock_scan_items
 from tasks.weekly.keywords import WeeklyBoss
 
 
@@ -88,6 +89,7 @@ class Planner(PlannerStock, PlannerScan):
             state = self.planner_character(row)
             if state is None:
                 continue
+            names[row] = state.name
             states.append(state)
             targets.append(Targets(level=slot.Level, soul=slot.Soul, kibo=slot.Kibo,
                                    next_cap=conf.NextCap and not slot.Level))
@@ -110,7 +112,8 @@ class Planner(PlannerStock, PlannerScan):
     def run(self):
         player_level = self.player_level_get()
         states, targets = self.planner_characters()
-        stock = self.planner_stock()
+        bills = [character_bill(state, target, player_level) for state, target in zip(states, targets)]
+        stock = self.planner_stock(stock_scan_items(bills))
         needs = plan_needs(states, targets, player_level, self.config.Planner.Mode, stock)
         plan = Plan(time=int(time.time()), player_level=player_level, mode=self.config.Planner.Mode,
                     characters=states, targets=targets, needs=needs, stock=stock)

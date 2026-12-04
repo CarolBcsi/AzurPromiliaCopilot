@@ -1,8 +1,11 @@
 from alasio.testing.screenshot import image
 
+from tasks.grow.keywords import ExpItem, TalentRune
+from tasks.item.keywords import Item
 from tasks.planner.model import AVATAR
 from tasks.planner.planner import Planner
-from tasks.planner.scan import OCR_CHAR_NAME
+from tasks.planner.scan import OCR_CHAR_NAME, parse_gear_title, parse_roman
+from tasks.planner.stock import BAG_SUB_TAB, OCR_BAG_UNI, parse_uni
 
 
 class TestCharacterName:
@@ -10,15 +13,24 @@ class TestCharacterName:
     def test_member(self, main: Planner):
         assert main.character_name() == '末音'
         assert OCR_CHAR_NAME.ocr_single_line(main.device.image).id == 109001
+        assert OCR_CHAR_NAME.has_text is True
 
     @image('grow/character_avatar.webp')
     def test_avatar(self, main: Planner):
         # The player's name there is masked in the frame; no character of the game data is the avatar
         assert main.character_name() == AVATAR
+        assert OCR_CHAR_NAME.has_text is False
+
+    @image('planner/character_no_kibo.webp')
+    def test_no_kibo_member(self, main: Planner):
+        assert main.character_name() == '卡塔露'
+        assert main.character_kibo_level() == 0
 
     def test_no_kit_for_unknown_text(self):
         assert OCR_CHAR_NAME.format_result('一个玩家的名字') is None
+        assert OCR_CHAR_NAME.has_text is True
         assert OCR_CHAR_NAME.format_result('') is None
+        assert OCR_CHAR_NAME.has_text is False
         assert OCR_CHAR_NAME.format_result('涂山小玉').cn == '涂山小玉'
 
 
@@ -34,9 +46,63 @@ class TestStarAndGear:
     @image('grow/gear_replace.webp')
     def test_gear_title(self, main: Planner):
         assert main.gear_title_read() == ('卓行先锋之戒', 0)
+        assert main.gear_quality_read().cn == '进阶'
+
+    @image('planner/gear_replace_armor.webp')
+    def test_gear_title_armor(self, main: Planner):
+        assert main.gear_title_read() == ('游历者之铠', 0)
+        assert main.gear_quality_read().cn == '新手'
 
     def test_parse(self):
-        from tasks.planner.scan import parse_gear_title, parse_roman
         assert parse_gear_title('卓行先锋之戒+12') == ('卓行先锋之戒', 12)
         assert parse_gear_title('无名') == ('无名', 0)
-        assert [parse_roman(t) for t in ('III', 'IV', 'Ⅳ', 'XII', 'lll', '')] == [3, 4, 4, 12, 3, 0]
+        assert [parse_roman(t) for t in ('III', 'IV', 'Ⅳ', 'XII', 'lll', '|', '')] == [3, 4, 4, 12, 3, 1, 0]
+
+
+class TestBagStock:
+    def test_parse_uni(self):
+        assert parse_uni('1m') == 1_000_000
+        assert parse_uni('1.5M') == 1_500_000
+        assert parse_uni('500k') == 500_000
+        assert parse_uni('437242') == 437242
+        assert parse_uni('') == 0
+
+    @image('item/bag.webp')
+    def test_plain_uni_pill(self, main: Planner):
+        assert OCR_BAG_UNI.ocr_single_line(main.device.image) == 437242
+        assert BAG_SUB_TAB.get(main) == 'special'
+
+    @image('planner/bag_sub_1.webp')
+    def test_sub_tab_1(self, main: Planner):
+        assert BAG_SUB_TAB.get(main) == 'special'
+        assert OCR_BAG_UNI.ocr_single_line(main.device.image) == 1_000_000
+
+    @image('planner/bag_sub_2.webp')
+    def test_sub_tab_2_skips_clipped_row(self, main: Planner):
+        assert BAG_SUB_TAB.get(main) == 'material'
+        items = [exp.item_keyword for exp in ExpItem.instances.values()]
+        counts = {item.cn: count for item, count in main.bag_counts(items).items()}
+        assert counts == {
+            '纯澈的星脉结晶': 26,
+            '清莹的星脉结晶': 35,
+            '普通的星脉结晶': 4,
+            '清甜星语果': 10,
+        }
+
+    @image('planner/bag_sub_2_down.webp')
+    def test_sub_tab_2_runes(self, main: Planner):
+        assert BAG_SUB_TAB.get(main) == 'material'
+        runes = [Item.find(r.item) for r in TalentRune.instances.values()]
+        counts = {item.cn: count for item, count in main.bag_counts(runes).items()}
+        assert counts['嘹亮的胜利·烁'] == 9
+        assert counts['狼神之影·烁'] == 6
+        assert counts['狼神之影·荧'] == 32
+        assert counts['初始的星光·荧'] == 34
+
+    @image('planner/bag_sub_3.webp')
+    def test_sub_tab_3(self, main: Planner):
+        assert BAG_SUB_TAB.get(main) == 'gather'
+
+    @image('planner/bag_sub_4.webp')
+    def test_sub_tab_4(self, main: Planner):
+        assert BAG_SUB_TAB.get(main) == 'potion'

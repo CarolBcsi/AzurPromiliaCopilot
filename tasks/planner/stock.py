@@ -1,19 +1,63 @@
 """
-What the bag holds of the plan's items: the counts under their icons on the tab 道具 of 背包, and the 尤尼 at the top.
+What the bag holds of the plan's items: the counts under their icons on sub-tab 2 of 道具 in 背包, and the 尤尼 at
+the top.
 """
+import re
+
 from alasio.logger import logger
 
+from assets.planner.asset import BAG_SUB_1, BAG_SUB_2, BAG_SUB_3, BAG_SUB_4
 from module.base.button import ClickButton
-from module.ocr.ocr import Digit
+from module.ocr.ocr import Digit, Ocr
+from module.ui.draggable_list import DragList
+from module.ui.switch import Switch
 from tasks.base.page import page_bag
 from tasks.base.ui import UI
-from tasks.data_update.data_update import OCR_BAG_UNI
-from tasks.grow.keywords import ExpItem
+from tasks.grow.keywords import ExpItem, RuneBox, RuneRecipe
 from tasks.item.icon import SCALE_BAG, ItemIcon, item_find
+from tasks.item.keywords import Item
 from tasks.planner.model import EXP, FRUIT, UNI, item_key
 
-# The grid of the bag, as the potions are found in it (tasks/combat/potion.py)
-BAG_GRID = ClickButton((100, 130, 900, 680), name='BAG_GRID')
+# The viewport of the 道具 grid in 背包 ends at y=666; cells below clip their count bar (y=661..685)
+BAG_VIEW_TOP = 140
+BAG_VIEW_BOTTOM = 660
+BAG_GRID = ClickButton((100, 130, 900, 666), name='BAG_GRID')
+BAG_LIST = DragList('BAG_LIST', area=(105, 138, 895, 660), direction='down', drag_vector=(0.45, 0.55))
+
+BAG_SUB_TAB = Switch('BagSubTab', is_selector=True)
+BAG_SUB_TAB.add_state('special', check_button=BAG_SUB_1)
+BAG_SUB_TAB.add_state('material', check_button=BAG_SUB_2)
+BAG_SUB_TAB.add_state('gather', check_button=BAG_SUB_3)
+BAG_SUB_TAB.add_state('potion', check_button=BAG_SUB_4)
+
+
+def parse_uni(text):
+    """
+    Parse 尤尼 counts as shown in the bag pill: '437242', '1m', '1.5m', '500k'.
+
+    Returns:
+        int:
+    """
+    clean = ''.join(c for c in text.lower() if c.isdigit() or c in '.mk')
+    match = re.search(r'(\d+(?:\.\d+)?)([mk]?)', clean)
+    if not match:
+        return 0
+    num, suffix = match.group(1), match.group(2)
+    scale = {'m': 1_000_000, 'k': 1_000}.get(suffix, 1)
+    try:
+        return int(round(float(num) * scale))
+    except ValueError:
+        return 0
+
+
+class OcrBagUni(Ocr):
+    """尤尼 pill at top-right of 背包: integers below 1m, abbreviated as e.g. '1m' at >= 1,000,000"""
+
+    def format_result(self, result):
+        return parse_uni(result)
+
+
+OCR_BAG_UNI = OcrBagUni((1075, 24, 1180, 54), name='OCR_BAG_UNI')
 
 
 def count_area(button):
@@ -21,6 +65,11 @@ def count_area(button):
     x1, y1, x2, y2 = button.area
     x, y = (x1 + x2) // 2, (y1 + y2) // 2
     return x - 42, y + 40, x + 42, y + 61
+
+
+def is_cell_visible(button):
+    """True when both the item icon and its count bar sit fully inside the bag grid viewport"""
+    return button.area[1] >= BAG_VIEW_TOP and count_area(button)[3] <= BAG_VIEW_BOTTOM
 
 
 def stock_of(counts, crystal_reserve=0, fruit_reserve=0):
@@ -45,6 +94,36 @@ def stock_of(counts, crystal_reserve=0, fruit_reserve=0):
     return out
 
 
+def stock_scan_items(bills):
+    """
+    Collect all BAG_SUB_2 Item keywords to read counts for: all ExpItems plus any needed materials (灵粹, 装备材料,
+    周本材料, 星赐) and their upward RuneRecipe ingredient chains (excluding sub-tab-1 RuneBoxes).
+    """
+    seen = {}
+    for exp in ExpItem.instances.values():
+        kw = exp.item_keyword
+        seen[kw.id] = kw
+
+    def add_common(ident, stack=()):
+        if ident in seen or RuneBox.find_or_none(ident) is not None:
+            return
+        kw = Item.find_or_none(ident)
+        if kw is not None:
+            seen[kw.id] = kw
+        recipe = RuneRecipe.find_or_none(ident)
+        if recipe is not None and ident not in stack:
+            for table, mat_id, _ in recipe.materials:
+                if table == 'common_item':
+                    add_common(mat_id, stack + (ident,))
+
+    for bill in bills:
+        for items in bill.values():
+            for key, _ in items:
+                if key[0] == 'common_item':
+                    add_common(key[1])
+    return list(seen.values())
+
+
 class PlannerStock(UI):
     def bag_counts(self, items):
         """
@@ -52,7 +131,7 @@ class PlannerStock(UI):
             items (list[Item]): Items to look for
 
         Returns:
-            dict[Item, int]: Count of each item found on the current screenshot
+            dict[Item, int]: Count of each unclipped item found on the current screenshot
 
         Pages:
             in: page_bag
@@ -61,11 +140,42 @@ class PlannerStock(UI):
         found = item_find(self.device.image, icons, tuple(BAG_GRID.area), SCALE_BAG)
         counts = {}
         for icon, button in found.items():
+            if not is_cell_visible(button):
+                continue
             counts[icon.item] = Digit(count_area(button), name='BagCount').ocr_single_line(self.device.image)
         return counts
 
-    def planner_stock(self):
+    def bag_scan(self, items):
         """
+        Scroll down the current 道具 grid until every requested item has been read unclipped or the list ends.
+
+        Args:
+            items (list[Item]):
+
+        Returns:
+            dict[Item, int]:
+
+        Pages:
+            in: page_bag
+        """
+        targets = [item for item in items if item.icon_file]
+        counts = {}
+        if not targets:
+            return counts
+        for _ in self.loop(timeout=15):
+            for item, n in self.bag_counts(targets).items():
+                counts[item] = max(counts.get(item, 0), n)
+            if len(counts) >= len(targets):
+                break
+            if not BAG_LIST.drag(self):
+                break
+        return counts
+
+    def planner_stock(self, extra_items=()):
+        """
+        Args:
+            extra_items (list[Item] | tuple): Additional BAG_SUB_2 items to read besides ExpItem
+
         Returns:
             dict[tuple, int]: Plan item -> amount owned above Grow's reserves
 
@@ -74,13 +184,18 @@ class PlannerStock(UI):
             out: page_bag
         """
         self.ui_ensure(page_bag)
+        BAG_SUB_TAB.set('material', main=self)
+        self.wait_until_stable(BAG_GRID)
         uni = 0
         for _ in self.loop(timeout=3):
             uni = OCR_BAG_UNI.ocr_single_line(self.device.image)
             if uni:
                 break
-        items = [exp.item_keyword for exp in ExpItem.instances.values()]
-        counts = self.bag_counts(items)
+        by_id = {exp.item_keyword.id: exp.item_keyword for exp in ExpItem.instances.values()}
+        for item in extra_items:
+            if item.id not in by_id and RuneBox.find_or_none(item.id) is None:
+                by_id[item.id] = item
+        counts = self.bag_scan(list(by_id.values()))
         logger.attr('BagCounts', {item.cn: n for item, n in counts.items()})
         conf = self.config
         stock = stock_of(counts, conf.cross_get('Grow', 'Grow', 'CrystalReserve', 0),

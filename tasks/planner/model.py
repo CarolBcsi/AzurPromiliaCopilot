@@ -13,13 +13,12 @@ from dataclasses import asdict, dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from module.config.config_file import ConfigFile
-from tasks.grow.keywords import ExpItem, GrowLine, Soul
+from tasks.combat.keywords import CharacterKit
+from tasks.grow.keywords import ExpItem, Gear, GearQuality, GrowLine, RuneBox, RuneRecipe, Soul, TalentRank
 
 EXP = ('exp', 'hero_soul')
 FRUIT = ('exp', 'kibo')
 UNI = ('currency', 2)
-# 尤尼 a level of a character or a 灵子 costs per exp (measured: 100 exp cost 20, 55100 cost 11020)
-UNI_PER_EXP = 0.2
 # The parts of a character the plan raises, in the order a player raises them: the level gates the content and the
 # 临阶 ranks, it is the most strength per stamina
 PARTS = ('level', 'soul', 'gear', 'star', 'kibo', 'next')
@@ -119,6 +118,24 @@ class SoulState:
 
 
 @dataclass
+class StarState:
+    """The 星赐 rank of a character and whether each of its five runes is already slotted"""
+    rank: int
+    slotted: Tuple[bool, ...] = ()
+
+
+@dataclass
+class GearState:
+    """One equipped piece of gear on a character"""
+    slot: int
+    # Gear keyword id, 0 if empty or unreadable
+    gear: int
+    level: int = 0
+    # GearQuality id (1 新手 .. 5 传奇), 0 if unread
+    quality: int = 0
+
+
+@dataclass
 class CharacterState:
     """A planned character as the screen shows it"""
     # CharacterKit cn, AVATAR for the avatar
@@ -128,6 +145,8 @@ class CharacterState:
     # Level of its kibo, 0 if none
     kibo: int = 0
     soul: Optional[SoulState] = None
+    star: Optional[StarState] = None
+    gear: Tuple[GearState, ...] = ()
     # HP with gear and 灵子 (详情), the weakest of the team is raised first
     hp: int = 0
     # Roster row where it was read, -1 if not in sight
@@ -141,6 +160,10 @@ class Targets:
     level: int = 0
     # 灵子 to the highest level 星识等级 allows (with its breakthroughs)
     soul: bool = True
+    # Equipped gear to each piece's max level
+    gear: bool = True
+    # 星赐 runes and 临阶 breakthroughs up to the character's target level
+    star: bool = True
     # The kibo of the character to its cap
     kibo: bool = True
     # Experience of the levels of the next 星识 cap, ahead of time and after everything else
@@ -198,10 +221,12 @@ def bill_level(state, target):
     Returns:
         list[tuple[tuple, int]]: (item, amount): the experience and its 尤尼
     """
-    exp = GrowLine.hero().exp_to(state.level, state.exp, target)
+    line = GrowLine.hero()
+    exp = line.exp_to(state.level, state.exp, target)
     if exp <= 0:
         return []
-    return [(EXP, exp), (UNI, int(exp * UNI_PER_EXP))]
+    uni = int(exp * line.gold_per_exp)
+    return [(EXP, exp), (UNI, uni)] if uni > 0 else [(EXP, exp)]
 
 
 def soul_target(soul, cap, player_level):
@@ -227,7 +252,7 @@ def soul_target(soul, cap, player_level):
         # The breakthrough to the next rank: its cost, its 星识等级
         if not rank.cost or rank.player_level > player_level:
             break
-        uni += sum(amount for table, ident, amount in rank.cost if (table, ident) == ('currency', 2))
+        uni += sum(amount for table, ident, amount in rank.cost if (table, ident) == UNI)
         cap = line.rank_cap(rank.rank + 1)
     return cap, uni
 
@@ -242,7 +267,7 @@ def bill_soul(state, player_level):
     soul = Soul.find(state.soul.soul)
     target, uni = soul_target(soul, state.soul.cap, player_level)
     exp = soul.line.exp_to(state.soul.level, state.soul.exp, target)
-    uni += int(exp * UNI_PER_EXP)
+    uni += int(exp * soul.line.gold_per_exp)
     out = []
     if exp > 0:
         out.append((EXP, exp))
@@ -251,16 +276,112 @@ def bill_soul(state, player_level):
     return out
 
 
+def gear_quality_value(piece):
+    """Share value from GearQuality (6000 新手 .. 10000 传奇) for a GearState"""
+    quality = GearQuality.find_or_none(piece.quality) if piece.quality else None
+    if quality is not None:
+        return quality.value
+    gear = Gear.find_or_none(piece.gear)
+    if gear is not None:
+        quality = GearQuality.find_or_none(gear.rarity + 1)
+        if quality is not None:
+            return quality.value
+    return 0
+
+
+def bill_gear(state):
+    """
+    Costs to upgrade every equipped piece of gear to its max level (Gear.cost).
+
+    Returns:
+        list[tuple[tuple, int]]: (material / 尤尼, amount), summed over all equipped pieces
+    """
+    if not state.gear:
+        return []
+    totals = {}
+    pieces = sorted(
+        (p for p in state.gear if p.gear),
+        key=lambda p: (-gear_quality_value(p), p.slot),
+    )
+    for piece in pieces:
+        gear = Gear.find_or_none(piece.gear)
+        if gear is None:
+            continue
+        for ref_item, amount in gear.cost(piece.level).items():
+            if amount > 0:
+                key = item_key(ref_item)
+                totals[key] = totals.get(key, 0) + amount
+    return list(totals.items())
+
+
+def bill_star(state, target_level):
+    """
+    Costs of unslotted 星赐 runes and 临阶 breakthroughs from `state.star.rank` up to the highest rank whose
+    level requirement `rank.level` is at most `target_level`.
+
+    Returns:
+        list[tuple[tuple, int]]: (rune / element particle / boss material / 尤尼, amount)
+    """
+    if state.star is None or state.star.rank <= 0:
+        return []
+    kit = CharacterKit.find_or_none(state.name)
+    if kit is None:
+        return []
+    ranks = TalentRank.of(kit.id)
+    if not ranks:
+        return []
+    by_rank = {r.rank: r for r in ranks}
+    totals = {}
+
+    def add(ref, count=1):
+        if len(ref) == 3:
+            if not ref[2] or ref[2] <= 0:
+                return
+            key = item_key(ref)
+            amount = item_amount(ref) * count
+        else:
+            key = ref
+            amount = count
+        if amount > 0:
+            totals[key] = totals.get(key, 0) + amount
+
+    for rank_step in ranks:
+        if rank_step.rank < state.star.rank:
+            continue
+        if rank_step.rank > state.star.rank and rank_step.level > target_level:
+            break
+        for index, rune in enumerate(rank_step.rune_keywords):
+            if rank_step.rank == state.star.rank and index < len(state.star.slotted) and state.star.slotted[index]:
+                continue
+            add(('common_item', rune.item), 1)
+            if rune.uni > 0:
+                add(UNI, rune.uni)
+            for mat in rune.cost:
+                add(mat)
+        next_step = by_rank.get(rank_step.rank + 1)
+        if next_step is None or not rank_step.cost or next_step.level > target_level:
+            break
+        for mat in rank_step.cost:
+            add(mat)
+    return list(totals.items())
+
+
 def bill_kibo(state, player_level):
     """
     Returns:
-        list[tuple[tuple, int]]: The fruit experience of the kibo to its cap (the exp in its level is not on 详情: 0)
+        list[tuple[tuple, int]]: The experience of the kibo to its cap and any 尤尼 it asks
     """
     if not state.kibo:
         return []
     line = GrowLine.kibo()
     exp = line.exp_to(state.kibo, 0, level_cap(player_level, line))
-    return [(FRUIT, exp)] if exp > 0 else []
+    if exp <= 0:
+        return []
+    out = [(FRUIT, exp)]
+    uni = int(exp * line.gold_per_exp)
+    if uni > 0:
+        out.append((UNI, uni))
+    return out
 
 
 def character_bill(state, targets, player_level):
@@ -275,18 +396,24 @@ def character_bill(state, targets, player_level):
     """
     cap = level_cap(player_level)
     level = targets.level or cap
+    hero_line = GrowLine.hero()
     bill = {'level': bill_level(state, level)}
     if targets.soul:
         bill['soul'] = bill_soul(state, player_level)
+    if targets.gear:
+        bill['gear'] = bill_gear(state)
+    if targets.star:
+        bill['star'] = bill_star(state, level)
     if targets.kibo:
         bill['kibo'] = bill_kibo(state, player_level)
     if targets.next_cap and not targets.level:
         # From the cap to the next one, the levels below the cap are the part 'level'
         upper = next_level_cap(player_level)
         start = max(state.level, cap)
-        exp = GrowLine.hero().exp_to(start, state.exp if start == state.level else 0, upper)
+        exp = hero_line.exp_to(start, state.exp if start == state.level else 0, upper)
         if exp > 0:
-            bill['next'] = [(EXP, exp), (UNI, int(exp * UNI_PER_EXP))]
+            uni = int(exp * hero_line.gold_per_exp)
+            bill['next'] = [(EXP, exp), (UNI, uni)] if uni > 0 else [(EXP, exp)]
     return {part: items for part, items in bill.items() if items}
 
 
@@ -332,9 +459,71 @@ def order_needs(bills, mode):
     return needs
 
 
+def _rune_box_index():
+    index: Dict[tuple, List[Tuple[RuneBox, int]]] = {}
+    for box in RuneBox.instances.values():
+        if box.use_type != 3:
+            continue
+        for t, ident, qty in box.contents:
+            if qty and qty > 0:
+                index.setdefault((t, ident), []).append((box, qty))
+    return index
+
+
+def _consume_item(left, item, amount, box_index, stack=()):
+    """
+    Consume up to `amount` of `item` from `left`: direct stock first, then selectable RuneBox (`use_type == 3`),
+    then upward RuneRecipe crafting from lower-tier runes.
+    """
+    direct = min(left.get(item, 0), amount)
+    if direct:
+        left[item] = left.get(item, 0) - direct
+    used = direct
+    if used >= amount or item[0] != 'common_item':
+        return used
+
+    for box, yield_qty in box_index.get(item, ()):
+        box_key = ('common_item', box.id)
+        have_boxes = left.get(box_key, 0)
+        if have_boxes <= 0:
+            continue
+        need_boxes = (amount - used + yield_qty - 1) // yield_qty
+        take_boxes = min(have_boxes, need_boxes)
+        if take_boxes > 0:
+            left[box_key] = have_boxes - take_boxes
+            gained = take_boxes * yield_qty
+            if used + gained > amount:
+                left[item] = left.get(item, 0) + (used + gained - amount)
+                used = amount
+            else:
+                used += gained
+        if used >= amount:
+            return used
+
+    ident = item[1]
+    recipe = RuneRecipe.find_or_none(ident)
+    if recipe is not None and recipe.materials and ident not in stack:
+        while used < amount:
+            trial = dict(left)
+            ok = True
+            for t, mat_id, mat_qty in recipe.materials:
+                if not mat_qty:
+                    continue
+                if _consume_item(trial, (t, mat_id), mat_qty, box_index, stack + (ident,)) < mat_qty:
+                    ok = False
+                    break
+            if not ok:
+                break
+            left.clear()
+            left.update(trial)
+            used += 1
+    return used
+
+
 def allocate(needs, stock):
     """
-    Give the bag to the needs in their order: what is left of each need is `short`.
+    Give the bag (including selectable RuneBox and upward RuneRecipe crafting) to the needs in their order: what is
+    left of each need is `short`.
 
     Args:
         needs (list[Need]):
@@ -344,10 +533,9 @@ def allocate(needs, stock):
         list[Need]: The same needs
     """
     left = dict(stock)
+    box_index = _rune_box_index()
     for need in needs:
-        have = left.get(need.item, 0)
-        used = min(have, need.amount)
-        left[need.item] = have - used
+        used = _consume_item(left, need.item, need.amount, box_index)
         need.short = need.amount - used
     return needs
 
@@ -426,7 +614,14 @@ class Plan:
         characters = []
         for c in data.get('characters', []):
             soul = c.get('soul')
-            characters.append(CharacterState(**dict(c, soul=SoulState(**soul) if soul else None)))
+            star = c.get('star')
+            gear = c.get('gear') or ()
+            characters.append(CharacterState(**dict(
+                c,
+                soul=SoulState(**soul) if soul else None,
+                star=StarState(rank=star['rank'], slotted=tuple(star.get('slotted', ()))) if star else None,
+                gear=tuple(GearState(**g) for g in gear),
+            )))
         targets = [Targets(**t) for t in data.get('targets', [])]
         needs = [Need(**dict(n, item=key_item(n['item']))) for n in data.get('needs', [])]
         stock = {key_item(k): v for k, v in data.get('stock', {}).items()}

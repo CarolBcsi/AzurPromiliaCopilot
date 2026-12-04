@@ -6,7 +6,6 @@ import pytest
 
 from tasks.dungeon.keywords import DailyDungeon
 from tasks.planner import dungeon as auto
-from tasks.planner.farm import Source
 from tasks.planner.model import EXP, UNI, Need, Plan
 from tests.dungeon.test_weekly import StubDungeon
 
@@ -14,12 +13,6 @@ SILVER = DailyDungeon.find('DailyDungeon_101')
 CRYSTAL = DailyDungeon.find('DailyDungeon_102')
 FORGE = DailyDungeon.find('DailyDungeon_103')
 ESSENCE = ('common_item', 1600033)
-# 基础材料 III as the data gives it (dungeon_material.rewardShow)
-SOURCES = {
-    SILVER.name: Source(stage=SILVER, difficulty=3, cost=30, drops=((UNI, 21000),)),
-    CRYSTAL.name: Source(stage=CRYSTAL, difficulty=3, cost=30, drops=((EXP, 10400),)),
-    FORGE.name: Source(stage=FORGE, difficulty=3, cost=30, drops=((ESSENCE, 3),)),
-}
 
 
 @pytest.fixture
@@ -42,12 +35,10 @@ def stub(monkeypatch):
     main.config.DungeonWeekWeapon.set(5)
     main.config.DungeonWeekMaterial.set(5)
     main.config.MainQuestWeek.set(5)
-    # The plan on disk and the drops of the stages
+    # The plan on disk, using real DailyStage.rewards
     store = {}
     monkeypatch.setattr(auto, 'plan_load', lambda config: store.get('plan'))
     monkeypatch.setattr(auto, 'plan_save', lambda config, plan: store.__setitem__('plan', plan))
-    monkeypatch.setattr(auto, 'daily_sources', lambda level, difficulty, lower=0: list(SOURCES.values()))
-    monkeypatch.setattr(auto, 'source_of', lambda stage, difficulty: SOURCES[stage.name])
     main.store = store
     return main
 

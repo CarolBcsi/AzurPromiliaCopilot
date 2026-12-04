@@ -2,18 +2,20 @@
 The growth plan from fixtures of the account (the team of 2026-12-04: 涂山小玉 Lv60, 末音 Lv54, the avatar Lv51 at
 星识等级 30) and of the stages, without a device.
 """
-from dataclasses import dataclass
-from typing import Tuple
-
 import pytest
 
-from tasks.grow.keywords import GrowLine, Soul
+from tasks.dungeon.keywords import DailyDungeon
+from tasks.grow.keywords import Gear, GearQuality, GrowLine, RuneBox, RuneRecipe, Soul, TalentRank, TalentRune
 from tasks.planner.farm import (
-    Source, best_source, closes, eta_text, farm_days, farm_next, fight_difficulty, item_days, need_reason, owner_days,
-    prices)
+    Source, best_source, closes, daily_sources, eta_text, farm_days, farm_next, fight_difficulty, gear_sources,
+    item_days, need_reason, owner_days, prices, source_of)
 from tasks.planner.model import (
-    AVATAR, EXP, FRUIT, UNI, CharacterState, Need, Plan, SoulState, Targets, allocate, auto_order, bill_level,
-    character_bill, item_amount, item_key, level_cap, next_level_cap, order_needs, plan_needs, soul_target)
+    AVATAR, EXP, FRUIT, UNI, CharacterState, GearState, Need, Plan, SoulState, StarState, Targets, allocate,
+    auto_order, bill_gear, bill_level, bill_star, character_bill, item_amount, item_key, level_cap, next_level_cap,
+    order_needs, plan_needs, soul_target)
+from tasks.planner.report import dashboard_values
+from tasks.planner.stock import stock_scan_items
+from tasks.weekly.keywords import WeeklyBoss
 
 ESSENCE = ('common_item', 1600033)
 
@@ -72,7 +74,74 @@ class TestBill:
 
     def test_set_level(self):
         bill = character_bill(team()[1], Targets(level=56, soul=False, kibo=False), 30)
-        assert bill == {'level': [(EXP, 6100 + 6400 - 120), (UNI, int((6100 + 6400 - 120) * 0.2))]}
+        assert bill == {'level': [(EXP, 6100 + 6400 - 120),
+                                  (UNI, int((6100 + 6400 - 120) * GrowLine.hero().gold_per_exp))]}
+
+    def test_gold_per_exp_from_data(self):
+        assert GrowLine.hero().gold_per_exp == 0.2
+        assert GrowLine.kibo().gold_per_exp == 0
+        # Kibo levelling asks for no 尤尼 while gold_per_exp is 0
+        bill = character_bill(team()[1], Targets(level=54, soul=False, next_cap=False), 30)
+        assert bill == {'kibo': [(FRUIT, GrowLine.kibo().exp_to(50, 0, 60))]}
+
+    def test_gear(self):
+        ring = Gear.find('卓行先锋之戒')
+        armor = Gear.find('见习猎人轻甲')
+        state = CharacterState(
+            name='末音', level=60, exp=0,
+            gear=(
+                GearState(slot=5, gear=ring.id, level=0, quality=GearQuality.find('精良').id),
+                GearState(slot=2, gear=armor.id, level=0, quality=GearQuality.find('新手').id),
+            ),
+        )
+        got = dict(bill_gear(state))
+        expected = {}
+        for piece, level in ((ring, 0), (armor, 0)):
+            for k, v in piece.cost(level).items():
+                expected[k] = expected.get(k, 0) + v
+        assert got == expected
+        bill = character_bill(state, Targets(soul=False, kibo=False, star=False, next_cap=False), 30)
+        assert set(bill) == {'gear'}
+
+    def test_star_and_recipes(self):
+        # 末音 at rank 3 (1 rune left in rank 3): Lv50 stops after rank 4; Lv60 enters rank 5 and stops before rank 6
+        slotted = (True, True, True, True, False)
+        state = CharacterState(name='末音', level=54, exp=0, star=StarState(rank=3, slotted=slotted))
+        at_50 = dict(bill_star(state, 50))
+        at_60 = dict(bill_star(state, 60))
+        at_70 = dict(bill_star(state, 70))
+        at_80 = dict(bill_star(state, 80))
+        ranks = {r.rank: r for r in TalentRank.of(109001)}
+        # Rank 3 5th rune: 蝶影幻梦·烁 (1531014), Rank 3->4 (8000 Uni) + Rank 4 runes + Rank 4->5 (Lv60)
+        assert at_50[('common_item', ranks[3].rune_keywords[4].item)] == 1
+        assert ('common_item', ranks[5].rune_keywords[0].item) not in at_50
+        assert at_60[('common_item', ranks[5].rune_keywords[0].item)] == 1
+        assert ('common_item', 1505002) not in at_70  # Rank 6->7 boss mat requires Lv80
+        assert ('common_item', ranks[6].rune_keywords[0].item) in at_70
+        assert ('common_item', 1505002) in at_80       # Lv80 enters rank 7 via 6->7 breakthrough cost
+        assert ('common_item', ranks[7].rune_keywords[0].item) in at_80
+
+        # Allocate satisfies rune needs via direct stock, selectable RuneBox, and RuneRecipe upward craft
+        wolf_mid = TalentRune.find('狼神之影·烁')
+        wolf_low = TalentRune.find('狼神之影·荧')
+        assert RuneRecipe.find(wolf_mid.item).materials == (('common_item', wolf_low.item, 5),)
+        box = RuneBox.find('初级星赐启辉礼盒')
+        assert ('common_item', wolf_low.item, 1) in box.contents
+
+        needs = [Need(item=('common_item', wolf_mid.item), amount=2, owner='末音', part='star')]
+        # Direct 1x 狼神之影·烁 + craft 1x from (3x 荧 + 2x 初级礼盒) -> both covered!
+        stock = {('common_item', wolf_mid.item): 1, ('common_item', wolf_low.item): 3, ('common_item', box.id): 2}
+        allocate(needs, stock)
+        assert needs[0].short == 0
+
+        # Incomplete craft materials leave stock untouched for downstream needs
+        needs2 = [
+            Need(item=('common_item', wolf_mid.item), amount=1, owner='末音', part='star'),
+            Need(item=('common_item', wolf_low.item), amount=4, owner='末音', part='star'),
+        ]
+        allocate(needs2, {('common_item', wolf_low.item): 4})
+        assert needs2[0].short == 1
+        assert needs2[1].short == 0
 
     def test_items(self):
         assert item_key(('common_item', 400002, 4)) == EXP
@@ -111,36 +180,12 @@ class TestOrder:
         assert [n.short for n in needs] == [0, 2500]
 
 
-@dataclass
-class Step:
-    difficulty: int
-    stamina: int
-    unlock: str
-    rewards: Tuple[tuple, ...]
-
-
-class Stage:
-    """A stage family as the keywords give it"""
-
-    def __init__(self, cn, steps):
-        self.cn = cn
-        self.steps = steps
-        self.difficulties = tuple(s.difficulty for s in steps)
-
-    def stage(self, difficulty):
-        return [s for s in self.steps if s.difficulty == difficulty][0]
-
-
-# 基础材料 III at 星识 30, from dungeon_material.rewardShow
-SILVER = Stage('银光闪闪', [Step(3, 30, '2004#25', (('currency', 10, 300), ('currency', 2, 21000)))])
-CRYSTAL = Stage('结晶萃取', [Step(3, 30, '2004#25', (
-    ('currency', 10, 300), ('common_item', 400002, 4), ('common_item', 400001, 4), ('common_item', 400000, 4)))])
-FORGE = Stage('千锤百炼', [Step(3, 30, '2004#25', (
-    ('currency', 10, 300), ('common_item', 1600033, 3), ('common_item', 1600032, 6)))])
+SILVER = DailyDungeon.find('银光闪闪')
+CRYSTAL = DailyDungeon.find('结晶萃取')
+FORGE = DailyDungeon.find('千锤百炼')
 
 
 def sources():
-    from tasks.planner.farm import source_of
     return [source_of(SILVER, 3), source_of(CRYSTAL, 3), source_of(FORGE, 3)]
 
 
@@ -150,9 +195,17 @@ class TestFarm:
         assert crystal.cost == 30
         assert crystal.drop(EXP) == 10400
         assert crystal.text == '结晶萃取 III'
+        # DailyStage.gear & WeeklyStage.rewards from feat-grow-data
+        thunder = DailyDungeon.find('苍雷之卫')
+        thunder_1 = source_of(thunder, 1)
+        assert thunder_1.cost == 40
+        assert 1220111 in thunder_1.gear
+        assert gear_sources(Gear.find(thunder.stage(3).gear[0]), daily_sources(30))
+        boss = source_of(WeeklyBoss.find('暗焰兽'), 3)
+        assert boss.cost == 40
+        assert boss.drop(('common_item', 1505002)) == 2
 
     def test_difficulty(self):
-        from tasks.dungeon.keywords import DailyDungeon
         silver = DailyDungeon.find('银光闪闪')
         # 星识 30 opens III (2004#25), not IV (2004#35)
         assert fight_difficulty(silver, 30) == 3
@@ -161,6 +214,10 @@ class TestFarm:
         # Two difficulties lower after lost fights
         assert fight_difficulty(silver, 30, lower=2) == 1
         assert fight_difficulty(silver, 30, lower=3) is None
+        # player_level 0 falls back to difficulty I, while > 0 enforces unlock condition
+        boss = DailyDungeon.find('无惧之战砧')
+        assert fight_difficulty(boss, 5) is None
+        assert fight_difficulty(boss, 0) == 1
 
     def test_exp_short(self):
         # The account on 12-04: the team needs 94860 exp to Lv60, the bag has 4500
@@ -247,3 +304,37 @@ class TestPlanFile:
         assert plan.shortfall() == {EXP: 1600}
         rows = plan.rows()
         assert rows[EXP].need == 12000
+
+    def test_round_trip_with_star_and_gear(self):
+        ring = Gear.find('卓行先锋之戒')
+        chars = team()
+        chars[0].star = StarState(rank=3, slotted=(True, False, True, False, True))
+        chars[0].gear = (GearState(slot=5, gear=ring.id, level=2, quality=3),)
+        targets = [Targets()] * 3
+        needs = plan_needs(chars, targets, 30, 'auto', stock={})
+        plan = Plan(time=1, player_level=30, mode='auto', characters=chars, targets=targets, needs=needs, stock={})
+        again = Plan.from_json(plan.to_json())
+        assert again == plan
+        assert again.characters[0].star.slotted == (True, False, True, False, True)
+        assert again.characters[0].gear[0].gear == ring.id
+
+        # Scan list includes gear/star/craft items while skipping sub-tab-1 RuneBox
+        bills = [character_bill(c, t, 30) for c, t in zip(chars, targets)]
+        scan_ids = {it.id for it in stock_scan_items(bills)}
+        assert ring.cost(2)[('common_item', 1600031)] > 0 and 1600031 in scan_ids
+        wolf_mid = TalentRune.find('狼神之影·烁')
+        assert TalentRune.find('狼神之影·荧').item in scan_ids or wolf_mid.item in scan_ids
+
+    def test_dashboard_negative_eta_propagation(self):
+        # If one farmable item returns -1 (beyond horizon), overall and owner ETA must stay '-'
+        needs = [
+            Need(item=EXP, amount=10000000, owner='末音', part='level', short=10000000),
+            Need(item=UNI, amount=21000, owner='末音', part='level', short=21000),
+        ]
+        plan = Plan(player_level=30, characters=[team()[1]], targets=[Targets()], needs=needs, stock={})
+        srcs = sources()
+        days = farm_days(srcs, needs, horizon=1)
+        assert days == [-1.0, 0.1]
+        dash = dashboard_values(plan, srcs, days)
+        assert dash['PlanOverall']['Eta'] == '-'
+        assert dash['PlanCharacter1']['Eta'] == '末音 -'

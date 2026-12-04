@@ -514,16 +514,18 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         Returns:
             str: As dungeon_run()
         """
+        conf = self.config.Dungeon
+        lower = difficulty_lower(self.config.DungeonLossesToday.Value, conf.Fallback, conf.FallbackLosses)
+        stage, runs = self.dungeon_auto_next(lower)
         while 1:
-            conf = self.config.Dungeon
-            lower = difficulty_lower(self.config.DungeonLossesToday.Value, conf.Fallback, conf.FallbackLosses)
-            stage, runs = self.dungeon_auto_next(lower)
             result = self.dungeon_run(stage, reserve, limit=runs)
             if result != 'limit':
                 return result
             # The claims of that stage are made, another one is worth a look only with the stamina for it
             self.ui_ensure(page_dungeon_daily)
             stamina = self.stamina_get()
+            lower = difficulty_lower(self.config.DungeonLossesToday.Value, conf.Fallback, conf.FallbackLosses)
+            stage, runs = self.dungeon_auto_next(lower)
             cost = min(stage.stage(d).stamina for d in stage.difficulties)
             if stamina is not None and stamina < cost + reserve and not self.dungeon_potion_left():
                 return 'stamina'

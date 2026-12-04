@@ -50,6 +50,15 @@ def stamina_progress(needs, price):
     return int(done), int(total)
 
 
+def max_eta(values):
+    """Maximum days among farmable needs; -1 propagates if any could not close within the horizon."""
+    if not values:
+        return 0
+    if any(v < 0 for v in values):
+        return -1
+    return max(values)
+
+
 def dashboard_values(plan, sources, days):
     """
     Args:
@@ -67,7 +76,7 @@ def dashboard_values(plan, sources, days):
     # The whole plan
     done, total = stamina_progress(needs, price)
     farmable = [day for need, day in known if need.item in price]
-    out['PlanOverall'] = {'Progress': percent(done, total), 'Eta': eta_text(max(farmable) if farmable else 0)}
+    out['PlanOverall'] = {'Progress': percent(done, total), 'Eta': eta_text(max_eta(farmable))}
     # Items
     eta = item_days([n for n, _ in known], [d for _, d in known])
     for group, item in ITEM_GROUPS.items():
@@ -86,7 +95,7 @@ def dashboard_values(plan, sources, days):
         done, total = stamina_progress([n for n, _ in own], price)
         days_left = [d for n, d in own if n.item in price]
         out[group] = {'Progress': percent(done, total),
-                      'Eta': f'{state.name} {eta_text(max(days_left) if days_left else 0)}',
+                      'Eta': f'{state.name} {eta_text(max_eta(days_left))}',
                       'Value': state.level, 'Total': plan.target_level(index)}
     return out
 

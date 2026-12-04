@@ -4,9 +4,10 @@ What the Planner reads on the screen: the planned characters on 角色 (level, H
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from module.ocr.ocr import Ocr
+from module.ocr.ocr import Ocr, to_halfwidth
 from tasks.combat.keywords import CharacterKit
 from tasks.grow.character import ROSTER_VISIBLE
+from tasks.grow.keywords import GearQuality
 from tasks.grow.soul import GrowSoul
 from tasks.planner.model import AVATAR, CharacterState, SoulState
 
@@ -17,11 +18,20 @@ class OcrCharacterName(Ocr):
     the text never leaves this class (the log shows the result), a name of no character is the avatar.
     """
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.has_text = False
+
+    def after_process(self, result):
+        # Never log raw text here so the player's avatar name stays out of logs
+        return to_halfwidth(result).strip()
+
     def format_result(self, result):
         """
         Returns:
             CharacterKit | None: None for the avatar
         """
+        self.has_text = bool(result)
         kit = CharacterKit.find_or_none(result) if result else None
         if kit is not None and kit.cn == AVATAR:
             return None
@@ -62,12 +72,14 @@ class PlannerScan(GrowSoul):
         level, exp, _ = self.character_select(row)
         if not level:
             return 0, 0, '', 0, 0
-        # The name and the stats come with the level: two equal reads
+        # The name and the stats come with the level: two equal reads once text and HP are present
         last, now = None, None
         stable = Timer(0.5, count=2).start()
+        wait_text = Timer(2, count=3).start()
         for _ in self.loop(timeout=6):
             now = (self.character_name(), self.character_stats_read().hp, self.character_kibo_level())
-            if now != last:
+            ready = now[1] > 0 and (now[0] != AVATAR or OCR_CHAR_NAME.has_text or wait_text.reached())
+            if not ready or now != last:
                 last = now
                 stable.reset()
                 continue
@@ -143,6 +155,17 @@ class PlannerScan(GrowSoul):
         """
         return parse_gear_title(OCR_GEAR_TITLE.ocr_single_line(self.device.image))
 
+    def gear_quality_read(self):
+        """
+        Returns:
+            GearQuality | None: 品阶 of the piece on 装备替换 (新手 .. 传奇)
+
+        Pages:
+            in: 装备替换 of a piece of gear
+        """
+        text = OCR_GEAR_QUALITY.ocr_single_line(self.device.image)
+        return GearQuality.find_or_none(text) if text else None
+
     def planner_find(self, name, names):
         """
         A character of the roster by its name.
@@ -178,8 +201,9 @@ class PlannerScan(GrowSoul):
 Gear and 星赐 of a character
 """
 
-# 装备替换 of a piece of gear: its name and level, "卓行先锋之戒+0"
-OCR_GEAR_TITLE = Ocr((960, 118, 1220, 162), name='OCR_GEAR_TITLE')
+# 装备替换 of a piece of gear: its name and level "卓行先锋之戒+0" (x >= 995 skips the left arch line) and 品阶 pill
+OCR_GEAR_TITLE = Ocr((995, 120, 1195, 160), name='OCR_GEAR_TITLE')
+OCR_GEAR_QUALITY = Ocr((1065, 220, 1170, 252), name='OCR_GEAR_QUALITY')
 # The tab 星赐: the current 临阶度 over the runes, "III"
 OCR_STAR_RANK = Ocr((860, 70, 965, 128), name='OCR_STAR_RANK')
 # The five runes of the rank: (state "可赐予" / "未赐予", name "狼神之影·烁"), the same places on every rank
@@ -217,7 +241,7 @@ def parse_roman(text):
         int: The number, 0 if it is none
     """
     import unicodedata
-    text = unicodedata.normalize('NFKC', text).upper().replace('L', 'I').replace('1', 'I')
+    text = unicodedata.normalize('NFKC', text).upper().replace('L', 'I').replace('1', 'I').replace('|', 'I')
     letters = [ROMAN_VALUES[c] for c in text if c in ROMAN_VALUES]
     total = 0
     for index, value in enumerate(letters):
