@@ -37,6 +37,7 @@ class StubWorldFight(WorldFight):
         self.quests = quests or {}
         self.results = list(results)
         self.fights = []
+        self.provokes = []
         self.delays = []
         self.teleport_locked = set()
 
@@ -49,9 +50,10 @@ class StubWorldFight(WorldFight):
     def world_fight_team_ok(self):
         return True
 
-    def field_fight(self, timeout=240, skip_first_screenshot=True):
+    def field_fight(self, timeout=240, skip_first_screenshot=True, provoke=False):
         result = self.results.pop(0) if self.results else 'none'
         self.fights.append(result)
+        self.provokes.append(provoke)
         return result
 
     def ui_goto_main(self):
@@ -129,6 +131,8 @@ class TestWorldFightRoute:
             stub.world_fight_stop(stops[2])
         assert stub.world_fight_wins == 2
         assert stub.config.WorldFightToday.Value == 2
+        # At its spot an elite is provoked (field_fight's own kibo guard still applies)
+        assert stub.provokes == [True, True, True]
 
     def test_stop_retreat(self, stub, tmp_path):
         record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
