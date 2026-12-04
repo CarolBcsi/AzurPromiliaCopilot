@@ -224,11 +224,14 @@ class TestTrackerLive:
     def test_spikes_behind(self, main: StoryQuest):
         # 见习骑士的邂逅 / 带驮驮龙回去 with a kibo's glowing blue spikes behind the line (live 12-04): a target by its
         # bullet, not a name by its colour; the side quest's 前往新芽山谷 (read 。前往新芽山谷) is its map line
-        entries, mains = main_entry(main)
-        state = quest_state(mains[0])
+        entries, _ = main_entry(main)
+        # The spikes make the name's gold read paler: the story tracker takes any entry naming a main quest
+        state = quest_state(entries[0])
         assert state.target == QuestTarget.find(10201024)
         assert entries[1].goto == '新芽山谷'
         assert len(entries) == 2
+        main.device.screenshot = lambda: main.device.image
+        assert main.story_tracker().target == QuestTarget.find(10201024)
 
     @image('story/tracker_fris.webp')
     def test_fris(self, main: StoryQuest):
