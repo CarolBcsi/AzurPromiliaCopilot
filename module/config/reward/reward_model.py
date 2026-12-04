@@ -16,3 +16,8 @@ class Freebies(a.GroupBase):
     Codex: bool = True
     Achievement: bool = True
     Shop: bool = True
+
+
+class BattlePass(a.GroupBase):
+    SoulChoice: bool = True
+    SoulBox: bool = False
