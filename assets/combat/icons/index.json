@@ -1,0 +1,4023 @@
+{
+ "icons": {
+  "UI/Icon/HeroM/tex_icon_hero_m_101003.png": {
+   "file": "75ef7fceeffd4e1a.webp",
+   "size": [
+    128,
+    119
+   ],
+   "source_sha256": "75ef7fceeffd4e1a433d624bf898244bc3eee1daf1de45fcc2408a93c0165160",
+   "source_size": [
+    283,
+    264
+   ],
+   "used_by": [
+    "CharacterKit_101003"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_101007.png": {
+   "file": "c298a56ecc569076.webp",
+   "size": [
+    128,
+    114
+   ],
+   "source_sha256": "c298a56ecc5690763d6caec50172bd0db46734f67ea027d6a3b88cd85bb3ac14",
+   "source_size": [
+    267,
+    237
+   ],
+   "used_by": [
+    "CharacterKit_101007"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_101008.png": {
+   "file": "5521f9b7ea1e29db.webp",
+   "size": [
+    128,
+    115
+   ],
+   "source_sha256": "5521f9b7ea1e29db420faf894ada45c85ff6131155a3b96e9cf3266489b59596",
+   "source_size": [
+    266,
+    238
+   ],
+   "used_by": [
+    "CharacterKit_101008"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_101010.png": {
+   "file": "c427b46a9d06990f.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "c427b46a9d06990ff5fb03685703326378da440c7a070ae9e89674f63ed8eb50",
+   "source_size": [
+    267,
+    261
+   ],
+   "used_by": [
+    "CharacterKit_101010"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_101014.png": {
+   "file": "27da824b8756d924.webp",
+   "size": [
+    126,
+    128
+   ],
+   "source_sha256": "27da824b8756d9247669774c87fc40a0348a98a1734807217cd9f11114a430b3",
+   "source_size": [
+    258,
+    262
+   ],
+   "used_by": [
+    "CharacterKit_101014"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_101029.png": {
+   "file": "5776784299ce0ace.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "5776784299ce0ace5ff637b0c54bef8f49070d8097bdc8ab092e8e6b39bd146e",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "CharacterKit_101010"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_102001.png": {
+   "file": "0ca7a9d1686525be.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "0ca7a9d1686525bef44d0f1cc32f1c370f4c25341127a38ccd5c894cb9f45b27",
+   "source_size": [
+    278,
+    277
+   ],
+   "used_by": [
+    "CharacterKit_102001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_103002.png": {
+   "file": "e78589dfc160ba0f.webp",
+   "size": [
+    128,
+    119
+   ],
+   "source_sha256": "e78589dfc160ba0f9c0cfa828c59fd61fa363598e73e1f4e23afc7a63789c961",
+   "source_size": [
+    311,
+    288
+   ],
+   "used_by": [
+    "CharacterKit_103002"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_107001.png": {
+   "file": "7ca27c851025bc3f.webp",
+   "size": [
+    128,
+    117
+   ],
+   "source_sha256": "7ca27c851025bc3f7c638d29eaa25dc8ec3ac17854086d04e2eea3b70c17c4d4",
+   "source_size": [
+    288,
+    264
+   ],
+   "used_by": [
+    "CharacterKit_107001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_107001_p1.png": {
+   "file": "d5763bfac38b781c.webp",
+   "size": [
+    109,
+    128
+   ],
+   "source_sha256": "d5763bfac38b781c6036ba66e5304c3afbadff962c68590a8aae4525ac934479",
+   "source_size": [
+    235,
+    275
+   ],
+   "used_by": [
+    "CharacterKit_107001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_107002.png": {
+   "file": "28bdb8dc1ba2c07d.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "28bdb8dc1ba2c07dd6cd0bff64312098a9aae1c975df69613e3b5f1c92927ceb",
+   "source_size": [
+    311,
+    292
+   ],
+   "used_by": [
+    "CharacterKit_107002"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_107003.png": {
+   "file": "209dcf82b10db7c7.webp",
+   "size": [
+    119,
+    128
+   ],
+   "source_sha256": "209dcf82b10db7c7c4b1202e3069ce183d9d8655170c2285dbb6de9147fbed06",
+   "source_size": [
+    245,
+    264
+   ],
+   "used_by": [
+    "CharacterKit_107003"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_107003_p1.png": {
+   "file": "cefb7ecb184dc0ca.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "cefb7ecb184dc0cadfb6c343ef9214d64c3e14d72927bf0310b559e5fcaea001",
+   "source_size": [
+    311,
+    292
+   ],
+   "used_by": [
+    "CharacterKit_107003"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_108001.png": {
+   "file": "f842c6e00eecbfd6.webp",
+   "size": [
+    123,
+    128
+   ],
+   "source_sha256": "f842c6e00eecbfd61d0ce3e0985173e9942a07430397939bc3273722eeb93e59",
+   "source_size": [
+    272,
+    283
+   ],
+   "used_by": [
+    "CharacterKit_108001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_108002.png": {
+   "file": "752edd7744e9317e.webp",
+   "size": [
+    125,
+    128
+   ],
+   "source_sha256": "752edd7744e9317e9829317cddd873d8c43ffb3fd7a2345a4064d599cc60fa4a",
+   "source_size": [
+    270,
+    276
+   ],
+   "used_by": [
+    "CharacterKit_108002"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_108003.png": {
+   "file": "4180789911d2e8de.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "4180789911d2e8deca294292db756a3d4eb809e61896c59b3444e3f3fcbea148",
+   "source_size": [
+    273,
+    268
+   ],
+   "used_by": [
+    "CharacterKit_108003"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_108005.png": {
+   "file": "fee07ef3ec2ba108.webp",
+   "size": [
+    123,
+    128
+   ],
+   "source_sha256": "fee07ef3ec2ba1086357c540dcc9123a285225bb4318e242e95d7cb48eb78e76",
+   "source_size": [
+    239,
+    248
+   ],
+   "used_by": [
+    "CharacterKit_108005"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_109001.png": {
+   "file": "b3a5737e1075411d.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "b3a5737e1075411d9496ec0fb1e0b2fccc4244ec214c07c45d1fc53ff25ce276",
+   "source_size": [
+    302,
+    298
+   ],
+   "used_by": [
+    "CharacterKit_109001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_109002.png": {
+   "file": "a78381a5e509a8d4.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "a78381a5e509a8d403a578c3b14c9df63ac0d0037f7cf96995516f9945b29fc4",
+   "source_size": [
+    276,
+    265
+   ],
+   "used_by": [
+    "CharacterKit_109002"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_111001.png": {
+   "file": "881f2f80d0c1a3b7.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "881f2f80d0c1a3b7b87f5862185871c61e0de977e5986b77c1082f4213cbc478",
+   "source_size": [
+    311,
+    291
+   ],
+   "used_by": [
+    "CharacterKit_111001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_112001.png": {
+   "file": "d3eb048703046efb.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "d3eb048703046efb7792329d4f9c2b6759c3998210f4c380ec8dd6866eca29aa",
+   "source_size": [
+    268,
+    258
+   ],
+   "used_by": [
+    "CharacterKit_112001"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_112002.png": {
+   "file": "210f26d70f4b3258.webp",
+   "size": [
+    128,
+    115
+   ],
+   "source_sha256": "210f26d70f4b3258d13bbdec0775549927164bb9ac4e5eab140ee23273261d6e",
+   "source_size": [
+    277,
+    248
+   ],
+   "used_by": [
+    "CharacterKit_112002"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_199003.png": {
+   "file": "a4ddd618c5b2a03d.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "a4ddd618c5b2a03ddb4bde07aadc3a75688421337180af5a9cdc458ec86fb978",
+   "source_size": [
+    311,
+    303
+   ],
+   "used_by": [
+    "CharacterKit_199003"
+   ]
+  },
+  "UI/Icon/HeroM/tex_icon_hero_m_199008.png": {
+   "file": "da8681cc7007d0c2.webp",
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "da8681cc7007d0c25e659cd71d7de7467a356c75a852e73418064c1db1a97ff1",
+   "source_size": [
+    279,
+    271
+   ],
+   "used_by": [
+    "CharacterKit_199008"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500001_02_battle.png": {
+   "file": "3ef92165f45cf1cd.webp",
+   "size": [
+    127,
+    114
+   ],
+   "source_sha256": "3ef92165f45cf1cdabcf4703c568297d52f15da631a5916677941f710b4e4dc5",
+   "source_size": [
+    127,
+    114
+   ],
+   "used_by": [
+    "CombatSkill_50000102",
+    "CombatSkill_50009203",
+    "KiboSpecial_500001",
+    "KiboSpecial_500092"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500004_02_battle.png": {
+   "file": "75b9834787ab58ec.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "75b9834787ab58ec6efd855481feba816876b0b52e485b57109d49fac090790a",
+   "source_size": [
+    129,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_50000202",
+    "CombatSkill_50000302",
+    "CombatSkill_50000404",
+    "KiboSpecial_500002",
+    "KiboSpecial_500003",
+    "KiboSpecial_500004"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500007_01_battle.png": {
+   "file": "000004b8b28cade3.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "000004b8b28cade3fa491a3c0567c18cb03817aeddf0ccc9ff02135aa218ecdf",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50000502",
+    "CombatSkill_50000602",
+    "CombatSkill_50000702",
+    "KiboSpecial_500005",
+    "KiboSpecial_500006",
+    "KiboSpecial_500007"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500021_02_battle.png": {
+   "file": "2b5e9f6b19e7c29f.webp",
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "2b5e9f6b19e7c29fa1ae2e89432fd6b1489b290f745b32ca17a6311a5f040947",
+   "source_size": [
+    131,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50002001",
+    "CombatSkill_50002102",
+    "CombatSkill_50002201",
+    "KiboSpecial_500020",
+    "KiboSpecial_500021",
+    "KiboSpecial_500022"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500024_01_battle.png": {
+   "file": "e197077518973f03.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "e197077518973f0327c911471999950e09e9e4b07a02baefd9daf5799c5398ea",
+   "source_size": [
+    132,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_50002304",
+    "CombatSkill_50002404",
+    "KiboSpecial_500023",
+    "KiboSpecial_500024",
+    "KiboSpecial_500297",
+    "KiboSpecial_500298",
+    "KiboSpecial_500538"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500025_01_battle.png": {
+   "file": "f1d880bbd4558324.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f1d880bbd45583249cc83cc066d7c5f5f1a0f586f1ae2dd574aa703a71656893",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50002504",
+    "CombatSkill_50005701",
+    "CombatSkill_50009101",
+    "CombatSkill_50023101",
+    "KiboSpecial_500025",
+    "KiboSpecial_500057",
+    "KiboSpecial_500091",
+    "KiboSpecial_500231",
+    "KiboSpecial_500613"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500026_02_battle.png": {
+   "file": "c4791c4b94a33660.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "c4791c4b94a336608c3293461a48838b9beae1c3855546287120e8cd836501cc",
+   "source_size": [
+    131,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_50002616",
+    "CombatSkill_50011001",
+    "CombatSkill_50011101",
+    "CombatSkill_50026401",
+    "KiboSpecial_500026",
+    "KiboSpecial_500110",
+    "KiboSpecial_500111",
+    "KiboSpecial_500264",
+    "KiboSpecial_500359",
+    "KiboSpecial_500486",
+    "KiboSpecial_500487",
+    "KiboSpecial_500488",
+    "KiboSpecial_500489",
+    "KiboSpecial_500550",
+    "KiboSpecial_500551",
+    "KiboSpecial_500552",
+    "KiboSpecial_500553",
+    "KiboSpecial_500554",
+    "KiboSpecial_500555",
+    "KiboSpecial_500636",
+    "KiboSpecial_500637",
+    "KiboSpecial_500648",
+    "KiboSpecial_500649",
+    "KiboSpecial_500858"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500035_01_battle.png": {
+   "file": "5c65281bbf1781cb.webp",
+   "size": [
+    126,
+    128
+   ],
+   "source_sha256": "5c65281bbf1781cb267a3d6460104eac9485b1f41d699edf7d20bc2bf11e9223",
+   "source_size": [
+    130,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50003503",
+    "KiboSpecial_500035"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500039_01_battle.png": {
+   "file": "5867843e52b934de.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "5867843e52b934deb785b25e3aa920868a4087449b477c7aa686e8f315928ae1",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50003701",
+    "CombatSkill_50003801",
+    "CombatSkill_50003901",
+    "KiboSpecial_500037",
+    "KiboSpecial_500038",
+    "KiboSpecial_500039"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500042_02_battle.png": {
+   "file": "aa09dc67db5895f3.webp",
+   "size": [
+    104,
+    128
+   ],
+   "source_sha256": "aa09dc67db5895f3ef499e8dc8600e083021a13e6a9465e52b70fb23d6d714a4",
+   "source_size": [
+    106,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_50004002",
+    "CombatSkill_50004102",
+    "CombatSkill_50004202",
+    "KiboSpecial_500040",
+    "KiboSpecial_500041",
+    "KiboSpecial_500042"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500045_01_battle.png": {
+   "file": "637d325f8bb9e702.webp",
+   "size": [
+    119,
+    126
+   ],
+   "source_sha256": "637d325f8bb9e702e5a7950eccdb217ca70c4dc9e6d68d57487cdb3bf2dc9449",
+   "source_size": [
+    119,
+    126
+   ],
+   "used_by": [
+    "CombatSkill_50004302",
+    "CombatSkill_50004401",
+    "CombatSkill_50004501",
+    "KiboSpecial_500043",
+    "KiboSpecial_500044",
+    "KiboSpecial_500045"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500048_02_battle.png": {
+   "file": "28b25c67a668b7e2.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "28b25c67a668b7e2853bae9bad5fcb65dbe8bfa8f77d38495ca06bd296ae4947",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50004604",
+    "CombatSkill_50004705",
+    "CombatSkill_50004805",
+    "KiboSpecial_500046",
+    "KiboSpecial_500047",
+    "KiboSpecial_500048"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500053_02_battle.png": {
+   "file": "5c15e391ca795362.webp",
+   "size": [
+    121,
+    118
+   ],
+   "source_sha256": "5c15e391ca7953621877ebb9ae8673c1c78cbce8270ac97606a120665dfa8a88",
+   "source_size": [
+    121,
+    118
+   ],
+   "used_by": [
+    "CombatSkill_50005102",
+    "CombatSkill_50005202",
+    "CombatSkill_50005302",
+    "KiboSpecial_500051",
+    "KiboSpecial_500052",
+    "KiboSpecial_500053"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500054_01_battle.png": {
+   "file": "820692ee6e908a3a.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "820692ee6e908a3a4232fdcd62d428e3a3b80ef2ddf14839b92d751e78497f32",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50005401",
+    "CombatSkill_50005504",
+    "CombatSkill_50005601",
+    "KiboSpecial_500054",
+    "KiboSpecial_500055",
+    "KiboSpecial_500056"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500058_01_battle.png": {
+   "file": "87285cb50ef95b49.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "87285cb50ef95b49f22216a2302c406730a39fd2f52a5a627e895dba1d8e661f",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50005801",
+    "KiboSpecial_500058"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500065_01_battle.png": {
+   "file": "ff5f6fcfebcd2608.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "ff5f6fcfebcd26084b4f086ebaf028aefb102d0b1bf7f12db329e2b9d81792e9",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50006401",
+    "CombatSkill_50006501",
+    "CombatSkill_50035301",
+    "KiboSpecial_500064",
+    "KiboSpecial_500065",
+    "KiboSpecial_500353"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500068_01_battle.png": {
+   "file": "bec140bfd338b3a3.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "bec140bfd338b3a3dcac4fce7c2c8b44b1871fc620259a42f8a6f7cb64213f3b",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50006601",
+    "CombatSkill_50006701",
+    "CombatSkill_50006801",
+    "KiboSpecial_500066",
+    "KiboSpecial_500067",
+    "KiboSpecial_500068"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500070_01_battle.png": {
+   "file": "19632fd395c41367.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "19632fd395c413673ff1fb6f735b695440ac30d7630e44a23d02e1899363f3ed",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50006901",
+    "CombatSkill_50007001",
+    "KiboSpecial_500069",
+    "KiboSpecial_500070"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500072_01_battle.png": {
+   "file": "8041b626632bea8f.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "8041b626632bea8f4c991294a956de85c98ebcecd30b12b6cb5b79b8a8cf2629",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50007201",
+    "KiboSpecial_500072",
+    "KiboSpecial_501017"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500081_01_battle.png": {
+   "file": "1a9f6b26bec706c3.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "1a9f6b26bec706c31f7dbf2aa532dcf6bae7b1d8ff83f7046965482074e29884",
+   "source_size": [
+    132,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_50007903",
+    "CombatSkill_50008003",
+    "CombatSkill_50008102",
+    "KiboSpecial_500079",
+    "KiboSpecial_500080",
+    "KiboSpecial_500081"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500082_01_battle.png": {
+   "file": "b4d5d54c51a13c29.webp",
+   "size": [
+    126,
+    128
+   ],
+   "source_sha256": "b4d5d54c51a13c29a9a60db320cf5a696cd44758f9dc4753707f6507a707f33b",
+   "source_size": [
+    126,
+    128
+   ],
+   "used_by": [
+    "CombatSkill_50008201",
+    "KiboSpecial_500082"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500083_02_battle.png": {
+   "file": "d586ccf0a3a2de4d.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "d586ccf0a3a2de4d7daaf6c5de471bb6410ae37c42fb79449300f2c8779495a9",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50008303",
+    "CombatSkill_50008403",
+    "CombatSkill_50008503",
+    "KiboSpecial_500083",
+    "KiboSpecial_500084",
+    "KiboSpecial_500085"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500093_02_battle.png": {
+   "file": "e990dbbed2c7c70b.webp",
+   "size": [
+    128,
+    112
+   ],
+   "source_sha256": "e990dbbed2c7c70b9b936d179d7299ce654bf4ef61722657b3459c646684fff4",
+   "source_size": [
+    132,
+    115
+   ],
+   "used_by": [
+    "CombatSkill_50009305",
+    "KiboSpecial_500093"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500096_01_battle.png": {
+   "file": "02eb6ee179d0f949.webp",
+   "size": [
+    121,
+    128
+   ],
+   "source_sha256": "02eb6ee179d0f9496eeca1e60278a1000b1e99110b1ab391657a96244bb36351",
+   "source_size": [
+    125,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50009501",
+    "CombatSkill_50009601",
+    "KiboSpecial_500095",
+    "KiboSpecial_500096"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500098_01_battle.png": {
+   "file": "328ef052fd4c322c.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "328ef052fd4c322cc2235af0103bac4617fb7fd1b784bf8823157eed0a5f75dd",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50009701",
+    "CombatSkill_50009801",
+    "KiboSpecial_500097",
+    "KiboSpecial_500098"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500116_02_battle.png": {
+   "file": "27bf7b92166bb487.webp",
+   "size": [
+    121,
+    123
+   ],
+   "source_sha256": "27bf7b92166bb487962d0591e1b9e8d8b1ebd67e13698c6d2663191d198a5e65",
+   "source_size": [
+    121,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_50011402",
+    "CombatSkill_50011502",
+    "CombatSkill_50011602",
+    "KiboSpecial_500114",
+    "KiboSpecial_500115",
+    "KiboSpecial_500116"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500118_01_battle.png": {
+   "file": "7cc286b04bf9e4a0.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "7cc286b04bf9e4a00c7349f9b42a3ec36957b5cf07c9b073699be243ec73a2bc",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50011701",
+    "CombatSkill_50011801",
+    "KiboSpecial_500117",
+    "KiboSpecial_500118"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500120_02_battle.png": {
+   "file": "d8b0c73515e81626.webp",
+   "size": [
+    123,
+    120
+   ],
+   "source_sha256": "d8b0c73515e81626d04c90ffc2707bc69f67f2d5138e6a3d8042fc9b57752c79",
+   "source_size": [
+    123,
+    120
+   ],
+   "used_by": [
+    "CombatSkill_50012002",
+    "KiboSpecial_500120"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500125_01_battle.png": {
+   "file": "74dd099902eb44b6.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "74dd099902eb44b6b57dd8b745e644e7cf9fc78dea3768cf26b1b34efe429910",
+   "source_size": [
+    132,
+    130
+   ],
+   "used_by": [
+    "CombatSkill_50012302",
+    "CombatSkill_50012402",
+    "CombatSkill_50012502",
+    "KiboSpecial_500123",
+    "KiboSpecial_500124",
+    "KiboSpecial_500125"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500128_02_battle.png": {
+   "file": "aba2b860ee8734c7.webp",
+   "size": [
+    128,
+    116
+   ],
+   "source_sha256": "aba2b860ee8734c7f7935be20c10cd0b8dc0d250b9ff1d432d0d9115ef2a313d",
+   "source_size": [
+    132,
+    120
+   ],
+   "used_by": [
+    "CombatSkill_50012602",
+    "CombatSkill_50012702",
+    "CombatSkill_50012802",
+    "KiboSpecial_500126",
+    "KiboSpecial_500127",
+    "KiboSpecial_500128"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500131_01_battle.png": {
+   "file": "140057333e330ade.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "140057333e330ade4e3e5dc0b24f41b06dd8bf404399d011b23c390949ff68c4",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50012901",
+    "CombatSkill_50013001",
+    "CombatSkill_50013101",
+    "KiboSpecial_500129",
+    "KiboSpecial_500130",
+    "KiboSpecial_500131"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500132_02_battle.png": {
+   "file": "767a981eb1c24372.webp",
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "767a981eb1c243720f9c10157324adea84578079b86045e53a1955ec63465c49",
+   "source_size": [
+    131,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50013202",
+    "KiboSpecial_500132"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500134_01_battle.png": {
+   "file": "8b36a7986e2571f8.webp",
+   "size": [
+    128,
+    117
+   ],
+   "source_sha256": "8b36a7986e2571f8630125516451ffb0bd75e6252d9a269502607c24c89d1821",
+   "source_size": [
+    132,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_50075401",
+    "KiboSpecial_500754"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500134_02_battle.png": {
+   "file": "d5b2c5a2d9dd2dac.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "d5b2c5a2d9dd2dac2bf1d168b516ee05ec671a0fa95cca0d129a03e278785339",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50013302",
+    "CombatSkill_50013402",
+    "KiboSpecial_500133",
+    "KiboSpecial_500134"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500137_01_battle.png": {
+   "file": "d60df549a69695fa.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "d60df549a69695fab7f31aadadd0a3d660185919da5c72526b71e092898a6dff",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50013501",
+    "CombatSkill_50013701",
+    "KiboSpecial_500135",
+    "KiboSpecial_500137"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500140_01_battle.png": {
+   "file": "c5c01562ca5500e5.webp",
+   "size": [
+    124,
+    128
+   ],
+   "source_sha256": "c5c01562ca5500e5ba7622b25f410a33c09bd8c1b942803fb9bb82103d880e8c",
+   "source_size": [
+    128,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50013801",
+    "CombatSkill_50013901",
+    "CombatSkill_50014001",
+    "KiboSpecial_500138",
+    "KiboSpecial_500139",
+    "KiboSpecial_500140"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500149_01_battle.png": {
+   "file": "6b20ae9e3f2f07eb.webp",
+   "size": [
+    128,
+    113
+   ],
+   "source_sha256": "6b20ae9e3f2f07eb560f5f853317274d80786420016fbfc77fef0e796bbe2446",
+   "source_size": [
+    132,
+    117
+   ],
+   "used_by": [
+    "CombatSkill_50014701",
+    "CombatSkill_50014801",
+    "CombatSkill_50014901",
+    "KiboSpecial_500147",
+    "KiboSpecial_500148",
+    "KiboSpecial_500149"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500158_02_battle.png": {
+   "file": "da9a34f8b343d8db.webp",
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "da9a34f8b343d8db2defd6c579129e5dee8f313a42975d2e9101f19b49c521e8",
+   "source_size": [
+    130,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_50015602",
+    "CombatSkill_50015702",
+    "CombatSkill_50015802",
+    "CombatSkill_50074702",
+    "KiboSpecial_500156",
+    "KiboSpecial_500157",
+    "KiboSpecial_500158",
+    "KiboSpecial_500747"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500166_01_battle.png": {
+   "file": "8138c700341513d2.webp",
+   "size": [
+    128,
+    119
+   ],
+   "source_sha256": "8138c700341513d2b3c5bc9e79c906bdf6ce2c5921bf620c0e71af4691e9e5b3",
+   "source_size": [
+    129,
+    120
+   ],
+   "used_by": [
+    "CombatSkill_50016402",
+    "CombatSkill_50016502",
+    "CombatSkill_50016602",
+    "KiboSpecial_500164",
+    "KiboSpecial_500165",
+    "KiboSpecial_500166"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500168_01_battle.png": {
+   "file": "5791382d4487a6ed.webp",
+   "size": [
+    126,
+    128
+   ],
+   "source_sha256": "5791382d4487a6edc3887af778cb41ad2574819a583cdc2cc8f4f9f3090d9d39",
+   "source_size": [
+    127,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_50016701",
+    "CombatSkill_50016801",
+    "KiboSpecial_500167",
+    "KiboSpecial_500168"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500175_01_battle.png": {
+   "file": "e21faaabb123cf04.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "e21faaabb123cf0424e144b3ecc7e8480cc1284cbf4967af6e212897304b4a3e",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50017302",
+    "CombatSkill_50017402",
+    "CombatSkill_50017502",
+    "KiboSpecial_500173",
+    "KiboSpecial_500174",
+    "KiboSpecial_500175"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500181_01_battle.png": {
+   "file": "c597bb5e129d484e.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "c597bb5e129d484e57b7a8746e51286c403f0d96fa102e169fe96b5a35b13c57",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50017901",
+    "CombatSkill_50018001",
+    "CombatSkill_50018101",
+    "KiboSpecial_500179",
+    "KiboSpecial_500180",
+    "KiboSpecial_500181"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500185_02_battle.png": {
+   "file": "57f1af2d5360c8fe.webp",
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "57f1af2d5360c8fe37d05a4f363b0447c74e0ddf81b648f423c88c9d0845539f",
+   "source_size": [
+    132,
+    125
+   ],
+   "used_by": [
+    "CombatSkill_50018502",
+    "KiboSpecial_500185"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500186_02_battle.png": {
+   "file": "93b6c656196dede3.webp",
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "93b6c656196dede30edfcb2561ef0bdbf897d81adc79e2ba55df9289cd91710e",
+   "source_size": [
+    132,
+    126
+   ],
+   "used_by": [
+    "CombatSkill_50018602",
+    "CombatSkill_50018702",
+    "KiboSpecial_500186",
+    "KiboSpecial_500187"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500206_01_battle.png": {
+   "file": "dd91b2d418b228c0.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "dd91b2d418b228c09dac765e9baac6104452162dc956b3db674a30145d84c368",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50020601",
+    "KiboSpecial_500206"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500209_01_battle.png": {
+   "file": "0d8fe996958a1e6f.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "0d8fe996958a1e6feff8a2d9fbe0c17ae3f6144e42b2c7524f8853488c6ebbe4",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50020701",
+    "CombatSkill_50020801",
+    "CombatSkill_50020901",
+    "KiboSpecial_500207",
+    "KiboSpecial_500208",
+    "KiboSpecial_500209"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500212_01_battle.png": {
+   "file": "116eb0ab144655ad.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "116eb0ab144655ad46f04c18e53041244ef5ea2df5c892bf3283df80de45f21d",
+   "source_size": [
+    132,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_50021101",
+    "CombatSkill_50021201",
+    "KiboSpecial_500211",
+    "KiboSpecial_500212"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500213_01_battle.png": {
+   "file": "8b86344b072e8403.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "8b86344b072e8403022014f250020c6a9792ddeea90ea08632af5caaa4620b70",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50021301",
+    "KiboSpecial_500213"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500216_01_battle.png": {
+   "file": "c3f0115301edd042.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "c3f0115301edd042e4070b5a05937b70b660c476cd15c570a6ccf8e1ff0c5ecb",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50021401",
+    "CombatSkill_50021501",
+    "CombatSkill_50021601",
+    "KiboSpecial_500214",
+    "KiboSpecial_500215",
+    "KiboSpecial_500216"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500220_01_battle.png": {
+   "file": "1b283706528daeee.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "1b283706528daeee1bf2e56c76a6264772dbef7833f77ba211508d4ec835f020",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50022001",
+    "KiboSpecial_500220"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500246_01_battle.png": {
+   "file": "edab4f64eabd34dc.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "edab4f64eabd34dcf49ed409dd6f595eab0572f49a9ea27370a4401f621e1fdd",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50024401",
+    "CombatSkill_50024501",
+    "CombatSkill_50024601",
+    "KiboSpecial_500244",
+    "KiboSpecial_500245",
+    "KiboSpecial_500246"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500249_01_battle.png": {
+   "file": "89b079d303fceabd.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "89b079d303fceabdbcd06035f3631368ac1e97452e2881a87a5472143b3a37a9",
+   "source_size": [
+    132,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_50024701",
+    "CombatSkill_50024801",
+    "CombatSkill_50024901",
+    "KiboSpecial_500247",
+    "KiboSpecial_500248",
+    "KiboSpecial_500249"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500256_01_battle.png": {
+   "file": "752b2e66ef1e6904.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "752b2e66ef1e690489a61b3b6e185e9bf0f4bab7c074d2bf97ce42acf0af288e",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50025401",
+    "CombatSkill_50025501",
+    "CombatSkill_50025601",
+    "KiboSpecial_500254",
+    "KiboSpecial_500255",
+    "KiboSpecial_500256"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500260_01_battle.png": {
+   "file": "25bdf9c2bdb08a7a.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "25bdf9c2bdb08a7a97ede34c478803b95b1a2390ce5374e18d156a97aa708044",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50025801",
+    "CombatSkill_50025901",
+    "CombatSkill_50026001",
+    "KiboSpecial_500258",
+    "KiboSpecial_500259",
+    "KiboSpecial_500260"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500263_02_battle.png": {
+   "file": "50d90ae61435932e.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "50d90ae61435932eaedcc5dcf933cc93ec1f5dfb0f7d3a0b87045af3ec5c6e2b",
+   "source_size": [
+    132,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_50026102",
+    "CombatSkill_50026202",
+    "CombatSkill_50026302",
+    "KiboSpecial_500261",
+    "KiboSpecial_500262",
+    "KiboSpecial_500263"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500295_01_battle.png": {
+   "file": "25c3fab41a7f5a23.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "25c3fab41a7f5a23b8e564c1ceaf7f52d0d1d9ee457061ce8bf85c2ce6f2b98a",
+   "source_size": [
+    131,
+    126
+   ],
+   "used_by": [
+    "CombatSkill_50029301",
+    "CombatSkill_50029401",
+    "CombatSkill_50029501",
+    "KiboSpecial_500293",
+    "KiboSpecial_500294",
+    "KiboSpecial_500295"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500296_01_battle.png": {
+   "file": "76c8265e1093b6d6.webp",
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "76c8265e1093b6d6f23a0b2f26f852c3c8c929af1ac5792fafb3f011494792f7",
+   "source_size": [
+    132,
+    128
+   ],
+   "used_by": [
+    "CombatSkill_50029601",
+    "KiboSpecial_500296"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500306_02_battle.png": {
+   "file": "d111d39a503222f2.webp",
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "d111d39a503222f20eb2187e027d26a450c9c616f525f0faa9abd0d4d65214b7",
+   "source_size": [
+    132,
+    128
+   ],
+   "used_by": [
+    "CombatSkill_50030401",
+    "CombatSkill_50030501",
+    "CombatSkill_50030601",
+    "KiboSpecial_500304",
+    "KiboSpecial_500305",
+    "KiboSpecial_500306"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500309_01_battle.png": {
+   "file": "6b280d82372f0383.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "6b280d82372f0383bd9017ee526971798269610c6dcb14babe8165f976c5a2ea",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50030901",
+    "KiboSpecial_500309"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500313_01_battle.png": {
+   "file": "e31bdbc50a65bb72.webp",
+   "size": [
+    123,
+    128
+   ],
+   "source_sha256": "e31bdbc50a65bb72a865a9b874d41feb0d915599a451cddf9d5f1672b5f9a85a",
+   "source_size": [
+    127,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50031302",
+    "KiboSpecial_500313"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500321_01_battle.png": {
+   "file": "f228a7a400f80b10.webp",
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "f228a7a400f80b10313d3903e99c41bc20bc7455c2649e9dd15dd97c60c70169",
+   "source_size": [
+    132,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_50031901",
+    "CombatSkill_50032001",
+    "CombatSkill_50032101",
+    "KiboSpecial_500319",
+    "KiboSpecial_500320",
+    "KiboSpecial_500321"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500355_01_battle.png": {
+   "file": "180253cddfa59235.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "180253cddfa5923539c05f7787f54801c675e71830a357455e9285a8880fa83f",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50035401",
+    "CombatSkill_50035501",
+    "KiboSpecial_500354",
+    "KiboSpecial_500355"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500356_01_battle.png": {
+   "file": "c63e74a17e8820d8.webp",
+   "size": [
+    126,
+    128
+   ],
+   "source_sha256": "c63e74a17e8820d81c628a3f8db6eb226882317eb08de70816a28f74b5af005c",
+   "source_size": [
+    130,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50035601",
+    "KiboSpecial_500356",
+    "KiboSpecial_501018"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500358_01_battle.png": {
+   "file": "cc26ddcc0ee796b1.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "cc26ddcc0ee796b1fccb376e9397cec2f5e741ca9cec117947b65fee0df3ba66",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50035701",
+    "CombatSkill_50035801",
+    "KiboSpecial_500357",
+    "KiboSpecial_500358"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500360_01_battle.png": {
+   "file": "f2e7900cbaaf89f1.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f2e7900cbaaf89f19aadd75cd2ff0ea7a0791fbbb5608105752f16b5bf2fae87",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50036001",
+    "KiboSpecial_500360"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500364_01_battle.png": {
+   "file": "81a020e91b08459e.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "81a020e91b08459e2b1045e053fe9835bc7e68f6f58035f19a3b7992b09e8c15",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50036401",
+    "KiboSpecial_500364"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500367_01_battle.png": {
+   "file": "1edd0993b7fc52f1.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "1edd0993b7fc52f163ba2a2e2cea05940019446e72e3c0d2d6507a839058cbef",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50036503",
+    "CombatSkill_50036603",
+    "CombatSkill_50036703",
+    "KiboSpecial_500365",
+    "KiboSpecial_500366",
+    "KiboSpecial_500367"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500370_01_battle.png": {
+   "file": "f7f1ce47de55b4bb.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f7f1ce47de55b4bb6b683e0639171f2e1afa4f92573a67de7c210eb6756a417f",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50036801",
+    "CombatSkill_50036901",
+    "CombatSkill_50037001",
+    "KiboSpecial_500368",
+    "KiboSpecial_500369",
+    "KiboSpecial_500370"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500371_01_battle.png": {
+   "file": "30ed7ee4e4857f1c.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "30ed7ee4e4857f1cec7d9caa069c29349dab89b6380667b51f37a64d462feb2e",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50037101",
+    "KiboSpecial_500371"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500399_01_battle.png": {
+   "file": "46315bf464fb4519.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "46315bf464fb45192e62f272d223caf42de44323c9f567e6da6e9be88b2edaef",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50039901",
+    "KiboSpecial_500399"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500421_01_battle.png": {
+   "file": "950fd014174f6453.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "950fd014174f6453f5c9b5196b69b5510512f79269d2021654e61f136f694694",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50041901",
+    "CombatSkill_50042001",
+    "CombatSkill_50042101",
+    "KiboSpecial_500419",
+    "KiboSpecial_500420",
+    "KiboSpecial_500421"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500468_01_battle.png": {
+   "file": "8d969b66c4d55c40.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "8d969b66c4d55c4000ac15a36cf6b183e8e669283b6256a79522afa4c8ab9735",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50046701",
+    "CombatSkill_50046801",
+    "KiboSpecial_500467",
+    "KiboSpecial_500468"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500470_01_battle.png": {
+   "file": "5c929ce00ea6eb93.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "5c929ce00ea6eb93050272ee264b035bf898150d5147ba07d54b15a3d1bddf44",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50046903",
+    "CombatSkill_50047001",
+    "KiboSpecial_500469",
+    "KiboSpecial_500470",
+    "KiboSpecial_500562"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500490_01_battle.png": {
+   "file": "f292e5e5558b02c5.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f292e5e5558b02c5a49d661d5123834374c3b35cb1606a0c9772411b779ffc24",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50049001",
+    "KiboSpecial_500490"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500518_01_battle.png": {
+   "file": "6b0748dfadce9e36.webp",
+   "size": [
+    122,
+    128
+   ],
+   "source_sha256": "6b0748dfadce9e36a8f836f3e00ac7b0afaedd3e14432ebacb3dc7e0ab524dd6",
+   "source_size": [
+    126,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50051601",
+    "CombatSkill_50051701",
+    "CombatSkill_50051801",
+    "KiboSpecial_500516",
+    "KiboSpecial_500517",
+    "KiboSpecial_500518"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500537_01_battle.png": {
+   "file": "1734202a3f6cf014.webp",
+   "size": [
+    128,
+    118
+   ],
+   "source_sha256": "1734202a3f6cf014530c613d6a4315c04f26e24531fecddfbeda0ce3468a81b9",
+   "source_size": [
+    132,
+    122
+   ],
+   "used_by": [
+    "CombatSkill_50053701",
+    "KiboSpecial_198003",
+    "KiboSpecial_500537"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500544_01_battle.png": {
+   "file": "9c5d0514f3761f37.webp",
+   "size": [
+    124,
+    128
+   ],
+   "source_sha256": "9c5d0514f3761f379a5b64ac946ae62999adf1bcb4c67028a382d7aa39277e28",
+   "source_size": [
+    128,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50054401",
+    "KiboSpecial_500544"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500558_01_battle.png": {
+   "file": "2ecda25d7110f7f7.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "2ecda25d7110f7f702698e2da5ffe3f0955ccae3998a332909890eff36bd693c",
+   "source_size": [
+    132,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_50055701",
+    "CombatSkill_50055801",
+    "KiboSpecial_500557",
+    "KiboSpecial_500558"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500575_01_battle.png": {
+   "file": "06bcbd144ef55049.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "06bcbd144ef5504905370c51c5ed99811c7a928ca1570a3e23e9a0bb4d1e1e0d",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50057301",
+    "CombatSkill_50057401",
+    "CombatSkill_50057501",
+    "KiboSpecial_500573",
+    "KiboSpecial_500574",
+    "KiboSpecial_500575"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500576_01_battle.png": {
+   "file": "0e0687202c65bd0a.webp",
+   "size": [
+    125,
+    124
+   ],
+   "source_sha256": "0e0687202c65bd0a8db91c4e160801939e07916fffcffae0a73033611c37955c",
+   "source_size": [
+    125,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_50057601",
+    "KiboSpecial_500576"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500601_01_battle.png": {
+   "file": "06aa3312eb7218c2.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "06aa3312eb7218c2e2cf2f5ebd9dcc312158c5173d17878dd600cce2d2d68cb0",
+   "source_size": [
+    132,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_50059903",
+    "CombatSkill_50060003",
+    "CombatSkill_50060103",
+    "KiboSpecial_500599",
+    "KiboSpecial_500600",
+    "KiboSpecial_500601"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500602_01_battle.png": {
+   "file": "c34ada576df24382.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "c34ada576df24382cdae7439680b75f79a57169259dbbb66cf4abcc84baa91f8",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50060201",
+    "KiboSpecial_500602"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500606_01_battle.png": {
+   "file": "6ccabd6ffc4a408a.webp",
+   "size": [
+    125,
+    128
+   ],
+   "source_sha256": "6ccabd6ffc4a408a39ffd8374e95b908956e39a88f4db2368a0f1e8f580fa152",
+   "source_size": [
+    129,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50060502",
+    "CombatSkill_50060602",
+    "KiboSpecial_500605",
+    "KiboSpecial_500606"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500611_01_battle.png": {
+   "file": "f39d1320cd042247.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f39d1320cd0422479c5f2aa494ed190565d2099cde3da14ac28888f2fddd34bb",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50060901",
+    "CombatSkill_50061001",
+    "CombatSkill_50061101",
+    "KiboSpecial_500609",
+    "KiboSpecial_500610",
+    "KiboSpecial_500611",
+    "KiboSpecial_500640"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500715_01_battle.png": {
+   "file": "6f7886923b89f2fc.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "6f7886923b89f2fc96bff3a5b134f8ddddb45be812abaf4805c57891f97ec07f",
+   "source_size": [
+    132,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_50071301",
+    "CombatSkill_50071401",
+    "CombatSkill_50071501",
+    "KiboSpecial_500713",
+    "KiboSpecial_500714",
+    "KiboSpecial_500715"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500748_01_battle.png": {
+   "file": "108dcafd1d3dd972.webp",
+   "size": [
+    121,
+    128
+   ],
+   "source_sha256": "108dcafd1d3dd972a349c8a16cae08b1506ea7690a6c10837eee5eda4a52088f",
+   "source_size": [
+    125,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50074801",
+    "KiboSpecial_500748"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500750_01_battle.png": {
+   "file": "e1a7056f7db13344.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "e1a7056f7db133441c27f5aecc8f8bd2f27538c27c36f52c4d8dd7eb5d389aa9",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50075001",
+    "KiboSpecial_500750"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500751_01_battle.png": {
+   "file": "7e3c273a3f626bba.webp",
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "7e3c273a3f626bbad5b2f59f4db6e36e68bec6f5267655ce73fd49d9c746b261",
+   "source_size": [
+    131,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50075101",
+    "KiboSpecial_500751"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500752_01_battle.png": {
+   "file": "b6a18b07403d37ae.webp",
+   "size": [
+    122,
+    123
+   ],
+   "source_sha256": "b6a18b07403d37ae0b35b99b0fd0073cc14401fd6abdb67e6939682adb56b9ed",
+   "source_size": [
+    122,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_50075201",
+    "KiboSpecial_500752"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500753_01_battle.png": {
+   "file": "2bc76392de6b2749.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "2bc76392de6b27491be5ffb338f401a6d965ffe49cb922344cdf03a8522e2a77",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50075301",
+    "KiboSpecial_500753"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500755_01_battle.png": {
+   "file": "a10ff87d22897eb1.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "a10ff87d22897eb1ab8b597c862339ffc1ef9c1fbb262b59cf3f25dddead77f1",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50075503",
+    "KiboSpecial_500755"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500766_01_battle.png": {
+   "file": "312bdd5809c5eb21.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "312bdd5809c5eb21ff7b0e711a6305a6b6b82f55efbb8b0e04dc3e4dc08668e1",
+   "source_size": [
+    132,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_50076401",
+    "CombatSkill_50076501",
+    "CombatSkill_50076601",
+    "KiboSpecial_500764",
+    "KiboSpecial_500765",
+    "KiboSpecial_500766"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500814_01_battle.png": {
+   "file": "98715f08258e8699.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "98715f08258e869991766daf4979f14096068ef0484dd6de909108959f42327b",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50081201",
+    "CombatSkill_50081301",
+    "CombatSkill_50081401",
+    "KiboSpecial_500812",
+    "KiboSpecial_500813",
+    "KiboSpecial_500814"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500816_01_battle.png": {
+   "file": "0740a93bcbeb0179.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "0740a93bcbeb017980ca17cf40630d536b9d05a393d90fe090e97f8ebc03f292",
+   "source_size": [
+    132,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_50081501",
+    "CombatSkill_50081601",
+    "KiboSpecial_500815",
+    "KiboSpecial_500816"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500818_01_battle.png": {
+   "file": "98b1ae603aa78f21.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "98b1ae603aa78f219b77186b562bd034d3eb60720f4077579a7304fdc5ffc6db",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50081701",
+    "CombatSkill_50081801",
+    "KiboSpecial_500817",
+    "KiboSpecial_500818"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500820_01_battle.png": {
+   "file": "1d86d3001602050d.webp",
+   "size": [
+    122,
+    126
+   ],
+   "source_sha256": "1d86d3001602050d3ad55c06c4c39f875c4180833c6f896cff468a760b990b3a",
+   "source_size": [
+    122,
+    126
+   ],
+   "used_by": [
+    "CombatSkill_50081901",
+    "CombatSkill_50082001",
+    "KiboSpecial_500819",
+    "KiboSpecial_500820"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500871_01_battle.png": {
+   "file": "f48aa829605cbcc1.webp",
+   "size": [
+    128,
+    117
+   ],
+   "source_sha256": "f48aa829605cbcc10ed49c8ec6feb7483142471762e5f4207396ed89417c7b63",
+   "source_size": [
+    132,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_50087101",
+    "KiboSpecial_500871"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500897_01_battle.png": {
+   "file": "18bd9406bf19c6e3.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "18bd9406bf19c6e3bf9f7c38a8b79e7b40f7721030ff9844a7c2d99614993ca5",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50089601",
+    "CombatSkill_50089701",
+    "KiboSpecial_500896",
+    "KiboSpecial_500897"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_petskill_500933_01_battle.png": {
+   "file": "c337a21b7b4798e8.webp",
+   "size": [
+    126,
+    128
+   ],
+   "source_sha256": "c337a21b7b4798e8f7c73744d6aa9f90fe4c92212253017341efd649017559aa",
+   "source_size": [
+    129,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_50093201",
+    "CombatSkill_50093301",
+    "KiboSpecial_500932",
+    "KiboSpecial_500933"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101003_00.png": {
+   "file": "22da416501bb3c09.webp",
+   "size": [
+    125,
+    128
+   ],
+   "source_sha256": "22da416501bb3c098a2e747ff30b41c3737bdf40bc049f575ae19900ad01b449",
+   "source_size": [
+    129,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100301",
+    "CombatSkill_10100310",
+    "CombatSkill_10100311",
+    "CombatSkill_10100315",
+    "CombatSkill_10100316",
+    "CombatSkill_10100325",
+    "CombatSkill_10100348",
+    "CombatSkill_10100748",
+    "CombatSkill_10100848",
+    "CombatSkill_10101048",
+    "CombatSkill_10101448",
+    "CombatSkill_10200148",
+    "CombatSkill_10300248",
+    "CombatSkill_10700110",
+    "CombatSkill_10700111",
+    "CombatSkill_10700115",
+    "CombatSkill_10700116",
+    "CombatSkill_10700148",
+    "CombatSkill_10700210",
+    "CombatSkill_10700215",
+    "CombatSkill_10700216",
+    "CombatSkill_10700248",
+    "CombatSkill_10700348",
+    "CombatSkill_10800110",
+    "CombatSkill_10800111",
+    "CombatSkill_10800115",
+    "CombatSkill_10800116",
+    "CombatSkill_10800148",
+    "CombatSkill_10800348",
+    "CombatSkill_10800548",
+    "CombatSkill_10900110",
+    "CombatSkill_10900111",
+    "CombatSkill_10900115",
+    "CombatSkill_10900116",
+    "CombatSkill_10900148",
+    "CombatSkill_10900210",
+    "CombatSkill_10900211",
+    "CombatSkill_10900215",
+    "CombatSkill_10900216",
+    "CombatSkill_10900248",
+    "CombatSkill_11100110",
+    "CombatSkill_11100111",
+    "CombatSkill_11100115",
+    "CombatSkill_11100116",
+    "CombatSkill_11100148",
+    "CombatSkill_11200110",
+    "CombatSkill_11200111",
+    "CombatSkill_11200115",
+    "CombatSkill_11200116",
+    "CombatSkill_11200148",
+    "CombatSkill_11200210",
+    "CombatSkill_11200211",
+    "CombatSkill_11200215",
+    "CombatSkill_11200216",
+    "CombatSkill_11200248",
+    "CombatSkill_19900110",
+    "CombatSkill_19900111",
+    "CombatSkill_19900115",
+    "CombatSkill_19900116",
+    "CombatSkill_19900148",
+    "CombatSkill_19900210",
+    "CombatSkill_19900211",
+    "CombatSkill_19900215",
+    "CombatSkill_19900216",
+    "CombatSkill_19900248",
+    "CombatSkill_19900310",
+    "CombatSkill_19900311",
+    "CombatSkill_19900315",
+    "CombatSkill_19900316",
+    "CombatSkill_19900325",
+    "CombatSkill_19900348",
+    "CombatSkill_19900848"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101003_01.png": {
+   "file": "64bdb7d5f93efa7f.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "64bdb7d5f93efa7f87388bd596bab46a801d5ead749e5e80706820fac1702e5f",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100313"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101003_03.png": {
+   "file": "b15e9630adf9939a.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "b15e9630adf9939acacfc411e75eb7b874891a6cccb60dea028e042dd2421fb0",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100312"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101003_04.png": {
+   "file": "bfd975b69a0e442a.webp",
+   "size": [
+    117,
+    121
+   ],
+   "source_sha256": "bfd975b69a0e442a2ed06f46b5de65de7619d07ec1ecc1f586ed76160d66bf94",
+   "source_size": [
+    117,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_10100322"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101007_00.png": {
+   "file": "d77905d83a432f1c.webp",
+   "size": [
+    122,
+    128
+   ],
+   "source_sha256": "d77905d83a432f1c5a8e23367162c037e8193f86431a38b85f458540a8b7ab29",
+   "source_size": [
+    123,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_10100701",
+    "CombatSkill_10100710",
+    "CombatSkill_10100711",
+    "CombatSkill_10100715",
+    "CombatSkill_10100716",
+    "CombatSkill_10100725"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101007_01.png": {
+   "file": "1baab686994b220e.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "1baab686994b220e8e4833d1d3f75de3f805a7952816286da9f0abd279dd7d84",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100713"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101007_03.png": {
+   "file": "1b3030ac7b2631e0.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "1b3030ac7b2631e052745e5a798916d1f19d8b493df772ef65b85b17eb823a1a",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100712"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101007_04.png": {
+   "file": "8e856408835d287a.webp",
+   "size": [
+    128,
+    115
+   ],
+   "source_sha256": "8e856408835d287af0f2362b79b5f4b24b3184d83aa258b3ec9a63e7f89e0847",
+   "source_size": [
+    132,
+    119
+   ],
+   "used_by": [
+    "CombatSkill_10100722"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101008_00.png": {
+   "file": "f3e65a6723a8937f.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f3e65a6723a8937f65c37246a06ac4849b23d2206d9937418d215962bb273f42",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100801",
+    "CombatSkill_10100810",
+    "CombatSkill_10100811",
+    "CombatSkill_10100815",
+    "CombatSkill_10100816",
+    "CombatSkill_10100825",
+    "CombatSkill_10100826"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101008_01.png": {
+   "file": "f3a70e4431f75a98.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f3a70e4431f75a98579af12365358d9ce2f247f974c1eb3315d6b990c61d4926",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100813"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101008_03.png": {
+   "file": "10cbc86c796873b7.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "10cbc86c796873b7327742981f6c1952094b537706dcb2a41524fc7d1ff1e501",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100812"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101008_04.png": {
+   "file": "177e84e2e355d5f4.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "177e84e2e355d5f4ef26860ed9313ad2b3951550a4cab9095b00723d7704635d",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10100821"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101010_00.png": {
+   "file": "7794fc68318e9c1d.webp",
+   "size": [
+    128,
+    112
+   ],
+   "source_sha256": "7794fc68318e9c1d28838ca9c0926f3ea14324f6ecfab1f583d2dd7445f46f48",
+   "source_size": [
+    132,
+    116
+   ],
+   "used_by": [
+    "CombatSkill_10101001",
+    "CombatSkill_10101010",
+    "CombatSkill_10101011",
+    "CombatSkill_10101015",
+    "CombatSkill_10101016",
+    "CombatSkill_10101025"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101010_01.png": {
+   "file": "5b2d4eaec9aceef1.webp",
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "5b2d4eaec9aceef129f985e35457e677cf7dd0f2b022e1660bab15f4a236e4af",
+   "source_size": [
+    132,
+    125
+   ],
+   "used_by": [
+    "CombatSkill_10101013"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101010_03.png": {
+   "file": "94a1017c88940c8a.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "94a1017c88940c8a6e3dbdc6ee8a846963171722e74acb0e8b9938af679489ae",
+   "source_size": [
+    132,
+    130
+   ],
+   "used_by": [
+    "CombatSkill_10101012"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101010_04.png": {
+   "file": "105e932993bf3f4e.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "105e932993bf3f4e9eddaea2c9c1f1ce6d82cd2778cff4bed751fc148f6a8af8",
+   "source_size": [
+    130,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_10101021"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101014_00.png": {
+   "file": "f73f9d46ccff261b.webp",
+   "size": [
+    121,
+    128
+   ],
+   "source_sha256": "f73f9d46ccff261bb01da6b6018e0fd9643d50f19a020d96eb49a4382e36fccf",
+   "source_size": [
+    122,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_10101401",
+    "CombatSkill_10101410",
+    "CombatSkill_10101411",
+    "CombatSkill_10101415",
+    "CombatSkill_10101416",
+    "CombatSkill_10101425"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101014_01.png": {
+   "file": "970b796ebc480066.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "970b796ebc4800664dfda11d88a15030975ca86af5299f86740cb002775e7739",
+   "source_size": [
+    132,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_10101413"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101014_03.png": {
+   "file": "8d8d23899b4ab774.webp",
+   "size": [
+    123,
+    128
+   ],
+   "source_sha256": "8d8d23899b4ab7745b724ee738d93d94de4d795604f9c8f9a51babc0095dbc1c",
+   "source_size": [
+    127,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10101412"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_101014_04.png": {
+   "file": "b8dc48af3b9a6580.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "b8dc48af3b9a65804835c9a7f6f4c3c0f68fc8a4e60dd4654c91553074761b90",
+   "source_size": [
+    132,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_10101422"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_102001_00.png": {
+   "file": "bae17a3141f2fb90.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "bae17a3141f2fb902fb6d3f032ad7eff44206e6fa971d776f006575a38c0fa50",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10200101",
+    "CombatSkill_10200110",
+    "CombatSkill_10200111",
+    "CombatSkill_10200115",
+    "CombatSkill_10200116",
+    "CombatSkill_10200125"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_102001_01.png": {
+   "file": "5db15d9b26316012.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "5db15d9b2631601295c74136caaa842b65d9fc2727cfecc3948fdf97616b7c71",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10200113"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_102001_03.png": {
+   "file": "f1484101dda0c62b.webp",
+   "size": [
+    122,
+    125
+   ],
+   "source_sha256": "f1484101dda0c62b1d6db767c2f847c8597a07a4b7da724d4b5b00ec017dcef3",
+   "source_size": [
+    122,
+    125
+   ],
+   "used_by": [
+    "CombatSkill_10200112"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_102001_04.png": {
+   "file": "0436e26075ffba83.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "0436e26075ffba830d01b1c06dd48029a5a5d825c4d1d9e7cbf3f7a33624f8b2",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10200122"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_103002_00.png": {
+   "file": "f2bcaec405e1184b.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "f2bcaec405e1184b8c196824f73184e171ab5f7cf9c4e1d76990b0af255f2e83",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10300201",
+    "CombatSkill_10300210",
+    "CombatSkill_10300211",
+    "CombatSkill_10300215",
+    "CombatSkill_10300216",
+    "CombatSkill_10300226"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_103002_01.png": {
+   "file": "311ba7985a65295b.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "311ba7985a65295bfab62b63ae23f1671e1efd93716fdcd49bc2b93e1526e06e",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10300213"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_103002_03.png": {
+   "file": "74bd0b785c2a3ef5.webp",
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "74bd0b785c2a3ef5ba3083c4ad2bd5b2280514b1c13f434e4a68bb04b0a51b60",
+   "source_size": [
+    132,
+    128
+   ],
+   "used_by": [
+    "CombatSkill_10300212"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_103002_04.png": {
+   "file": "18138e1cda63a7b4.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "18138e1cda63a7b4f220538af571ffe5c2037e5b7cf5de768bcddc98e6442011",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10300221"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107001_00.png": {
+   "file": "6bbf7b68a3b26c4a.webp",
+   "size": [
+    122,
+    120
+   ],
+   "source_sha256": "6bbf7b68a3b26c4acc371e2274d4d6d42fe4ba7bcdb4b89343d8556c50a907cc",
+   "source_size": [
+    122,
+    120
+   ],
+   "used_by": [
+    "CombatSkill_10700101",
+    "CombatSkill_10700126"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107001_01.png": {
+   "file": "f8b537984d13dd0e.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "f8b537984d13dd0eec5c2a2e99cd0126f1a164795145ad80719dd0b2a94c4bf8",
+   "source_size": [
+    129,
+    128
+   ],
+   "used_by": [
+    "CombatSkill_10700113"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107001_03.png": {
+   "file": "a4db7dff8e458c01.webp",
+   "size": [
+    118,
+    121
+   ],
+   "source_sha256": "a4db7dff8e458c01406404167454bd5ace3e8e896195f279f35caf6101e6d818",
+   "source_size": [
+    118,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_10700112"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107001_07.png": {
+   "file": "eabebae8ad243df6.webp",
+   "size": [
+    117,
+    127
+   ],
+   "source_sha256": "eabebae8ad243df6d3ed7e065459e53e86ed92314013a83cc7469ed0d15bf8c6",
+   "source_size": [
+    117,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_10700121"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107002_00.png": {
+   "file": "e699bf2f10f72c98.webp",
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "e699bf2f10f72c987d823e3acb86ddffd1aa1ba4e7773a79fd0c06a525eafe2a",
+   "source_size": [
+    131,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10700201",
+    "CombatSkill_10700211",
+    "CombatSkill_10700226"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107002_01.png": {
+   "file": "8a554bbf6cf75f3c.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "8a554bbf6cf75f3cc9ae022a72a6bcd5db60c56de703c6c7238c6e1790dc246f",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10700213"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107002_03.png": {
+   "file": "2b536fff62b3b977.webp",
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "2b536fff62b3b9771079b8350fbc357339a815b2bf295b63be618be5ac3c561e",
+   "source_size": [
+    132,
+    125
+   ],
+   "used_by": [
+    "CombatSkill_10700212"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107002_04.png": {
+   "file": "f869bb71c90d01c1.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "f869bb71c90d01c1ab6d447d1906bc091dad7b7c9f0f616aacd0eeca5d211be8",
+   "source_size": [
+    132,
+    131
+   ],
+   "used_by": [
+    "CombatSkill_10700222"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107003_00.png": {
+   "file": "0bcee7edea5d8aa2.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "0bcee7edea5d8aa25118126c339f3f55c553025adc3b97dba1a09fa7c0506d18",
+   "source_size": [
+    132,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_10700301",
+    "CombatSkill_10700310",
+    "CombatSkill_10700311",
+    "CombatSkill_10700315",
+    "CombatSkill_10700316",
+    "CombatSkill_10700325"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107003_01.png": {
+   "file": "fe2ca7cdff56a59f.webp",
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "fe2ca7cdff56a59f7430cdbe829d18a99855f3e16be25aaaf3cf86c850bf1249",
+   "source_size": [
+    129,
+    130
+   ],
+   "used_by": [
+    "CombatSkill_10700313"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107003_03.png": {
+   "file": "815516e5ed908cf2.webp",
+   "size": [
+    127,
+    113
+   ],
+   "source_sha256": "815516e5ed908cf249e554f911efe9f3c053fb7a4354a0787bde51b1a8f81a87",
+   "source_size": [
+    127,
+    113
+   ],
+   "used_by": [
+    "CombatSkill_10700312"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_107003_07.png": {
+   "file": "92f61ab9b7245908.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "92f61ab9b7245908f0d9ae9b901de22c35052b52f41e059bdab3fa95f8a9ad96",
+   "source_size": [
+    132,
+    130
+   ],
+   "used_by": [
+    "CombatSkill_10700321"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108001_00.png": {
+   "file": "e67131274dd4e777.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "e67131274dd4e7779b8db83297cccb9d959f106e5bb35c94e3a459e9cc74f98a",
+   "source_size": [
+    129,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_10800101",
+    "CombatSkill_10800126"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108001_01.png": {
+   "file": "ba7bf971f6fcb1b8.webp",
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "ba7bf971f6fcb1b8e4ed71555d4b7f1da02325c66a7834e07233c14fbea0021b",
+   "source_size": [
+    128,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_10800113"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108001_03.png": {
+   "file": "0331ad17eee6a2c4.webp",
+   "size": [
+    125,
+    116
+   ],
+   "source_sha256": "0331ad17eee6a2c4da62475c58e0e5a86ac69b41ed51d4e772c8f187008638a0",
+   "source_size": [
+    125,
+    116
+   ],
+   "used_by": [
+    "CombatSkill_10800112"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108001_04.png": {
+   "file": "492f5bd199b3f0cb.webp",
+   "size": [
+    124,
+    127
+   ],
+   "source_sha256": "492f5bd199b3f0cb2226ee1acfc0e545ada7957c1b93863d9598c3f86e9e7dd5",
+   "source_size": [
+    124,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_10800121"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108002_00.png": {
+   "file": "1eb0f4a639bcaca9.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "1eb0f4a639bcaca930f7665e36787bb550c04c80f57f074cfe3c3735b7fb24c0",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10800201",
+    "CombatSkill_10800210",
+    "CombatSkill_10800211",
+    "CombatSkill_10800215",
+    "CombatSkill_10800216",
+    "CombatSkill_10800225"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108002_01.png": {
+   "file": "11e2247d1fa5d2d6.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "11e2247d1fa5d2d6192faa83c811eb651b52d7077305909eaf89ebfe5ccf3df3",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10800213"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108002_03.png": {
+   "file": "eadc0f157dcac15d.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "eadc0f157dcac15d9b2e645ceb7bcecd5390e607860665784004683e41a1ef84",
+   "source_size": [
+    131,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_10800222"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108002_04.png": {
+   "file": "1e8f993330bdb658.webp",
+   "size": [
+    127,
+    120
+   ],
+   "source_sha256": "1e8f993330bdb65860b3502ee9fff2e61b0575ef66ee4b1dac30be0267f79687",
+   "source_size": [
+    127,
+    120
+   ],
+   "used_by": [
+    "CombatSkill_10800212"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108003_00.png": {
+   "file": "b264debfd090a387.webp",
+   "size": [
+    121,
+    123
+   ],
+   "source_sha256": "b264debfd090a38762d5bf2b41e4942c39353823e6fa39f6ae1d79aec4943b1a",
+   "source_size": [
+    121,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_10800301",
+    "CombatSkill_10800310",
+    "CombatSkill_10800311",
+    "CombatSkill_10800315",
+    "CombatSkill_10800316",
+    "CombatSkill_10800325"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108003_01.png": {
+   "file": "8037a7939b669c7e.webp",
+   "size": [
+    128,
+    125
+   ],
+   "source_sha256": "8037a7939b669c7e4964ed556a95bd75897a8101708bdcdf5e361b7e6ea265b2",
+   "source_size": [
+    132,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_10800313"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108003_03.png": {
+   "file": "05c63a8ec116ff6e.webp",
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "05c63a8ec116ff6ed431a4e879bd51976540a8565494cf050f84acdd6cdcbcd4",
+   "source_size": [
+    131,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_10800312"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108003_04.png": {
+   "file": "ed76e1afe666cace.webp",
+   "size": [
+    112,
+    128
+   ],
+   "source_sha256": "ed76e1afe666caceb1718d9c44ca24c1b647551e053b46c308d13d59e0cfce8f",
+   "source_size": [
+    115,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10800322"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108005_00.png": {
+   "file": "8abe938aa787ad4d.webp",
+   "size": [
+    106,
+    128
+   ],
+   "source_sha256": "8abe938aa787ad4d792888d4a05c0585a73f64caeb40d57079f8ecc3455178b7",
+   "source_size": [
+    109,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10800501",
+    "CombatSkill_10800510",
+    "CombatSkill_10800511",
+    "CombatSkill_10800515",
+    "CombatSkill_10800516",
+    "CombatSkill_10800525"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108005_01.png": {
+   "file": "4548838c9d513744.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "4548838c9d5137440acbcc69f74f7e4774f5d31cd68001822a3bccb98484b747",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10800513"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108005_03.png": {
+   "file": "e15d9600a613e646.webp",
+   "size": [
+    125,
+    128
+   ],
+   "source_sha256": "e15d9600a613e646ca12e5aa4cc68a098d451b94e88c8825c0d7f8671deac5ce",
+   "source_size": [
+    129,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10800512"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_108005_04.png": {
+   "file": "311d486e1782bd01.webp",
+   "size": [
+    128,
+    110
+   ],
+   "source_sha256": "311d486e1782bd01755d6bb2af55984720733a9e4a01a8c12edb0bb6dd64ea74",
+   "source_size": [
+    132,
+    113
+   ],
+   "used_by": [
+    "CombatSkill_10800522"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109001_00.png": {
+   "file": "0ad451a066c6edd2.webp",
+   "size": [
+    115,
+    128
+   ],
+   "source_sha256": "0ad451a066c6edd223ff4eaf1553d38d9bb0ec548b4023a0b22d41848f0cf86f",
+   "source_size": [
+    116,
+    129
+   ],
+   "used_by": [
+    "CombatSkill_10100326",
+    "CombatSkill_10100726",
+    "CombatSkill_10101026",
+    "CombatSkill_10101426",
+    "CombatSkill_10200126",
+    "CombatSkill_10700326",
+    "CombatSkill_10800226",
+    "CombatSkill_10800326",
+    "CombatSkill_10800526",
+    "CombatSkill_10900101",
+    "CombatSkill_10900126"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109001_01.png": {
+   "file": "0f7725987bcb4870.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "0f7725987bcb48701e86e1934ef7a3ff0012291f81efec0abfb006cccf6e335d",
+   "source_size": [
+    129,
+    128
+   ],
+   "used_by": [
+    "CombatSkill_10900113"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109001_03.png": {
+   "file": "69f07ac0a377e2df.webp",
+   "size": [
+    127,
+    117
+   ],
+   "source_sha256": "69f07ac0a377e2df4467687c2031ff8fa8f037a428b947d00385bebd22662d4a",
+   "source_size": [
+    127,
+    117
+   ],
+   "used_by": [
+    "CombatSkill_10900112"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109001_07.png": {
+   "file": "d9ab010bb62ec7e8.webp",
+   "size": [
+    125,
+    123
+   ],
+   "source_sha256": "d9ab010bb62ec7e827b930d6437532d0fc97861b4feeeb55c3ee88db94308bac",
+   "source_size": [
+    125,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_10900121"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109002_00.png": {
+   "file": "84a416d4b73e48f8.webp",
+   "size": [
+    123,
+    123
+   ],
+   "source_sha256": "84a416d4b73e48f8d226333e4fd7c77328f7c6666c21dcc763ec3f0c8e9b4a83",
+   "source_size": [
+    123,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_10900201",
+    "CombatSkill_10900226"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109002_01.png": {
+   "file": "52087735e4f8caac.webp",
+   "size": [
+    127,
+    125
+   ],
+   "source_sha256": "52087735e4f8caacb2ce1b47e80b0e2e759515322f5ac7db01e835c622a07446",
+   "source_size": [
+    127,
+    125
+   ],
+   "used_by": [
+    "CombatSkill_10900213"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109002_03.png": {
+   "file": "7f44d73a06039e3e.webp",
+   "size": [
+    128,
+    115
+   ],
+   "source_sha256": "7f44d73a06039e3e0e5576fbbd0777cf62c56e2f79393ac82073f546c489c5bb",
+   "source_size": [
+    130,
+    117
+   ],
+   "used_by": [
+    "CombatSkill_10900212"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_109002_07.png": {
+   "file": "5f9746e999887fcc.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "5f9746e999887fcc48ad9e2ec454549b19a1e85aae0fbb5e2118f3d7a31a4074",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_10900221"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_111001_00.png": {
+   "file": "9cbc994c9b3ed3bf.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "9cbc994c9b3ed3bf421afa643cd5b33e28008558aa15275082f1d6c30b50850a",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_11100101",
+    "CombatSkill_11100126"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_111001_01.png": {
+   "file": "5d55bf881eeabfc7.webp",
+   "size": [
+    114,
+    128
+   ],
+   "source_sha256": "5d55bf881eeabfc7a322022ed9cb8621cf9825f58e9b0db434428562ad18eddb",
+   "source_size": [
+    116,
+    130
+   ],
+   "used_by": [
+    "CombatSkill_11100113"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_111001_03.png": {
+   "file": "f42f27a65e76db75.webp",
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "f42f27a65e76db75447a128e8f53d91b71e1a4c5809b8e71104997a7c58a3337",
+   "source_size": [
+    130,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_11100112"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_111001_07.png": {
+   "file": "a9986639503cf23f.webp",
+   "size": [
+    126,
+    124
+   ],
+   "source_sha256": "a9986639503cf23f9197629132ef8fe5a9b12725c088386c13a672b22ba7823d",
+   "source_size": [
+    126,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_11100121"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112001_00.png": {
+   "file": "de211a9b7aa62d94.webp",
+   "size": [
+    122,
+    123
+   ],
+   "source_sha256": "de211a9b7aa62d948711cd71e973ebe86330902b3c1f3f0b2faca2897453be77",
+   "source_size": [
+    122,
+    123
+   ],
+   "used_by": [
+    "CombatSkill_11200101",
+    "CombatSkill_11200126"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112001_01.png": {
+   "file": "9e0944bc2df27545.webp",
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "9e0944bc2df27545cf7834e66ae47895e707778bcfcad385c829b27e2feb4d02",
+   "source_size": [
+    128,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_11200113"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112001_03.png": {
+   "file": "4694a7529eacbb88.webp",
+   "size": [
+    128,
+    102
+   ],
+   "source_sha256": "4694a7529eacbb882057aba64f9423dc05dc7f25e83a99771d14b973f1129181",
+   "source_size": [
+    132,
+    105
+   ],
+   "used_by": [
+    "CombatSkill_11200112"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112001_04.png": {
+   "file": "a766a062959ca7b1.webp",
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "a766a062959ca7b19977137a64e7a9e5a72dfc63a59ca8c4364830ccb45f005b",
+   "source_size": [
+    131,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_11200121"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112002_00.png": {
+   "file": "dca75ad0cb1d22a0.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "dca75ad0cb1d22a0157831744576ebcd32eb6dcf2b800e8cb3e827fabd5c7026",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_11200201",
+    "CombatSkill_11200226"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112002_01.png": {
+   "file": "ef3e925435f8d312.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "ef3e925435f8d31233560ffd5d3fc122f94825492395c42039d1bde6d996f866",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_11200213"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112002_03.png": {
+   "file": "88db668b1f209a3f.webp",
+   "size": [
+    128,
+    116
+   ],
+   "source_sha256": "88db668b1f209a3f7c985d015b29ca2131bee0d184e8c644ee55b03ee1ddf6c6",
+   "source_size": [
+    131,
+    119
+   ],
+   "used_by": [
+    "CombatSkill_11200212"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_112002_04.png": {
+   "file": "3511578ca774d0f0.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "3511578ca774d0f0e9549470da2f6a482026e86b67d5ad364459b87cd5143889",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_11200222"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199001_00.png": {
+   "file": "e7e1b9c4f2796be8.webp",
+   "size": [
+    118,
+    111
+   ],
+   "source_sha256": "e7e1b9c4f2796be8bb0823e126baefd84cdce55d425b894ef56084be4b28960a",
+   "source_size": [
+    118,
+    111
+   ],
+   "used_by": [
+    "CombatSkill_10800248",
+    "CombatSkill_19900101",
+    "CombatSkill_19900201",
+    "CombatSkill_19900226"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199001_01.png": {
+   "file": "f33bf8e761fbcc72.webp",
+   "size": [
+    126,
+    124
+   ],
+   "source_sha256": "f33bf8e761fbcc72d2a22caf68797975313a64ba95dfc4a5016862ddc9c31b75",
+   "source_size": [
+    126,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_19900113",
+    "CombatSkill_19900126",
+    "CombatSkill_19900213"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199001_03.png": {
+   "file": "516db79deae87446.webp",
+   "size": [
+    122,
+    121
+   ],
+   "source_sha256": "516db79deae8744630bfca62b0d2fd6158b7514733b294b0186a7e5a48a9eb02",
+   "source_size": [
+    122,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_19900112",
+    "CombatSkill_19900212"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199001_04.png": {
+   "file": "39522dc590470d12.webp",
+   "size": [
+    126,
+    127
+   ],
+   "source_sha256": "39522dc590470d12985b90f99c92c378558eebc746f3473fcb1cee574a61d653",
+   "source_size": [
+    126,
+    127
+   ],
+   "used_by": [
+    "CombatSkill_19900122",
+    "CombatSkill_19900222"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199003_00.png": {
+   "file": "052268beda0e64e9.webp",
+   "size": [
+    117,
+    128
+   ],
+   "source_sha256": "052268beda0e64e9e54f68dcb95a01a08a721830e2e0536810c2ebef5b7da45c",
+   "source_size": [
+    117,
+    128
+   ],
+   "used_by": [
+    "CombatSkill_19900301",
+    "CombatSkill_19900326"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199003_01.png": {
+   "file": "71ffc25711fc7703.webp",
+   "size": [
+    125,
+    117
+   ],
+   "source_sha256": "71ffc25711fc77037879c517d0361bc2cd2931b9ec14c70ea9822bd138790723",
+   "source_size": [
+    125,
+    117
+   ],
+   "used_by": [
+    "CombatSkill_19900313"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199003_03.png": {
+   "file": "c58a24a5535a2067.webp",
+   "size": [
+    124,
+    121
+   ],
+   "source_sha256": "c58a24a5535a206766a72b2ef3b9f1a3bf2e1db4731becd383f9caf2de68076c",
+   "source_size": [
+    124,
+    121
+   ],
+   "used_by": [
+    "CombatSkill_19900312"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199003_07.png": {
+   "file": "c90201886720359a.webp",
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "c90201886720359aae06f81df415ca0c09fe78eb99d2450a30c53c4a169ea3aa",
+   "source_size": [
+    132,
+    130
+   ],
+   "used_by": [
+    "CombatSkill_19900321"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199008_00.png": {
+   "file": "cb4fc59b6b086ce5.webp",
+   "size": [
+    128,
+    120
+   ],
+   "source_sha256": "cb4fc59b6b086ce5e692885ad97d7fbe51ea7625c1f10b3dca44e282d411599c",
+   "source_size": [
+    132,
+    124
+   ],
+   "used_by": [
+    "CombatSkill_19900801",
+    "CombatSkill_19900826"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199008_01.png": {
+   "file": "48165074ab2c8182.webp",
+   "size": [
+    107,
+    128
+   ],
+   "source_sha256": "48165074ab2c8182f02bb7fd9401eb28460e77ef58746e901ad18751809d5fcd",
+   "source_size": [
+    110,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_19900813"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199008_03.png": {
+   "file": "2562b594a9034899.webp",
+   "size": [
+    128,
+    104
+   ],
+   "source_sha256": "2562b594a9034899f4f57c8a12b767b4c728a89528ac4e5acf23e692ff90bae6",
+   "source_size": [
+    132,
+    107
+   ],
+   "used_by": [
+    "CombatSkill_19900812"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_199008_04.png": {
+   "file": "2a2e50e5ec3b9ff3.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "2a2e50e5ec3b9ff369e7325f36b96197d821cd2bc4306409245660edb170fd40",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_19900822"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_dash.png": {
+   "file": "8bc996b285250a95.webp",
+   "size": [
+    88,
+    84
+   ],
+   "source_sha256": "8bc996b285250a95294abafd690eeadf9f65dfea89200033d39f8d29d028a4f8",
+   "source_size": [
+    88,
+    84
+   ],
+   "used_by": [
+    "CombatSkill_10100314",
+    "CombatSkill_10100324",
+    "CombatSkill_10100714",
+    "CombatSkill_10100724",
+    "CombatSkill_10100814",
+    "CombatSkill_10100824",
+    "CombatSkill_10101014",
+    "CombatSkill_10101024",
+    "CombatSkill_10101414",
+    "CombatSkill_10101424",
+    "CombatSkill_10200114",
+    "CombatSkill_10200124",
+    "CombatSkill_10300214",
+    "CombatSkill_10300224",
+    "CombatSkill_10300225",
+    "CombatSkill_10700114",
+    "CombatSkill_10700124",
+    "CombatSkill_10700125",
+    "CombatSkill_10700214",
+    "CombatSkill_10700224",
+    "CombatSkill_10700225",
+    "CombatSkill_10700314",
+    "CombatSkill_10700324",
+    "CombatSkill_10800114",
+    "CombatSkill_10800124",
+    "CombatSkill_10800125",
+    "CombatSkill_10800214",
+    "CombatSkill_10800224",
+    "CombatSkill_10800314",
+    "CombatSkill_10800324",
+    "CombatSkill_10800514",
+    "CombatSkill_10800524",
+    "CombatSkill_10900114",
+    "CombatSkill_10900124",
+    "CombatSkill_10900125",
+    "CombatSkill_10900214",
+    "CombatSkill_10900224",
+    "CombatSkill_10900225",
+    "CombatSkill_11100114",
+    "CombatSkill_11100124",
+    "CombatSkill_11100125",
+    "CombatSkill_11200114",
+    "CombatSkill_11200124",
+    "CombatSkill_11200125",
+    "CombatSkill_11200214",
+    "CombatSkill_11200224",
+    "CombatSkill_11200225",
+    "CombatSkill_19900114",
+    "CombatSkill_19900124",
+    "CombatSkill_19900125",
+    "CombatSkill_19900214",
+    "CombatSkill_19900224",
+    "CombatSkill_19900225",
+    "CombatSkill_19900314",
+    "CombatSkill_19900324",
+    "CombatSkill_19900814",
+    "CombatSkill_19900824"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_justblock.png": {
+   "file": "e6607d3854c4178a.webp",
+   "size": [
+    104,
+    104
+   ],
+   "source_sha256": "e6607d3854c4178a07e536b79d1ae040b0f85e620a24204250d9f2328e2be4d1",
+   "source_size": [
+    104,
+    104
+   ],
+   "used_by": [
+    "CombatSkill_10100327",
+    "CombatSkill_10100827",
+    "CombatSkill_10101427",
+    "CombatSkill_10200127",
+    "CombatSkill_10300227",
+    "CombatSkill_10700127",
+    "CombatSkill_10700227",
+    "CombatSkill_10800127",
+    "CombatSkill_10800227",
+    "CombatSkill_10800327",
+    "CombatSkill_10800527",
+    "CombatSkill_10900227",
+    "CombatSkill_11200127",
+    "CombatSkill_11200227",
+    "CombatSkill_19900827"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_perfectparry.png": {
+   "file": "fe2c157fb1bcfb42.webp",
+   "size": [
+    94,
+    76
+   ],
+   "source_sha256": "fe2c157fb1bcfb423cf351a3056688d15a7333ce79a843a83924a26d21d58c4f",
+   "source_size": [
+    94,
+    76
+   ],
+   "used_by": [
+    "CombatSkill_10100727",
+    "CombatSkill_10101027",
+    "CombatSkill_10700327",
+    "CombatSkill_10900127",
+    "CombatSkill_11100127",
+    "CombatSkill_19900127",
+    "CombatSkill_19900227",
+    "CombatSkill_19900327"
+   ]
+  },
+  "UI/Icon/SkillIcon/tex_icon_skill_petbreakatk_battle.png": {
+   "file": "77805b53bacd8893.webp",
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "77805b53bacd889338e3732310bafca0e1ec553a478cc41c6d3a9c921de6d803",
+   "source_size": [
+    132,
+    132
+   ],
+   "used_by": [
+    "CombatSkill_50000112",
+    "CombatSkill_50000203",
+    "CombatSkill_50000303",
+    "CombatSkill_50000417",
+    "CombatSkill_50000504",
+    "CombatSkill_50000604",
+    "CombatSkill_50000715",
+    "CombatSkill_50002004",
+    "CombatSkill_50002104",
+    "CombatSkill_50002204",
+    "CombatSkill_50002305",
+    "CombatSkill_50002415",
+    "CombatSkill_50002515",
+    "CombatSkill_50002612",
+    "CombatSkill_50003501",
+    "CombatSkill_50003704",
+    "CombatSkill_50003804",
+    "CombatSkill_50003904",
+    "CombatSkill_50004004",
+    "CombatSkill_50004104",
+    "CombatSkill_50004204",
+    "CombatSkill_50004305",
+    "CombatSkill_50004404",
+    "CombatSkill_50004504",
+    "CombatSkill_50004602",
+    "CombatSkill_50004703",
+    "CombatSkill_50004804",
+    "CombatSkill_50005104",
+    "CombatSkill_50005204",
+    "CombatSkill_50005304",
+    "CombatSkill_50005403",
+    "CombatSkill_50005502",
+    "CombatSkill_50005603",
+    "CombatSkill_50005704",
+    "CombatSkill_50005804",
+    "CombatSkill_50006404",
+    "CombatSkill_50006504",
+    "CombatSkill_50006604",
+    "CombatSkill_50006704",
+    "CombatSkill_50006804",
+    "CombatSkill_50006903",
+    "CombatSkill_50007003",
+    "CombatSkill_50007204",
+    "CombatSkill_50007904",
+    "CombatSkill_50008004",
+    "CombatSkill_50008104",
+    "CombatSkill_50008204",
+    "CombatSkill_50008304",
+    "CombatSkill_50008404",
+    "CombatSkill_50008504",
+    "CombatSkill_50009104",
+    "CombatSkill_50009202",
+    "CombatSkill_50009304",
+    "CombatSkill_50009504",
+    "CombatSkill_50009604",
+    "CombatSkill_50009704",
+    "CombatSkill_50009804",
+    "CombatSkill_50011004",
+    "CombatSkill_50011104",
+    "CombatSkill_50011404",
+    "CombatSkill_50011504",
+    "CombatSkill_50011604",
+    "CombatSkill_50011703",
+    "CombatSkill_50011803",
+    "CombatSkill_50012004",
+    "CombatSkill_50012304",
+    "CombatSkill_50012404",
+    "CombatSkill_50012504",
+    "CombatSkill_50012604",
+    "CombatSkill_50012704",
+    "CombatSkill_50012804",
+    "CombatSkill_50012903",
+    "CombatSkill_50013003",
+    "CombatSkill_50013103",
+    "CombatSkill_50013204",
+    "CombatSkill_50013304",
+    "CombatSkill_50013404",
+    "CombatSkill_50013503",
+    "CombatSkill_50013703",
+    "CombatSkill_50013804",
+    "CombatSkill_50013904",
+    "CombatSkill_50014004",
+    "CombatSkill_50014704",
+    "CombatSkill_50014804",
+    "CombatSkill_50014904",
+    "CombatSkill_50015604",
+    "CombatSkill_50015704",
+    "CombatSkill_50015804",
+    "CombatSkill_50016404",
+    "CombatSkill_50016504",
+    "CombatSkill_50016604",
+    "CombatSkill_50016703",
+    "CombatSkill_50016803",
+    "CombatSkill_50017304",
+    "CombatSkill_50017404",
+    "CombatSkill_50017504",
+    "CombatSkill_50017904",
+    "CombatSkill_50018004",
+    "CombatSkill_50018104",
+    "CombatSkill_50018504",
+    "CombatSkill_50018604",
+    "CombatSkill_50018704",
+    "CombatSkill_50020604",
+    "CombatSkill_50020704",
+    "CombatSkill_50020804",
+    "CombatSkill_50020904",
+    "CombatSkill_50021104",
+    "CombatSkill_50021204",
+    "CombatSkill_50021304",
+    "CombatSkill_50021404",
+    "CombatSkill_50021504",
+    "CombatSkill_50021604",
+    "CombatSkill_50022004",
+    "CombatSkill_50023104",
+    "CombatSkill_50024404",
+    "CombatSkill_50024504",
+    "CombatSkill_50024604",
+    "CombatSkill_50024704",
+    "CombatSkill_50024804",
+    "CombatSkill_50024904",
+    "CombatSkill_50025403",
+    "CombatSkill_50025503",
+    "CombatSkill_50025603",
+    "CombatSkill_50025804",
+    "CombatSkill_50025904",
+    "CombatSkill_50026004",
+    "CombatSkill_50026104",
+    "CombatSkill_50026204",
+    "CombatSkill_50026304",
+    "CombatSkill_50026403",
+    "CombatSkill_50029304",
+    "CombatSkill_50029404",
+    "CombatSkill_50029504",
+    "CombatSkill_50029604",
+    "CombatSkill_50030404",
+    "CombatSkill_50030504",
+    "CombatSkill_50030604",
+    "CombatSkill_50030904",
+    "CombatSkill_50031304",
+    "CombatSkill_50031903",
+    "CombatSkill_50032003",
+    "CombatSkill_50032103",
+    "CombatSkill_50035303",
+    "CombatSkill_50035404",
+    "CombatSkill_50035504",
+    "CombatSkill_50035604",
+    "CombatSkill_50035704",
+    "CombatSkill_50035804",
+    "CombatSkill_50036003",
+    "CombatSkill_50036404",
+    "CombatSkill_50036501",
+    "CombatSkill_50036601",
+    "CombatSkill_50036701",
+    "CombatSkill_50036803",
+    "CombatSkill_50036903",
+    "CombatSkill_50037003",
+    "CombatSkill_50037103",
+    "CombatSkill_50039903",
+    "CombatSkill_50041903",
+    "CombatSkill_50042003",
+    "CombatSkill_50042103",
+    "CombatSkill_50046704",
+    "CombatSkill_50046804",
+    "CombatSkill_50046907",
+    "CombatSkill_50047007",
+    "CombatSkill_50049003",
+    "CombatSkill_50051604",
+    "CombatSkill_50051704",
+    "CombatSkill_50051804",
+    "CombatSkill_50053704",
+    "CombatSkill_50054403",
+    "CombatSkill_50055703",
+    "CombatSkill_50055803",
+    "CombatSkill_50057303",
+    "CombatSkill_50057403",
+    "CombatSkill_50057503",
+    "CombatSkill_50057603",
+    "CombatSkill_50059901",
+    "CombatSkill_50060001",
+    "CombatSkill_50060101",
+    "CombatSkill_50060203",
+    "CombatSkill_50060505",
+    "CombatSkill_50060605",
+    "CombatSkill_50060904",
+    "CombatSkill_50061004",
+    "CombatSkill_50061104",
+    "CombatSkill_50071303",
+    "CombatSkill_50071403",
+    "CombatSkill_50071503",
+    "CombatSkill_50074704",
+    "CombatSkill_50074804",
+    "CombatSkill_50075003",
+    "CombatSkill_50075104",
+    "CombatSkill_50075203",
+    "CombatSkill_50075303",
+    "CombatSkill_50075404",
+    "CombatSkill_50075505",
+    "CombatSkill_50076404",
+    "CombatSkill_50076504",
+    "CombatSkill_50076604",
+    "CombatSkill_50081204",
+    "CombatSkill_50081304",
+    "CombatSkill_50081403",
+    "CombatSkill_50081503",
+    "CombatSkill_50081603",
+    "CombatSkill_50081703",
+    "CombatSkill_50081803",
+    "CombatSkill_50081904",
+    "CombatSkill_50082004",
+    "CombatSkill_50087103",
+    "CombatSkill_50089602",
+    "CombatSkill_50089702",
+    "CombatSkill_50093204",
+    "CombatSkill_50093304"
+   ]
+  }
+ },
+ "source": "client 1.0.1, resources 2868078.3325092.3325092.3325092.3325092\n# Data: ja-JP texts from client jp-pc-1.0.2, resources 3075915.3075915.3075915.3075915.3075915"
+}
