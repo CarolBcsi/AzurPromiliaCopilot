@@ -384,7 +384,8 @@ class WalkGrid:
             ends = {a, via[-1]}
             hits, here = [], a
             for point in via:
-                hits += self._crossings(here, point, obstacles, ends)
+                if getattr(here, 'kind', None) is None:
+                    hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
                 # A clean way of the mesh is kept: the detours are for where the mesh has none (nav's bench replay:
@@ -399,28 +400,14 @@ class WalkGrid:
             blocked |= more
         return detour if detour is not None else NavRoute([], 'no_route', 'obstacles')
 
-    def obstacle_detour(self, a, via, obstacles):
-        """
-        The mesh's way with the walk grid's way round each part of it over obstacles the mesh does not know: from
-        OBSTACLE_SPAN_M before the first crossing of a part to OBSTACLE_SPAN_M after its last one (crossings closer
-        than twice that go round together). Leaving out a whole triangle for one bush next to the goal cut the
-        goal off (弗利斯城邦, the manor front, 12-04).
-
-        Args:
-            a: (x, z) start
-            via: Points of the mesh's way, ending at its end
-            obstacles: mesh_obstacles()
-
-        Returns:
-            list[tuple]: Points ending where via ends, None if a part has no way round on the grid or one much longer
-                than the way it replaces
-        """
-        points = [a] + list(via)
-        ends = {a, points[-1]}
+    def _detour_span(self, a, span, obstacles, ends):
+        points = [a] + list(span)
         stations, crossings = [0.], []
         for here, point in zip(points, points[1:]):
             crossings += [stations[-1] + math.dist(here, p) for p in self._crossings(here, point, obstacles, ends)]
             stations.append(stations[-1] + math.dist(here, point))
+        if not crossings:
+            return list(span)
         total = stations[-1]
         parts = []
         for s in sorted(crossings):
@@ -457,7 +444,49 @@ class WalkGrid:
             out += way
             done = leave
         out += [p for p, s in zip(points[1:], stations[1:]) if s > done]
-        return [(float(x), float(z)) for x, z in out]
+        if out and hasattr(span[-1], 'kind') and not hasattr(out[-1], 'kind'):
+            out[-1] = span[-1]
+        return out
+
+    def obstacle_detour(self, a, via, obstacles):
+        """
+        The mesh's way with the walk grid's way round each part of it over obstacles the mesh does not know: from
+        OBSTACLE_SPAN_M before the first crossing of a part to OBSTACLE_SPAN_M after its last one (crossings closer
+        than twice that go round together), split across LinkPoint hops so airborne jumps are never routed on the 2D
+        grid and LinkPoint metadata is kept intact.
+
+        Args:
+            a: (x, z) start
+            via: Points of the mesh's way, ending at its end
+            obstacles: mesh_obstacles()
+
+        Returns:
+            list[tuple]: Points ending where via ends, None if a part has no way round on the grid or one much longer
+                than the way it replaces
+        """
+        if not via:
+            return []
+        ends = {a, via[-1]}
+        out, seg, cur = [], [], a
+        it = iter(via)
+        for point in it:
+            seg.append(point)
+            if getattr(point, 'kind', None) is not None:
+                part = self._detour_span(cur, seg, obstacles, ends)
+                if part is None:
+                    return None
+                out += part
+                landing = next(it, None)
+                if landing is None:
+                    break
+                out.append(landing)
+                cur, seg = landing, []
+        if seg:
+            part = self._detour_span(cur, seg, obstacles, ends)
+            if part is None:
+                return None
+            out += part
+        return [p if hasattr(p, 'kind') else (float(p[0]), float(p[1])) for p in out]
 
     """
     Paths on the navigation mesh
@@ -535,7 +564,8 @@ class WalkGrid:
             ends = {a, via[-1]}
             hits, here = [], a
             for point in via:
-                hits += self._crossings(here, point, obstacles, ends)
+                if getattr(here, 'kind', None) is None:
+                    hits += self._crossings(here, point, obstacles, ends)
                 here = point
             if not hits:
                 return via

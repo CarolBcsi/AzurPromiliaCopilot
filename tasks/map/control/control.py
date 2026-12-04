@@ -97,9 +97,11 @@ class MapControl(NavState):
     # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
     # way across; one that did not is a stuck walk there, marked so the plan stops using it
     LINK_TAKEOFF = 1.
+    PAD_TAKEOFF = 1.2
+    PAD_CROSS = 4.
     LINK_JUMPS = {'jump': 2, 'gap': 2}
     LINK_JUMP_GAP = 0.35
-    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2}
+    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2, 'pad': 5.0}
     LINK_ACROSS = 0.8
     # Seconds at most at a walk towards the landing before a jump, until the player's arrow is this close to it;
     # at most this long for her to stand after
@@ -978,19 +980,67 @@ class MapControl(NavState):
             self.nav_block(position, heading, wide=again)
             logger.info(f'Goto {waypoint} stuck, go around ({replans}/{self.REPLAN_MAX})')
 
+    def _nav_update_link_height(self, takeoff, landing, height):
+        prev = self.nav_height_here(takeoff)
+        self.nav_height_set((prev + height) if prev is not None and height else None, landing)
+
+    def _nav_link_pad(self, takeoff, landing, height=0.):
+        """Step onto a jump/bounce pad center and wait for launch and landing near `landing`."""
+        joystick = self.joystick
+        joystick.camera = self.map_camera or 0.
+        last = here = None
+        launched = False
+        nudged = 0.
+        try:
+            for _ in self.loop(timeout=self.LINK_HOLD.get('pad', 5.), skip_first=False):
+                fix = self.minimap.update(self.device.image, rotation=False).position
+                if fix is not None:
+                    last, here = here, fix
+                if here is None:
+                    continue
+                to_landing = distance(here, landing)
+                if to_landing <= self.PAD_CROSS:
+                    joystick.release()
+                    if last is not None and distance(last, here) < 0.4:
+                        break
+                    continue
+                to_takeoff = distance(here, takeoff)
+                if to_takeoff > 1.5 and to_landing < distance(takeoff, landing) * 0.7:
+                    launched = True
+                    joystick.release()
+                elif not launched and to_takeoff > 0.5:
+                    now = time.time()
+                    if now - nudged >= 0.4:
+                        joystick.steer(bearing(here, takeoff), run=False)
+                        nudged = now
+                else:
+                    joystick.release()
+        finally:
+            joystick.release()
+        if here is None:
+            logger.warning('Link pad: no fix after it, unknown')
+            return 'unknown'
+        dist_land = distance(here, landing)
+        ok = dist_land <= self.PAD_CROSS
+        logger.info(f'Link pad: {dist_land:.1f}m from landing, {"over" if ok else "failed"}')
+        if ok:
+            self._nav_count('link_pad_ok')
+            self._nav_update_link_height(takeoff, landing, height)
+        return 'over' if ok else 'failed'
+
     def nav_link(self, kind, takeoff, landing):
         """
         Cross a link of the navigation mesh from its take-off point: face the landing, launch, hold until across,
         wait until she stands, then judge where she stands.
 
         Args:
-            kind (str): 'jump', 'gap' or 'drop'
+            kind (str): 'jump', 'gap', 'drop' or 'pad'
             takeoff: (x, z) where the character stands, a LinkPoint
             landing: (x, z) on the other part
 
         Returns:
-            str: 'over' if she stands across, within LINK_CROSS m of the line; 'failed' if not; 'alignment' if she
-                could not be turned to face the landing (no jump then); 'unknown' if the minimap can not tell
+            str: 'over' if she stands across; 'failed' if not; 'alignment' if she could not be turned to face the
+                landing (no jump then); 'unknown' if the minimap can not tell
         """
         if self.nav_riding:
             self.mount_set(False)
@@ -1000,6 +1050,8 @@ class MapControl(NavState):
         logger.info(f'Link {kind} ({takeoff[0]:.1f}, {takeoff[1]:.1f}) -> ({landing[0]:.1f}, {landing[1]:.1f}), '
                     f'{across:.1f}m across, {height:+.1f}m')
         self._nav_count(f'link_{kind}')
+        if kind == 'pad':
+            return self._nav_link_pad(takeoff, landing, height)
         joystick = self.joystick
         joystick.camera = self.map_camera or 0.
         rad = math.radians(heading)
@@ -1062,6 +1114,7 @@ class MapControl(NavState):
                     f'{"over" if ok else "failed"}')
         if ok:
             self._nav_count(f'link_{kind}_ok')
+            self._nav_update_link_height(takeoff, landing, height)
         return 'over' if ok else 'failed'
 
     def nav_beacon_fix(self):
