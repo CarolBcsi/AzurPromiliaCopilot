@@ -128,7 +128,10 @@ class Login(UI):
     @alasio_task('RestartDevice')
     def restart_device(self):
         logger.info('Reconnect device')
-        self.device.adb_reconnect()
+        if hasattr(self.device, 'reconnect'):
+            self.device.reconnect()
+        else:
+            self.device.adb_reconnect()
         self.config.task_delay(server_update='04:00')
 
     @alasio_task('StopGame')

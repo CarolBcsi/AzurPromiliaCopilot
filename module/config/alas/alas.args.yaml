@@ -1,8 +1,24 @@
 Game:
   args:
+    Platform:
+      value: android
+      option: [ android, cloud_web ]
     PackageName:
       value: auto
       option: [ auto, com.manjuu.promilia ]
+
+CloudGame:
+  args:
+    BrowserPath:
+      value: auto
+    Headless: true
+    Quality:
+      value: raw
+      option: [ raw, uhd, hd, sd ]
+    Fps:
+      value: '30'
+      option: [ '30', '60' ]
+    IdleExit: true
 
 # Empty group to create group._info
 DataUpdate:

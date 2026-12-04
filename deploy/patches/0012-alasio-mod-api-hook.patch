@@ -1,0 +1,81 @@
+Mount optional mod HTTP API routers under /api/mod/<mod_name>
+
+Mods can provide `module/gui/api.py` exporting `get_routers()` (a list of
+Alasio `APIRouter` instances) and an optional `shutdown()` hook. They are
+mounted under `/api/mod/<mod.name>` inside `create_app()` before the `/api`
+catch-all, inheriting Alasio's DeploymentGateMiddleware (web password / LAN
+gate / Electron token). APC uses this to serve the in-Web / in-App Cloud Game
+login & session management API without duplicating backend code in Alasio.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/alasio/backend/app/app.py b/alasio/backend/app/app.py
+index 0440466..7a492cb 100644
+--- a/alasio/backend/app/app.py
++++ b/alasio/backend/app/app.py
+@@ -1,4 +1,7 @@
+ import contextlib
++import importlib.util
++import os
++import sys
+ 
+ import trio
+ from starlette import status
+@@ -92,10 +95,47 @@ def restore_context_cls():
+     run.WorkerContext = worker_context.WorkerContext
+ 
+ 
++_MOD_API_SHUTDOWN_HOOKS = []
++
++
++def _mount_mod_api(app, mod):
++    """
++    Mount optional HTTP API routers exported by a mod's `module/gui/api.py` (`get_routers()`)
++    under `/api/mod/<mod.name>`, protected by DeploymentGateMiddleware.
++    """
++    mod_root = str(mod.entry.root)
++    api_path = os.path.join(mod_root, 'module', 'gui', 'api.py')
++    if not os.path.isfile(api_path):
++        return
++    try:
++        if mod_root not in sys.path:
++            sys.path.insert(0, mod_root)
++        module_name = f'_alasio_mod_api_{mod.name}'
++        spec = importlib.util.spec_from_file_location(module_name, api_path)
++        if spec is None or spec.loader is None:
++            return
++        mod_api = importlib.util.module_from_spec(spec)
++        spec.loader.exec_module(mod_api)
++        get_routers = getattr(mod_api, 'get_routers', None)
++        if callable(get_routers):
++            for router in get_routers():
++                app.add_router(f'/api/mod/{mod.name}', router)
++        shutdown_fn = getattr(mod_api, 'shutdown', None)
++        if callable(shutdown_fn) and shutdown_fn not in _MOD_API_SHUTDOWN_HOOKS:
++            _MOD_API_SHUTDOWN_HOOKS.append(shutdown_fn)
++    except Exception as e:
++        logger.warning(f'Failed to mount mod API for {mod.name}: {type(e).__name__}: {e}')
++
++
+ async def on_shutdown():
+     """
+     Do things if requested a shutdown
+     """
++    for fn in list(_MOD_API_SHUTDOWN_HOOKS):
++        try:
++            await trio.to_thread.run_sync(fn)
++        except Exception as e:
++            logger.warning(f'Mod API shutdown hook failed: {e}')
+     await WebsocketServer.close_all_connections()
+ 
+ 
+@@ -337,7 +377,8 @@ async def robots_txt(request):
+     app.add_router('/api', golden_test.router)
+ 
+     # Mount mod APIs
+-    pass
++    for mod in MOD_LOADER.dict_mod.values():
++        _mount_mod_api(app, mod)
+ 
+     # Mount mod static files
+     pass
