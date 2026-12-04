@@ -598,9 +598,9 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
 
     def story_enter(self, state, skip_first_screenshot=True):
         """
-        Into the place without a map a step is in, from outside, as a player does (live 12-04): a tap on the quest in
-        the HUD tracker opens the big map on its target with the quest's panel, its 前往 asks 当前并未身处
-        「弗利斯领主家」，是否传送至附近? and 确认 teleports her inside for free.
+        To the map of the step's target, from another one, as a player does (live 12-04): a tap on the quest in the
+        HUD tracker opens the big map on its target with the quest's panel, its 前往 asks 当前并未身处
+        「弗利斯领主家」，是否传送至附近? and 确认 teleports her there for free: into a house, near an NPC to follow.
 
         Returns:
             bool: If the world HUD came back after the teleport
@@ -913,6 +913,13 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             objective (QuestObjective):
         """
         logger.info(f'Story follow {state.target.cn}')
+        if state.goto:
+            # 前往<map> under the step: the NPC waits on another map (the other tasks took her away, live 12-04:
+            # 新芽山谷 under 跟随小麦穗游览弗利斯城); the quest panel's teleport puts her near it
+            logger.info(f'Story follow: the NPC is on {state.goto}')
+            if not self.story_enter(state):
+                self.story_blocker = 'follow'
+                return
         timer = Timer(FOLLOW_WAIT).start()
         pathed = False
         # The NPC's path in the data, a point a metre, and how far along it the NPC was seen last
