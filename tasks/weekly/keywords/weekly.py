@@ -22,6 +22,7 @@ WeeklyBoss_1 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=20,
             unlock='2004#10',
+            enemy_elements=(9, 1),
         ),
         WeeklyStage(
             difficulty=2,
@@ -30,6 +31,7 @@ WeeklyBoss_1 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=40,
             unlock='2004#20|13117#101#1',
+            enemy_elements=(9, 1),
         ),
         WeeklyStage(
             difficulty=3,
@@ -38,6 +40,7 @@ WeeklyBoss_1 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=60,
             unlock='2004#40|13117#102#1',
+            enemy_elements=(9, 1),
         ),
         WeeklyStage(
             difficulty=4,
@@ -46,6 +49,7 @@ WeeklyBoss_1 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=70,
             unlock='2004#50|13117#103#1',
+            enemy_elements=(9, 1),
         ),
         WeeklyStage(
             difficulty=5,
@@ -54,6 +58,7 @@ WeeklyBoss_1 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=80,
             unlock='2004#60|13117#104#1',
+            enemy_elements=(9, 1),
         ),
         WeeklyStage(
             difficulty=6,
@@ -62,6 +67,7 @@ WeeklyBoss_1 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=90,
             unlock='2004#70|13117#105#1',
+            enemy_elements=(9, 1),
         ),
     ),
     reward_preview=(
@@ -88,6 +94,7 @@ WeeklyBoss_2 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=20,
             unlock='2004#10|12045#106027#48',
+            enemy_elements=(2, 8, 9),
         ),
         WeeklyStage(
             difficulty=2,
@@ -96,6 +103,7 @@ WeeklyBoss_2 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=40,
             unlock='2004#20|13117#201#1',
+            enemy_elements=(2, 8, 9),
         ),
         WeeklyStage(
             difficulty=3,
@@ -104,6 +112,7 @@ WeeklyBoss_2 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=60,
             unlock='2004#40|13117#202#1',
+            enemy_elements=(2, 8, 9),
         ),
         WeeklyStage(
             difficulty=4,
@@ -112,6 +121,7 @@ WeeklyBoss_2 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=70,
             unlock='2004#50|13117#203#1',
+            enemy_elements=(2, 8, 9),
         ),
         WeeklyStage(
             difficulty=5,
@@ -120,6 +130,7 @@ WeeklyBoss_2 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=80,
             unlock='2004#60|13117#204#1',
+            enemy_elements=(2, 8, 9),
         ),
         WeeklyStage(
             difficulty=6,
@@ -128,6 +139,7 @@ WeeklyBoss_2 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=90,
             unlock='2004#70|13117#205#1',
+            enemy_elements=(2, 8, 9),
         ),
     ),
     reward_preview=(
@@ -154,6 +166,7 @@ WeeklyBoss_3 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=20,
             unlock='2004#10|12045#106022#10',
+            enemy_elements=(9,),
         ),
         WeeklyStage(
             difficulty=2,
@@ -162,6 +175,7 @@ WeeklyBoss_3 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=40,
             unlock='2004#20|13117#301#1',
+            enemy_elements=(9,),
         ),
         WeeklyStage(
             difficulty=3,
@@ -170,6 +184,7 @@ WeeklyBoss_3 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=60,
             unlock='2004#40|13117#302#1',
+            enemy_elements=(9,),
         ),
         WeeklyStage(
             difficulty=4,
@@ -178,6 +193,7 @@ WeeklyBoss_3 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=70,
             unlock='2004#50|13117#303#1',
+            enemy_elements=(9,),
         ),
         WeeklyStage(
             difficulty=5,
@@ -186,6 +202,7 @@ WeeklyBoss_3 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=80,
             unlock='2004#60|13117#304#1',
+            enemy_elements=(9,),
         ),
         WeeklyStage(
             difficulty=6,
@@ -194,6 +211,7 @@ WeeklyBoss_3 = WeeklyBoss(
             cost=(('currency', 3, 40),),
             recommended_level=90,
             unlock='2004#70|13117#305#1',
+            enemy_elements=(9,),
         ),
     ),
     reward_preview=(

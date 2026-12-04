@@ -36,6 +36,11 @@ class AbyssRoom(NamedTuple):
     elements: Tuple[int, ...]
     # AbyssBuff ids the team picks one from (可选buff组, 汐变圜影), () if none
     buff_choices: Tuple[int, ...] = ()
+    # Elements of the room's enemies (Element / element_type ids: 1 火 ... 9 暗, 0 无属性), the boss first: boss,
+    # elite, normal (enemy.enemyType), the room's boss preview first among its type, then the room's order; no repeats
+    enemy_elements: Tuple[int, ...] = ()
+    # Enemy id of the room's boss: the first boss / elite, else the previewed one; 0 if none
+    boss: int = 0
 
 
 class AbyssStarTask(NamedTuple):

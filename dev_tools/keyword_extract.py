@@ -270,6 +270,7 @@ class Generator:
         self.map_icon_index = {}
         self._map_textures = None
         self.combat_icon_index = {}
+        self._stage_elements = None
 
     def module(self, feature, name, classes):
         return Module(f'tasks/{feature}/keywords/{name}.py', classes, self.data.version)
@@ -294,6 +295,21 @@ class Generator:
         init += [f'from .{name} import *' for name in names]
         self.files[f'tasks/{feature}/keywords/__init__.py'] = '\n'.join(init) + '\n'
 
+    def stage_elements(self, dungeon_id):
+        """Elements of a stage's enemies (stage_enemies), the boss first, () if the projection has none"""
+        if self._stage_elements is None:
+            path = os.path.join(self.data.folder, 'stage_enemies.json')
+            self._stage_elements = {_int(r['id']): tuple(r['elements']) for r in self.data.load('stage_enemies')} \
+                if os.path.exists(path) else {}
+        return self._stage_elements.get(_int(dungeon_id), ())
+
+    @staticmethod
+    def with_elements(kwargs, elements):
+        """Add enemy_elements to keyword / tuple arguments where the stage has them (left out at its default ())"""
+        if elements:
+            kwargs['enemy_elements'] = tuple(elements)
+        return kwargs
+
     """
     Features
     """
@@ -317,10 +333,10 @@ class Generator:
             kwargs.update(
                 tab=_int(top['tab']), sort=top['family_sort'] or 0,
                 difficulties=tuple(r['difficulty'] for r in stages),
-                stages=tuple(_Call('DailyStage', dict(
+                stages=tuple(_Call('DailyStage', self.with_elements(dict(
                     difficulty=r['difficulty'], stage_id=_int(r['id']), dungeon_id=_int(r['dungeon_id']),
                     stamina=_int(r['cost'][0]['amount']), recommended_level=r['recommended_level'],
-                    unlock=r['unlock'])) for r in stages),
+                    unlock=r['unlock']), self.stage_elements(r['dungeon_id']))) for r in stages),
                 reward_preview=self.use(_refs(top['reward_preview'])),
             )
             module.add('DailyDungeon', kwargs['name'], comment=f'{kwargs["cn"]} / {_cn(top, "tab_name")}', **kwargs)
@@ -336,6 +352,7 @@ class Generator:
             kwargs.update(code=row['code'], chapter=row['chapter'], sort=row['sort'], level=row['recommended_level'],
                           stamina=_int(row['cost'][0]['amount']), dungeon_id=_int(row['dungeon_id']),
                           unlock=row['unlock'] or '')
+            self.with_elements(kwargs, self.stage_elements(row['dungeon_id']))
             quest.add('MainQuestStage', kwargs['name'], comment=f'{row["code"]} {kwargs["cn"]}', **kwargs)
         self.finish('dungeon', [tab_module, module, quest])
 
@@ -350,6 +367,7 @@ class Generator:
                           dungeon_id=_int(row['dungeon_id']), sort=row['sort'],
                           cost=self.use(_refs(row['cost'])), reward_preview=self.use(_refs(row['reward_preview'])),
                           unlock=row['unlock'])
+            self.with_elements(kwargs, self.stage_elements(row['dungeon_id']))
             module.add('CrisisStage', kwargs['name'], comment=kwargs['cn'], **kwargs)
         diff = self.module('crisis', 'difficulty', ['CrisisDifficulty'])
         for level, row in sorted(levels.items()):
@@ -366,10 +384,10 @@ class Generator:
             stages.sort(key=lambda r: r['difficulty'])
             top = stages[-1]
             kwargs = self.kw(stages[0], 'WeeklyBoss', group)
-            body = tuple(_Call('WeeklyStage', dict(
+            body = tuple(_Call('WeeklyStage', self.with_elements(dict(
                 difficulty=r['difficulty'], stage_id=_int(r['id']), dungeon_id=_int(r['dungeon_id']),
                 cost=self.use(_refs(r['cost'])), recommended_level=r['recommended_level'] or 0,
-                unlock=r['unlock'])) for r in stages)
+                unlock=r['unlock']), self.stage_elements(r['dungeon_id']))) for r in stages)
             kwargs.update(sort=stages[0]['sort'], difficulties=tuple(r['difficulty'] for r in stages),
                           stages=body, reward_preview=self.use(_refs(top['reward_preview'])))
             module.add('WeeklyBoss', kwargs['name'], comment=kwargs['cn'], **kwargs)
@@ -411,6 +429,10 @@ class Generator:
                             elements=tuple(room['elements']))
                 if room['buff_choices']:
                     args['buff_choices'] = tuple(_int(b) for b in room['buff_choices'])
+                if room.get('enemy_elements'):
+                    args['enemy_elements'] = tuple(room['enemy_elements'])
+                if room.get('boss'):
+                    args['boss'] = _int(room['boss'])
                 rooms.append(_Call('AbyssRoom', args))
             kwargs = self.kw(row, 'AbyssStage', _int(row['id']))
             kwargs.update(mode=row['mode'], index=row['index'] or 0, rotation=_int(row['rotation']),
