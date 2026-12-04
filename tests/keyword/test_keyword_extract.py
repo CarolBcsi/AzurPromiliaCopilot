@@ -127,6 +127,11 @@ def make_projection(folder):
     data.update(world_projection(folder))
     data.update(grow_projection())
     data.update(abyss_projection())
+    data.update(combat_projection())
+    # A skill battle icon among the exported textures
+    data['map_textures'].append({'asset_path': 'Assets/Arts/UI/Icon/SkillIcon/a_battle.png', 'kind': 'skill_icon',
+                                 'status': 'exported', 'file': 'map_textures/csd.webp', 'sha256': 'ef' * 32,
+                                 'width': 40, 'height': 40})
     for name, value in data.items():
         with open(os.path.join(folder, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump(value, f, ensure_ascii=False)
@@ -182,6 +187,34 @@ def abyss_projection():
                          'desc_choice': zh('全队伤害提升')}],
         'abyss_texts': [{'id': 'notice_ui_abyys_3', 'name': zh('需要通关上一难度才能解锁')},
                         {'id': 'ui_abbys_rewardname', 'name': zh('获得{0}颗星星')}],
+    }
+
+
+def combat_projection():
+    """Minimal combat datasets: a kit whose skill has two levels (the second shows the first one's text), a kibo
+    special, an element and its mark"""
+    level = {'level': 1, 'cool_down': 24000, 'sp_cost': 0, 'value': '100%', 'text_level': 1}
+    logic = {'cool_down': 24000, 'cool_down_count': 0, 'cool_down_count_default': 0, 'cool_down_default': 0,
+             'cool_down_hint': 0, 'sp_cost': 0, 'input_trigger_type': 0, 'hold_trigger_time': 0, 'priority': 7,
+             'logic_type': 0, 'tag': '3'}
+    skill = {'id': '10100312', 'name': zh('花照夜'), 'skill_type': 1, 'display_type': 1, 'element': '1',
+             'parent': None, 'icon': 'UI/Icon/SkillIcon/a.png', 'battle_icon': 'UI/Icon/SkillIcon/a_battle.png',
+             'logic': logic, 'levels': [level, dict(level, level=2, value='110%')],
+             'texts': {'1': {'description': zh('【星鸣技】造成{0}攻击力的伤害')}}}
+    return {
+        'combat_skills': [skill, dict(skill, id='50011502', name=zh('冰灵寒气'), battle_icon='UI/Icon/SkillIcon/p.png',
+                                      levels=[dict(level, text_level=None)], texts={})],
+        'combat_characters': [{'id': '101003', 'name': zh('寒悠悠'), 'element': 1, 'sub_element': 4, 'position': 4,
+                               'position_name': zh('增幅'), 'gender': None, 'rarity': 3, 'battle_info': '10100300',
+                               'battle_info_variants': [], 'swap': 'exit', 'limit_evade': '10100348',
+                               'slots': [{'slot': 3, 'role': 'skill', 'skill': '10100312'}],
+                               'portraits': [{'clothing': '101003', 'texture': 'UI/Icon/HeroM/m.png'}]}],
+        'kibo_specials': [{'id': '500115', 'name': zh('冰灵偶'), 'signature': ['50011502'], 'joint': [],
+                           'button_icon': 'UI/Icon/SkillIcon/p.png', 'joint_icon': None}],
+        'elements': [{'id': '1', 'name': zh('火属性'), 'abbr': zh('火'), 'restraint': {'6': -2500, '5': 2500},
+                      'kibo_restraint': {}}],
+        'element_marks': [{'id': '3', 'name': zh('火印记'), 'element': 1, 'held': zh('提高攻击力'),
+                           'spent': zh('造成火超限伤害'), 'color': 'd25556'}],
     }
 
 
@@ -396,6 +429,21 @@ def test_generation_idempotent(tmp_path):
     text = files['tasks/abyss/keywords/text.py']
     assert 'AbyssText_notice_ui_abyys_3 = ' in text and "key='notice_ui_abyys_3'" in text
     assert "desc='全队伤害提升'" in files['tasks/abyss/keywords/buff.py']
+    # Combat: kit slots, skills with their logic, levels and descriptions, battle icons as templates
+    kit = files['tasks/combat/keywords/kit.py']
+    assert "KitSlot(slot=3, role='skill', skill=10100312)" in kit and "swap='exit'" in kit
+    assert 'limit_evade=10100348' in kit and 'portraits' not in kit
+    skill = files['tasks/combat/keywords/skill.py']
+    assert 'cool_down=24000' in skill and "icon_file='assets/combat/icons/efefefefefefefef.webp'" in skill
+    assert "SkillLevel(level=2, cool_down=24000, sp_cost=0, value='110%', text_level=1)" in skill
+    assert "(1, '【星鸣技】造成{0}攻击力的伤害')" in skill
+    assert 'CombatSkill_50011502' in files['tasks/combat/keywords/kibo_skill.py']
+    assert "button_icon='UI/Icon/SkillIcon/p.png'" in files['tasks/combat/keywords/kibo.py']
+    element = files['tasks/combat/keywords/element.py']
+    assert 'restraint=((5, 2500), (6, -2500))' in element and "held='提高攻击力'" in element
+    combat_index = json.loads(files['assets/combat/icons/index.json'])
+    assert combat_index['icons']['UI/Icon/SkillIcon/a_battle.png']['used_by'] == ['CombatSkill_10100312']
+    assert 'assets/combat/icons/efefefefefefefef.webp' in files
     # Generated code is valid python
     for path, content in files.items():
         if path.endswith('.py'):
