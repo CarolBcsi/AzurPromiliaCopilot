@@ -158,12 +158,14 @@ class FrameGrabber:
         grabber.stop()
     """
 
-    def __init__(self, capture):
+    def __init__(self, capture, interval=0.):
         """
         Args:
             capture (callable): The real capture, returns an RGB image
+            interval (float): Minimum seconds between captures, 0 for back-to-back
         """
         self.capture = capture
+        self.interval = float(interval)
         self.lock = threading.Condition()
         self.frame = None
         self.seq = 0
@@ -179,6 +181,7 @@ class FrameGrabber:
 
     def _run(self):
         while self.running:
+            started = time.monotonic() if self.interval > 0 else 0.
             try:
                 image = self.capture()
             except Exception as e:
@@ -190,6 +193,10 @@ class FrameGrabber:
                 self.frame = image
                 self.seq += 1
                 self.lock.notify_all()
+            if self.interval > 0:
+                rest = self.interval - (time.monotonic() - started)
+                if rest > 0:
+                    time.sleep(rest)
 
     def next(self, timeout=5.):
         """
@@ -247,6 +254,8 @@ class Member:
     # Times it came on the field and left it, its last entry skill
     entered: float = -math.inf
     left: float = -math.inf
+    # Last time it went off the field in combat, shifted across out-of-combat gaps so bench ult charge pauses
+    bench_at: float = -math.inf
     entry: float = -math.inf
     # Its skill taken on this visit (a support leaves after it)
     cast_here: float = None
@@ -263,7 +272,7 @@ class Member:
         Returns:
             float: Seconds its ultimate has been full off the field by BENCH_CHARGE, negative before
         """
-        return now - self.left - (1. - self.fill) / BENCH_CHARGE
+        return now - self.bench_at - (1. - self.fill) / BENCH_CHARGE
 
     @property
     def name(self):
@@ -340,6 +349,7 @@ class CombatController:
 
     _control_grabber = None
     _control_capture = None
+    _control_ended_at = None
     # The enemy locked on to in this fight
     _manual_locked = False
     # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
@@ -363,6 +373,7 @@ class CombatController:
                 change between them, a short fight would spend its first seconds visiting each slot again). The
                 members keep their skill cooldowns and ultimates, the slot on the field is read again
         """
+        now = time.time()
         self.field_timers_reset()
         self._control_pending = {}
         self._control_rest = {}
@@ -370,12 +381,20 @@ class CombatController:
             self._control_team = TeamLearner()
             self._control_size = 1
             self._control_members = {}
-            self._control_seen = {}
-            self._control_generic = not self.control_kits
             self._control_resolved = False
+        else:
+            gap = max(0., now - self._control_ended_at) if self._control_ended_at is not None else 0.
+            for member in self._control_members.values():
+                if member.bench_at > -math.inf:
+                    member.bench_at += gap
+                member.misses = 0
+        self._control_seen = {}
+        self._control_generic = not self.control_kits
+        self._control_ended_at = None
+        self._manual_locked = False
         self._control_slot = None
         self._control_slot_read = None
-        self._control_arrived = time.time()
+        self._control_arrived = now
         self._control_who_next = 0.
         self._control_followup = 0.
         self._control_followup_hold = False
@@ -394,12 +413,13 @@ class CombatController:
 
     def _control_grab(self):
         """
-        The screenshots of the fight from a FrameGrabber, no wait between two of them
+        The screenshots of the fight from a FrameGrabber, no wait between two of them (paced on CloudWeb)
         """
         if self._control_grabber is not None:
             return
         capture = self.device.screenshot_method
-        grabber = FrameGrabber(capture)
+        interval = CONTROL_INTERVAL if getattr(self.device, 'is_cloud_web', False) else 0.
+        grabber = FrameGrabber(capture, interval=interval)
         grabber.start()
         self._control_capture = capture
         self._control_grabber = grabber
@@ -578,6 +598,12 @@ class CombatController:
         """
         The fight by hand is over: the finger lifted, the screenshots taken as before, the record closed and summed up
         """
+        now = time.time()
+        self._control_ended_at = now
+        if self._control_slot is not None and self._control_members and self._control_slot in self._control_members:
+            member = self._control_members[self._control_slot]
+            member.left = now
+            member.bench_at = now
         try:
             self.control_release()
         finally:
@@ -704,6 +730,7 @@ class CombatController:
             self._control_seen[last] = self._control_seen.get(last, 0.) + now - self._control_arrived
             if last in self._control_members:
                 self._control_members[last].left = now
+                self._control_members[last].bench_at = now
         self._control_slot = slot
         self._control_arrived = now
         self._control_who_next = now

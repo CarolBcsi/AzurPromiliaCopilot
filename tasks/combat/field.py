@@ -173,7 +173,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     def field_far_walk(self, bars):
         """
         Step toward a far enemy: its floating bar is thin and high on the screen. The width of the red fill is its HP,
-        not the distance, and the bar of an elite or a boss sits at the top whatever the distance.
+        not the distance, and the bar of an elite or a boss sits at the top whatever the distance. Only walks when no
+        close enemy or elite bar is on screen.
 
         Args:
             bars (list[EnemyBar]): Enemies on screen
@@ -181,10 +182,9 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         Returns:
             bool: If walked
         """
-        far = [bar for bar in bars if bar.y > ENEMY_TOP_BAR_Y and bar.h <= FAR_BAR_HEIGHT and bar.y < 300]
-        if not far:
+        if not bars or any(bar.y <= ENEMY_TOP_BAR_Y or bar.h > FAR_BAR_HEIGHT or bar.y >= 300 for bar in bars):
             return False
-        dx = max(min((far[0].center[0] - 640) / 320, 1.), -1.)
+        dx = max(min((bars[0].center[0] - 640) / 320, 1.), -1.)
         self.control_release()
         self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=-JOYSTICK_RADIUS, duration=0.6)
         return True
@@ -277,6 +277,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 special = self.field_special_kibo()
                 if special is not None:
                     # Nothing pressed near a special kibo, not even the lock: away, then look again
+                    self.control_release()
                     if aways >= KIBO_AWAY_TRIES:
                         logger.warning(f'A special kibo stays near {special}, leave the fight')
                         result = 'avoid'
@@ -300,9 +301,11 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     idle.clear()
                     if plates and not kibo:
                         # A plate on this frame only: nothing pressed until the next frame tells
+                        self.control_release()
                         continue
                     if kibo:
                         # Enemies fight next to a kibo that does not: away from it first, then fight
+                        self.control_release()
                         if aways >= KIBO_AWAY_TRIES:
                             logger.warning(f'A kibo stays next to the fight {plates}, leave the fight')
                             result = 'avoid'
@@ -321,15 +324,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     # Low right after a switch: the next member is low too
                     if hp is not None and hp < FIELD_RETREAT_HP:
                         logger.warning(f'HP of the member on the field is {hp:.0%}')
+                        self.control_release()
                         self.field_retreat()
                         result = 'retreat'
                         break
                     if auto:
                         # Native auto battle has it
+                        self.control_release()
                         continue
                     if not manual:
-                        self.control_reset(keep_team=True)
                         manual = True
+                        self.control_reset(keep_team=True)
                     if self.field_far_walk(bars):
                         self._manual_locked = False
                         continue
@@ -338,6 +343,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
 
                 # Nothing fights on screen: nothing is pressed, what attacks shows up again with its bar or the counter
                 if fought:
+                    self.control_release()
                     if not idle.started():
                         idle.start()
                     if idle.reached():
@@ -412,6 +418,11 @@ class FieldWorldGuard:
         Returns:
             tuple | None: (kind, x, z, last seen) of a special kibo within SPECIAL_KIBO_METRES, None if none known
         """
+        if (hasattr(self.minimap, 'update') and getattr(self.minimap, 'map', None) is not None
+                and self.minimap.position is not None and self.device.image is not None
+                and (not hasattr(self, 'is_in_main') or self.is_in_main())
+                and time.time() - getattr(self.minimap, 'position_time', 0.) >= 0.5):
+            self.minimap.update(self.device.image, rotation=False)
         plane, position = self.minimap.plane, self.minimap.position
         if not plane or position is None:
             return None

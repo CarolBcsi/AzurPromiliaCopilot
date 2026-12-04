@@ -122,6 +122,19 @@ class TestFrameGrabber:
         finally:
             grabber.stop()
 
+    @image('combat/hud_xiaoyu.webp')
+    def test_cloud_web_grabber_paced(self, main: Combat):
+        # On CloudWeb, FrameGrabber paces captures by CONTROL_INTERVAL instead of spinning PNG encodes
+        from tasks.combat.controller import CONTROL_INTERVAL
+        main.device.screenshot_interval_set = lambda interval=None: None
+        main.device.is_cloud_web = True
+        main.device.screenshot_method = lambda: main.device.image
+        main._control_grab()
+        try:
+            assert main._control_grabber.interval == CONTROL_INTERVAL
+        finally:
+            main._control_ungrab()
+
 
 class FakeGame:
     """
@@ -362,3 +375,20 @@ class TestKits:
         # A fight of a new task starts from nothing
         main.control_reset()
         assert not main._control_resolved and not main._control_members
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_keep_team_resets_lock_generic_and_pauses_bench_charge(self, main: Combat, clock, monkeypatch):
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(12)
+        main._manual_locked = True
+        main._control_generic = True
+        main._control_seen[2] = 10.
+        main.control_end()
+        # Walking 120 s between elites must not count as in-combat bench ultimate charging
+        clock.tick(120)
+        main.control_reset(keep_team=True)
+        assert not main._manual_locked
+        assert not main._control_generic
+        assert main._control_seen == {}
+        now = clock.perf_counter()
+        assert all(m.bench_full(now) < 0 for m in main._control_members.values())

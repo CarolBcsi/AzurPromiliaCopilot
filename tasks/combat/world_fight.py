@@ -47,6 +47,17 @@ def elite_options():
     return sorted([b for b in WorldBoss.all() if b.kind == 'elite'], key=lambda b: (b.plane_id, b.id))
 
 
+def elite_elements(target):
+    """
+    Returns:
+        tuple[int, ...]: Element ids of the WorldBoss / elite of `target`, () if unknown
+    """
+    if target is None or not target.ref:
+        return ()
+    boss = next((b for b in WorldBoss.all() if b.enemy_group == target.ref), None)
+    return boss.element if boss is not None else ()
+
+
 class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
     # Elites start their fight within 3 m, a walk blocked closer than 12 m fights from there
     STOP_THRESHOLD = 3.
@@ -150,8 +161,15 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
         """
         A fight on the way, close to the elite the route goes to: the elite may have come to meet the character
         """
-        result = self.field_fight()
         stop = self.world_fight_walking
+        here = self.minimap.position
+        near_elite = (stop is not None and stop.target is not None and here is not None
+                      and math.dist(here, stop.target.position) <= ELITE_DOMAIN)
+        self.combat_enemies = elite_elements(stop.target) if near_elite else ()
+        try:
+            result = self.field_fight()
+        finally:
+            self.combat_enemies = ()
         here = self.minimap.position
         if result == 'win' and stop is not None and stop.target is not None and here is not None:
             if math.dist(here, stop.target.position) <= ELITE_DOMAIN:
@@ -178,7 +196,11 @@ class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
         if not self.world_fight_team_ok():
             raise WorldFightOver('team low')
         # The elite stands at its spot: provoked if it does not come, never with a kibo plate in sight
-        result = self.field_fight(provoke=True)
+        self.combat_enemies = elite_elements(elite)
+        try:
+            result = self.field_fight(provoke=True)
+        finally:
+            self.combat_enemies = ()
         if result == 'none' and self.world_fight_beaten_on_way is elite:
             logger.info('Nothing here, the fight on the way was the elite')
             result = 'win'

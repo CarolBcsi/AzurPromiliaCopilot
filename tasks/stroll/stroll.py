@@ -36,7 +36,7 @@ from alasio.logger import logger
 from assets.stroll.asset import STROLL_SCAN
 from module.config.config_file import ConfigFile
 from tasks.chest.indicator import chest_indicators, indicator_position
-from tasks.combat.field import FieldCombat
+from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.map.control.state import NavState
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport
@@ -86,7 +86,7 @@ def data_chest(plane, position):
     return int(best[3]), (float(best[0]), float(best[1]))
 
 
-class Stroll(FieldCombat, World):
+class Stroll(FieldWorldGuard, FieldCombat, World):
     # Metres from the end of a leg that count as arrived
     STROLL_ARRIVE = 6.
     # Seconds a tap of 集中 waits for the glow of the button, taps of one scan at most
