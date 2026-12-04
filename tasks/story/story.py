@@ -39,7 +39,7 @@ from module.base.button import ClickButton
 from module.ocr.keyword import normalize
 from module.ocr.ocr import Ocr
 from tasks.base.page import page_main
-from tasks.combat.field import FieldCombat
+from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
 from tasks.map.keywords import MapPlane
@@ -263,7 +263,7 @@ def row_matches(text, button):
     return text == button or (len(button) >= 2 and button in text)
 
 
-class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
+class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     """
     Pages:
         in: Any
