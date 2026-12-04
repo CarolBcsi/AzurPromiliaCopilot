@@ -49,7 +49,7 @@ from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_world, tracker_image
-from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
+from tasks.story.objective import form_name, next_goal, objective_goal, step_door, step_objectives, xz
 from tasks.story.progress import story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, text_count, tracker_entries
 
@@ -584,6 +584,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             return None
         buttons = [t.button for t in step.quest_keyword.target_keywords
                    if t.step == step.id and t.button not in NO_BUTTON]
+        # A story dungeon's entrance is a door of the data: its row is the door's (传送), not the step's line
+        door = next(filter(None, (step_door(o) for o in step_objectives(state.quest, step, state.target))), None)
+        if door is not None:
+            buttons.append(door.action)
         if not buttons:
             return None
         for result in OCR_STORY_ROWS.detect_and_ocr(self.device.image):
