@@ -1357,6 +1357,7 @@ HomeProduct_501001 = HomeProduct(
     limit=50,
     unlock='2004#1',
     player_level=1,
+    is_quick_product=True,
 )
 # 奇特的星结卡
 HomeProduct_501002 = HomeProduct(
@@ -1374,6 +1375,7 @@ HomeProduct_501002 = HomeProduct(
     choices=(),
     limit=50,
     unlock='12045#106010#127',
+    is_quick_product=True,
 )
 # 精美的星结卡
 HomeProduct_501003 = HomeProduct(
@@ -1392,6 +1394,7 @@ HomeProduct_501003 = HomeProduct(
     limit=50,
     unlock='11012#33015#1',
     technology=3301501,
+    is_quick_product=True,
 )
 # 珍贵的星结卡
 HomeProduct_501004 = HomeProduct(
@@ -2047,6 +2050,7 @@ HomeProduct_1800003 = HomeProduct(
     choices=(),
     limit=1,
     unlock='12045#106015#63',
+    is_quick_product=True,
 )
 # 黏黏球弹
 HomeProduct_1800004 = HomeProduct(
@@ -2064,6 +2068,7 @@ HomeProduct_1800004 = HomeProduct(
     choices=(),
     limit=1,
     unlock='12045#107016#24',
+    is_quick_product=True,
 )
 # 夏露露村祭祀武器
 HomeProduct_1800005 = HomeProduct(

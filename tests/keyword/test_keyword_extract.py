@@ -22,6 +22,7 @@ def ref(table, ident, amount):
 def make_projection(folder):
     os.makedirs(os.path.join(folder, 'icons'))
     Image.new('RGBA', (252, 252), (200, 180, 90, 255)).save(os.path.join(folder, 'icons', 'abc.png'))
+    Image.new('RGBA', (64, 98), (180, 140, 80, 255)).save(os.path.join(folder, 'icons', 'wb.png'))
     data = {
         'manifest': {'kind': 'apc_projection', 'source_kind': 'local_client', 'client_version': '1.0.1',
                      'resource_versions': VERSIONS, 'locales': ['zh-CN']},
@@ -36,7 +37,9 @@ def make_projection(folder):
              'type': 1, 'icon': ''},
         ],
         'icons': [{'icon': 'UI/Icon/Item/seed.png', 'status': 'exported', 'file': 'icons/abc.png',
-                   'sha256': 'ab' * 32, 'width': 252, 'height': 252}],
+                   'sha256': 'ab' * 32, 'width': 252, 'height': 252},
+                  {'icon': 'UI/Icon/HomeBuilding/wb.png', 'status': 'exported', 'file': 'icons/wb.png',
+                   'sha256': 'cd' * 32, 'width': 64, 'height': 98}],
         'daily_stages': [{'id': str(10100 + d), 'name': zh('银光闪闪'), 'family': '101', 'family_sort': 101,
                           'tab': '1', 'tab_name': zh('基础材料'), 'tab_sort': 30, 'difficulty': d,
                           'dungeon_id': '3580', 'recommended_level': 15, 'cost': [ref('currency', 3, 30)],
@@ -62,7 +65,8 @@ def make_projection(folder):
         'battle_pass_tasks': [{'id': '1001101', 'name': zh('登录游戏'), 'tab': 'daily', 'target': 1,
                                'exp': [ref('currency', 50, 300)], 'jump': None, 'condition': '12001|1'}],
         'home_buildings': [{'id': '10000', 'name': zh('工作台'), 'group': '1000', 'group_name': zh('工作台'),
-                            'type': 2, 'level': 1, 'production_tabs': ['301']},
+                            'type': 2, 'level': 1, 'production_tabs': ['301'],
+                            'pixel_icon': 'UI/Icon/HomeBuilding/wb.png'},
                            {'id': '130011', 'name': zh('林果园'), 'group': '13001', 'group_name': zh('林果园'),
                             'type': 9, 'level': 1, 'production_tabs': []},
                            {'id': '30011', 'name': zh('耕作小屋'), 'group': '3001', 'group_name': zh('耕作小屋'),
@@ -78,7 +82,7 @@ def make_projection(folder):
         'home_field_types': [{'id': '1', 'name': zh('旱田'), 'building': 20161}],
         'home_recipes': [{'id': '306001', 'name': zh('尘石砖'), 'output': [ref('common_item', 400101, 1)],
                           'materials': [ref('common_item', 310001, 3)], 'time_seconds': 3, 'tab': '301', 'type': 2,
-                          'unlock': '11012#10024#1'}],
+                          'unlock': '11012#10024#1', 'is_quick_product': True}],
         'home_cooking': [{'id': '1051', 'name': zh('小份波波饼'),
                           'materials': [{'amount': '4', 'options': [{'id': '400101', 'quality': 1}]}],
                           'variants': [{'quality': 1, 'recipe': 'home_recipe:9102001',
@@ -314,7 +318,7 @@ def world_projection(folder):
                           'landing': {'position': [-161.681, 107.156, -367.974]}, 'enemy_group': 102,
                           'enemies': [400062], 'enemy': 400062, 'pet': 0, 'element': [7, 3], 'appear': '2007#106013',
                           'unlock': None, 'reborn': '6|60', 'icon': None, 'levels': [[1, 30], [2, 48]],
-                          'catch_hp': 2100,
+                          'catch_hp': 2100, 'group_type': 0, 'battle_radius': 30,
                           'first_chest': {'id': 101, 'reward_display': [ref('currency', 3, 1)]}}],
         'gather_items': [{'id': '1001', 'name': zh('红果'), 'category': 1, 'category_name': zh('浆果'),
                           'item': 'common_item:400101', 'spawners': [11000], 'placed': {'100': 75}}],
@@ -331,7 +335,8 @@ def world_projection(folder):
         'kibo_eggs': [{'id': '20004001', 'name': zh('苗鸡蛋'), 'rarity': 2, 'element': 4, 'icon': '', 'pet': None,
                        'hatch_seconds': 18000, 'world_item': 551100}],
         'starlink_cards': [{'id': '1', 'item': 'common_item:1000001', 'name': zh('普通的星结卡'), 'quality': 0,
-                            'rarity_order': 1, 'catch_value': 20, 'fixed': False},
+                            'rarity_order': 1, 'catch_value': 20, 'fixed': False,
+                            'boss_start_num': [9999], 'boss_up_rate': [10000]},
                            {'id': '10', 'item': None, 'name': {}, 'quality': None, 'rarity_order': 10,
                             'catch_value': 9999, 'fixed': True}],
         'kibo_sources': [{'id': '500001', 'name': zh('迅狼'), 'codex': 1, 'codex_suffix': '', 'rarity': 3,
@@ -533,6 +538,7 @@ def test_generation_idempotent(tmp_path):
     assert 'first_chest_reward=((' in files['tasks/world/keywords/boss.py']
     assert 'levels=((1, 30), (2, 48))' in files['tasks/world/keywords/boss.py']
     assert 'catch_hp=2100' in files['tasks/world/keywords/boss.py']
+    assert 'battle_radius=30' in files['tasks/world/keywords/boss.py']
     assert 'fog_hidden=True' in teleport
     # Gather items register their item, so the icon template comes along
     assert 'Item_400101' in files['tasks/item/keywords/item.py']
@@ -547,13 +553,17 @@ def test_generation_idempotent(tmp_path):
     # The homestead's places for kibo: a production building one of its first type, a gathering building one, the
     # farm one per job (耕作 sowing and harvest, 浇水 watering); the plots the fields allow
     assert 'technology=1002401' in files['tasks/home/keywords/product.py']
+    assert 'is_quick_product=True' in files['tasks/home/keywords/product.py']
     building = files['tasks/home/keywords/building.py']
+    assert "pixel_icon='UI/Icon/HomeBuilding/wb.png'" in building
+    assert "pixel_icon_file='assets/home/icons/" in building
     assert 'list_type=2' in building and 'labor_places=((2, 1),)' in building
     assert 'labor_places=((3, 1),)' in building and 'labor_places=((5, 2), (6, 1))' in building
     assert 'plots=4' in level and 'plots=6' in level
     # 星结卡 with an item, the HUD rows with a text
     card = files['tasks/kibo/keywords/card.py']
-    assert 'StarlinkCardKind_1' in card and 'power=20' in card and 'StarlinkCardKind_10' not in card
+    assert 'StarlinkCardKind_1' in card and 'power=20' in card and 'boss_start_num=(9999,)' in card
+    assert 'StarlinkCardKind_10' not in card
     # Where species come from, the homestead's areas
     source = files['tasks/kibo/keywords/source.py']
     assert 'wild=((100000, -74.9, -510.4),)' in source

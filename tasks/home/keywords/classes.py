@@ -41,6 +41,9 @@ class HomeBuilding(Keyword):
     labor_places: Tuple[tuple, ...] = ()
     # Footprint on the homestead grid of its first level (home_object.homeItemSize): (x, y) cells of a metre
     size: tuple = ()
+    # Pixel-art sprite of the building on 建筑管理 (home_building.buildingPixelIcon) and exported template
+    pixel_icon: str = ''
+    pixel_icon_file: str = ''
 
 
 @dataclass(repr=False, eq=False)
@@ -66,6 +69,8 @@ class HomeProduct(Keyword):
     # HomeTechnology id of an unlock '11012#<type>#<level>', 星识等级 of an unlock '2004#<level>', else 0
     technology: int = 0
     player_level: int = 0
+    # True if quick crafting (bypassing queue timer) is enabled (isQuickProduct)
+    is_quick_product: bool = False
 
 
 @dataclass(repr=False, eq=False)

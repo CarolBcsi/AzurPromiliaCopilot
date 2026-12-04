@@ -99,3 +99,5 @@ def test_product_unlocks():
     assert HomeTechnology.find(blue.technology).player_level == 20
     assert (gold.unlock, gold.technology) == ('11012#39060#1', 3906001)
     assert HomeTechnology.find(gold.technology).player_level == 60
+    assert normal.is_quick_product and not blue.is_quick_product and not gold.is_quick_product
+    assert HomeBuilding.find(11001).pixel_icon_file.startswith('assets/home/icons/')
