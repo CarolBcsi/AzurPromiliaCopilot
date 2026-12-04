@@ -274,6 +274,24 @@ class TestWorldGoto:
         del main.route_walk, main.world_position
 
     @image('base/world_day.webp')
+    def test_house_without_a_map(self, main: World):
+        # 弗利斯领主家: no position to walk by, the big map is not opened (it does not open in there)
+        from tasks.map.world.world import world_has_map
+        assert not world_has_map(263000) and world_has_map(100000) and world_has_map(250000)
+        opened = []
+        main.bigmap_player = lambda: opened.append(1)
+        main.world_position = lambda: opened.append(2)
+        assert main.world_goto(263000, (117.4, 78.3)) is False
+        assert opened == []
+        del main.world_position
+        main.ui_goto_main = lambda: None
+        main.world_locate = lambda timeout=None: None
+        plane, main.minimap.plane = main.minimap.plane, 263000
+        assert main.world_position() is None and opened == []
+        main.minimap.plane = plane
+        del main.bigmap_player, main.ui_goto_main, main.world_locate
+
+    @image('base/world_day.webp')
     def test_detour(self, main: World):
         main.DETOUR_SIDES = (1, -1)
         # Stuck going north: step back and to the right (east), then the walk goes on

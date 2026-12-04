@@ -45,6 +45,17 @@ from tasks.map.world.teleports import TeleportRecord
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
 
 
+def world_has_map(plane):
+    """
+    Returns:
+        bool: If a plane has a map of its own on the minimap and the big map. The houses of 弗利斯城邦 (弗利斯领主家
+            263000, the auction house, the duel hall, the airship rooms) show the generic minimap and their big map
+            does not open (story, 12-04 14:27: MAIN_GOTO_BIGMAP tapped 12 times until GameTooManyClickError)
+    """
+    plane = MapPlane.find(plane)
+    return not plane.texture.endswith('/tex_miniMap_General.png')
+
+
 @dataclass
 class RouteRun:
     """What a route_run() did"""
@@ -143,6 +154,10 @@ class World(MapControl, BigmapScan):
         found = self.world_locate()
         if found is not None:
             return found
+        if self.minimap.plane and not world_has_map(self.minimap.plane):
+            # Inside a house the big map does not open: its button was tapped until GameTooManyClickError
+            logger.warning(f'World position unknown: inside {MapPlane.find(self.minimap.plane).cn}, no big map')
+            return None
         found = self.bigmap_player()
         self.ui_goto_main()
         if found is None:
@@ -196,6 +211,10 @@ class World(MapControl, BigmapScan):
         plane = MapPlane.find(plane)
         position = (float(position[0]), float(position[1]))
         logger.hr(f'World goto {plane.cn} ({position[0]:.1f}, {position[1]:.1f})', level=2)
+        if not world_has_map(plane):
+            # Nothing tells where she is in there: the minimap shows no map, the big map does not open
+            logger.warning(f'World goto: {plane.cn} is a house without a map of its own, no position to walk by')
+            return False
         here = self.world_position()
         standing = here[1] if here is not None and here[0].id == plane.id else None
         choice = self.world_start(plane, position, standing, radius=self.route_radius(threshold or self.STOP_THRESHOLD))
