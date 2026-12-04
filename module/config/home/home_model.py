@@ -132,11 +132,25 @@ class HomeForge(a.GroupBase):
 
 
 LITERAL_HomeProduce_Orders = t.Literal['high', 'middle', 'normal']
+LITERAL_HomeProduce_BasicCard = t.Literal[
+    'auto', 'HomeProduct_501001', 'HomeProduct_501002', 'HomeProduct_501003', 'none',
+]
+LITERAL_HomeProduce_BlueCard = t.Literal['auto', 'HomeProduct_501004', 'HomeProduct_501005', 'none']
+LITERAL_HomeProduce_BossCard = t.Literal[
+    'auto', 'HomeProduct_501006', 'HomeProduct_501007', 'HomeProduct_501008', 'HomeProduct_501009', 'none',
+]
 
 
 class HomeProduce(a.GroupBase):
     Orders: t.Tuple[LITERAL_HomeProduce_Orders, ...] = ('high', 'middle', 'normal')
     MaterialReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 100
+    CraftCards: bool = True
+    BasicCard: LITERAL_HomeProduce_BasicCard = 'auto'
+    BasicCardTarget: e.Annotated[int, m.Meta(ge=0, le=999)] = 30
+    BlueCard: LITERAL_HomeProduce_BlueCard = 'auto'
+    BlueCardTarget: e.Annotated[int, m.Meta(ge=0, le=999)] = 20
+    BossCard: LITERAL_HomeProduce_BossCard = 'auto'
+    BossCardTarget: e.Annotated[int, m.Meta(ge=0, le=999)] = 10
 
 
 class HomeOrder(a.GroupBase):

@@ -98,15 +98,22 @@ class Generator(IndexGenerator):
 
     @args_yaml_postprocess('home')
     def home_options(cls, data):
+        from tasks.home.cards import CARD_TIERS, tier_recipes
         from tasks.home.cook import cook_recipes
         from tasks.home.feed import food_options
         data = deep_set(data, keys='HomeCook.args.Recipe.option', value=[r.name for r in cook_recipes()])
         # every food the game data has an icon for, see tasks/home/strip.py
         data = deep_set(data, keys='HomeFeed.args.Foods.option', value=[f.name for f in food_options()])
+        for tier, key in zip(CARD_TIERS, ('BasicCard', 'BlueCard', 'BossCard')):
+            data = deep_set(
+                data, keys=f'HomeProduce.args.{key}.option',
+                value=['auto'] + [r.name for r in tier_recipes(tier)] + ['none'],
+            )
         return data
 
     @i18n_json_postprocess('home')
     def home_i18n(cls, data):
+        from tasks.home.cards import CARD_TIERS, tier_recipes
         from tasks.home.cook import cook_recipes
         from tasks.home.feed import food_options
         for lang in ('zh-CN', 'en-US'):
@@ -118,6 +125,16 @@ class Generator(IndexGenerator):
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],
                                 value=f'{food.text(lang)} (+{food.pet_satiety})')
+            auto_text = '自动（已解锁最高）' if lang == 'zh-CN' else 'Auto (highest unlocked)'
+            none_text = '不制作' if lang == 'zh-CN' else 'Disabled'
+            for tier, key in zip(CARD_TIERS, ('BasicCard', 'BlueCard', 'BossCard')):
+                data = deep_set(data, keys=['HomeProduce', key, lang, 'option_i18n', 'auto'], value=auto_text)
+                for recipe in tier_recipes(tier):
+                    data = deep_set(
+                        data, keys=['HomeProduce', key, lang, 'option_i18n', recipe.name],
+                        value=recipe.text(lang),
+                    )
+                data = deep_set(data, keys=['HomeProduce', key, lang, 'option_i18n', 'none'], value=none_text)
         return data
 
     @args_yaml_postprocess('gather')

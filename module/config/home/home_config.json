@@ -314,6 +314,64 @@
         "value": 100,
         "ge": 0,
         "le": 99999
+      },
+      "CraftCards": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "CraftCards",
+        "dt": "checkbox",
+        "value": true
+      },
+      "BasicCard": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "BasicCard",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "HomeProduct_501001", "HomeProduct_501002", "HomeProduct_501003", "none"]
+      },
+      "BasicCardTarget": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "BasicCardTarget",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 0,
+        "le": 999
+      },
+      "BlueCard": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "BlueCard",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "HomeProduct_501004", "HomeProduct_501005", "none"]
+      },
+      "BlueCardTarget": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "BlueCardTarget",
+        "dt": "input-int",
+        "value": 20,
+        "ge": 0,
+        "le": 999
+      },
+      "BossCard": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "BossCard",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "HomeProduct_501006", "HomeProduct_501007", "HomeProduct_501008", "HomeProduct_501009", "none"]
+      },
+      "BossCardTarget": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "BossCardTarget",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 0,
+        "le": 999
       }
     },
     "Scheduler": {

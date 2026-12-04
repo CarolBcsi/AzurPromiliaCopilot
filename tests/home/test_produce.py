@@ -155,3 +155,14 @@ class TestMaterialKeys:
         # the row of goods is at y=561
         assert main.panel_quantity_row() == 561
         assert main.panel_quantity_ocr(561).ocr_single_line(main.device.image) == 29
+
+    @image('home/produce_quantity_29.webp')
+    def test_wrapped_caption_unselected(self, main: Home):
+        # 细碎的星结之辉 wraps as "细碎的星结之" + "辉" above the tile (col 1 row 1)
+        x, y = center(main.panel_recipe_cell(item_recipe(('common_item', 312001)).cn))
+        assert 400 < x < 460 and 160 < y < 220
+
+    @image('home/produce_stove.webp')
+    def test_wrapped_caption_stove(self, main: Home):
+        x, y = center(main.panel_recipe_cell(item_recipe(('common_item', 312001)).cn))
+        assert 400 < x < 460 and 160 < y < 220

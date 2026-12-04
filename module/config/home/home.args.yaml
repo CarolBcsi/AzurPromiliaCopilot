@@ -96,6 +96,25 @@ HomeProduce:
     MaterialReserve:
       value: 100
       range: 0~99999
+    CraftCards: true
+    BasicCard:
+      value: auto
+      option: [ auto ]
+    BasicCardTarget:
+      value: 30
+      range: 0~999
+    BlueCard:
+      value: auto
+      option: [ auto ]
+    BlueCardTarget:
+      value: 20
+      range: 0~999
+    BossCard:
+      value: auto
+      option: [ auto ]
+    BossCardTarget:
+      value: 10
+      range: 0~999
 
 HomeOrder:
   args:
