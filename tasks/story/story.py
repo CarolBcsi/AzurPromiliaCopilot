@@ -84,8 +84,10 @@ FOLLOW_SLACK = 2.
 FOLLOW_NPC_SPEED = 3.
 FOLLOW_BEHIND_BEARING = 120
 FOLLOW_TIMEOUT = 480
-# Metres an NPC placed by the minimap has to move between two looks to count as walking on
+# Metres an NPC placed by the minimap has to move between two looks to count as walking on, metres from it the walk
+# to it stops at (within its MoveStart#4 for sure)
 FOLLOW_MOVED = 2.
+FOLLOW_CLOSE = 2.5
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
 # at 2 m, live 12-04), seconds at most, seconds without the distance falling that count as a stall, stalls before
 # giving up
@@ -962,7 +964,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     if last_npc is None or math.dist(npc, last_npc) > FOLLOW_MOVED:
                         timer.reset()
                     last_npc = npc
-                    self.world_goto(objective.plane, npc, threshold=FOLLOW_NEAR)
+                    self.world_goto(objective.plane, npc, threshold=FOLLOW_CLOSE)
                     if self.story_blocker:
                         return
                     continue
@@ -1013,10 +1015,11 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 self.story_walk_marker(state, arrive=FOLLOW_NEAR, timeout=FOLLOW_LEG, run=True)
                 continue
             # By its side: its row may start the walk (带驮驮龙回去), dialogues on the way; it walks on meanwhile.
-            # Out of view by her side, a step towards it (live 12-04: 小麦穗 3 m off on the left, the follow walked
+            # Not walking on, a step towards it: it starts when the player is within its few metres (live 12-04:
+            # 小麦穗 stopped on the way to 冒险公会 with the player 4 m behind; 3 m off on the left, the follow walked
             # to a marker it was at, again and again, until GameStuckError). Standing by it is no stuck screen
             self.device.stuck_record_clear()
-            if self.story_act(state, nudge=marker.held):
+            if self.story_act(state):
                 timer.reset()
         if not self.story_wait_step(state, FOLLOW_NEAR * 5):
             logger.warning(f'Story follow {state.target.cn}: the step does not move on')
