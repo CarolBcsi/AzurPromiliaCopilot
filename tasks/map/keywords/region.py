@@ -38,6 +38,7 @@ MapRegion_100001 = MapRegion(
         (-86.031, -300.525),
     ),
     exp=1580,
+    area_pos=(184.0, -420.93),
 )
 # 雾叶密林
 MapRegion_100002 = MapRegion(
@@ -68,6 +69,7 @@ MapRegion_100002 = MapRegion(
         (-921.716, 240.079),
     ),
     exp=1130,
+    area_pos=(-423.0, -13.0),
 )
 # 缘岩山地
 MapRegion_100003 = MapRegion(
@@ -105,6 +107,7 @@ MapRegion_100003 = MapRegion(
         (10.081, 136.451),
     ),
     exp=1285,
+    area_pos=(536.0, -29.0),
 )
 # 狼嚎平原
 MapRegion_100004 = MapRegion(
@@ -151,6 +154,7 @@ MapRegion_100004 = MapRegion(
         (-471.133, -264.663),
     ),
     exp=1865,
+    area_pos=(-213.0, -543.0),
 )
 # 迹影崖谷
 MapRegion_100005 = MapRegion(
@@ -188,6 +192,7 @@ MapRegion_100005 = MapRegion(
         (-943.057, 224.464),
     ),
     exp=1460,
+    area_pos=(-40.0, 481.0),
 )
 # 丰饶谷地
 MapRegion_101001 = MapRegion(
@@ -216,6 +221,7 @@ MapRegion_101001 = MapRegion(
         (-419.262, 832.179),
     ),
     exp=2035,
+    area_pos=(261.0, 747.0),
 )
 # 融冬湖
 MapRegion_101002 = MapRegion(
@@ -303,6 +309,7 @@ MapRegion_101002 = MapRegion(
         (937.692, 1742.125),
     ),
     exp=2090,
+    area_pos=(755.0, 1335.0),
 )
 # 迷迹森林
 MapRegion_101003 = MapRegion(
@@ -384,6 +391,7 @@ MapRegion_101003 = MapRegion(
         (-1011.98, -77.687),
     ),
     exp=1795,
+    area_pos=(-1.0, -76.0),
 )
 # 终战之痕
 MapRegion_101004 = MapRegion(
@@ -441,6 +449,7 @@ MapRegion_101004 = MapRegion(
         (821.216, 940.477),
     ),
     exp=905,
+    area_pos=(1707.0, 493.0),
 )
 # 1-1
 MapZone_100012 = MapZone(
