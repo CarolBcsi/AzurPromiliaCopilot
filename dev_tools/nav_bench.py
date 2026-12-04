@@ -23,6 +23,8 @@ CATEGORIES = ('stone', 'ore', 'fruit', 'herb', 'crop', 'tree', 'flower', 'fibre'
 BIG = ('stone', 'ore', 'tree')
 BLOCKED_BIG = 5.
 BLOCKED_SMALL = 3.5
+# Teleport nodes (--nodes, what Explore walks to): their 激活星脉节点 row shows within 6 m (WorldInteraction 31)
+BLOCKED_NODE = 6.
 ROAD_NEAR = 12.
 LANDING_NEAR = 60.
 STEP = (25., 100.)
@@ -34,17 +36,19 @@ def blocked_threshold(category):
     Returns:
         float: Metres from the object within which a stall counts as arrived
     """
+    if category == 'node':
+        return BLOCKED_NODE
     return BLOCKED_BIG if category in BIG else BLOCKED_SMALL
 
 
-def make_bench(plane, teleports, regions, tours_per_landing=2, targets=5, seed=0):
+def make_bench(plane, teleports, regions, tours_per_landing=2, targets=5, seed=0, nodes=False):
     """
     Returns:
         dict: {'plane', 'seed', 'tours': [{'teleport', 'landing', 'walks': [{'category', 'object', 'target'}]}]}
     """
     import numpy as np
 
-    from tasks.map.keywords import MapRegion, Teleport
+    from tasks.map.keywords import MapPlane, MapRegion, Teleport
     from tasks.map.route.objects import load_objects
     from tasks.map.route.roads import load_roads
     from tasks.map.route.walk import BLOCKED, WATER, load_walk
@@ -54,6 +58,11 @@ def make_bench(plane, teleports, regions, tours_per_landing=2, targets=5, seed=0
     roads = load_roads(plane)
     landings = {t: Teleport.find(t).landing for t in teleports}
     candidates = []
+    if nodes:
+        # The teleport nodes of the plane, where Explore walks to activate them
+        for t in Teleport.instances.values():
+            if t.plane_id == MapPlane.find(plane).id and t.position and not t.is_gate:
+                candidates.append(('node', t.id, (round(t.position[0], 2), round(t.position[1], 2))))
     for category in CATEGORIES:
         for row in load_objects(plane).rows(category):
             x, z, ident = float(row[0]), float(row[1]), int(row[3])
@@ -99,12 +108,13 @@ def main():
     parser.add_argument('--tours', type=int, default=2, help='tours per landing')
     parser.add_argument('--targets', type=int, default=5, help='walks per tour')
     parser.add_argument('--seed', type=int, default=11)
+    parser.add_argument('--nodes', action='store_true', help='the teleport nodes as targets too (Explore)')
     args = parser.parse_args()
     sys.path.insert(0, ROOT)
     import module  # noqa: F401
 
     bench = make_bench(args.plane, [int(v) for v in args.teleports.split(',')],
-                       {int(v) for v in args.regions.split(',')}, args.tours, args.targets, args.seed)
+                       {int(v) for v in args.regions.split(',')}, args.tours, args.targets, args.seed, args.nodes)
     with open(args.file, 'w', encoding='utf-8') as f:
         json.dump(bench, f, ensure_ascii=False, indent=1)
     walks = sum(len(t['walks']) for t in bench['tours'])

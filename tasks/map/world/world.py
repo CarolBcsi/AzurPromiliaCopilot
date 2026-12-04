@@ -338,8 +338,10 @@ class World(MapControl, BigmapScan):
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold, speed='walk',
                                       blocked_threshold=threshold, expected_end=checks))
         else:
+            # Blocked just past the threshold counts too: a node's base 3.1 m from a stop of 3 m (Explore at 护林员之家,
+            # 12-04 08:31: stuck there four times)
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold,
-                                      blocked_threshold=self.STOP_BLOCKED, expected_end=checks))
+                                      blocked_threshold=max(self.STOP_BLOCKED, threshold + 1.), expected_end=checks))
         # goto() ends with the name of the check that fired
         handlers = {check.__name__: handler for check, handler in self.world_interrupts() + self.world_hud_interrupts()}
         detours = list(self.DETOUR_SIDES)
