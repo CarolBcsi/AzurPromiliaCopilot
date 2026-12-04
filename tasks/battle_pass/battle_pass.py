@@ -43,6 +43,9 @@ class BattlePass(SoulChoice):
         # The cover of a new season, shown once
         if self.appear_then_click(SEASON_START, interval=3):
             return True
+        # The showcase of the 灵子 of the level 30 box
+        if self.handle_soul_get():
+            return True
         return False
 
     def is_claim_all_available(self):
@@ -129,8 +132,13 @@ class BattlePass(SoulChoice):
             self.ui_ensure(page_battle_pass)
             BATTLE_PASS_TAB.set('reward', main=self)
         self.battle_pass_claim_all()
-        if self.config.BattlePass.SoulBox:
-            logger.warning('A 灵子 box of 游记 waits in the bag (背包 > 道具, 特别记忆礼盒)')
+        # A box left in the bag, by this claim or an earlier one
+        if self.config.BattlePass.SoulBox and self.config.BattlePass.SoulChoice:
+            if not self.team_professions:
+                self.team_professions_read()
+            self.soul_box_open()
+            self.ui_ensure(page_battle_pass)
+            BATTLE_PASS_TAB.set('reward', main=self)
 
         level = self.battle_pass_level()
         logger.attr('BattlePassLevel', level)
