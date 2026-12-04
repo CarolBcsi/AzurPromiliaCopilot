@@ -935,13 +935,18 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         path = path_densify([xz(p) for p in objective.path_points]) \
             if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
         along, seen = 0, 0.
-        last_npc = None
+        last_npc, closest = None, None
         while not timer.reached() and not limit.reached():
             new = self.story_tracker()
             if new is None or (new.target is not None and not new.same(state)):
                 return
             self.device.screenshot()
             marker = quest_marker(self.device.image) if self.is_in_main() else None
+            if marker is not None and marker.distance and (closest is None or marker.distance < closest - FOLLOW_MOVED):
+                # Closer to it is progress too: a long walk to it outlasts the wait (live 12-04: 97 s across
+                # 弗利斯城 to 小麦穗, 11 m from her when the wait ran out)
+                closest = marker.distance
+                timer.reset()
             if marker is not None and marker.distance > FOLLOW_NEAR and objective.plane \
                     and load_walk(objective.plane) is not None:
                 # Its star on the minimap is where it stands: walk the walk grid's way there (stairs, the levels of
