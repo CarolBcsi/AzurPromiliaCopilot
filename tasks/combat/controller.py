@@ -99,9 +99,13 @@ SUPPORT_MAX = 5.
 # main one has this long to wait for its skill; it leaves when its skill has no charge, at the latest after VISIT_MAX
 VISIT_WAIT = 4.
 VISIT_MAX = 6.
-# No planned switch this long after an ultimate was taken (an ultimate often starts an empowered state: 涂山小玉
-# 与君结缘 10 s)
-ULTIMATE_STAY = 8.
+# No planned switch this long after an ultimate was taken: its animation. An ultimate that gives the character a state
+# (profile.ultimate_state, 涂山小玉 「与君结缘」 10 s) keeps it on the field for the state, unless a switch keeps it
+ULTIMATE_STAY = 2.
+# Holding attack during such a state ends this long before it (its last attacks are not cut by the switch after it)
+STATE_MARGIN = 0.5
+# Attack held after a skill that derives a heavy attack from a hold (涂山小玉: 「星鸣技后长按攻击键，可派生特殊重击」)
+SKILL_HOLD_WINDOW = 1.2
 # The team is learned by visiting each slot, a member is identified within a second of coming. A slot not identified
 # after SCOUT_STAY on the field keeps the fight on the generic rotation
 SCOUT_STAY = 3.5
@@ -244,6 +248,8 @@ class Member:
     # The skill button on this look (control_skill_reading), None if not read; taps in a row the game did not take
     reading: float = None
     misses: int = 0
+    # End of the state its ultimate gave (profile.ultimate_state)
+    state_until: float = 0.
 
     @property
     def name(self):
@@ -333,6 +339,8 @@ class CombatController:
         self._control_seen = {}
         self._control_who_next = 0.
         self._control_followup = 0.
+        self._control_followup_hold = False
+        self._control_ultimate = None
         self._control_stay = 0.
         self._control_refused = {}
         self._control_generic = not self.control_kits
@@ -598,6 +606,10 @@ class CombatController:
     _control_seen = None
     _control_who_next = 0.
     _control_followup = 0.
+    # The follow-up is a held attack instead of taps
+    _control_followup_hold = False
+    # (slot, time) of the last ultimate taken, its member may be identified a moment later
+    _control_ultimate = None
     _control_stay = 0.
     _control_refused = None
     _control_generic = False
@@ -666,6 +678,7 @@ class CombatController:
             if profile.swap_followup:
                 # Attacks right after the entry derive its follow-up
                 self._control_followup = now + FOLLOWUP_WINDOW
+                self._control_followup_hold = False
 
     def _control_learn(self):
         """
@@ -690,6 +703,21 @@ class CombatController:
     """
     The skill of the member on the field
     """
+
+    def _control_state(self, member):
+        """
+        The state the last ultimate gave the member on the field (profile.ultimate_state): until when it lasts, kept
+        on the field for it unless a switch keeps it. The ultimate may be taken before its member is identified.
+        """
+        ultimate = self._control_ultimate
+        if member is None or ultimate is None or not member.profile.ultimate_state:
+            return
+        slot, taken = ultimate
+        if slot != member.slot or member.state_until >= taken:
+            return
+        member.state_until = taken + member.profile.state_seconds
+        if not member.profile.state_inherited:
+            self._control_stay = max(self._control_stay, member.state_until)
 
     def control_skill_reading(self, member):
         """
@@ -761,6 +789,11 @@ class CombatController:
         if member.profile.skill_followup:
             # Attacks during the skill derive its follow-up
             self._control_followup = now + FOLLOWUP_WINDOW
+            self._control_followup_hold = False
+        elif member.profile.skill_hold:
+            # Attack held after the skill derives a heavy attack
+            self._control_followup = now + SKILL_HOLD_WINDOW
+            self._control_followup_hold = True
 
     """
     Switches the kits ask for
@@ -950,9 +983,10 @@ class CombatController:
         self._control_track('kibo', kibo, now)
         member = self.control_who(now) if self.control_kits else None
         if ultimate_taken:
-            # A damage dealer keeps the field after its ultimate, a support only for the animation
-            support = member is not None and member.profile.is_support
-            self._control_stay = now + (SUPPORT_STAY * 2 if support else ULTIMATE_STAY)
+            # The animation of the ultimate
+            self._control_stay = now + ULTIMATE_STAY
+            self._control_ultimate = (self._control_slot, now)
+        self._control_state(member)
         reading = None
         if member is not None:
             # The HUD shown: no HP bar is an animation over it, its skill button too
@@ -963,6 +997,12 @@ class CombatController:
             skill = self._field_skill.reached() and now - self._control_arrived >= IDENTIFY_WAIT \
                 and now >= self._control_transit
         plan = self.control_plan(member, now) if not approach else None
+        # A held attack: the empowered attacks of a state (涂山小玉 与君结缘), a heavy attack derived after a skill
+        state_hold = member is not None and member.profile.state_hold and now < member.state_until - STATE_MARGIN
+        hold = self.control_attack == 'hold' or state_hold \
+            or (now < self._control_followup and self._control_followup_hold)
+        if not hold:
+            self.control_release()
 
         action = 'attack'
         if approach and not bars:
@@ -978,9 +1018,13 @@ class CombatController:
         elif plan is not None and self.control_switch_to(plan, now):
             action = 'switch'
         elif now < self._control_followup:
-            # The follow-up of a skill or an entry: attack
-            self.control_tap(FIGHT_ATTACK)
-            action = 'followup'
+            # The follow-up of a skill or an entry: attack, or the attack held
+            if self._control_followup_hold:
+                self.control_hold()
+                action = 'hold'
+            else:
+                self.control_tap(FIGHT_ATTACK)
+                action = 'followup'
         elif self._control_wants('ultimate', ultimate, now):
             self.control_tap(FIGHT_ULTIMATE)
             self._control_sent('ultimate', now)
@@ -1001,7 +1045,7 @@ class CombatController:
             self._manual_locked = True
             action = 'lockon'
         else:
-            if self.control_attack == 'hold':
+            if hold:
                 self.control_hold()
                 action = 'hold'
             else:

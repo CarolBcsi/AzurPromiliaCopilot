@@ -8,7 +8,10 @@ What the tables give:
 - the swap skill: entry or exit, its cooldown, a follow-up by attack after an entry (「施放星携技后普攻，可派生追击」)
 - buffs for the team: a skill or an exit that gives the whole team something for N seconds (「全队获得…持续24秒」,
   「友方全体攻击力提高…持续24秒」): a support, fielded for a visit when its buff runs out
-- the ultimate: its energy
+- the ultimate: its energy, and a state it gives the character (「与君结缘」 10 s), during which holding attack makes
+  empowered attacks by itself (涂山小玉: 「保持长按攻击键可自动连续施放重击」, 「该效果下，重击变为强化重击」), or which
+  stays with the team after a switch (「切换主控角色时，可以继承「意志」效果」)
+- a hold of attack after the skill that derives a heavy attack (「星鸣技后长按攻击键，可派生特殊重击」)
 
 A character whose kit is not in the data, or whose texts tell nothing, gets the generic rotation (supported 'generic').
 
@@ -33,6 +36,12 @@ TEAM_BUFF = re.compile(r'(?:全队|友方全体)[^。]{0,40}?持续(\d+)秒')
 CHARGES = re.compile(r'可充能(\d+)次')
 # 第四/五段普攻后长按攻击键，可派生重击
 HOLD_HEAVY = re.compile(r'长按攻击键')
+# 施放星决技后，自身立刻获得「与君结缘」效果
+ULTIMATE_STATE = re.compile(r'施放星决技后[^。]{0,8}?获得「([^」]+)」')
+# 保持长按攻击键可自动连续施放重击
+HOLD_CONTINUOUS = re.compile(r'长按攻击键[^。]{0,4}自动连续')
+# 在普攻最后一段、星鸣技后长按攻击键，可派生特殊重击
+SKILL_HOLD = re.compile(r'星鸣技后长按攻击键[^。]{0,8}派生')
 
 
 @dataclass(frozen=True)
@@ -58,6 +67,14 @@ class CharacterProfile:
     swap_team_buff: float = 0.
     # Holding attack derives heavy attacks
     hold_heavy: bool = False
+    # A state the ultimate gives the character and its seconds, '' / 0 if none; if it stays with the team after a
+    # switch; if holding attack makes its empowered attacks by itself during it
+    ultimate_state: str = ''
+    state_seconds: float = 0.
+    state_inherited: bool = False
+    state_hold: bool = False
+    # Holding attack right after the skill derives a heavy attack
+    skill_hold: bool = False
 
     @property
     def is_support(self):
@@ -83,6 +100,34 @@ def _buff_seconds(text):
     return float(match.group(1)) if match else 0.
 
 
+def _state(ultimate_text, texts):
+    """
+    Args:
+        ultimate_text (str):
+        texts (list[str]): Every text of the kit
+
+    Returns:
+        tuple[str, float, bool, bool]: The state the ultimate gives, its seconds, if a switch keeps it, if holding
+            attack makes its empowered attacks by itself. ('', 0., False, False) if none
+    """
+    match = ULTIMATE_STATE.search(ultimate_text)
+    if not match:
+        return '', 0., False, False
+    name = match.group(1)
+    quoted = re.escape(f'「{name}」')
+    seconds, inherited, hold = 0., False, False
+    for text in texts:
+        found = re.search(quoted + r'[^。]{0,20}?持续(\d+)秒', text)
+        if found and not seconds:
+            seconds = float(found.group(1))
+        if re.search(r'继承' + quoted, text):
+            inherited = True
+        # 「与君结缘」... 该效果下，重击变为强化重击 ... 保持长按攻击键可自动连续施放重击
+        if re.search(quoted, text) and '强化重击' in text and HOLD_CONTINUOUS.search(text):
+            hold = True
+    return name, seconds, inherited, hold
+
+
 @lru_cache(maxsize=None)
 def character_profile(hero_id):
     """
@@ -103,6 +148,9 @@ def character_profile(hero_id):
     skill_text = _text(skill)
     swap_text = _text(swap)
     attack_text = _text(kit.skill('attack'))
+    ultimate_text = _text(ultimate)
+    state, state_seconds, state_inherited, state_hold = _state(
+        ultimate_text, [attack_text, skill_text, ultimate_text, swap_text])
     if skill is None and ultimate is None:
         logger.warning(f'{kit.cn}: no skill nor ultimate in the data, generic rotation')
         return CharacterProfile(hero_id=hero_id, name=kit.cn, supported='generic')
@@ -129,5 +177,10 @@ def character_profile(hero_id):
         skill_team_buff=_buff_seconds(skill_text),
         swap_team_buff=_buff_seconds(swap_text),
         hold_heavy=bool(HOLD_HEAVY.search(attack_text)),
+        ultimate_state=state,
+        state_seconds=state_seconds,
+        state_inherited=state_inherited,
+        state_hold=state_hold,
+        skill_hold=bool(SKILL_HOLD.search(attack_text) or SKILL_HOLD.search(skill_text)),
     )
     return profile
