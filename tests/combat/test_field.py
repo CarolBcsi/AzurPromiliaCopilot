@@ -329,6 +329,44 @@ class TestKiboFight:
         assert any(i > away_idx for i in lock_indices)
         assert main._control_team is team_obj
 
+    def test_field_fight_runs_zero_hud_ocr(self, clock, monkeypatch):
+        # Open-world field fights have no stage clock or wave counter: zero OCR calls to CombatClock / CombatWave /
+        # CombatDamage even if control_record_ocr was enabled on the instance
+        import tasks.combat.controller as controller_module
+        elite = frame('combat/field_elite')
+        clean = frame('combat/team_s1_start')
+        frames = [elite] * 8 + [clean] * 10
+        idx = [0]
+
+        def next_frame():
+            im = frames[min(idx[0], len(frames) - 1)]
+            idx[0] += 1
+            return im
+
+        ocr_calls = []
+
+        class _NoOcr:
+            def __init__(self, *args, name='', **kwargs):
+                self.name = name
+
+            def ocr_single_line(self, image):
+                ocr_calls.append(self.name)
+                return ''
+
+        monkeypatch.setattr(controller_module, 'Ocr', _NoOcr)
+        monkeypatch.setattr(controller_module, 'Digit', _NoOcr)
+
+        main = field(clock, next_frame)
+        main.control_record_ocr = True
+        reader_calls = []
+        main.control_clock = lambda: reader_calls.append('clock')
+        main.control_wave = lambda: reader_calls.append('wave')
+        main.control_damage = lambda: reader_calls.append('damage')
+
+        assert main.field_fight(timeout=30) == 'win'
+        assert ocr_calls == []
+        assert reader_calls == []
+
 
 class TestWorldGuard:
     def test_census(self, monkeypatch):
@@ -376,7 +414,7 @@ class TestWorldGuard:
             plane = 100000
             map = object()
             position = (100., 100.)
-            position_time = time.time() - 1.0
+            position_time = time.time() - 2.0
 
             def update(self, image, rotation=True):
                 updated.append(rotation)
@@ -391,6 +429,9 @@ class TestWorldGuard:
         guard.config = 'template'
         guard.minimap = Mini()
         guard.device = type('Dev', (), {'image': frame('combat/field_elite')})()
+        assert guard.field_special_kibo()[0] == 'special_kibo'
+        assert updated == [False]
+        # Fresh position skips redundant minimap.update() on back-to-back looks
         assert guard.field_special_kibo()[0] == 'special_kibo'
         assert updated == [False]
 

@@ -47,6 +47,7 @@ KIBO_AWAY_TRIES = 3
 # Monday / Thursday refresh
 SPECIAL_KIBO_METRES = 40.
 SPECIAL_KIBO_AGE = 86400
+SPECIAL_KIBO_REFRESH = 1.5
 # Leave the fight below this HP of the member on the field, running back this many seconds: out of the
 # battle field of a field elite (20 m, world_enemy_group battleRadius), which ends its fight
 FIELD_RETREAT_HP = 0.2
@@ -334,7 +335,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         continue
                     if not manual:
                         manual = True
-                        self.control_reset(keep_team=True)
+                        self.control_reset(keep_team=True, record_ocr=False)
                     if self.field_far_walk(bars):
                         self._manual_locked = False
                         continue
@@ -421,7 +422,7 @@ class FieldWorldGuard:
         if (hasattr(self.minimap, 'update') and getattr(self.minimap, 'map', None) is not None
                 and self.minimap.position is not None and self.device.image is not None
                 and (not hasattr(self, 'is_in_main') or self.is_in_main())
-                and time.time() - getattr(self.minimap, 'position_time', 0.) >= 0.5):
+                and time.time() - getattr(self.minimap, 'position_time', 0.) >= SPECIAL_KIBO_REFRESH):
             self.minimap.update(self.device.image, rotation=False)
         plane, position = self.minimap.plane, self.minimap.position
         if not plane or position is None:

@@ -335,12 +335,16 @@ class CombatController:
     # False: no kits, the generic rotation for every team (a switch every 25 s, the skill on a timer), for paired
     # measurements of the kits
     control_kits = True
+    # True to read CombatClock / CombatWave / CombatDamage into ControlRecord during control_step() (off by default:
+    # 3 OCR reads/s stall the controller loop on open-world and timed fights alike)
+    control_record_ocr = False
     _control_pending = None
     _control_rest = None
     _control_held = False
     _control_last = 0.
     _control_reads = None
     _control_record = None
+    _control_record_ocr = False
     _control_file = None
     _control_writer = None
     _control_clock = None
@@ -364,7 +368,7 @@ class CombatController:
         """
         return self.combat_enemies
 
-    def control_reset(self, keep_team=False):
+    def control_reset(self, keep_team=False, record_ocr=None):
         """
         A fight by hand starts: the screenshots come from a thread from now on
 
@@ -372,11 +376,14 @@ class CombatController:
             keep_team (bool): Keep the team learned in an earlier fight of this task (field fights: the team does not
                 change between them, a short fight would spend its first seconds visiting each slot again). The
                 members keep their skill cooldowns and ultimates, the slot on the field is read again
+            record_ocr (bool | None): Read CombatClock / CombatWave / CombatDamage HUD OCR during control_step();
+                None uses `self.control_record_ocr` (False by default)
         """
         now = time.time()
         self.field_timers_reset()
         self._control_pending = {}
         self._control_rest = {}
+        self._control_record_ocr = bool(self.control_record_ocr if record_ocr is None else record_ocr)
         if not keep_team or self._control_team is None:
             self._control_team = TeamLearner()
             self._control_size = 1
@@ -1098,9 +1105,12 @@ class CombatController:
             record.gaps.append(now - self._control_last)
         self._control_last = now
         record.looks += 1
-        clock = self.control_clock()
-        wave = self.control_wave()
-        damage = self.control_damage()
+        if self._control_record_ocr:
+            clock = self.control_clock()
+            wave = self.control_wave()
+            damage = self.control_damage()
+        else:
+            clock = wave = damage = None
         hp = self.hp_ratio() if self.is_hp_bar() else None
         combo = self.is_combo()
         # The energy of the member on the field, recorded: members come back with their ultimate charged

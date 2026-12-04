@@ -35,6 +35,46 @@ class TestReaders:
         assert main.control_wave() == (1, 2)
         assert main.control_damage() == 159207
 
+    @image('combat/abyss_v_wave2.webp')
+    def test_record_ocr_opt_in(self, main: Combat, monkeypatch):
+        # HUD OCR is off by default so control_step() stays fast in both field and dungeon/abyss fights
+        import tasks.combat.controller as controller_module
+        from tasks.combat.controller import CombatController
+
+        assert CombatController.control_record_ocr is False
+        Inputs(main)
+        ocr_calls = []
+        orig_ocr = controller_module.Ocr
+        orig_digit = controller_module.Digit
+
+        class _SpyOcr:
+            def __init__(self, area, name='', **kwargs):
+                ocr_calls.append(name)
+                cls = orig_digit if name == 'CombatDamage' else orig_ocr
+                self._inner = cls(area, name=name, **kwargs)
+
+            def ocr_single_line(self, image):
+                return self._inner.ocr_single_line(image)
+
+        monkeypatch.setattr(controller_module, 'Ocr', _SpyOcr)
+        monkeypatch.setattr(controller_module, 'Digit', _SpyOcr)
+
+        main.control_reset()
+        for _ in range(4):
+            main.control_step([])
+        assert ocr_calls == []
+        summary = main.control_summary()
+        assert summary['clock_first'] is None and summary['clock_last'] is None
+        main.control_end()
+
+        # Opt-in diagnostic mode reads clock / wave / damage on the first step
+        main.control_reset(record_ocr=True)
+        main.control_step([])
+        assert set(ocr_calls) == {'CombatClock', 'CombatWave', 'CombatDamage'}
+        summary = main.control_summary()
+        assert summary['clock_first'] == 160 and summary['clock_last'] == 160
+        main.control_end()
+
 
 
 class Inputs:
