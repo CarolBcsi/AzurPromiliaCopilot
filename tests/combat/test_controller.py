@@ -292,3 +292,13 @@ class TestKits:
         skill = actions.index('skill')
         assert actions[skill + 1:skill + 4] == ['hold'] * 3
         assert 'hold' not in actions[skill + 7:]
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_main_by_element(self, main: Combat, clock, monkeypatch):
+        # A boss of wood (塑流圜影VII's 菜鸡): wind -25 %, lightning neutral, so 末音 keeps the field and 涂山小玉 visits
+        main.combat_enemy_elements = lambda: (4,)
+        game = FakeGame(main, clock, monkeypatch, TRIO)
+        game.run(40)
+        fielded = game.fielded
+        assert fielded[:4] == [1, 2, 3, 2]
+        assert all(slot == 2 for slot in fielded[3::2])

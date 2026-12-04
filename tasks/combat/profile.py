@@ -50,6 +50,9 @@ class CharacterProfile:
     name: str
     # 'kit' from the data, 'generic' when the data tells nothing usable
     supported: str
+    # Element ids of the character (Element: 1 火 2 风 3 地 4 木 5 冰 6 水 7 雷 8 光 9 暗, 0 无属性)
+    element: int = 0
+    sub_element: int = 0
     skill: int = 0
     skill_cd: float = 0.
     skill_charges: int = 1
@@ -165,6 +168,8 @@ def character_profile(hero_id):
         hero_id=hero_id,
         name=kit.cn,
         supported='kit',
+        element=kit.element,
+        sub_element=kit.sub_element,
         skill=skill.id if skill else 0,
         skill_cd=(skill.cool_down / 1000.) if skill else 0.,
         skill_charges=charges,

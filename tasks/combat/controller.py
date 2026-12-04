@@ -341,6 +341,7 @@ class CombatController:
         self._control_followup = 0.
         self._control_followup_hold = False
         self._control_ultimate = None
+        self._control_main_logged = None
         self._control_stay = 0.
         self._control_refused = {}
         self._control_generic = not self.control_kits
@@ -880,7 +881,7 @@ class CombatController:
         supports = [s for s, m in sorted(members.items()) if m.profile.is_support]
         dealers = [s for s, m in sorted(members.items()) if not m.profile.is_support]
         able = [s for s in dealers if s == slot or (s in sides and self._control_can_come(s, side_hp, now))]
-        main = able[0] if able else slot
+        main = self.control_main(able) if able else slot
         if member.profile.is_support:
             cast = member.cast_here
             if (cast is not None and now - cast >= SUPPORT_STAY) or here >= SUPPORT_MAX:
@@ -904,6 +905,40 @@ class CombatController:
                 if s != slot and members[s].ready_in(now) <= 0:
                     return s
         return None
+
+    def control_main(self, dealers):
+        """
+        The damage dealer kept on the field: the best element against the boss of the fight (Element.restraint, the
+        boss first in combat_enemy_elements()), else the first of the team in slot order.
+
+        Args:
+            dealers (list[int]): Slots of the damage dealers that may come, in slot order
+
+        Returns:
+            int: Its slot
+        """
+        enemies = self.combat_enemy_elements()
+        if not enemies:
+            return dealers[0]
+        from tasks.combat.keywords import Element
+
+        def score(slot):
+            element = self._control_members[slot].profile.element
+            try:
+                return Element.find(element).against(enemies[0])
+            except Exception:
+                return 0
+
+        # max() keeps the first of equal scores: slot order
+        main = max(dealers, key=score)
+        if self._control_main_logged != main:
+            self._control_main_logged = main
+            names = ', '.join(f'{self._control_members[s].name} {score(s):+d}' for s in dealers)
+            logger.info(f'Main damage dealer against element {enemies[0]}: '
+                        f'{self._control_members[main].name} ({names})')
+        return main
+
+    _control_main_logged = None
 
     def _control_skill_spent(self, member, now):
         """
