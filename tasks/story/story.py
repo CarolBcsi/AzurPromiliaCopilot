@@ -83,6 +83,8 @@ MARKER_FAR = 10
 MARKER_TIMEOUT = 150
 MARKER_STALL = 4
 MARKER_STALLS = 3
+# Seconds of a step when the star is not seen
+MARKER_LOST_STEP = 0.6
 
 # The rows of the HUD, one per interaction in range
 OCR_STORY_ROWS = Ocr(INTERACT_AREA, name='OCR_STORY_ROWS')
@@ -795,6 +797,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         lost = 0
         stalls = 0
         best = None
+        last = None
         stall = Timer(MARKER_STALL)
         with joystick:
             for _ in self.loop(timeout=timeout):
@@ -815,13 +818,18 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     return True
                 marker = quest_marker(self.device.image)
                 if marker is None:
-                    joystick.release()
                     lost += 1
                     if lost >= 3:
+                        joystick.release()
                         logger.info('Story marker walk: no marker')
                         return False
+                    # Hidden: under the 待机中 banner of an idle character (live 12-04, a star held low in the
+                    # middle), behind a pillar. A step wakes her and moves the view: where the star was, else ahead
+                    joystick.camera = 0.
+                    joystick.hold(last.bearing if last is not None else 0., MARKER_LOST_STEP)
                     continue
                 lost = 0
+                last = marker
                 logger.attr('StoryMarker', marker)
                 if marker.distance and marker.distance <= arrive:
                     return True
