@@ -548,3 +548,31 @@ def test_teleport_record(tmp_path):
     # One that worked since leaves the record, the other keeps its time
     again.update({far}, now=now + 120)
     assert again.locked == {far.id: int(next_daily_reset(now))}
+
+
+class TestRouteHeightWiring:
+    @image('base/world_day.webp')
+    def test_route_leg_wires_target_height_and_preserves_links(self, main: World, monkeypatch):
+        import tasks.map.world.world as module
+        from tasks.map.route.navmesh import LinkPoint
+        from tasks.map.route.select import StartChoice
+        from tasks.map.route.walk import WalkPath
+
+        seen_starts, seen_walk = [], []
+        monkeypatch.setattr(module, 'choose_start',
+                            lambda walk, pos, tgt, landings=(), radius=0., heights=None:
+                            seen_starts.append(heights)
+                            or StartChoice('walk', None, WalkPath([LinkPoint(1., 2., 'pad', 13.3), (3., 4.),
+                                                                   (10., 10.)], 'mesh'), 10.))
+        Script(main, real_start=True)
+        main.minimap.position = (0., 0.)
+        main.goto = lambda *waypoints: seen_walk.extend(waypoints) or ['arrive'] * len(waypoints)
+        from tasks.map.route.target import RouteTarget
+        t = RouteTarget(position=(10., 10.), kind='flower', object_id=1, spawner=11420, plane=101000, height=289.6)
+        tp = FakeTeleport(1, 'one', (0., 0.), arrival_plane=101000, arrival_plane_id=101000)
+        plan = RoutePlan(plane=101000, legs=[RouteLeg(teleport=tp, stops=stops(t))], unreachable=[])
+        run = main.route_run(plan, lambda stop: DONE)
+        del main.goto
+        assert run.done == 1
+        assert seen_starts and seen_starts[0][1] == 289.6
+        assert seen_walk[0].position.kind == 'pad' and seen_walk[-1].height == 289.6

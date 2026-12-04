@@ -24,7 +24,6 @@ TELEPORT_S = 25.
 GRID_PENALTY = 2.
 # Landings planned per choice, the nearest in a straight line among those the mesh reaches (or does not know)
 LANDINGS = 6
-_UNCONFIRMED_GRID = ('no_route', 'search_limit', 'endpoint_unknown')
 
 
 class StartChoice(NamedTuple):
@@ -97,7 +96,7 @@ def choose_start(walk, position, target, landings=(), radius=0., heights=None):
         if not found.ok:
             continue
         seconds = plan_seconds(found, start) + extra
-        tier = 1 if (mesh is not None and found.status == 'grid' and found.reason in _UNCONFIRMED_GRID) else 0
+        tier = 1 if (mesh is not None and found.status == 'grid') else 0
         if (tier, seconds) < (best_tier, best.seconds):
             best_tier = tier
             best = StartChoice(kind, teleport, found, seconds)
