@@ -1,0 +1,327 @@
+"""
+Where the plan's items come from and what the stamina goes to: the stages of 日常委托 at the difficulty the team
+fights, with what one claim gives (DailyStage.rewards, the chest the game shows: 银光闪闪 II gave its 15500 尤尼 live),
+and the weekly bosses of 往厄残影 for the time to the targets. Dungeon.Stage = auto asks farm_next().
+
+Every claim goes where it closes the most of what the plan lacks, weighted by the order of the needs
+(model.Need.weight): an item is worth the stamina of its cheapest stage, so a stage whose whole drop is needed scores
+1 per stamina at the weight of its need, and the first needs of the plan are closed before the later ones.
+"""
+from dataclasses import dataclass, replace
+from typing import Dict, List, Optional, Tuple
+
+from tasks.dungeon.keywords import DailyDungeon
+from tasks.grow.content import unlock_player_level
+from tasks.planner.model import item_amount, item_key, item_text
+
+ROMAN = ('I', 'II', 'III', 'IV', 'V', 'VI')
+# Stamina regenerated a day, 1 per 6 minutes
+STAMINA_DAY = 240
+# Days the time to the targets is counted for at most
+HORIZON = 365
+
+
+@dataclass(frozen=True)
+class Source:
+    """A stage at a difficulty, and what one claim of it gives in plan items"""
+    stage: object
+    difficulty: int
+    # Stamina of one claim
+    cost: int
+    drops: Tuple[Tuple[tuple, int], ...]
+    # Gear keyword ids dropped randomly by 武备获取 (DailyStage.gear)
+    gear: Tuple[int, ...] = ()
+
+    @property
+    def text(self):
+        return f'{self.stage.cn} {ROMAN[self.difficulty - 1]}'
+
+    def drop(self, item):
+        return dict(self.drops).get(item, 0)
+
+
+def source_of(stage, difficulty):
+    """
+    Args:
+        stage (DailyDungeon | WeeklyBoss):
+        difficulty (int): 1 is I
+
+    Returns:
+        Source: What one claim gives (fixed rewards + DailyStage.gear metadata)
+    """
+    step = stage.stage(difficulty)
+    drops = {}
+    for ref in step.rewards:
+        if ref[2] is None or ref[2] <= 0:
+            continue
+        item = item_key(ref)
+        drops[item] = drops.get(item, 0) + item_amount(ref)
+    cost = getattr(step, 'stamina', 0) or sum(amount for table, ident, amount in getattr(step, 'cost', ())
+                                              if (table, ident) == ('currency', 3))
+    gear = tuple(getattr(step, 'gear', ()))
+    return Source(stage=stage, difficulty=difficulty, cost=cost, drops=tuple(drops.items()), gear=gear)
+
+
+def gear_sources(gear, sources):
+    """
+    Returns:
+        list[Source]: Sources whose `DailyStage.gear` pool contains `gear`
+    """
+    ident = gear.id if hasattr(gear, 'id') else int(gear)
+    return [source for source in sources if ident in source.gear]
+
+
+def fight_difficulty(stage, player_level, difficulty='highest', lower=0):
+    """
+    The difficulty the Dungeon task fights a stage at: the configured one, at most the highest one 星识等级 opens
+    (the catalog may open fewer, a difficulty also needs the one before it cleared: the task takes the highest open
+    one there), lowered by the fallback after lost fights.
+
+    Args:
+        stage (DailyDungeon):
+        player_level (int): 星识等级
+        difficulty (str): Dungeon.Difficulty, 'highest' or I .. VI
+        lower (int): Difficulties below it after lost fights
+
+    Returns:
+        int | None: 1 is I, None if 星识等级 opens none
+    """
+    opened = [d for d in stage.difficulties if unlock_player_level(stage.stage(d).unlock) <= player_level]
+    if not opened:
+        if player_level > 0 or not stage.difficulties:
+            return None
+        opened = [min(stage.difficulties)]
+    if difficulty != 'highest':
+        wanted = ROMAN.index(difficulty) + 1
+        opened = [d for d in opened if d <= wanted] or opened[:1]
+    index = len(opened) - 1 - lower
+    return opened[index] if index >= 0 else None
+
+
+def daily_sources(player_level, difficulty='highest', lower=0):
+    """
+    Returns:
+        list[Source]: Every stage of 日常委托 at the difficulty it would be fought, in the order of the catalog
+    """
+    out = []
+    for stage in sorted(DailyDungeon.all(), key=lambda d: (d.tab_keyword.sort, d.sort)):
+        level = fight_difficulty(stage, player_level, difficulty, lower)
+        if level is not None:
+            out.append(source_of(stage, level))
+    return out
+
+
+def prices(sources):
+    """
+    Returns:
+        dict[tuple, float]: Item -> stamina one unit of it costs at its cheapest source
+    """
+    out = {}
+    for source in sources:
+        for item, amount in source.drops:
+            if amount > 0:
+                price = source.cost / amount
+                if price < out.get(item, float('inf')):
+                    out[item] = price
+    return out
+
+
+def closes(source, needs):
+    """
+    Args:
+        source (Source):
+        needs (list[Need]): In their order
+
+    Returns:
+        list[tuple[Need, int]]: The needs one claim closes and by how much, the first ones first
+    """
+    left = dict(source.drops)
+    out = []
+    for need in needs:
+        if need.short <= 0:
+            continue
+        amount = min(left.get(need.item, 0), need.short)
+        if amount > 0:
+            out.append((need, amount))
+            left[need.item] -= amount
+    return out
+
+
+def score(source, needs, price):
+    """
+    Returns:
+        float: The needs one claim closes, in stamina of their cheapest stage and weighted, per stamina it costs
+    """
+    if source.cost <= 0:
+        return 0.
+    return sum(amount * price[need.item] * need.weight for need, amount in closes(source, needs)) / source.cost
+
+
+def best_source(sources, needs, price=None):
+    """
+    Returns:
+        tuple[Source, float] | None: The source whose claim is worth the most, the first of the catalog on a tie,
+            None if no source gives anything the needs lack
+    """
+    if price is None:
+        price = prices(sources)
+    best = None
+    for source in sources:
+        value = score(source, needs, price)
+        if value > 0 and (best is None or value > best[1] + 1e-9):
+            best = (source, value)
+    return best
+
+
+def claim(source, needs, times=1):
+    """Count claims of a source against the needs"""
+    for _ in range(times):
+        for need, amount in closes(source, needs):
+            need.short -= amount
+
+
+def copy_needs(needs):
+    return [replace(need) for need in needs]
+
+
+def farm_next(sources, needs, stamina, limit=0):
+    """
+    The source to farm now and how many claims it stays the best for.
+
+    Args:
+        sources (list[Source]):
+        needs (list[Need]): Not changed
+        stamina (int): Stamina to spend, the claims are counted until it runs out
+        limit (int): At most this many claims, 0 for no limit
+
+    Returns:
+        tuple[Source, int, list[tuple[Need, int]]] | None: The source, its claims, and what its first claim closes;
+            None if no source gives anything the needs lack
+    """
+    needs = copy_needs(needs)
+    price = prices(sources)
+    found = best_source(sources, needs, price)
+    if found is None:
+        return None
+    source = found[0]
+    # As they are before the claims below
+    first = [(replace(need), amount) for need, amount in closes(source, needs)]
+    runs = 0
+    while stamina >= source.cost and (not limit or runs < limit):
+        found = best_source(sources, needs, price)
+        if found is None or found[0] != source:
+            break
+        claim(source, needs)
+        stamina -= source.cost
+        runs += 1
+    return source, max(runs, 1), first
+
+
+def farm_days(sources, needs, stamina_day=STAMINA_DAY, weekly=(), horizon=HORIZON):
+    """
+    Days of farming until each need is closed: the daily stamina claim after claim to the best source, the weekly
+    claims at the start of each week.
+
+    Args:
+        sources (list[Source]): Daily sources
+        needs (list[Need]): Not changed
+        stamina_day (int): Stamina a day for the daily sources
+        weekly (list[tuple[Source, int]]): Sources claimed a number of times each week (往厄残影, the weekly runs of
+            the battle pass), their stamina already out of stamina_day
+        horizon (int): Days counted at most
+
+    Returns:
+        list[float]: Days of each need in the order of the needs, 0 if the bag covers it, -1 if no source gives it or
+            not within the horizon
+    """
+    needs = copy_needs(needs)
+    days = [0. if need.short <= 0 else -1. for need in needs]
+    price = prices(list(sources) + [s for s, _ in weekly])
+
+    def settle(now):
+        for index, need in enumerate(needs):
+            if need.short <= 0 and days[index] < 0:
+                days[index] = round(now, 1)
+
+    for day in range(horizon):
+        for source, times in weekly:
+            if day % 7 == 0:
+                claim(source, needs, times)
+        settle(day)
+        if all(need.short <= 0 for need in needs):
+            break
+        budget = stamina_day
+        while True:
+            found = best_source(sources, needs, price)
+            if found is None or found[0].cost > budget:
+                break
+            source = found[0]
+            claim(source, needs)
+            budget -= source.cost
+            settle(day + (stamina_day - budget) / stamina_day)
+        # Nothing short that a source gives: the rest never comes
+        if not any(need.short > 0 and need.item in price for need in needs):
+            break
+    return days
+
+
+def eta_text(days):
+    """'2.3d', '0d', '-' for none"""
+    if days < 0:
+        return '-'
+    return f'{days:g}d'
+
+
+def need_reason(source, first):
+    """
+    Args:
+        source (Source):
+        first (list[tuple[Need, int]]): What its first claim closes
+
+    Returns:
+        str: '结晶萃取 III: 末音 level 角色经验 short 41000 (10400 a claim)'
+    """
+    parts = [f'{need.owner} {need.part} {item_text(need.item)} short {need.short} ({amount} a claim)'
+             for need, amount in first[:3]]
+    return f'{source.text}: ' + '; '.join(parts)
+
+
+def owner_days(needs, days):
+    """
+    Returns:
+        dict[str, float]: Character -> days until all its farmable needs are closed, -1 if one has no source
+    """
+    out: Dict[str, float] = {}
+    for need, day in zip(needs, days):
+        if need.part == 'next':
+            continue
+        if day < 0:
+            out[need.owner] = -1
+        elif out.get(need.owner, 0) >= 0:
+            out[need.owner] = max(out.get(need.owner, 0), day)
+    return out
+
+
+def item_days(needs, days):
+    """
+    Returns:
+        dict[tuple, float]: Item -> days until all its needs are closed, -1 if one has no source
+    """
+    out: Dict[tuple, float] = {}
+    for need, day in zip(needs, days):
+        if day < 0:
+            out[need.item] = -1
+        elif out.get(need.item, 0) >= 0:
+            out[need.item] = max(out.get(need.item, 0), day)
+    return out
+
+
+def sources_of(item, sources) -> List[Source]:
+    """Sources that drop an item, the cheapest first"""
+    found = [s for s in sources if s.drop(item) > 0]
+    return sorted(found, key=lambda s: s.cost / s.drop(item))
+
+
+def first_source(item, sources) -> Optional[Source]:
+    found = sources_of(item, sources)
+    return found[0] if found else None

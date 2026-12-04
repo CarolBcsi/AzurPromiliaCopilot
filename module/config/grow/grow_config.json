@@ -100,5 +100,592 @@
         "value": "2020-01-01T00:00:00Z"
       }
     }
+  },
+  "card-Planner-Planner": {
+    "_info": {"group": "Planner", "arg": "_info", "card": "card-Planner-Planner"},
+    "Planner": {
+      "Mode": {
+        "task": "Planner",
+        "group": "Planner",
+        "arg": "Mode",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "custom"]
+      },
+      "NextCap": {
+        "task": "Planner",
+        "group": "Planner",
+        "arg": "NextCap",
+        "dt": "checkbox",
+        "value": true
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Planner",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerEnableU04",
+        "i18ngroup": "SchedulerEnable",
+        "dt": "enable",
+        "value": true,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Planner",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerEnableU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "PlanOverall": {
+      "_info": {"group": "PlanOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#e8a33d"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanOverall",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanOverall",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanOverall",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      }
+    },
+    "PlanExp": {
+      "_info": {"group": "PlanExp", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#7d9cf0"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanExp",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanExp",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanExp",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Planner",
+        "group": "PlanExp",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Planner",
+        "group": "PlanExp",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "PlanUni": {
+      "_info": {"group": "PlanUni", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#c9c9c9"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanUni",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanUni",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanUni",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Planner",
+        "group": "PlanUni",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Planner",
+        "group": "PlanUni",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "PlanFruit": {
+      "_info": {"group": "PlanFruit", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#8fd18b"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanFruit",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanFruit",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanFruit",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Planner",
+        "group": "PlanFruit",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Planner",
+        "group": "PlanFruit",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-Planner-PlanCharacter1": {
+    "_info": {"group": "PlanCharacter1", "arg": "_info", "card": "card-Planner-PlanCharacter1"},
+    "PlanCharacter1": {
+      "_info": {"group": "PlanCharacter1", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#f07c9a"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanCharacter1",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanCharacter1",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanCharacter1",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Planner",
+        "group": "PlanCharacter1",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Planner",
+        "group": "PlanCharacter1",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "PlanCharacter2": {
+      "_info": {"group": "PlanCharacter2", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#f0a07c"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanCharacter2",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanCharacter2",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanCharacter2",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Planner",
+        "group": "PlanCharacter2",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Planner",
+        "group": "PlanCharacter2",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "PlanCharacter3": {
+      "_info": {"group": "PlanCharacter3", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#d07cf0"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanCharacter3",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanCharacter3",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanCharacter3",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Planner",
+        "group": "PlanCharacter3",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Planner",
+        "group": "PlanCharacter3",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "PlanCharacter4": {
+      "_info": {"group": "PlanCharacter4", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#7cc8f0"},
+      "Time": {
+        "task": "Planner",
+        "group": "PlanCharacter4",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Planner",
+        "group": "PlanCharacter4",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Planner",
+        "group": "PlanCharacter4",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Planner",
+        "group": "PlanCharacter4",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Planner",
+        "group": "PlanCharacter4",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-Planner-PlannerCharacter1": {
+    "_info": {"group": "PlannerCharacter1", "arg": "_info", "card": "card-Planner-PlannerCharacter1"},
+    "PlannerCharacter1": {
+      "Character": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Character",
+        "dt": "select",
+        "value": "team1",
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+      },
+      "Level": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Level",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Soul": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Soul",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Star",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Kibo": {
+        "task": "Planner",
+        "group": "PlannerCharacter1",
+        "arg": "Kibo",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-Planner-PlannerCharacter2": {
+    "_info": {"group": "PlannerCharacter2", "arg": "_info", "card": "card-Planner-PlannerCharacter2"},
+    "PlannerCharacter2": {
+      "Character": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Character",
+        "dt": "select",
+        "value": "team2",
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+      },
+      "Level": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Level",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Soul": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Soul",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Star",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Kibo": {
+        "task": "Planner",
+        "group": "PlannerCharacter2",
+        "arg": "Kibo",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-Planner-PlannerCharacter3": {
+    "_info": {"group": "PlannerCharacter3", "arg": "_info", "card": "card-Planner-PlannerCharacter3"},
+    "PlannerCharacter3": {
+      "Character": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Character",
+        "dt": "select",
+        "value": "team3",
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+      },
+      "Level": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Level",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Soul": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Soul",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Star",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Kibo": {
+        "task": "Planner",
+        "group": "PlannerCharacter3",
+        "arg": "Kibo",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-Planner-PlannerCharacter4": {
+    "_info": {"group": "PlannerCharacter4", "arg": "_info", "card": "card-Planner-PlannerCharacter4"},
+    "PlannerCharacter4": {
+      "Character": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Character",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "team1", "team2", "team3", "avatar", "CharacterKit_101003", "CharacterKit_101007", "CharacterKit_101008", "CharacterKit_101010", "CharacterKit_101014", "CharacterKit_102001", "CharacterKit_103002", "CharacterKit_107001", "CharacterKit_107002", "CharacterKit_107003", "CharacterKit_108001", "CharacterKit_108002", "CharacterKit_108003", "CharacterKit_108005", "CharacterKit_109001", "CharacterKit_109002", "CharacterKit_111001", "CharacterKit_112001", "CharacterKit_112002", "CharacterKit_199003", "CharacterKit_199008"]
+      },
+      "Level": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Level",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Soul": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Soul",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Gear": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Gear",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Star": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Star",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Kibo": {
+        "task": "Planner",
+        "group": "PlannerCharacter4",
+        "arg": "Kibo",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
   }
 }

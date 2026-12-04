@@ -32,6 +32,14 @@ OCR_CHAR_EXP = DigitCounter((1095, 223, 1170, 241), name='OCR_CHAR_EXP')
 # Its kibo at the bottom left, "23⁄乌尔"
 OCR_KIBO_BADGE = Ocr((128, 586, 250, 610), name='OCR_KIBO_BADGE')
 DETAIL_TAB = ClickButton((96, 660, 196, 686), name='DETAIL_TAB')
+# Its 生命, 攻击, 防御 in the rows below the bar, the totals with gear and 灵子 (末音 Lv49: 2913 here, the summary of
+# 装备 > 详情 had 2443+512 at Lv50). Not read on that summary any more: a set effect moves its rows down, it read
+# '' / '0.0%' / '565' as HP / ATK / DEF (production 12-04 07:25 and 07:33)
+OCR_STATS = (
+    Digit((1110, 333, 1206, 354), name='OCR_STAT_HP'),
+    Digit((1110, 362, 1206, 383), name='OCR_STAT_ATK'),
+    Digit((1110, 391, 1206, 412), name='OCR_STAT_DEF'),
+)
 
 # 升级 panel: the level ring and its exp, the 尤尼 owned
 OCR_PANEL_LEVEL = Digit((1000, 125, 1078, 168), name='OCR_PANEL_LEVEL')
@@ -74,6 +82,16 @@ class Panel:
     @property
     def stock(self) -> Dict[ExpItem, int]:
         return stock_of(self.cells)
+
+
+@dataclass
+class Stats:
+    hp: int
+    atk: int
+    defence: int
+
+    def __str__(self):
+        return f'HP {self.hp} / ATK {self.atk} / DEF {self.defence}'
 
 
 @dataclass
@@ -198,6 +216,40 @@ class GrowCharacter(UI):
                 break
         logger.attr(f'Character {row}', f'Lv{now[0]} {now[1]}/{now[2]}')
         return now
+
+    def character_stats_read(self):
+        """
+        Returns:
+            Stats: HP, ATK, DEF of the selected character with its gear and 灵子, 0 where unreadable
+
+        Pages:
+            in: page_character, tab 详情
+        """
+        return Stats(*(ocr.ocr_single_line(self.device.image) for ocr in OCR_STATS))
+
+    def character_stats(self, row):
+        """
+        Args:
+            row (int): Roster row from the top
+
+        Returns:
+            Stats: HP, ATK, DEF of the character with its gear and 灵子
+
+        Pages:
+            in: Any
+            out: page_character, tab 详情, the character selected
+        """
+        self.character_enter()
+        self.character_select(row)
+        # The rows slide in with the character: two equal reads
+        stats, last = None, None
+        for _ in self.loop(timeout=6):
+            stats = self.character_stats_read()
+            if stats == last and stats.hp:
+                break
+            last = stats
+        logger.attr(f'Stats {row}', stats)
+        return stats
 
     def character_kibo_level(self):
         """
