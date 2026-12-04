@@ -417,3 +417,87 @@ class TestLeftOverPages:
         with pytest.raises(ScreenshotNotProvided):
             main.ui_ensure(page_main)
         assert main.device.clicks[-1].name == 'MAIN_RESULT_BACK'
+
+
+class TestManualFight:
+    """A stage never cleared has no auto battle (live 12-04 01:15-01:20, 银光闪闪 II against III)"""
+
+    @image('combat/auto_cleared.webp')
+    def test_cleared_has_auto(self, main: Combat):
+        # 银光闪闪 II, won before: the toggle top right, on, 自动战斗中
+        from assets.combat.state.asset import COMBAT_AUTO_ON
+        assert main.is_combat_executing()
+        assert main.appear(COMBAT_AUTO_ON)
+        assert main.is_auto_fighting()
+
+    @image('combat/manual_approach.webp')
+    def test_uncleared_approach(self, main: Combat):
+        # 银光闪闪 III, never won: no toggle, no banner; 前往调查 is walked to by hand
+        from assets.combat.state.asset import COMBAT_APPROACH, COMBAT_AUTO_OFF, COMBAT_AUTO_ON
+        assert main.is_combat_executing()
+        assert not main.appear(COMBAT_AUTO_ON) and not main.appear(COMBAT_AUTO_OFF)
+        assert not main.is_auto_standby() and not main.is_auto_fighting()
+        assert main.appear(COMBAT_APPROACH)
+        held = []
+        main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
+        main.combat_manual_reset()
+        main.combat_manual_step()
+        assert held and held[0][0] == 0 and held[0][1] < 0
+
+    @image('combat/manual_wave.webp')
+    def test_uncleared_wave(self, main: Combat):
+        # The wave of Lv.45 wolves came, nobody attacks without auto battle: lock on, then the rotation
+        from tasks.combat.enemy import enemy_bars
+        assert enemy_bars(main.device.image)
+        taps, attacks = [], []
+        main.field_tap = lambda button: taps.append(str(button))
+        main.field_attack = lambda taps=3: attacks.append(taps)
+        main.joystick_hold = lambda dx, dy, duration=2.0: None
+        main.combat_manual_reset()
+        main.combat_manual_step()
+        assert 'FIGHT_LOCKON' in taps
+        assert attacks
+
+    @image('combat/manual_weapon_combo.webp')
+    def test_weapon_flash(self, main: Combat):
+        # 苍雷之卫 I: a big bird close by, its bar cut at the top of the screen, the COMBO counter washed out by
+        # a skill flash: no bar, no COMBO, but damage a moment ago says it is a fight, not a walk
+        import time
+        from tasks.combat.enemy import enemy_bars
+        assert not enemy_bars(main.device.image)
+        assert not main.is_combo()
+        held, attacks = [], []
+        main.joystick_hold = lambda dx, dy, duration=2.0: held.append((dx, dy))
+        main.field_tap = lambda button: None
+        main.field_attack = lambda taps=3: attacks.append(taps)
+        main.combat_progress_reset()
+        main.combat_manual_reset()
+        main._manual_seek = type('Due', (), {'reached': lambda self: True, 'reset': lambda self: None})()
+        main._progress_time = time.time() - 2
+        main.combat_manual_step()
+        assert attacks and not held
+        # Nothing hit for a while and nothing in sight: a turn of the spiral looks for the wave
+        main._progress_time = time.time() - 60
+        main.combat_manual_step()
+        assert held
+
+    @image('combat/manual_weapon_elite.webp')
+    def test_weapon_elite(self, main: Combat):
+        # The ELITE Lv.41 at the top and a bird: bars to lock on to
+        from tasks.combat.enemy import enemy_bars
+        bars = enemy_bars(main.device.image)
+        assert any(bar.y < 60 for bar in bars)
+
+    @image('combat/manual_cleared.webp')
+    def test_cleared_by_hand(self, main: Combat):
+        # 烈炎之佑 II won by hand (live 12-04 09:03): 打开宝箱，领取任务奖励, the three goals ticked. The stage
+        # is cleared, the next run has auto battle
+        from assets.combat.state.asset import COMBAT_APPROACH, COMBAT_CHEST_GOAL
+        assert main.is_combat_executing()
+        assert main.appear(COMBAT_CHEST_GOAL)
+        assert not main.appear(COMBAT_APPROACH)
+
+    @image('combat/manual_approach.webp')
+    def test_not_cleared_yet(self, main: Combat):
+        from assets.combat.state.asset import COMBAT_CHEST_GOAL
+        assert not main.appear(COMBAT_CHEST_GOAL)
