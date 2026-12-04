@@ -250,3 +250,17 @@ class TestTrackerLive:
         assert quest_state(mains[0]).target == QuestTarget.find(10201506)
         assert entries[1].lines == ['法兰塔的请求']
         assert entries[1].goto == '新芽山谷'
+
+
+def test_count_progress():
+    # A target of several parts: its count going up is progress, a read without the count is the same step
+    from tasks.story.tracker import QuestState, text_count
+    quest, target = Quest.find(102015), QuestTarget.find(102015113)
+    assert text_count('在客厅中四处走走 0/4') == (0, 4)
+    assert text_count('在家园中枢一键收取10次产出(1/10)') == (1, 10)
+    assert text_count('寻找莉莉') is None
+    zero = QuestState(quest=quest, target=target, text='在客厅中四处走走 0/4')
+    one = QuestState(quest=quest, target=target, text='在客厅中四处走走 1/4')
+    assert not zero.same(one)
+    assert zero.same(QuestState(quest=quest, target=target, text='在客厅中四处走走 0/4'))
+    assert zero.same(QuestState(quest=quest, target=target, text='在客厅中四处走走'))

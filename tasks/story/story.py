@@ -42,6 +42,7 @@ from tasks.base.page import page_main
 from tasks.combat.field import FieldCombat
 from tasks.map.control.waypoint import Waypoint
 from tasks.map.interact import INTERACT_AREA
+from tasks.map.route.walk import load_walk
 from tasks.map.world.world import World
 from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
@@ -49,7 +50,7 @@ from tasks.story.journal import QuestJournal
 from tasks.story.marker import quest_marker, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
 from tasks.story.progress import story_load, story_save
-from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, tracker_entries
+from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, text_count, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
 STORY_STEP_TRIES = 2
@@ -657,7 +658,12 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.story_follow(state, objective)
             return
         goal = self.story_goal(objectives)
-        if goal is not None and goal.kind != 'landing':
+        if goal is not None and load_walk(goal.plane) is None:
+            # A place without a world map (弗利斯领主家, inside a house): no minimap fix, no big map to ask (live
+            # 12-04: the minimap was tapped 12 times for it); the HUD's marker shows the way there
+            logger.info(f'Story step in {goal.plane}, a place without a map: walk to the marker')
+            self.story_walk_marker(state)
+        elif goal is not None and goal.kind != 'landing':
             self.story_goto(goal.plane, goal.position, threshold=goal.radius)
         elif objective is not None and not objective.plane and not objective.landing_plane:
             # A part of the quest inside a story dungeon (no world map): to the marker of the HUD; the quest log is
@@ -955,7 +961,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             if time.time() >= deadline:
                 run.end = 'time'
                 break
-            key = state.target.id
+            # a count that went up (0/4 -> 1/4) is a new try of the same target
+            key = (state.target.id, text_count(state.text))
             if tries.get(key, 0) >= STORY_STEP_TRIES or self.story_blocker:
                 run.blocked[state.target.cn] = self.story_blocker or 'no progress'
                 self.story_capture(f'blocked_{state.target.name}')

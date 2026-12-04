@@ -41,6 +41,8 @@ WINDOW_TODAY = re.compile(r'[(（]?\s*在\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*
 WINDOW_DAYS = re.compile(r'[(（]?\s*(\d+)\s*天后的\s*(\d{1,2})\s*点\s*到\s*(\d{1,2})\s*点' + GO_ON)
 # The yellow line of a target on another map, ui_task_main_goto 前往{0}
 GOTO_MAP = re.compile(r'^\W*前往(.+)$')
+# What a target of several parts has done, at the end of its line: "在客厅中四处走走 0/4", "(1/10)"
+COUNT = re.compile(r'[(（]?\s*(\d+)\s*/\s*(\d+)\s*[)）]?\s*$')
 # The white diamond before each target, x 85-91 whatever the entry; a wrapped line has none. Pixels brighter than
 # 190 in all channels there: 18-21 before a target on world_day / world_night / st07, 0-2 before a wrapped line
 BULLET_X = (84, 93)
@@ -91,6 +93,20 @@ def parse_window(text):
         start, end = (int(v) for v in matched.groups())
         return (text[:matched.start()] + text[matched.end():]).strip(), TimeWindow(start, end)
     return text.strip(), None
+
+
+def text_count(text):
+    """
+    Args:
+        text (str): A target line
+
+    Returns:
+        tuple[int, int] | None: (done, total) at the end of the line, None if it has none
+    """
+    matched = COUNT.search(text or '')
+    if matched is None:
+        return None
+    return int(matched.group(1)), int(matched.group(2))
 
 
 def line_colour(image, box):
@@ -165,7 +181,7 @@ def line_kind(text):
     """
     names, targets = _quest_texts()
     key = normalize(text)
-    stripped = normalize(re.sub(r'[(（]\d+/\d+[)）]$', '', parse_window(text)[0]))
+    stripped = normalize(COUNT.sub('', parse_window(text)[0]))
     name = key in names
     target = key in targets or stripped in targets
     if name and not target:
@@ -270,6 +286,10 @@ class QuestState:
         """
         if other is None or self.quest != other.quest or self.target != other.target:
             return False
+        # A count that went up is progress within the step (在客厅中四处走走 0/4 -> 1/4, live 12-04)
+        count, other_count = text_count(self.text), text_count(other.text)
+        if count is not None and other_count is not None and count != other_count:
+            return False
         # The same target: the same step, whatever the OCR dropped from the line (找莉莉 / 寻找莉莉, live 12-04)
         return self.target is not None or normalize(self.text) == normalize(other.text)
 
@@ -321,7 +341,7 @@ def match_target(quest, text):
     # A count the game appends, (1/10): the target text has its own count when it is part of the text
     target = QuestTarget.find_ocr(text, candidates=candidates)
     if target is None:
-        stripped = re.sub(r'[(（]\d+/\d+[)）]$', '', text)
+        stripped = COUNT.sub('', text).strip()
         if stripped != text:
             target = QuestTarget.find_ocr(stripped, candidates=candidates)
     return target
