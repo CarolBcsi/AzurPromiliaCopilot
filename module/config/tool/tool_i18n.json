@@ -11,6 +11,18 @@
       }
     }
   },
+  "CloudLogin": {
+    "_info": {
+      "zh-CN": {
+        "name": "云游戏登录（桌面窗口）",
+        "help": "在本机弹出浏览器窗口打开官方《云·蓝色星原》，登录完成后自动保存持久化凭证并关闭窗口。远程或无桌面环境请使用左侧栏「云游戏」页面内置登录。"
+      },
+      "en-US": {
+        "name": "Cloud Login (Desktop Window)",
+        "help": "Opens a visible browser window to the official Cloud Game page, saves persistent login credentials once signed in, and closes automatically. For remote or headless setups, use the Cloud Game page in the sidebar."
+      }
+    }
+  },
   "Stroll": {
     "_info": {
       "zh-CN": {

@@ -1,5 +1,3 @@
-import re
-
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.logger import logger
@@ -14,10 +12,6 @@ from tasks.redeem.codes import CODE_FORMAT, parse_codes, parse_record, record_li
 
 # The message of the result dialog, one line in the middle of the dialog
 OCR_REDEEM_RESULT = Ocr((250, 335, 1030, 380), name='OCR_REDEEM_RESULT')
-# Android key codes
-KEYCODE_ENTER = 66
-KEYCODE_DEL = 67
-KEYCODE_MOVE_END = 123
 
 
 class Redeem(UI):
@@ -57,11 +51,9 @@ class Redeem(UI):
     def is_ime_shown(self):
         """
         Returns:
-            bool: If the keyboard of Android is up. The game types into an input box of Android over
-                the game, whichever keyboard the device has
+            bool: If the input box / virtual IME is open over the game (Android IME or CloudWeb IME)
         """
-        output = self.device.adb_shell(['dumpsys', 'input_method'])
-        return bool(re.search(r'mInputShown=true', output))
+        return self.device.is_ime_shown()
 
     def redeem_enter(self):
         """
@@ -89,13 +81,10 @@ class Redeem(UI):
 
     def redeem_type(self, code):
         """
-        Type into the input box of Android, it holds what the field had: clear it first.
-        ENTER commits the text to the game and closes the box.
+        Type into the game's focused input box, clearing any previous value first, then commit with ENTER.
         """
         logger.info(f'Type code: {code}')
-        self.device.adb_shell(['input', 'keyevent', str(KEYCODE_MOVE_END)] + [str(KEYCODE_DEL)] * 40)
-        self.device.adb_shell(['input', 'text', code])
-        self.device.adb_shell(['input', 'keyevent', str(KEYCODE_ENTER)])
+        self.device.input_text(code, name='REDEEM_TYPE', clear=True)
 
     def redeem_input(self, code):
         """

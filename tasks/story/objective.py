@@ -8,7 +8,10 @@ itself suggests for it (world_borthpos, where 是否传送至目标附近？ tak
     goal = objective_goal(objective)        # StoryGoal(plane, (x, z), radius, kind) or None
     form_name(objective.form)               # 'talk', 'goto', 'fight' ...
 """
+import math
 from dataclasses import dataclass
+
+from tasks.map.keywords import SceneDoor
 
 # Forms of the objectives (the payload classes of the graph), named after the HUD lines of their steps
 FORMS = {
@@ -26,7 +29,14 @@ FORMS = {
     16200: 'minigame',  # a mini-game or a chest
     16010: 'entity',    # an entity state check
     14700: 'level',     # a 星识等级 gate
+    # Inside the story dungeon of 鬼魂沉没于此 (灯炭矿场, dungeon 10059): objects with a row like a talk's
+    16660: 'interact',  # use an object: 寻找开门方法, 获取魂火符咒
+    16650: 'switch',    # a switch or a kibo's strength: 启动开关，放下吊桥, 借助覆甲犰的力量，撞碎闪硝矿
+    16610: 'kibo_skill',  # a kibo's strength on an obstacle: 借助覆甲犰的力量，撞开石头
+    14100: 'event',     # a scripted event, it plays by itself
 }
+# Metres from a dungeon step's place within which a door of the data (SceneDoor) is its entrance
+DOOR_RADIUS = 6
 # Metres from a talk target that bring its row on the HUD: the rows show within the objective's range (3-5 m for most)
 TALK_RADIUS = 2.5
 # An objective whose range is this large is done by coming near (寻找可疑的营地: 30 m), half of it is close enough
@@ -47,6 +57,9 @@ class StoryGoal:
     # What the position is: 'target' (the tracked target), 'npc', 'enemies', 'landing' (only near it, the target
     # itself is not in the data: the HUD marker shows the rest)
     kind: str
+    # World y of the position, None if the data has none: two layers over one (x, z), the 灯炭矿场 entrance 90 m
+    # under the cliff above it (for nav's layer-aware walks)
+    height: float = None
 
     def __str__(self):
         return f'StoryGoal({self.kind}, {self.plane}, ({self.position[0]:.1f}, {self.position[1]:.1f}), ' \
@@ -89,15 +102,37 @@ def objective_goal(objective):
         radius = TALK_RADIUS
     # The HUD's tracked target, else the placed position of the tracked object (the quest NPC, an object of a scene)
     if objective.position and objective.plane:
-        return StoryGoal(objective.plane, xz(objective.position), radius, 'target')
+        return StoryGoal(objective.plane, xz(objective.position), radius, 'target', y(objective.position))
     if objective.npc_position and objective.npc_plane:
-        return StoryGoal(objective.npc_plane, xz(objective.npc_position), radius, 'npc')
+        return StoryGoal(objective.npc_plane, xz(objective.npc_position), radius, 'npc', y(objective.npc_position))
     if objective.enemies:
         _, plane, position = objective.enemies[0]
-        return StoryGoal(plane, xz(position), FIGHT_RADIUS, 'enemies')
+        return StoryGoal(plane, xz(position), FIGHT_RADIUS, 'enemies', y(position))
     if objective.landing and objective.landing_plane:
-        return StoryGoal(objective.landing_plane, xz(objective.landing), TALK_RADIUS, 'landing')
+        return StoryGoal(objective.landing_plane, xz(objective.landing), TALK_RADIUS, 'landing', y(objective.landing))
     return None
+
+
+def step_door(objective):
+    """
+    The entrance of a story dungeon: 进入灯炭矿场 (dungeon 10059) is the 传送 door at (733.53, 1059.15) into scene 266.
+
+    Args:
+        objective (QuestObjective):
+
+    Returns:
+        SceneDoor | None: A door of the data at the objective's place, for a dungeon step
+    """
+    if form_name(objective.form) != 'dungeon' or not objective.position or not objective.plane:
+        return None
+    place = xz(objective.position)
+    doors = [door for door in SceneDoor.out_of(objective.plane) if math.dist(door.position, place) <= DOOR_RADIUS]
+    return min(doors, key=lambda door: math.dist(door.position, place), default=None)
+
+
+def y(position):
+    """(x, y, z) -> y, None for an (x, z)"""
+    return float(position[1]) if len(position) == 3 else None
 
 
 def step_objectives(quest, step, target=None):

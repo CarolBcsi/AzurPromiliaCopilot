@@ -1,0 +1,61 @@
+import time
+
+from alasio.base.scheduler.task_entry import alasio_task
+from alasio.logger import logger
+
+from module.device.browser import find_chromium, read_session_meta
+from module.device.cloud_login import CloudLoginSession
+from module.exception import RequestHumanTakeover
+
+
+class CloudLogin:
+    """
+    CLI / Tool helper for 《云·蓝色星原》 Web Cloud Game login:
+    opens a visible browser window using this config's persistent profile, waits until
+    the user completes login on the official cloud game page, saves summary metadata,
+    and closes the browser cleanly.
+    """
+
+    LOGIN_TIMEOUT = 300.0
+
+    def __init__(self, config, device=None):
+        self.config = config
+        self.device = device
+
+    @alasio_task('CloudLogin')
+    def run(self):
+        logger.hr('Cloud login', level=1)
+        browser_path = find_chromium(getattr(self.config.CloudGame, 'BrowserPath', 'auto'))
+        logger.attr('Browser', browser_path)
+        logger.info('Opening 《云·蓝色星原》 login window; complete sign-in in the browser window...')
+
+        sess = CloudLoginSession(
+            config_name=self.config.config_name,
+            browser_path=browser_path,
+            headless=False,
+        )
+        try:
+            sess.start()
+            deadline = time.monotonic() + self.LOGIN_TIMEOUT
+            while time.monotonic() < deadline:
+                if self.config.task_switched():
+                    logger.info('Cloud login cancelled by stop request')
+                    return
+                snap = sess.poll_login(auto_open_dialog=False)
+                if snap['state'] == 'logged_in':
+                    meta = read_session_meta(self.config.config_name)
+                    logger.attr('CloudAccount', meta.get('uid_masked') or 'logged in')
+                    if meta.get('unlimited_card'):
+                        logger.attr('UnlimitedCard', f'{meta.get("unlimited_days", 0)}d')
+                    logger.attr(
+                        'CloudMinutes',
+                        f'free={meta.get("free_minutes", 0)}, paid={meta.get("paid_minutes", 0)}',
+                    )
+                    logger.info('Cloud game login credentials saved persistently')
+                    return
+                if snap['state'] in ('closed', 'error'):
+                    raise RequestHumanTakeover(f'Cloud login did not complete: {snap.get("message")}')
+                time.sleep(1.0)
+            raise RequestHumanTakeover('Cloud login timed out after 5 minutes')
+        finally:
+            sess.close()

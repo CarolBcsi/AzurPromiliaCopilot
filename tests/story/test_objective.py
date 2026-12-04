@@ -155,3 +155,24 @@ def test_follow_along_path():
     loop = path_densify([(10., 0.), (20., 0.), (20., 10.), (0., 10.)])
     assert loop[follow_point(loop, (0., 0.), 10.)] == (10., 0.)
     assert follow_point(loop, (0., 0.), 10., start=5) > 30
+
+
+def test_story_dungeon_entrance():
+    # 进入灯炭矿场 (鬼魂沉没于此 10201907, dungeon 10059): the 传送 door into the mine (scene 266), 90 m under the
+    # cliff over it (the goal keeps its height for nav's layer-aware walks)
+    import pytest
+
+    from tasks.story.keywords import Quest, QuestTarget
+    from tasks.story.objective import step_door, step_objectives
+    quest, target = Quest.find(102019), QuestTarget.find(10201907)
+    objective = step_objectives(quest, target.step_keyword, target)[0]
+    assert form_name(objective.form) == 'dungeon'
+    door = step_door(objective)
+    assert door is not None and door.action == '传送' and door.arrival_scene == 266
+    goal = objective_goal(objective)
+    assert goal.height == pytest.approx(208.66)
+    # Inside: the forms of the dungeon's parts are named, done by their rows like talks
+    assert [form_name(f) for f in (16660, 16650, 16610, 14100)] == ['interact', 'switch', 'kibo_skill', 'event']
+    # A talk elsewhere has no door
+    talk = step_objectives(quest, QuestTarget.find(10201906).step_keyword, QuestTarget.find(10201906))[0]
+    assert step_door(talk) is None

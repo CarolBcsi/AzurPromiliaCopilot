@@ -132,6 +132,8 @@ class TestGotoAround:
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_stuck_riding_goes_on_foot(self, main: MapControl):
+        # A ride of 100 m: riding from 50 m as before the dash on foot
+        main.MOUNT_DISTANCE = 50.
         wall = ((-226., -560.), (-214., -560.))
         walker = Walker(main, (-220., -640.), walls=[wall])
         assert main.goto(Waypoint((-220., -540.))) == ['arrive']
@@ -192,6 +194,13 @@ class TestMount:
     def test_short_walk_on_foot(self, main: MapControl):
         walker = Walker(main, (-220., -612.))
         assert main.goto(Waypoint((-220., -580.))) == ['arrive']
+        assert walker.mounts == []
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_mid_walk_on_foot(self, main: MapControl):
+        # 120 m: on foot with the dash is faster than riding up to MOUNT_DISTANCE (bench 12-04)
+        walker = Walker(main, (-220., -612.))
+        assert main.goto(Waypoint((-220., -492.))) == ['arrive']
         assert walker.mounts == []
 
     @image('map/minimap/landing_wolf_icons.webp')
@@ -477,6 +486,64 @@ class TestLayerUnreachable:
         assert main.goto(Waypoint((-220., -580.))) == ['arrive']
 
 
+class TestStaleFix:
+    @image('map/control/hud_on_foot.webp')
+    def test_stalled_loop_relocates(self, main: MapControl):
+        """
+        A fix, then 25 s without a frame (bench 12-04 23:14 on a loaded host: the joystick held all along, 98 m past
+        the waypoint): the fix is too old to reckon from, the big map is asked; no answer, lost
+        """
+        import time
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def dash(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Result:
+            local = False
+            camera = None
+            rotation = None
+
+            def __init__(self, position):
+                self.position = position
+
+        frames = []
+
+        class Tracker(FakeTracker):
+            def update(self, image, now=None, rotation=True):
+                return Result((0., 0.) if len(frames) <= 1 else None)
+
+            def reckon(self, position, radius, now=None):
+                pass
+
+        start = time.time()
+
+        def screenshot():
+            frames.append(1)
+            return start if len(frames) <= 1 else start + 25.
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.map_screenshot = screenshot
+        main.is_in_main = lambda: True
+        main.device.stuck_record_clear = main.device.click_record_clear = lambda: None
+        asked = []
+        main.nav_relocate = lambda: asked.append(1)
+        assert main._goto(Waypoint((0., 60.)), end=True) == ['lost']
+        assert asked == [1]
+
+
 class TestReckonedStill:
     @image('map/control/hud_on_foot.webp')
     def test_relocated_at_the_same_spot_is_stuck(self, main: MapControl):
@@ -648,6 +715,7 @@ class TestLinks:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_riding_gets_off_before_a_link(self, main: MapControl):
         from tasks.map.route.navmesh import LinkPoint
+        main.MOUNT_DISTANCE = 50.
         walker = Walker(main, (-220., -700.))
         takeoff, landing = LinkPoint(-220., -600., 'gap', 0.4), (-220., -598.)
         main.nav_plan = plan_of(lambda a, b: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)])

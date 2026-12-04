@@ -49,7 +49,7 @@ from tasks.story.craft import StoryCraft, have_item
 from tasks.story.game_time import GameTime, window_hour
 from tasks.story.journal import QuestJournal
 from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_world, tracker_image
-from tasks.story.objective import form_name, next_goal, objective_goal, step_objectives, xz
+from tasks.story.objective import form_name, next_goal, objective_goal, step_door, step_objectives, xz
 from tasks.story.progress import story_load, story_save
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, text_count, tracker_entries
 
@@ -280,6 +280,8 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
     story_progress = None
     # The place without a map of the last step done in one (MapPlane), None after steps outside
     story_indoors = None
+    # The step at hand is tried again: its walks start from a landing
+    story_retry = False
 
     @property
     def WORLD_LEAVE_INDOORS(self):
@@ -375,10 +377,17 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         # Checked on every frame of a walk, before the HUD
         return super().world_interrupts() + [(self.is_story_scene, self.handle_story_scene)]
 
-    def story_goto(self, plane, position, threshold):
+    def story_goto(self, plane, position, threshold, height=None):
         """
         World.world_goto, not into an area the story has not opened yet (a wall of WorldGate still up for where the
         story stands), ended by the companion's warning at one: the step is gated, not yet.
+
+        Args:
+            plane (int):
+            position (tuple[float, float]): World (x, z)
+            threshold (float): Metres that count as there
+            height (float): World y of the place when the data has it: the walk stays on its mesh layer (the
+                灯炭矿场 entrance 90 m under the cliff over it)
 
         Returns:
             bool: If arrived
@@ -391,7 +400,12 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             self.story_blocker = 'gated'
             return False
         try:
-            return self.world_goto(plane, position, threshold=threshold)
+            if self.story_retry and self.teleport_nearest(plane, position) is not None:
+                # The step's walk got stuck the try before: from the landing nearest to the place this time (a walk on
+                # from there is often stuck again; she may stand on another layer, live 12-04: on the cliff 90 m over
+                # the 灯炭矿场 entrance, no way down from where she stood)
+                logger.info('Story walk: again from the nearest landing')
+            return self.world_goto(plane, position, threshold=threshold, height=height)
         except StoryGated:
             logger.warning('Story walk: the companion says the area ahead is not open yet')
             self.story_capture('gated')
@@ -584,6 +598,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             return None
         buttons = [t.button for t in step.quest_keyword.target_keywords
                    if t.step == step.id and t.button not in NO_BUTTON]
+        # A story dungeon's entrance is a door of the data: its row is the door's (传送), not the step's line
+        door = next(filter(None, (step_door(o) for o in step_objectives(state.quest, step, state.target))), None)
+        if door is not None:
+            buttons.append(door.action)
         if not buttons:
             return None
         for result in OCR_STORY_ROWS.detect_and_ocr(self.device.image):
@@ -873,7 +891,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             logger.info(f'Story step in {goal.plane}, a place without a map: walk to the marker')
             self.story_walk_marker(state, doors=True)
         elif goal is not None and goal.kind != 'landing':
-            self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+            self.story_goto(goal.plane, goal.position, threshold=goal.radius, height=goal.height)
         elif objective is not None and not objective.plane and not objective.landing_plane:
             # A part of the quest inside a story dungeon (no world map): to the marker of the HUD; the quest log is
             # closed during special story parts (ui_task_block_tips)
@@ -882,7 +900,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
         elif goal is not None:
             # Only the game's landing is known: there, then the marker of the HUD shows the rest; the big map where
             # it does not show (the target on another map, under a roof)
-            self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+            self.story_goto(goal.plane, goal.position, threshold=goal.radius, height=goal.height)
             if not self.story_blocker and not self.story_walk_marker(state):
                 self.story_target_goto(state)
         else:
@@ -1018,7 +1036,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                     goal = next_goal(state.quest, state.step)
                     if goal is None:
                         break
-                    self.story_goto(goal.plane, goal.position, threshold=goal.radius)
+                    self.story_goto(goal.plane, goal.position, threshold=goal.radius, height=goal.height)
                 if self.story_blocker:
                     return
                 continue
@@ -1299,6 +1317,7 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 run.end = 'blocked'
                 break
             tries[key] = tries.get(key, 0) + 1
+            self.story_retry = tries[key] > 1
             self.story_blocker = ''
             self.story_step(state)
             new = self.story_state()
