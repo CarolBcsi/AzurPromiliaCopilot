@@ -188,3 +188,23 @@ class TestAbyssLater:
         assert {i: c.stars for i, c in cards.items()} == {3: 3, 4: 3, 5: 2, 6: 2, 7: 0}
         assert cards[7].locked is False
         assert main.abyss_stars() == 16
+
+
+class TestAbyssIndoors:
+    def test_end_outdoors(self, monkeypatch):
+        # Indoors at the end (the frames are World's tests): out through World.world_leave_indoors(); outdoors: stay
+        import numpy as np
+        from alasio.testing.screenshot_device import ScreenshotDevice
+        from module.config.config import Config
+        from tasks.map.world.world import World
+        calls = []
+        monkeypatch.setattr(World, 'ui_goto_main', lambda self: None)
+        monkeypatch.setattr(World, 'world_leave_indoors',
+                            lambda self, plane=None, position=None: calls.append('out') or True)
+        abyss = Abyss(config=Config('template', task='Abyss'),
+                      device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)))
+        abyss.device.screenshot = lambda: abyss.device.image
+        for indoors, moved in ((True, True), (False, False)):
+            monkeypatch.setattr(World, 'is_indoors', lambda self, indoors=indoors: indoors)
+            assert abyss.abyss_end_outdoors() is moved
+        assert calls == ['out']

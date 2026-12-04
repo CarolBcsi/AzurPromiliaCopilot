@@ -310,6 +310,28 @@ class AbyssUI(Combat):
             self.combat_defeat_exit()
         return True
 
+    def abyss_end_outdoors(self):
+        """
+        The task ends where the big map opens, for the World tasks after it: a fight of 日渡尘影 brings the character
+        back where it was, a run started indoors (where the story stops) ends indoors. World.world_leave_indoors()
+        takes it out through the homestead and a teleport.
+
+        Returns:
+            bool: If the character was moved out
+
+        Pages:
+            in: any
+            out: page_main, where the big map opens
+        """
+        from tasks.map.world.world import World
+        world = World(config=self.config, device=self.device)
+        world.ui_goto_main()
+        world.device.screenshot()
+        if not world.is_indoors():
+            return False
+        logger.info('Indoors after 日渡尘影, the big map does not open here: out')
+        return world.world_leave_indoors()
+
     def abyss_fight(self):
         """
         Fight the stage of the panel, by hand.
@@ -928,4 +950,6 @@ class Abyss(AbyssUI):
         self.combat_leftover()
         self.ui_ensure(page_abyss)
         self.abyss_mode_run(AbyssMode.find(1))
+        # A run started indoors ends indoors: out, where the big map opens, for the World tasks after this one
+        self.abyss_end_outdoors()
         self.config.task_delay(server_update=True)

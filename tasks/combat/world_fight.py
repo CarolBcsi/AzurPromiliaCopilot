@@ -16,7 +16,7 @@ import math
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat
+from tasks.combat.field import FIELD_RETREAT_HP, FIELD_SWITCH_HP, FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
 from tasks.map.route.planner import RoutePlan, plan_route
 from tasks.map.route.record import RouteRecord
@@ -47,7 +47,7 @@ def elite_options():
     return sorted([b for b in WorldBoss.all() if b.kind == 'elite'], key=lambda b: (b.plane_id, b.id))
 
 
-class WorldFight(FieldCombat, World, ActivityUI):
+class WorldFight(FieldWorldGuard, FieldCombat, World, ActivityUI):
     # Elites start their fight within 3 m, a walk blocked closer than 12 m fights from there
     STOP_THRESHOLD = 3.
     STOP_BLOCKED = 12.
@@ -156,7 +156,8 @@ class WorldFight(FieldCombat, World, ActivityUI):
         if result == 'win' and stop is not None and stop.target is not None and here is not None:
             if math.dist(here, stop.target.position) <= ELITE_DOMAIN:
                 self.world_fight_beaten_on_way = stop.target
-        return result in ('win', 'none')
+        # Away from a kibo next to the fight, the walk goes on
+        return result in ('win', 'none', 'avoid')
 
     def world_fight_stop(self, stop):
         """
@@ -176,7 +177,8 @@ class WorldFight(FieldCombat, World, ActivityUI):
         logger.hr(f'World fight at {stop}', level=2)
         if not self.world_fight_team_ok():
             raise WorldFightOver('team low')
-        result = self.field_fight()
+        # The elite stands at its spot: provoked if it does not come, never with a kibo plate in sight
+        result = self.field_fight(provoke=True)
         if result == 'none' and self.world_fight_beaten_on_way is elite:
             logger.info('Nothing here, the fight on the way was the elite')
             result = 'win'

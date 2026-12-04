@@ -750,9 +750,10 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
             if self.story_blocker:
                 break
             if fight:
-                # Quest enemies that do not come by themselves: field_fight provokes what stands around
+                # Quest enemies that do not come by themselves: provoked, never with a kibo plate in sight or a special
+                # kibo near (the owner's rule, FieldCombat.field_fight)
                 fight = False
-                if self.field_fight() == 'retreat':
+                if self.field_fight(provoke=True) == 'retreat':
                     self.story_blocker = 'fight'
                     break
                 acted = True
