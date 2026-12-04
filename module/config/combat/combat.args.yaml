@@ -163,18 +163,10 @@ Abyss:
     SecondPreset:
       value: 2
       option: [ 1, 2, 3, 4 ]
-    # A stage lost twice in a row waits until the team grows (the weakest level of Grow) or for two days.
-    # State, not shown: the stage, how often in a row, the level of the weakest member then, the game day of the loss
-    LostStage:
-      value: 0
-      hide: true
-    LostTimes:
-      value: 0
-      hide: true
-    LostLevel:
-      value: 0
-      hide: true
-    LostDay:
+    # A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the team grows
+    # (the weakest level of Grow) or for two days. State, not shown: "stage:times:level:day" of each such stage,
+    # e.g. "10007:2:51:2026-12-04"
+    Misses:
       dt: input
       hide: true
       value: ""

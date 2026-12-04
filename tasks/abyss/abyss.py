@@ -38,8 +38,9 @@ OCR_ABYSS_BOSS_LEVEL = (512, 358, 600, 390)
 OCR_ABYSS_PRESETS = (40, 120, 120, 640)
 # The state column of the milestone rows: 领取 / 进行中
 OCR_ABYSS_REWARD_STATES = (900, 95, 1050, 640)
-# The stage list of a mode: cards I-VII from left to right, five on screen. Drags start on the cards
-ABYSS_CARD_LIST = DragList('ABYSS_CARD_LIST', area=(0, 150, 1280, 600), direction='right')
+# The stage list of a mode: cards I-VII from left to right, five on screen. Drags start on the cards.
+# Drags away from the edges of the screen: one from x 30 did not move the list (live 12-04)
+ABYSS_CARD_LIST = DragList('ABYSS_CARD_LIST', area=(100, 150, 1180, 600), direction='right')
 # Cards are 250 px apart (labels at x 211, 461, 711, 962, 1215 when the list opens)
 CARD_SPACING = 250
 # From the top left of a card's label text: where its lock is searched, where the card is tapped
@@ -47,10 +48,12 @@ CARD_LOCK = (50, -175, 105, -120)
 CARD_TAP = (75, -150)
 # From the top left of a card's label text: its three stars (gold when earned, dark gray when not), the middle of
 # its first-clear box (gold with a red badge when ready, gray before the first clear, a check once claimed)
-CARD_STARS = [(1 + 21 * i, -26, 21 + 21 * i, -5) for i in range(3)]
+CARD_STAR_BAND = (-20, -24, 95, -3)
 CARD_BOX = (137, -15)
-# Pixels of a star, of a box ready to claim (live 12-04: 25-32 / 713)
-STAR_PIXELS = 8
+# A star is ~19 columns wide, a gap of a single empty column or two is inside one (its thin arms)
+STAR_WIDTH = 8
+STAR_GAP = 2
+# Pixels of a box ready to claim (live 12-04: 713)
 BOX_PIXELS = 200
 # The red badge of 奖励馈赠 when a milestone is ready
 REWARDS_BADGE = (938, 620, 958, 640)
@@ -58,9 +61,9 @@ REWARDS_BADGE = (938, 620, 958, 640)
 TEAM_SLOTS = (740, 320, 1200, 390)
 # The check mark of a preset row, from the top left of its number
 PRESET_APPLY = (453, 9)
-# A stage lost this many times in a row waits for the team to grow, or for LOST_DAYS days
-LOST_TIMES = 2
-LOST_DAYS = 2
+# A stage that gained nothing this many times in a row waits for the team to grow, or for MISS_DAYS days
+MISS_TIMES = 2
+MISS_DAYS = 2
 ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
 # OCR of the numerals: Ⅱ comes as II, a small I as l, | or 1
 NUMERAL_TABLE = str.maketrans({'Ⅰ': 'I', 'Ⅱ': 'II', 'Ⅲ': 'III', 'Ⅳ': 'IV', 'Ⅴ': 'V', 'Ⅵ': 'VI', 'Ⅶ': 'VII',
@@ -74,6 +77,28 @@ def game_day(now=None):
     """
     now = now or datetime.now()
     return (now - timedelta(hours=4)).date().isoformat()
+
+
+def misses_load(text):
+    """
+    Args:
+        text (str): Abyss.Misses, "stage:times:level:day" joined by ";"
+
+    Returns:
+        dict[int, tuple[int, int, str]]: Stage id to (times in a row, weakest team level then, game day of the last)
+    """
+    misses = {}
+    for item in text.split(';'):
+        try:
+            stage, times, level, day = item.split(':')
+            misses[int(stage)] = (int(times), int(level), day)
+        except ValueError:
+            continue
+    return misses
+
+
+def misses_dump(misses):
+    return ';'.join(f'{stage}:{times}:{level}:{day}' for stage, (times, level, day) in sorted(misses.items()))
 
 
 def mode_text(text, mode):
@@ -185,11 +210,13 @@ class AbyssUI(Combat):
     The pages of 日渡尘影: the mode page, the stage list of a mode, the stage panel with its team, its fight and the
     star milestones (奖励馈赠).
 
-    A fight costs nothing (no stamina, no chest, no attempt count: 7 fights with 30 stamina on 12-04). A stage never
-    cleared has no auto battle, it is fought by hand (Combat.combat_manual_step).
+    A fight costs nothing (no stamina, no chest, no attempt count: 7 fights with 30 stamina on 12-04). 日渡尘影 has
+    no auto battle, not even on a cleared stage (V fought again on 12-04): every fight is by hand
+    (Combat.combat_manual_step).
     """
     # The fight of a stage ends on its own pages, there is no chest goal to leave at
     combat_leave_at_chest = False
+    combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
 
     """
     The fight, hooks of Combat
@@ -285,7 +312,7 @@ class AbyssUI(Combat):
 
     def abyss_fight(self):
         """
-        Fight the stage of the panel, by hand when it has no auto battle (a stage never cleared).
+        Fight the stage of the panel, by hand.
 
         Returns:
             bool: If won
@@ -446,23 +473,45 @@ class AbyssUI(Combat):
 
     def abyss_card_stars(self, label):
         """
+        The three stars over a card label, found where they are: the OCR box of the label moves by a few pixels
+        from read to read (with or without the dot of its pill), stars at fixed offsets from it took the gold of
+        the second star for the third (live 12-04). Each star is a run of columns with gold or dark gray pixels, the
+        stars are 2-5 empty columns apart; a star is earned when it has more gold than dark gray.
+
         Args:
             label (tuple): OCR box of the card label
 
         Returns:
-            int | None: Stars earned, None if a star is neither gold nor dark gray (off screen, covered)
+            int | None: Stars earned, None if three stars are not found (off screen, covered)
         """
         x, y = label[:2]
-        earned = 0
-        for x1, y1, x2, y2 in CARD_STARS:
-            area = (x + x1, y + y1, x + x2, y + y2)
-            if area[2] > self.device.image.shape[1]:
-                return None
-            if gold_pixels(self.device.image, area) >= STAR_PIXELS:
-                earned += 1
-            elif dark_pixels(self.device.image, area) < STAR_PIXELS:
-                return None
-        return earned
+        x1, y1, x2, y2 = x + CARD_STAR_BAND[0], y + CARD_STAR_BAND[1], x + CARD_STAR_BAND[2], y + CARD_STAR_BAND[3]
+        # A card at the edge of the screen: three stars must still be found in what shows
+        x1, x2 = max(x1, 0), min(x2, self.device.image.shape[1])
+        crop = self.device.image[y1:y2, x1:x2]
+        hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
+        gold = (hsv[..., 0] >= 12) & (hsv[..., 0] <= 35) & (hsv[..., 1] >= 80) & (hsv[..., 2] >= 150)
+        dark = cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY) <= 80
+        # A column of a star has two of its pixels at least, a stray one is no star
+        columns = (gold | dark).sum(axis=0) >= 2
+        runs = []
+        start = None
+        gap = 0
+        for i, filled in enumerate(columns.tolist() + [False] * (STAR_GAP + 1)):
+            if filled:
+                if start is None:
+                    start = i
+                gap = 0
+                end = i
+            elif start is not None:
+                gap += 1
+                if gap > STAR_GAP:
+                    runs.append((start, end + 1))
+                    start = None
+        runs = [(a, b) for a, b in runs if b - a >= STAR_WIDTH]
+        if len(runs) != 3:
+            return None
+        return sum(1 for a, b in runs if gold[:, a:b].sum() > dark[:, a:b].sum())
 
     def abyss_card_box(self, label):
         """
@@ -488,17 +537,17 @@ class AbyssUI(Combat):
         cards = {}
 
         def merge(read):
+            # A card at the edge of the screen has its lock or stars cut, the read of a later view has them
             for index, card in read.items():
-                if index not in cards or cards[index].locked is None:
+                if index not in cards or cards[index].locked is None or cards[index].stars is None:
                     cards[index] = card
 
         merge(self.abyss_cards_stable(mode, skip_first_screenshot=skip_first_screenshot))
         for forward, end in [(False, 1), (True, 7)]:
-            for _ in range(3):
-                if end in cards and cards[end].locked is not None:
+            for _ in range(4):
+                if end in cards and cards[end].locked is not None and cards[end].stars is not None:
                     break
-                if not ABYSS_CARD_LIST.drag(self, forward=forward):
-                    break
+                ABYSS_CARD_LIST.drag(self, forward=forward)
                 merge(self.abyss_cards_stable(mode))
         logger.attr('AbyssStageStars', {ROMAN[i]: c.stars for i, c in sorted(cards.items())})
         return cards
@@ -735,7 +784,8 @@ class Abyss(AbyssUI):
     - the first stage never cleared, then the one it unlocks, while they are won; the first loss ends the day
     - the first-clear box of each stage and every star milestone reached (奖励馈赠, 75 秘虹晶 each)
     - then one stage short of three stars is fought again, the lowest first, once a day
-    - a stage lost twice in a row waits until the weakest member of the team gained a level (Grow) or two days
+    - a stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest
+      member of the team gained a level (Grow) or for two days: no 5 min a day on a fight the team cannot win
 
     Nothing is charged, no stamina and no attempts; nothing is bought.
     恒溯圜影 and 汐变圜影 take two teams of Lv.60-80, they are not played yet.
@@ -747,47 +797,52 @@ class Abyss(AbyssUI):
             stage (AbyssStage):
 
         Returns:
-            bool: If the stage was lost too often in a row to be fought today
+            bool: If the stage gained nothing too often in a row to be fought today
         """
-        conf = self.config.Abyss
-        if conf.LostStage != stage.id or conf.LostTimes < LOST_TIMES:
+        miss = misses_load(self.config.Abyss.Misses).get(stage.id)
+        if miss is None or miss[0] < MISS_TIMES:
             return False
-        level = self.config.GrowTeamLevel.Value
-        if level and conf.LostLevel and level != conf.LostLevel:
-            logger.info(f'{stage.cn} was lost {conf.LostTimes} times in a row, the team grew '
-                        f'(weakest Lv.{conf.LostLevel} -> Lv.{level}): fight it again')
+        times, level, day = miss
+        now = self.config.GrowTeamLevel.Value
+        if now and level and now != level:
+            logger.info(f'{stage.cn} gained nothing {times} times in a row, the team grew '
+                        f'(weakest Lv.{level} -> Lv.{now}): fight it again')
             return False
         try:
-            days = (date.fromisoformat(game_day()) - date.fromisoformat(conf.LostDay)).days
+            days = (date.fromisoformat(game_day()) - date.fromisoformat(day)).days
         except ValueError:
             return False
-        if days >= LOST_DAYS:
-            logger.info(f'{stage.cn} was lost {conf.LostTimes} times in a row, {days} days ago: fight it again')
+        if days >= MISS_DAYS:
+            logger.info(f'{stage.cn} gained nothing {times} times in a row, {days} days ago: fight it again')
             return False
-        logger.info(f'{stage.cn} was lost {conf.LostTimes} times in a row on {conf.LostDay}, '
-                    f'wait for the team to grow or for {LOST_DAYS} days')
+        logger.info(f'{stage.cn} gained nothing {times} times in a row (last {day}), '
+                    f'wait for the team to grow or for {MISS_DAYS} days')
         return True
 
-    def abyss_stage_record(self, stage, won):
+    def abyss_stage_record(self, stage, gained, lost=False):
         """
-        Remember a stage lost in a row, forget it once won
+        Remember a stage that gained nothing in a row, forget it once it gained a star
+
+        Args:
+            stage (AbyssStage):
+            gained (bool): If the fight gave the stage a new star
+            lost (bool): If the fight was lost, the day ends
         """
-        conf = self.config.Abyss
-        if won:
-            if conf.LostStage == stage.id:
-                conf.LostStage = 0
-                conf.LostTimes = 0
+        if lost:
+            self.config.AbyssLossesToday.add(1)
+        misses = misses_load(self.config.Abyss.Misses)
+        if gained:
+            if misses.pop(stage.id, None) is not None:
+                self.config.Abyss.Misses = misses_dump(misses)
             return
-        if conf.LostStage == stage.id:
-            conf.LostTimes += 1
+        times = misses.get(stage.id, (0, 0, ''))[0] + 1
+        misses[stage.id] = (times, self.config.GrowTeamLevel.Value, game_day())
+        self.config.Abyss.Misses = misses_dump(misses)
+        if lost:
+            logger.warning(f'Lost {stage.cn} (Lv.{stage.level}), {times} times in a row without a gain, '
+                           f'the next try is tomorrow')
         else:
-            conf.LostStage = stage.id
-            conf.LostTimes = 1
-        conf.LostLevel = self.config.GrowTeamLevel.Value
-        conf.LostDay = game_day()
-        self.config.AbyssLossesToday.add(1)
-        logger.warning(f'Lost {stage.cn} (Lv.{stage.level}), {conf.LostTimes} times in a row, '
-                       f'the next try is tomorrow')
+            logger.info(f'{stage.cn} won again without a new star, {times} times in a row')
 
     def abyss_stage_run(self, mode, stage):
         """
@@ -804,9 +859,10 @@ class Abyss(AbyssUI):
         if not self.abyss_team_fill(preset=self.config.Abyss.Preset):
             return None
         won = self.abyss_fight()
-        self.abyss_stage_record(stage, won)
         if won:
             self.abyss_boxes_claim(mode, skip_first_screenshot=False)
+        else:
+            self.abyss_stage_record(stage, gained=False, lost=True)
         return won
 
     def abyss_mode_run(self, mode):
@@ -820,6 +876,8 @@ class Abyss(AbyssUI):
         self.abyss_boxes_claim(mode)
         stages = [AbyssStage.find(stage_id) for stage_id in mode.stages]
         retried = False
+        # A stage won and its stars before the fight, what it gained shows on the next read of the list
+        fought = None
         while 1:
             self.config.AbyssLossesToday.update()
             if self.config.AbyssLossesToday.Value > 0:
@@ -833,26 +891,32 @@ class Abyss(AbyssUI):
             if stars is None or None in read or sum(read) != stars:
                 logger.warning(f'Stars of the stages {read} do not add up to {stars}, read again next time')
                 break
+            if fought is not None:
+                stage, before = fought
+                self.abyss_stage_record(stage, gained=read[stage.index - 1] > before)
+                fought = None
             # The first stage never cleared, the stages unlock one after another
             progress = [s for s in stages if cards[s.index].locked is False and cards[s.index].stars == 0]
             if progress and not self.abyss_stage_waits(progress[0]):
-                if self.abyss_stage_run(mode, progress[0]) is None:
+                stage = progress[0]
+            else:
+                # One stage short of three stars, the lowest first, once a day
+                self.config.AbyssRetriesToday.update()
+                if retried or self.config.AbyssRetriesToday.Value > 0:
                     break
-                continue
-            # One stage short of three stars, the lowest first, once a day
-            self.config.AbyssRetriesToday.update()
-            if retried or self.config.AbyssRetriesToday.Value > 0:
+                missing = [s for s in stages if 0 < cards[s.index].stars < 3 and not self.abyss_stage_waits(s)]
+                if not missing:
+                    logger.info(f'{mode.cn}: no stage short of three stars to fight again today')
+                    break
+                stage = missing[0]
+                logger.info(f'{stage.cn} has {cards[stage.index].stars} stars, fight it again for the others')
+                self.config.AbyssRetriesToday.add(1)
+                retried = True
+            won = self.abyss_stage_run(mode, stage)
+            if won is None:
                 break
-            missing = [s for s in stages if 0 < cards[s.index].stars < 3 and not self.abyss_stage_waits(s)]
-            if not missing:
-                logger.info(f'{mode.cn}: no stage short of three stars')
-                break
-            stage = missing[0]
-            logger.info(f'{stage.cn} has {cards[stage.index].stars} stars, fight it again for the others')
-            self.config.AbyssRetriesToday.add(1)
-            retried = True
-            if self.abyss_stage_run(mode, stage) is None:
-                break
+            if won:
+                fought = (stage, cards[stage.index].stars)
         self.abyss_rewards_claim(skip_first_screenshot=False)
         stars = self.abyss_stars()
         if stars is not None:

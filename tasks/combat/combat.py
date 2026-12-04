@@ -72,6 +72,8 @@ class Combat(FieldCombat, CombatStamina):
     combat_defeated = False
     # A stage won by hand is left at its chest goal (打开宝箱), the next run with auto battle opens it
     combat_leave_at_chest = True
+    # Why a fight is taken by hand when its HUD shows no auto toggle
+    combat_manual_reason = 'No auto battle on this stage, it was never cleared: fight by hand'
 
     """
     Hooks, overridden by stages with another currency or another catalog
@@ -238,7 +240,7 @@ class Combat(FieldCombat, CombatStamina):
                     else:
                         no_toggle.start()
                         if no_toggle.reached():
-                            logger.warning('No auto battle on this stage, it was never cleared: fight by hand')
+                            logger.warning(self.combat_manual_reason)
                             self.combat_manual = True
                             self.combat_manual_reset()
                 if self.combat_manual:
