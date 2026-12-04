@@ -188,3 +188,28 @@ class TestAbyssLater:
         assert {i: c.stars for i, c in cards.items()} == {3: 3, 4: 3, 5: 2, 6: 2, 7: 0}
         assert cards[7].locked is False
         assert main.abyss_stars() == 16
+
+
+class TestAbyssIndoors:
+    @image('abyss/indoor_scene.webp')
+    def test_indoors(self, main: Abyss):
+        # After production's fight of VII (12-04 14:52), where the story had stopped: indoors, the minimap draws no
+        # map (the quest star 26 m away on grey), the big map does not open
+        assert main.is_minimap_blank()
+
+    @image('map/minimap/fog_all.webp')
+    def test_fog(self, main: Abyss):
+        # A map all fog is dark too, but blue: the world
+        assert not main.is_minimap_blank()
+
+    @image('map/minimap/home.webp')
+    def test_home(self, main: Abyss):
+        assert not main.is_minimap_blank()
+
+    @image('map/minimap/village_running.webp')
+    def test_village(self, main: Abyss):
+        assert not main.is_minimap_blank()
+
+    @image('map/minimap/night.webp')
+    def test_night(self, main: Abyss):
+        assert not main.is_minimap_blank()
