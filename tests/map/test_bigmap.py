@@ -5,7 +5,8 @@ from alasio.base.image.imfile import image_load
 from alasio.testing.screenshot import image
 
 from tasks.base.page import page_bigmap, page_bigmap_detail, page_bigmap_mark, page_worldmap
-from tasks.map.bigmap.bigmap import OCR_LABELS, BigMap, is_teleport_title, nearest_teleport
+from tasks.map.bigmap.bigmap import (
+    OCR_LABELS, BigMap, classify_teleport_icon, is_teleport_title, nearest_teleport)
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.bigmap.view import BigmapView, NodeIcon, default_scale, find_player, locate_labels, locate_texture
 from tests.sim import SimDevice
@@ -721,3 +722,69 @@ class TestGotoZoomOut:
         # Whole-map recovery pass attempted with labels=True, without wandering into BLIND_DRAGS
         assert (True, True) in seen
         assert len(device.drags) < len(BLIND_DRAGS)
+
+
+class TestClassifyTeleportIcon:
+    @image('map/bigmap/open.webp')
+    def test_open_mixed(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        # 狼嚎平原·星脉节点 (unlocked) and 残迹深涧·简易节点 (locked) in the same view
+        wolf = Teleport.find(1000001)
+        deep = Teleport.find(1000012)
+        assert classify_teleport_icon(main.device.image, view.screen(*wolf.position), wolf.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*deep.position), deep.kind) == 'locked'
+
+    @image('map/bigmap/label_under_name.webp')
+    def test_label_under_name_mixed(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        # 缘岩山地·星脉节点 (unlocked) and 风障山坞·简易节点 (locked) in the same view
+        ridge = Teleport.find(1000004)
+        wind = Teleport.find(1000014)
+        assert classify_teleport_icon(main.device.image, view.screen(*ridge.position), ridge.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*wind.position), wind.kind) == 'locked'
+
+    @image('map/bigmap/fog_edge.webp')
+    def test_locked_star_in_fog(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        fog = Teleport.find(1000003)
+        assert classify_teleport_icon(main.device.image, view.screen(*fog.position), fog.kind) == 'locked'
+
+    @image('map/bigmap/node_under_arrow.webp')
+    def test_occluded_and_simple_activated(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        # 倚风林地·星脉节点 is covered by the player's orange arrow -> None (falls back to click)
+        wind_star = Teleport.find(1000002)
+        breeze = Teleport.find(1000013)
+        assert classify_teleport_icon(main.device.image, view.screen(*wind_star.position), wind_star.kind) is None
+        assert classify_teleport_icon(main.device.image, view.screen(*breeze.position), breeze.kind) == 'activated'
+
+    @image('map/bigmap/elites.webp')
+    def test_star_activated_and_simple_occluded(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        wind_star = Teleport.find(1000002)
+        breeze = Teleport.find(1000013)
+        assert classify_teleport_icon(
+            main.device.image, view.screen(*wind_star.position), wind_star.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*breeze.position), breeze.kind) is None
+
+    @image('map/bigmap/arrival.webp')
+    def test_not_drawn_yet(self, main: BigMap):
+        view = locate_texture(main.device.image, VALLEY)
+        wolf = Teleport.find(1000001)
+        deep = Teleport.find(1000012)
+        assert classify_teleport_icon(main.device.image, view.screen(*wolf.position), wolf.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, view.screen(*deep.position), deep.kind) is None
+
+    @image('map/bigmap/village.webp')
+    def test_village_and_edge_cases(self, main: BigMap):
+        view = locate_texture(main.device.image, VILLAGE)
+        village = Teleport.find(2000001)
+        assert classify_teleport_icon(main.device.image, view.screen(*village.position), village.kind) == 'activated'
+        assert classify_teleport_icon(main.device.image, (640, 360), 'gate') is None
+        assert classify_teleport_icon(main.device.image, (-50, -50), 'star_node') is None
+
+    @image('map/bigmap/fris_storm_edge.webp')
+    def test_fris_simple_activated(self, main: BigMap):
+        view = locate_texture(main.device.image, FRIS)
+        gondolo = Teleport.find(1010001)
+        assert classify_teleport_icon(main.device.image, view.screen(*gondolo.position), gondolo.kind) == 'activated'

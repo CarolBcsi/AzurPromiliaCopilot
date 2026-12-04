@@ -119,11 +119,11 @@ class MapControl(NavState):
     # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
     # way across; one that did not is a stuck walk there, marked so the plan stops using it
     LINK_TAKEOFF = 1.
-    PAD_TAKEOFF = 1.2
-    PAD_CROSS = 4.
+    PAD_TAKEOFF = 2.0
+    PAD_CROSS = 6.
     LINK_JUMPS = {'jump': 2, 'gap': 2}
     LINK_JUMP_GAP = 0.35
-    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2, 'pad': 5.0}
+    LINK_HOLD = {'jump': 1.0, 'gap': 1.0, 'drop': 1.2, 'pad': 8.0}
     LINK_ACROSS = 0.8
     # Seconds at most at a walk towards the landing before a jump, until the player's arrow is this close to it;
     # at most this long for her to stand after
@@ -1146,14 +1146,14 @@ class MapControl(NavState):
         self.nav_height_set((prev + height) if prev is not None and height else None, landing)
 
     def _nav_link_pad(self, takeoff, landing, height=0.):
-        """Step onto a jump/bounce pad center and wait for launch and landing near `landing`."""
+        """Jump onto a bounce mushroom / jump pad center and wait for launch and landing near `landing`."""
         joystick = self.joystick
         joystick.camera = self.map_camera or 0.
         last = here = None
         launched = False
-        nudged = 0.
+        jumped = 0.
         try:
-            for _ in self.loop(timeout=self.LINK_HOLD.get('pad', 5.), skip_first=False):
+            for _ in self.loop(timeout=self.LINK_HOLD.get('pad', 8.), skip_first=False):
                 fix = self.minimap.update(self.device.image, rotation=False).position
                 if fix is not None:
                     last, here = here, fix
@@ -1166,14 +1166,16 @@ class MapControl(NavState):
                         break
                     continue
                 to_takeoff = distance(here, takeoff)
-                if to_takeoff > 1.5 and to_landing < distance(takeoff, landing) * 0.7:
+                if to_takeoff > 2.5 and to_landing < distance(takeoff, landing) * 0.7:
                     launched = True
                     joystick.release()
-                elif not launched and to_takeoff > 0.5:
+                elif not launched:
                     now = time.time()
-                    if now - nudged >= 0.4:
-                        joystick.steer(bearing(here, takeoff), run=False)
-                        nudged = now
+                    if to_takeoff > 0.35:
+                        joystick.steer(bearing(here, takeoff), run=to_takeoff > 1.2)
+                    if now - jumped >= 1.1:
+                        joystick.jump()
+                        jumped = now
                 else:
                     joystick.release()
         finally:

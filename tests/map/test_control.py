@@ -867,9 +867,13 @@ class TestLinks:
             camera = 0.
             steers = []
             releases = 0
+            jumps = 0
 
             def steer(self, b, run=False):
                 self.steers.append((round(b), run))
+
+            def jump(self):
+                self.jumps += 1
 
             def release(self):
                 self.releases += 1
@@ -885,11 +889,13 @@ class TestLinks:
                 return Result(positions.pop(0) if positions else (10.1, 0.))
 
         main.__dict__['minimap'] = Tracker((0.9, 0.))
-        main.__dict__['joystick'] = Joystick()
+        joy = Joystick()
+        main.__dict__['joystick'] = joy
         main.device.screenshot = lambda: main.device.image
         main.nav_height_set(274.1, (0., 0.))
         takeoff = LinkPoint(0., 0., 'pad', 13.3)
         assert main.nav_link('pad', takeoff, (10., 0.)) == 'over'
+        assert joy.jumps >= 1
         assert main.nav_stats.get('link_pad_ok') == 1
         assert abs(main.nav_height - 287.4) < 0.05
 
