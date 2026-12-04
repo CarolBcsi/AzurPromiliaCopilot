@@ -80,6 +80,10 @@ FOLLOW_LEG = 30
 FOLLOW_BEHIND = 3
 FOLLOW_ARRIVE = 2.
 FOLLOW_SLACK = 2.
+# Metres a second an NPC walks at most, degrees off the view a held star is behind her, seconds of a whole follow
+FOLLOW_NPC_SPEED = 3.
+FOLLOW_BEHIND_BEARING = 120
+FOLLOW_TIMEOUT = 480
 # Walking to the HUD marker: metres to it that count as there (the step's row ends the walk before: 进入庄园 showed
 # at 2 m, live 12-04), seconds at most, seconds without the distance falling that count as a stall, stalls before
 # giving up
@@ -921,12 +925,14 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 self.story_blocker = 'follow'
                 return
         timer = Timer(FOLLOW_WAIT).start()
+        # the whole follow, the waits reset by progress included
+        limit = Timer(FOLLOW_TIMEOUT).start()
         pathed = False
-        # The NPC's path in the data, a point a metre, and how far along it the NPC was seen last
+        # The NPC's path in the data, a point a metre, how far along it the NPC was seen last and when
         path = path_densify([xz(p) for p in objective.path_points]) \
             if objective.path_points and objective.plane and load_walk(objective.plane) is not None else []
-        along = 0
-        while not timer.reached():
+        along, seen = 0, 0.
+        while not timer.reached() and not limit.reached():
             new = self.story_tracker()
             if new is None or (new.target is not None and not new.same(state)):
                 return
@@ -940,11 +946,23 @@ class StoryQuest(StoryCraft, GameTime, QuestJournal, FieldCombat, World):
                 # map's (live 12-04: 新芽山谷 -> 弗利斯城邦, the follow fell back to a straight walk into a wall)
                 here = self.world_locate(timeout=2) or self.world_position()
                 if here is not None and here[0].id == objective.plane:
-                    along = follow_point(path, here[1], marker.distance, start=along)
+                    now = time.time()
+                    if marker.held and abs(marker.bearing) > FOLLOW_BEHIND_BEARING:
+                        # Behind her: she went past it (live 12-04: run ahead of 小麦穗 to the end of her path),
+                        # back from where she is on the path
+                        mine = min(range(len(path)), key=lambda i: math.dist(path[i], here[1]))
+                        found = follow_point(path[mine::-1], here[1], marker.distance)
+                        npc = mine - found
+                    else:
+                        # It walks a few metres a second at most: not farther on than that since it was seen
+                        end = len(path) if not seen else along + int(FOLLOW_NPC_SPEED * (now - seen)) + 1
+                        npc = follow_point(path[:end], here[1], marker.distance, start=min(along, end - 1))
+                    if npc > along:
+                        timer.reset()
+                    along, seen = npc, now
                     behind = path[max(along - FOLLOW_BEHIND, 0)]
                     logger.info(f'Story follow: the NPC at {along} m of its path, {marker.distance} m off')
-                    if self.world_goto(objective.plane, behind, threshold=FOLLOW_ARRIVE):
-                        timer.reset()
+                    self.world_goto(objective.plane, behind, threshold=FOLLOW_ARRIVE)
                     if self.story_blocker:
                         return
                     continue
