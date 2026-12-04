@@ -1,0 +1,130 @@
+"""
+The production panel (tasks/home/panel.py) driven through its loops on the frames of the live panels: the cooking pot
+on 近期 and on 全部, the card of a product at the quantities 29 and 1, the input box of Android.
+"""
+import os
+
+import numpy as np
+from alasio.base.image.imfile import image_load
+
+from module.config.config import Config
+from tasks.home.cook import COOK_TAB_ALL, COOK_TABS
+from tasks.home.panel import PanelTabs, ProductionPanel
+from tests.sim import SimDevice
+
+FOLDER = os.path.join(os.path.dirname(__file__), '..', '..', 'collection', 'home')
+
+
+def frame(name):
+    return image_load(os.path.join(FOLDER, f'{name}.webp'))
+
+
+class SimCook(SimDevice):
+    """
+    The pot: on 近期 with 小份波波饼 selected (cook_idle), on 全部 with 玉米煎饼 selected (cook_tab_all); a tap on a
+    tab shows it, a tap on the cell of 小份波波饼 selects it.
+    """
+
+    def __init__(self, clock, tab=0):
+        self.tab = tab
+        self.biscuit = tab == 0
+        self.frames = {'idle': frame('cook_idle'), 'all': frame('cook_tab_all')}
+        super().__init__(clock)
+
+    def render(self):
+        # cook_idle is the only frame with 小份波波饼 on the card, its tab is 近期
+        return self.frames['idle' if self.biscuit else 'all']
+
+    def on_click(self, button):
+        if button.name == 'PANEL_TAB_1':
+            self.tab, self.biscuit = 1, False
+        elif button.name == 'PANEL_TAB_0':
+            self.tab, self.biscuit = 0, True
+        elif button.name == 'RECIPE_小份波波饼':
+            self.biscuit = True
+
+
+class SimCard(SimDevice):
+    """
+    The card of a product: 29 typed into it (produce_quantity_29), MIN sets 1 (produce_stove, 细碎的星结之辉 that
+    needs 1 element particle and 15 of a material); the field opens the input box, the text typed is shown.
+    """
+
+    def __init__(self, clock, quantity=29):
+        self.quantity = quantity
+        self.ime = False
+        self.frames = {29: frame('produce_quantity_29'), 1: frame('produce_stove')}
+        super().__init__(clock)
+
+    def render(self):
+        if self.ime:
+            # the input box covers the game
+            return np.zeros((720, 1280, 3), dtype=np.uint8)
+        return self.frames[self.quantity]
+
+    def on_click(self, button):
+        if button.name == 'PANEL_MIN':
+            self.quantity = 1
+        elif button.name == 'PANEL_QUANTITY':
+            self.ime = True
+
+    def is_ime_shown(self):
+        return self.ime
+
+    def input_text(self, text, name='INPUT_TEXT', clear=True):
+        super().input_text(text, name)
+        self.quantity = int(text) if int(text) in self.frames else self.quantity
+        self.ime = False
+
+
+def panel(device):
+    return ProductionPanel(Config('template'), device=device)
+
+
+def names(device):
+    return [str(getattr(b, 'name', b)) for b in device.clicks]
+
+
+class TestSelect:
+    def test_on_its_tab(self, clock):
+        # 全部 shown, 玉米煎饼 on the card: the cell of 小份波波饼 is tapped, no tab
+        device = SimCook(clock, tab=1)
+        assert panel(device).panel_select('小份波波饼', tab=COOK_TAB_ALL, tabs=COOK_TABS)
+        assert names(device) == ['RECIPE_小份波波饼']
+
+    def test_selected(self, clock):
+        device = SimCook(clock, tab=0)
+        assert panel(device).panel_select('小份波波饼', tab=COOK_TAB_ALL, tabs=COOK_TABS)
+        assert device.clicks == []
+
+    def test_tab(self, clock):
+        # 近期 shown, 全部 asked: the tab, then the recipe of 全部 is on the card
+        device = SimCook(clock, tab=0)
+        main = panel(device)
+        PanelTabs(COOK_TABS).set(COOK_TAB_ALL, main=main)
+        assert names(device) == ['PANEL_TAB_1']
+        assert main.panel_select('玉米煎饼', tab=COOK_TAB_ALL, tabs=COOK_TABS)
+
+
+class TestQuantity:
+    def test_min(self, clock):
+        device = SimCard(clock, quantity=29)
+        main = panel(device)
+        assert main.panel_quantity_min()
+        assert names(device) == ['PANEL_MIN']
+        # already 1: nothing tapped
+        device.clicks = []
+        assert main.panel_quantity_min()
+        assert device.clicks == []
+
+    def test_card(self, clock):
+        # the counters at the quantity 1: 1 element particle, 15 of the material
+        device = SimCard(clock, quantity=29)
+        stock, materials = panel(device).panel_card([15, 1])
+        assert materials == [(1393, 1), (3436, 15)]
+
+    def test_type(self, clock):
+        device = SimCard(clock, quantity=1)
+        assert panel(device).panel_set_quantity(29)
+        assert device.texts == ['29']
+        assert names(device) == ['PANEL_QUANTITY']

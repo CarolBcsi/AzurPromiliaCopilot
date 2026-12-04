@@ -79,6 +79,13 @@
         "en-US": "Crisis"
       }
     },
+    "card-Abyss-Abyss": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "日渡尘影",
+        "en-US": "Sunset Echoes (日渡尘影)"
+      }
+    },
     "card-WorldFight-WorldFight": {
       "scheduler": true,
       "i18n": {
@@ -134,22 +141,10 @@
         "en-US": "Cultivate fields"
       }
     },
-    "card-Home-HomeCook": {
-      "i18n": {
-        "zh-CN": "烹饪锅",
-        "en-US": "Cooking pot"
-      }
-    },
     "card-Home-HomeFeed": {
       "i18n": {
         "zh-CN": "奇波餐桌",
         "en-US": "Food table"
-      }
-    },
-    "card-Home-HomeHatch": {
-      "i18n": {
-        "zh-CN": "孵化桩",
-        "en-US": "Hatchery"
       }
     },
     "card-Home-HomeLabour": {
@@ -164,16 +159,31 @@
         "en-US": "Forge"
       }
     },
-    "card-Home-HomeProduce": {
-      "i18n": {
-        "zh-CN": "生产订单材料",
-        "en-US": "Make order goods"
-      }
-    },
     "card-Home-HomeOrder": {
       "i18n": {
         "zh-CN": "订单看板",
         "en-US": "Order board"
+      }
+    },
+    "card-HomeCook-HomeCook": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "烹饪锅",
+        "en-US": "Cooking pot"
+      }
+    },
+    "card-HomeHatch-HomeHatch": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "孵化桩",
+        "en-US": "Hatchery"
+      }
+    },
+    "card-HomeProduce-HomeProduce": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "生产订单材料",
+        "en-US": "Make order goods"
       }
     }
   },

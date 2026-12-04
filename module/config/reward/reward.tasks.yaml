@@ -7,8 +7,9 @@ DailyQuest:
 BattlePass:
   groups:
     Scheduler: SchedulerEnableU04
+    BattlePass:
   displays:
-    - [ { info: BattlePass }, Scheduler ]
+    - [ BattlePass, Scheduler ]
 
 Freebies:
   groups:

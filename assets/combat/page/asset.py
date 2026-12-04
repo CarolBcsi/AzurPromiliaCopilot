@@ -17,6 +17,17 @@ COMMISSION_CHECK = Asset(
         ),
     )
 )
+# Commission hub, tab 星协集会: label of the 日渡尘影 card
+COMMISSION_GOTO_ABYSS = Asset(
+    path=_path_, name='COMMISSION_GOTO_ABYSS',
+    button=(965, 300, 1195, 560),
+    template=lambda: (
+        Template(
+            area=(1100, 336, 1190, 372), color=(223, 220, 214)
+            # source='~a02_star_tab.webp'
+        ),
+    )
+)
 # Commission hub, tab 星协集会: label of the 危机讨伐 card
 COMMISSION_GOTO_CRISIS = Asset(
     path=_path_, name='COMMISSION_GOTO_CRISIS',

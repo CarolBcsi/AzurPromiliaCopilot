@@ -2,9 +2,13 @@ from alasio.base.servertime import ServerTime
 from alasio.ext.cache import cached_property
 
 from module.config._index.config_generated import ConfigGenerated
+from module.config.redirect import config_redirect
 
 
 class Config(ConfigGenerated):
+    # Configs whose moved groups were carried over in this process, see module/config/redirect.py
+    _redirected = set()
+
     @cached_property
     def servertime(self):
         """
@@ -13,6 +17,10 @@ class Config(ConfigGenerated):
         return ServerTime(8)
 
     def init_task(self, task=None):
+        # Values of groups that moved to another task are carried over before the rows are read, once
+        if not self._config_cached and self.config_name not in Config._redirected:
+            Config._redirected.add(self.config_name)
+            config_redirect(self)
         # The scheduler caches every (task, 'Scheduler') group while it picks the next task,
         # and init_task() skips cached keys, so a task that starts without waiting would get
         # an unbound default `config.Scheduler`. Drop the cache to bind it properly.

@@ -8,6 +8,7 @@ from assets.home.food.asset import FOOD_STAR
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home, page_home_food
+from tasks.home.base import home_arg, home_hours
 from tasks.home.keywords import HomeCooking, HomeFood
 from tasks.home.strip import HomeStrip, icon_family
 from tasks.item.keywords import Item
@@ -198,11 +199,11 @@ class HomeFeed(HomeStrip):
         Returns:
             int:
         """
-        conf = self.config.HomeFeed
         level = self.home_level()
         workers = level.worker_max - self.hub_chips.get('workers', 0) if level is not None else 0
-        need = int(workers * KIBO_SATIETY_PER_HOUR * self.config.Home.RunInterval * FEED_MARGIN)
-        target = max(conf.TargetSatiety, need)
+        # until the next feed of the Home task; HomeCook reads it too
+        need = int(workers * KIBO_SATIETY_PER_HOUR * home_hours(self.config) * FEED_MARGIN)
+        target = max(home_arg(self.config, 'HomeFeed', 'TargetSatiety', 1000), need)
         logger.attr('FeedTarget', f'{target} ({workers} workers)')
         return target
 

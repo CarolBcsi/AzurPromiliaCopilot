@@ -743,6 +743,102 @@
       }
     }
   },
+  "Abyss": {
+    "_info": {
+      "zh-CN": {
+        "name": "日渡尘影",
+        "help": "在星协集会的日渡尘影逐关挑战塑流圜影：日渡尘影没有自动战斗（通关过的关卡也没有），APC 手动打；输一关当天就不再挑战，第二天再试。每天再打一次没拿满三星的最低关卡。同一关两次没有收获（输了，或重打没多拿星）就等队伍里等级最低的成员升级，或两天后再试。领取首通奖励和星数奖励（奖励馈赠）。日渡尘影不消耗体力，不花秘虹晶、不买次数；恒溯圜影和汐变圜影需要两支队伍，暂不挑战"
+      },
+      "en-US": {
+        "name": "Sunset Echoes (日渡尘影)",
+        "help": "Clear the stages of 塑流圜影 in 日渡尘影 (星协集会) one after another. 日渡尘影 has no auto battle, not even on a cleared stage, so APC fights by hand; a lost stage ends the day and is tried again the next day. Once a day the lowest stage short of three stars is fought again. A stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest member of the team gains a level, or for two days. Claims the first-clear rewards and the star milestones (奖励馈赠). 日渡尘影 costs no stamina, never spends 秘虹晶 or buys attempts; 恒溯圜影 and 汐变圜影 take two teams and are not played yet"
+      }
+    },
+    "Preset": {
+      "zh-CN": {
+        "name": "预设编队",
+        "help": "关卡的队伍是空的时，用这个预设编队填上；已经配好的队伍不会改动，也不会修改任何预设编队",
+        "option_i18n": {
+          "1": "01",
+          "2": "02",
+          "3": "03",
+          "4": "04"
+        }
+      },
+      "en-US": {
+        "name": "Preset Team",
+        "help": "Fills the team of a stage from this 预设编队 row while it is empty; a team set on a stage is kept, no preset is edited",
+        "option_i18n": {
+          "1": "01",
+          "2": "02",
+          "3": "03",
+          "4": "04"
+        }
+      }
+    },
+    "SecondPreset": {
+      "zh-CN": {
+        "name": "第二队预设编队",
+        "help": "恒溯圜影和汐变圜影的关卡需要两支队伍，第二支用这个预设编队",
+        "option_i18n": {
+          "1": "01",
+          "2": "02",
+          "3": "03",
+          "4": "04"
+        }
+      },
+      "en-US": {
+        "name": "Second Preset Team",
+        "help": "Stages of 恒溯圜影 and 汐变圜影 take two teams, the second comes from this preset",
+        "option_i18n": {
+          "1": "01",
+          "2": "02",
+          "3": "03",
+          "4": "04"
+        }
+      }
+    }
+  },
+  "AbyssStars": {
+    "_info": {
+      "zh-CN": {
+        "name": "塑流圜影星数",
+        "help": "塑流圜影获得的星数，共 21 颗"
+      },
+      "en-US": {
+        "name": "塑流圜影 Stars",
+        "help": "Stars earned in 塑流圜影, 21 in all"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "星数", "help": ""},
+      "en-US": {"name": "Stars", "help": ""}
+    }
+  },
+  "AbyssRetriesToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日日渡尘影补星",
+        "help": "今天为了补星再次挑战的关卡数，每天一次，04:00 重置"
+      },
+      "en-US": {
+        "name": "日渡尘影 Star Retries Today",
+        "help": "Stages fought again today for their missing stars, one a day, resets at 04:00"
+      }
+    }
+  },
+  "AbyssLossesToday": {
+    "_info": {
+      "zh-CN": {
+        "name": "今日日渡尘影失败",
+        "help": "今天日渡尘影战斗失败的次数，失败一次就等到明天，04:00 重置"
+      },
+      "en-US": {
+        "name": "日渡尘影 Lost Today",
+        "help": "日渡尘影 fights lost today, one loss waits for tomorrow, resets at 04:00"
+      }
+    }
+  },
   "WorldFight": {
     "_info": {
       "zh-CN": {

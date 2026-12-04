@@ -41,7 +41,7 @@
     ],
     "config": {
       "task": ["Weekly", "Crisis", "WorldFight"],
-      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"]]
+      "group": [["Dungeon", "Dungeon"], ["Dungeon", "DungeonLossesToday"], ["Dungeon", "DungeonRunsToday"], ["Dungeon", "DungeonWeekMaterial"], ["Dungeon", "DungeonWeekWeapon"], ["Dungeon", "MainQuestWeek"], ["Dungeon", "PotionUsedToday"], ["Dungeon", "Scheduler"], ["Dungeon", "StaminaPotion"], ["Abyss", "Abyss"], ["Abyss", "AbyssStars"], ["Abyss", "Scheduler"]]
     }
   },
   "dashboard": {
@@ -95,7 +95,7 @@
       "home/home_i18n.json"
     ],
     "config": {
-      "task": ["Home"],
+      "task": ["Home", "HomeCook", "HomeHatch", "HomeProduce"],
       "group": []
     }
   },

@@ -16,9 +16,10 @@ class TestLine:
         assert hero.exp_to(31, 348, 50) == 58552
         assert hero.level_limit(22) == 50
         assert hero.level_limit(30) == 60
-        assert hero.level_limit(30, rank=0) == 50
-        assert hero.ranks[0].world_difficulty == 3
-        assert ('currency', 2, 20000) in hero.ranks[0].cost
+        # No breakthrough: the 星识等级 alone caps a character's level, no 世界难度 / 世界等级 involved
+        assert hero.ranks == ()
+        assert hero.level_limit(31, rank=0) == 60
+        assert hero.level_limit(40) == 70
 
     def test_level_after(self):
         hero = GrowLine.hero()

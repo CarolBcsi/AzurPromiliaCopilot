@@ -63,6 +63,13 @@ class ConfigGenerated(AlasioConfigBase):
     Crisis: "combat.Crisis"
     CrisisRunsToday: "combat.CrisisRunsToday"
 
+    # ----- Abyss -----
+    # Scheduler: "alasio.SchedulerU04"
+    Abyss: "combat.Abyss"
+    AbyssStars: "combat.AbyssStars"
+    AbyssRetriesToday: "combat.AbyssRetriesToday"
+    AbyssLossesToday: "combat.AbyssLossesToday"
+
     # ----- WorldFight -----
     # Scheduler: "alasio.SchedulerU04"
     WorldFight: "combat.WorldFight"
@@ -84,13 +91,22 @@ class ConfigGenerated(AlasioConfigBase):
     HomeCollect: "home.HomeCollect"
     HomeFarm: "home.HomeFarm"
     HomeBuild: "home.HomeBuild"
-    HomeCook: "home.HomeCook"
     HomeFeed: "home.HomeFeed"
-    HomeHatch: "home.HomeHatch"
     HomeLabour: "home.HomeLabour"
     HomeForge: "home.HomeForge"
-    HomeProduce: "home.HomeProduce"
     HomeOrder: "home.HomeOrder"
+
+    # ----- HomeCook -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeCook: "home.HomeCook"
+
+    # ----- HomeHatch -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeHatch: "home.HomeHatch"
+
+    # ----- HomeProduce -----
+    # Scheduler: "alasio.SchedulerU04"
+    HomeProduce: "home.HomeProduce"
 
     """
     ========== nav: gather ==========
@@ -107,6 +123,7 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- BattlePass -----
     # Scheduler: "alasio.SchedulerEnableU04"
+    BattlePass: "reward.BattlePass"
 
     # ----- Freebies -----
     # Scheduler: "alasio.SchedulerEnableU04"

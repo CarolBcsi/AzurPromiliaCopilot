@@ -10,6 +10,12 @@ from module.config.config_file import ConfigFile
 
 from tasks.map.control.control import MapControl, MountMotion
 from tasks.map.control.waypoint import Waypoint
+from tasks.map.route.walk import WalkPath
+
+
+def plan_of(points):
+    """A nav_plan() that plans points(start, end), a way on the mesh"""
+    return lambda a, b, plane=None, radius=0.: WalkPath(points(a, b), 'mesh')
 
 
 def crosses(p, q, a, b):
@@ -76,7 +82,7 @@ class Walker:
         """Over a link of the mesh to its landing"""
         self.links.append(kind)
         self.main.minimap.position = tuple(landing)
-        return True
+        return 'over'
 
     def back_off(self, heading, seconds=0.8):
         """Steps back 0.5 m, or not at all when trapped"""
@@ -132,6 +138,29 @@ class TestGotoAround:
         # On, off at the wall, then around on foot
         assert walker.mounts[:2] == [True, False]
         assert main.minimap.position == (-220., -540.)
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_no_way_is_not_walked(self, main: MapControl):
+        # Neither the mesh nor the grid has a way: no blind line, the caller chooses another start
+        walker = Walker(main, (-220., -612.))
+        main.nav_plan = lambda a, b, plane=None, radius=0.: WalkPath([], 'no_route', 'test')
+        assert main.goto(Waypoint((-220., -580.))) == ['unreachable']
+        assert walker.visited == [] and main.nav_stats.get('unreachable') == 1
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_plan_to_the_arrival_range(self, main: MapControl):
+        # The target inside a rock: the mesh's way ends next to it, walked to, then the target itself
+        walker = Walker(main, (-220., -612.))
+        radii = []
+
+        def nav_plan(a, b, plane=None, radius=0.):
+            radii.append(radius)
+            return WalkPath([(-221., -600.), (-221.5, -583.)], 'mesh')
+
+        main.nav_plan = nav_plan
+        assert main.goto(Waypoint((-220., -580.), threshold=2., blocked_threshold=3.5)) == ['arrive']
+        assert walker.visited == [(-221., -600.), (-221.5, -583.), (-220., -580.)]
+        assert radii == [3.5]
 
     @image('map/minimap/landing_wolf_icons.webp')
     def test_results_per_waypoint(self, main: MapControl):
@@ -280,7 +309,7 @@ class TestMountButton:
 class TestBackOff:
     @image('map/control/hud_on_foot.webp')
     def test_sides_when_the_way_back_is_blocked(self, main: MapControl):
-        """Straight back does not move (the follower kibo behind), the first side with a jump does"""
+        """Straight back does not move (the follower kibo behind), the first side with a dash does"""
         steps = []
 
         class Joystick:
@@ -289,8 +318,8 @@ class TestBackOff:
             def steer(self, bearing, run=False):
                 steps.append(bearing)
 
-            def jump(self):
-                steps.append('jump')
+            def dash(self):
+                steps.append('dash')
 
             def release(self):
                 pass
@@ -310,7 +339,7 @@ class TestBackOff:
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
         assert main.nav_back_off(0., seconds=0.3) == 1.
-        assert steps == [180., 90., 'jump']
+        assert steps == [180., 90., 'dash']
 
     @image('map/control/hud_on_foot.webp')
     def test_trapped(self, main: MapControl):
@@ -320,7 +349,7 @@ class TestBackOff:
             def steer(self, bearing, run=False):
                 pass
 
-            def jump(self):
+            def dash(self):
                 pass
 
             def release(self):
@@ -343,7 +372,7 @@ class TestRoadDetour:
         start, target = (137.3, -311.6), (229.3, -329.6)
         wall = ((150., -326.), (150., -250.))
         walker = Walker(main, start, walls=[wall])
-        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [tuple(b)])
         main.nav_block = lambda position, heading, wide=False: None
         roads = []
 
@@ -383,6 +412,81 @@ class TestGridCells:
             assert x0 <= x < x0 + 4 and z0 - 4 < z <= z0
 
 
+class TestReckonedStill:
+    @image('map/control/hud_on_foot.webp')
+    def test_relocated_at_the_same_spot_is_stuck(self, main: MapControl):
+        """
+        No fix of the minimap, reckoning walks on, the big map finds her at the same spot every time (homeicons,
+        12-04 in the homestead: pinned among buildings until GameTooManyClickError): stuck at the second fix
+        """
+        import time
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Result:
+            position = None
+            local = False
+            camera = None
+            rotation = None
+
+        class Tracker(FakeTracker):
+            def update(self, image, now=None, rotation=True):
+                return Result()
+
+            def reckon(self, position, radius, now=None):
+                pass
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.map_screenshot = lambda: time.time()
+        main.is_in_main = lambda: True
+        main.device.stuck_record_clear = main.device.click_record_clear = lambda: None
+        main.RECKON_RELOCATE = 0.3
+        fixes = []
+        main.nav_relocate = lambda: fixes.append(1) or (0.4, 0.2)
+        assert main._goto(Waypoint((0., 60.)), end=True) == ['stuck']
+        assert len(fixes) == 2 and main.nav_stats.get('relocate_still') == 1
+
+
+class TestGates:
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_closed_gates(self, main: MapControl):
+        """
+        The world gates that close ground stand unless provably open (no quest reader: all of them): the storm wall
+        before 迹影崖谷 until 歧路分途 node 4, the Suya poison boxes until 圣树的职责 node 11; the height-limit box
+        around 弗利斯城邦's arrival point closes nothing
+        """
+        from tasks.map.keywords import Teleport
+        from tasks.map.route.walk import BLOCKED
+        main.__dict__['minimap'] = FakeTracker((0., 0.))
+        assert {g.id for g in main.nav_gates_closed(100000)} == {200943, 1001409, 1800010, 1800017}
+        assert {g.id for g in main.nav_gates_closed(101000)} == {1400034}
+        landing = Teleport.find(1000005).landing
+        assert main.nav_gate_at(100000, landing).id == 200943
+        assert main.nav_gate_at(100000, (-220., -612.)) is None
+        assert main.nav_gate_at(101000, Teleport.find('弗利斯城·星脉节点').landing) is None
+        walk = main.nav_walk(100000)
+        assert walk.classes[walk.cell_of(*landing)[::-1]] == BLOCKED
+        # The storm wall taken down: its landing open (no poison box there)
+        main.nav_condition = lambda condition: True if condition == '12045#106019#4' else None
+        assert main.nav_gate_at(100000, landing) is None
+        walk = main.nav_walk(100000)
+        assert walk.classes[walk.cell_of(*landing)[::-1]] != BLOCKED
+        # Put up by a quest step the account provably has not done: not there
+        main.nav_condition = lambda condition: False if condition == '12045#102035#24' else None
+        assert main.nav_gates_closed(101000) == []
+
+
 class TestMarkSolid:
     @image('map/minimap/landing_wolf_icons.webp')
     def test_mark_has_no_gaps(self, main: MapControl):
@@ -410,7 +514,7 @@ class TestFollower:
         """Stuck twice at one spot: the follower goes away for the rest of the walk, and comes back at its end"""
         wall = ((-226., -560.), (-214., -560.))
         walker = Walker(main, (-220., -580.), walls=[wall])
-        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [tuple(b)])
         main.nav_block = lambda position, heading, wide=False: None
         walker.backed = 0.6
         states = []
@@ -438,7 +542,7 @@ class TestLinks:
             crossed.append((kind, tuple(takeoff), tuple(landing)))
             if ok:
                 main.minimap.position = tuple(landing)
-            return ok
+            return 'over' if ok else 'failed'
 
         main.nav_link = nav_link
         return crossed
@@ -448,7 +552,7 @@ class TestLinks:
         from tasks.map.route.navmesh import LinkPoint
         walker = Walker(main, (-220., -612.))
         takeoff, landing, target = LinkPoint(-220., -600., 'drop', -3.3), (-220., -598.), (-220., -580.)
-        main.nav_path = lambda a, b, plane=None: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)])
         crossed = self.links(main)
         assert main.goto(Waypoint(target)) == ['arrive']
         assert crossed == [('drop', (-220., -600.), landing)]
@@ -462,11 +566,11 @@ class TestLinks:
         takeoff, landing, target = LinkPoint(-220., -600., 'jump', 1.2), (-220., -597.), (-220., -580.)
         plans = []
 
-        def nav_path(a, b, plane=None):
+        def nav_path(a, b):
             plans.append(a)
             return [takeoff, landing, tuple(b)] if len(plans) == 1 else [tuple(b)]
 
-        main.nav_path = nav_path
+        main.nav_plan = plan_of(nav_path)
         marks = []
         main.nav_block = lambda position, heading, wide=False: marks.append(round(heading))
         crossed = self.links(main, ok=False)
@@ -481,7 +585,7 @@ class TestLinks:
         from tasks.map.route.navmesh import LinkPoint
         walker = Walker(main, (-220., -700.))
         takeoff, landing = LinkPoint(-220., -600., 'gap', 0.4), (-220., -598.)
-        main.nav_path = lambda a, b, plane=None: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [takeoff, landing, tuple(b)] if a[1] < -600.5 else [tuple(b)])
         self.links(main)
         assert main.goto(Waypoint((-220., -560.))) == ['arrive']
         assert walker.mounts[:2] == [True, False]
@@ -491,7 +595,7 @@ class TestLinks:
         """World's waypoints keep the LinkPoints of its plan: one result per waypoint, the link crossed between"""
         from tasks.map.route.navmesh import LinkPoint
         Walker(main, (-220., -612.))
-        main.nav_path = lambda a, b, plane=None: [tuple(b)]
+        main.nav_plan = plan_of(lambda a, b: [tuple(b)])
         crossed = self.links(main)
         takeoff = LinkPoint(-220., -600., 'drop', -3.3)
         result = main.goto(Waypoint(takeoff), Waypoint((-220., -598.)), Waypoint((-220., -580.)))
@@ -531,14 +635,93 @@ class TestLinks:
         main.__dict__['joystick'] = Joystick()
         main.device.screenshot = lambda: main.device.image
         main.LINK_HOLD = {'jump': 0., 'gap': 0., 'drop': 0.}
-        main.LINK_TURN = 0.
+        main.LINK_TURN = 0.3
+        main.LINK_SETTLE = 0.1
         takeoff = LinkPoint(0., 0., 'jump', 1.0)
         # Over: 2.5 m along a 2.2 m link
         landed['at'] = (2.5, 0.)
-        assert main.nav_link('jump', takeoff, (2.2, 0.))
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'over'
         # Face the landing at a walk, then run and jump
         assert actions == [('steer', 90, False), ('steer', 90, True), 'jump', 'release']
         # Against the wall at the take-off
         landed['at'] = (0.3, 0.)
-        assert not main.nav_link('jump', takeoff, (2.2, 0.))
-        assert main.nav_stats['link_jump'] == 2 and main.nav_stats['link_jump_ok'] == 1
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'failed'
+        # Far enough along, but 5.9 m off the line (the live check counted this one as over)
+        landed['at'] = (2.5, 5.9)
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'failed'
+        assert main.nav_stats['link_jump'] == 3 and main.nav_stats['link_jump_ok'] == 1
+        # Not across after the first jump: the second one in the air, the double jump; none once across
+        actions.clear()
+        main.LINK_HOLD = {'jump': 0.5, 'gap': 0.5, 'drop': 0.}
+        main.LINK_JUMP_GAP = 0.
+        landed['at'] = (0.3, 0.)
+        assert main.nav_link('jump', takeoff, (2.2, 0.)) == 'failed'
+        assert actions.count('jump') == 2
+        actions.clear()
+        landed['at'] = (2.5, 0.)
+        assert main.nav_link('gap', takeoff, (2.2, 0.)) == 'over'
+        assert actions.count('jump') == 1
+
+    @image('map/control/hud_on_foot.webp')
+    def test_nav_link_no_facing_no_jump(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+        actions = []
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                actions.append(('steer', round(bearing), run))
+
+            def jump(self):
+                actions.append('jump')
+
+            def release(self):
+                actions.append('release')
+
+        class Result:
+            position = (0., 0.)
+            # The arrow points elsewhere all the time
+            rotation = 270.
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                return Result()
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        main.LINK_TURN = 0.2
+        assert main.nav_link('gap', LinkPoint(0., 0., 'gap', 0.2), (2.2, 0.)) == 'alignment'
+        assert 'jump' not in actions and actions[-1] == 'release'
+
+    @image('map/control/hud_on_foot.webp')
+    def test_nav_link_no_fix_is_unknown(self, main: MapControl):
+        from tasks.map.route.navmesh import LinkPoint
+
+        class Joystick:
+            camera = 0.
+
+            def steer(self, bearing, run=False):
+                pass
+
+            def jump(self):
+                pass
+
+            def release(self):
+                pass
+
+        class Result:
+            position = None
+            rotation = None
+
+        class Tracker(FakeTracker):
+            def update(self, image, rotation=True):
+                return Result()
+
+        main.__dict__['minimap'] = Tracker((0., 0.))
+        main.__dict__['joystick'] = Joystick()
+        main.device.screenshot = lambda: main.device.image
+        main.LINK_HOLD = {'drop': 0.1}
+        main.LINK_SETTLE = 0.1
+        assert main.nav_link('drop', LinkPoint(0., 0., 'drop', -3.), (2.2, 0.)) == 'unknown'

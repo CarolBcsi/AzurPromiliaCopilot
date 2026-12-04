@@ -33,6 +33,10 @@ class TaskEntryGenerated(AlasioScheduler):
     ========== normal tasks ==========
     """
 
+    def Abyss(self):
+        from tasks.abyss.abyss import Abyss
+        Abyss(config=self.config, device=self.device).run()
+
     def BattlePass(self):
         from tasks.battle_pass.battle_pass import BattlePass
         BattlePass(config=self.config, device=self.device).run()
@@ -80,6 +84,18 @@ class TaskEntryGenerated(AlasioScheduler):
     def Home(self):
         from tasks.home.home import Home
         Home(config=self.config, device=self.device).run()
+
+    def HomeCook(self):
+        from tasks.home.home import HomeCookTask
+        HomeCookTask(config=self.config, device=self.device).run()
+
+    def HomeHatch(self):
+        from tasks.home.home import HomeHatchTask
+        HomeHatchTask(config=self.config, device=self.device).run()
+
+    def HomeProduce(self):
+        from tasks.home.home import HomeProduceTask
+        HomeProduceTask(config=self.config, device=self.device).run()
 
     def KiboCatch(self):
         from tasks.kibo.kibo import KiboCatch

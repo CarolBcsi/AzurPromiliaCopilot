@@ -31,6 +31,10 @@
     "zh-CN": "危机讨伐",
     "en-US": "Crisis"
   },
+  "Abyss": {
+    "zh-CN": "日渡尘影",
+    "en-US": "Sunset Echoes (日渡尘影)"
+  },
   "WorldFight": {
     "zh-CN": "野外头目",
     "en-US": "Field Elites"
@@ -50,6 +54,18 @@
   "Home": {
     "zh-CN": "家园",
     "en-US": "Homestead"
+  },
+  "HomeCook": {
+    "zh-CN": "烹饪锅",
+    "en-US": "Cooking pot"
+  },
+  "HomeHatch": {
+    "zh-CN": "孵化桩",
+    "en-US": "Hatchery"
+  },
+  "HomeProduce": {
+    "zh-CN": "生产订单材料",
+    "en-US": "Make order goods"
   },
   "KiboCatch": {
     "zh-CN": "星结奇波",
