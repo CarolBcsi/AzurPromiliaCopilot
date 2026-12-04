@@ -316,6 +316,16 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
     """
     sf = ShopFilter(filter_text)
     cheapest = cheapest_tiers([o.goods for o in offers])
+    perm_slot = next(
+        (i for i, (kind, arg1, arg2) in enumerate(sf.rules)
+         if (kind == 'period' and arg1 == 'permanent')
+         or (kind == 'class_period' and arg2 == 'permanent')),
+        None,
+    )
+    kibo_slot = next(
+        (i for i, (kind, arg1, _) in enumerate(sf.rules) if kind in ('class', 'class_period') and arg1 == 'kibo'),
+        None,
+    )
     # (sort key, goods, purchases at most)
     candidates = []
     for offer in offers:
@@ -333,12 +343,19 @@ def plan_purchase(offers, balance, filter_text=FILTER_DEFAULT, steady=True, leve
         if slot is None:
             if want <= 0:
                 continue
-            slot = len(sf.rules)
+            if goods.period == 'permanent' and perm_slot is not None:
+                slot = perm_slot
+            elif kibo_slot is not None:
+                slot = kibo_slot
+            else:
+                slot = len(sf.rules)
         min_price = cheapest[tuple(goods.item[:2])]
         if not expensive and goods.period != 'permanent' and goods.price >= EXPENSIVE_TIER * min_price > 0:
             continue
+        # Respect the ShopFilter slot order (so `permanent` and explicit overrides stay intact);
+        # within the same slot, KiboPlanner-wanted items bubble ahead of generic items.
         want_tier = 0 if want > 0 else 1
-        key = (1, want_tier, slot, -want, sf.class_rank(cls), PERIOD_ORDER.get(goods.period, 3))
+        key = (1, slot, want_tier, -want, sf.class_rank(cls), PERIOD_ORDER.get(goods.period, 3))
         # the better good first, then within one item its cheapest tier
         tail = (-goods.rarity, goods.price, goods.order, goods.id)
         if cls == 'eggs':

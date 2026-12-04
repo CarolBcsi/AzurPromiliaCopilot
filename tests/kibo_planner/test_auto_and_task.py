@@ -154,3 +154,22 @@ class TestCustomButterflyFactorFarmAndTask:
         dash = dashboard_values(saved)
         assert dash['KiboPlanOverall']['Progress'] == 0
         assert dash['KiboPlanAction']['Total'] == 0
+
+    def test_auto_pillar1_team_kibo_level(self, tmp_path, monkeypatch):
+        cfg = _make_isolated_config(tmp_path, monkeypatch, mode='auto')
+        plan_save(
+            cfg,
+            Plan(
+                player_level=32,
+                characters=[CharacterState(name='星临者', level=52, exp=0, kibo=50)],
+                stock={('common_item', 1700001): 10},
+            ),
+        )
+        plan = synthesize_plan(cfg)
+        assert len(plan.goals) == 1
+        g = plan.goals[0]
+        assert g.pillar == 1 and g.kind == 'combat_build'
+        assert g.current_level == 50 and g.target_level == 60
+        assert ('exp', 'kibo') in g.needs and g.needs[('exp', 'kibo')] == 36330
+        dash = dashboard_values(plan)
+        assert dash['KiboPlanGoal1']['Value'] == 50 and dash['KiboPlanGoal1']['Total'] == 60

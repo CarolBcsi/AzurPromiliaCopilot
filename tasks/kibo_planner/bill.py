@@ -106,32 +106,33 @@ def goal_bill(goal: KiboGoal, player_level: int = 0) -> Dict[tuple, int]:
         add_all(catalog.exp_cost(max(1, goal.current_level), max(0, goal.current_exp), target_lv))
 
         # Evolution stones when upgrading from pre-evolution stage
-        if goal.current_species_id > 0:
-            evo_from = goal.current_species_id
-        else:
-            evo_from = goal.routes[0].species_id if goal.routes else 0
-        if evo_from and evo_from != species_id:
-            add_all(catalog.evolution_cost(species_id, from_species_id=evo_from))
+        if species_id > 0:
+            if goal.current_species_id > 0:
+                evo_from = goal.current_species_id
+            else:
+                evo_from = goal.routes[0].species_id if goal.routes else 0
+            if evo_from and evo_from != species_id:
+                add_all(catalog.evolution_cost(species_id, from_species_id=evo_from))
 
-        # StarSoul upgrade costs gated by level cap & optional max_nodes
-        max_nodes = goal.target_starsoul or None
-        ss = catalog.starsoul_cost(species_id, level_cap=target_lv, max_nodes=max_nodes)
-        if goal.owned_echoes > 0:
-            sp = KiboSpecies.instances.get(species_id)
-            if sp and sp.starsoul_item:
-                echo_key = ('common_item', sp.starsoul_item)
-                if echo_key in ss:
-                    ss[echo_key] = max(ss[echo_key] - goal.owned_echoes, 0)
-                    if ss[echo_key] == 0:
-                        del ss[echo_key]
-        add_all(ss)
+            # StarSoul upgrade costs gated by level cap & optional max_nodes
+            max_nodes = goal.target_starsoul or None
+            ss = catalog.starsoul_cost(species_id, level_cap=target_lv, max_nodes=max_nodes)
+            if goal.owned_echoes > 0:
+                sp = KiboSpecies.instances.get(species_id)
+                if sp and sp.starsoul_item:
+                    echo_key = ('common_item', sp.starsoul_item)
+                    if echo_key in ss:
+                        ss[echo_key] = max(ss[echo_key] - goal.owned_echoes, 0)
+                        if ss[echo_key] == 0:
+                            del ss[echo_key]
+            add_all(ss)
 
-        # Sparring supply budget only (`1760000 潜能训练补给`, ZERO training sacrifice)
-        if goal.train_attempts > 0:
-            add_all(catalog.train_supply_cost(species_id, attempts=goal.train_attempts, recommend=True))
+            # Sparring supply budget only (`1760000 潜能训练补给`, ZERO training sacrifice)
+            if goal.train_attempts > 0:
+                add_all(catalog.train_supply_cost(species_id, attempts=goal.train_attempts, recommend=True))
 
-        if goal.target_potential > 1:
-            add_all(catalog.potential_fruit_cost(species_id, target_level=goal.target_potential))
+            if goal.target_potential > 1:
+                add_all(catalog.potential_fruit_cost(species_id, target_level=goal.target_potential))
 
     elif goal.kind == 'labour_build':
         # Optional light level-up + evolution if pre-evo caught

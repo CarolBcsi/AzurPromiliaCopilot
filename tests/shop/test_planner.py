@@ -219,10 +219,19 @@ class TestKiboPlannerShopHooks:
         plan502 = plan_purchase(offers(502), balance=500, level=25, kibo_wants={1760000: 1000})
         assert plan502[0][0].item[1] == 1760000
 
-        # In 200024 with kibo_wants={499002: 1}, 蝶变映镜 is bought while never buying unlimited/banned goods
-        plan200024 = plan_purchase(offers(200024), balance=16000, level=50,
+        # In 200024 once permanent goods are cleared, tight balance=16000 with kibo_wants buys 蝶变映镜 first
+        periodic_200024 = [o for o in offers(200024) if o.goods.period != 'permanent']
+        plan200024 = plan_purchase(periodic_200024, balance=16000, level=50,
                                    filter_text=SHINY_FILTER_DEFAULT, kibo_wants={499002: 1})
-        assert any(g.item and g.item[1] == 499002 for g, _ in plan200024)
+        assert plan200024[0][0].item[1] == 499002
+
+        # In ShopShiny (*SHINY), periodic kibo_wants (e.g. weekly 1600034) must NEVER jump ahead of permanent goods
+        plan_shiny = plan_purchase(offers(*SHINY), balance=99999999, level=50,
+                                   filter_text=SHINY_FILTER_DEFAULT, kibo_wants={1600034: 100})
+        periods = [g.period for g, _ in plan_shiny if goods_class(g) != 'gacha']
+        last_perm = max(i for i, p in enumerate(periods) if p == 'permanent')
+        first_non_perm = min(i for i, p in enumerate(periods) if p != 'permanent')
+        assert last_perm < first_non_perm
 
     def test_shop_clerk_loads_kibo_planner_hints(self, tmp_path, monkeypatch):
         from alasio.ext.path import PathStr

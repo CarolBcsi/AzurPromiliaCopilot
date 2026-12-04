@@ -105,41 +105,73 @@ def _pillar1_combat_goals(
     for idx, state in enumerate(planner_data.characters):
         if not state.kibo:
             continue
-        raw_sp = KiboSpecies.instances.get(state.kibo)
-        target_sp = catalog.final_species(state.kibo)
-        if raw_sp is None or target_sp is None or target_sp.id in seen_targets:
-            continue
-        seen_targets.add(target_sp.id)
+        kibo_species = int(getattr(state, 'kibo_species', 0) or 0)
+        if not kibo_species and state.kibo in KiboSpecies.instances:
+            kibo_species = int(state.kibo)
+        kibo_level = int(state.kibo) if (0 < int(state.kibo) < 1000 and state.kibo not in KiboSpecies.instances) else 1
 
-        routes = _to_routes(
-            catalog.species_routes(target_sp.id, include_family=True, unlocked_planes=unlocked_planes)
-        )
-        _check_route_warnings(target_sp.cn, routes, warnings)
-        # Active equipped team Kibo is already owned; only allocate StarSoul/EXP/Potential & Echo farming
-        done = 1 if (not codex.known or not codex.is_missing(target_sp.id)) else 0
-        tier, cards_needed = _primary_card_info(target_sp.id, routes, max(1 - done, 0))
-        goals.append(
-            KiboGoal(
-                goal_id=f'pillar1:{target_sp.id}',
-                pillar=1,
-                kind='combat_build',
-                species_id=target_sp.id,
-                species_name=target_sp.cn,
-                owner=state.name or f'角色{idx + 1}',
-                weight=max(1.0, 2.0 - 0.15 * idx),
-                target_count=1,
-                done_count=done,
-                current_species_id=state.kibo,
-                target_level=level_cap,
-                current_level=1,
-                target_starsoul=21,
-                train_attempts=train_attempts,
-                target_potential=target_potential,
-                card_tier=tier,
-                cards_needed=cards_needed,
-                routes=routes,
+        if kibo_species:
+            raw_sp = KiboSpecies.instances.get(kibo_species)
+            target_sp = catalog.final_species(kibo_species)
+            if raw_sp is None or target_sp is None or target_sp.id in seen_targets:
+                continue
+            seen_targets.add(target_sp.id)
+
+            routes = _to_routes(
+                catalog.species_routes(target_sp.id, include_family=True, unlocked_planes=unlocked_planes)
             )
-        )
+            _check_route_warnings(target_sp.cn, routes, warnings)
+            # Active equipped team Kibo is already owned; only allocate StarSoul/EXP/Potential & Echo farming
+            done = 1 if (not codex.known or not codex.is_missing(target_sp.id)) else 0
+            tier, cards_needed = _primary_card_info(target_sp.id, routes, max(1 - done, 0))
+            goals.append(
+                KiboGoal(
+                    goal_id=f'pillar1:{target_sp.id}',
+                    pillar=1,
+                    kind='combat_build',
+                    species_id=target_sp.id,
+                    species_name=target_sp.cn,
+                    owner=state.name or f'角色{idx + 1}',
+                    weight=max(1.0, 2.0 - 0.15 * idx),
+                    target_count=1,
+                    done_count=done,
+                    current_species_id=kibo_species,
+                    target_level=level_cap,
+                    current_level=kibo_level,
+                    target_starsoul=21,
+                    train_attempts=train_attempts,
+                    target_potential=target_potential,
+                    card_tier=tier,
+                    cards_needed=cards_needed,
+                    routes=routes,
+                )
+            )
+        elif 0 < kibo_level < level_cap:
+            # Planner currently records equipped kibo level (`state.kibo`) without species id;
+            # still plan exact Kibo EXP + Uni shortfall up to `level_cap`.
+            owner = state.name or f'角色{idx + 1}'
+            goals.append(
+                KiboGoal(
+                    goal_id=f'pillar1:team:{idx}',
+                    pillar=1,
+                    kind='combat_build',
+                    species_id=0,
+                    species_name='出战奇波',
+                    owner=owner,
+                    weight=max(1.0, 2.0 - 0.15 * idx),
+                    target_count=1,
+                    done_count=1,
+                    current_species_id=0,
+                    target_level=level_cap,
+                    current_level=kibo_level,
+                    target_starsoul=0,
+                    train_attempts=0,
+                    target_potential=0,
+                    card_tier='basic',
+                    cards_needed=0,
+                    routes=(),
+                )
+            )
     return goals
 
 
