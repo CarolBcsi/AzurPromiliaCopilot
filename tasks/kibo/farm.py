@@ -469,6 +469,7 @@ class KiboFarmMixin:
     """
     Continuous targeted species farming loop mixed into `KiboCatch`.
     """
+    BOSS_FAILURES_IN_ROW = 4
     _farm_target_spot = None
     _farm_boss_engaged = False
 
@@ -683,7 +684,7 @@ class KiboFarmMixin:
                     cd = (spot.reborn_seconds or 60) if outcome.status == 'died' else 15
                     cooldowns[spot.key] = now_fn() + cd
                     failures += 1
-                    if failures >= self.FAILURES_IN_ROW:
+                    if failures >= self.BOSS_FAILURES_IN_ROW:
                         logger.warning('Too many consecutive boss farm failures, stopping')
                         break
             else:

@@ -30,7 +30,7 @@ BOSS_HP_WIDTH = BOSS_HP_BAR[2] - BOSS_HP_BAR[0] + 1
 # Name above the top boss HP bar (element icon sits to the left of the name)
 OCR_BOSS_NAME = (480, 14, 800, 44)
 # Stage 2 throttling window: tap gently while `catch_hp < hp <= catch_hp + STAGE2_MARGIN`
-STAGE2_MARGIN = 0.15
+STAGE2_MARGIN = 0.30
 
 # Non-negotiable shiny / special keywords that must NEVER be attacked
 SPECIAL_BOSS_KEYWORDS = ('异色', '星彩', '珍迹', '闪光', '特殊')
@@ -385,12 +385,6 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
 
-                if not shiny_starlink and hasattr(self, 'field_tap'):
-                    # Snap camera onto the boss right before opening Star-link so crosshair starts dead-center
-                    from tasks.combat.field import FIGHT_LOCKON
-                    self.field_tap(FIGHT_LOCKON)
-                    time.sleep(0.25)
-
                 remaining = max(1, max_throws - throws_spent)
                 catch_res = self.catch(
                     card=card,
@@ -438,16 +432,41 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
 
-                # Back on world HUD after escape: wait briefly for the top boss HP bar to settle
+                # Back on world HUD after escape: wait briefly for the top boss HP bar (or catch notice) to settle
                 hp = boss_hp_ratio(self.device.image)
                 if hp is None and hasattr(self.device, 'screenshot'):
                     for _ in range(5):
+                        if hasattr(self, 'handle_catch_notice') and self.handle_catch_notice():
+                            logger.info(f'Boss {boss.cn} catch notice seen on HUD after Star-link exit -> caught')
+                            return BossCatchOutcome(
+                                status='caught',
+                                throws=len(throw_results),
+                                cards_spent=throws_spent,
+                                caught_kibo=self.caught_kibo or getattr(boss, 'pet_keyword', None),
+                                shiny_name=shiny_info['name'],
+                                screenshot=shiny_info['screenshot'],
+                                throw_results=throw_results,
+                            )
                         time.sleep(0.3)
                         self.device.screenshot()
                         hp = boss_hp_ratio(self.device.image)
                         if hp is not None:
                             break
                 if hp is None:
+                    last_entry = self.throws_log[-1] if getattr(self, 'throws_log', None) else {}
+                    if last_entry.get('result') == 'hit_failed' and float(last_entry.get('rate') or 0.0) >= 99.0:
+                        logger.info(
+                            f'Boss {boss.cn} vanished after {last_entry.get("rate")}% card hit -> caught'
+                        )
+                        return BossCatchOutcome(
+                            status='caught',
+                            throws=len(throw_results),
+                            cards_spent=throws_spent,
+                            caught_kibo=self.caught_kibo or getattr(boss, 'pet_keyword', None),
+                            shiny_name=shiny_info['name'],
+                            screenshot=shiny_info['screenshot'],
+                            throw_results=throw_results,
+                        )
                     logger.info(f'Boss {boss.cn} HP bar gone after throw without capture -> died')
                     return BossCatchOutcome(
                         status='died',

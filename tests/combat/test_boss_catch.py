@@ -284,10 +284,10 @@ class TestFieldCatchHpAndShinyGuard:
         main = field(clock, next_frame)
         orig_step = main.control_step
 
-        def spy_step(bars, approach=False, throttle=False):
+        def spy_step(bars, approach=False, throttle=False, no_burst=False):
             throttles.append(throttle)
             main.inputs.append(('step', throttle))
-            return orig_step(bars, approach=approach, throttle=throttle)
+            return orig_step(bars, approach=approach, throttle=throttle, no_burst=no_burst)
 
         main.control_step = spy_step
         butterfly = WorldBoss.find('WorldBoss_1001004')

@@ -955,6 +955,9 @@ class KiboCatchUI(UI):
                 logger.info('Star-link success')
                 result = 'caught'
                 continue
+            if thrown and result is None and self.handle_catch_notice():
+                result = 'caught'
+                continue
             if self.is_in_main():
                 if result is not None:
                     break

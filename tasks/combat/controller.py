@@ -1089,7 +1089,7 @@ class CombatController:
     One look, one input
     """
 
-    def control_step(self, bars, approach=False, throttle=False):
+    def control_step(self, bars, approach=False, throttle=False, no_burst=False):
         """
         One look of the fight by hand and the one input it calls for.
 
@@ -1098,6 +1098,8 @@ class CombatController:
             approach (bool): 前往调查 shows and nothing to fight: walk to it
             throttle (bool): Stage 2 WorldBoss weakening (near `catch_hp`): release holds, suppress
                 skills / ultimates / kibo bursts / offensive switches, and use spaced light basic taps
+            no_burst (bool): Suppress ultimate and kibo bursts even during Stage 1 weakening so
+                over-leveled teams do not burst a WorldBoss from >50% straight to 0%
 
         Returns:
             str: The input made
@@ -1144,7 +1146,8 @@ class CombatController:
         else:
             skill = (not throttle and self._field_skill.reached()
                      and now - self._control_arrived >= IDENTIFY_WAIT and now >= self._control_transit)
-        plan = self.control_plan(member, now, ultimate=ultimate) if (not approach and not throttle) else None
+        plan = self.control_plan(member, now, ultimate=ultimate and not no_burst) if (
+            not approach and not throttle) else None
         # A held attack: the empowered attacks of a state (涂山小玉 与君结缘), a heavy attack derived after a skill
         state_hold = self.control_state_hold and member is not None and member.profile.state_hold \
             and now < member.state_until - STATE_MARGIN
@@ -1188,11 +1191,11 @@ class CombatController:
             else:
                 self.control_tap(FIGHT_ATTACK)
                 action = 'followup'
-        elif self._control_wants('ultimate', ultimate, now):
+        elif not no_burst and self._control_wants('ultimate', ultimate, now):
             self.control_tap(FIGHT_ULTIMATE)
             self._control_sent('ultimate', now)
             action = 'ultimate'
-        elif self._control_wants('kibo', kibo, now):
+        elif not no_burst and self._control_wants('kibo', kibo, now):
             self.control_tap(FIGHT_KIBO)
             self._control_sent('kibo', now)
             action = 'kibo'

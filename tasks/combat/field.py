@@ -337,7 +337,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self.field_retreat()
                             result = 'shiny'
                             break
-                    if catch_hp > 0 and boss_hp <= catch_hp:
+                    if catch_hp > 0 and 0.0 < boss_hp <= catch_hp:
                         self.control_release()
                         if self.is_auto_fighting():
                             # Take control from native auto battle without hitting the boss
@@ -398,7 +398,10 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                         self._manual_locked = False
                         continue
                     throttle = bool(catch_hp > 0 and boss_hp is not None and boss_hp <= catch_hp + STAGE2_MARGIN)
-                    self.control_step(bars, throttle=throttle)
+                    if catch_hp > 0:
+                        self.control_step(bars, throttle=throttle, no_burst=True)
+                    else:
+                        self.control_step(bars, throttle=throttle)
                     continue
 
                 # Nothing fights on screen: nothing is pressed, what attacks shows up again with its bar or the counter
