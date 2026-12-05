@@ -33,6 +33,9 @@ DAILY_RESET_HOUR = 4
 # A failed target is tried again after this many seconds; after MAX_FAILS failures in a row it waits until it
 # would have respawned
 FAILED_RETRY = 1800
+# A skipped target (e.g. map puzzle needing a different element Kibo) rests this long before retry so
+# marathon runs do not loop on it endlessly, without counting toward unreachable days
+SKIPPED_RETRY = 3600
 MAX_FAILS = 3
 # Failed on this many server days without being taken in between: unreachable for UNREACHABLE_SECONDS
 UNREACHABLE_DAYS = 2
@@ -153,6 +156,20 @@ class RouteRecord:
             out['until'] = int(now + FAILED_RETRY if until == NEVER else until)
         else:
             out['until'] = int(now + FAILED_RETRY)
+        self.entries[target.key] = out
+
+    def skipped(self, target, now=None, cooldown=SKIPPED_RETRY):
+        """
+        The target was reached and intentionally skipped (e.g. a map puzzle requiring a different Kibo element).
+        Rests for `cooldown` seconds without incrementing failure days or marking permanently unreachable.
+        """
+        now = time.time() if now is None else now
+        entry = self.entries.get(target.key, {})
+        out = {'status': 'skipped', 'time': int(now), 'until': int(now + cooldown)}
+        if entry.get('days'):
+            out['days'] = list(entry['days'])
+        if entry.get('taken'):
+            out['taken'] = entry['taken']
         self.entries[target.key] = out
 
     def available(self, target, now=None):

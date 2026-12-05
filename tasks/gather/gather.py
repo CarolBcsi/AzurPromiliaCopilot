@@ -39,6 +39,8 @@ OPTION_EGG = 'GatherEgg'
 OPTION_NEEDS = 'GatherNeeds'
 # An egg the server placed and the big map showed is gone once taken (the server places others)
 EGG_DYNAMIC_MERGE = 8.
+# Minimum bigmap icon similarity for dynamic egg markers: filters featureless-oval false positives (0.72-0.84)
+EGG_MARKER_SIMILARITY = 0.88
 # Metres from an egg that count as arrived, its row shows within 1 m
 EGG_THRESHOLD = 0.8
 # MapMarkerType of the eggs on the big map
@@ -114,6 +116,11 @@ class Gather(World, GatherInteract):
             str: 'done', 'failed' if nothing to gather showed up, 'skip'
         """
         result = self.gather_interact(stop)
+        if result == 'failed' and stop.target is not None and stop.target.kind == 'kibo_egg' and stop.target.reborn:
+            # Respawning wild egg nests (20/51 or 30/47 active per 3-day cycle) are empty on most visits:
+            # return 'skip' so empty nests never trigger FAILURES_IN_ROW abort or 14-day unreachable bans
+            logger.info(f'GatherEgg: respawning nest {stop.target.key} has no egg active right now, skipping')
+            return 'skip'
         if result == 'done' and stop.target is not None and self.gather_toast_text:
             text = self.gather_toast_text
             for item in SPAWNER_ITEMS.get(stop.target.spawner, []):
@@ -136,15 +143,18 @@ class Gather(World, GatherInteract):
         """
         kind = MapMarkerType.find(EGG_MARKER_TYPE)
         markers = self.bigmap_scan(MapPlane.find(plane), kinds=[kind])
-        eggs = [m.position for m in markers if m.kind is kind and not m.static and m.position is not None]
+        eggs = [
+            m.position for m in markers
+            if m.kind is kind and not m.static and m.position is not None and m.similarity >= EGG_MARKER_SIMILARITY
+        ]
         logger.attr('GatherEggMarkers', len(eggs))
         return eggs
 
-    def gather_egg_targets(self, plane, include_reborn=True):
+    def gather_egg_targets(self, plane, include_reborn=True, scan_bigmap=True):
         """
-        Wild Kibo Eggs on `plane`, combining all three authoritative sources:
+        Wild Kibo Eggs on `plane`, combining authoritative sources:
         1. Static permanent `kibo_egg` placements from `objects.json` (11 across both open-world planes)
-        2. Live server-placed egg markers detected on the big map (`bigmap_egg_markers(plane)`), snapped to
+        2. Optional live server-placed egg markers detected on the big map (`bigmap_egg_markers(plane)`), snapped to
            known 3D nest heights via `snap_egg_height()`
         3. All 98 respawning `world_reborn_pos` Group 1501 / 1502 egg nests (`reborn_egg_targets(plane)`,
            51 in 新芽山谷 + 47 in 弗利斯城邦, 70 h / 3-day cycle) when `include_reborn=True`
@@ -154,17 +164,18 @@ class Gather(World, GatherInteract):
         """
         targets = list(select_targets(plane, categories=['kibo_egg']))
         known = [t.position for t in targets]
-        for position in self.bigmap_egg_markers(plane):
-            if all(math.dist(position, p) > EGG_DYNAMIC_MERGE for p in known):
-                targets.append(RouteTarget(
-                    position=tuple(position),
-                    kind='kibo_egg',
-                    object_id=0,
-                    spawner=0,
-                    plane=plane,
-                    height=snap_egg_height(plane, position),
-                ))
-                known.append(tuple(position))
+        if scan_bigmap:
+            for position in self.bigmap_egg_markers(plane):
+                if all(math.dist(position, p) > EGG_DYNAMIC_MERGE for p in known):
+                    targets.append(RouteTarget(
+                        position=tuple(position),
+                        kind='kibo_egg',
+                        object_id=0,
+                        spawner=0,
+                        plane=plane,
+                        height=snap_egg_height(plane, position),
+                    ))
+                    known.append(tuple(position))
         if include_reborn:
             for egg in reborn_egg_targets(plane):
                 if all(math.dist(egg.position, p) > EGG_DYNAMIC_MERGE for p in known):
@@ -241,7 +252,9 @@ class Gather(World, GatherInteract):
         if chosen.eggs:
             egg_deadline = min(deadline, now + self.config.Gather.EggTimeLimit * 60)
             for plane in planes:
-                run = self.gather_targets(plane, self.gather_egg_targets(plane), record, egg_deadline, label='eggs')
+                # Known planes already have all 98 3D reborn nests; skip multi-minute bigmap scan there
+                egg_targets = self.gather_egg_targets(plane, scan_bigmap=not reborn_egg_targets(plane))
+                run = self.gather_targets(plane, egg_targets, record, egg_deadline, label='eggs')
                 eggs += run.done if run is not None else 0
         if needs:
             logger.attr('GatherNeeds', {item.cn: amount for item, amount in needs.items()})

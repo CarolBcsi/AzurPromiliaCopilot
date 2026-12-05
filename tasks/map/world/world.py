@@ -539,6 +539,9 @@ class World(MapControl, BigmapScan):
     Routes
     """
 
+    # Flush RouteRecord to disk every N stops (and after every leg) so marathon runs never lose progress
+    RECORD_SAVE_EVERY = 5
+
     def route_run(self, plan, handler, record=None, deadline=None, enough=None):
         """
         Run the legs of a RoutePlan.
@@ -605,67 +608,80 @@ class World(MapControl, BigmapScan):
         failures = 0
         via = []
         trapped = False
-        for stop in leg.stops:
-            if stop.is_via:
-                via.append(stop.position)
-                continue
-            if self._route_over(run, deadline):
-                return
-            if record is not None and not record.available(stop.target):
-                via = []
-                run.skipped += 1
-                continue
-            # On from where the stop before left her, or at a landing: where the mesh has no way on from there (a rock
-            # top, below a one-way drop; bench 12-03: 5 of 7 failed walks), where a landing is sooner, and after a
-            # stuck stop
-            begin = self.route_start(teleport, stop, trapped=trapped)
-            if begin is None:
-                via, trapped = [], False
-                run.unresolved += 1
-                continue
-            teleport, restart = begin
-            if restart is not None:
-                via = restart
-            start, started = self.minimap.position, time.time()
-            result = self.route_walk(via, stop)
-            via = []
-            if result == 'lost':
-                result = self.route_reteleport(teleport, stop)
-            elif result == 'unreachable':
-                # No way on from where the walk got (a fight moved her, a via point beyond a drop): once more from
-                # where world_start() says now
-                again = self.route_start(teleport, stop, trapped=True)
-                if again is not None:
-                    teleport = again[0]
-                    result = self.route_walk(again[1] or [], stop)
-            trapped = result == 'stuck'
-            self.route_walk_log(stop, result, start, started)
-            if result == 'arrive':
-                outcome = handler(stop)
-            elif result == 'lost':
-                logger.warning(f'Leg {leg.teleport.cn} lost, the rest of the leg is skipped')
-                run.failed += 1
-                if record is not None:
-                    record.failed(stop.target)
-                return
-            else:
-                outcome = self.handle_world_stuck(stop)
-            logger.info(f'Stop {stop}: {outcome}')
-            if outcome == DONE:
-                run.done += 1
-                failures = 0
-                if record is not None:
-                    record.done(stop.target)
-            elif outcome == FAILED:
-                run.failed += 1
-                failures += 1
-                if record is not None:
-                    record.failed(stop.target, reached=result == 'arrive')
-                if failures >= self.FAILURES_IN_ROW:
-                    run.aborted = 'failures'
+        dirty = 0
+        try:
+            for stop in leg.stops:
+                if stop.is_via:
+                    via.append(stop.position)
+                    continue
+                if self._route_over(run, deadline):
                     return
-            else:
-                run.skipped += 1
+                if record is not None and not record.available(stop.target):
+                    via = []
+                    run.skipped += 1
+                    continue
+                # On from where the stop before left her, or at a landing: where the mesh has no way on (a rock top,
+                # below a one-way drop; bench 12-03: 5 of 7 failed walks), where a landing is sooner, and after stuck
+                begin = self.route_start(teleport, stop, trapped=trapped)
+                if begin is None:
+                    via, trapped = [], False
+                    run.unresolved += 1
+                    continue
+                teleport, restart = begin
+                if restart is not None:
+                    via = restart
+                start, started = self.minimap.position, time.time()
+                result = self.route_walk(via, stop)
+                via = []
+                if result == 'lost':
+                    result = self.route_reteleport(teleport, stop)
+                elif result == 'unreachable':
+                    # No way on from where the walk got (a fight moved her, a via point beyond a drop): once more from
+                    # where world_start() says now
+                    again = self.route_start(teleport, stop, trapped=True)
+                    if again is not None:
+                        teleport = again[0]
+                        result = self.route_walk(again[1] or [], stop)
+                trapped = result == 'stuck'
+                self.route_walk_log(stop, result, start, started)
+                if result == 'arrive':
+                    outcome = handler(stop)
+                elif result == 'lost':
+                    logger.warning(f'Leg {leg.teleport.cn} lost, the rest of the leg is skipped')
+                    run.failed += 1
+                    if record is not None:
+                        record.failed(stop.target)
+                        dirty += 1
+                    return
+                else:
+                    outcome = self.handle_world_stuck(stop)
+                logger.info(f'Stop {stop}: {outcome}')
+                if outcome == DONE:
+                    run.done += 1
+                    failures = 0
+                    if record is not None:
+                        record.done(stop.target)
+                        dirty += 1
+                elif outcome == FAILED:
+                    run.failed += 1
+                    failures += 1
+                    if record is not None:
+                        record.failed(stop.target, reached=result == 'arrive')
+                        dirty += 1
+                    if failures >= self.FAILURES_IN_ROW:
+                        run.aborted = 'failures'
+                        return
+                else:
+                    run.skipped += 1
+                    if record is not None and stop.target is not None and hasattr(record, 'skipped'):
+                        record.skipped(stop.target)
+                        dirty += 1
+                if record is not None and dirty >= self.RECORD_SAVE_EVERY:
+                    record.save()
+                    dirty = 0
+        finally:
+            if record is not None and dirty:
+                record.save()
 
     def route_fallback(self, teleport, position):
         """

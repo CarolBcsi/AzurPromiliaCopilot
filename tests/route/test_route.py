@@ -300,6 +300,22 @@ def test_record_learns(tmp_path, monkeypatch):
     assert record.entries[fresh.key]['status'] == 'unreachable'
 
 
+def test_record_skipped_cooldown_never_unreachable(tmp_path):
+    from tasks.map.route.record import SKIPPED_RETRY
+    record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+    puzzle = target(9, 10, 20, kind='kibo_puzzle', reborn='')
+    day1, day2 = unix(2026, 12, 2, 10, 0), unix(2026, 12, 3, 10, 0)
+    record.skipped(puzzle, day1)
+    assert record.entries[puzzle.key]['status'] == 'skipped'
+    assert not record.available(puzzle, day1 + SKIPPED_RETRY - 1)
+    assert record.available(puzzle, day1 + SKIPPED_RETRY + 1)
+    # Skipping across multiple days never marks a puzzle permanently unreachable
+    record.skipped(puzzle, day2)
+    assert record.entries[puzzle.key]['status'] == 'skipped'
+    assert 'days' not in record.entries[puzzle.key]
+    assert record.available(puzzle, day2 + SKIPPED_RETRY + 1)
+
+
 """
 Real data
 """

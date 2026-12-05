@@ -102,6 +102,7 @@ READABLE_CLOSE = ClickButton((1114, 82, 1152, 118), name='READABLE_CLOSE')
 # Standing within ~4 m lights up the Kibo skill slot at (970, 404) with a bright golden halo and shows the
 # bottom-center prompt '打开奇波轮盘,使用更多奇波技能进行解谜'.
 KIBO_PUZZLE_BUTTON = ClickButton((942, 376, 998, 432), name='KIBO_PUZZLE_BUTTON')
+KIBO_WHEEL_BUTTON = ClickButton((1184, 616, 1236, 668), name='KIBO_WHEEL_BUTTON')
 OCR_PUZZLE_HINT = Ocr((470, 526, 820, 566), name='OCR_PUZZLE_HINT')
 OCR_EGG_PROMPT = Ocr((720, 150, 1080, 560), name='OCR_EGG_PROMPT')
 # Vertical climb thresholds for 3D leg prioritization (metres)

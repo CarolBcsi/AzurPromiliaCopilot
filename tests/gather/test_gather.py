@@ -178,6 +178,16 @@ class TestGatherRun:
         snapped_target = next(t for t in merged if abs(t.position[0] - first_egg.position[0]) < 2.0)
         assert snapped_target.height == first_egg.height
 
+        # Empty respawning egg nest returns 'skip' instead of 'failed' (never trips FAILURES_IN_ROW / unreachable)
+        main.gather_interact = lambda _stop: 'failed'
+        empty_stop = RouteStop(
+            position=first_egg.position, kind='kibo_egg', object_id=first_egg.object_id, target=first_egg
+        )
+        assert main.gather_stop(empty_stop) == 'skip'
+        # Direct nest mode (scan_bigmap=False) skips slow bigmap_scan cleanly
+        direct = main.gather_egg_targets(100000, include_reborn=True, scan_bigmap=False)
+        assert len(direct) == 57
+
         # 97 daily-respawning Silver Chest spots + 18 Scenic Photo Points + puzzle element metadata
         assert len(reborn_chest_targets(100000)) == 46
         assert len(reborn_chest_targets(101000)) == 48

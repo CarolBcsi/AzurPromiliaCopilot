@@ -15,7 +15,7 @@ from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.select import StartChoice
 from tasks.map.route.target import RouteTarget
-from tasks.map.world.world import DONE, FAILED, World
+from tasks.map.world.world import DONE, FAILED, SKIP, World
 
 
 @dataclass
@@ -202,6 +202,35 @@ class TestRouteRun:
             unreachable=[])
         main.route_run(plan, lambda stop: FAILED, record=Record(ConfigFile('apc', 'route', folder=str(tmp_path))))
         assert calls == [(1, False), (2, True)]
+
+    @image('base/world_day.webp')
+    def test_record_skipped_and_periodic_save(self, main: World, tmp_path):
+        saves = []
+        skipped = []
+
+        class Record(RouteRecord):
+            def skipped(self, target, now=None, cooldown=3600):
+                skipped.append(target.object_id)
+                super().skipped(target, now=now, cooldown=cooldown)
+
+            def save(self, now=None):
+                saves.append(len(self.entries))
+                super().save(now=now)
+
+        Script(main)
+        all_targets = [target(i, i * 5, i * 5) for i in range(1, 8)]
+        plan = RoutePlan(
+            plane=100000,
+            legs=[RouteLeg(teleport=FakeTeleport(1, 'one', (0., 0.)), stops=stops(*all_targets))],
+            unreachable=[],
+        )
+        record = Record(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        run = main.route_run(plan, lambda stop: SKIP if stop.object_id == 2 else DONE, record=record)
+        assert (run.done, run.skipped) == (6, 1)
+        assert skipped == [2]
+        assert not record.available(all_targets[1])
+        # Periodic save fired mid-leg (at RECORD_SAVE_EVERY=5) + leg end + route_run finally
+        assert len(saves) >= 2 and saves[0] == main.RECORD_SAVE_EVERY
 
     @image('base/world_day.webp')
     def test_deadline(self, main: World):
