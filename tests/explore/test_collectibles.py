@@ -742,3 +742,17 @@ class TestLiveCalibratedUpgrades:
         assert (main.config.ExploreWumi.value, main.config.ExploreWumi.total) == (1, 62)
         assert (main.config.ExploreScenic.value, main.config.ExploreScenic.total) == (1, 18)
         assert (main.config.ExplorePuzzle.value, main.config.ExplorePuzzle.total) == (1, 186)
+
+    def test_puzzle_grid_populated_slots_distinguishes_empty_from_filled(self):
+        from tasks.explore.collectibles import PUZZLE_GRID_SLOTS, puzzle_grid_populated_slots
+        # Dimmed empty 9-slot grid (matches live rgb_std ~8, val ~54) -> 0 populated
+        empty = np.full((720, 1280, 3), 52, dtype=np.uint8)
+        assert puzzle_grid_populated_slots(empty) == []
+        # Populate slot #2 and slot #5 with vivid colored Kibo portraits
+        filled = empty.copy()
+        for idx in (1, 4):
+            x1, y1, x2, y2 = PUZZLE_GRID_SLOTS[idx].area
+            filled[y1:y2, x1:(x1 + x2) // 2] = (230, 160, 40)
+            filled[y1:y2, (x1 + x2) // 2:x2] = (50, 210, 120)
+        got = puzzle_grid_populated_slots(filled)
+        assert [b.name for b in got] == ['PUZZLE_GRID_SLOT_2', 'PUZZLE_GRID_SLOT_5']

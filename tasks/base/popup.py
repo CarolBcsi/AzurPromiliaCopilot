@@ -32,6 +32,10 @@ OCR_ADVENTURE_MAP = Ocr((48, 20, 175, 62), name='OCR_ADVENTURE_MAP')
 OCR_EXPLORE_SECRET = Ocr((790, 38, 950, 84), name='OCR_EXPLORE_SECRET')
 ADVENTURE_MAP_EXIT = ClickButton((48, 22, 165, 58), name='ADVENTURE_MAP_EXIT')
 EXPLORE_SECRET_CLOSE = ClickButton((1222, 24, 1254, 56), name='EXPLORE_SECRET_CLOSE')
+# 奇波解谜网格 overlay (opened by long-pressing KIBO_PUZZLE_BUTTON): dimmed screen with
+# '点击直接释放奇波解谜技能' at top-center and no top-right X; closes via outside margin tap or BACK
+OCR_PUZZLE_GRID = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID')
+PUZZLE_GRID_CLOSE = ClickButton((1100, 160, 1180, 220), name='PUZZLE_GRID_CLOSE')
 
 
 class PopupHandler(ModuleBase):
@@ -310,4 +314,14 @@ class PopupHandler(ModuleBase):
             if self.click_interval(MENU_CLOSE, interval=interval):
                 logger.info('Player profile card (玩家名片) open, click close X')
                 return True
+        if not text:
+            img = self.device.image
+            if img is not None and float(img.mean()) < 105.0:
+                grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
+                if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
+                    if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
+                        logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
+                        if hasattr(self.device, 'key_back'):
+                            self.device.key_back()
+                        return True
         return False

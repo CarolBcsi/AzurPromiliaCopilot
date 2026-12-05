@@ -106,6 +106,21 @@ READABLE_CLOSE = ClickButton((1114, 82, 1152, 118), name='READABLE_CLOSE')
 KIBO_PUZZLE_BUTTON = ClickButton((942, 376, 998, 432), name='KIBO_PUZZLE_BUTTON')
 KIBO_WHEEL_BUTTON = ClickButton((1184, 616, 1236, 668), name='KIBO_WHEEL_BUTTON')
 OCR_PUZZLE_HINT = Ocr((470, 526, 820, 566), name='OCR_PUZZLE_HINT')
+# 9-slot 奇波解谜网格 (live-calibrated on 1280x720, opened by holding KIBO_PUZZLE_BUTTON ~1.2s):
+# Top banner '点击直接释放奇波解谜技能'; 9 diamond slots arranged 1-2-3-2-1; closes via outside tap / BACK.
+OCR_PUZZLE_GRID_TITLE = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID_TITLE')
+PUZZLE_GRID_CLOSE = ClickButton((1100, 160, 1180, 220), name='PUZZLE_GRID_CLOSE')
+PUZZLE_GRID_CENTERS = (
+    (640, 224),
+    (512, 291), (768, 291),
+    (384, 358), (640, 358), (896, 358),
+    (512, 425), (768, 425),
+    (640, 492),
+)
+PUZZLE_GRID_SLOTS = tuple(
+    ClickButton((cx - 26, cy - 22, cx + 26, cy + 22), name=f'PUZZLE_GRID_SLOT_{idx}')
+    for idx, (cx, cy) in enumerate(PUZZLE_GRID_CENTERS, start=1)
+)
 OCR_EGG_PROMPT = Ocr((720, 150, 1080, 560), name='OCR_EGG_PROMPT')
 # Vertical climb thresholds for 3D leg prioritization (metres)
 EXTREME_CLIMB_METRES = 60.0
@@ -331,6 +346,29 @@ def is_puzzle_button_ready(image, threshold: int = 160, quadrant_min: int = 20) 
     q3 = int((gold & (dx < 0) & (dy >= 0)).sum())
     q4 = int((gold & (dx >= 0) & (dy >= 0)).sum())
     return min(q1, q2, q3, q4) >= quadrant_min
+
+
+def puzzle_grid_populated_slots(image, std_min: float = 22.0, val_min: float = 78.0) -> list:
+    """
+    Detect which of the 9 diamond slots (`1..9`) on the `奇波解谜网格` overlay contain a Kibo portrait.
+    Live-calibrated on 1280x720 (`2026-12-06_06-34-20`): all 9 empty slots have `rgb_std <= 9.2` and
+    `val_mean <= 65.2`, whereas populated Kibo icons exhibit vivid contrast (`rgb_std >= 22`, `val >= 78`).
+    """
+    if image is None or getattr(image, 'ndim', 0) < 3:
+        return []
+    if image.shape[0] < 520 or image.shape[1] < 930:
+        return []
+    import cv2
+    out = []
+    for btn in PUZZLE_GRID_SLOTS:
+        x1, y1, x2, y2 = btn.area
+        patch = image[y1:y2, x1:x2]
+        if float(patch.std()) < std_min:
+            continue
+        hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
+        if float(hsv[:, :, 2].mean()) >= val_min:
+            out.append(btn)
+    return out
 
 
 def collectible_leg_value(leg, record=None) -> float:
@@ -966,6 +1004,63 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 return DONE
         return DONE
 
+    def _open_puzzle_grid(self, hold_s: float = 1.2) -> bool:
+        """
+        Long-press `KIBO_PUZZLE_BUTTON (970, 404)` via contact 0 to open the 9-slot `奇波解谜网格`
+        (guide_pic 8801: 长按奇波技能按钮，可呼出奇波解谜网格). Never taps 编辑网格.
+        """
+        from module.device.control import TouchBuilder
+        cx, cy = KIBO_PUZZLE_BUTTON.button[:2]
+        x2, y2 = KIBO_PUZZLE_BUTTON.button[2:]
+        mx, my = (cx + x2) // 2, (cy + y2) // 2
+        if hasattr(self.device, 'maatouch_send') or hasattr(self.device, 'touch_send'):
+            TouchBuilder(self.device, contact=0).down(mx, my).commit().send()
+            try:
+                time.sleep(hold_s)
+            finally:
+                TouchBuilder(self.device, contact=0).up().commit().send()
+        else:
+            self.device.long_click(KIBO_PUZZLE_BUTTON, duration=(hold_s, hold_s + 0.1))
+        time.sleep(0.35)
+        self.device.screenshot()
+        title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(self.device.image).replace(' ', '')
+        return '奇波解谜' in title or '解谜技能' in title
+
+    def _try_puzzle_grid_slots(self, desc: str) -> bool:
+        """
+        Try populated slots (1..9) on the player's `奇波解谜网格` without ever altering or editing the grid.
+        Returns True if the golden halo cleared after casting a grid Kibo skill.
+        """
+        if getattr(self, '_puzzle_grid_empty', False):
+            return False
+        if not self._open_puzzle_grid():
+            return False
+        populated = puzzle_grid_populated_slots(self.device.image)
+        if not populated:
+            logger.info(f'Puzzle {desc}: 9-slot 奇波解谜网格 has no populated slots, closing safely')
+            self._puzzle_grid_empty = True
+            self.device.click(PUZZLE_GRID_CLOSE)
+            time.sleep(0.3)
+            self.close_overlay_to_main(timeout=5.0, settle=0.6)
+            return False
+        logger.info(f'Puzzle {desc}: trying {len(populated)} populated 奇波解谜网格 slots')
+        for idx, slot_btn in enumerate(populated):
+            if idx > 0 and not self._open_puzzle_grid():
+                break
+            self.device.click(slot_btn)
+            time.sleep(2.4)
+            self.device.screenshot()
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
+                return True
+            if not is_puzzle_button_ready(self.device.image):
+                logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
+                return True
+        if not self.is_in_main():
+            self.device.click(PUZZLE_GRID_CLOSE)
+            self.close_overlay_to_main(timeout=5.0, settle=0.6)
+        return False
+
     def collect_puzzle(self, stop) -> str:
         """
         Solve an open-world Kibo / Spirit / Creature puzzle (`kibo_puzzle`, `spirit_puzzle`, `creature_puzzle`,
@@ -1041,13 +1136,20 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             self.chest_open(stop)
             opened_chest = True
         if tapped:
+            if not opened_chest and self.is_in_main() and is_puzzle_button_ready(self.device.image):
+                if self._try_puzzle_grid_slots(desc):
+                    self.device.screenshot()
+                    if self.is_in_main() and self.interact_row(CHEST_INTERACTIONS) is not None:
+                        logger.info(f'Puzzle {desc}: opening spawned reward chest after grid solve')
+                        self.chest_open(stop)
+                        opened_chest = True
             if opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
                 self.collected_counts['puzzle'] += 1
                 return DONE
             elem = meta['element'] if meta else 'matching'
             logger.info(
                 f'Puzzle {desc}: golden halo stayed active after {tapped} taps '
-                f'(likely needs {elem} kibo on wheel), skipping without marking collected'
+                f'(likely needs {elem} kibo on 奇波解谜网格), skipping without marking collected'
             )
             return SKIP
         if saw_hint:

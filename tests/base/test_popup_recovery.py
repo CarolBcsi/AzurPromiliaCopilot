@@ -44,3 +44,17 @@ class TestMainPageAndRecovery:
         main.adventure_map_timer.clear()
         assert main.handle_adventure_map() is True
         assert clicks == ['EXPLORE_SECRET_CLOSE', 'ADVENTURE_MAP_EXIT', 'MENU_CLOSE']
+
+    @image('base/world_day.webp')
+    def test_handle_adventure_map_dismisses_kibo_puzzle_grid(self, main: UI, monkeypatch):
+        import numpy as np
+        clicks, backs = [], []
+        main.device.image = np.full((720, 1280, 3), 50, dtype=np.uint8)
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+        monkeypatch.setattr(main.device, 'key_back', lambda: backs.append(1), raising=False)
+        monkeypatch.setattr(popup_mod.OCR_ADVENTURE_MAP, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(popup_mod.OCR_PUZZLE_GRID, 'ocr_single_line', lambda img: '点击直接释放奇波解谜技能')
+        main.adventure_map_timer.clear()
+        assert main.handle_adventure_map() is True
+        assert clicks == ['PUZZLE_GRID_CLOSE']
+        assert backs == [1]
