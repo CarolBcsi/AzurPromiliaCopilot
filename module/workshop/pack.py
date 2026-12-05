@@ -49,6 +49,7 @@ FORBIDDEN_PREMIUM_CURRENCY_ID = 1      # 秘虹晶
 FORBIDDEN_CHROMATIC_CARD_ID = 1000091  # 幻彩的星结卡
 FORBIDDEN_SELECTOR_BOX_IDS = frozenset({
     1520900,  # 特别记忆礼盒 (BP Lv30 五星灵子自选)
+    1520901,  # 时光留驻之约 (星之旅录 300 积分五星自选)
     1600040,  # 5星装备自选箱
     1600041,  # 5星装备自选箱
     1600050,  # 恒光之蛋·自选
