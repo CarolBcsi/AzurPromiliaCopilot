@@ -23,7 +23,8 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
-from tasks.map.control.joystick import Joystick
+from module.device.control import TouchBuilder
+from tasks.map.control.joystick import CONTACT_CAMERA, Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, FlyMotion, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.keywords import MapRegion, WorldGate, closed_gates
@@ -233,6 +234,8 @@ class MapControl(NavState):
     nav_mount_speed = None
     # Whether the player's active flying mount has a paraglider stamina bar (moveType=5 glider vs moveType=2/6 flyer)
     nav_fly_has_stamina = None
+    # Timestamp of last aerial dismount (guards the ~5 s mount re-summon cooldown)
+    nav_fly_land_time = 0.
     # Put the follower kibo away when stuck twice at one spot (nav_follower_away: it is away now, by the walk)
     NAV_FOLLOWER_AWAY = True
     nav_follower_away = False
@@ -951,23 +954,37 @@ class MapControl(NavState):
                 if heading is not None and self.map_camera is not None \
                         and abs(angle_diff(heading, self.map_camera)) > 70.:
                     self.camera_set(heading, threshold=45, trials=1)
-                self.joystick.triple_jump(gap=0.28)
-                t0 = time.time()
-                retried = False
-                while time.time() - t0 < self.FLY_TAKEOFF_TIMEOUT:
-                    self.device.screenshot()
-                    if self.is_flying():
-                        break
-                    if not retried and time.time() - t0 >= 0.55:
-                        # First jump right after a teleport can be absorbed: 1 extra tap completes the 3rd jump
-                        self.joystick.jump()
-                        retried = True
+
+                def _try_triple_jump():
+                    self.joystick.triple_jump(gap=0.28)
+                    t0 = time.time()
+                    retried = False
+                    while time.time() - t0 < self.FLY_TAKEOFF_TIMEOUT:
+                        self.device.screenshot()
+                        if self.is_flying():
+                            return True
+                        if not retried and time.time() - t0 >= 0.55:
+                            # First jump right after teleport can be absorbed: 1 extra tap completes the 3rd jump
+                            self.joystick.jump()
+                            retried = True
+                    return False
+
+                if not _try_triple_jump():
+                    # Re-summoning within ~5.5 s of dismounting hits the mount cooldown: wait it out once and retry
+                    since_land = time.time() - self.nav_fly_land_time
+                    if self.nav_fly_land_time > 0. and since_land < 6.5 and mount_avail:
+                        wait_cd = min(max(5.5 - since_land, 0.8), 2.8)
+                        logger.info(f'Fly takeoff: post-dismount cooldown ({since_land:.1f}s), '
+                                    f'waiting {wait_cd:.1f}s and retrying once')
+                        time.sleep(wait_cd)
+                        _try_triple_jump()
 
         if not self.is_flying():
             logger.info('Fly takeoff: flying HUD did not appear')
             self.nav_flying = False
             self.nav_fly_refused = self.minimap.position
-            if mount_avail:
+            # Only disable session flight on repeated failures BEFORE a flying mount has ever been confirmed
+            if mount_avail and self.nav_fly_has_stamina is None:
                 self.nav_fly_fails += 1
             self._nav_count('fly_refused')
             return False
@@ -976,7 +993,16 @@ class MapControl(NavState):
         self.nav_flying = True
         self.nav_fly_refused = None
         self.nav_fly_fails = 0
-        self.nav_fly_has_stamina = self.flight_stamina() is not None
+        if self.nav_fly_has_stamina is None:
+            # Confirm across 2 frames so a single bright-background frame never misclassifies a stamina-free flyer
+            s1 = self.flight_stamina() is not None
+            if s1:
+                time.sleep(0.12)
+                self.device.screenshot()
+                s2 = self.flight_stamina() is not None
+                self.nav_fly_has_stamina = bool(s1 and s2)
+            else:
+                self.nav_fly_has_stamina = False
         self._nav_sync_speed_max(FlyMotion)
         self._nav_count('fly_takeoff')
 
@@ -987,18 +1013,23 @@ class MapControl(NavState):
     def _fly_climb_pulse(self, seconds):
         """Hold `FLY_UP` for up to `seconds`, stopping early if stamina dips below `FLY_STAMINA_CLIMB_MIN`."""
         end_t = time.time() + max(seconds, 0.)
+        check_stam = self.nav_fly_has_stamina is not False
         self.joystick.fly_up_hold(True)
         try:
             while time.time() < end_t:
                 self.device.screenshot()
                 if not self.is_flying():
                     break
-                stam = self.flight_stamina()
-                if stam is not None and stam < self.FLY_STAMINA_CLIMB_MIN:
-                    logger.info(f'Fly climb stopped early at stamina {stam:.2f}')
-                    break
+                if check_stam:
+                    stam = self.flight_stamina()
+                    if stam is not None and stam < self.FLY_STAMINA_CLIMB_MIN:
+                        logger.info(f'Fly climb stopped early at stamina {stam:.2f}')
+                        break
         finally:
             self.joystick.fly_vertical_release()
+
+    def _tap_mount_button_quick(self):
+        TouchBuilder(self.device, contact=CONTACT_CAMERA).down(*MOUNT_BUTTON).commit().wait(80).up().commit().send()
 
     def fly_land(self, dismount=True, quick=False):
         """
@@ -1006,35 +1037,38 @@ class MapControl(NavState):
         when dropping vertically straight onto an arrived target with zero glider drift), and
         dismount to foot.
         """
-        self.joystick.release()
-        self.joystick.fly_vertical_release()
-        if dismount:
-            if quick and self.nav_flying:
-                # Zero-latency vertical drop-land: tap MOUNT_BUTTON immediately before any screenshot so
-                # auto-gliding true flyers (~10 m/s) do not drift 5+ metres during two pre-tap screenshots.
-                self.joystick.tap(MOUNT_BUTTON)
-                t0 = time.time()
-                retried = False
-                while time.time() - t0 < 2.6:
-                    self.device.screenshot()
-                    if not self.is_flying() and not self.is_mounted():
-                        self._nav_count('dismount')
-                        break
-                    if not retried and time.time() - t0 >= 1.2:
-                        self.joystick.tap(MOUNT_BUTTON)
-                        retried = True
-                # Let ballistic vertical drop settle so minimap reports our true grounded landing spot
-                t_settle = time.time()
-                prev_pos = self.minimap.update(self.device.image, rotation=False).position
-                while time.time() - t_settle < 0.9:
-                    now = self.map_screenshot()
-                    cur_pos = self.minimap.update(self.device.image, now=now, rotation=False).position
-                    if cur_pos is not None and prev_pos is not None and distance(prev_pos, cur_pos) < 0.35:
-                        break
-                    if cur_pos is not None:
-                        prev_pos = cur_pos
-                self.nav_riding = self.is_mounted()
-            else:
+        if dismount and quick and self.nav_flying:
+            # Proven on live true-flyer probe: an 80 ms tap on MOUNT_BUTTON *before* lifting CONTACT_JOYSTICK
+            # registers on the very first frame (0.54 s to grounded, 3.4 m drift vs 12 m+ when a 40 ms tap
+            # immediately followed joystick.release()).
+            self.joystick.fly_vertical_release()
+            self._tap_mount_button_quick()
+            self.joystick.release()
+            t0 = time.time()
+            retried = False
+            while time.time() - t0 < 2.4:
+                self.device.screenshot()
+                if not self.is_flying() and not self.is_mounted():
+                    self._nav_count('dismount')
+                    break
+                if not retried and time.time() - t0 >= 0.8:
+                    self._tap_mount_button_quick()
+                    retried = True
+            # Brief settle so ballistic vertical drop finishes and minimap reports true grounded position
+            t_settle = time.time()
+            prev_pos = self.minimap.update(self.device.image, rotation=False).position
+            while time.time() - t_settle < 0.6:
+                now = self.map_screenshot()
+                cur_pos = self.minimap.update(self.device.image, now=now, rotation=False).position
+                if cur_pos is not None and prev_pos is not None and distance(prev_pos, cur_pos) < 0.35:
+                    break
+                if cur_pos is not None:
+                    prev_pos = cur_pos
+            self.nav_riding = self.is_mounted()
+        else:
+            self.joystick.release()
+            self.joystick.fly_vertical_release()
+            if dismount:
                 self.device.screenshot()
                 if self.is_flying():
                     if not quick:
@@ -1051,6 +1085,11 @@ class MapControl(NavState):
                         self.mount_set(False)
                 elif self.is_mounted():
                     self.mount_set(False)
+        if dismount:
+            self.nav_fly_land_time = time.time()
+            # Clear stale pre-flight elevation so subsequent ground mesh plans match our true landing height
+            self.nav_height = None
+            self.nav_height_at = None
         self.nav_flying = False
         self._nav_sync_speed_max(MountMotion if self.nav_riding else MotionModel)
 
@@ -1093,6 +1132,9 @@ class MapControl(NavState):
         resting = False
         dashed = 0.
         landed_frames = 0
+        best_fly_remain = math.inf
+        orbit_sweep = 0.
+        last_target_bearing = None
         prev_t = time.time()
         self.device.stuck_record_clear()
         self.device.click_record_clear()
@@ -1157,18 +1199,34 @@ class MapControl(NavState):
                             f'{" CLIMB" if climbing else ""}')
 
                 # Predictive zero-delay drop-land: auto-gliding mounts do not brake to 0 m/s in mid-air,
-                # so lead the vertical dismount by ~0.32 * v_eff when closing directly onto the target,
-                # then verify true grounded position (with automatic short foot touch-up if slightly off).
+                # so lead the vertical dismount by ~0.35 * v_eff when closing directly onto the target,
+                # and break out immediately if the mount's minimum turning radius (~5.3 m) causes an orbit
+                # around the target — landing nearby and finishing the final metres cleanly on foot.
                 v_eff = max(controller.speed_est or self._nav_effective_fly_speed(), 3.5)
                 remain = distance(position, fly_wp.position) if position is not None else math.inf
                 closing = True
-                if position is not None and controller.steer_bearing is not None:
-                    closing = abs(angle_diff(controller.steer_bearing, bearing(position, fly_wp.position))) <= 35.
+                orbit_break = False
+                if position is not None:
+                    cur_tb = bearing(position, fly_wp.position)
+                    if remain < best_fly_remain:
+                        best_fly_remain = remain
+                    if remain <= 10.0 and last_target_bearing is not None:
+                        orbit_sweep += abs(angle_diff(cur_tb, last_target_bearing))
+                    else:
+                        orbit_sweep = 0.
+                    last_target_bearing = cur_tb
+                    if controller.steer_bearing is not None:
+                        closing = abs(angle_diff(controller.steer_bearing, cur_tb)) <= 35.
+                    if (best_fly_remain <= 7.5 and remain >= best_fly_remain + 1.0) or (
+                            remain <= 10.0 and orbit_sweep >= 150.0):
+                        orbit_break = True
+                        logger.info(f'GotoFly {fly_wp}: near-miss/orbit at {remain:.1f}m '
+                                    f'(best={best_fly_remain:.1f}m, sweep={orbit_sweep:.0f}deg), dropping to foot')
                 if v_eff >= 6.0 and closing:
-                    drop_radius = max(fly_threshold, min(5.0, 0.32 * v_eff))
+                    drop_radius = max(fly_threshold, min(4.8, 0.35 * v_eff))
                 else:
                     drop_radius = fly_threshold
-                if position is not None and (remain <= fly_threshold or remain <= drop_radius):
+                if position is not None and (remain <= fly_threshold or remain <= drop_radius or orbit_break):
                     if climbing:
                         joystick.fly_vertical_release()
                         climbing = False
@@ -1184,7 +1242,7 @@ class MapControl(NavState):
                         if landed_dist <= tol:
                             self._nav_count('fly_arrive')
                             return ['arrive']
-                        if landed_dist <= 12.0:
+                        if landed_dist <= 15.0:
                             touch_res = self._goto(waypoint, end=end, motion=MotionModel)
                             if touch_res == ['arrive']:
                                 self._nav_count('fly_arrive')

@@ -153,9 +153,15 @@ def test_flight_stamina_distinguishes_empty_bar_from_stamina_free_mount():
     grass[by1:by2, bx1 + 20:bx2] = (50, 220, 80)
     assert _State(grass, flying=True).flight_stamina() is None
 
-    # Active glider stamina bar (~50%): lightning icon AND left-anchored green bar -> ~0.5
-    half = np.zeros((720, 1280, 3), dtype=np.uint8)
+    # Sunlit olive grass across BOTH icon and bar areas must NEVER masquerade as a glider stamina bar
+    olive = np.zeros((720, 1280, 3), dtype=np.uint8)
     ix1, iy1, ix2, iy2 = STAMINA_ICON_AREA
+    olive[iy1:iy2, ix1:ix2] = (95, 165, 65)
+    olive[by1:by2, bx1:bx2] = (95, 165, 65)
+    assert _State(olive, flying=True).flight_stamina() is None
+
+    # Active glider stamina bar (~50%): bright neon emerald lightning icon AND left-anchored bar -> ~0.5
+    half = np.zeros((720, 1280, 3), dtype=np.uint8)
     half[iy1 + 2:iy2 - 2, ix1 + 2:ix2 - 2] = (60, 220, 100)
     half[by1 + 2:by2 - 2, bx1:bx1 + (bx2 - bx1) // 2] = (60, 220, 100)
     assert 0.45 <= _State(half, flying=True).flight_stamina() <= 0.55
@@ -515,3 +521,37 @@ def test_whole_route_tail_and_direct_flight_in_goto():
     nav.nav_fly_has_stamina = True
     nav.nav_fly_speed = 3.8
     assert nav._should_fly_shortcut((0., 0.), (32., 0.), link_path) is False
+
+
+def test_fly_takeoff_cooldown_retry_and_fly_land_clears_stale_height(monkeypatch):
+    import tasks.map.control.control as ctrl_mod
+
+    monkeypatch.setattr(ctrl_mod.time, 'sleep', lambda _s: None)
+    nav = _DummyNav()
+    nav.FLY_TAKEOFF_TIMEOUT = 0.01
+    nav.nav_fly_land_time = ctrl_mod.time.time() - 3.0
+    nav.nav_height_set(150.0, (0., 0.))
+    attempts = [0]
+
+    def _tj(self, gap=0.28):
+        attempts[0] += 1
+        if attempts[0] >= 2:
+            nav._flying = True
+
+    nav.joystick = type('J', (), {
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'fly_down_hold': lambda self, hold=True: None,
+        'jump': lambda self: None,
+        'double_jump': lambda self, gap=0.24: None,
+        'triple_jump': _tj,
+    })()
+    nav._stamina = None
+    assert nav.fly_takeoff(climb_s=0.) is True
+    assert attempts[0] == 2
+    assert nav.nav_fly_has_stamina is False
+
+    # fly_land(dismount=True) clears stale pre-flight elevation
+    nav.fly_land(dismount=True, quick=False)
+    assert nav.nav_height is None
+    assert nav.nav_height_at is None

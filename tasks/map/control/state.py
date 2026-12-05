@@ -42,14 +42,14 @@ def _count(image, area, condition):
 
 def _bar_fill_ratio(image, area, require_left=False):
     """
-    Normalized fill ratio [0.0, 1.0] of a horizontal mount HUD bar (green normal, yellow/orange/red low).
+    Normalized fill ratio [0.0, 1.0] of a horizontal mount HUD bar (bright emerald normal, bright orange/red low).
     Returns None if no filled bar pixels are present.
     """
     x1, y1, x2, y2 = area
     reg = image[y1:y2, x1:x2].astype(int)
     r, g, b = reg[:, :, 0], reg[:, :, 1], reg[:, :, 2]
-    green = (g > 140) & (g - r > 30) & (g - b > 10)
-    warn = (r > 170) & (r - b > 55) & (g >= 40)
+    green = (g >= 185) & (g - r >= 60) & (g - b >= 20)
+    warn = (r >= 200) & (r - b >= 100) & (g <= 170)
     mask = green | warn
     cols = mask.sum(axis=0) >= 2 if require_left else mask.any(axis=0)
     if not cols.any():
@@ -61,11 +61,11 @@ def _bar_fill_ratio(image, area, require_left=False):
 
 
 def _icon_colored_pixels(image, area):
-    """Count green/yellow/red HUD icon pixels inside `area` (used to detect stamina/satiety bar presence)."""
+    """Count bright HUD green/orange/red icon pixels inside `area` (rejects olive sunlit grass)."""
     return _count(
         image,
         area,
-        lambda r, g, b: ((g > 135) & (g - r > 28) & (g - b > 10)) | ((r > 170) & (r - b > 55)),
+        lambda r, g, b: ((g >= 185) & (g - r >= 60) & (g - b >= 20)) | ((r >= 200) & (r - b >= 100) & (g <= 170)),
     )
 
 
