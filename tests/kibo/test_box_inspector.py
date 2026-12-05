@@ -4,15 +4,24 @@ from tasks.kibo.box_inspector import (
     KIBO_GRID_COLS,
     KIBO_GRID_ROWS,
     KIBO_LOCK_BUTTON,
+    KIBO_RELEASE_BUTTON,
+    KIBO_RELEASE_CANCEL,
+    KIBO_RELEASE_CONFIRM,
+    KiboBox,
+    KiboBoxInspector,
     kibo_inspector_is_locked,
     kibo_parse_name_level,
+    kibo_parse_release_count,
     kibo_parse_stat_grade,
     kibo_read_inspector,
     kibo_slot_button,
     kibo_slot_center,
+    kibo_slot_has_crown,
     kibo_slot_is_locked,
+    kibo_slot_is_occupied,
+    kibo_slot_release_status,
 )
-from tasks.kibo.box_rules import BoxReleasePolicy, evaluate_kibo
+from tasks.kibo.box_rules import BoxReleasePolicy, KiboRecord, evaluate_kibo
 
 
 def test_grid_geometry_6x5():
@@ -84,3 +93,113 @@ def test_read_inspector_integrates_with_box_rules():
     )
     dec = evaluate_kibo(shiny_rec, policy=BoxReleasePolicy())
     assert dec.keep is True and dec.lock is True
+
+
+def test_crown_occupied_release_count_and_status_pills():
+    assert KiboBox is KiboBoxInspector
+    assert kibo_parse_release_count('已选:0') == 0
+    assert kibo_parse_release_count('已选：3') == 3
+    assert kibo_parse_release_count('普通文本') is None
+
+    # Uniform parchment slot -> empty; colorful kibo portrait -> occupied
+    parchment = np.full((720, 1280, 3), 210, dtype=np.uint8)
+    assert not kibo_slot_is_occupied(parchment, 0, 0)
+    assert not kibo_slot_has_crown(parchment, 1, 2)
+
+    img = parchment.copy()
+    cx, cy = kibo_slot_center(1, 2)
+    img[cy - 20:cy, cx - 20:cx] = (30, 120, 220)
+    img[cy:cy + 20, cx:cx + 20] = (240, 220, 190)
+    assert kibo_slot_is_occupied(img, 1, 2)
+
+    # Crown sits in tightened band (cy - 64 .. cy - 42), avoiding yellow sprites lower down at cy - 34
+    img[cy - 40:cy - 28, cx - 15:cx + 15] = (245, 200, 40)
+    assert not kibo_slot_has_crown(img, 1, 2)
+    img[cy - 58:cy - 46, cx - 10:cx + 10] = (245, 200, 40)
+    assert kibo_slot_has_crown(img, 1, 2)
+
+    # Live status pills under grid cell map cleanly to protected flags
+    assert kibo_slot_release_status(img, 0, 0, ocr_fn=lambda a, n: ['特殊']) == '特殊'
+    assert kibo_slot_release_status(img, 0, 1, ocr_fn=lambda a, n: ['家园中']) == '家园中'
+    assert kibo_slot_release_status(img, 0, 2, ocr_fn=lambda a, n: ['出战中']) == '出战中'
+    assert kibo_slot_release_status(img, 0, 3, ocr_fn=lambda a, n: ['420']) == ''
+
+    def _pill_ocr(_area, name):
+        if name.startswith('KiboSlotPill_'):
+            return ['特殊']
+        if name == 'KiboNameLvl':
+            return ['木灵朵', '2/60']
+        return []
+
+    rec_special = kibo_read_inspector(
+        img,
+        slot_index=0,
+        row=1,
+        col=2,
+        ocr_fn=_pill_ocr,
+    )
+    assert rec_special.has_crown is True
+    assert rec_special.is_rare is True
+    assert evaluate_kibo(rec_special).keep is True
+
+
+def test_box_safe_release_triple_safety_gates(clock, monkeypatch):
+    from module.config.config import Config
+    from tests.sim import SimDevice
+
+    class ReleaseSim(SimDevice):
+        def __init__(self):
+            self.in_release = False
+            self.selected_count = 0
+            self.confirmed = False
+            self.cancelled = False
+            self._img = np.full((720, 1280, 3), 180, dtype=np.uint8)
+            super().__init__(clock)
+
+        def render(self):
+            return self._img
+
+        def on_click(self, button):
+            name = getattr(button, 'name', '')
+            if name == KIBO_RELEASE_BUTTON.name:
+                self.in_release = True
+            elif name == KIBO_RELEASE_CANCEL.name:
+                self.in_release = False
+                self.selected_count = 0
+                self.cancelled = True
+            elif name == KIBO_RELEASE_CONFIRM.name:
+                self.confirmed = True
+                self.in_release = False
+            elif name.startswith('KIBO_SLOT_'):
+                self.selected_count += 1
+
+    monkeypatch.setattr('tasks.kibo.box_inspector.time.sleep', lambda _: None)
+    dev = ReleaseSim()
+    box = KiboBoxInspector(Config('template'), device=dev)
+    box.handle_popup_confirm = lambda: True
+
+    monkeypatch.setattr(
+        'tasks.kibo.box_inspector.kibo_read_release_count',
+        lambda img, ocr_fn=None: dev.selected_count if dev.in_release else None,
+    )
+    monkeypatch.setattr(
+        'tasks.kibo.box_inspector.kibo_slot_release_status',
+        lambda img, r, c, ocr_fn=None: '家园中' if (r, c) == (0, 1) else '',
+    )
+
+    plain = KiboRecord(species_id=1, species_name='木灵朵', stats={'hp': 'C'}, genes=['坚毅·普通'], level=2)
+    shiny = KiboRecord(species_id=2, species_name='异色木灵朵', is_shiny=True, level=2)
+
+    # Dry-run: shiny rejected by gate 1, (0,1) rejected by gate 2 ('家园中'), (0,2) selected, then cancelled safely
+    released = box.box_safe_release([(0, 0, shiny), (0, 1, plain), (0, 2, plain)], dry_run=True)
+    assert released == 0
+    assert dev.confirmed is False
+    assert dev.cancelled is True
+    assert dev.in_release is False
+
+    # Opt-in actual release with clean plain candidate -> confirms & returns 1
+    dev.cancelled = False
+    released2 = box.box_safe_release([(0, 2, plain)], dry_run=False)
+    assert released2 == 1
+    assert dev.confirmed is True
+    assert dev.in_release is False

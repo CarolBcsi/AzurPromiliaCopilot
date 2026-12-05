@@ -324,6 +324,13 @@
         "zh-CN": "星结奇波",
         "en-US": "Kibo Catching"
       }
+    },
+    "card-KiboBox-KiboBox": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波小屋整理",
+        "en-US": "Kibo Box Organizer"
+      }
     }
   },
   "codex": {

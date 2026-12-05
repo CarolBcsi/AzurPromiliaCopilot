@@ -122,5 +122,68 @@
         "value": "2020-01-01T00:00:00Z"
       }
     }
+  },
+  "card-KiboBox-KiboBox": {
+    "_info": {"group": "KiboBox", "arg": "_info", "card": "card-KiboBox-KiboBox"},
+    "KiboBox": {
+      "AutoLockPrecious": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "AutoLockPrecious",
+        "dt": "checkbox",
+        "value": true
+      },
+      "AutoRelease": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "AutoRelease",
+        "dt": "checkbox",
+        "value": false
+      },
+      "KeepPurpleGenes": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "KeepPurpleGenes",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ReservePerSpecies": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "ReservePerSpecies",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 1,
+        "le": 5
+      },
+      "BoxPages": {
+        "task": "KiboBox",
+        "group": "KiboBox",
+        "arg": "BoxPages",
+        "dt": "input-int",
+        "value": 1,
+        "ge": 1,
+        "le": 10
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "KiboBox",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "KiboBox",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
   }
 }

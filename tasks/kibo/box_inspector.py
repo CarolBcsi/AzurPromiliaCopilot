@@ -12,10 +12,12 @@ import time
 
 import cv2
 import numpy as np
+from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
+from tasks.base.page import page_kibo
 from tasks.base.ui import UI
 from tasks.kibo.box_rules import (
     BoxReleasePolicy,
@@ -41,6 +43,14 @@ KIBO_SORT_BUTTON = ClickButton((332, 652, 475, 686), name='KIBO_SORT_BUTTON')
 KIBO_RELEASE_BUTTON = ClickButton((494, 652, 624, 686), name='KIBO_RELEASE_BUTTON')
 KIBO_ORGANIZE_BUTTON = ClickButton((640, 652, 770, 686), name='KIBO_ORGANIZE_BUTTON')
 
+# Release selection mode controls (live-calibrated on 1280x720 page_kibo 放生 mode)
+KIBO_RELEASE_QUICK = ClickButton((520, 650, 690, 686), name='KIBO_RELEASE_QUICK')
+KIBO_RELEASE_RESET = ClickButton((785, 650, 825, 686), name='KIBO_RELEASE_RESET')
+OCR_KIBO_RELEASE_COUNT = (860, 650, 965, 685)
+KIBO_RELEASE_CONFIRM = ClickButton((850, 646, 1172, 688), name='KIBO_RELEASE_CONFIRM')
+KIBO_RELEASE_CANCEL = ClickButton((1190, 650, 1230, 688), name='KIBO_RELEASE_CANCEL')
+PROTECTED_STATUS_PILLS = ('特殊', '家园中', '出战中', '编队中', '骑乘中')
+
 # Right-hand inspector panel ROIs (calibrated on live 1280x720 page_kibo capture)
 OCR_KIBO_RATING = (825, 72, 945, 102)
 OCR_KIBO_NAME_LVL = (830, 100, 1035, 134)
@@ -62,6 +72,7 @@ OCR_KIBO_RADAR_AREAS = {
 
 _GRADE_RE = re.compile(r'^(SSS|SS|S|A|B|C|D|E|F)\b|^(SSS|SS|S|A|B|C|D|E|F)(?=\d)', re.IGNORECASE)
 _LEVEL_RE = re.compile(r'(\d+)\s*/\s*(\d+)')
+_RELEASE_COUNT_RE = re.compile(r'已选\s*[:：]?\s*(\d+)')
 _SPECIAL_SHINY_TOKENS = ('异色', '闪光')
 _SPECIAL_STARLIGHT_TOKENS = ('星彩',)
 _SPECIAL_RARE_TOKENS = ('珍迹',)
@@ -102,6 +113,68 @@ def kibo_slot_is_locked(image: np.ndarray, row: int, col: int, threshold: int = 
     y1, y2 = max(0, cy + 8), min(image.shape[0], cy + 34)
     x1, x2 = max(0, cx + 24), min(image.shape[1], cx + 50)
     return _gold_pixel_count(image[y1:y2, x1:x2]) >= threshold
+
+
+def kibo_slot_has_crown(image: np.ndarray, row: int, col: int, threshold: int = 45) -> bool:
+    """
+    Detect the golden crown icon centered above grid cell (row, col).
+    Uses tightened band `(cy - 64 .. cy - 42)` above the portrait so yellow kibo sprites do not bleed in.
+    """
+    cx, cy = kibo_slot_center(row, col)
+    y1, y2 = max(0, cy - 64), min(image.shape[0], cy - 42)
+    x1, x2 = max(0, cx - 18), min(image.shape[1], cx + 18)
+    return _gold_pixel_count(image[y1:y2, x1:x2]) >= threshold
+
+
+def kibo_slot_is_occupied(image: np.ndarray, row: int, col: int, std_threshold: float = 22.0) -> bool:
+    """
+    Heuristic check for whether grid cell (row, col) contains a kibo portrait vs empty parchment slot.
+    """
+    cx, cy = kibo_slot_center(row, col)
+    y1, y2 = max(0, cy - 26), min(image.shape[0], cy + 26)
+    x1, x2 = max(0, cx - 26), min(image.shape[1], cx + 26)
+    patch = image[y1:y2, x1:x2]
+    if patch is None or patch.size == 0:
+        return False
+    return float(patch.std()) >= std_threshold
+
+
+def kibo_slot_release_status(image: np.ndarray, row: int, col: int, ocr_fn=None) -> str:
+    """
+    Read the live status pill directly beneath grid cell (row, col) in `page_kibo` or `放生` mode.
+    Live-verified pills: `'特殊'`, `'家园中'`, `'出战中'`. Returns `''` for plain/unprotected slots.
+    """
+    cx, cy = kibo_slot_center(row, col)
+    area = (
+        max(0, cx - 44),
+        max(0, cy + 42),
+        min(image.shape[1], cx + 44),
+        min(image.shape[0], cy + 68),
+    )
+    if ocr_fn is not None:
+        lines = list(ocr_fn(area, f'KiboSlotPill_R{row}C{col}'))
+    else:
+        lines = [r.ocr_text for r in Ocr(area, name=f'KiboSlotPill_R{row}C{col}').detect_and_ocr(image)]
+    joined = ''.join(str(t or '').strip() for t in lines)
+    for pill in PROTECTED_STATUS_PILLS:
+        if pill in joined:
+            return pill
+    return ''
+
+
+def kibo_parse_release_count(text: str) -> int | None:
+    """Parse `'已选:3'` / `'已选：0'` from `OCR_KIBO_RELEASE_COUNT`."""
+    m = _RELEASE_COUNT_RE.search(str(text or '').replace(' ', ''))
+    return int(m.group(1)) if m else None
+
+
+def kibo_read_release_count(image: np.ndarray, ocr_fn=None) -> int | None:
+    """Read the selected count in `放生` selection mode from `OCR_KIBO_RELEASE_COUNT`."""
+    if ocr_fn is not None:
+        lines = list(ocr_fn(OCR_KIBO_RELEASE_COUNT, 'KiboReleaseCount'))
+    else:
+        lines = [r.ocr_text for r in Ocr(OCR_KIBO_RELEASE_COUNT, name='KiboReleaseCount').detect_and_ocr(image)]
+    return kibo_parse_release_count(''.join(str(t or '') for t in lines))
 
 
 def kibo_inspector_is_locked(image: np.ndarray, threshold: int = 20) -> bool:
@@ -176,12 +249,24 @@ def kibo_read_inspector(
     gene_names = [g.name for g in parsed_genes if g.matched] or filtered_dna
 
     is_locked = kibo_inspector_is_locked(image)
-    if row is not None and col is not None and kibo_slot_is_locked(image, row, col):
-        is_locked = True
+    has_crown = False
+    is_in_team = False
+    is_working = False
+    pill = ''
+    if row is not None and col is not None:
+        if kibo_slot_is_locked(image, row, col):
+            is_locked = True
+        if kibo_slot_has_crown(image, row, col):
+            has_crown = True
+        pill = kibo_slot_release_status(image, row, col, ocr_fn=ocr_fn)
+        if pill in ('出战中', '编队中', '骑乘中'):
+            is_in_team = True
+        elif pill == '家园中':
+            is_working = True
 
     is_shiny = any(tok in species_name for tok in _SPECIAL_SHINY_TOKENS)
     is_starlight = any(tok in species_name for tok in _SPECIAL_STARLIGHT_TOKENS)
-    is_rare = any(tok in species_name for tok in _SPECIAL_RARE_TOKENS)
+    is_rare = any(tok in species_name for tok in _SPECIAL_RARE_TOKENS) or (pill == '特殊')
 
     return KiboRecord(
         species_id=0,
@@ -189,10 +274,10 @@ def kibo_read_inspector(
         is_shiny=is_shiny,
         is_starlight=is_starlight,
         is_rare=is_rare,
-        has_crown=False,
+        has_crown=has_crown,
         is_locked=is_locked,
-        is_in_team=False,
-        is_working=False,
+        is_in_team=is_in_team,
+        is_working=is_working,
         stats=stats,
         genes=gene_names,
         level=level,
@@ -253,3 +338,129 @@ class KiboBoxInspector(UI):
                         rec = KiboRecord(**{**rec.__dict__, 'is_locked': True})
             records.append(rec)
         return plan_box_cleanup(records, policy=policy, reserve_per_species=reserve_per_species)
+
+    def box_safe_release(
+        self,
+        candidates: list[tuple[int, int, KiboRecord]],
+        *,
+        policy: BoxReleasePolicy | None = None,
+        dry_run: bool = True,
+    ) -> int:
+        """
+        Triple-gated safe release workflow inside `page_kibo` 放生 selection mode:
+        1. Re-verifies every candidate through `evaluate_kibo` (rejects ANY hard-locked specimen).
+        2. Enters 放生 mode and OCRs every candidate's live status pill (`特殊`/`家园中`/`出战中`);
+           any protected status pill aborts selection immediately.
+        3. Confirms `已选:N` matches exact selected count before confirming; when `dry_run=True`
+           (default), exits via `KIBO_RELEASE_CANCEL` without releasing anything.
+
+        Returns:
+            int: Number of kibos actually released (always 0 when `dry_run=True`).
+        """
+        policy = policy or BoxReleasePolicy()
+        verified: list[tuple[int, int, KiboRecord]] = []
+        for row, col, rec in candidates:
+            decision = evaluate_kibo(rec, policy=policy)
+            if decision.keep or decision.lock:
+                logger.warning(f'KiboBox safe-release rejected protected kibo {rec.species_name}: {decision.reasons}')
+                continue
+            verified.append((row, col, rec))
+        if not verified:
+            return 0
+
+        self.device.click(KIBO_RELEASE_BUTTON)
+        time.sleep(0.5)
+        self.device.screenshot()
+        if kibo_read_release_count(self.device.image) is None:
+            logger.warning('KiboBox: 放生 selection bar did not open, aborting release')
+            return 0
+
+        selected: list[tuple[int, int, KiboRecord]] = []
+        try:
+            for row, col, rec in verified:
+                pill = kibo_slot_release_status(self.device.image, row, col)
+                if pill:
+                    logger.warning(f'KiboBox: aborting slot ({row},{col}) {rec.species_name} — protected pill {pill!r}')
+                    continue
+                if kibo_slot_is_locked(self.device.image, row, col) or kibo_slot_has_crown(self.device.image, row, col):
+                    logger.warning(f'KiboBox: aborting slot ({row},{col}) {rec.species_name} — live lock/crown badge')
+                    continue
+                self.device.click(kibo_slot_button(row, col))
+                time.sleep(0.3)
+                self.device.screenshot()
+                selected.append((row, col, rec))
+
+            count = kibo_read_release_count(self.device.image)
+            if not selected or count != len(selected):
+                logger.warning(
+                    f'KiboBox: release count mismatch (ui={count}, expected={len(selected)}), cancelling safely'
+                )
+                return 0
+
+            if dry_run:
+                logger.info(f'KiboBox: dry-run verified {len(selected)} release candidates, cancelling safely')
+                return 0
+
+            self.device.click(KIBO_RELEASE_CONFIRM)
+            time.sleep(0.5)
+            self.device.screenshot()
+            self.handle_popup_confirm()
+            logger.info(f'KiboBox: released {len(selected)} excess kibos after triple safety verification')
+            return len(selected)
+        finally:
+            # Always exit 放生 selection bar cleanly if still open
+            self.device.screenshot()
+            if kibo_read_release_count(self.device.image) is not None:
+                self.device.click(KIBO_RELEASE_CANCEL)
+                time.sleep(0.4)
+
+    @alasio_task('KiboBox')
+    def run(self):
+        cfg = getattr(self.config, 'KiboBox', None)
+        auto_lock = bool(getattr(cfg, 'AutoLockPrecious', True))
+        auto_release = bool(getattr(cfg, 'AutoRelease', False))
+        reserve = int(getattr(cfg, 'ReservePerSpecies', 1) or 1)
+        box_pages = max(1, int(getattr(cfg, 'BoxPages', 1) or 1))
+        policy = BoxReleasePolicy(
+            min_purple_genes=1 if getattr(cfg, 'KeepPurpleGenes', True) else 0,
+        )
+
+        self.ui_ensure(page_kibo)
+        total_kept = 0
+        total_candidates = 0
+        total_released = 0
+
+        for page_idx in range(box_pages):
+            self.device.screenshot()
+            occupied = [
+                (r, c)
+                for r in range(KIBO_GRID_ROWS)
+                for c in range(KIBO_GRID_COLS)
+                if kibo_slot_is_occupied(self.device.image, r, c)
+            ]
+            if not occupied:
+                logger.info(f'KiboBox: page {page_idx + 1} has no occupied slots, stopping scan')
+                break
+            slot_map = {idx: rc for idx, rc in enumerate(occupied)}
+            to_keep, to_release = self.box_audit_slots(
+                occupied,
+                policy=policy,
+                auto_lock_precious=auto_lock,
+                reserve_per_species=reserve,
+            )
+            total_kept += len(to_keep)
+            total_candidates += len(to_release)
+            logger.info(f'KiboBox page {page_idx + 1}: kept={len(to_keep)}, release_candidates={len(to_release)}')
+            if to_release:
+                cand_tuples = [(*slot_map[rec.slot_index], rec) for rec in to_release if rec.slot_index in slot_map]
+                total_released += self.box_safe_release(cand_tuples, policy=policy, dry_run=(not auto_release))
+            if page_idx + 1 < box_pages:
+                self.device.click(KIBO_BOX_NEXT)
+                time.sleep(0.5)
+
+        logger.attr('KiboBoxAudit', f'kept={total_kept}, candidates={total_candidates}, released={total_released}')
+        self.ui_goto_main()
+        self.config.task_delay(server_update=True)
+
+
+KiboBox = KiboBoxInspector

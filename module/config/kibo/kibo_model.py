@@ -86,3 +86,11 @@ class KiboCatch(a.GroupBase):
     FarmCount: e.Annotated[int, m.Meta(ge=1, le=99)] = 10
     BossCardReserve: e.Annotated[int, m.Meta(ge=0, le=999)] = 5
     ShinyBossAction: LITERAL_KiboCatch_ShinyBossAction = 'abort'
+
+
+class KiboBox(a.GroupBase):
+    AutoLockPrecious: bool = True
+    AutoRelease: bool = False
+    KeepPurpleGenes: bool = True
+    ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=5)] = 1
+    BoxPages: e.Annotated[int, m.Meta(ge=1, le=10)] = 1

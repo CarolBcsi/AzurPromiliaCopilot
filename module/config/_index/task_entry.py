@@ -101,6 +101,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.home.home import HomeProduceTask
         HomeProduceTask(config=self.config, device=self.device).run()
 
+    def KiboBox(self):
+        from tasks.kibo.box_inspector import KiboBoxInspector
+        KiboBoxInspector(config=self.config, device=self.device).run()
+
     def KiboCatch(self):
         from tasks.kibo.kibo import KiboCatch
         KiboCatch(config=self.config, device=self.device).run()

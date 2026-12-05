@@ -107,7 +107,7 @@
       "kibo/kibo_i18n.json"
     ],
     "config": {
-      "task": ["KiboCatch"],
+      "task": ["KiboCatch", "KiboBox"],
       "group": []
     }
   },

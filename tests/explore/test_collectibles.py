@@ -15,6 +15,7 @@ from tasks.explore.collectibles import (
     COLLECTIBLE_EXPLORE_EXP,
     DEFAULT_CATEGORIES,
     FLIGHT_UNLOCK_EXP,
+    READABLE_CLOSE,
     READABLE_INTERACTIONS,
     READABLE_THRESHOLD,
     WUMI_INTERACTIONS,
@@ -25,6 +26,7 @@ from tasks.explore.collectibles import (
     estimate_explore_level,
     estimate_oculus_level,
     explore_progress_summary,
+    is_book_reader_close_button,
     normalize_categories,
     parse_explore_level,
 )
@@ -531,3 +533,62 @@ class TestExploreProgressSummary:
     @image('map/bigmap/fris_zoom15.webp')
     def test_bigmap_explore_level_101000(self, main: WorldCollectibles):
         assert main.bigmap_explore_level() == 1
+
+
+class TestLiveCalibratedUpgrades:
+    def test_astraxiom_threshold_single_waypoint_and_climb_priority(self):
+        # ASTRAXIOM_THRESHOLD >= STOP_THRESHOLD (2.0) keeps route_walk on a single flying waypoint
+        assert ASTRAXIOM_THRESHOLD >= 2.0
+
+        # Extreme vertical climb (e.g. 日渡塔 +183 m spire) is deprioritized behind normal flat/hilltop legs
+        tp = Teleport.find(1000001)
+        base_h = tp.landing_height or 20.0
+        flat_stop = RouteStop(
+            position=(0, 0), kind='astraxiom',
+            target=RouteTarget((0, 0), 'astraxiom', 1, 8001700, 100000, height=base_h + 5.0),
+        )
+        spire_stop = RouteStop(
+            position=(10, 0), kind='astraxiom',
+            target=RouteTarget((10, 0), 'astraxiom', 2, 8001700, 100000, height=base_h + 183.0),
+        )
+        leg_flat = RouteLeg(teleport=tp, stops=[flat_stop], length=120.)
+        leg_spire = RouteLeg(teleport=tp, stops=[spire_stop], length=25.)
+        assert collectible_leg_value(leg_flat) > collectible_leg_value(leg_spire)
+
+    def test_book_reader_close_button_detection_and_one_tap_close(self, clock):
+        # Plain dark screen & world screen must NOT trigger book close button detector
+        assert not is_book_reader_close_button(WORLD_DAY)
+        assert not is_book_reader_close_button(BOOK_OVERLAY)
+
+        # Paint the live-verified dark circular disc + white 4-point star X at READABLE_CLOSE
+        book_img = np.full((720, 1280, 3), 235, dtype=np.uint8)
+        x1, y1, x2, y2 = READABLE_CLOSE.area
+        book_img[y1:y2, x1:x2] = (55, 55, 60)
+        # White 4-point star inside (8..30, 7..29) ~81 white pixels
+        book_img[y1 + 14:y1 + 22, x1 + 14:x1 + 24] = (245, 245, 245)
+        assert is_book_reader_close_button(book_img)
+
+        # Simulate a live book reader that IGNORES Android KEY_BACK and only closes when READABLE_CLOSE is clicked
+        class BookSimDevice(SimDevice):
+            def __init__(self, clk):
+                self.open = True
+                self.clicked_close = False
+                super().__init__(clk)
+
+            def render(self):
+                return book_img if self.open else WORLD_DAY
+
+            def on_click(self, button):
+                if button == READABLE_CLOSE or getattr(button, 'name', '') == 'READABLE_CLOSE':
+                    self.clicked_close = True
+                    self.open = False
+
+            def on_key_back(self):
+                # Android BACK is ignored on live book reader overlays
+                pass
+
+        dev = BookSimDevice(clock)
+        main = make_collectibles(dev)
+        assert main.close_overlay_to_main(timeout=6.0, settle=0.5, prefer_readable_close=True) is True
+        assert dev.clicked_close is True
+        assert 'BACK' not in dev.keys

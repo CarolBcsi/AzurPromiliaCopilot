@@ -26,6 +26,7 @@ import re
 from dataclasses import dataclass
 from typing import Dict, Iterable, Optional
 
+import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
@@ -71,13 +72,21 @@ PROGRESS_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'chest')
 COLLECTIBLE_HEIGHT_LIMIT = CHEST_HEIGHT_LIMIT
 COLLECTIBLE_WALK = CHEST_WALK
 
-# Arrival thresholds (metres): match the exact interactRange of each category in world_interact.json
-# - astraxiom interact 10040: range 1.5 m (auto-collect on approach)
+# Arrival thresholds (metres): match the interactRange of each category in world_interact.json
+# - astraxiom interact 10040: range 1.5 m (auto-collect on approach; 2.0 m >= STOP_THRESHOLD keeps route_walk
+#   on a single flying end=True waypoint instead of splitting into a slow ground approach)
 # - readable interact 4150 / 10030: range 1.5 m (阅读)
 # - wumi interact 1006: range 3.0 m
-ASTRAXIOM_THRESHOLD = 1.2
+ASTRAXIOM_THRESHOLD = 2.0
 READABLE_THRESHOLD = 1.2
 WUMI_THRESHOLD = 1.8
+
+# Book / note / tablet reader overlay close button (live-verified on 1280x720 兽人村民写给朋友的字条):
+# dark circular disc with a white 4-point star X; Android KEY_BACK is ignored on this overlay.
+READABLE_CLOSE = ClickButton((1114, 82, 1152, 118), name='READABLE_CLOSE')
+# Vertical climb thresholds for 3D leg prioritization (metres)
+EXTREME_CLIMB_METRES = 60.0
+CLIMB_SPEED_MPS = 3.0
 
 # Matching WorldInteraction rows from world_interact.json / tasks/map/keywords/interaction.py
 ASTRAXIOM_INTERACTIONS = [
@@ -220,17 +229,58 @@ def collectible_walk(target, teleports, walk, roads, limit=COLLECTIBLE_WALK) -> 
     return best
 
 
+def is_book_reader_close_button(image) -> bool:
+    """
+    Detect the dark circular close button with a white 4-point star X at `READABLE_CLOSE` (1114, 82, 1152, 118)
+    used by open-world book / note / tablet reader overlays (`阅读`).
+    Live-verified: inner white cross has ~81 bright white pixels surrounded by a dark circular rim.
+    """
+    if image is None or getattr(image, 'ndim', 0) < 3:
+        return False
+    x1, y1, x2, y2 = READABLE_CLOSE.area
+    if image.shape[0] < y2 or image.shape[1] < x2:
+        return False
+    patch = image[y1:y2, x1:x2]
+    inner = patch[7:29, 8:30]
+    white_inner = int(((inner[:, :, 0] > 205) & (inner[:, :, 1] > 205) & (inner[:, :, 2] > 205)).sum())
+    if not (35 <= white_inner <= 220):
+        return False
+    # Outer ring around the inner cross must be dark (prevents matching white popups or bright sky)
+    outer_mask = np.ones(patch.shape[:2], dtype=bool)
+    outer_mask[7:29, 8:30] = False
+    outer = patch[outer_mask]
+    if float(outer.mean()) > 125.0:
+        return False
+    white_outer = int(((outer[:, 0] > 205) & (outer[:, 1] > 205) & (outer[:, 2] > 205)).sum())
+    return white_outer < 120
+
+
 def collectible_leg_value(leg, record=None) -> float:
     """
     Estimated exploration yield per minute of a leg: prioritizes legs dense with exploration-EXP
-    collectibles (星律 / 乌咪 = 15 EXP each) so time-limited runs unlock regional flight fastest.
+    collectibles (星律 / 乌咪 = 15 EXP each) while penalizing heavy vertical climbs so normal
+    flat/hilltop legs harvest before extreme sky-tower spires (e.g. 日渡塔 +183 m).
     """
-    minutes = (leg.length / 6. + len(leg.targets) * 5. + 10.) / 60.
+    start_h = getattr(getattr(leg, 'teleport', None), 'landing_height', 0.) or 0.
+    climb_m = 0.
+    max_step_climb = 0.
+    prev_h = float(start_h)
     score = 0.
     for target in leg.targets:
         weight = record.weight(target) if record is not None else 1.
         base = COLLECTIBLE_EXPLORE_EXP.get(target.kind, 0) or 5
         score += base * weight
+        th = float(getattr(target, 'height', 0.) or 0.)
+        if prev_h and th:
+            dh = max(0., th - prev_h)
+            climb_m += dh
+            if dh > max_step_climb:
+                max_step_climb = dh
+        if th:
+            prev_h = th
+    minutes = (leg.length / 6. + climb_m / CLIMB_SPEED_MPS + len(leg.targets) * 5. + 10.) / 60.
+    if max_step_climb > EXTREME_CLIMB_METRES:
+        score *= 0.15
     return score / max(minutes, 1e-6)
 
 
@@ -530,7 +580,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 return candidate
             tried.add(candidate)
 
-    def close_overlay_to_main(self, timeout=None, settle=1.0) -> bool:
+    def close_overlay_to_main(self, timeout=None, settle=1.0, prefer_readable_close=False) -> bool:
         """
         Dismiss any modal overlay (book reader, discovery/reward popup, guide card, or brief dialog)
         until the world HUD (`is_in_main()`) stays settled.
@@ -541,6 +591,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         deadline = Timer(self.OVERLAY_CLOSE_TIMEOUT if timeout is None else timeout, count=4).start()
         settle_timer = Timer(settle, count=2)
         back_timer = Timer(self.OVERLAY_BACK_INTERVAL).start()
+        fallback_tries = 0
         for _ in self.loop():
             if self.is_in_main():
                 settle_timer.start()
@@ -557,6 +608,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             if self.handle_popup_cancel():
                 back_timer.reset()
                 continue
+            if is_book_reader_close_button(self.device.image):
+                if self.click_interval(READABLE_CLOSE, interval=1.5):
+                    logger.info('WorldCollectibles: closing book reader overlay via READABLE_CLOSE')
+                    back_timer.reset()
+                    continue
             if self.appear_then_click(MENU_CLOSE, interval=1.5):
                 back_timer.reset()
                 continue
@@ -564,8 +620,13 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 back_timer.reset()
                 continue
             if back_timer.reached():
-                logger.info('WorldCollectibles: closing overlay with BACK/ESC')
-                self.device.key_back()
+                if prefer_readable_close and fallback_tries % 2 == 0:
+                    logger.info('WorldCollectibles: closing readable overlay via READABLE_CLOSE fallback')
+                    self.device.click(READABLE_CLOSE)
+                else:
+                    logger.info('WorldCollectibles: closing overlay with BACK/ESC')
+                    self.device.key_back()
+                fallback_tries += 1
                 back_timer.reset()
         return False
 
@@ -684,7 +745,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 return FAILED
 
         if opened_overlay or not self.is_in_main():
-            if not self.close_overlay_to_main(timeout=self.BOOK_CLOSE_TIMEOUT, settle=self.READABLE_SETTLE):
+            if not self.close_overlay_to_main(
+                timeout=self.BOOK_CLOSE_TIMEOUT,
+                settle=self.READABLE_SETTLE,
+                prefer_readable_close=True,
+            ):
                 logger.warning(f'Readable at {stop}: book reader overlay did not close')
                 return FAILED
 

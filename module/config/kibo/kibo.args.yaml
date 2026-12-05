@@ -36,3 +36,15 @@ KiboCatch:
     ShinyBossAction:
       value: abort
       option: [ abort, starlink_only ]
+
+KiboBox:
+  args:
+    AutoLockPrecious: true
+    AutoRelease: false
+    KeepPurpleGenes: true
+    ReservePerSpecies:
+      value: 1
+      range: 1~5
+    BoxPages:
+      value: 1
+      range: 1~10

@@ -240,6 +240,13 @@
     },
     "config": {"task": ["KiboCatch"], "group": []}
   },
+  "KiboBox": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboBox"},
+      "KiboBox": {"file": "kibo/kibo_model.py", "cls": "KiboBox", "task": "KiboBox"}
+    },
+    "config": {"task": ["KiboBox"], "group": []}
+  },
   "KiboDuel": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboDuel"},

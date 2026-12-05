@@ -720,5 +720,67 @@
         }
       }
     }
+  },
+  "KiboBox": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波小屋整理",
+        "help": "自动巡检奇波小屋，对异色、星彩、珍迹、皇冠、金词条、满资质等稀有奇波自动加锁保护；可选放生多余普通奇波（默认仅保护加锁不放生）。"
+      },
+      "en-US": {
+        "name": "Kibo Box Organizer",
+        "help": "Inspects Kibo boxes and automatically locks precious kibos (shiny, starlight, rare, crown, gold genes, max aptitude). Optional safe release of excess duplicates (off by default)."
+      }
+    },
+    "AutoLockPrecious": {
+      "zh-CN": {
+        "name": "自动加锁稀有奇波",
+        "help": "发现未加锁的异色、星彩、珍迹、皇冠、金词条或满资质奇波时自动点击锁标保护（绝不主动解锁）。"
+      },
+      "en-US": {
+        "name": "Auto-Lock Precious Kibos",
+        "help": "Automatically locks unlocked shiny, starlight, rare, crown, gold-gene, or max-aptitude kibos (never unlocks)."
+      }
+    },
+    "AutoRelease": {
+      "zh-CN": {
+        "name": "自动放生多余普通奇波",
+        "help": "默认关闭（仅演练记录）。开启后仅放生超出每物种保留数、且通过三重安全核验（无锁/无稀有词条/非出战/非家园/非特殊）的普通重复奇波。"
+      },
+      "en-US": {
+        "name": "Auto-Release Excess Common Kibos",
+        "help": "Off by default (dry-run audit only). When enabled, releases excess plain duplicates only after triple safety checks."
+      }
+    },
+    "KeepPurpleGenes": {
+      "zh-CN": {
+        "name": "保留全部紫色词条",
+        "help": "携带任意紫色优良因子的奇波一律保留并保护，绝不放生。"
+      },
+      "en-US": {
+        "name": "Keep All Purple Genes",
+        "help": "Always protect any kibo carrying a purple-tier DNA gene."
+      }
+    },
+    "ReservePerSpecies": {
+      "zh-CN": {
+        "name": "每物种至少保留数量",
+        "help": "每种奇波按综合资质与词条评分从高到低至少保留这么多只。"
+      },
+      "en-US": {
+        "name": "Reserve Per Species",
+        "help": "Minimum highest-scoring specimens kept per kibo species."
+      }
+    },
+    "BoxPages": {
+      "zh-CN": {
+        "name": "巡检箱数",
+        "help": "从第 1 箱起依次巡检的奇波小屋箱页数量。"
+      },
+      "en-US": {
+        "name": "Box Pages to Scan",
+        "help": "Number of Kibo Box pages scanned starting from Box 01."
+      }
+    }
   }
 }
