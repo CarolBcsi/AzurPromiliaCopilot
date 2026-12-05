@@ -39,6 +39,22 @@ class TestChestRow:
     def test_no_row(self, main: Chest):
         assert main.interact_row(CHEST_INTERACTIONS) is None
 
+    @image('base/world_day.webp')
+    def test_chest_open_ignores_far_horizon_indicator(self, main: Chest, monkeypatch):
+        from tasks.chest.indicator import ChestIndicator
+        from tasks.map.world.world import DONE, FAILED
+        main.interact_until_gone = lambda *a, **kw: False
+        main.interact_row = lambda *a, **kw: None
+        stop = RouteStop(position=(0., 0.), kind='chest')
+        # A 43 m chest indicator on the horizon belongs to a different chest: this chest was opened before
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators',
+                            lambda _: [ChestIndicator((316, 215), 43)])
+        assert main.chest_open(stop) == DONE
+        # A 5 m indicator still means this chest is nearby but vertically out of reach
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators',
+                            lambda _: [ChestIndicator((228, 403), 5, 'left')])
+        assert main.chest_open(stop) == FAILED
+
 
 class TestTargets:
     def test_heights(self):

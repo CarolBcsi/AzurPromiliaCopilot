@@ -1412,11 +1412,12 @@ class MapControl(NavState):
                         est_drop_m = max(0., climbed_s * climb_rate - descended_s * descent_rate)
                     self.fly_land(dismount=end, quick=True, drop_height=est_drop_m)
                     landed = self.minimap.position
-                    tol = max(waypoint.get_threshold(end), waypoint.blocked_threshold, 2.5)
+                    req_tol = waypoint.get_threshold(end)
+                    fallback_tol = max(req_tol, waypoint.blocked_threshold, 2.5)
                     if end and landed is not None:
                         landed_dist = distance(landed, waypoint.position)
                         logger.info(f'GotoFly {fly_wp}: drop-landed at {landed} ({landed_dist:.1f}m from target)')
-                        if landed_dist <= tol:
+                        if landed_dist <= req_tol:
                             self._nav_count('fly_arrive')
                             return ['arrive']
                         if landed_dist <= 15.0:
@@ -1425,7 +1426,7 @@ class MapControl(NavState):
                                 self._nav_count('fly_arrive')
                                 return ['arrive']
                             after = self.minimap.position
-                            if after is not None and distance(after, waypoint.position) <= tol:
+                            if after is not None and distance(after, waypoint.position) <= fallback_tol:
                                 self._nav_count('fly_arrive')
                                 return ['arrive']
                             return touch_res if touch_res != ['stuck'] else ['stuck']

@@ -341,9 +341,13 @@ def test_should_fly_shortcut_adapts_to_player_mount_speed():
     nav.nav_fly_speed = 11.5
     assert nav._should_fly_shortcut((0., 0.), (120., 0.), [(120., 0.)]) is True
 
-    # Unreachable ground route (path=None) -> always fly if allowed
+    # Unreachable ground route (path=None) -> always fly if allowed, even for short <15 m open-air hops
     nav.nav_fly_speed = 3.8
     assert nav._should_fly_shortcut((0., 0.), (45., 0.), None) is True
+    assert nav._should_fly_shortcut((0., 0.), (9.0, 0.), None) is True
+    assert nav._should_fly_shortcut((0., 0.), (1.5, 0.), None) is False
+    # Normal reachable short walks <15 m still prefer walking on foot
+    assert nav._should_fly_shortcut((0., 0.), (9.0, 0.), [(9.0, 0.)]) is False
 
     # Closed WorldGate blocks flight shortcut
     nav.minimap.plane = 100000

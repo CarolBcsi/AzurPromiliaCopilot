@@ -740,6 +740,17 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         Handles any brief reward/unlock popup cleanly back to `page_main`.
         """
         logger.info(f'Collect astraxiom at {stop}')
+        # 星律 auto-collects via proximity interact 10040 (range 1.5 m): if we landed slightly outside
+        # 1.3 m (e.g. ASTRAXIOM_THRESHOLD=2.0 m), take one quick walk step directly into the orb.
+        if self.is_in_main():
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here is not None and 1.3 < math.dist(here, stop.position) <= 4.0:
+                from tasks.map.control.waypoint import Waypoint
+                logger.info(
+                    f'Astraxiom at {stop}: nudging {math.dist(here, stop.position):.1f}m into 1.5m pickup radius'
+                )
+                self.goto(Waypoint(tuple(stop.position), threshold=1.0, speed='walk',
+                                   blocked_threshold=2.0, timeout=6.0))
         wait_timer = Timer(self.ASTRAXIOM_WAIT, count=2).start()
         for _ in self.loop():
             if not self.is_in_main():

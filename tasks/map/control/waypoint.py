@@ -265,6 +265,7 @@ class GotoController:
         self.down_time = 0.
         self.steer_bearing = None
         self.steer_camera = None
+        self.last_screen = None
         self.steer_time = 0.
         # When the current command took effect on the device
         self.steer_effect = 0.
@@ -279,6 +280,7 @@ class GotoController:
         # After a predictive release, wait for the character to stop before deciding, the distance left then
         self.settling = False
         self.settle_remain = 0.
+        self.predictive_stops = 0
         # Position when the finger went down, and the number of times it was put down again
         self.down_position = None
         self.retouches = 0
@@ -417,8 +419,9 @@ class GotoController:
             self.steer_time = now
             self.steer_effect = now + age + self.motion.INPUT_LAG
             self._history(self.steer_effect, screen)
-        if turn > 20:
-            # A new direction, the stall timer starts again
+        if self.last_screen is None or abs(angle_diff(screen, self.last_screen)) > 20:
+            # A genuinely new direction, the stall timer starts again; re-pressing the same direction
+            # after a predictive release or retouch must keep stall progress intact.
             self.best_time = now
         if not self.down:
             self.down_time = now
@@ -426,6 +429,7 @@ class GotoController:
         self.down = True
         self.steer_bearing = target_bearing
         self.steer_camera = camera
+        self.last_screen = screen
         self.run = run
         return Command('steer', bearing=target_bearing, run=run, camera=camera)
 
@@ -552,6 +556,7 @@ class GotoController:
         # Stall
         if self.best is None or remain < self.best - self.STALL_PROGRESS:
             self.best, self.best_time = remain, now
+            self.predictive_stops = 0
             if self.jump_best is not None and remain < self.jump_best - self.JUMP_RESET_PROGRESS:
                 self.jumps = 0
                 self.jump_best = None
@@ -571,7 +576,9 @@ class GotoController:
 
         # Predictive stop at the end point. Released now, the character goes on for the age of the fix and the
         # input lag, then coasts; not released, it goes on for another frame interval at least.
-        if self.end and self.down:
+        # Only coast-brake while actually moving: a standstill character (speed < 0.5) has zero momentum,
+        # and firing predictive stop while blocked within `threshold + coast` caused steer/release oscillation.
+        if self.end and self.down and self.speed >= 0.5 and self.predictive_stops < 2:
             coast = self.motion.COAST_RUN if self.run else self.motion.COAST_WALK
             if self.run and getattr(self.motion, 'ADAPTIVE_SPEED', False) and self.speed_est is not None:
                 coast = max(coast, 0.28 * self.speed_est)
@@ -580,6 +587,7 @@ class GotoController:
             if stop_next < -self.threshold or (abs(stop_now) <= self.threshold and abs(stop_next) >= abs(stop_now)):
                 self.settling = True
                 self.settle_remain = remain
+                self.predictive_stops += 1
                 return self._release()
         # Run far away, walk the last metres so a frame interval of travel stays within the threshold
         run = self.waypoint.speed == 'run' and (not self.end or remain > self.walk_distance())

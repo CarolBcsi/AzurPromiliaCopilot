@@ -663,3 +663,25 @@ class TestLiveCalibratedUpgrades:
         assert dev.taps == 1
         assert len(chest_opened) == 1
         assert main.collected_counts['puzzle'] == 1
+
+    def test_collect_astraxiom_nudges_into_1_5m_pickup_radius(self, clock):
+        class WorldSim(SimDevice):
+            def render(self):
+                return WORLD_DAY
+
+        dev = WorldSim(clock)
+        main = make_collectibles(dev)
+        main.device.screenshot()
+        main.minimap = type('M', (), {'position': (0.0, 0.0)})()
+        nudges = []
+        main.goto = lambda wp: nudges.append((wp.position, wp.threshold, wp.speed)) or ['arrive']
+        # Landed 1.8 m away (outside 1.5 m proximity interact 10040): nudges to 1.0 m
+        stop = RouteStop(position=(1.8, 0.0), kind='astraxiom')
+        assert main.collect_astraxiom(stop) == DONE
+        assert len(nudges) == 1
+        assert nudges[0][1] == 1.0 and nudges[0][2] == 'walk'
+        # Already within 1.3 m: zero extra walk
+        nudges.clear()
+        stop_close = RouteStop(position=(0.8, 0.0), kind='astraxiom')
+        assert main.collect_astraxiom(stop_close) == DONE
+        assert nudges == []

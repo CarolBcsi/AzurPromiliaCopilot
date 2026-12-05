@@ -166,7 +166,11 @@ class ChestOpen(WorldInteract, World):
         if not indicators:
             logger.info(f'Chest at {stop}: not there, opened before')
             return DONE
-        logger.warning(f'Chest at {stop}: {indicators[0]} but no row, out of reach')
+        nearby = [i for i in indicators if not i.distance or i.distance <= 15]
+        if not nearby:
+            logger.info(f'Chest at {stop}: nearest indicator is far ({indicators[0]}), opened before')
+            return DONE
+        logger.warning(f'Chest at {stop}: {nearby[0]} but no row, out of reach')
         return FAILED
 
     """

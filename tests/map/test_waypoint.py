@@ -396,6 +396,28 @@ class TestGoto:
         controller = GotoController(Waypoint((1., 1.)))
         assert controller.step((1.2, 0.9), 0.).action == 'arrive'
 
+    def test_blocked_near_endpoint_jumps_instead_of_steer_release_oscillation(self):
+        # Blocked 1.75 m from endpoint (inside endpoint_threshold + COAST_WALK = 1.95 m):
+        # standstill predictive stop must NOT loop steer -> release -> steer until timeout;
+        # stall detection must fire, jump over a jumpable step, or return stuck/arrive promptly.
+        wall = Wall((8.25, -20.), (8.25, 20.), jumpable=False)
+        controller = GotoController(Waypoint((10., 0.), timeout=30.), camera=0.)
+        character = Character((6., 0.), camera=0., walls=[wall])
+        action, log = simulate(controller, character, seconds=15., noise=0.05)
+        assert action == 'stuck'
+        assert log[-1][0] < 10.
+        assert sum(c.action == 'jump' for _, _, c in log) == GotoController.JUMP_MAX
+        assert sum(c.action == 'release' for _, _, c in log) <= 3
+
+    def test_blocked_near_endpoint_with_jumpable_step_arrives(self):
+        wall = Wall((8.25, -20.), (8.25, 20.), jumpable=True)
+        controller = GotoController(Waypoint((10., 0.), timeout=30.), camera=0.)
+        character = Character((6., 0.), camera=0., walls=[wall])
+        action, log = simulate(controller, character, seconds=15., noise=0.05)
+        assert action == 'arrive'
+        assert log[-1][0] < 10.
+        assert sum(c.action == 'jump' for _, _, c in log) >= 1
+
 
 def test_ensure_waypoints():
     assert len(ensure_waypoints((1., 2.))) == 1
