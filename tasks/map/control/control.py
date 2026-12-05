@@ -23,8 +23,7 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.config.config_file import ConfigFile
-from module.device.control import TouchBuilder
-from tasks.map.control.joystick import CONTACT_CAMERA, Joystick
+from tasks.map.control.joystick import Joystick
 from tasks.map.control.state import MOUNT_BUTTON, NavState
 from tasks.map.control.waypoint import DeadReckoning, FlyMotion, GotoController, MotionModel, Waypoint, ensure_waypoints
 from tasks.map.keywords import MapRegion, WorldGate, closed_gates
@@ -229,6 +228,11 @@ class MapControl(NavState):
     # Where takeoff last failed and consecutive failed probes (when mount button was available)
     nav_fly_refused = None
     nav_fly_fails = 0
+    # Per-plane flight availability: regional exploration level unlocks free flying independently per map
+    _nav_fly_plane_fails = None
+    _nav_fly_plane_locked = None
+    # Whether tapping MOUNT_BUTTON directly summons an active flying mount (True = 0.5s instant takeoff)
+    nav_default_mount_is_flyer = None
     # Online measured horizontal speeds (m/s) adapted per player's mount species / IV / DNA
     nav_fly_speed = None
     nav_mount_speed = None
@@ -713,8 +717,9 @@ class MapControl(NavState):
                 if tapped:
                     self._nav_count('mount' if ride else 'dismount')
                 self.nav_riding = ride
-                # A player may bind a flying mount as their default mount button: detect directly from HUD
-                self.nav_flying = bool(ride and self.is_flying())
+                # A player may bind a flying mount as their default mount button: detect directly from HUD,
+                # but treat low-hover on flight-locked maps (`FLY_UP` red 🚫) as ground mount (`MountMotion`).
+                self.nav_flying = bool(ride and self.is_flying() and not self.is_fly_up_locked())
                 self._nav_sync_speed_max(FlyMotion if self.nav_flying else (MountMotion if ride else MotionModel))
                 if ride:
                     self.nav_mount_refused = None
@@ -764,10 +769,24 @@ class MapControl(NavState):
             return min(self.MOUNT_DISTANCE, 95.)
         return self.MOUNT_DISTANCE
 
-    def nav_fly_allowed(self):
+    def _fly_plane_key(self, plane=None):
+        p = self.minimap.plane if plane is None else plane
+        return int(p) if p else 0
+
+    def _fly_plane_fails_map(self):
+        if self._nav_fly_plane_fails is None:
+            self._nav_fly_plane_fails = {}
+        return self._nav_fly_plane_fails
+
+    def _fly_plane_locked_set(self):
+        if self._nav_fly_plane_locked is None:
+            self._nav_fly_plane_locked = set()
+        return self._nav_fly_plane_locked
+
+    def nav_fly_plane_allowed(self, plane=None):
         """
-        Whether aerial flight can be attempted here: enabled, mounting allowed, not disabled after
-        repeated session failures (no flying mount equipped), and not right where takeoff just failed.
+        Whether aerial flight is allowed on `plane` (enabled, mounting allowed, and neither regionally
+        locked by exploration level nor disabled by repeated failed probes on that plane).
         """
         if not self.NAV_FLY or not self.map_mount:
             return False
@@ -775,6 +794,21 @@ class MapControl(NavState):
             return True
         if self.nav_fly_fails >= self.FLY_MAX_SESSION_FAILS:
             return False
+        pid = self._fly_plane_key(plane)
+        if pid in self._fly_plane_locked_set():
+            return False
+        if self._fly_plane_fails_map().get(pid, 0) >= self.FLY_MAX_SESSION_FAILS:
+            return False
+        return True
+
+    def nav_fly_allowed(self, plane=None):
+        """
+        Whether aerial flight can be attempted right here: plane-allowed and not right where takeoff just failed.
+        """
+        if not self.nav_fly_plane_allowed(plane=plane):
+            return False
+        if self.nav_flying:
+            return True
         here, refused = self.minimap.position, self.nav_fly_refused
         return here is None or refused is None or distance(here, refused) >= self.FLY_REFUSED_DISTANCE
 
@@ -936,10 +970,40 @@ class MapControl(NavState):
             self.ui_additional()
             self.device.screenshot()
 
+        plane_id = self._fly_plane_key()
         mount_avail = self.is_mount_available()
         if not self.is_flying():
+            # Fast-path for players whose default mount (`当前骑乘`) IS a flying mount: a single 80 ms tap
+            # on MOUNT_BUTTON enters flight in ~0.5 s (immune to tree canopies & slopes) and immediately
+            # exposes the red `🚫` slash on `FLY_UP` if regional exploration has not unlocked flying here.
+            if (not self.nav_riding and not self.is_mounted() and mount_avail
+                    and self.nav_default_mount_is_flyer is not False
+                    and callable(getattr(self.joystick, 'tap', None))):
+                since_land = time.time() - self.nav_fly_land_time
+                if self.nav_fly_land_time > 0. and since_land < 5.5:
+                    wait_cd = min(max(5.5 - since_land, 0.5), 2.5)
+                    logger.info(f'Fly takeoff: post-dismount cooldown ({since_land:.1f}s), waiting {wait_cd:.1f}s')
+                    time.sleep(wait_cd)
+                self._tap_mount_button_quick()
+                t0 = time.time()
+                while time.time() - t0 < 1.0:
+                    self.device.screenshot()
+                    if self.is_flying():
+                        if self.is_fly_up_locked():
+                            logger.info(f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight')
+                            self._fly_plane_locked_set().add(plane_id)
+                            self.nav_flying = True
+                            self.fly_land(dismount=True, quick=True)
+                            self._nav_count('fly_plane_locked')
+                            return False
+                        self.nav_default_mount_is_flyer = True
+                        break
+                    if self.is_mounted():
+                        self.nav_riding = True
+                        break
+
             # Only probe hybrid mount lift-off when actually riding (avoids yellow foliage false-positives on foot)
-            if self.nav_riding and self.is_mounted():
+            if not self.is_flying() and self.nav_riding and self.is_mounted():
                 self.joystick.double_jump(gap=0.24)
                 t0 = time.time()
                 while time.time() - t0 < 0.55:
@@ -947,8 +1011,9 @@ class MapControl(NavState):
                     if self.is_flying():
                         break
                 if not self.is_flying():
+                    self.nav_default_mount_is_flyer = False
                     self.mount_set(False)
-            elif self.is_mounted() and self.nav_riding:
+            elif not self.is_flying() and self.is_mounted() and self.nav_riding:
                 self.mount_set(False)
             if not self.is_flying():
                 if heading is not None and self.map_camera is not None \
@@ -956,7 +1021,7 @@ class MapControl(NavState):
                     self.camera_set(heading, threshold=45, trials=1)
 
                 def _try_triple_jump():
-                    self.joystick.triple_jump(gap=0.24)
+                    self.joystick.triple_jump(gap=0.28)
                     t0 = time.time()
                     retried = False
                     while time.time() - t0 < self.FLY_TAKEOFF_TIMEOUT:
@@ -971,8 +1036,8 @@ class MapControl(NavState):
 
                 if not _try_triple_jump() and mount_avail:
                     # Re-summoning within ~5.5 s of dismounting hits the mount cooldown: wait it out once and retry.
-                    # Otherwise, if this player has a confirmed flying mount, a tree canopy / crystal overhead or
-                    # teleport settle likely blocked the jump: step ~2.5 m clear and retry once.
+                    # Otherwise, if this player has a confirmed flying mount on this plane, a tree canopy / crystal
+                    # overhead or teleport settle likely blocked the jump: step ~2.5 m clear and retry once.
                     since_land = time.time() - self.nav_fly_land_time
                     if self.nav_fly_land_time > 0. and since_land < 6.5:
                         wait_cd = min(max(5.5 - since_land, 0.8), 2.8)
@@ -980,20 +1045,30 @@ class MapControl(NavState):
                                     f'waiting {wait_cd:.1f}s and retrying once')
                         time.sleep(wait_cd)
                         _try_triple_jump()
-                    elif self.nav_fly_has_stamina is not None:
+                    elif self.nav_fly_has_stamina is not None and self._fly_plane_fails_map().get(plane_id, 0) == 0:
                         step_dir = ((heading if heading is not None else (self.map_camera or 0.)) + 90.) % 360.
                         logger.info(f'Fly takeoff: blocked/swallowed under cover, stepping {step_dir:.0f} and retrying')
                         self.joystick.camera = self.map_camera or 0.
                         self.joystick.hold(step_dir, 0.55, run=True)
                         _try_triple_jump()
 
+        if self.is_flying() and self.is_fly_up_locked():
+            logger.info(f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight')
+            self._fly_plane_locked_set().add(plane_id)
+            self.nav_flying = True
+            self.fly_land(dismount=True, quick=True)
+            self._nav_count('fly_plane_locked')
+            return False
+
         if not self.is_flying():
             logger.info('Fly takeoff: flying HUD did not appear')
             self.nav_flying = False
             self.nav_fly_refused = self.minimap.position
-            # Only disable session flight on repeated failures BEFORE a flying mount has ever been confirmed
-            if mount_avail and self.nav_fly_has_stamina is None:
-                self.nav_fly_fails += 1
+            if mount_avail:
+                fails = self._fly_plane_fails_map()
+                fails[plane_id] = fails.get(plane_id, 0) + 1
+                if self.nav_fly_has_stamina is None:
+                    self.nav_fly_fails = fails[plane_id]
             self._nav_count('fly_refused')
             return False
 
@@ -1001,6 +1076,7 @@ class MapControl(NavState):
         self.nav_flying = True
         self.nav_fly_refused = None
         self.nav_fly_fails = 0
+        self._fly_plane_fails_map()[plane_id] = 0
         if self.nav_fly_has_stamina is None:
             # Confirm across 2 frames so a single bright-background frame never misclassifies a stamina-free flyer
             s1 = self.flight_stamina() is not None
@@ -1037,7 +1113,7 @@ class MapControl(NavState):
             self.joystick.fly_vertical_release()
 
     def _tap_mount_button_quick(self):
-        TouchBuilder(self.device, contact=CONTACT_CAMERA).down(*MOUNT_BUTTON).commit().wait(80).up().commit().send()
+        self.joystick.tap(MOUNT_BUTTON, wait_ms=80)
 
     def fly_land(self, dismount=True, quick=False):
         """

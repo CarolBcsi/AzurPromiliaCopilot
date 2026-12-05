@@ -11,7 +11,14 @@ from tasks.map.control.joystick import (
     JUMP_BUTTON,
     Joystick,
 )
-from tasks.map.control.state import SATIETY_BAR_AREA, STAMINA_BAR_AREA, STAMINA_ICON_AREA, NavState, _bar_fill_ratio
+from tasks.map.control.state import (
+    FLY_UP_AREA,
+    SATIETY_BAR_AREA,
+    STAMINA_BAR_AREA,
+    STAMINA_ICON_AREA,
+    NavState,
+    _bar_fill_ratio,
+)
 from tasks.map.control.waypoint import DeadReckoning, FlyMotion, GotoController, Waypoint
 from tasks.map.minimap.minimap import MinimapTracker
 
@@ -71,6 +78,9 @@ class _DummyNav(MapControl):
         self.nav_mount_refused = None
         self.nav_fly_refused = None
         self.nav_fly_fails = 0
+        self._nav_fly_plane_fails = None
+        self._nav_fly_plane_locked = None
+        self.nav_default_mount_is_flyer = None
         self.nav_fly_speed = None
         self.nav_mount_speed = None
         self.map_mount = True
@@ -580,3 +590,63 @@ def test_fly_takeoff_cooldown_retry_and_fly_land_clears_stale_height(monkeypatch
     assert nav2.fly_takeoff(climb_s=0., heading=0.) is True
     assert tries2[0] == 2
     assert len(steps) == 1 and steps[0][0] == 90.0
+
+
+def test_per_plane_flight_lock_and_default_flyer_fast_path(monkeypatch):
+    import tasks.map.control.control as ctrl_mod
+
+    monkeypatch.setattr(ctrl_mod.time, 'sleep', lambda _s: None)
+
+    # 1. is_fly_up_locked() detects the red prohibition slash (🚫) on regional-locked maps
+    class _LockState(NavState):
+        def __init__(self, img):
+            self.device = _DummyDevice()
+            self.device.image = img
+
+    clean = np.full((720, 1280, 3), 240, dtype=np.uint8)
+    assert _LockState(clean).is_fly_up_locked() is False
+    locked_img = clean.copy()
+    x1, y1, x2, y2 = FLY_UP_AREA
+    locked_img[y1 + 10:y1 + 25, x1 + 10:x1 + 25] = (220, 60, 55)  # 225 red slash px
+    assert _LockState(locked_img).is_fly_up_locked() is True
+
+    # 2. Default-flyer MOUNT_BUTTON fast-path on unlocked plane 100000 enters flight in 1 tap (no triple_jump)
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav._stamina = None
+    locked_flag = [False]
+    nav.is_fly_up_locked = lambda: locked_flag[0]
+    taps = []
+
+    def _tap(self, pt, wait_ms=40):
+        taps.append((pt, wait_ms))
+        nav._flying = True
+        nav._mounted = True
+
+    nav.joystick = type('J', (), {
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'tap': _tap,
+        'jump': lambda self: nav.events.append('jump'),
+        'double_jump': lambda self, gap=0.24: nav.events.append('double_jump'),
+        'triple_jump': lambda self, gap=0.28: nav.events.append('triple_jump'),
+    })()
+    assert nav.fly_takeoff(climb_s=0.) is True
+    assert nav.nav_default_mount_is_flyer is True
+    assert len(taps) == 1 and nav.events == []
+
+    # 3. Travelling to flight-locked plane 101000 immediately locks 101000 ONLY — plane 100000 stays unlocked!
+    nav._flying = False
+    nav._mounted = False
+    nav.nav_flying = False
+    nav.nav_riding = False
+    nav.minimap.plane = 101000
+    locked_flag[0] = True
+    def _fake_land(dismount=True, quick=False):
+        nav._flying = False
+        nav.nav_flying = False
+
+    nav.fly_land = _fake_land
+    assert nav.fly_takeoff(climb_s=0.) is False
+    assert nav.nav_fly_plane_allowed(101000) is False
+    assert nav.nav_fly_plane_allowed(100000) is True

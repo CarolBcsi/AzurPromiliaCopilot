@@ -182,14 +182,14 @@ class Joystick:
         time.sleep(gap)
         self.tap(JUMP_BUTTON, wait_ms=60)
 
-    def triple_jump(self, gap=0.24):
+    def triple_jump(self, gap=0.28):
         """
         Three rapid jumps from foot: invokes the game's universal auto-flying-mount mechanic
         without touching or assuming any mount roulette slot order.
         """
         logger.info('Triple jump (auto air mount)')
         for idx in range(3):
-            self.tap(JUMP_BUTTON, wait_ms=65)
+            self.tap(JUMP_BUTTON, wait_ms=40)
             if idx < 2:
                 time.sleep(gap)
 
