@@ -85,7 +85,7 @@
       "grow/grow_i18n.json"
     ],
     "config": {
-      "task": ["Grow", "Planner"],
+      "task": ["Grow", "Planner", "KiboPlanner"],
       "group": []
     }
   },

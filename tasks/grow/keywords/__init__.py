@@ -5,5 +5,6 @@ from .line import *
 from .soul import *
 from .exp import *
 from .difficulty import *
+from .constant import *
 from .talent import *
 from .gear import *

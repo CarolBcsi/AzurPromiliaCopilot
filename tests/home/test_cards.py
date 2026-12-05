@@ -461,3 +461,67 @@ def test_produce_single_pass_with_cards_and_orders(tmp_path, monkeypatch):
     assert [v[0] for v in sweep_visits] == [2009, 2004, 2008]
     assert all(reset is False for _, reset, _ in sweep_visits)
 
+
+def test_kibo_planner_card_floors_and_p1_reserve_protection(tmp_path, monkeypatch):
+    from alasio.ext.path import PathStr
+    from module.config.config import Config
+    from tasks.home.cards import card_tier_specs
+    from tasks.kibo_planner.model import KiboPlan, kibo_plan_save
+
+    monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
+    (tmp_path / 'config').mkdir()
+    cfg = Config('template', task='HomeProduce')
+    cfg.config_name = 'cards_kp'
+    cfg.is_template_config = False
+    cfg.auto_save = False
+
+    # Planner asks for basic=15 (below default 30), blue=45 (above default 20), boss=60 (above default 10)
+    kibo_plan_save(cfg, KiboPlan(card_floors={'basic': 15, 'blue': 45, 'boss': 60}))
+    specs = dict((t, (c, n)) for t, c, n in card_tier_specs(cfg))
+    assert specs['basic'] == ('auto', 30)  # max(30, 15)
+    assert specs['blue'] == ('auto', 45)   # max(20, 45)
+    assert specs['boss'] == ('auto', 60)   # max(10, 60)
+
+    # Disabling a tier ('none') is respected even if KiboPlanner has a floor
+    cfg._cross_get_group('HomeProduce', 'HomeProduce').BlueCard = 'none'
+    specs2 = dict((t, (c, n)) for t, c, n in card_tier_specs(cfg))
+    assert specs2['blue'] == ('none', 20)
+
+    # HomeOrder P1 reserve is NEVER overridden by higher card floor:
+    # free_pool subtracts reserved (313011=100) before netting upstream materials, and rainbow 1000091 is never queued.
+    from tasks.home.cards import compute_gather_short
+    mat_mid = ('common_item', 313011)  # upstream material of 无瑕的星结卡 (501009)
+    plan_res = card_production_plan(
+        card_tier_specs(cfg),
+        stock={mat_mid: 100},
+        reserved={mat_mid: 100},
+        player_level=70,
+    )
+    plan_unres = card_production_plan(
+        card_tier_specs(cfg),
+        stock={mat_mid: 100},
+        reserved={},
+        player_level=70,
+    )
+    assert plan_res.make[mat_mid] == plan_unres.make.get(mat_mid, 0) + 100
+    assert all(r.output[1] != 1000091 for r in plan_res.bench_wants if r.output)
+    short_with_p1 = compute_gather_short(
+        p1_order_need={('common_item', 312001): 120},
+        p1_order_have={('common_item', 312001): 100},
+        p1_extra_make={},
+        p2_cards_missing=plan_res.targets,
+        stock={('common_item', 312001): 100},
+        queued={},
+        reserve={},
+    )
+    short_only_p2 = compute_gather_short(
+        p1_order_need={},
+        p1_order_have={},
+        p1_extra_make={},
+        p2_cards_missing=plan_res.targets,
+        stock={('common_item', 312001): 100},
+        queued={},
+        reserve={},
+    )
+    assert sum(short_with_p1.values()) > sum(short_only_p2.values())
+

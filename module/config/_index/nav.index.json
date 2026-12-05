@@ -150,6 +150,43 @@
         "zh-CN": "自定义角色 4",
         "en-US": "Custom Character 4"
       }
+    },
+    "card-KiboPlanner-KiboPlanner": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波规划",
+        "en-US": "Kibo Plan"
+      }
+    },
+    "card-KiboPlanner-KiboPlannerSlot1": {
+      "i18n": {
+        "zh-CN": "自定义奇波 1",
+        "en-US": "Custom Kibo 1"
+      }
+    },
+    "card-KiboPlanner-KiboPlannerSlot2": {
+      "i18n": {
+        "zh-CN": "自定义奇波 2",
+        "en-US": "Custom Kibo 2"
+      }
+    },
+    "card-KiboPlanner-KiboPlannerSlot3": {
+      "i18n": {
+        "zh-CN": "自定义奇波 3",
+        "en-US": "Custom Kibo 3"
+      }
+    },
+    "card-KiboPlanner-KiboPlannerSlot4": {
+      "i18n": {
+        "zh-CN": "自定义奇波 4",
+        "en-US": "Custom Kibo 4"
+      }
+    },
+    "card-KiboPlanner-KiboPlannerSlot5": {
+      "i18n": {
+        "zh-CN": "自定义奇波 5",
+        "en-US": "Custom Kibo 5"
+      }
     }
   },
   "home": {

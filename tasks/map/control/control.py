@@ -418,6 +418,24 @@ class MapControl(NavState):
             return None
         return self.nav_height if distance(position, self.nav_height_at) <= self.NAV_HEIGHT_NEAR else None
 
+    def nav_height_track(self, position):
+        """
+        Follow her current mesh layer smoothly while walking across slopes and under overhangs, so mid-leg
+        replans still know which vertical layer she stands on.
+        """
+        if self.nav_height is None or self.nav_height_at is None or position is None:
+            return
+        if distance(position, self.nav_height_at) > self.NAV_HEIGHT_NEAR:
+            return
+        walk = self.nav_walk()
+        mesh = walk.mesh if walk is not None else None
+        if mesh is None or mesh.vertex_y is None:
+            return
+        cands = mesh._candidates(position, 0., height=self.nav_height)
+        if cands:
+            self.nav_height = mesh.height(cands[0][1], position)
+            self.nav_height_at = tuple(position)
+
     def nav_heights(self, here, waypoint):
         """
         Returns:
@@ -824,6 +842,7 @@ class MapControl(NavState):
                 # Walking is progress, the stuck detection of the device is for screens that never change
                 self.device.stuck_record_clear()
                 self.nav_track_add(position)
+                self.nav_height_track(position)
                 reckon = None
                 reckon_relocate = self.RECKON_RELOCATE
             elif controller.last_position is not None or self.minimap.position is not None:

@@ -28,3 +28,20 @@ Planner:
     - PlannerCharacter2
     - PlannerCharacter3
     - PlannerCharacter4
+
+KiboPlanner:
+  groups:
+    Scheduler: SchedulerEnableU04
+    KiboPlanner:
+    KiboPlannerSlot1:
+    KiboPlannerSlot2:
+    KiboPlannerSlot3:
+    KiboPlannerSlot4:
+    KiboPlannerSlot5:
+  displays:
+    - [ KiboPlanner, Scheduler ]
+    - KiboPlannerSlot1
+    - KiboPlannerSlot2
+    - KiboPlannerSlot3
+    - KiboPlannerSlot4
+    - KiboPlannerSlot5

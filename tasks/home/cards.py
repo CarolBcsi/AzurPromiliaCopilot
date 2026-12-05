@@ -110,9 +110,18 @@ def pick_tier_recipe(tier, choice='auto', locked=(), player_level=0):
     return candidates[0] if candidates else None
 
 
+def _planner_card_floors(config) -> dict:
+    from tasks.kibo_planner.model import kibo_plan_hints
+
+    floors = kibo_plan_hints(config).get('card_floors') or {}
+    return {str(k): max(0, int(v)) for k, v in floors.items()} if isinstance(floors, dict) else {}
+
+
 def card_tier_specs(config):
     """
     Read card crafting tier configuration from `config.HomeProduce`.
+    Honors KiboPlanner `card_floors` as `max(user_target, planner_floor)` for enabled tiers
+    while preserving HomeOrder P1 reserves and never crafting `幻彩的星结卡`.
 
     Returns:
         list[tuple[str, str, int]]: [(tier, choice, target), ...] in tier priority order;
@@ -120,7 +129,8 @@ def card_tier_specs(config):
     """
     if not config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
         return []
-    return [
+    floors = _planner_card_floors(config)
+    specs = [
         (
             'basic',
             config.cross_get('HomeProduce', 'HomeProduce', 'BasicCard', default='auto'),
@@ -136,6 +146,10 @@ def card_tier_specs(config):
             config.cross_get('HomeProduce', 'HomeProduce', 'BossCard', default='auto'),
             int(config.cross_get('HomeProduce', 'HomeProduce', 'BossCardTarget', default=10)),
         ),
+    ]
+    return [
+        (tier, choice, max(target, floors.get(tier, 0)) if choice != 'none' else target)
+        for tier, choice, target in specs
     ]
 
 

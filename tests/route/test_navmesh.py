@@ -226,3 +226,10 @@ def test_real_3d_layers_and_jump_pads():
     detoured = walk100.obstacle_detour((10.0, 0.0), [pad_pt, (10.0, 20.0), (15.0, 25.0)],
                                        np.zeros_like(walk100.classes, dtype=bool))
     assert isinstance(detoured[0], LinkPoint) and detoured[0].kind == 'pad' and detoured[-1] == (15.0, 25.0)
+
+
+def test_overhang_cutout_edge_still_reaches_ground_layer():
+    """Bumping a cutout edge 2 cm outside ground under a sky-roof 54 m overhead still finds the ground layer."""
+    mesh = load_navmesh(101000)
+    assert mesh.reaches((-237.2, 1026.3), (-199.6, 993.7), radius=3.5, heights=(None, 355.7)) is True
+    assert mesh.reaches((-212.1, 1011.3), (-198.4, 993.2), radius=3.5, heights=(None, 354.2)) is True

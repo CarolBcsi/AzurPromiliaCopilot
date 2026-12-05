@@ -645,3 +645,75 @@ def test_committed_keywords_load():
     assert seed.grow_seconds == 900 and seed.harvest == (400101, 4)
     icon = item.Item.find(seed.seed_item).icon_file
     assert icon and os.path.exists(os.path.join(keyword_extract.ROOT, icon))
+
+    kibo = importlib.import_module('tasks.kibo.keywords')
+    grow = importlib.import_module('tasks.grow.keywords')
+    butterfly = kibo.KiboSpecies.instances[500185]
+    assert butterfly.pet_group == 168
+    assert butterfly.evo_from == 500045
+    assert butterfly.starsoul_id == 2100 and butterfly.starsoul_item == 2200008
+    assert len(kibo.KiboStarSoul.instances[2100].nodes) == 21
+    assert kibo.KiboDna.instances[533821].cn == '全能'
+    assert kibo.KiboTrainCost.instances[6].recommend_cost == (('common_item', 1760000, 640),)
+    assert len(kibo.KiboPotential.instances) == 6
+    assert grow.GrowConstant.get('KIBO_DNA_MUTATION_TIMES_LIMIT') == 100
+    assert item.Item.instances[499002].cn == '蝶变映镜'
+    assert item.Item.instances[2200008].cn == '小浮蝶的回响'
+
+
+def test_kibo_planner_optional_datasets_extraction(tmp_path):
+    projection = tmp_path / 'proj'
+    make_projection(str(projection))
+    # Add mock kibo planner datasets on top of base projection
+    with open(projection / 'items.json', encoding='utf-8') as f:
+        items = json.load(f)
+    items.extend([
+        {'key': 'common_item:499002', 'id': '499002', 'table': 'common_item', 'name': zh('蝶变映镜'),
+         'quality': 4, 'type': 1, 'icon': ''},
+        {'key': 'common_item:2200008', 'id': '2200008', 'table': 'common_item', 'name': zh('小浮蝶的回响'),
+         'quality': 3, 'type': 1, 'icon': ''},
+        {'key': 'common_item:1720001', 'id': '1720001', 'table': 'common_item', 'name': zh('初级源脉果'),
+         'quality': 1, 'type': 1, 'icon': ''},
+        {'key': 'common_item:1760000', 'id': '1760000', 'table': 'common_item', 'name': zh('潜能训练补给'),
+         'quality': 2, 'type': 1, 'icon': ''},
+        {'key': 'common_item:1700001', 'id': '1700001', 'table': 'common_item', 'name': zh('力量潜能果'),
+         'quality': 2, 'type': 1, 'icon': ''},
+        {'key': 'common_item:1750001', 'id': '1750001', 'table': 'common_item', 'name': zh('机敏果'),
+         'quality': 2, 'type': 1, 'icon': ''},
+    ])
+    (projection / 'items.json').write_text(json.dumps(items, ensure_ascii=False), encoding='utf-8')
+    with open(projection / 'kibo_species.json', encoding='utf-8') as f:
+        sp = json.load(f)
+    sp[0].update({
+        'pet_group': 168, 'pet_group_name': zh('森彩灵蝶系'), 'evo_from': 500045,
+        'evo_items': [ref('common_item', 499002, 1)],
+        'starsoul_id': 2100, 'starsoul_item': 2200008, 'innate_dna': [536026], 'special_dna': [533821],
+        'attr_recommend': [1, 229], 'dna_recommend': [533821], 'is_mutation': True,
+    })
+    (projection / 'kibo_species.json').write_text(json.dumps(sp, ensure_ascii=False), encoding='utf-8')
+    (projection / 'kibo_starsoul.json').write_text(json.dumps([{
+        'id': '210101', 'starsoul_id': 2100, 'group': 1, 'node': 1, 'type': 1, 'unlock_level': 0,
+        'echo_count': 1, 'cost': [ref('common_item', 1720001, 10)], 'return_echo': 0, 'return_items': [],
+    }], ensure_ascii=False), encoding='utf-8')
+    (projection / 'kibo_dna.json').write_text(json.dumps([{
+        'id': '533821', 'name': zh('全能'), 'rarity': 6, 'grade_score': 639, 'type': 1, 'talent_type': 2,
+        'evo_dna': None, 'element': None, 'fruit_item': 'common_item:1750001', 'is_rarity': False,
+    }], ensure_ascii=False), encoding='utf-8')
+    (projection / 'kibo_train_cost.json').write_text(json.dumps([{
+        'id': '6', 'rarity': 6, 'recommend_cost': [ref('common_item', 1760000, 640)],
+        'not_recommend_cost': [ref('common_item', 1760000, 320)], 'levels': [{'level': 1, 'weights': [0, 50]}],
+    }], ensure_ascii=False), encoding='utf-8')
+    (projection / 'kibo_potentials.json').write_text(json.dumps([{
+        'id': '1', 'name': zh('攻击'), 'attribute': 1, 'order': 2, 'fruit_item': 'common_item:1700001',
+        'fruit_exp': 100, 'levels': [{'level': 1, 'next_exp': 100, 'min': 80, 'max': 80, 'next_value': 90}],
+    }], ensure_ascii=False), encoding='utf-8')
+
+    files = keyword_extract.Generator(keyword_extract.Data(str(projection))).generate()
+    assert 'KiboStarSoul_2100' in files['tasks/kibo/keywords/starsoul.py']
+    assert 'KiboDna_533821' in files['tasks/kibo/keywords/dna.py']
+    assert 'KiboTrainCost_6' in files['tasks/kibo/keywords/train.py']
+    assert 'KiboPotential_1' in files['tasks/kibo/keywords/potential.py']
+    assert 'GrowConstant_KIBO_DNA_MUTATION_TIMES_LIMIT' not in files['tasks/grow/keywords/constant.py']
+    assert 'GrowConstant_HERO_LEVELUP_GOLD' in files['tasks/grow/keywords/constant.py']
+    assert 'Item_499002' in files['tasks/item/keywords/item.py']
+    assert 'Item_2200008' in files['tasks/item/keywords/item.py']

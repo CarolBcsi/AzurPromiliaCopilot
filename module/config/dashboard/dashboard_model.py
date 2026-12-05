@@ -151,3 +151,32 @@ class StrollVillage(a.DashboardProgress):
 
 class StrollSpecialKibo(a.DashboardAmount):
     pass
+
+
+class KiboPlanOverall(a.DashboardPlanner):
+    pass
+
+
+class KiboPlanGoal1(a.DashboardPlanner):
+    Value: a.T_INT_GE0 = 0
+    Total: a.T_INT_GE0 = 0
+
+
+class KiboPlanGoal2(a.DashboardPlanner):
+    Value: a.T_INT_GE0 = 0
+    Total: a.T_INT_GE0 = 0
+
+
+class KiboPlanGoal3(a.DashboardPlanner):
+    Value: a.T_INT_GE0 = 0
+    Total: a.T_INT_GE0 = 0
+
+
+class KiboPlanCards(a.DashboardPlanner):
+    Value: a.T_INT_GE0 = 0
+    Total: a.T_INT_GE0 = 0
+
+
+class KiboPlanAction(a.DashboardPlanner):
+    Value: a.T_INT_GE0 = 0
+    Total: a.T_INT_GE0 = 0

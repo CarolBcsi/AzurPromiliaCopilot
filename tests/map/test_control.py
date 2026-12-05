@@ -1090,3 +1090,15 @@ class TestRoadDecayAndRobustness:
         assert main.goto(Waypoint(pad), Waypoint((-220., -580.)), Waypoint((-220., -560.))) == [
             'arrive', 'arrive', 'arrive']
         assert walker2.links == ['pad'] and (-220., -600.) in walker2.visited
+
+    @image('map/minimap/landing_wolf_icons.webp')
+    def test_nav_height_track_follows_ground_under_overhang(self, main: MapControl):
+        """Continuous height tracking stays locked on the ground layer across >8 m walks under overhangs."""
+        tracker = FakeTracker((-250.2, 1037.0))
+        tracker.plane = 101000
+        main.__dict__['minimap'] = tracker
+        main.nav_height_set(340.4, (-250.2, 1037.0))
+        for pos in ((-246.0, 1033.5), (-241.5, 1030.0), (-237.2, 1026.3)):
+            main.nav_height_track(pos)
+        assert main.nav_height_here((-237.2, 1026.3)) is not None
+        assert abs(main.nav_height - 339.5) < 2.0
