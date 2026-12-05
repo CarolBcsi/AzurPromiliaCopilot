@@ -440,3 +440,15 @@ def test_should_fly_shortcut_skips_sheer_cliff_on_glider_but_flies_on_true_flyer
     nav.nav_fly_has_stamina = False
     nav.nav_fly_speed = 11.0
     assert nav._should_fly_shortcut((437.1, -172.4), (464.5, -224.9), detour, height=153.9) is True
+
+    # Stamina-free fast flyer also flies medium >=30m detours/straight legs (while skipping tiny <30m hops)
+    nav.minimap.plane = 0
+    assert nav._should_fly_shortcut((0., 0.), (22., 0.), [(22., 0.)]) is False
+    assert nav._should_fly_shortcut((0., 0.), (65., 0.), [(65., 0.)]) is True
+    assert nav._should_fly_shortcut((0., 0.), (35., 0.), [(17.5, 20.), (35., 0.)]) is True
+
+    # Fresh session (unmeasured mount): probes once on a >=70m leg to discover mount class automatically
+    nav_fresh = _DummyNav()
+    nav_fresh.minimap.plane = 0
+    assert nav_fresh._should_fly_shortcut((0., 0.), (75., 0.), [(75., 0.)]) is True
+    assert nav_fresh._should_fly_shortcut((0., 0.), (30., 0.), [(30., 0.)]) is False

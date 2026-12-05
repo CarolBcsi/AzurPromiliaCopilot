@@ -885,17 +885,29 @@ class MapControl(NavState):
             prev = pt
         if water_len >= self.FLY_WATER_MIN:
             return True
+        climb_need = self.nav_flight_climb_need(plane, here, target, target_y=height)
+        # First-flight session probe: before we have measured the player's air mount, probe once on a
+        # medium/uneven leg so stamina-free fast flyers (e.g. 森彩灵蝶, 碧羽灵龙) are discovered immediately
+        # while no-fly accounts cleanly disable after FLY_MAX_SESSION_FAILS probes.
+        if self.nav_fly_has_stamina is None and self.nav_fly_speed is None:
+            if straight >= 45. and (ground_len >= 1.35 * straight or straight >= 70. or climb_need >= 5.0):
+                return True
         v_fly = self._nav_effective_fly_speed()
-        is_slow_glider = (self.nav_fly_has_stamina is True and v_fly < 6.5) or v_fly < 5.5
+        is_slow_glider = self.nav_fly_has_stamina is True or (self.nav_fly_has_stamina is None and v_fly < 5.5)
         if is_slow_glider:
             # Slower hang-fly gliders win decisively on extreme detours (>= 2.4x and >= 120 m),
             # unless the target sits atop a sheer >22 m cliff that a ground bounce-pad path already climbs.
-            if self.nav_flight_climb_need(plane, here, target, target_y=height) > 22.0:
+            if climb_need > 22.0:
                 return False
             return ground_len >= max(2.4 * straight, 120.)
+        # Confirmed stamina-free true flying mount (moveType 2 / 1|2 / 2|3 / 6):
+        # zero climb penalty and ignores terrain/fences/slopes — fly any >=30m detour, climb, or faster leg.
         v_ground = self._nav_effective_ground_speed()
         air_eta = straight / max(v_fly, 1.5) + (0. if self.nav_flying else self.FLY_TAKEOFF_OVERHEAD_S)
         ground_eta = ground_len / max(v_ground, 1.5) + water_len * 0.35
+        if self.nav_fly_has_stamina is False and straight >= 30.:
+            if ground_len >= 1.30 * straight or climb_need >= 6.0 or air_eta + 2.0 < ground_eta:
+                return True
         return air_eta + max(6., 0.20 * ground_eta) < ground_eta
 
     def fly_takeoff(self, climb_s=1.0, heading=None):
@@ -1111,7 +1123,9 @@ class MapControl(NavState):
                 # A glider / flyer does not brake to 0 m/s in mid-air when the joystick is released:
                 # drop straight down onto the target the instant we enter the drop zone rather than
                 # letting `settling` wait frames drift several metres past the target off a cliff.
-                if position is not None and distance(position, fly_wp.position) <= fly_threshold:
+                v_eff = max(controller.speed_est or self._nav_effective_fly_speed(), 3.5)
+                drop_radius = max(fly_threshold, min(3.8, 0.30 * v_eff)) if v_eff >= 9.0 else fly_threshold
+                if position is not None and distance(position, fly_wp.position) <= drop_radius:
                     if climbing:
                         joystick.fly_vertical_release()
                         climbing = False
@@ -1125,7 +1139,10 @@ class MapControl(NavState):
 
                 if command.action == 'steer':
                     joystick.camera = command.camera
-                    joystick.steer(command.bearing, run=True)
+                    remain = distance(position, fly_wp.position) if position is not None else math.inf
+                    # Smooth final-approach braking on fast true flyers so they never overshoot the drop zone
+                    fast_brake = v_eff >= 6.5 and remain <= max(8.0, 1.35 * v_eff)
+                    joystick.steer(command.bearing, run=not fast_brake)
                     # Concurrent diagonal climb while flying forward (uses independent CONTACT_ACTION finger)
                     if not resting and climbed_s < climb_budget_s:
                         can_climb = (stam is None
@@ -1141,9 +1158,7 @@ class MapControl(NavState):
                         joystick.fly_vertical_release()
                         climbing = False
 
-                    if position is not None and not resting and now - dashed >= 1.2:
-                        remain = distance(position, fly_wp.position)
-                        v_eff = max(controller.speed_est or self._nav_effective_fly_speed(), 3.5)
+                    if position is not None and not resting and not fast_brake and now - dashed >= 1.2:
                         if remain > max(self.FLY_DASH_REMAIN, 2.0 * v_eff) and self.mount_dash_ready():
                             joystick.dash()
                             dashed = now
