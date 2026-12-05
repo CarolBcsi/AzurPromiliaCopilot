@@ -8,10 +8,13 @@ A fight in the field: native auto battle shows 自动战斗中 above the HP bar 
 track, COMBAT_FIGHTING), but while the joystick is held the banner reads 玩家接管中 whatever happens. So a walk
 also watches the HP bar: HP going down while walking means something hits the character.
 """
+import numpy as np
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.combat.state.asset import COMBAT_FIGHTING
+from assets.map.control.asset import FLY_DOWN, FLY_UP, MOUNT_DASH
 from module.base.button import ClickButton
 from tasks.base.ui import UI
 from tasks.combat.state import CombatState
@@ -19,6 +22,11 @@ from tasks.combat.state import CombatState
 # Mount button of the world HUD, tap to get on or off the riding kibo, and the area of its icon and ring
 MOUNT_BUTTON = (68, 566)
 MOUNT_AREA = (38, 536, 98, 596)
+# Mount HUD bars at bottom-center-left (1280x720): satiety (fork+knife) and flight stamina (lightning bolt)
+SATIETY_ICON_AREA = (515, 554, 533, 569)
+SATIETY_BAR_AREA = (534, 558, 616, 567)
+STAMINA_ICON_AREA = (513, 586, 533, 606)
+STAMINA_BAR_AREA = (534, 591, 616, 602)
 # Follower kibo button at the bottom right: a kibo head and an arrow, down while the follower walks with the
 # character, up while it is put away. A tap toggles (probe 12-03: one tap away, the next back beside the
 # character). The area of the arrow
@@ -30,6 +38,33 @@ def _count(image, area, condition):
     x1, y1, x2, y2 = area
     region = image[y1:y2, x1:x2].astype(int)
     return int(condition(region[:, :, 0], region[:, :, 1], region[:, :, 2]).sum())
+
+
+def _bar_fill_ratio(image, area):
+    """
+    Normalized fill ratio [0.0, 1.0] of a horizontal mount HUD bar (green normal, yellow/orange/red low).
+    Returns None if no filled bar pixels are present.
+    """
+    x1, y1, x2, y2 = area
+    reg = image[y1:y2, x1:x2].astype(int)
+    r, g, b = reg[:, :, 0], reg[:, :, 1], reg[:, :, 2]
+    green = (g > 140) & (g - r > 30) & (g - b > 10)
+    warn = (r > 170) & (r - b > 55) & (g >= 40)
+    mask = green | warn
+    cols = mask.any(axis=0)
+    if not cols.any():
+        return None
+    filled = int(np.where(cols)[0][-1]) + 1
+    return min(max(filled / float(max(x2 - x1, 1)), 0.0), 1.0)
+
+
+def _icon_colored_pixels(image, area):
+    """Count green/yellow/red HUD icon pixels inside `area` (used to detect stamina/satiety bar presence)."""
+    return _count(
+        image,
+        area,
+        lambda r, g, b: ((g > 135) & (g - r > 28) & (g - b > 10)) | ((r > 170) & (r - b > 55)),
+    )
 
 
 class NavState(UI):
@@ -58,6 +93,80 @@ class NavState(UI):
             return True
         white = _count(self.device.image, MOUNT_AREA, lambda r, g, b: (r > 200) & (g > 200) & (b > 200))
         return white >= 400
+
+    def is_flying(self):
+        """
+        Universal flight HUD detector: `FLY_DOWN` (white winged down arrow) is exclusive to active flying
+        mode across all flying/gliding mount types (`moveType` 2, 1|2, 2|3, 5, 6), regardless of player
+        mount species or roulette slot order.
+
+        Returns:
+            bool:
+        """
+        if self.device.image is None:
+            return False
+        return bool(self.appear(FLY_DOWN))
+
+    def is_fly_up_visible(self):
+        """True when the flying HUD ascend button (`FLY_UP`) is visible."""
+        if self.device.image is None:
+            return False
+        return bool(self.appear(FLY_UP))
+
+    def mount_mode(self):
+        """
+        Universal mount locomotion state read directly from the HUD.
+
+        Returns:
+            str: `'flying'`, `'ground'`, or `'foot'`
+        """
+        if self.is_flying():
+            return 'flying'
+        if self.is_mounted():
+            return 'ground'
+        return 'foot'
+
+    def mount_dash_ready(self):
+        """
+        True when the mount sprint/dash button shows the horse icon (ready to tap, not on numeric cooldown).
+        Works universally across mounts with different sprint cooldowns (`4s`, `5.5s`, `6s`).
+        """
+        if self.device.image is None:
+            return False
+        return bool(self.appear(MOUNT_DASH))
+
+    def flight_stamina(self):
+        """
+        Normalized flight stamina bar ratio in `[0.0, 1.0]` while flying, or `None` when not flying or when
+        the player's flying mount has no paraglider stamina bar (`moveType` 2/6).
+
+        Returns:
+            float | None:
+        """
+        if not self.is_flying():
+            return None
+        ratio = _bar_fill_ratio(self.device.image, STAMINA_BAR_AREA)
+        if ratio is not None:
+            return ratio
+        if _icon_colored_pixels(self.device.image, STAMINA_ICON_AREA) >= 12:
+            return 0.0
+        return None
+
+    def mount_satiety(self):
+        """
+        Normalized mount satiety bar ratio in `[0.0, 1.0]` while mounted, or `None` if absent.
+
+        Returns:
+            float | None:
+        """
+        if self.device.image is None or not (self.is_mounted() or self.is_flying()):
+            return None
+        ratio = _bar_fill_ratio(self.device.image, SATIETY_BAR_AREA)
+        if ratio is not None:
+            return ratio
+        if _icon_colored_pixels(self.device.image, SATIETY_ICON_AREA) >= 12:
+            return 0.0
+        return None
 
     def follower_state(self):
         """

@@ -313,6 +313,25 @@ class World(MapControl, BigmapScan):
             if choice.kind == 'unresolved' and landing and standing is not None:
                 landing = False
                 continue
+            if choice.kind == 'unresolved' and height is None and self.nav_fly_allowed():
+                # No ground/mesh route reaches `position`, and `position` is not behind a closed world gate:
+                # pick the closest clear start (standing or usable landing) within flight range.
+                from tasks.map.route.walk import WalkPath
+                plane_id = MapPlane.find(plane).id
+                candidates = []
+                if standing is not None and not landing:
+                    d = math.dist(standing, position)
+                    if d <= self.FLY_MAX_DIST and self.nav_flight_clear_of_gates(plane_id, standing, position):
+                        candidates.append((d / max(self._nav_effective_fly_speed(), 1.5), 'walk', None, standing))
+                for tp in landings:
+                    d = math.dist(tp.landing, position)
+                    if d <= self.FLY_MAX_DIST and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
+                        fly_s = d / max(self._nav_effective_fly_speed(), 1.5) + 25.0
+                        candidates.append((fly_s, 'teleport', tp, tp.landing))
+                if candidates:
+                    secs, ckind, ctp, _ = min(candidates, key=lambda c: c[0])
+                    choice = StartChoice(ckind, ctp, WalkPath([position], 'grid', 'fly_fallback'), secs)
+                    self._nav_count('world_fly_fallback')
             text = f'Start to ({position[0]:.1f}, {position[1]:.1f}): {choice.kind}'
             if choice.teleport is not None:
                 text += f' {choice.teleport.cn}'

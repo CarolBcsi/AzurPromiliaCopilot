@@ -163,6 +163,7 @@ class MinimapTracker:
         self.position = None
         self.position_time = 0.
         self.velocity = (0., 0.)
+        self.speed_max = self.SPEED_MAX
         self.prior_radius = None
         self.pending = None
         self.misses = 0
@@ -237,6 +238,10 @@ class MinimapTracker:
         dt = min(max(now - self.position_time, 0.), 1.)
         return self.position[0] + self.velocity[0] * dt, self.position[1] + self.velocity[1] * dt
 
+    def set_speed_max(self, speed_max=None):
+        """Raise or restore the local tracking speed cap (e.g. for fast/flying mounts)."""
+        self.speed_max = self.SPEED_MAX if speed_max is None else float(speed_max)
+
     def _accept(self, position, now, relocalised=False):
         if self.position is not None and self.prior_radius is None and not relocalised:
             dt = now - self.position_time
@@ -244,8 +249,8 @@ class MinimapTracker:
                 vx = (position[0] - self.position[0]) / dt
                 vz = (position[1] - self.position[1]) / dt
                 speed = float(np.hypot(vx, vz))
-                if speed > self.SPEED_MAX:
-                    vx, vz = vx * self.SPEED_MAX / speed, vz * self.SPEED_MAX / speed
+                if speed > self.speed_max:
+                    vx, vz = vx * self.speed_max / speed, vz * self.speed_max / speed
                 self.velocity = (0.5 * self.velocity[0] + 0.5 * vx, 0.5 * self.velocity[1] + 0.5 * vz)
             else:
                 self.velocity = (0., 0.)
@@ -585,9 +590,9 @@ class MinimapTracker:
         if self.position is not None:
             dt = max(now - self.position_time, 0.)
             if self.prior_radius is not None:
-                radius = self.prior_radius + self.SPEED_MAX * dt
+                radius = self.prior_radius + self.speed_max * dt
             else:
-                radius = self.MOVE_RADIUS + self.SPEED_MAX * dt
+                radius = self.MOVE_RADIUS + self.speed_max * dt
             if radius <= self.LOCAL_RADIUS_MAX:
                 fix = self._locate(crop, mask, self.predict(now), radius)
                 if self._is_local_fix(fix):
@@ -605,7 +610,7 @@ class MinimapTracker:
         if fix is None and self.pending is not None:
             # Confirm the candidate of the previous global search
             pending, self.pending = self.pending, None
-            confirm = self._locate(crop, mask, pending, self.MOVE_RADIUS + self.SPEED_MAX * 0.5)
+            confirm = self._locate(crop, mask, pending, self.MOVE_RADIUS + self.speed_max * 0.5)
             if self._is_local_fix(confirm):
                 fix = confirm
                 self._accept(fix.position, now, relocalised=True)

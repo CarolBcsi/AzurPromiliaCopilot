@@ -73,6 +73,8 @@ def main():
                         help='nothing remembered by earlier runs (obstacles, walked cells), the run keeps its own')
     parser.add_argument('--no-mount', action='store_true',
                         help='every walk on foot (the dash on long legs)')
+    parser.add_argument('--no-fly', action='store_true',
+                        help='disable universal flying mount navigation (ground/mesh only, for A/B benchmarks)')
     parser.add_argument('--no-dash', action='store_true',
                         help='no dash on foot (before 12-04 18:00)')
     parser.add_argument('--tours', default='',
@@ -109,6 +111,8 @@ def main():
         NavSoak.map_mount = False
     if args.no_mount:
         NavSoak.map_mount = False
+    if args.no_fly:
+        NavSoak.NAV_FLY = False
     if args.no_dash:
         NavSoak.NAV_DASH = False
 

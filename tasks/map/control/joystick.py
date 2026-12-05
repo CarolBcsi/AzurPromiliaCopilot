@@ -27,15 +27,20 @@ JOYSTICK_CENTER = (200, 533)
 # Push radius, screen pixels. The character walks below the run radius and runs from it on
 RADIUS_WALK = 40
 RADIUS_RUN = 85
-# Contacts: 0 is used by clicks, the joystick and the camera have their own
+# Contacts: 0 is used by clicks, the joystick, camera/taps and held flight-vertical action have their own
 CONTACT_JOYSTICK = 1
 CONTACT_CAMERA = 2
+CONTACT_ACTION = 3
 # Buttons of the world HUD, matched with the client's icons (12-04): the jump is tex_icon_skill_jump, a running figure
 # with an arrow up (in the air the button shows tex_parkour_btn_doublejump: a second tap is the double jump); the dash
 # is tex_icon_skill_dash (冲刺): a burst the way the joystick points, an afterimage, no height. Until 12-04 the jump
 # tapped the dash (link probe 12-03 23:40: 6 of 6 crossings dashed, none went up)
 JUMP_BUTTON = (1075, 402)
 DASH_BUTTON = (1030, 662)
+# Flying mount vertical controls (measured on 1280x720 live flight HUD, 2026-12-05):
+# FLY_UP replaces JUMP_BUTTON in flight; FLY_DOWN appears to its right exclusively in active flight
+FLY_UP_BUTTON = (1070, 410)
+FLY_DOWN_BUTTON = (1148, 483)
 # Camera drag: an empty part of the scene right of the character, and the drag length per degree.
 # Measured: a drag to the right turns the camera clockwise, 212 px gave 38-88 degrees, 360 px 94 degrees:
 # the turn is not linear in the drag, close the loop with the view cone (MapControl.camera_set)
@@ -67,6 +72,7 @@ class Joystick:
         # Bearing the camera looks at, `screen angle = bearing - camera`
         self.camera = 0.
         self.point = None
+        self.action_point = None
         self.run = False
         self.down_time = 0.
 
@@ -74,6 +80,7 @@ class Joystick:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        self.fly_vertical_release()
         self.release()
 
     @property
@@ -168,9 +175,67 @@ class Joystick:
         logger.info('Jump')
         self.tap(JUMP_BUTTON)
 
+    def double_jump(self, gap=0.24):
+        """Two rapid jumps (e.g. hybrid ground/air mount lift-off or higher obstacle hop)."""
+        logger.info('Double jump')
+        self.tap(JUMP_BUTTON)
+        time.sleep(gap)
+        self.tap(JUMP_BUTTON)
+
+    def triple_jump(self, gap=0.28):
+        """
+        Three rapid jumps from foot: invokes the game's universal auto-flying-mount mechanic
+        without touching or assuming any mount roulette slot order.
+        """
+        logger.info('Triple jump (auto air mount)')
+        for idx in range(3):
+            self.tap(JUMP_BUTTON)
+            if idx < 2:
+                time.sleep(gap)
+
     def dash(self):
         logger.info('Dash')
         self.tap(DASH_BUTTON)
+
+    def action_down(self, point):
+        """Hold a secondary HUD button on `CONTACT_ACTION` concurrently with joystick steering."""
+        if self.action_point == point:
+            return
+        if self.action_point is not None:
+            self.action_up()
+        builder = self._builder(CONTACT_ACTION)
+        builder.down(*point).commit()
+        builder.send()
+        self.action_point = point
+        self.device.stuck_record_clear()
+
+    def action_up(self):
+        """Release the held secondary HUD button on `CONTACT_ACTION`."""
+        if self.action_point is None:
+            return
+        builder = self._builder(CONTACT_ACTION)
+        builder.up().commit()
+        builder.send()
+        self.action_point = None
+        self.device.stuck_record_clear()
+
+    def fly_up_hold(self, hold=True):
+        """Hold or release the flying HUD ascend button (`FLY_UP`)."""
+        if hold:
+            self.action_down(FLY_UP_BUTTON)
+        elif self.action_point == FLY_UP_BUTTON:
+            self.action_up()
+
+    def fly_down_hold(self, hold=True):
+        """Hold or release the flying HUD descend button (`FLY_DOWN`)."""
+        if hold:
+            self.action_down(FLY_DOWN_BUTTON)
+        elif self.action_point == FLY_DOWN_BUTTON:
+            self.action_up()
+
+    def fly_vertical_release(self):
+        """Release any held vertical flight button (`FLY_UP` or `FLY_DOWN`)."""
+        self.action_up()
 
     def camera_turn(self, degree):
         """

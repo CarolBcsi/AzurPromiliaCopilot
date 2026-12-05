@@ -105,7 +105,7 @@ class MotionModel:
     """
     Speeds and delays of the character on foot, metres and seconds, measured on the device:
     the joystick walks below a push of 60 px and runs from 70 px on, the speed does not depend on the push
-    beyond that. A mount runs about 7.2 m/s.
+    beyond that. A mount runs about 7.2 m/s (varies widely by player kibo species, IV and DNA speed buffs).
     """
     WALK_SPEED = 1.3
     RUN_SPEED = 4.25
@@ -117,6 +117,29 @@ class MotionModel:
     INPUT_LAG = 0.1
     # A stall is jumped over once before it counts as stuck
     JUMP = True
+    # Upper bounds for discontinuity rejection and travel-based camera learning
+    SPEED_MAX = 12.
+    TRAVEL_SPEED_MAX = 9.
+    # Adapt braking/timeout online from measured minimap speed (for player-varying mount speeds)
+    ADAPTIVE_SPEED = False
+
+
+class FlyMotion(MotionModel):
+    """
+    Universal flying/gliding mount motion model.
+    Player flying mounts span starter hang-fly gliders (`moveType=5`, ~3.2-5.4 m/s) up to fast speed-DNA
+    aerial mounts (`moveType=2/6`, ~8-15+ m/s). `ADAPTIVE_SPEED = True` lets `GotoController` converge online
+    to the active mount's real speed for braking, dead reckoning and timeouts.
+    """
+    WALK_SPEED = 3.5
+    RUN_SPEED = 5.5
+    COAST_RUN = 2.0
+    COAST_WALK = 1.0
+    INPUT_LAG = 0.1
+    JUMP = False
+    SPEED_MAX = 26.
+    TRAVEL_SPEED_MAX = 22.
+    ADAPTIVE_SPEED = True
 
 
 class DeadReckoning:
@@ -148,8 +171,12 @@ class DeadReckoning:
         if controller.down and controller.steer_bearing is not None:
             speed = controller.speed
             if speed < self.SPEED_MIN:
-                motion = controller.motion
-                speed = motion.RUN_SPEED if controller.run else motion.WALK_SPEED
+                est = getattr(controller, 'speed_est', None)
+                if est is not None and est >= self.SPEED_MIN:
+                    speed = est
+                else:
+                    motion = controller.motion
+                    speed = motion.RUN_SPEED if controller.run else motion.WALK_SPEED
             step = speed * dt
             rad = np.radians(controller.steer_bearing)
             self.position = (self.position[0] + step * float(np.sin(rad)), self.position[1] + step * float(np.cos(rad)))
@@ -231,6 +258,8 @@ class GotoController:
         self.last_position = None
         self.last_time = None
         self.speed = 0.
+        # Online EMA of free-running horizontal speed (adapts to any player's mount speed/IV/DNA)
+        self.speed_est = None
         # Joystick
         self.down = False
         self.down_time = 0.
@@ -323,6 +352,12 @@ class GotoController:
             return None
         return mean
 
+    def _speed_max(self):
+        return max(self.SPEED_MAX, getattr(self.motion, 'SPEED_MAX', self.SPEED_MAX))
+
+    def _travel_speed_max(self):
+        return max(self.TRAVEL_SPEED_MAX, getattr(self.motion, 'TRAVEL_SPEED_MAX', self.TRAVEL_SPEED_MAX))
+
     def learn(self, position, now):
         """
         Learn the camera from the travel between the last fix and this one
@@ -333,7 +368,7 @@ class GotoController:
         if now - self.down_time < self.LEARN_HOLD:
             return
         moved = distance(self.last_position, position)
-        if moved < self.LEARN_DISTANCE or moved > self.TRAVEL_SPEED_MAX * max(now - self.last_time, 0.05):
+        if moved < self.LEARN_DISTANCE or moved > self._travel_speed_max() * max(now - self.last_time, 0.05):
             return
         screen = self.screen_during(self.last_time, now)
         if screen is None:
@@ -416,6 +451,8 @@ class GotoController:
         if self.start_distance is None:
             return 30.
         speed = self.motion.RUN_SPEED if self.waypoint.speed == 'run' else self.motion.WALK_SPEED
+        if getattr(self.motion, 'ADAPTIVE_SPEED', False) and self.speed_est is not None and self.speed_est >= 1.5:
+            speed = min(speed, self.speed_est)
         return 10. + 2. * self.start_distance / speed
 
     def step(self, position, now, age=0.15, local=True):
@@ -437,10 +474,11 @@ class GotoController:
             return self._step_unknown(now)
 
         # Discontinuity: a fix that the motion can not explain, or a global relocalisation
+        speed_max = self._speed_max()
         if self.last_position is not None:
             dt = max(now - self.last_time, 0.)
             jump = distance(self.last_position, position)
-            if not local or jump > self.SPEED_MAX * dt + self.DISCONTINUITY_MARGIN:
+            if not local or jump > speed_max * dt + self.DISCONTINUITY_MARGIN:
                 logger.warning(f'Position jumped {jump:.1f}m in {dt:.2f}s, release')
                 self.last_position, self.last_time = position, now
                 self.speed = 0.
@@ -460,6 +498,8 @@ class GotoController:
             if 0 < dt <= 1.5:
                 self.speed = step / dt
                 self.interval = 0.7 * self.interval + 0.3 * dt
+                if self.down and not self.settling and 0.8 <= self.speed <= speed_max:
+                    self.speed_est = self.speed if self.speed_est is None else 0.65 * self.speed_est + 0.35 * self.speed
             else:
                 self.speed = 0.
         self.last_position, self.last_time = position, now
@@ -529,6 +569,8 @@ class GotoController:
         # input lag, then coasts; not released, it goes on for another frame interval at least.
         if self.end and self.down:
             coast = self.motion.COAST_RUN if self.run else self.motion.COAST_WALK
+            if self.run and getattr(self.motion, 'ADAPTIVE_SPEED', False) and self.speed_est is not None:
+                coast = max(coast, 0.28 * self.speed_est)
             stop_now = remain - self.speed * (age + self.motion.INPUT_LAG) - coast
             stop_next = stop_now - self.speed * self.interval
             if stop_next < -self.threshold or (abs(stop_now) <= self.threshold and abs(stop_next) >= abs(stop_now)):
@@ -544,8 +586,13 @@ class GotoController:
         Distance from the target where running stops: one frame interval and the lag at run speed, the coasting
         """
         motion = self.motion
+        run_speed = motion.RUN_SPEED
+        coast = motion.COAST_RUN
+        if getattr(motion, 'ADAPTIVE_SPEED', False) and self.speed_est is not None:
+            run_speed = max(run_speed, self.speed_est)
+            coast = max(coast, 0.28 * self.speed_est)
         return max(self.WALK_DISTANCE,
-                   motion.RUN_SPEED * (self.interval + motion.INPUT_LAG + 0.15) + motion.COAST_RUN + self.threshold)
+                   run_speed * (self.interval + motion.INPUT_LAG + 0.15) + coast + self.threshold)
 
     def _step_unknown(self, now):
         last = self.last_time if self.last_time is not None else self.start_time
