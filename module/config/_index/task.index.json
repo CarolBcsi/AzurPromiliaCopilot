@@ -146,6 +146,13 @@
     },
     "config": {"task": ["Explore"], "group": []}
   },
+  "WorldExplore": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldExplore"},
+      "WorldExplore": {"file": "explore/explore_model.py", "cls": "WorldExplore", "task": "WorldExplore"}
+    },
+    "config": {"task": ["WorldExplore"], "group": []}
+  },
   "Gather": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Gather"},

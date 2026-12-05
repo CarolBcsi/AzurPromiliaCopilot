@@ -15,6 +15,7 @@ LITERAL_Dungeon_Stage = t.Literal[
     'DailyDungeon_303', 'DailyDungeon_304', 'DailyDungeon_307', 'DailyDungeon_308', 'DailyDungeon_309',
 ]
 LITERAL_Dungeon_Difficulty = t.Literal['highest', 'I', 'II', 'III', 'IV', 'V', 'VI']
+LITERAL_Dungeon_ChestMultiplier = t.Literal[1, 2, 3]
 LITERAL_Dungeon_ActiveSlot = t.Literal[0, 1, 2, 3]
 LITERAL_Dungeon_FallbackStage = t.Literal[
     'next', 'none', 'DailyDungeon_101', 'DailyDungeon_102', 'DailyDungeon_103', 'DailyDungeon_201', 'DailyDungeon_203',
@@ -39,6 +40,7 @@ class Dungeon(a.GroupBase):
     Difficulty: LITERAL_Dungeon_Difficulty = 'highest'
     StaminaReserve: e.Annotated[int, m.Meta(ge=0, le=300)] = 0
     MaxRuns: e.Annotated[int, m.Meta(ge=0, le=99)] = 0
+    ChestMultiplier: LITERAL_Dungeon_ChestMultiplier = 3
     ActiveSlot: LITERAL_Dungeon_ActiveSlot = 1
     Fallback: bool = True
     FallbackLosses: e.Annotated[int, m.Meta(ge=1, le=10)] = 2

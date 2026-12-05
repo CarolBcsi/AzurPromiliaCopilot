@@ -43,6 +43,10 @@
     "zh-CN": "激活传送点",
     "en-US": "Activate Teleports"
   },
+  "WorldExplore": {
+    "zh-CN": "WorldExplore",
+    "en-US": "WorldExplore"
+  },
   "Gather": {
     "zh-CN": "采集",
     "en-US": "Gathering"

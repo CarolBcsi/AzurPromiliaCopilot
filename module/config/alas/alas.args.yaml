@@ -2,10 +2,10 @@ Game:
   args:
     Platform:
       value: android
-      option: [ android, cloud_web ]
+      option: [ android, cloud_web, win_pc ]
     PackageName:
       value: auto
-      option: [ auto, com.manjuu.promilia ]
+      option: [ auto, com.manjuu.promilia, com.manjuu.promilia.bilibili, com.manjuu.promilia.jp, com.manjuu.promilia.en ]
 
 CloudGame:
   args:

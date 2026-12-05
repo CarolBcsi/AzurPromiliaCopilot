@@ -38,6 +38,13 @@
         "arg": "Census",
         "dt": "checkbox",
         "value": true
+      },
+      "RadarRefresh": {
+        "task": "Stroll",
+        "group": "Stroll",
+        "arg": "RadarRefresh",
+        "dt": "checkbox",
+        "value": false
       }
     },
     "Scheduler": {

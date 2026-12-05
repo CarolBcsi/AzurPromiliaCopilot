@@ -85,6 +85,16 @@
         "name": "Record Chests",
         "help": "Note where field chests are when their marker shows on the way (none is opened), for the field chest task."
       }
+    },
+    "RadarRefresh": {
+      "zh-CN": {
+        "name": "切人刷新扫描 CD",
+        "help": "巡图骑行时在安全脱战且远离异色奇波的前提下，定时切换队友刷新 100 米「集中」扫描冷却，进一步提升刷闪效率。"
+      },
+      "en-US": {
+        "name": "Swap Party to Refresh Scan CD",
+        "help": "Safely rotate active party member out of combat and away from shiny kibos to reset the 100 m scan cooldown during sweeps."
+      }
     }
   }
 }

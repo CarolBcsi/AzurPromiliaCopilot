@@ -8,8 +8,10 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
-LITERAL_Game_Platform = t.Literal['android', 'cloud_web']
-LITERAL_Game_PackageName = t.Literal['auto', 'com.manjuu.promilia']
+LITERAL_Game_Platform = t.Literal['android', 'cloud_web', 'win_pc']
+LITERAL_Game_PackageName = t.Literal[
+    'auto', 'com.manjuu.promilia', 'com.manjuu.promilia.bilibili', 'com.manjuu.promilia.jp', 'com.manjuu.promilia.en',
+]
 
 
 class Game(a.GroupBase):

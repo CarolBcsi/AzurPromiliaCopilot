@@ -16,3 +16,4 @@ class Stroll(a.GroupBase):
     Radius: e.Annotated[int, m.Meta(ge=50, le=150)] = 100
     Scan: bool = True
     Census: bool = True
+    RadarRefresh: bool = False

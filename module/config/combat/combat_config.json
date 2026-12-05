@@ -36,6 +36,14 @@
         "ge": 0,
         "le": 99
       },
+      "ChestMultiplier": {
+        "task": "Dungeon",
+        "group": "Dungeon",
+        "arg": "ChestMultiplier",
+        "dt": "select",
+        "value": 3,
+        "option": [1, 2, 3]
+      },
       "ActiveSlot": {
         "task": "Dungeon",
         "group": "Dungeon",

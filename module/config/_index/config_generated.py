@@ -190,6 +190,10 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alasio.SchedulerU04"
     Explore: "explore.Explore"
 
+    # ----- WorldExplore -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldExplore: "explore.WorldExplore"
+
     """
     ========== nav: kiboduel ==========
     """

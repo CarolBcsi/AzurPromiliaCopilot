@@ -38,5 +38,75 @@
         "help": "Minutes one run may take at most."
       }
     }
+  },
+  "WorldExplore": {
+    "_info": {
+      "zh-CN": {
+        "name": "大世界探索收集",
+        "help": "使用 3D 飞行坐骑与多层寻路自动收割大世界星律、乌咪与文献书籍（已收点位自动跳过，自动避开未解锁区域空气墙），快速拉升探索度并解锁区域飞行。"
+      },
+      "en-US": {
+        "name": "Open-World Collectibles",
+        "help": "Harvest open-world Astraxiom, Wumi, and readable lore books using 3D flying mounts and multi-layer navigation, skipping collected items and closed world gates."
+      }
+    },
+    "Categories": {
+      "zh-CN": {
+        "name": "收集类别",
+        "help": "按顺序收集哪些大世界探索物品。",
+        "option_i18n": {
+          "astraxiom": "星律（105 处）",
+          "wumi": "乌咪（62 处）",
+          "readable": "文献书籍（45 处）"
+        }
+      },
+      "en-US": {
+        "name": "Categories",
+        "help": "Collectible categories to harvest in order.",
+        "option_i18n": {
+          "astraxiom": "Astraxiom (105)",
+          "wumi": "Wumi (62)",
+          "readable": "Readable Books (45)"
+        }
+      }
+    },
+    "IncludeChests": {
+      "zh-CN": {
+        "name": "顺路开启野外宝箱",
+        "help": "同时将未开启的一次性野外宝箱纳入 3D 飞行收割路线。"
+      },
+      "en-US": {
+        "name": "Include Field Chests",
+        "help": "Also include unopened one-time field chests in the 3D aerial route."
+      }
+    },
+    "Planes": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "在哪些地图收割探索收集物，按顺序。",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Maps to harvest collectibles on, in order.",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "每次最多花多少分钟。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes one run may take at most."
+      }
+    }
   }
 }

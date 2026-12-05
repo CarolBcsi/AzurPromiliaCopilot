@@ -13,36 +13,44 @@
     "Platform": {
       "zh-CN": {
         "name": "运行平台",
-        "help": "选择使用安卓模拟器 / 手机（ADB）还是官方《云·蓝色星原》网页端。选网页端时无需配置 ADB，只需在下方云游戏登录中完成账号登录即可",
+        "help": "选择运行方式：安卓模拟器 / 手机（ADB）、官方《云·蓝色星原》网页端（无需 ADB），或 Windows PC 原生客户端（后台截屏与键鼠消息，不抢前台焦点）",
         "option_i18n": {
           "android": "安卓模拟器 / 手机（ADB）",
-          "cloud_web": "云·蓝色星原（网页端）"
+          "cloud_web": "云·蓝色星原（网页端）",
+          "win_pc": "Windows PC 原生客户端（后台）"
         }
       },
       "en-US": {
         "name": "Platform",
-        "help": "Run against an Android emulator / phone over ADB, or the official Cloud Game in a local browser (no ADB required; sign in via Cloud Login first)",
+        "help": "Run against an Android emulator / phone over ADB, the official Cloud Game in a local browser (no ADB), or the native Windows PC client in the background",
         "option_i18n": {
           "android": "Android Emulator / Phone (ADB)",
-          "cloud_web": "Cloud Game (Web Browser)"
+          "cloud_web": "Cloud Game (Web Browser)",
+          "win_pc": "Windows PC Native (Background)"
         }
       }
     },
     "PackageName": {
       "zh-CN": {
         "name": "游戏包名",
-        "help": "安卓客户端的包名（仅安卓平台生效）。auto 会在设备上查找已安装的客户端，目前只支持国服官服",
+        "help": "安卓客户端的包名（仅安卓平台生效）。auto 会自动检测设备上已安装的官服 / B服 / 日服 / 国际服客户端",
         "option_i18n": {
           "auto": "自动检测",
-          "com.manjuu.promilia": "国服官服"
+          "com.manjuu.promilia": "国服官服",
+          "com.manjuu.promilia.bilibili": "国服 B 服",
+          "com.manjuu.promilia.jp": "日服",
+          "com.manjuu.promilia.en": "国际服"
         }
       },
       "en-US": {
         "name": "Game Package",
-        "help": "Android client package name (Android platform only). auto finds the installed client on the device, only the official CN client is supported for now",
+        "help": "Android client package name (Android platform only). auto detects installed CN / Bilibili / JP / Global clients",
         "option_i18n": {
           "auto": "Auto detect",
-          "com.manjuu.promilia": "CN Official"
+          "com.manjuu.promilia": "CN Official",
+          "com.manjuu.promilia.bilibili": "CN Bilibili",
+          "com.manjuu.promilia.jp": "Japan",
+          "com.manjuu.promilia.en": "Global"
         }
       }
     }

@@ -384,6 +384,13 @@
         "zh-CN": "激活传送点",
         "en-US": "Activate Teleports"
       }
+    },
+    "card-WorldExplore-WorldExplore": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "大世界探索收集",
+        "en-US": "Open-World Collectibles"
+      }
     }
   },
   "kiboduel": {

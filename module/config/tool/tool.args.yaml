@@ -19,3 +19,4 @@ Stroll:
       range: 50~150
     Scan: true
     Census: true
+    RadarRefresh: false

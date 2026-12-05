@@ -62,7 +62,7 @@
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["Explore"],
+      "task": ["Explore", "WorldExplore"],
       "group": []
     }
   },

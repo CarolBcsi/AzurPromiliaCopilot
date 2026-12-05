@@ -40,5 +40,63 @@
         "value": "2020-01-01T00:00:00Z"
       }
     }
+  },
+  "card-WorldExplore-WorldExplore": {
+    "_info": {"group": "WorldExplore", "arg": "_info", "card": "card-WorldExplore-WorldExplore"},
+    "WorldExplore": {
+      "Categories": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "Categories",
+        "dt": "filter-order",
+        "value": ["astraxiom", "wumi", "readable"],
+        "option": ["astraxiom", "wumi", "readable"],
+        "layout": "vert"
+      },
+      "IncludeChests": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "IncludeChests",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Planes": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "Planes",
+        "dt": "filter-order",
+        "value": ["MapPlane_100000", "MapPlane_101000"],
+        "option": ["MapPlane_100000", "MapPlane_101000"],
+        "layout": "vert"
+      },
+      "TimeLimit": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 240
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "WorldExplore",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "WorldExplore",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
   }
 }

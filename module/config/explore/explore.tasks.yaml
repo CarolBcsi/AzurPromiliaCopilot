@@ -4,3 +4,10 @@ Explore:
     Explore:
   displays:
     - [ Explore, Scheduler ]
+
+WorldExplore:
+  groups:
+    Scheduler: SchedulerU04
+    WorldExplore:
+  displays:
+    - [ WorldExplore, Scheduler ]

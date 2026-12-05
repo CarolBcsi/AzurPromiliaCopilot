@@ -14,6 +14,9 @@ Dungeon:
     MaxRuns:
       value: 0
       range: 0~99
+    ChestMultiplier:
+      value: 3
+      option: [ 1, 2, 3 ]
     ActiveSlot:
       value: 1
       option: [ 0, 1, 2, 3 ]

@@ -114,6 +114,26 @@
         "help": "0 for no limit, spend all stamina"
       }
     },
+    "ChestMultiplier": {
+      "zh-CN": {
+        "name": "多倍体力领箱",
+        "help": "日常委托打开宝箱时的最高领取倍率（按剩余体力与次数上限自动下调）；周常计数任务自动保持 1 倍避免漏计",
+        "option_i18n": {
+          "1": "1 倍（单次领取）",
+          "2": "最高 2 倍",
+          "3": "最高 3 倍"
+        }
+      },
+      "en-US": {
+        "name": "Chest Multiplier",
+        "help": "Max stamina multiplier when claiming daily commission chests (capped automatically by remaining stamina and run limits); weekly quest runs stay at 1x for count safety",
+        "option_i18n": {
+          "1": "1x (single claim)",
+          "2": "Up to 2x",
+          "3": "Up to 3x"
+        }
+      }
+    },
     "ActiveSlot": {
       "zh-CN": {
         "name": "出战角色",
