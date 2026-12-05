@@ -122,7 +122,7 @@ class MapControl(NavState):
     # Seconds the joystick is held towards the landing. A link worked when the character got LINK_ACROSS of the
     # way across; one that did not is a stuck walk there, marked so the plan stops using it
     LINK_TAKEOFF = 1.
-    PAD_TAKEOFF = 2.6
+    PAD_TAKEOFF = 3.0
     PAD_CROSS = 6.
     LINK_JUMPS = {'jump': 2, 'gap': 2}
     LINK_JUMP_GAP = 0.35
@@ -1659,6 +1659,14 @@ class MapControl(NavState):
                             return fly_res
                         if fly_res == ['stuck']:
                             continue
+                    if fly_tried_at is not None and distance(here, waypoint.position) <= 10.0 \
+                            and (not self.minimap.plane
+                                 or not self.nav_has_roof_above(self.minimap.plane, waypoint.position,
+                                                                waypoint.height)):
+                        # Landed within a few metres of an off-mesh open-air ledge/island: try finishing on foot
+                        close_res = self._goto(waypoint, end=end, motion=MotionModel)
+                        if close_res == ['arrive']:
+                            return close_res
                     logger.warning(f'Goto {waypoint}: no way to its layer at y {waypoint.height:.1f} from '
                                    f'({here[0]:.1f}, {here[1]:.1f})')
                     self._nav_count('unreachable')
