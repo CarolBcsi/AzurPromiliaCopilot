@@ -181,7 +181,7 @@ class MapControl(NavState):
     # Resume climb / takeoff once stamina recovers above this
     FLY_STAMINA_RESUME = 0.72
     # Seconds to wait for FLY_DOWN HUD confirmation after jump-to-fly
-    FLY_TAKEOFF_TIMEOUT = 1.2
+    FLY_TAKEOFF_TIMEOUT = 1.6
     # Do not retry refused takeoff within this distance
     FLY_REFUSED_DISTANCE = 15.
     # Consecutive refused takeoffs where mount button was available before disabling flight for this session
@@ -956,7 +956,7 @@ class MapControl(NavState):
                     self.camera_set(heading, threshold=45, trials=1)
 
                 def _try_triple_jump():
-                    self.joystick.triple_jump(gap=0.28)
+                    self.joystick.triple_jump(gap=0.24)
                     t0 = time.time()
                     retried = False
                     while time.time() - t0 < self.FLY_TAKEOFF_TIMEOUT:
@@ -969,14 +969,22 @@ class MapControl(NavState):
                             retried = True
                     return False
 
-                if not _try_triple_jump():
-                    # Re-summoning within ~5.5 s of dismounting hits the mount cooldown: wait it out once and retry
+                if not _try_triple_jump() and mount_avail:
+                    # Re-summoning within ~5.5 s of dismounting hits the mount cooldown: wait it out once and retry.
+                    # Otherwise, if this player has a confirmed flying mount, a tree canopy / crystal overhead or
+                    # teleport settle likely blocked the jump: step ~2.5 m clear and retry once.
                     since_land = time.time() - self.nav_fly_land_time
-                    if self.nav_fly_land_time > 0. and since_land < 6.5 and mount_avail:
+                    if self.nav_fly_land_time > 0. and since_land < 6.5:
                         wait_cd = min(max(5.5 - since_land, 0.8), 2.8)
                         logger.info(f'Fly takeoff: post-dismount cooldown ({since_land:.1f}s), '
                                     f'waiting {wait_cd:.1f}s and retrying once')
                         time.sleep(wait_cd)
+                        _try_triple_jump()
+                    elif self.nav_fly_has_stamina is not None:
+                        step_dir = ((heading if heading is not None else (self.map_camera or 0.)) + 90.) % 360.
+                        logger.info(f'Fly takeoff: blocked/swallowed under cover, stepping {step_dir:.0f} and retrying')
+                        self.joystick.camera = self.map_camera or 0.
+                        self.joystick.hold(step_dir, 0.55, run=True)
                         _try_triple_jump()
 
         if not self.is_flying():

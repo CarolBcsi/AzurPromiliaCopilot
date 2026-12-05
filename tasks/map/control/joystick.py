@@ -161,12 +161,12 @@ class Joystick:
             self.device.screenshot()
         self.release()
 
-    def tap(self, point, contact=CONTACT_CAMERA):
+    def tap(self, point, contact=CONTACT_CAMERA, wait_ms=40):
         """
         Tap with another finger while the joystick is held, e.g. jump or sprint
         """
         builder = self._builder(contact)
-        builder.down(*point).commit().wait(40)
+        builder.down(*point).commit().wait(wait_ms)
         builder.up().commit()
         builder.send()
         self.device.stuck_record_clear()
@@ -178,18 +178,18 @@ class Joystick:
     def double_jump(self, gap=0.24):
         """Two rapid jumps (e.g. hybrid ground/air mount lift-off or higher obstacle hop)."""
         logger.info('Double jump')
-        self.tap(JUMP_BUTTON)
+        self.tap(JUMP_BUTTON, wait_ms=60)
         time.sleep(gap)
-        self.tap(JUMP_BUTTON)
+        self.tap(JUMP_BUTTON, wait_ms=60)
 
-    def triple_jump(self, gap=0.28):
+    def triple_jump(self, gap=0.24):
         """
         Three rapid jumps from foot: invokes the game's universal auto-flying-mount mechanic
         without touching or assuming any mount roulette slot order.
         """
         logger.info('Triple jump (auto air mount)')
         for idx in range(3):
-            self.tap(JUMP_BUTTON)
+            self.tap(JUMP_BUTTON, wait_ms=65)
             if idx < 2:
                 time.sleep(gap)
 

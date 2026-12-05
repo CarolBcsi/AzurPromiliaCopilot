@@ -555,3 +555,28 @@ def test_fly_takeoff_cooldown_retry_and_fly_land_clears_stale_height(monkeypatch
     nav.fly_land(dismount=True, quick=False)
     assert nav.nav_height is None
     assert nav.nav_height_at is None
+
+    # Under-tree / obstructed takeoff on a confirmed flyer steps ~2.5 m clear and retries once
+    nav2 = _DummyNav()
+    nav2.FLY_TAKEOFF_TIMEOUT = 0.01
+    nav2.nav_fly_has_stamina = False
+    steps = []
+    tries2 = [0]
+
+    def _tj2(self, gap=0.24):
+        tries2[0] += 1
+        if tries2[0] >= 2:
+            nav2._flying = True
+
+    nav2.joystick = type('J', (), {
+        'camera': 0.,
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+        'jump': lambda self: None,
+        'double_jump': lambda self, gap=0.24: None,
+        'triple_jump': _tj2,
+        'hold': lambda self, b, s, run=False: steps.append((b, s, run)),
+    })()
+    assert nav2.fly_takeoff(climb_s=0., heading=0.) is True
+    assert tries2[0] == 2
+    assert len(steps) == 1 and steps[0][0] == 90.0

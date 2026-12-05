@@ -314,7 +314,11 @@ class World(MapControl, BigmapScan):
             if choice.kind == 'unresolved' and landing and standing is not None:
                 landing = False
                 continue
-            if self.nav_fly_allowed() and not self.nav_has_roof_above(MapPlane.find(plane).id, position, height):
+            can_plan_fly = (
+                self.NAV_FLY and self.map_mount
+                and (self.nav_flying or self.nav_fly_fails < self.FLY_MAX_SESSION_FAILS)
+            )
+            if can_plan_fly and not self.nav_has_roof_above(MapPlane.find(plane).id, position, height):
                 # Evaluate open-air direct flight starts (standing or usable landing within FLY_MAX_DIST, clear of
                 # closed world gates): rescues 'unresolved' open-air targets and avoids extreme cross-map detours
                 # when a nearby start can fly straight there far sooner.
@@ -322,9 +326,13 @@ class World(MapControl, BigmapScan):
                 plane_id = MapPlane.find(plane).id
                 v_fly = max(self._nav_effective_fly_speed(), 1.5)
                 candidates = []
+                refused = self.nav_fly_refused
                 if standing is not None and not landing:
+                    standing_clear = (refused is None or self.nav_fly_has_stamina is not None
+                                      or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE)
                     d = math.dist(standing, position)
-                    if d <= self.FLY_MAX_DIST and self.nav_flight_clear_of_gates(plane_id, standing, position):
+                    if standing_clear and d <= self.FLY_MAX_DIST \
+                            and self.nav_flight_clear_of_gates(plane_id, standing, position):
                         candidates.append((d / v_fly + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None, standing))
                 for tp in landings:
                     d = math.dist(tp.landing, position)
