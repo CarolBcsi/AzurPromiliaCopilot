@@ -49,6 +49,7 @@ class Walker:
         main.nav_learn = lambda force=False: None
         main.nav_back_off = self.back_off
         main.nav_link = self.link
+        main.NAV_FLY = False
         main.device.screenshot_interval_set = lambda interval=None: None
         self.backed = 0.5
         self.links = []

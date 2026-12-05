@@ -534,6 +534,10 @@ class GotoController:
 
         # Timeout
         if now - self.start_time > self.timeout():
+            if remain <= self.waypoint.blocked_threshold:
+                logger.info(f'Goto {self.waypoint}: timeout at {remain:.1f}m, within blocked_threshold')
+                self.down = False
+                return Command('arrive')
             logger.warning(f'Goto {self.waypoint} timeout')
             return Command('timeout')
 

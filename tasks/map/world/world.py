@@ -42,7 +42,7 @@ from tasks.map.control.waypoint import Waypoint
 from tasks.map.keywords import MapPlane, Teleport
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.route.roads import load_roads
-from tasks.map.route.select import StartChoice, choose_start
+from tasks.map.route.select import TELEPORT_S, WALK_M_PER_S, StartChoice, choose_start
 from tasks.map.world.teleports import TeleportRecord
 
 DONE, FAILED, SKIP = 'done', 'failed', 'skip'
@@ -259,8 +259,9 @@ class World(MapControl, BigmapScan):
         else:
             start = choice.teleport.landing if choice.kind == 'teleport' else standing
         walk = self.nav_walk(plane)
-        if height is not None and choice is not None and choice.path is not None:
-            # The start's plan with the layers of both ends: the road planner plans in 2D
+        if choice is not None and choice.path is not None and (
+                height is not None or choice.path.reason == 'fly_fallback'):
+            # The start's plan with the layers of both ends (or direct aerial fallback): the road planner plans in 2D
             points = list(choice.path.points)
         else:
             points = route_points(walk, load_roads(plane) if walk is not None else None, start, position).points
@@ -313,25 +314,34 @@ class World(MapControl, BigmapScan):
             if choice.kind == 'unresolved' and landing and standing is not None:
                 landing = False
                 continue
-            if choice.kind == 'unresolved' and height is None and self.nav_fly_allowed():
-                # No ground/mesh route reaches `position`, and `position` is not behind a closed world gate:
-                # pick the closest clear start (standing or usable landing) within flight range.
+            if self.nav_fly_allowed() and not self.nav_has_roof_above(MapPlane.find(plane).id, position, height):
+                # Evaluate open-air direct flight starts (standing or usable landing within FLY_MAX_DIST, clear of
+                # closed world gates): rescues 'unresolved' open-air targets and avoids extreme cross-map detours
+                # when a nearby start can fly straight there far sooner.
                 from tasks.map.route.walk import WalkPath
                 plane_id = MapPlane.find(plane).id
+                v_fly = max(self._nav_effective_fly_speed(), 1.5)
                 candidates = []
                 if standing is not None and not landing:
                     d = math.dist(standing, position)
                     if d <= self.FLY_MAX_DIST and self.nav_flight_clear_of_gates(plane_id, standing, position):
-                        candidates.append((d / max(self._nav_effective_fly_speed(), 1.5), 'walk', None, standing))
+                        candidates.append((d / v_fly + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None, standing))
                 for tp in landings:
                     d = math.dist(tp.landing, position)
                     if d <= self.FLY_MAX_DIST and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
-                        fly_s = d / max(self._nav_effective_fly_speed(), 1.5) + 25.0
+                        fly_s = d / v_fly + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
                         candidates.append((fly_s, 'teleport', tp, tp.landing))
                 if candidates:
                     secs, ckind, ctp, _ = min(candidates, key=lambda c: c[0])
-                    choice = StartChoice(ckind, ctp, WalkPath([position], 'grid', 'fly_fallback'), secs)
-                    self._nav_count('world_fly_fallback')
+                    use_fly = choice.kind == 'unresolved'
+                    if not use_fly and (ckind, ctp) != (choice.kind, choice.teleport):
+                        tp_s = TELEPORT_S if choice.kind == 'teleport' else 0.
+                        ground_m = max(0., choice.seconds - tp_s) * WALK_M_PER_S
+                        real_ground_eta = ground_m / max(self._nav_effective_ground_speed(), 1.5) + tp_s
+                        use_fly = real_ground_eta > max(secs * 2.0, secs + 35.0)
+                    if use_fly:
+                        choice = StartChoice(ckind, ctp, WalkPath([position], 'grid', 'fly_fallback'), secs)
+                        self._nav_count('world_fly_fallback')
             text = f'Start to ({position[0]:.1f}, {position[1]:.1f}): {choice.kind}'
             if choice.teleport is not None:
                 text += f' {choice.teleport.cn}'
@@ -754,10 +764,11 @@ class World(MapControl, BigmapScan):
         if choice.kind == 'unresolved':
             return None
         if choice.kind == 'teleport':
-            via = (list(choice.path.points[:-1]) if height is not None and choice.path is not None
+            via = (list(choice.path.points[:-1])
+                   if choice.path is not None and (height is not None or choice.path.reason == 'fly_fallback')
                    else self.route_via(choice.teleport, stop.position, height=height, radius=radius))
             return choice.teleport, via
-        if height is not None and choice.path is not None:
+        if choice.path is not None and (height is not None or choice.path.reason == 'fly_fallback'):
             return teleport, list(choice.path.points[:-1])
         return teleport, None
 

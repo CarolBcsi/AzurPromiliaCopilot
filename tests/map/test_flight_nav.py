@@ -246,6 +246,7 @@ def test_universal_fly_takeoff_all_player_mount_configurations(monkeypatch):
     # Case B: Hybrid ground+air mount (moveType=1|2): double-jump lifts off directly without dismounting
     nav_b = _DummyNav()
     nav_b._mounted = True
+    nav_b.nav_riding = True
 
     def _dj_b(self, gap=0.24):
         nav_b.events.append('double_jump')
@@ -254,6 +255,7 @@ def test_universal_fly_takeoff_all_player_mount_configurations(monkeypatch):
     nav_b.joystick = type('J', (), {
         'release': lambda self: None,
         'fly_vertical_release': lambda self: None,
+        'jump': lambda self: nav_b.events.append('jump'),
         'double_jump': _dj_b,
         'triple_jump': lambda self, gap=0.28: nav_b.events.append('triple_jump'),
     })()
@@ -264,6 +266,7 @@ def test_universal_fly_takeoff_all_player_mount_configurations(monkeypatch):
     # double-jump does NOT fly -> dismounts -> triple-jump summons auto air mount!
     nav_c = _DummyNav()
     nav_c._mounted = True
+    nav_c.nav_riding = True
 
     def _tj_c(self, gap=0.28):
         nav_c.events.append('triple_jump')
@@ -272,6 +275,7 @@ def test_universal_fly_takeoff_all_player_mount_configurations(monkeypatch):
     nav_c.joystick = type('J', (), {
         'release': lambda self: None,
         'fly_vertical_release': lambda self: None,
+        'jump': lambda self: nav_c.events.append('jump'),
         'double_jump': lambda self, gap=0.24: nav_c.events.append('double_jump'),
         'triple_jump': _tj_c,
     })()
@@ -284,6 +288,7 @@ def test_universal_fly_takeoff_all_player_mount_configurations(monkeypatch):
     nav_d.joystick = type('J', (), {
         'release': lambda self: None,
         'fly_vertical_release': lambda self: None,
+        'jump': lambda self: None,
         'double_jump': lambda self, gap=0.24: None,
         'triple_jump': lambda self, gap=0.28: None,
     })()
@@ -326,3 +331,92 @@ def test_mount_motion_has_universal_speed_bounds():
     assert FlyMotion.SPEED_MAX >= 24.0
     assert FlyMotion.ADAPTIVE_SPEED is True
     assert JUMP_BUTTON == (1075, 402)
+
+
+def test_timeout_within_blocked_threshold_counts_as_arrive():
+    wp = Waypoint((10.0, 0.0), threshold=1.5, blocked_threshold=5.0, timeout=5.0)
+    ctrl = GotoController(wp, end=True, camera=0.0)
+    ctrl.step((0.0, 0.0), now=100.0, age=0.1, local=True)
+    # At timeout, standing 2.2 m away from a 5 m rock counts as arrival, not timeout_near
+    cmd = ctrl.step((7.8, 0.0), now=106.0, age=0.1, local=True)
+    assert cmd.action == 'arrive'
+
+
+def test_nav_has_roof_above_distinguishes_cave_from_open_cliff():
+    nav = _DummyNav()
+    # Underground 灯炭矿场 entrance (y=208.66 under y=296.7 cliff roof)
+    assert nav.nav_has_roof_above(101000, (733.8, 1057.3), 208.66) is True
+    # Open-air cliff crop 5900705 (y=160.1 on top of plateau)
+    assert nav.nav_has_roof_above(100000, (392.5, -136.2), 160.1) is False
+
+
+def test_world_start_prefers_nearby_flight_over_cross_continent_detour(monkeypatch):
+    import tasks.map.world.world as world_mod
+    from tasks.map.keywords import Teleport
+    from tasks.map.route.select import StartChoice
+    from tasks.map.route.walk import WalkPath
+    from tasks.map.world.world import World
+
+    class _DummyWorld(World):
+        def __init__(self):
+            self.device = _DummyDevice()
+            self.config = None
+            self.minimap = MinimapTracker()
+            self.nav_stats = {}
+            self.teleport_locked = set()
+            self.teleports_activated = set()
+            self.teleported = []
+
+        def teleport(self, tp):
+            self.teleported.append(tp.id)
+            return True
+
+        def map_init(self, plane, position=None, radius=None):
+            self.minimap.plane = plane
+            self.minimap.position = position
+
+        def nav_condition(self, condition):
+            return None
+
+    far_tp = Teleport.find(1000015)   # 唤雷遗迹 (680m away from herb 400857)
+    near_tp = Teleport.find(1000004)  # 缘岩山地 (33.7m away from herb 400857)
+    target = (453.4, -86.2)
+
+    # Case 1: choose_start returns a 716s cross-continent mesh detour from 唤雷遗迹;
+    # standing at 风障山坞 (65m away) beats it with direct open-air flight (~19s) and zero teleport.
+    w = _DummyWorld()
+    monkeypatch.setattr(world_mod, 'choose_start', lambda *a, **kw: StartChoice(
+        'teleport', far_tp, WalkPath([target], 'mesh', 'found'), 716.0))
+    ch = w.world_start(100000, target, standing=(416.0, -32.9))
+    assert ch.kind == 'walk' and ch.teleport is None and ch.path.reason == 'fly_fallback'
+    assert w.teleported == []
+
+    # Case 2: landing=True (trapped after previous stuck) -> teleports to 缘岩山地 (33.7m away), NOT 唤雷遗迹!
+    ch2 = w.world_start(100000, target, standing=(416.0, -32.9), landing=True)
+    assert ch2.kind == 'teleport' and ch2.teleport.id == near_tp.id and ch2.path.reason == 'fly_fallback'
+    assert w.teleported == [near_tp.id]
+
+    # Case 3: normal 60s mesh walk (~94m) from standing stays ground (no unnecessary fly_fallback)
+    w.teleported.clear()
+    monkeypatch.setattr(world_mod, 'choose_start', lambda *a, **kw: StartChoice(
+        'walk', None, WalkPath([target], 'mesh', 'found'), 60.0))
+    ch3 = w.world_start(100000, target, standing=(416.0, -32.9))
+    assert ch3.kind == 'walk' and ch3.path.reason == 'found'
+
+    # Case 4: underground cave (灯炭矿场 y=208.66 under y=296.7 roof) NEVER uses aerial fly_fallback
+    monkeypatch.setattr(world_mod, 'choose_start', lambda *a, **kw: StartChoice('unresolved'))
+    ch4 = w.world_start(101000, (733.8, 1057.3), standing=(749.06, 1055.91), height=208.66)
+    assert ch4.kind == 'unresolved'
+
+
+def test_nav_flight_climb_need_profiles_3d_cliff():
+    nav = _DummyNav()
+    # Valley (y~106m) -> cliff top flower 5900815 (y=153.9m): needs ~50m climb
+    nav.nav_height_set(106.7, (437.1, -172.4))
+    climb = nav.nav_flight_climb_need(100000, (437.1, -172.4), (464.5, -224.9), target_y=153.9)
+    assert 48.0 <= climb <= 55.0
+
+    # Downhill from cliff top (y=153.9m) back to valley (y=106.7m): small clearance only
+    nav.nav_height_set(153.9, (464.5, -224.9))
+    down = nav.nav_flight_climb_need(100000, (464.5, -224.9), (437.1, -172.4), target_y=106.7)
+    assert down <= 5.0
