@@ -15,8 +15,13 @@ from tasks.battle_pass.keywords import BattlePassTask
 from tasks.battle_pass.progress import BattlePassProgress
 from tasks.combat.difficulty import DIFFICULTY_NAMES, CombatDifficulty, DifficultyBar
 from tasks.combat.potion import StaminaPotion
-from tasks.combat.stamina import STAMINA_MINUTES
+from tasks.combat.stamina import CHEST_MULTI_MAX, STAMINA_MINUTES
 from tasks.combat.team import CombatTeam
+from tasks.dungeon.double_drop import (
+    DEFAULT_DOUBLE_DROP_DAILY_CAP,
+    detect_double_drop_badge,
+    pick_double_drop_stage,
+)
 from tasks.dungeon.keywords import DailyDungeon, MainQuestStage
 from tasks.dungeon.main_quest import MainQuest
 from tasks.planner.dungeon import DungeonPlanner
@@ -66,6 +71,77 @@ WEEKLY_TASK_COUNTERS = {
 
 
 class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePassProgress, DungeonPlanner):
+    # Max chest claim multiplier for normal daily commission runs (weekly/main quest always keep 1x)
+    dungeon_max_multiplier = CHEST_MULTI_MAX
+    # Active double-drop event group IDs (from event_staminachestup.json); empty when no event is active
+    dungeon_double_drop_groups = ()
+    dungeon_double_drop_cap = DEFAULT_DOUBLE_DROP_DAILY_CAP
+    dungeon_double_drop_used = 0
+
+    def dungeon_chest_multiplier(self):
+        """
+        Returns:
+            int: Desired max chest claim multiplier (1..3) for normal daily commission runs
+        """
+        value = getattr(self.config.Dungeon, 'ChestMultiplier', None)
+        if value is None:
+            value = self.dungeon_max_multiplier
+        return max(1, min(int(value), CHEST_MULTI_MAX))
+
+    def dungeon_double_drop_detect(self):
+        """
+        Scan the current dungeon catalog screenshot for a double-drop badge ('双倍' / '剩余次数').
+
+        Pages:
+            in: page_dungeon_daily
+
+        Returns:
+            DoubleDropBadge:
+        """
+        return detect_double_drop_badge(self.device.image)
+
+    def dungeon_double_drop_pick(self, preferred_stage, available_stages=None):
+        """
+        Pick a double-drop priority stage if an event group is active and daily bonus attempts remain.
+        Places `preferred_stage` first so the user's configured/planned stage wins when covered.
+
+        Returns:
+            DoubleDropPick | None:
+        """
+        if not self.dungeon_double_drop_groups:
+            return None
+        if available_stages is None:
+            available_stages = [preferred_stage] + [
+                d for d in DailyDungeon.all() if d != preferred_stage
+            ]
+        return pick_double_drop_stage(
+            self.dungeon_double_drop_groups,
+            available_stages,
+            daily_used=self.dungeon_double_drop_used,
+            daily_cap=self.dungeon_double_drop_cap,
+        )
+
+    def dungeon_double_drop_run(self, preferred_stage, reserve):
+        """
+        Prioritize an active double-drop stage up to its remaining daily bonus cap before normal farming.
+
+        Returns:
+            str | None: None when no double-drop run was needed or quota was met and normal farming continues;
+                'stamina' / 'max' / 'lost' when the task should stop
+        """
+        pick = self.dungeon_double_drop_pick(preferred_stage)
+        if pick is None:
+            return None
+        logger.hr(f'Dungeon double drop {pick.stage.cn}', level=1)
+        logger.info(f'Double-drop event group {pick.group_id}: {pick.stage.cn}, {pick.remaining} bonus claims left')
+        runs_before = self.config.DungeonRunsToday.Value
+        result = self.dungeon_run(pick.stage, reserve, limit=pick.remaining)
+        used = max(self.config.DungeonRunsToday.Value - runs_before, 0)
+        self.dungeon_double_drop_used += used
+        if result == 'limit':
+            return None
+        return result
+
     def dungeon_title(self):
         text = Ocr(OCR_DUNGEON_TITLE, name='DungeonTitle').ocr_single_line(self.device.image)
         return text.replace(' ', '')
@@ -333,6 +409,9 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         if prepared is None:
             return 0, True
         stage, difficulty, cost = prepared
+        # Weekly battle pass tasks (BattlePassTask_1001203/1001204, condition 15010 DungeonMaterialDifNum):
+        # keep multiplier=1 until live-verified whether multi-claim counts as N clears
+        self.combat_chest_multiplier = 1
         self.combat(cost=cost, limit=need, reserve=reserve)
         self.dungeon_claimed_add(stage, difficulty)
         if self.combat_defeated:
@@ -383,6 +462,7 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
             logger.error(f'Main quest {code} not found, please choose a stage you cleared')
             return 0, True
         self.main_quest_running = True
+        self.combat_chest_multiplier = 1
         try:
             self.combat(cost=cost, limit=need, reserve=reserve)
         finally:
@@ -488,7 +568,11 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
                 return 'lost'
             stage, difficulty, cost = prepared
             name = f'{stage.cn} {DIFFICULTY_NAMES[difficulty - 1]}'
-            self.combat(cost=cost, limit=left or 0, reserve=reserve)
+            self.combat_chest_multiplier = self.dungeon_chest_multiplier()
+            try:
+                self.combat(cost=cost, limit=left or 0, reserve=reserve)
+            finally:
+                self.combat_chest_multiplier = 1
             self.dungeon_claimed_add(stage, difficulty)
             claimed += self.combat_claimed
             if self.combat_defeated:
@@ -624,7 +708,10 @@ class Dungeon(MainQuest, CombatDifficulty, CombatTeam, StaminaPotion, BattlePass
         result = 'stamina'
         self.dungeon_weekly_sync(dungeon)
         if self.dungeon_weekly(dungeon, reserve):
-            if self.dungeon_is_auto():
+            dd_result = self.dungeon_double_drop_run(dungeon, reserve)
+            if dd_result is not None:
+                result = dd_result
+            elif self.dungeon_is_auto():
                 result = self.dungeon_auto_run(reserve)
             else:
                 result = self.dungeon_run(dungeon, reserve)
