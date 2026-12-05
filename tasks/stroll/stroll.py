@@ -22,9 +22,12 @@ Per map (planner.py, ground.py):
 SRC's PlannerScan and ALAS's tools (one-shot tasks of the 工具 menu) are the model: run() does the job once; the
 scheduler path is the switch: on, it runs at the next chance and turns itself off when the sweep is complete.
 """
+import json
 import math
 import os
 import time
+
+import numpy as np
 
 from alasio.base.image.imfile import image_save
 from alasio.base.scheduler.task_entry import alasio_task
@@ -37,6 +40,7 @@ from assets.stroll.asset import STROLL_SCAN
 from module.config.config_file import ConfigFile
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.team import SIDE_PORTRAITS
 from tasks.map.control.state import NavState
 from tasks.map.control.waypoint import GotoController
 from tasks.map.keywords import MapPlane, Teleport
@@ -44,7 +48,10 @@ from tasks.map.resource.resource import distance
 from tasks.map.route.objects import load_objects
 from tasks.map.route.planner import RouteStop, route_points
 from tasks.map.world.world import World
-from tasks.stroll.census import CENSUS_MERGE, CENSUS_SNAP, KIBO_KINDS, PROTECTED_KINDS, PROTECTED_M, Census
+from tasks.stroll.census import (
+    CENSUS_MERGE, CENSUS_SNAP, KIBO_KINDS, PROTECTED_KINDS, PROTECTED_M, Census,
+    hours_since_daily_reset, server_date,
+)
 from tasks.stroll.draw import draw_plan, save_image
 from tasks.stroll.ground import (
     REASONS, account_reach, fogged_regions, gate_name, map_ground, plane_landings, region_gate, star_nodes)
@@ -105,6 +112,10 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
     # Seconds between two looks for special kibo on the big map during a map (about a minute each): the server places
     # and moves them
     KIBO_RESCAN = 1800
+    # Minimum seconds between safe character-slot rotations to refresh the 100 m radar scan CD
+    RADAR_REFRESH_CD = 12.0
+    # Optional cap on hours after 04:00 UTC+8 for the first-wave window; None = eligible until completed today
+    FIRST_WAVE_WINDOW_HOURS = None
 
     @cached_property
     def stroll_progress(self):
@@ -124,6 +135,9 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
     stroll_scan_tap = None
     # The leg before failed: the next one starts from a landing, walking on from a stuck spot gets stuck again
     stroll_trapped = False
+    # Last safe character-slot rotation time & rotating side-portrait index for 100 m radar refresh
+    _stroll_radar_at = 0.0
+    _stroll_radar_index = 0
 
     @cached_property
     def stroll_teleport_failed(self):
@@ -147,6 +161,226 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
     @property
     def stroll_census_on(self):
         return bool(self.config.Stroll.Census)
+
+    @property
+    def stroll_radar_refresh_on(self):
+        return bool(getattr(self.config.Stroll, 'RadarRefresh', False))
+
+    def stroll_is_first_wave(self, now=None, window_hours=None):
+        """
+        Identify whether the high-value post-04:00 UTC+8 daily first-wave (5x shiny rate) sweep
+        window is currently pending for today (tracked on `Census`).
+
+        Args:
+            now (float | None): Unix timestamp (defaults to `time.time()`)
+            window_hours (float | None): Optional max hours after 04:00 UTC+8; None keeps the
+                first-wave window open until today's sweep completes
+
+        Returns:
+            bool: True if today's post-04:00 first-wave 5x sweep has not yet been completed
+        """
+        if self.stroll_census.first_wave_done(now=now):
+            return False
+        limit = self.FIRST_WAVE_WINDOW_HOURS if window_hours is None else window_hours
+        if limit is not None and hours_since_daily_reset(now=now) >= float(limit):
+            return False
+        return True
+
+    def stroll_radar_refresh(self, cooldown=None, now=None, force=False):
+        """
+        Safe character-slot rotation helper during mount/aerial sweep to refresh the 100 m radar scan CD.
+
+        Only taps a visible non-active side party slot portrait when ALL safety guards hold:
+        - cooldown elapsed (unless `force=True`)
+        - on `page_main` with a valid screenshot
+        - not in combat (no auto-fighting, field combat, or combo indicator)
+        - not within `PROTECTED_M` of a protected shiny/rare kibo (never risks swap-in tag skill damage)
+        - not flying mid-takeoff, actively holding vertical flight buttons, dismounting, or low flight stamina
+        - at least one non-active party slot is readable on the side HUD
+
+        Never clicks attack, skill, or ultimate.
+
+        Returns:
+            bool: True if a non-active party slot was tapped, False if skipped
+        """
+        ts = time.time() if now is None else float(now)
+        cd = self.RADAR_REFRESH_CD if cooldown is None else float(cooldown)
+        if not force and self._stroll_radar_at and (ts - self._stroll_radar_at) < cd:
+            return False
+        if self.device.image is None:
+            return False
+        if not self.is_in_main():
+            return False
+        if self.is_auto_fighting() or self.is_field_combat() or self.is_combo():
+            return False
+        if self.stroll_kibo_guard():
+            return False
+        if getattr(self, '_nav_takeoff', False) or getattr(self, '_nav_dismounting', False):
+            return False
+        if getattr(self.joystick, 'action_point', None) is not None:
+            return False
+        flying_hud = self.is_flying()
+        nav_flying = bool(getattr(self, 'nav_flying', False))
+        if flying_hud != nav_flying:
+            return False
+        if not flying_hud and self.is_fly_up_visible():
+            return False
+        if flying_hud:
+            stamina = self.flight_stamina()
+            if stamina is not None and stamina < self.FLY_STAMINA_CLIMB_MIN:
+                return False
+
+        sides = self.team_side_slots()
+        active = self.team_active_slot(sides)
+        candidates = [
+            i for i, slot in enumerate(sides[:len(SIDE_PORTRAITS)])
+            if slot is not None and (active is None or slot != active)
+        ]
+        if not candidates:
+            return False
+        try:
+            side_hp = self.team_side_hp()
+        except Exception:
+            side_hp = []
+        healthy = [i for i in candidates if i < len(side_hp) and side_hp[i] is not None and side_hp[i] > 0.1]
+        pool = healthy or candidates
+        start = self._stroll_radar_index % len(SIDE_PORTRAITS)
+        chosen = min(pool, key=lambda i: (i - start) % len(SIDE_PORTRAITS))
+        portrait = SIDE_PORTRAITS[chosen]
+        if getattr(self.joystick, 'is_down', False):
+            b = portrait.button
+            self.joystick.tap(((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+        else:
+            self.device.click(portrait)
+            self.device.click_record_remove(portrait)
+        self._stroll_radar_index = (chosen + 1) % len(SIDE_PORTRAITS)
+        self._stroll_radar_at = ts
+        self.stroll_scan_at = None
+        logger.info(f'Stroll: radar refresh tapped slot {sides[chosen]} (side {chosen}, active={active})')
+        return True
+
+    def stroll_export_coverage(self, plane_id, path=None, now=None, heatmap_cell_m=20.0):
+        """
+        Write a clean, UID-free JSON snapshot (`log/stroll/coverage.json` or `path`) containing
+        per-plane visited cells / coverage ratio, active shiny & rare sightings (coordinates +
+        timestamps), and daily 04:00 first-wave status for dashboard / heatmap visualization.
+
+        Args:
+            plane_id (int | MapPlane): Map plane id or MapPlane instance
+            path (str | os.PathLike | None): Custom JSON output path (defaults to `log/stroll/coverage.json`)
+            now (float | None): Unix timestamp (defaults to `time.time()`)
+            heatmap_cell_m (float): Grid bin size in metres for `visited_cells` heatmap coordinates
+
+        Returns:
+            dict: The exported snapshot payload
+        """
+        ts = int(time.time() if now is None else now)
+        pid = plane_id.id if isinstance(plane_id, MapPlane) else int(plane_id)
+        plane = MapPlane.instances.get(pid)
+        out_path = os.fspath(path) if path is not None else os.path.join(
+            str(env.PROJECT_ROOT), 'log', 'stroll', 'coverage.json'
+        )
+
+        existing_planes = {}
+        if os.path.exists(out_path):
+            try:
+                with open(out_path, encoding='utf-8') as f:
+                    prev = json.load(f)
+                if isinstance(prev, dict) and isinstance(prev.get('planes'), dict):
+                    existing_planes = dict(prev['planes'])
+            except Exception:
+                existing_planes = {}
+
+        progress = self.stroll_progress
+        radius, scan = self.stroll_radius, self.stroll_scan
+        try:
+            ground = map_ground(pid)
+            swept = progress.swept(pid, radius, scan)
+            visited_mask = swept & ground.ground
+            visited_count = int(np.count_nonzero(visited_mask))
+            total_count = int(np.count_nonzero(ground.ground))
+            coverage_ratio = float(visited_count / total_count) if total_count else 1.0
+            step = max(1, int(round(float(heatmap_cell_m) / ground.cell))) if heatmap_cell_m else 1
+            h, w = visited_mask.shape
+            bh, bw = -(-h // step), -(-w // step)
+            if step == 1:
+                binned = visited_mask
+            else:
+                padded = np.zeros((bh * step, bw * step), bool)
+                padded[:h, :w] = visited_mask
+                binned = padded.reshape(bh, step, bw, step).any(axis=(1, 3))
+            ys, xs = np.nonzero(binned)
+            visited_cells = [[int(x), int(y)] for x, y in zip(xs.tolist(), ys.tolist())]
+            cell_size_m = float(ground.cell)
+            eff_heatmap_m = float(ground.cell * step)
+            heatmap_shape = [int(bh), int(bw)]
+            origin = [float(ground.origin[0]), float(ground.origin[1])]
+        except FileNotFoundError:
+            visited_count = 0
+            total_count = 0
+            coverage_ratio = 0.0
+            visited_cells = []
+            cell_size_m = 0.0
+            eff_heatmap_m = float(heatmap_cell_m or 0.0)
+            heatmap_shape = [0, 0]
+            origin = [0.0, 0.0]
+
+        census = self.stroll_census
+        since = ts - KIBO_FRESH
+        sightings = []
+        for kind in PROTECTED_KINDS:
+            for row in census.rows(pid, kind, since=since):
+                sightings.append({
+                    'kind': row[0],
+                    'label': KIBO_NAMES.get(row[0], row[0]),
+                    'x': float(row[1]),
+                    'z': float(row[2]),
+                    'first_seen': int(row[3]),
+                    'last_seen': int(row[4]),
+                    'count': int(row[5]),
+                })
+        sightings.sort(key=lambda s: (-s['last_seen'], s['kind'], s['x'], s['z']))
+
+        existing_planes[str(pid)] = {
+            'plane_id': pid,
+            'plane_name': plane.cn if plane is not None else str(pid),
+            'radius': float(radius),
+            'scan_mode': bool(scan),
+            'coverage_ratio': round(coverage_ratio, 6),
+            'visited_cells_count': visited_count,
+            'total_ground_cells': total_count,
+            'cell_size_m': cell_size_m,
+            'heatmap_cell_m': eff_heatmap_m,
+            'heatmap_shape': heatmap_shape,
+            'origin': origin,
+            'visited_cells': visited_cells,
+            'scans_count': len(progress.scans(pid)),
+            'sightings': sightings,
+            'shiny_count': sum(1 for s in sightings if s['kind'] == 'special_kibo'),
+            'rare_count': sum(1 for s in sightings if s['kind'] == 'rare_kibo'),
+            'updated_at': ts,
+        }
+
+        payload = {
+            'version': 1,
+            'updated_at': ts,
+            'server_date': server_date(ts),
+            'first_wave': {
+                'is_first_wave': bool(self.stroll_is_first_wave(now=ts)),
+                'completed': bool(census.first_wave_done(now=ts)),
+                'completed_date': census.first_wave_date,
+                'completed_at': int(census.first_wave_at),
+            },
+            'planes': dict(sorted(existing_planes.items())),
+        }
+
+        parent = os.path.dirname(os.path.abspath(out_path))
+        os.makedirs(parent, exist_ok=True)
+        tmp_path = f'{out_path}.tmp'
+        with open(tmp_path, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, out_path)
+        return payload
 
     def stroll_planes(self):
         """
@@ -252,6 +486,8 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         super().nav_track_add(position)
         if self.stroll_plane_id and position is not None and self.minimap.plane == self.stroll_plane_id:
             self.stroll_progress.add_fix(self.stroll_plane_id, position)
+            if self.stroll_radar_refresh_on:
+                self.stroll_radar_refresh()
             if self.stroll_scan:
                 self.stroll_scan_step(position)
             if self.stroll_census_on and self.stroll_census_timer.reached():
@@ -647,6 +883,10 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         for gap in gaps[:10]:
             logger.info(f'Stroll gap: {gap}')
         self.stroll_dashboard(plane)
+        try:
+            self.stroll_export_coverage(plane.id)
+        except Exception as e:
+            logger.warning(f'Stroll coverage export: {e}')
         plan = progress.plan(plane.id) or StrollPlan(plane=plane.id, radius=radius, scan=scan)
         self.stroll_image(plane, plan, teleports, 'run', swept=swept, track=progress.track(plane.id),
                           scans=progress.scans(plane.id))
@@ -667,16 +907,28 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         if not progress.running:
             logger.info('Stroll: a new sweep')
             progress.start(self.stroll_radius, self.stroll_scan)
+        if self.stroll_is_first_wave():
+            logger.info('Stroll: 04:00 first-wave 5x shiny sweep active')
         progress.radius, progress.scan = self.stroll_radius, self.stroll_scan
         progress.save()
         record = self.world_teleports_load()
-        for plane in self.stroll_planes():
+        planes = self.stroll_planes()
+        for plane in planes:
             if progress.is_done(plane.id):
                 continue
             self.stroll_map(plane)
             self.world_teleports_save(record)
         progress.finish()
         progress.save()
+        swept_any = any(progress.scans(p.id) or progress.track(p.id) for p in planes)
+        if swept_any and self.stroll_is_first_wave():
+            self.stroll_census.mark_first_wave_done()
+            self.stroll_census.save()
+            if planes:
+                try:
+                    self.stroll_export_coverage(planes[-1].id)
+                except Exception as e:
+                    logger.warning(f'Stroll coverage export: {e}')
         logger.info('Stroll: the sweep is complete, the tool turns itself off')
         self.config.Scheduler.Enable = False
         self.ui_goto_main()

@@ -20,6 +20,9 @@ Per map, rows [kind, x, z, first seen, last seen, times seen, object id]. Kinds:
 """
 import math
 import time
+from datetime import datetime, timedelta
+
+from tasks.map.route.record import DAILY_RESET_HOUR, SERVER_TZ
 
 # Metres within which a sighting is a chest of the data, or else the row already there
 CENSUS_SNAP = 10.
@@ -32,6 +35,23 @@ PROTECTED_KINDS = ('special_kibo', 'rare_kibo')
 PROTECTED_M = 40.
 
 
+def server_date(now=None) -> str:
+    """
+    Server calendar date (`YYYY-MM-DD`) whose day boundary is the 04:00 UTC+8 daily reset.
+    For example, 03:59 UTC+8 belongs to the previous day and 04:00 UTC+8 begins the new server day.
+    """
+    ts = time.time() if now is None else float(now)
+    shifted = datetime.fromtimestamp(ts, SERVER_TZ) - timedelta(hours=DAILY_RESET_HOUR)
+    return shifted.strftime('%Y-%m-%d')
+
+
+def hours_since_daily_reset(now=None) -> float:
+    """Elapsed hours in `[0.0, 24.0)` since the most recent 04:00 UTC+8 daily reset."""
+    ts = time.time() if now is None else float(now)
+    shifted = datetime.fromtimestamp(ts, SERVER_TZ) - timedelta(hours=DAILY_RESET_HOUR)
+    return shifted.hour + shifted.minute / 60.0 + shifted.second / 3600.0
+
+
 class Census:
     def __init__(self, file):
         """
@@ -42,6 +62,9 @@ class Census:
         data = file.load() if file.exists() else {}
         # Plane id -> rows [kind, x, z, first, last, count]
         self.planes = {int(k): v for k, v in data.get('planes', {}).items()}
+        # Last server date (04:00 UTC+8 day) whose first-wave 5x shiny sweep completed, '' if never
+        self.first_wave_date: str = str(data.get('first_wave_date', '') or '')
+        self.first_wave_at: int = int(data.get('first_wave_at', 0) or 0)
 
     def add(self, plane, kind, position, now=None, ref=0):
         """
@@ -93,8 +116,29 @@ class Census:
                 best, best_d = row, d
         return best
 
+    def first_wave_done(self, now=None) -> bool:
+        """True if today's post-04:00 UTC+8 first-wave 5x shiny sweep has already been recorded."""
+        return bool(self.first_wave_date) and self.first_wave_date == server_date(now)
+
+    def mark_first_wave_done(self, now=None) -> str:
+        """Record today's post-04:00 first-wave sweep as completed and return the server date."""
+        ts = time.time() if now is None else float(now)
+        self.first_wave_date = server_date(ts)
+        self.first_wave_at = int(ts)
+        return self.first_wave_date
+
+    def reset_first_wave(self):
+        """Clear the stored first-wave completion record."""
+        self.first_wave_date = ''
+        self.first_wave_at = 0
+
     def save(self):
-        self.file.save({'planes': {str(k): v for k, v in sorted(self.planes.items())}})
+        payload = {'planes': {str(k): v for k, v in sorted(self.planes.items())}}
+        if self.first_wave_date:
+            payload['first_wave_date'] = self.first_wave_date
+        if self.first_wave_at:
+            payload['first_wave_at'] = self.first_wave_at
+        self.file.save(payload)
 
 
 def special_kibo_near(config, plane, position, metres=PROTECTED_M, since=0):
