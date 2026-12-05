@@ -886,11 +886,11 @@ class MapControl(NavState):
         if water_len >= self.FLY_WATER_MIN:
             return True
         climb_need = self.nav_flight_climb_need(plane, here, target, target_y=height)
-        # First-flight session probe: before we have measured the player's air mount, probe once on a
-        # medium/uneven leg so stamina-free fast flyers (e.g. 森彩灵蝶, 碧羽灵龙) are discovered immediately
+        # First-flight session probe: before we have measured the player's air mount, probe once on an
+        # open-air leg so stamina-free fast flyers (e.g. 森彩灵蝶, 碧羽灵龙) are discovered immediately
         # while no-fly accounts cleanly disable after FLY_MAX_SESSION_FAILS probes.
         if self.nav_fly_has_stamina is None and self.nav_fly_speed is None:
-            if straight >= 45. and (ground_len >= 1.35 * straight or straight >= 70. or climb_need >= 5.0):
+            if straight >= 35.:
                 return True
         v_fly = self._nav_effective_fly_speed()
         is_slow_glider = self.nav_fly_has_stamina is True or (self.nav_fly_has_stamina is None and v_fly < 5.5)
@@ -901,12 +901,13 @@ class MapControl(NavState):
                 return False
             return ground_len >= max(2.4 * straight, 120.)
         # Confirmed stamina-free true flying mount (moveType 2 / 1|2 / 2|3 / 6):
-        # zero climb penalty and ignores terrain/fences/slopes — fly any >=30m detour, climb, or faster leg.
+        # zero climb penalty and ignores terrain/fences/pads/slopes — fly any >=28m detour, climb, link, or faster leg.
+        has_link = any(getattr(pt, 'kind', None) in self.LINK_HOLD for pt in points)
         v_ground = self._nav_effective_ground_speed()
         air_eta = straight / max(v_fly, 1.5) + (0. if self.nav_flying else self.FLY_TAKEOFF_OVERHEAD_S)
         ground_eta = ground_len / max(v_ground, 1.5) + water_len * 0.35
-        if self.nav_fly_has_stamina is False and straight >= 30.:
-            if ground_len >= 1.30 * straight or climb_need >= 6.0 or air_eta + 2.0 < ground_eta:
+        if self.nav_fly_has_stamina is False and straight >= 28.:
+            if ground_len >= 1.25 * straight or climb_need >= 5.0 or has_link or air_eta + 1.5 < ground_eta:
                 return True
         return air_eta + max(6., 0.20 * ground_eta) < ground_eta
 
@@ -1008,22 +1009,48 @@ class MapControl(NavState):
         self.joystick.release()
         self.joystick.fly_vertical_release()
         if dismount:
-            self.device.screenshot()
-            if self.is_flying():
-                if not quick:
-                    self.joystick.fly_down_hold(True)
-                    t0 = time.time()
-                    try:
-                        while time.time() - t0 < 0.45:
-                            self.device.screenshot()
-                            if not self.is_flying():
-                                break
-                    finally:
-                        self.joystick.fly_vertical_release()
-                if self.is_mounted() or self.is_flying():
+            if quick and self.nav_flying:
+                # Zero-latency vertical drop-land: tap MOUNT_BUTTON immediately before any screenshot so
+                # auto-gliding true flyers (~10 m/s) do not drift 5+ metres during two pre-tap screenshots.
+                self.joystick.tap(MOUNT_BUTTON)
+                t0 = time.time()
+                retried = False
+                while time.time() - t0 < 2.6:
+                    self.device.screenshot()
+                    if not self.is_flying() and not self.is_mounted():
+                        self._nav_count('dismount')
+                        break
+                    if not retried and time.time() - t0 >= 1.2:
+                        self.joystick.tap(MOUNT_BUTTON)
+                        retried = True
+                # Let ballistic vertical drop settle so minimap reports our true grounded landing spot
+                t_settle = time.time()
+                prev_pos = self.minimap.update(self.device.image, rotation=False).position
+                while time.time() - t_settle < 0.9:
+                    now = self.map_screenshot()
+                    cur_pos = self.minimap.update(self.device.image, now=now, rotation=False).position
+                    if cur_pos is not None and prev_pos is not None and distance(prev_pos, cur_pos) < 0.35:
+                        break
+                    if cur_pos is not None:
+                        prev_pos = cur_pos
+                self.nav_riding = self.is_mounted()
+            else:
+                self.device.screenshot()
+                if self.is_flying():
+                    if not quick:
+                        self.joystick.fly_down_hold(True)
+                        t0 = time.time()
+                        try:
+                            while time.time() - t0 < 0.45:
+                                self.device.screenshot()
+                                if not self.is_flying():
+                                    break
+                        finally:
+                            self.joystick.fly_vertical_release()
+                    if self.is_mounted() or self.is_flying():
+                        self.mount_set(False)
+                elif self.is_mounted():
                     self.mount_set(False)
-            elif self.is_mounted():
-                self.mount_set(False)
         self.nav_flying = False
         self._nav_sync_speed_max(MountMotion if self.nav_riding else MotionModel)
 
@@ -1031,7 +1058,8 @@ class MapControl(NavState):
         """
         Closed-loop 3D aerial navigation to `waypoint` using universal HUD flight controls, adaptive
         online speed tracking, concurrent diagonal climb (`CONTACT_ACTION`), stamina-aware climb/recover
-        cycling, mid-air dash when ready, and cliff back-off + climb-over recovery.
+        cycling, mid-air dash when ready, predictive zero-delay drop-land with precision foot touch-up,
+        and cliff back-off + climb-over recovery.
 
         Returns:
             list[str]: `'arrive'`, `'no_fly'`, `'stuck'`, `'lost'`, `'timeout'`, `'combat'`, or expected_end
@@ -1039,15 +1067,23 @@ class MapControl(NavState):
         start_pos = self.minimap.position
         init_heading = bearing(start_pos, waypoint.position) if start_pos is not None else None
         climb_need_m = self.nav_flight_climb_need(self.minimap.plane, start_pos, waypoint.position, waypoint.height)
-        climb_budget_s = min(max(climb_need_m / 3.0, 1.0), 18.0)
-        init_climb = min(climb_budget_s, 2.6) if climb_s is None else climb_s
+        est_rate = 6.0 if self.nav_fly_has_stamina is False else 3.0
+        init_cap = 1.4 if self.nav_fly_has_stamina is not True else 2.6
+        init_climb = min(max(climb_need_m / est_rate, 0.7), init_cap) if climb_s is None else climb_s
         if not self.fly_takeoff(climb_s=init_climb, heading=init_heading):
             return ['no_fly']
+        true_flyer = self.nav_fly_has_stamina is False
+        climb_rate = 6.0 if true_flyer else 3.0
+        climb_budget_s = min(max(climb_need_m / climb_rate, 0.7 if true_flyer else 1.0),
+                             10.0 if true_flyer else 18.0)
         logger.hr('Goto Fly', level=2)
         fly_threshold = max(waypoint.get_threshold(end), 3.0)
         fly_wp = replace(waypoint, threshold=fly_threshold, speed='run')
-        logger.info(f'GotoFly {fly_wp}, end={end}, climb_need={climb_need_m:.1f}m, budget={climb_budget_s:.1f}s')
-        controller = GotoController(fly_wp, end=end, camera=self.map_camera, motion=FlyMotion)
+        logger.info(f'GotoFly {fly_wp}, end={end}, true_flyer={true_flyer}, '
+                    f'climb_need={climb_need_m:.1f}m, budget={climb_budget_s:.1f}s')
+        # Pass end=False to GotoController so auto-gliding mounts never enter `settling` (release+wait)
+        # before the drop zone; predictive drop-land below handles exact vertical arrival directly.
+        controller = GotoController(fly_wp, end=False, camera=self.map_camera, motion=FlyMotion)
         joystick = self.joystick
         combat = dict(hp=0., hurt=0, quiet=0.)
         climbs = 0
@@ -1097,7 +1133,7 @@ class MapControl(NavState):
                 else:
                     landed_frames = 0
 
-                stam = self.flight_stamina() if flying_now else None
+                stam = self.flight_stamina() if (flying_now and not true_flyer) else None
                 if climbing:
                     climbed_s += dt
                 if stam is not None:
@@ -1120,29 +1156,52 @@ class MapControl(NavState):
                 logger.info(f'[Fly] {result} -> {command.action} {command.bearing:.0f} stam={stam}'
                             f'{" CLIMB" if climbing else ""}')
 
-                # A glider / flyer does not brake to 0 m/s in mid-air when the joystick is released:
-                # drop straight down onto the target the instant we enter the drop zone rather than
-                # letting `settling` wait frames drift several metres past the target off a cliff.
+                # Predictive zero-delay drop-land: auto-gliding mounts do not brake to 0 m/s in mid-air,
+                # so lead the vertical dismount by ~0.32 * v_eff when closing directly onto the target,
+                # then verify true grounded position (with automatic short foot touch-up if slightly off).
                 v_eff = max(controller.speed_est or self._nav_effective_fly_speed(), 3.5)
-                drop_radius = max(fly_threshold, min(3.8, 0.30 * v_eff)) if v_eff >= 9.0 else fly_threshold
-                if position is not None and distance(position, fly_wp.position) <= drop_radius:
+                remain = distance(position, fly_wp.position) if position is not None else math.inf
+                closing = True
+                if position is not None and controller.steer_bearing is not None:
+                    closing = abs(angle_diff(controller.steer_bearing, bearing(position, fly_wp.position))) <= 35.
+                if v_eff >= 6.0 and closing:
+                    drop_radius = max(fly_threshold, min(5.0, 0.32 * v_eff))
+                else:
+                    drop_radius = fly_threshold
+                if position is not None and (remain <= fly_threshold or remain <= drop_radius):
                     if climbing:
                         joystick.fly_vertical_release()
                         climbing = False
                     self._nav_record_speed(FlyMotion, controller)
                     if controller.camera is not None:
                         self.map_camera = controller.camera
-                    self._nav_count('fly_arrive')
                     self.fly_land(dismount=end, quick=True)
+                    landed = self.minimap.position
+                    tol = max(waypoint.get_threshold(end), waypoint.blocked_threshold, 2.5)
+                    if end and landed is not None:
+                        landed_dist = distance(landed, waypoint.position)
+                        logger.info(f'GotoFly {fly_wp}: drop-landed at {landed} ({landed_dist:.1f}m from target)')
+                        if landed_dist <= tol:
+                            self._nav_count('fly_arrive')
+                            return ['arrive']
+                        if landed_dist <= 12.0:
+                            touch_res = self._goto(waypoint, end=end, motion=MotionModel)
+                            if touch_res == ['arrive']:
+                                self._nav_count('fly_arrive')
+                                return ['arrive']
+                            after = self.minimap.position
+                            if after is not None and distance(after, waypoint.position) <= tol:
+                                self._nav_count('fly_arrive')
+                                return ['arrive']
+                            return touch_res if touch_res != ['stuck'] else ['stuck']
+                        return ['stuck']
+                    self._nav_count('fly_arrive')
                     logger.info(f'GotoFly {fly_wp}: arrive (drop-land), at {position}')
                     return ['arrive']
 
                 if command.action == 'steer':
                     joystick.camera = command.camera
-                    remain = distance(position, fly_wp.position) if position is not None else math.inf
-                    # Smooth final-approach braking on fast true flyers so they never overshoot the drop zone
-                    fast_brake = v_eff >= 6.5 and remain <= max(8.0, 1.35 * v_eff)
-                    joystick.steer(command.bearing, run=not fast_brake)
+                    joystick.steer(command.bearing, run=True)
                     # Concurrent diagonal climb while flying forward (uses independent CONTACT_ACTION finger)
                     if not resting and climbed_s < climb_budget_s:
                         can_climb = (stam is None
@@ -1158,8 +1217,8 @@ class MapControl(NavState):
                         joystick.fly_vertical_release()
                         climbing = False
 
-                    if position is not None and not resting and not fast_brake and now - dashed >= 1.2:
-                        if remain > max(self.FLY_DASH_REMAIN, 2.0 * v_eff) and self.mount_dash_ready():
+                    if position is not None and not resting and now - dashed >= 1.2:
+                        if remain > max(self.FLY_DASH_REMAIN, 2.2 * v_eff) and self.mount_dash_ready():
                             joystick.dash()
                             dashed = now
                             self._nav_count('fly_dash')
@@ -2016,6 +2075,24 @@ class MapControl(NavState):
                 return moved
         return 0.
 
+    @staticmethod
+    def _whole_route_tail(waypoints):
+        """
+        When `waypoints` is a single-destination ground route (`[via_0, ..., via_k, final]` or
+        `[via_0, ..., via_k, approach, final]` with same-position final pair), return the tail slice
+        representing the final stop. Returns None for explicit multi-stop patrols.
+        """
+        if len(waypoints) < 2:
+            return None
+        tail_start = len(waypoints) - 1
+        if len(waypoints) >= 2 and distance(waypoints[-2].position, waypoints[-1].position) < 0.05:
+            tail_start = len(waypoints) - 2
+        if tail_start == 0:
+            return None
+        if all(wp.threshold is None and wp.speed == 'run' for wp in waypoints[:tail_start]):
+            return waypoints[tail_start:]
+        return None
+
     def goto(self, *waypoints):
         """
         Go along a list of positions.
@@ -2033,7 +2110,39 @@ class MapControl(NavState):
         results = []
         try:
             with self.joystick:
-                if self._path_length(waypoints) >= self._nav_mount_distance() and self.nav_mount_allowed():
+                # Whole-route direct flight shortcut: when a ground route passes intermediate `via`
+                # waypoints around rivers/cliffs/towns, evaluate flying directly to the final destination
+                # BEFORE mounting a ground mount or walking ground via detours.
+                tail = self._whole_route_tail(waypoints)
+                if tail is not None and self.nav_fly_allowed():
+                    here = self.minimap.position
+                    final_wp = tail[-1]
+                    full_path = [wp.position for wp in waypoints]
+                    if here is not None and self._should_fly_shortcut(
+                            here, final_wp.position, full_path, walk=self.nav_walk(), height=final_wp.height):
+                        logger.info(f'Goto {final_wp}: whole-route flying shortcut '
+                                    f'({distance(here, final_wp.position):.0f}m air vs {len(waypoints)} ground wps)')
+                        self._nav_count('fly_shortcut')
+                        fly_res = self._goto_fly(final_wp, end=True)
+                        if fly_res == ['arrive']:
+                            if final_wp.height is not None:
+                                self.nav_height_set(final_wp.height, self.minimap.position or final_wp.position)
+                            results = ['arrive'] * len(waypoints)
+                            waypoints = []
+                        elif fly_res == ['stuck']:
+                            # Drop stale pre-flight ground via points and re-plan cleanly from landed spot
+                            waypoints = list(tail)
+                        elif fly_res != ['no_fly']:
+                            results = fly_res
+                            waypoints = []
+                # Skip pre-mounting a ground mount when a single-target walk is likely to fly straight off
+                skip_ground_mount = False
+                if len(waypoints) == 1 and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
+                    here = self.minimap.position
+                    if here is not None and 28. <= distance(here, waypoints[0].position) <= self.FLY_MAX_DIST:
+                        skip_ground_mount = True
+                if waypoints and not skip_ground_mount \
+                        and self._path_length(waypoints) >= self._nav_mount_distance() and self.nav_mount_allowed():
                     self.mount_set(True)
                 for index, waypoint in enumerate(waypoints):
                     end = index == len(waypoints) - 1

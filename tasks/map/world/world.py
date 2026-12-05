@@ -338,7 +338,11 @@ class World(MapControl, BigmapScan):
                         tp_s = TELEPORT_S if choice.kind == 'teleport' else 0.
                         ground_m = max(0., choice.seconds - tp_s) * WALK_M_PER_S
                         real_ground_eta = ground_m / max(self._nav_effective_ground_speed(), 1.5) + tp_s
-                        use_fly = real_ground_eta > max(secs * 2.0, secs + 35.0)
+                        if self.nav_fly_has_stamina is False:
+                            margin = 5.0 if ckind == 'walk' else 10.0
+                            use_fly = real_ground_eta > secs + margin
+                        else:
+                            use_fly = real_ground_eta > max(secs * 2.0, secs + 35.0)
                     if use_fly:
                         choice = StartChoice(ckind, ctp, WalkPath([position], 'grid', 'fly_fallback'), secs)
                         self._nav_count('world_fly_fallback')

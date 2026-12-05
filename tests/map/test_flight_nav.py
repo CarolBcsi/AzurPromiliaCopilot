@@ -147,13 +147,21 @@ def test_flight_stamina_distinguishes_empty_bar_from_stamina_free_mount():
         def is_mounted(self):
             return self._flying
 
-    # Stamina-free mount (e.g. moveType=2/6): no bar AND no lightning icon -> None
-    blank = np.zeros((720, 1280, 3), dtype=np.uint8)
-    assert _State(blank, flying=True).flight_stamina() is None
+    # Stamina-free mount (e.g. moveType=2/6): no lightning icon even over bright green grass -> None!
+    grass = np.zeros((720, 1280, 3), dtype=np.uint8)
+    bx1, by1, bx2, by2 = STAMINA_BAR_AREA
+    grass[by1:by2, bx1 + 20:bx2] = (50, 220, 80)
+    assert _State(grass, flying=True).flight_stamina() is None
+
+    # Active glider stamina bar (~50%): lightning icon AND left-anchored green bar -> ~0.5
+    half = np.zeros((720, 1280, 3), dtype=np.uint8)
+    ix1, iy1, ix2, iy2 = STAMINA_ICON_AREA
+    half[iy1 + 2:iy2 - 2, ix1 + 2:ix2 - 2] = (60, 220, 100)
+    half[by1 + 2:by2 - 2, bx1:bx1 + (bx2 - bx1) // 2] = (60, 220, 100)
+    assert 0.45 <= _State(half, flying=True).flight_stamina() <= 0.55
 
     # Stamina bar depleted to 0%: lightning icon present, bar empty -> 0.0
     depleted = np.zeros((720, 1280, 3), dtype=np.uint8)
-    ix1, iy1, ix2, iy2 = STAMINA_ICON_AREA
     depleted[iy1 + 2:iy2 - 2, ix1 + 2:ix2 - 2] = (220, 70, 40)
     assert _State(depleted, flying=True).flight_stamina() == 0.0
 
@@ -447,8 +455,63 @@ def test_should_fly_shortcut_skips_sheer_cliff_on_glider_but_flies_on_true_flyer
     assert nav._should_fly_shortcut((0., 0.), (65., 0.), [(65., 0.)]) is True
     assert nav._should_fly_shortcut((0., 0.), (35., 0.), [(17.5, 20.), (35., 0.)]) is True
 
-    # Fresh session (unmeasured mount): probes once on a >=70m leg to discover mount class automatically
+    # Fresh session (unmeasured mount): probes once on a >=35m leg to discover mount class automatically
     nav_fresh = _DummyNav()
     nav_fresh.minimap.plane = 0
-    assert nav_fresh._should_fly_shortcut((0., 0.), (75., 0.), [(75., 0.)]) is True
-    assert nav_fresh._should_fly_shortcut((0., 0.), (30., 0.), [(30., 0.)]) is False
+    assert nav_fresh._should_fly_shortcut((0., 0.), (40., 0.), [(40., 0.)]) is True
+    assert nav_fresh._should_fly_shortcut((0., 0.), (25., 0.), [(25., 0.)]) is False
+
+
+def test_whole_route_tail_and_direct_flight_in_goto():
+    from tasks.map.route.navmesh import LinkPoint
+
+    # Standard route_walk: [via_0, via_1, stop]
+    w_route = [Waypoint((20., 30.)), Waypoint((60., 40.)), Waypoint((90., 0.), threshold=3.0)]
+    tail = MapControl._whole_route_tail(w_route)
+    assert tail == [w_route[-1]]
+
+    # Precision route_walk: [via_0, approach, walk] sharing the final stop position
+    w_prec = [
+        Waypoint((20., 30.)),
+        Waypoint((90., 0.), threshold=4.0),
+        Waypoint((90., 0.), threshold=1.5, speed='walk'),
+    ]
+    assert MapControl._whole_route_tail(w_prec) == w_prec[1:]
+
+    # Explicit multi-stop patrol (different positions with thresholds): NOT a single-destination route
+    w_patrol = [Waypoint((30., 0.), threshold=3.0), Waypoint((90., 0.), threshold=3.0)]
+    assert MapControl._whole_route_tail(w_patrol) is None
+
+    # True flyer skips ground via detours & ground mount_set(True) and flies directly to final_wp
+    nav = _DummyNav()
+    nav.minimap.plane = 0
+    nav.minimap.position = (0., 0.)
+    nav.nav_fly_has_stamina = False
+    nav.nav_fly_speed = 10.5
+    nav.device.screenshot_interval_set = lambda *_a, **_kw: None
+    nav.nav_learn = lambda: None
+    nav.joystick = type('J', (), {
+        '__enter__': lambda self: self,
+        '__exit__': lambda self, *a: None,
+        'release': lambda self: None,
+        'fly_vertical_release': lambda self: None,
+    })()
+    flew = []
+
+    def _fake_fly(wp, climb_s=None, end=True):
+        flew.append((wp.position, end))
+        return ['arrive']
+
+    nav._goto_fly = _fake_fly
+    res = nav.goto(Waypoint((20., 40.)), Waypoint((60., 40.)), Waypoint((90., 0.), threshold=2.0))
+    assert res == ['arrive', 'arrive', 'arrive']
+    assert flew == [((90., 0.), True)]
+    assert ('mount_set', True) not in nav.events
+
+    # Ground link on >=28m path triggers flight shortcut on confirmed stamina-free true flyer
+    link_path = [LinkPoint(15., 0., 'pad'), (32., 0.)]
+    assert nav._should_fly_shortcut((0., 0.), (32., 0.), link_path) is True
+    # While a slow stamina glider keeps ground for a short 32m link path
+    nav.nav_fly_has_stamina = True
+    nav.nav_fly_speed = 3.8
+    assert nav._should_fly_shortcut((0., 0.), (32., 0.), link_path) is False

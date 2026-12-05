@@ -40,7 +40,7 @@ def _count(image, area, condition):
     return int(condition(region[:, :, 0], region[:, :, 1], region[:, :, 2]).sum())
 
 
-def _bar_fill_ratio(image, area):
+def _bar_fill_ratio(image, area, require_left=False):
     """
     Normalized fill ratio [0.0, 1.0] of a horizontal mount HUD bar (green normal, yellow/orange/red low).
     Returns None if no filled bar pixels are present.
@@ -51,8 +51,10 @@ def _bar_fill_ratio(image, area):
     green = (g > 140) & (g - r > 30) & (g - b > 10)
     warn = (r > 170) & (r - b > 55) & (g >= 40)
     mask = green | warn
-    cols = mask.any(axis=0)
+    cols = mask.sum(axis=0) >= 2 if require_left else mask.any(axis=0)
     if not cols.any():
+        return None
+    if require_left and not cols[:8].any():
         return None
     filled = int(np.where(cols)[0][-1]) + 1
     return min(max(filled / float(max(x2 - x1, 1)), 0.0), 1.0)
@@ -139,18 +141,18 @@ class NavState(UI):
         """
         Normalized flight stamina bar ratio in `[0.0, 1.0]` while flying, or `None` when not flying or when
         the player's flying mount has no paraglider stamina bar (`moveType` 2/6).
+        Requires the lightning-bolt stamina icon to be present so sunlit grass/foliage behind the HUD
+        cannot trigger false stamina readings on stamina-free true flyers.
 
         Returns:
             float | None:
         """
         if not self.is_flying():
             return None
-        ratio = _bar_fill_ratio(self.device.image, STAMINA_BAR_AREA)
-        if ratio is not None:
-            return ratio
-        if _icon_colored_pixels(self.device.image, STAMINA_ICON_AREA) >= 12:
-            return 0.0
-        return None
+        if _icon_colored_pixels(self.device.image, STAMINA_ICON_AREA) < 10:
+            return None
+        ratio = _bar_fill_ratio(self.device.image, STAMINA_BAR_AREA, require_left=True)
+        return ratio if ratio is not None else 0.0
 
     def mount_satiety(self):
         """
