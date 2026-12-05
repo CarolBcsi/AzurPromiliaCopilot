@@ -26,10 +26,16 @@ class TestMainPageAndRecovery:
         assert clicks[0].name == 'CLICK_BLANK_CONTINUE'
 
     @image('base/world_day.webp')
-    def test_handle_adventure_map_presses_back(self, main: UI, monkeypatch):
-        backs = []
-        monkeypatch.setattr(main.device, 'key_back', lambda: backs.append(1), raising=False)
+    def test_handle_adventure_map_exits_overlay_and_secret_modal(self, main: UI, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
         monkeypatch.setattr(popup_mod.OCR_ADVENTURE_MAP, 'ocr_single_line', lambda img: '冒险地图')
+        monkeypatch.setattr(popup_mod.OCR_EXPLORE_SECRET, 'ocr_single_line', lambda img: '山谷秘藏')
         main.adventure_map_timer.clear()
         assert main.handle_adventure_map() is True
-        assert backs == [1]
+        assert clicks == ['EXPLORE_SECRET_CLOSE']
+
+        monkeypatch.setattr(popup_mod.OCR_EXPLORE_SECRET, 'ocr_single_line', lambda img: '雾叶密林')
+        main.adventure_map_timer.clear()
+        assert main.handle_adventure_map() is True
+        assert clicks == ['EXPLORE_SECRET_CLOSE', 'ADVENTURE_MAP_EXIT']

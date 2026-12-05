@@ -26,9 +26,12 @@ STORY_SUMMARY_SKIP = '跳过剧情'
 OCR_CLICK_BLANK = Ocr((540, 650, 740, 712), name='OCR_CLICK_BLANK')
 CLICK_BLANK_CONTINUE = ClickButton((560, 660, 720, 700), name='CLICK_BLANK_CONTINUE')
 CLICK_BLANK_TOKENS = ('点击空白处继续', '点击空白处关闭')
-# 冒险地图 (bigmap exploration detail overlay): has no top-right X, exits via BACK
+# 冒险地图 (bigmap exploration detail overlay) & 山谷/城邦秘藏 reward modal:
+# Top-left 冒险地图 badge toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right (1222, 24, 1254, 56)
 OCR_ADVENTURE_MAP = Ocr((48, 20, 175, 62), name='OCR_ADVENTURE_MAP')
-ADVENTURE_MAP_BACK = ClickButton((48, 20, 175, 62), name='ADVENTURE_MAP_BACK')
+OCR_EXPLORE_SECRET = Ocr((790, 38, 950, 84), name='OCR_EXPLORE_SECRET')
+ADVENTURE_MAP_EXIT = ClickButton((48, 22, 165, 58), name='ADVENTURE_MAP_EXIT')
+EXPLORE_SECRET_CLOSE = ClickButton((1222, 24, 1254, 56), name='EXPLORE_SECRET_CLOSE')
 
 
 class PopupHandler(ModuleBase):
@@ -256,7 +259,7 @@ class PopupHandler(ModuleBase):
 
     @cached_property
     def click_blank_timer(self):
-        return Timer(1.5)
+        return Timer(3.0)
 
     def handle_click_blank(self, interval=2):
         """
@@ -282,21 +285,25 @@ class PopupHandler(ModuleBase):
 
     def handle_adventure_map(self, interval=2):
         """
-        Exit the bigmap exploration detail overlay (冒险地图), which has no top-right X or return arrow,
-        by sending BACK so `ui_get_current_page()` returns cleanly to `page_bigmap`.
+        Exit the bigmap exploration detail overlay (冒险地图) or its reward modal (山谷秘藏 / 城邦秘藏).
+        Live-verified: Android BACK is ignored on both screens; 山谷/城邦秘藏 closes via its white top-right X
+        (1222, 24, 1254, 56), and 冒险地图 exits to page_bigmap by tapping its top-left badge (48, 22, 165, 58).
 
         Returns:
-            bool: If BACK was sent
+            bool: If clicked
         """
         if not self.adventure_map_timer.reached():
             return False
         self.adventure_map_timer.reset()
         text = OCR_ADVENTURE_MAP.ocr_single_line(self.device.image).replace(' ', '')
         if '冒险地图' in text:
-            timer = self.get_interval_timer(ADVENTURE_MAP_BACK, interval=interval)
-            if timer.reached():
-                logger.info('Adventure map (冒险地图) open, press BACK')
-                self.device.key_back()
-                timer.reset()
+            secret = OCR_EXPLORE_SECRET.ocr_single_line(self.device.image).replace(' ', '')
+            if '秘藏' in secret:
+                if self.click_interval(EXPLORE_SECRET_CLOSE, interval=interval):
+                    logger.info(f'Explore secret modal ({secret}) open, click close X')
+                    return True
+                return False
+            if self.click_interval(ADVENTURE_MAP_EXIT, interval=interval):
+                logger.info('Adventure map (冒险地图) open, click top-left exit badge')
                 return True
         return False
