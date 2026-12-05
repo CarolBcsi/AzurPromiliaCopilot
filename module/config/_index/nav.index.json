@@ -473,6 +473,12 @@
         "en-US": "Cloud Login (Desktop Window)"
       }
     },
+    "card-PresetApply-PresetApply": {
+      "i18n": {
+        "zh-CN": "一键方案配置",
+        "en-US": "One-Click Presets"
+      }
+    },
     "card-Stroll-Stroll": {
       "scheduler": true,
       "i18n": {

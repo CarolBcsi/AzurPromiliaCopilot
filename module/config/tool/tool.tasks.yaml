@@ -8,6 +8,13 @@ CloudLogin:
   displays:
     - [ { info: CloudLogin } ]
 
+PresetApply:
+  tool: true
+  groups:
+    PresetApply:
+  displays:
+    - [ PresetApply ]
+
 Stroll:
   tool: true
   groups:

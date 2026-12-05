@@ -221,6 +221,9 @@ class ConfigGenerated(AlasioConfigBase):
     ========== nav: tool ==========
     """
 
+    # ----- PresetApply -----
+    PresetApply: "tool.PresetApply"
+
     # ----- Stroll -----
     # Scheduler: "alasio.Scheduler"
     Stroll: "tool.Stroll"

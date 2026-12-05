@@ -174,7 +174,7 @@
       "tool/tool_i18n.json"
     ],
     "config": {
-      "task": ["Stroll"],
+      "task": ["PresetApply", "Stroll"],
       "group": []
     }
   }

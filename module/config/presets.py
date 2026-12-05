@@ -58,6 +58,7 @@ FORBIDDEN_TASKS = frozenset({
     'RestartGame',
     'DeviceCheck',
     'CloudLogin',
+    'PresetApply',
     'SpecialExchange',
     'Redeem',
 })
@@ -76,6 +77,7 @@ FORBIDDEN_GROUPS = frozenset({
     'ShopShiny',
     'SpecialExchange',
     'Redeem',
+    'PresetApply',
 })
 
 # Case-insensitive arg name fragments that are strictly off-limits for presets
