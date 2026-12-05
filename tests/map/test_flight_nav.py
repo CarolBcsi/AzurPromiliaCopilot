@@ -420,3 +420,23 @@ def test_nav_flight_climb_need_profiles_3d_cliff():
     nav.nav_height_set(153.9, (464.5, -224.9))
     down = nav.nav_flight_climb_need(100000, (464.5, -224.9), (437.1, -172.4), target_y=106.7)
     assert down <= 5.0
+
+
+def test_should_fly_shortcut_skips_sheer_cliff_on_glider_but_flies_on_true_flyer():
+    nav = _DummyNav()
+    nav.minimap.plane = 100000
+    nav.nav_height_set(106.7, (437.1, -172.4))
+    detour = [(437.1, -110.0), (464.5, -110.0), (464.5, -224.9)]
+
+    # Slow hang-fly glider (moveType=5): +47m sheer cliff when bounce-pad ground path exists -> take ground
+    nav.nav_fly_has_stamina = True
+    nav.nav_fly_speed = 3.8
+    assert nav._should_fly_shortcut((437.1, -172.4), (464.5, -224.9), detour, height=153.9) is False
+
+    # Same +47m cliff when NO ground route exists (path=None) -> still fly!
+    assert nav._should_fly_shortcut((437.1, -172.4), (464.5, -224.9), None, height=153.9) is True
+
+    # Fast true flying mount (moveType=2/6, no stamina bar, 11 m/s) -> flies straight up +47m cliff!
+    nav.nav_fly_has_stamina = False
+    nav.nav_fly_speed = 11.0
+    assert nav._should_fly_shortcut((437.1, -172.4), (464.5, -224.9), detour, height=153.9) is True

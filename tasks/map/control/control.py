@@ -888,7 +888,10 @@ class MapControl(NavState):
         v_fly = self._nav_effective_fly_speed()
         is_slow_glider = (self.nav_fly_has_stamina is True and v_fly < 6.5) or v_fly < 5.5
         if is_slow_glider:
-            # Slower hang-fly gliders win decisively on extreme cliff detours (>= 2.4x and >= 120 m)
+            # Slower hang-fly gliders win decisively on extreme detours (>= 2.4x and >= 120 m),
+            # unless the target sits atop a sheer >22 m cliff that a ground bounce-pad path already climbs.
+            if self.nav_flight_climb_need(plane, here, target, target_y=height) > 22.0:
+                return False
             return ground_len >= max(2.4 * straight, 120.)
         v_ground = self._nav_effective_ground_speed()
         air_eta = straight / max(v_fly, 1.5) + (0. if self.nav_flying else self.FLY_TAKEOFF_OVERHEAD_S)
@@ -984,25 +987,27 @@ class MapControl(NavState):
         finally:
             self.joystick.fly_vertical_release()
 
-    def fly_land(self, dismount=True):
+    def fly_land(self, dismount=True, quick=False):
         """
-        Cleanly exit flight: release controls, descend briefly if still high, and dismount to foot
-        so the character touches down right at the target without drifting.
+        Cleanly exit flight: release controls, descend briefly if still high (unless `quick=True`
+        when dropping vertically straight onto an arrived target with zero glider drift), and
+        dismount to foot.
         """
         self.joystick.release()
         self.joystick.fly_vertical_release()
         if dismount:
             self.device.screenshot()
             if self.is_flying():
-                self.joystick.fly_down_hold(True)
-                t0 = time.time()
-                try:
-                    while time.time() - t0 < 0.55:
-                        self.device.screenshot()
-                        if not self.is_flying():
-                            break
-                finally:
-                    self.joystick.fly_vertical_release()
+                if not quick:
+                    self.joystick.fly_down_hold(True)
+                    t0 = time.time()
+                    try:
+                        while time.time() - t0 < 0.45:
+                            self.device.screenshot()
+                            if not self.is_flying():
+                                break
+                    finally:
+                        self.joystick.fly_vertical_release()
                 if self.is_mounted() or self.is_flying():
                     self.mount_set(False)
             elif self.is_mounted():
@@ -1027,7 +1032,7 @@ class MapControl(NavState):
         if not self.fly_takeoff(climb_s=init_climb, heading=init_heading):
             return ['no_fly']
         logger.hr('Goto Fly', level=2)
-        fly_threshold = max(waypoint.get_threshold(end), 4.0)
+        fly_threshold = max(waypoint.get_threshold(end), 3.0)
         fly_wp = replace(waypoint, threshold=fly_threshold, speed='run')
         logger.info(f'GotoFly {fly_wp}, end={end}, climb_need={climb_need_m:.1f}m, budget={climb_budget_s:.1f}s')
         controller = GotoController(fly_wp, end=end, camera=self.map_camera, motion=FlyMotion)
@@ -1102,6 +1107,21 @@ class MapControl(NavState):
                 command = controller.step(position, now, age=time.time() - now, local=local)
                 logger.info(f'[Fly] {result} -> {command.action} {command.bearing:.0f} stam={stam}'
                             f'{" CLIMB" if climbing else ""}')
+
+                # A glider / flyer does not brake to 0 m/s in mid-air when the joystick is released:
+                # drop straight down onto the target the instant we enter the drop zone rather than
+                # letting `settling` wait frames drift several metres past the target off a cliff.
+                if position is not None and distance(position, fly_wp.position) <= fly_threshold:
+                    if climbing:
+                        joystick.fly_vertical_release()
+                        climbing = False
+                    self._nav_record_speed(FlyMotion, controller)
+                    if controller.camera is not None:
+                        self.map_camera = controller.camera
+                    self._nav_count('fly_arrive')
+                    self.fly_land(dismount=end, quick=True)
+                    logger.info(f'GotoFly {fly_wp}: arrive (drop-land), at {position}')
+                    return ['arrive']
 
                 if command.action == 'steer':
                     joystick.camera = command.camera
