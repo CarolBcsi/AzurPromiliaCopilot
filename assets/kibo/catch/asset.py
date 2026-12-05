@@ -79,6 +79,7 @@ STARLINK_CHECK = Asset(
 # World HUD, the star-link button right of the skills, the selected 星结卡 with its count. Its picture is the selected card
 STARLINK_ENTER = Asset(
     path=_path_, name='STARLINK_ENTER',
+    button=(1188, 362, 1212, 395),
     match=Template.match_template_luma,
     template=lambda: (
         Template(
@@ -90,7 +91,7 @@ STARLINK_ENTER = Asset(
 # Star-link mode, the red X that leaves it, at (1170, 375) when riding a mount. Hidden while the throw button is held; over a bright background it does not match, it is clicked by its place
 STARLINK_EXIT = Asset(
     path=_path_, name='STARLINK_EXIT',
-    button=(1163, 360, 1187, 390),
+    button=(1170, 366, 1188, 384),
     match=Template.match_template_luma,
     template=lambda: (
         Template(

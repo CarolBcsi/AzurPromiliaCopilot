@@ -107,17 +107,32 @@ FIGHT_REBORN_SECONDS = 600
 WILD_RETRY_SECONDS = 300
 # Maximum seconds to wait in-place for a boss respawn before ending the session
 MAX_RESPAWN_WAIT = 120.0
-# Distance within which we are already standing at a spot (skip teleport/long walk)
+# Distance within which we are already standing at a boss spot (skip teleport/long walk)
 AT_SPOT_METRES = 18.0
+# Tighter arrival tolerance for wild/fight kibo spots so nearby spots (9-15m) are still walked to
+AT_WILD_SPOT_METRES = 6.0
 # Daily WorldBoss respawn limit per boss (`tables/game.json` BOSS_RESPAWN_LIMIT = 5, reset at 04:00 UTC+8)
 BOSS_DAILY_LIMIT = 5
 # Skip wild `fight` spots within this distance of any WorldBoss on the same plane (prevents boss aggro without catch_hp)
 BOSS_EXCLUSION_METRES = 25.0
 # Prefer waiting out a short boss respawn (<= 65 s) rather than thrashing away to wild spots mid-boss-cap
 BOSS_WAIT_PREFER_SECONDS = 65.0
+# Merge co-located `fight` camps across evolution stages within this radius (m) into one stop
+FIGHT_MERGE_METRES = 12.0
 # Story-only / uncatchable (`groupType=1`, `uncatchableType=2`) `world_enemy_group` IDs present in `KiboSource.fights`
 # (`476`: 500185 森彩灵蝶 story; `523`: 500185 森彩灵蝶 & 500360 怯影之翼 story)
 UNCATCHABLE_STORY_FIGHT_GROUPS = frozenset({476, 523})
+# Catchable species with `behaviorType == 2` in `pet.json` (55 species, incl. 小浮蝶/浮蝶/幻蝶):
+# their world nameplates show `[Lv.N]` + name WITHOUT the cyan round card icon (`KIBO_PLATE_ICON`),
+# so `kibo_look()` cannot spot them by plate icon and they are caught directly via Star-link sweep.
+PLATELESS_SPECIES = frozenset({
+    500002, 500003, 500004, 500005, 500006, 500007, 500023, 500043, 500044, 500045,
+    500046, 500047, 500048, 500054, 500079, 500114, 500115, 500116, 500123, 500124,
+    500125, 500126, 500127, 500128, 500147, 500148, 500149, 500164, 500165, 500166,
+    500173, 500174, 500175, 500220, 500247, 500248, 500249, 500297, 500304, 500305,
+    500313, 500319, 500320, 500357, 500365, 500366, 500368, 500371, 500544, 500573,
+    500605, 500748, 500764, 500817, 500819,
+})
 
 
 def server_date_key(now=None):
@@ -512,8 +527,49 @@ def resolve_farm_spots(
                             detail=f'Fight {sp.cn} ({cnt})',
                         ))
 
-    found.sort(key=lambda s: (0 if s.kind == 'boss' else (1 if s.kind == 'wild' else 2), s.metres, s.key))
-    return found
+    # Merge co-located `fight` spots sharing identical/overlapping camp coords across evolution stages
+    # (e.g. mixed camps 5308/5309 spawning 小浮蝶 + 浮蝶 + 幻蝶 at the exact same point) into one stop.
+    merged = []
+    fight_buckets = []
+    for s in found:
+        if s.kind != 'fight':
+            merged.append(s)
+            continue
+        matched = None
+        for bucket in fight_buckets:
+            rep = bucket[0]
+            if rep.plane == s.plane and math.hypot(rep.position[0] - s.position[0],
+                                                   rep.position[1] - s.position[1]) <= FIGHT_MERGE_METRES:
+                matched = bucket
+                break
+        if matched is None:
+            fight_buckets.append([s])
+        else:
+            matched.append(s)
+    for bucket in fight_buckets:
+        if len(bucket) == 1:
+            merged.append(bucket[0])
+            continue
+        rep = bucket[0]
+        total_cnt = sum(max(int(getattr(b.target, 'item_id', 1) or 1), 1) for b in bucket)
+        names = '/'.join(dict.fromkeys(b.species.cn for b in bucket if b.species is not None))
+        rep.target = RouteTarget(
+            position=rep.position,
+            kind='fight',
+            object_id=0,
+            spawner=0,
+            plane=rep.plane,
+            region=rep.target.region if rep.target else 0,
+            item_id=total_cnt,
+            ref=rep.species.id if rep.species else 0,
+            reborn=f'6|{FIGHT_REBORN_SECONDS}',
+        )
+        rep.detail = f'Fight {names} ({total_cnt})'
+        merged.append(rep)
+
+    # Prefer deterministic spawns first: boss -> enemy_fixed fight camps -> probabilistic wild habitats
+    merged.sort(key=lambda s: (0 if s.kind == 'boss' else (1 if s.kind == 'fight' else 2), s.metres, s.key))
+    return merged
 
 
 def select_next_farm_spot(spots_list, cooldowns, now, blocked=(), current_plane=0, current_pos=None):
@@ -553,7 +609,8 @@ def select_next_farm_spot(spots_list, cooldowns, now, blocked=(), current_plane=
     def rank(spot):
         wait = max(0.0, cooldowns.get(spot.key, 0.0) - now)
         plane_pen = 0 if (not current_plane or spot.plane == current_plane) else 1
-        kind_bias = 0 if spot.kind == 'boss' else (1 if spot.kind == 'wild' else 2)
+        # Deterministic enemy_fixed camps (`fight`) precede daily-rotated probabilistic habitats (`wild`)
+        kind_bias = 0 if spot.kind == 'boss' else (1 if spot.kind == 'fight' else 2)
         dist = eff_distance(spot)
         if spot.kind == 'boss':
             if wait <= 0:
@@ -631,6 +688,7 @@ class KiboFarmMixin:
     _farm_target_spot = None
     _farm_boss_engaged = False
     _boss_daily = None
+    _farm_card_min_by_plane = None
 
     def kibo_boss_daily(self, now=None):
         if self._boss_daily is None:
@@ -658,25 +716,30 @@ class KiboFarmMixin:
 
     def _farm_engaged_target_boss(self):
         spot = self._farm_target_spot
-        if spot is None or spot.kind != 'boss':
+        if spot is None:
             return False
-        from tasks.combat.boss_catch import boss_hp_ratio
-        if boss_hp_ratio(self.device.image) is not None:
-            return True
         here = getattr(self.minimap, 'position', None)
         plane = getattr(self.minimap, 'plane', 0)
-        return plane == spot.plane and here is not None and math.dist(here, spot.position) <= 45.0
+        if spot.kind == 'boss':
+            from tasks.combat.boss_catch import boss_hp_ratio
+            if boss_hp_ratio(self.device.image) is not None:
+                return True
+            return plane == spot.plane and here is not None and math.dist(here, spot.position) <= 45.0
+        # For fixed kibo camps (`fight`), do not let FieldWorldGuard kill aggroed target kibos near the camp
+        if spot.kind == 'fight':
+            return plane == spot.plane and here is not None and math.dist(here, spot.position) <= 22.0
+        return False
 
     def handle_world_combat(self):
         if self._farm_engaged_target_boss():
-            logger.info(f'Target boss {self._farm_target_spot.detail} aggroed during approach, handing off to catch')
+            logger.info(f'Target {self._farm_target_spot.detail} aggroed during approach, handing off to catch')
             self._farm_boss_engaged = True
             return False
         return super().handle_world_combat()
 
     def handle_walk_combat(self):
         if self._farm_engaged_target_boss():
-            logger.info(f'Target boss {self._farm_target_spot.detail} aggroed during walk, handing off to catch')
+            logger.info(f'Target {self._farm_target_spot.detail} aggroed during walk, handing off to catch')
             self._farm_boss_engaged = True
             return False
         return super().handle_walk_combat()
@@ -684,7 +747,8 @@ class KiboFarmMixin:
     def farm_is_at_spot(self, spot):
         here = getattr(self.minimap, 'position', None)
         plane = getattr(self.minimap, 'plane', 0)
-        return plane == spot.plane and here is not None and math.dist(here, spot.position) <= AT_SPOT_METRES
+        tol = AT_SPOT_METRES if spot.kind == 'boss' else AT_WILD_SPOT_METRES
+        return plane == spot.plane and here is not None and math.dist(here, spot.position) <= tol
 
     def farm_reload_spot(self, spot):
         """
@@ -724,16 +788,20 @@ class KiboFarmMixin:
 
     def farm_goto_spot(self, spot):
         """
-        Navigate to `spot` unless already standing within `AT_SPOT_METRES` on the same map.
+        Navigate to `spot` unless already standing within arrival tolerance on the same map.
 
         Returns:
-            bool: True if arrived at `spot` (or engaged target boss during approach)
+            bool: True if arrived at `spot` (or engaged target boss/camp during approach)
         """
         if self.farm_is_at_spot(spot):
             return True
         threshold = 10.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
-        height = (getattr(spot.boss, 'height', None) or None) if spot.boss is not None else None
-        self._farm_target_spot = spot if spot.kind == 'boss' else None
+        height = (
+            (getattr(spot.boss, 'height', None) or None)
+            if spot.boss is not None
+            else (getattr(spot.target, 'height', None) or None)
+        )
+        self._farm_target_spot = spot if spot.kind in ('boss', 'fight') else None
         self._farm_boss_engaged = False
         try:
             arrived = bool(self.world_goto(spot.plane, spot.position, threshold=threshold, height=height))
@@ -744,7 +812,11 @@ class KiboFarmMixin:
 
     def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5):
         """
-        Catch a wild/camp kibo at `spot`: look for name plate, approach, throw card.
+        Catch a wild/camp kibo at `spot`:
+        - For plate-less (`behaviorType=2`) species (e.g. `小浮蝶`, `浮蝶`, `幻蝶`) whose world plates lack
+          `KIBO_PLATE_ICON`, face any aggroed enemy bar via `FIGHT_LOCKON` and enter Star-link directly
+          with a fast 3-row elevated sweep (`wild_fly_sweep`, covering both front and back 180 deg).
+        - For passive (`behaviorType=1`) species, look for `KIBO_PLATE_ICON`, approach, and throw card.
         If `spot.kind == 'fight'` and enemies are actively attacking (`refused` + `is_in_fight()`),
         fight/clear via `field_fight`. Never fights on `box_full` or non-combat `refused`.
 
@@ -752,15 +824,61 @@ class KiboFarmMixin:
             str: `'caught'`, `'no_card'`, `'box_full'`, `'none'`, `'missed'`, `'refused'`, `'shiny'`, `'retreat'`
         """
         self.kibo_follower_away()
-        bearing = self.kibo_look()
-        if bearing is None:
-            return 'none'
-        plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
-        from tasks.kibo.kibo import KIBO_FAR_Y
-        steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y)
-        if self.kibo_sighted is not None:
-            self.kibo_sighted['runs'] = steps
-        res = self.catch(card=card, reserve=reserve, throws=max_throws)
+        plateless = spot.species is not None and spot.species.id in PLATELESS_SPECIES
+        min_by_plane = self._farm_card_min_by_plane if isinstance(self._farm_card_min_by_plane, dict) else {}
+        min_idx = min_by_plane.get(spot.plane, 0) if card == 'cheapest' else 0
+
+        def _remember_min_idx():
+            nonlocal min_idx
+            if card == 'cheapest' and isinstance(self._farm_card_min_by_plane, dict):
+                min_idx = max(min_idx, int(getattr(self, 'last_card_min_index', 0) or 0))
+                self._farm_card_min_by_plane[spot.plane] = min_idx
+
+        if plateless:
+            from tasks.combat.enemy import enemy_bars
+            from tasks.combat.field import FIGHT_LOCKON
+            from tasks.kibo.catch import wild_fly_sweep
+
+            if hasattr(self.device, 'screenshot'):
+                self.device.screenshot()
+            img = getattr(self.device, 'image', None)
+            if img is not None and enemy_bars(img) and hasattr(self, 'field_tap'):
+                self.field_tap(FIGHT_LOCKON)
+            self.kibo_sighted = None
+            catch_kwargs = {'sweep': wild_fly_sweep, 'use_plates': False}
+            if min_idx > 0:
+                catch_kwargs['card_min_index'] = min_idx
+            res = self.catch(
+                card=card,
+                reserve=reserve,
+                throws=max_throws,
+                **catch_kwargs,
+            )
+            _remember_min_idx()
+            if res == 'none' and hasattr(self, 'joystick'):
+                # Target may be standing/hovering behind the landing heading: turn 180 deg and sweep once more
+                self.joystick.camera_turn(180)
+                if min_idx > 0:
+                    catch_kwargs['card_min_index'] = min_idx
+                res = self.catch(
+                    card=card,
+                    reserve=reserve,
+                    throws=max_throws,
+                    **catch_kwargs,
+                )
+                _remember_min_idx()
+        else:
+            bearing = self.kibo_look()
+            if bearing is None:
+                return 'none'
+            plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
+            from tasks.kibo.kibo import KIBO_FAR_Y
+            steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y)
+            if self.kibo_sighted is not None:
+                self.kibo_sighted['runs'] = steps
+            extra = {'card_min_index': min_idx} if min_idx > 0 else {}
+            res = self.catch(card=card, reserve=reserve, throws=max_throws, **extra)
+            _remember_min_idx()
         if res == 'box_full':
             return 'box_full'
         if res == 'refused' and spot.kind == 'fight' and self.is_in_fight():
@@ -826,6 +944,7 @@ class KiboFarmMixin:
         self.kibo_no_card = False
         self.kibo_boss_no_card = False
         self.kibo_box_full = False
+        self._farm_card_min_by_plane = {}
 
         has_wild = any(s.kind != 'boss' for s in spots_list)
         blocked = set()
@@ -860,6 +979,7 @@ class KiboFarmMixin:
                     return 0
 
         cooldowns = {}
+        spot_caught = {}
         boss_reloaded = set()
         caught = 0
         boss_failures = 0
@@ -1026,9 +1146,16 @@ class KiboFarmMixin:
                 if res == 'caught':
                     caught += 1
                     wild_failures = 0
-                    cooldowns[spot.key] = now_fn() + (spot.reborn_seconds or WILD_RETRY_SECONDS)
                     self.kibo_caught_add(spot.target)
                     logger.attr('KiboFarmProgress', f'{caught}/{count} ({spot.detail})')
+                    spot_cap = min(max(int(getattr(spot.target, 'item_id', 1) or 1), 1), 4)
+                    done_here = spot_caught.get(spot.key, 0) + 1
+                    if spot.kind == 'fight' and done_here < spot_cap and caught < count:
+                        # Multi-spawn fixed camp (e.g. 2-4 butterflies): stay in place to harvest the rest
+                        spot_caught[spot.key] = done_here
+                    else:
+                        spot_caught.pop(spot.key, None)
+                        cooldowns[spot.key] = now_fn() + (spot.reborn_seconds or WILD_RETRY_SECONDS)
                 elif res == 'no_card':
                     self.kibo_no_card = True
                     break
@@ -1043,15 +1170,17 @@ class KiboFarmMixin:
                     logger.warning('Team HP low during farm, stopping')
                     break
                 else:
+                    had_catch = spot_caught.pop(spot.key, 0) > 0
                     cooldowns[spot.key] = now_fn() + (spot.reborn_seconds or WILD_RETRY_SECONDS)
-                    wild_failures += 1
-                    if wild_failures >= self.FAILURES_IN_ROW:
-                        logger.warning('Too many consecutive wild farm misses, blocking wild spots')
-                        for s in spots_list:
-                            if s.kind != 'boss':
-                                blocked.add(s.key)
-                        if not any(s.key not in blocked for s in spots_list):
-                            break
+                    if not had_catch:
+                        wild_failures += 1
+                        if wild_failures >= self.FAILURES_IN_ROW:
+                            logger.warning('Too many consecutive wild farm misses, blocking wild spots')
+                            for s in spots_list:
+                                if s.kind != 'boss':
+                                    blocked.add(s.key)
+                            if not any(s.key not in blocked for s in spots_list):
+                                break
 
         if self.kibo_follower_was_out:
             self.ui_goto_main()

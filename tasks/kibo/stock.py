@@ -211,7 +211,10 @@ class CardStockRecord:
                 continue
             if len(fam_slots) >= len(fam_cards):
                 for card, slot in zip(fam_cards, fam_slots):
-                    self.counts[card.item] = max(int(slot.count), 0)
+                    cnt = max(int(slot.count), 0)
+                    # A card only appears in the Star-link column if owned (>= 1); ignore OCR read failures (0)
+                    if cnt > 0:
+                        self.counts[card.item] = cnt
                     slot_cards[slot.index] = card
             elif len(fam_cards) == 2 and len(fam_slots) == 1:
                 weak, strong = fam_cards
@@ -227,7 +230,9 @@ class CardStockRecord:
                     chosen, other = strong, weak
                 else:
                     chosen, other = weak, strong
-                self.counts[chosen.item] = max(int(slot.count), 0)
+                cnt = max(int(slot.count), 0)
+                if cnt > 0:
+                    self.counts[chosen.item] = cnt
                 can_zero_other = not (
                     (other is weak and at_top and not known_zero_before)
                     or (other is strong and at_bottom and not known_zero_after)

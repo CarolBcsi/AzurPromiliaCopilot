@@ -649,3 +649,65 @@ class TestPlannerQueueAndModeDispatch:
         monkeypatch.setattr(kibo, 'is_in_fight', lambda: True)
         assert kibo.farm_wild_spot(spot) == 'refused'
         assert len(fight_called) == 1
+
+    def test_fight_spots_prioritized_before_wild_and_colocated_merged(self):
+        auto_spots = resolve_farm_spots('森彩灵蝶', include_family=True, method='auto')
+        fight_spots = [s for s in auto_spots if s.kind == 'fight']
+        wild_spots = [s for s in auto_spots if s.kind == 'wild']
+        # Co-located multi-species butterfly camps (e.g. (-352.6, 58.4), (-652.7, -44.1)) are merged
+        for i, a in enumerate(fight_spots):
+            for b in fight_spots[i + 1:]:
+                if a.plane == b.plane:
+                    assert math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1]) > 12.0
+        # Multi-spawn triple camp (-652.7, -44.1) has merged item_id >= 3
+        triple = [s for s in fight_spots if abs(s.position[0] - (-652.7)) < 5 and abs(s.position[1] - (-44.1)) < 5]
+        assert len(triple) == 1 and triple[0].target.item_id >= 3
+        # Deterministic fight camp beats probabilistic wild habitat on the same plane
+        picked, wait = select_next_farm_spot(
+            wild_spots[:2] + fight_spots[:2], cooldowns={}, now=100.0, current_plane=100000
+        )
+        assert picked.kind == 'fight' and wait == 0.0
+
+    def test_plateless_species_direct_catch_180_turn_and_tight_at_spot(self, monkeypatch):
+        from tasks.kibo.farm import PLATELESS_SPECIES
+
+        assert {500043, 500044, 500045} <= PLATELESS_SPECIES
+        kibo = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=_FakeDev(),
+        )
+        turns = []
+        catch_calls = []
+        look_calls = []
+        kibo.joystick = type('J', (), {'camera_turn': lambda self, deg: turns.append(deg)})()
+        monkeypatch.setattr(kibo, 'kibo_follower_away', lambda: None)
+        monkeypatch.setattr(kibo, 'kibo_look', lambda: look_calls.append(1) or None)
+        results = ['none', 'caught']
+
+        def _fake_catch(**kw):
+            catch_calls.append(kw)
+            return results.pop(0)
+
+        monkeypatch.setattr(kibo, 'catch', _fake_catch)
+        spot = FarmSpot(
+            key='fight:500043:100000:-353,58',
+            kind='fight',
+            species=KiboSpecies.find(500043),
+            plane=100000,
+            position=(-352.6, 58.4),
+            reborn_seconds=600,
+            detail='Fight 小浮蝶/幻蝶 (2)',
+        )
+        # Tight 6m tolerance for wild/fight spots (14m is NOT at-spot, unlike 18m for boss)
+        kibo.minimap.plane = 100000
+        kibo.minimap.position = (-352.6, 72.4)  # 14.0m away
+        assert kibo.farm_is_at_spot(spot) is False
+        kibo.minimap.position = (-352.6, 62.0)  # 3.6m away
+        assert kibo.farm_is_at_spot(spot) is True
+
+        # Plateless butterfly skips kibo_look(), sweeps front 180 -> 'none', turns 180 -> 'caught'
+        assert kibo.farm_wild_spot(spot) == 'caught'
+        assert look_calls == []
+        assert turns == [180]
+        assert len(catch_calls) == 2
+        assert all(c['use_plates'] is False for c in catch_calls)

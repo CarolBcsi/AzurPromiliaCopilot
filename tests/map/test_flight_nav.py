@@ -669,3 +669,61 @@ def test_per_plane_flight_lock_and_default_flyer_fast_path(monkeypatch):
     assert nav.fly_takeoff(climb_s=0.) is False
     assert nav.nav_fly_plane_allowed(101000) is False
     assert nav.nav_fly_plane_allowed(100000) is True
+
+
+def test_fly_land_descends_from_high_altitude_before_dismount(monkeypatch):
+    import tasks.map.control.control as ctrl_mod
+
+    clock = [100.0]
+
+    def _adv_time():
+        clock[0] += 0.2
+        return clock[0]
+
+    monkeypatch.setattr(ctrl_mod.time, 'time', _adv_time)
+
+    # 1. High drop_height (28m): must hold FLY_DOWN before tapping MOUNT_BUTTON to prevent fall damage
+    nav = _DummyNav()
+    nav._flying = True
+    nav._mounted = True
+    nav.nav_flying = True
+    nav.nav_riding = True
+    seq = []
+    nav._tap_mount_button_quick = lambda: (
+        seq.append('mount_tap'),
+        setattr(nav, '_flying', False),
+        setattr(nav, '_mounted', False),
+    )
+    nav.joystick = type('J', (), {
+        'release': lambda self: seq.append('release'),
+        'fly_vertical_release': lambda self: seq.append('vert_rel'),
+        'fly_down_hold': lambda self, on=True: seq.append(f'fly_down:{on}'),
+    })()
+    nav.minimap.update = lambda img, now=None, rotation=False: type('R', (), {'position': (0.0, 0.0)})()
+    nav.map_screenshot = lambda: _adv_time()
+    nav.fly_land(dismount=True, quick=True, drop_height=28.0)
+    assert 'fly_down:True' in seq and 'mount_tap' in seq
+    assert seq.index('fly_down:True') < seq.index('mount_tap')
+
+    # 2. Low drop_height (4m): instant zero-delay mount_tap without holding FLY_DOWN
+    nav2 = _DummyNav()
+    nav2._flying = True
+    nav2._mounted = True
+    nav2.nav_flying = True
+    nav2.nav_riding = True
+    seq2 = []
+    nav2._tap_mount_button_quick = lambda: (
+        seq2.append('mount_tap'),
+        setattr(nav2, '_flying', False),
+        setattr(nav2, '_mounted', False),
+    )
+    nav2.joystick = type('J', (), {
+        'release': lambda self: seq2.append('release'),
+        'fly_vertical_release': lambda self: seq2.append('vert_rel'),
+        'fly_down_hold': lambda self, on=True: seq2.append(f'fly_down:{on}'),
+    })()
+    nav2.minimap.update = lambda img, now=None, rotation=False: type('R', (), {'position': (0.0, 0.0)})()
+    nav2.map_screenshot = lambda: _adv_time()
+    nav2.fly_land(dismount=True, quick=True, drop_height=4.0)
+    assert 'fly_down:True' not in seq2
+    assert seq2.index('mount_tap') < seq2.index('release')

@@ -118,6 +118,24 @@ def test_update_slots_truncated_viewport_preserves_offscreen_tiers(tmp_path):
     assert record.count(1000005) == 0   # zeroed (absent below confirmed bottom)
 
 
+def test_update_slots_ignores_zero_ocr_misread(tmp_path):
+    """A visible Star-link slot always owns >=1 card; an OCR failure (0) must NOT zero prior stock."""
+    record = CardStockRecord.for_config('ocr_zero_test', folder=str(tmp_path))
+    record.update_counts({1000002: 52, 1000007: 30, 1000008: 29, 1000004: 19, 1000006: 2}, full=False, now=100)
+    slots = [
+        CardSlot(index=0, family='green', count=51, selected=True, button=None),
+        CardSlot(index=1, family='green', count=30, selected=False, button=None),
+        CardSlot(index=2, family='blue', count=29, selected=False, button=None),
+        CardSlot(index=3, family='purple', count=19, selected=False, button=None),
+        CardSlot(index=4, family='purple', count=0, selected=False, button=None),  # OCR misread '2' -> '二'
+    ]
+    matched = record.update_slots(slots, known_zero_before=False, now=200)
+    assert matched[4].item == 1000006
+    assert record.count(1000002) == 51
+    assert record.count(1000004) == 19
+    assert record.count(1000006) == 2  # Preserved! Never overwritten to 0!
+
+
 def test_card_item_id_variants():
     assert card_item_id(1000004) == 1000004
     assert card_item_id(('common_item', 1000004, 2)) == 1000004

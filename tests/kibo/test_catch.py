@@ -190,6 +190,68 @@ class TestSweep:
         assert {p[1] for p in points} == {-18, 0, 24}
         assert 12 < len(points) <= 45
 
+    def test_wild_fly_sweep_and_glare_rejection(self):
+        from types import SimpleNamespace
+        from tasks.kibo.catch import wild_fly_sweep
+
+        pts = list(wild_fly_sweep())
+        assert pts[0] == (0, -35)
+        assert {p[1] for p in pts} == {-60, -35, 0}
+        assert pts[-1] == (0, 0)
+
+        # card_choose with min_index steps up through non-boss tiers (white/green/blue) ONLY, NEVER purple/gold
+        slots = [
+            CardSlot(index=0, family='green', count=50, selected=True, button=None),
+            CardSlot(index=1, family='green', count=30, selected=False, button=None),
+            CardSlot(index=2, family='blue', count=29, selected=False, button=None),
+            CardSlot(index=3, family='purple', count=19, selected=False, button=None),
+            CardSlot(index=4, family='gold', count=4, selected=False, button=None),
+        ]
+        assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=5, min_index=1).index == 1
+        assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=5, min_index=2).index == 2
+        assert KiboCatchUI.card_choose(slots, card='cheapest', reserve=5, min_index=3) is None
+
+        # Bright solid-white sky in RATE_AREA must NOT trigger is_target_locked()
+        sky = np.full((720, 1280, 3), 255, dtype=np.uint8)
+        ui = KiboCatchUI.__new__(KiboCatchUI)
+        ui.device = SimpleNamespace(image=sky)
+        assert ui.is_target_locked() is False
+
+        # starlink_aim() must NOT throw on 0.0% rate without LOCK_BONUS
+        class _DummyHold:
+            def __init__(self):
+                self.offset = (0, 0)
+                self.released = False
+                self.cancelled = False
+
+            def release(self):
+                self.released = True
+
+            def cancel(self):
+                self.cancelled = True
+
+        hold = _DummyHold()
+
+        class _GlareStub(KiboCatchUI):
+            def __init__(self):
+                self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+
+            def aim_hold(self):
+                return hold
+
+            def aim_lock_still(self, h):
+                return True
+
+            def starlink_rate(self):
+                return 0.0
+
+            def appear(self, button, *args, **kwargs):
+                return False
+
+        glare = _GlareStub()
+        assert glare.starlink_aim() is False
+        assert hold.cancelled is True and hold.released is False
+
 
 class _StubTimer:
     """Deterministic frame-driven Timer replacement for catch() loop unit tests."""
@@ -300,7 +362,7 @@ class _StubCatchUI(KiboCatchUI):
         self.count_calls += 1
         return self.card_counts[idx]
 
-    def starlink_aim(self, sweep=None, centre=False, offset=(0, 0), use_plates=True):
+    def starlink_aim(self, sweep=None, centre=False, offset=(0, 0), use_plates=True, **kwargs):
         self.aim_offsets.append(offset)
         self.aim_last = None
         self.aim_how = 'sweep'
@@ -674,3 +736,142 @@ class TestStarlinkCardScrollAndBoxFull:
         toast_text[0] = '奇波小屋已满，请前往整理奇波小屋'
         stub2 = _BoxFullStub()
         assert stub2.catch(card='boss', reserve=5, boss=True) == 'box_full'
+
+    def test_handle_get_pet_clicks_without_close_template_match(self, monkeypatch):
+        """Bug R3-1: bright new-species showcase can wash out translucent GET_PET_CLOSE text; must still click."""
+        from types import SimpleNamespace
+        import tasks.kibo.catch as catch_mod
+
+        clicks = []
+        reset_called = []
+
+        class _FakeTimer:
+            def __init__(self):
+                self._ready = True
+
+            def reached(self):
+                return self._ready
+
+            def reset(self):
+                self._ready = False
+                reset_called.append(True)
+
+        timer = _FakeTimer()
+
+        class _GetPetStub(KiboCatchUI):
+            def __init__(self):
+                self.caught_kibo = None
+                self.device = SimpleNamespace(
+                    image=np.zeros((720, 1280, 3), dtype=np.uint8),
+                    click=lambda btn: clicks.append(btn.name),
+                )
+
+            def is_get_pet(self):
+                return True
+
+            def appear(self, button, *args, **kwargs):
+                return False
+
+            def get_interval_timer(self, button, interval=3, renew=False):
+                return timer
+
+        monkeypatch.setattr(catch_mod.OCR_GET_PET_NAME, 'ocr_single_line', lambda img: '噼啪丁NEW')
+        stub = _GetPetStub()
+        assert stub.handle_get_pet(interval=3) is True
+        assert stub.caught_kibo == KiboSpecies.find('噼啪丁')
+        assert clicks == ['GET_PET_CLOSE']
+        assert len(reset_called) == 1
+        # Second call before interval elapses must NOT double-click
+        assert stub.handle_get_pet(interval=3) is True
+        assert clicks == ['GET_PET_CLOSE']
+
+    def test_starlink_card_set_ignores_animation_flicker_and_preserves_stock(self, tmp_path, monkeypatch):
+        """Bug R3-2: mid-animation 4-slot drops and click-ripple colour flashes must NOT corrupt CardStockRecord."""
+        from types import SimpleNamespace
+        import tasks.kibo.catch as catch_mod
+        from module.config.config_file import ConfigFile
+        from tasks.kibo.stock import CardStockRecord
+
+        monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
+        stock = CardStockRecord(ConfigFile('flicker', 'cards', folder=str(tmp_path)))
+        stock.update_counts(
+            {1000002: 48, 1000007: 29, 1000003: 0, 1000008: 29, 1000004: 19, 1000006: 2, 1000005: 4, 1000091: 1},
+            full=False,
+            now=100,
+        )
+
+        # Replay the exact Round-3 animation flicker sequence when stepping up from slot 0 to slot 1
+        full5 = [('green', 48), ('green', 29), ('blue', 29), ('purple', 19), ('purple', 2)]
+        ripple5 = [('green', 47), ('blue', 29), ('blue', 29), ('purple', 19), ('purple', 2)]
+        frames = [
+            # 1. Transient 2-slot Star-link fade-in frame
+            self._make_slots([('green', 48), ('green', 29)], selected_idx=0),
+            # 2. Normal 5-slot frame with slot 0 selected -> clicks slot 1
+            self._make_slots(full5, selected_idx=0),
+            # 3. Click-ripple colour flash: slot 1 briefly misread as blue (two blues!)
+            self._make_slots(ripple5, selected_idx=0),
+            # 4. Mid-animation 4-slot drop (slot 1 vanishes!)
+            self._make_slots([('green', 48), ('blue', 29), ('purple', 19), ('purple', 2)], selected_idx=0),
+            # 5. Settled 5-slot frame with slot 1 selected
+            self._make_slots(full5, selected_idx=1),
+        ]
+
+        class _FlickerStub(KiboCatchUI):
+            def __init__(self):
+                self._frames = list(frames)
+                self.clicks = []
+                self.device = SimpleNamespace(
+                    image=np.zeros((720, 1280, 3), dtype=np.uint8),
+                    click=lambda btn: self.clicks.append(btn.name),
+                )
+
+            def loop(self, skip_first=True):
+                for i in range(20):
+                    yield i
+
+            def kibo_card_stock(self):
+                return stock
+
+            def starlink_cards(self):
+                return self._frames.pop(0) if len(self._frames) > 1 else self._frames[0]
+
+            def get_interval_timer(self, button, interval=2):
+                return SimpleNamespace(reached=lambda: True)
+
+            def interval_reset(self, button, interval=2):
+                pass
+
+        stub = _FlickerStub()
+        chosen = stub.starlink_card_set(card='cheapest', reserve=5, min_index=1)
+        assert chosen is not None and chosen.index == 1 and chosen.family == 'green' and chosen.count == 29
+        # Gold (1000005=4), strong blue (1000008=29), weak blue (1000003=0), and chromatic (1000091=1) MUST be intact!
+        assert stock.count(1000003) == 0
+        assert stock.count(1000008) == 29
+        assert stock.count(1000005) == 4
+        assert stock.count(1000006) == 2
+        assert stock.count(1000091) == 1
+
+    def test_plateless_obstructed_miss_refunded_sidesteps_inside_starlink(self, monkeypatch):
+        """Bug R3-3: 2 consecutive miss_refunded throws sidestep +/-85 deg to clear solid bushes."""
+        from types import SimpleNamespace
+        import tasks.kibo.catch as catch_mod
+        from tasks.kibo.catch import AIM_PATTERN_FLY
+
+        monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
+        holds = []
+
+        class _FlyCatchStub(_StubCatchUI):
+            def __init__(self):
+                super().__init__(aim_rate=51.7, card_counts=(27, 27, 27, 27, 27, 27))
+                self.joystick = SimpleNamespace(camera=120, hold=lambda b, s, run=False: holds.append((b, s, run)))
+
+            def starlink_card_set(self, card='cheapest', reserve=0, skip_first_screenshot=True, min_index=0):
+                return CardSlot(index=min_index, family='green', count=27, selected=True, button=None)
+
+        stub = _FlyCatchStub()
+        res = stub.catch(card='cheapest', reserve=5, throws=5, use_plates=False, card_min_index=1)
+        assert res == 'missed'
+        assert stub.last_card_min_index == 1
+        # Sidesteps after throws 2 and 4 (NOT after throw 1): +85 deg (205), then -85 deg (35)
+        assert holds == [(205, 0.7, False), (35, 0.7, False)]
+        assert stub.aim_offsets == list(AIM_PATTERN_FLY[:5])
