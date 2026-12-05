@@ -442,14 +442,17 @@ class ProductionPanel(HomeUI):
             out: page_home_produce
         """
         idle = self.panel_idle_rows()
+        finished_before = len(self.panel_finished_rows())
         if not idle:
             logger.info('No free row in the queue')
             return False
+        clicked = False
         for _ in self.loop(skip_first=False, timeout=10):
             # the materials are taken at once, the row shows the batch a moment later
-            if self.panel_idle_rows() < idle or self.panel_finished_rows():
+            if clicked and (self.panel_idle_rows() < idle or len(self.panel_finished_rows()) > finished_before):
                 return True
             if self.appear_then_click(COOK_START, interval=3):
+                clicked = True
                 continue
             if self.ui_additional():
                 continue

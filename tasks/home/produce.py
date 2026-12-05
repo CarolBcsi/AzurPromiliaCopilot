@@ -508,7 +508,11 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
 
         def _try_craft_on_page(recipes_pool):
             nonlocal started
-            while self.panel_idle_rows() > 0:
+            while True:
+                if self.panel_finished_rows():
+                    self.panel_collect()
+                if self.panel_idle_rows() <= 0:
+                    break
                 cells = self._panel_recipe_cells(grid=grid)
                 matches = []
                 for recipe in recipes_pool:

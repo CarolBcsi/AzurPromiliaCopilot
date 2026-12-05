@@ -100,3 +100,30 @@ def test_panel_match_recipe_cell_handles_glued_and_single_char_ocr_typos():
     assert b1 is not None and b2 is not None and b3 is not None
     # Left half for 碧羽灵龙鞍具, right half for 风剪鹰鞍具
     assert b1.area[0] < b2.area[0]
+
+
+def test_panel_start_does_not_return_true_before_click_when_old_finished_row_exists():
+    from types import SimpleNamespace
+
+    p = object.__new__(ProductionPanel)
+    clicks = []
+    idle_seq = [2, 2, 1]
+    p.panel_idle_rows = lambda: idle_seq[0]
+    p.panel_finished_rows = lambda: ['OLD_BASKET']
+    p.ui_additional = lambda: False
+
+    def _appear_click(asset, interval=3):
+        clicks.append(asset)
+        idle_seq.pop(0)
+        return True
+
+    p.appear_then_click = _appear_click
+
+    def _loop(skip_first=False, timeout=10):
+        for i in range(4):
+            yield i
+
+    p.loop = _loop
+    p.device = SimpleNamespace(image=None)
+    assert p.panel_start() is True
+    assert len(clicks) >= 1
