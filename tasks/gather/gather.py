@@ -23,6 +23,7 @@ from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toa
 from tasks.gather.keywords import GatherCategory, GatherItem
 from tasks.gather.needs import load_needs
 from tasks.map.keywords import MapMarkerType, MapPlane
+from tasks.map.route.extra import reborn_egg_targets, snap_egg_height
 from tasks.map.route.planner import plan_route
 from tasks.map.route.roads import OFFROAD
 from tasks.map.route.record import RouteRecord
@@ -139,22 +140,43 @@ class Gather(World, GatherInteract):
         logger.attr('GatherEggMarkers', len(eggs))
         return eggs
 
-    def gather_egg_targets(self, plane):
+    def gather_egg_targets(self, plane, include_reborn=True):
         """
+        Wild Kibo Eggs on `plane`, combining all three authoritative sources:
+        1. Static permanent `kibo_egg` placements from `objects.json` (11 across both open-world planes)
+        2. Live server-placed egg markers detected on the big map (`bigmap_egg_markers(plane)`), snapped to
+           known 3D nest heights via `snap_egg_height()`
+        3. All 98 respawning `world_reborn_pos` Group 1501 / 1502 egg nests (`reborn_egg_targets(plane)`,
+           51 in 新芽山谷 + 47 in 弗利斯城邦, 70 h / 3-day cycle) when `include_reborn=True`
+
         Returns:
-            list[RouteTarget]: Wild eggs of the game data, and the ones of the big map that are not among them
+            list[RouteTarget]: Deduplicated wild Kibo Egg targets with 3D heights
         """
-        targets = select_targets(plane, categories=['kibo_egg'])
+        targets = list(select_targets(plane, categories=['kibo_egg']))
         known = [t.position for t in targets]
         for position in self.bigmap_egg_markers(plane):
             if all(math.dist(position, p) > EGG_DYNAMIC_MERGE for p in known):
-                targets.append(RouteTarget(position=tuple(position), kind='kibo_egg', object_id=0, spawner=0,
-                                           plane=plane))
+                targets.append(RouteTarget(
+                    position=tuple(position),
+                    kind='kibo_egg',
+                    object_id=0,
+                    spawner=0,
+                    plane=plane,
+                    height=snap_egg_height(plane, position),
+                ))
+                known.append(tuple(position))
+        if include_reborn:
+            for egg in reborn_egg_targets(plane):
+                if all(math.dist(egg.position, p) > EGG_DYNAMIC_MERGE for p in known):
+                    targets.append(egg)
+                    known.append(egg.position)
         return targets
 
     def gather_targets(self, plane, targets, record, deadline, enough=None, label=''):
         """
         Plan and run the targets of one map that the record has not.
+        Uses 3D aerial route planning for eggs and confirmed stamina-free flyers when flight is allowed on `plane`,
+        falling back to the walk grid otherwise.
 
         Returns:
             RouteRun | None: None if there was nothing to do
@@ -172,8 +194,14 @@ class Gather(World, GatherInteract):
             available = [t for t in available if not any(g.covers(*t.position) for g in gates)]
             if not available:
                 return None
-        # The walk grid with the obstacles stuck walks found: plans keep clear of the known traps
-        plan = plan_route(available, self.world_teleports(plane), walk=self.nav_walk(plane), plane=plane)
+        use_flight = self.nav_fly_plane_allowed(plane=plane) and (
+            self.nav_fly_has_stamina is False or (label == 'eggs' and self.nav_fly_has_stamina is not True)
+        )
+        if use_flight:
+            plan = plan_route(available, self.world_teleports(plane), walk=False, roads=False, plane=plane)
+        else:
+            # The walk grid with the obstacles stuck walks found: plans keep clear of the known traps
+            plan = plan_route(available, self.world_teleports(plane), walk=self.nav_walk(plane), plane=plane)
         plan.legs.sort(key=lambda leg: leg_value(leg, record), reverse=True)
         return self.route_run(plan, self.gather_stop, record=record, deadline=deadline, enough=enough)
 

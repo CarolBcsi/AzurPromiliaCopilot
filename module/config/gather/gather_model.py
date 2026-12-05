@@ -24,7 +24,7 @@ LITERAL_Gather_Planes = t.Literal['MapPlane_100000', 'MapPlane_101000']
 
 
 class Gather(a.GroupBase):
-    Targets: t.Tuple[LITERAL_Gather_Targets, ...] = ('GatherCategory_5',)
-    Planes: t.Tuple[LITERAL_Gather_Planes, ...] = ('MapPlane_100000',)
+    Targets: t.Tuple[LITERAL_Gather_Targets, ...] = ('GatherEgg', 'GatherCategory_5')
+    Planes: t.Tuple[LITERAL_Gather_Planes, ...] = ('MapPlane_100000', 'MapPlane_101000')
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
     EggTimeLimit: e.Annotated[int, m.Meta(ge=1, le=60)] = 10

@@ -2,11 +2,11 @@ Gather:
   args:
     Targets:
       dt: filter-order
-      value: GatherCategory_5
+      value: GatherEgg > GatherCategory_5
       option: [ GatherCategory_5 ]
     Planes:
       dt: filter-order
-      value: MapPlane_100000
+      value: MapPlane_100000 > MapPlane_101000
       option: [ MapPlane_100000 ]
     TimeLimit:
       value: 30

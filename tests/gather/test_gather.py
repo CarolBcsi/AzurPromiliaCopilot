@@ -144,3 +144,47 @@ class TestGatherRun:
         # Resolving the top-valued leg produces valid stops cleanly
         assert plan.legs[0].stops
         del main.nav_condition, main.bigmap_plane_set, main.route_run
+
+    @image('base/world_day.webp')
+    def test_extra_reborn_eggs_chests_scenic_puzzles_and_gather_eggs(self, main: Gather):
+        from tasks.map.route.extra import (
+            puzzle_spawner_meta,
+            reborn_chest_targets,
+            reborn_egg_targets,
+            scenic_targets,
+            snap_egg_height,
+        )
+
+        # 98 respawning wild Kibo Egg nests (51 新芽山谷 + 47 弗利斯城邦)
+        e100 = reborn_egg_targets(100000)
+        e101 = reborn_egg_targets(101000)
+        assert len(e100) == 51 and len(e101) == 47
+        assert all(t.kind == 'kibo_egg' and t.height > 0 and t.reborn == '1|252000' for t in e100 + e101)
+
+        # Snapping a dynamic bigmap marker near a known nest inherits its exact 3D height
+        first_egg = e100[0]
+        snapped_h = snap_egg_height(100000, (first_egg.position[0] + 1.5, first_egg.position[1] - 1.0))
+        assert snapped_h == first_egg.height
+        assert snap_egg_height(100000, (99999.0, 99999.0)) == 0.0
+
+        # Gather.gather_egg_targets merges static (6) + bigmap dynamic (with snapped height) + 51 reborn nests
+        main.bigmap_egg_markers = lambda _plane: [
+            (first_egg.position[0] + 1.0, first_egg.position[1] + 1.0),
+            (500.0, 500.0),
+        ]
+        merged = main.gather_egg_targets(100000, include_reborn=True)
+        # 6 static + 2 bigmap + 50 non-overlapping reborn nests = 58
+        assert len(merged) >= 57
+        snapped_target = next(t for t in merged if abs(t.position[0] - first_egg.position[0]) < 2.0)
+        assert snapped_target.height == first_egg.height
+
+        # 97 daily-respawning Silver Chest spots + 18 Scenic Photo Points + puzzle element metadata
+        assert len(reborn_chest_targets(100000)) == 46
+        assert len(reborn_chest_targets(101000)) == 48
+        assert len(reborn_chest_targets(200000)) == 3
+        assert len(scenic_targets(100000)) == 10
+        assert len(scenic_targets(101000)) == 8
+        meta = puzzle_spawner_meta(6021110)
+        assert meta is not None and meta['name'] == '菜鸡喷泉' and meta['element'] == '冰'
+        meta_fire = puzzle_spawner_meta(6020270)
+        assert meta_fire is not None and meta_fire['name'] == '缠绕石碑' and meta_fire['element'] == '火'

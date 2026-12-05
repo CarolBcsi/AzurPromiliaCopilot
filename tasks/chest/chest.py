@@ -27,6 +27,7 @@ from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import (
     MapPlane, WorldInteraction_23, WorldInteraction_24, WorldInteraction_25, WorldInteraction_29)
+from tasks.map.route.extra import reborn_chest_targets
 from tasks.map.route.planner import RoutePlan, RouteStop, plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
@@ -307,13 +308,13 @@ class Chest(ChestOpen, ActivityUI):
                 or bool(self.config.Chest.AllOneTime)
                 or self._chest_aerial_pass)
 
-    def chest_targets(self, plane, record, allow_flight=None):
+    def chest_targets(self, plane, record, allow_flight=None, include_reborn=False):
         """
         Returns:
-            list[RouteTarget]: One-time chests of a plane not taken yet. When 3D flight is enabled
-                (`allow_flight`), unlocks all non-gated chests on the plane (reachable via direct flight or
-                3D mesh-layered approach); otherwise keeps the conservative ground-only filter near
-                activated landings (`CHEST_HEIGHT_LIMIT`, `CHEST_WALK`).
+            list[RouteTarget]: One-time chests of a plane not taken yet (automatically falling back to the
+                97 daily-respawning Silver Chest spots from `world_reborn_pos` when one-time chests are
+                exhausted or `include_reborn=True`). When 3D flight is enabled (`allow_flight`), unlocks
+                all non-gated chests on the plane; otherwise keeps the conservative ground-only filter.
         """
         if allow_flight is None:
             allow_flight = self.chest_flight_enabled(plane)
@@ -321,6 +322,10 @@ class Chest(ChestOpen, ActivityUI):
         gates = self.nav_gates_closed(plane)
         candidates = [t for t in record.filter(select_targets(plane, categories=['chest']))
                       if not any(g.covers(*t.position) for g in gates)]
+        if include_reborn or not candidates:
+            reborn = [t for t in record.filter(reborn_chest_targets(plane))
+                      if not any(g.covers(*t.position) for g in gates)]
+            candidates = candidates + reborn
         if allow_flight:
             targets = candidates
         else:
