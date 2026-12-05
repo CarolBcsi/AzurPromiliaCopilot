@@ -51,6 +51,7 @@ from tasks.story.journal import QuestJournal
 from tasks.story.marker import TRACKER_AREA, minimap_stars, quest_marker, star_world, tracker_image
 from tasks.story.objective import form_name, next_goal, objective_goal, step_door, step_objectives, xz
 from tasks.story.progress import story_load, story_save
+from tasks.story.side_quests import SIDE_QUEST_TYPE, classify_step, plan_side_quests
 from tasks.story.tracker import OCR_TRACKER, TimeWindow, quest_state, text_count, tracker_entries
 
 # Tries of a step in one run before it counts as blocked
@@ -833,6 +834,20 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
         image_save(file, privacy_mask(self.device.image))
         logger.warning(f'Story capture: {file}')
 
+    def story_classify_step(self, state):
+        """
+        Classify the current step with the side-quest step classifier so ``StoryQuest``
+        can recognize safe steps vs blocked steps (photography, kibo duel, dungeons, etc.).
+        """
+        return classify_step(state.quest, state.step, state.target)
+
+    @staticmethod
+    def story_side_quest_plan(completed_quests, player_level=99, safe_only=True):
+        """
+        Return prioritized unlocked ``长路余音`` (type=2) side quests for unattended runs.
+        """
+        return plan_side_quests(completed_quests, player_level=player_level, safe_only=safe_only)
+
     def story_step(self, state):
         """
         One try of the current step.
@@ -849,6 +864,19 @@ class StoryQuest(FieldWorldGuard, StoryCraft, GameTime, QuestJournal, FieldComba
             logger.attr('StoryPart', f'{state.quest.cn} of {state.quest.parent_keyword.cn}, '
                                      f'step {state.quest.parent_step}')
         self.story_progress = state
+        if state.quest.type == SIDE_QUEST_TYPE:
+            classification = self.story_classify_step(state)
+            logger.attr(
+                'SideQuestStep',
+                f'{classification.step_type} safe={classification.auto_safe}'
+                + (f' blocker={classification.blocker_reason}' if classification.blocker_reason else ''),
+            )
+            if not classification.auto_safe:
+                reason = classification.blocker_reason or classification.step_type
+                target_name = state.target.cn if state.target is not None else state.quest.cn
+                logger.warning(f'Side quest step {target_name} blocked cleanly: {reason}')
+                self.story_blocker = reason
+                return
         objectives = step_objectives(state.quest, state.step, state.target)
         objective = objectives[0] if objectives else None
         form = form_name(objective.form) if objective is not None else 'unknown'
