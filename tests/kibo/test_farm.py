@@ -99,6 +99,7 @@ class StubFarmKibo(KiboCatch):
         self.stock = CardStockRecord(ConfigFile('apc', 'cards', folder=str(tmp_path)))
         self.stock.set_card(1000004, 20)  # 闪耀紫
         self.stock.set_card(1000002, 30)  # 奇特绿
+        self.teleport_locked = set()
         self.now = [clock_now or 1000.0]
         self.slept = []
         self.outcomes = list(outcomes)

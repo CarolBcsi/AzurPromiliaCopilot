@@ -344,15 +344,15 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
 
     @alasio_task('KiboCatch')
     def run(self):
-        self.kibo_caught = 0
-        self.kibo_no_card = False
-        self.kibo_follower_was_out = None
         mode = getattr(self.config.KiboCatch, 'Mode', 'codex')
 
         if mode == 'planner':
             queue = load_planner_catch_queue(self.config)
             if queue:
                 logger.info(f'KiboCatch planner mode: {len(queue)} queued target(s)')
+                self.kibo_caught = 0
+                self.kibo_no_card = False
+                self.kibo_follower_was_out = None
                 self.ui_goto_main()
                 total_need = 0
                 total_caught = 0
@@ -378,6 +378,9 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
 
         if mode == 'farm':
             need = self.config.KiboCatch.FarmCount
+            self.kibo_caught = 0
+            self.kibo_no_card = False
+            self.kibo_follower_was_out = None
             self.ui_goto_main()
             caught = self.kibo_farm(
                 self.config.KiboCatch.FarmSpecies,
