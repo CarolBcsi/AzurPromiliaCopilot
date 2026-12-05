@@ -52,3 +52,62 @@ class TestSeedShop:
         assert seeds_wanted([(HomeSeed.find('普通金麦种子'), 40)], stock, reserve=10) == []
         assert seeds_wanted([(HomeSeed.find('普通金麦种子'), 50)], stock, reserve=10) == [
             (HomeSeed.find('普通金麦种子'), 5)]
+
+    def test_card_distinguishes_1x_and_10x_packs(self, monkeypatch):
+        from types import SimpleNamespace
+        from module.config.config import Config
+        from tasks.home.seed_shop import OCR_SHOP_GRID, HomeSeedShop
+        from tests.sim import SimDevice
+
+        packs = seed_packs()
+        wheat_10x = packs[WHEAT.seed_item]
+        assert wheat_10x.cn == '金麦种子*10'
+
+        shop = HomeSeedShop(Config('template'), device=SimDevice(None))
+        shop.device.image = None
+
+        # 1x card '金麦种子' (not ellipsized) MUST NOT match '金麦种子*10'
+        fake_1x = [SimpleNamespace(ocr_text='金麦种子', box=(100, 120, 220, 145))]
+        monkeypatch.setattr(OCR_SHOP_GRID, 'detect_and_ocr', lambda _img: fake_1x)
+        assert shop.seed_shop_card(wheat_10x) is None
+
+        # Exact 10x card '金麦种子*10' matches
+        fake_10x = [SimpleNamespace(ocr_text='金麦种子*10', box=(100, 120, 220, 145))]
+        monkeypatch.setattr(OCR_SHOP_GRID, 'detect_and_ocr', lambda _img: fake_10x)
+        btn = shop.seed_shop_card(wheat_10x)
+        assert btn is not None and btn.area == (100, 150, 220, 230)
+
+        # Genuinely ellipsized long title '丰盈玉米种子*1...' still matches '丰盈玉米种子*10'
+        corn = HomeSeed.find('普通丰盈玉米种子')
+        corn_10x = packs[corn.seed_item]
+        fake_trunc = [SimpleNamespace(ocr_text='丰盈玉米种子*1...', box=(100, 120, 240, 145))]
+        monkeypatch.setattr(OCR_SHOP_GRID, 'detect_and_ocr', lambda _img: fake_trunc)
+        assert shop.seed_shop_card(corn_10x) is not None
+
+    def test_settle_scales_timeout_for_large_pack_count(self, clock):
+        from module.config.config import Config
+        from tasks.home.seed_shop import PACK_PLUS, HomeSeedShop
+        from tests.sim import SimDevice
+
+        packs = seed_packs()
+        wheat_10x = packs[WHEAT.seed_item]
+
+        class PackSim(SimDevice):
+            def __init__(self, clk):
+                self.qty = 1
+                super().__init__(clk)
+
+            def render(self):
+                return None
+
+            def on_click(self, button):
+                if button == PACK_PLUS:
+                    self.qty += 1
+
+        dev = PackSim(clock)
+        shop = HomeSeedShop(Config('template'), device=dev)
+        shop.seed_shop_panel = lambda: ('金麦种子10', dev.qty, dev.qty * 10, 400000)
+
+        # Stepping 1 -> 19 packs takes >12s of virtual time; must settle cleanly instead of timing out at 6s
+        res = shop.seed_shop_settle(wheat_10x, 19)
+        assert res == ('金麦种子10', 19, 190, 400000)

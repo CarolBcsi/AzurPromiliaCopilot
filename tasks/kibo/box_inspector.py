@@ -126,9 +126,10 @@ def kibo_slot_has_crown(image: np.ndarray, row: int, col: int, threshold: int = 
     return _gold_pixel_count(image[y1:y2, x1:x2]) >= threshold
 
 
-def kibo_slot_is_occupied(image: np.ndarray, row: int, col: int, std_threshold: float = 22.0) -> bool:
+def kibo_slot_is_occupied(image: np.ndarray, row: int, col: int, std_threshold: float = 38.0) -> bool:
     """
     Heuristic check for whether grid cell (row, col) contains a kibo portrait vs empty parchment slot.
+    Live-calibrated on 60 slots across page_kibo Box 01-02: empty slots std 10.8-26.1; occupied slots std 50.4-69.2.
     """
     cx, cy = kibo_slot_center(row, col)
     y1, y2 = max(0, cy - 26), min(image.shape[0], cy + 26)

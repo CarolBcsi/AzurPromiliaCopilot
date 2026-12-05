@@ -208,14 +208,19 @@ class HomeSeedShop(HomeScene):
         """
         target = normalize(goods.cn)
         for result in OCR_SHOP_GRID.detect_and_ocr(self.device.image):
-            text = normalize(result.ocr_text.rstrip('.…'))
-            if len(text) >= 3 and target.startswith(text):
-                x1, y1, x2, y2 = result.box
-                # the picture under the title; a card cut by the bottom of the grid does not count, a tap there
-                # misses it (seen live)
-                if y1 + 110 > SHOP_GRID[3]:
-                    continue
-                return ClickButton((x1, y1 + 30, x2, y1 + 110), name=f'PACK_{goods.id}')
+            raw = result.ocr_text.strip()
+            truncated = raw.endswith(('.', '…'))
+            text = normalize(raw.rstrip('.…'))
+            # Only allow prefix matching when the title is genuinely ellipsized ('丰盈玉米种子*1...');
+            # exact match otherwise so '金麦种子' (1x) never false-matches '金麦种子*10' (10x).
+            if not ((len(text) >= 3 and target.startswith(text)) if truncated else (text == target)):
+                continue
+            x1, y1, x2, y2 = result.box
+            # the picture under the title; a card cut by the bottom of the grid does not count, a tap there
+            # misses it (seen live)
+            if y1 + 110 > SHOP_GRID[3]:
+                continue
+            return ClickButton((x1, y1 + 30, x2, y1 + 110), name=f'PACK_{goods.id}')
         return None
 
     def seed_shop_find(self, goods):
@@ -254,11 +259,14 @@ class HomeSeedShop(HomeScene):
             tuple[str, int, int, int] | None: The settled read, None if it still disagrees after `timeout`
         """
         expected = (normalize(goods.cn), packs, packs * goods.cost[2])
+        # Stepping 1 -> 19 packs at ~1s/step exceeds 6s; scale timeout cleanly with requested packs
+        eff_timeout = max(timeout, 6 + packs * 1.6)
         last = None
         still = Timer(3, count=6)
-        for _ in self.loop(skip_first=False, timeout=timeout):
+        for _ in self.loop(skip_first=False, timeout=eff_timeout):
             read = self.seed_shop_panel()
-            if read == last:
+            same = (read == last)
+            if same:
                 if read[:3] == expected:
                     return read
                 # still, but not what was asked: the wrong card or an amount to set
@@ -276,7 +284,7 @@ class HomeSeedShop(HomeScene):
                     if card is not None:
                         self.device.click(card)
                     self.get_interval_timer(SHOP_GRID_TIMER, interval=2).reset()
-            elif read == last and read[1] != packs:
+            elif same and read[1] != packs:
                 # still at another count: one step, then read again (a slow read took two + for one and went past)
                 button = PACK_PLUS if read[1] < packs else PACK_MINUS
                 if self.get_interval_timer(button, interval=0.6).reached():
