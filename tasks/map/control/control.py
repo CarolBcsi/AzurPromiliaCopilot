@@ -1978,11 +1978,18 @@ class MapControl(NavState):
         last_stuck = None
         road_tried = False
         fly_tried_at = None
+        fly_attempts = 0
+        around_deadline = time.time() + max(waypoint.timeout or 150., 150.)
 
         def _can_try_fly(pos):
-            return fly_tried_at is None or (pos is not None and distance(fly_tried_at, pos) >= 15.)
+            return fly_attempts < 2 and (
+                fly_tried_at is None or (pos is not None and distance(fly_tried_at, pos) >= 15.)
+            )
 
         while 1:
+            if time.time() >= around_deadline:
+                logger.warning(f'Goto {waypoint}: _goto_around time cap reached')
+                return ['timeout']
             motion = FlyMotion if self.nav_flying else (MountMotion if self.nav_riding else MotionModel)
             here = self.minimap.position
             walk = self.nav_walk() if here is not None else None
@@ -2002,6 +2009,7 @@ class MapControl(NavState):
                     if _can_try_fly(here) and self._should_fly_shortcut(
                             here, waypoint.position, None, walk=walk, height=waypoint.height):
                         fly_tried_at = here
+                        fly_attempts += 1
                         fly_res = self._goto_fly(waypoint, end=end)
                         if fly_res not in (['no_fly'], ['stuck']):
                             return fly_res
@@ -2025,6 +2033,7 @@ class MapControl(NavState):
                     if _can_try_fly(here) and self._should_fly_shortcut(
                             here, waypoint.position, None, walk=walk, height=waypoint.height):
                         fly_tried_at = here
+                        fly_attempts += 1
                         fly_res = self._goto_fly(waypoint, end=end)
                         if fly_res not in (['no_fly'], ['stuck']):
                             return fly_res
@@ -2039,6 +2048,7 @@ class MapControl(NavState):
                 if _can_try_fly(here) and self._should_fly_shortcut(
                         here, waypoint.position, path, walk=walk, height=waypoint.height):
                     fly_tried_at = here
+                    fly_attempts += 1
                     logger.info(f'Goto {waypoint}: flying shortcut ({distance(here, waypoint.position):.0f}m air)')
                     self._nav_count('fly_shortcut')
                     fly_res = self._goto_fly(waypoint, end=end)
@@ -2120,6 +2130,7 @@ class MapControl(NavState):
                         and not self.nav_has_roof_above(self.minimap.plane, waypoint.position, waypoint.height))):
                 # Ground route stalled repeatedly on terrain/ledge: lift off into flight to clear it
                 fly_tried_at = position
+                fly_attempts += 1
                 logger.info(f'Goto {waypoint}: stuck on foot ({replans} replans), flying over obstacle')
                 self._nav_count('fly_unstuck')
                 fly_res = self._goto_fly(waypoint, end=end)
