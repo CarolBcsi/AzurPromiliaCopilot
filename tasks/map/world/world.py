@@ -341,7 +341,7 @@ class World(MapControl, BigmapScan):
             height (float): y of the stop where known, its waypoints plan to the mesh layer nearest it
 
         Returns:
-            str: 'arrive', 'stuck', 'timeout', 'lost' (position not found again)
+            str: 'arrive', 'stuck', 'timeout', 'lost' (position not found again), 'combat' (unhandled combat)
         """
         if height is None and stop.target is not None:
             height = stop.target.height or None
@@ -375,7 +375,9 @@ class World(MapControl, BigmapScan):
             waypoints = waypoints[reached:]
             if last in handlers:
                 logger.info(f'World interrupt: {last}')
-                handlers[last]()
+                handled = handlers[last]()
+                if last == 'is_world_combat' and handled is False:
+                    return 'combat'
                 if last in ('is_world_combat', 'is_world_dead'):
                     # A fight or a revive moved her: the walk plans the way to the stop from where she is now
                     waypoints = [w for w in waypoints if w.position == tuple(stop.position)] or waypoints[-1:]

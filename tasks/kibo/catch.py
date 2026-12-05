@@ -75,6 +75,9 @@ OCR_RATE = OcrRate((560, 296, 670, 348), name='OCR_STARLINK_RATE')
 OCR_GET_PET_NAME = Ocr((125, 64, 265, 98), name='OCR_GET_PET_NAME')
 # Level and name on the notice of a catch, e.g. Lv.9 嘟噜
 OCR_CATCH_NOTICE_NAME = Ocr((110, 382, 350, 410), name='OCR_CATCH_NOTICE_NAME')
+# Top-center system flyTip / toast band (covers standard flyTip y=100..145 and stacked notices down to y=260)
+OCR_STARLINK_TOAST_AREA = (320, 95, 960, 260)
+BOX_FULL_KEYWORDS = ('奇波小屋已满', '整理奇波小屋', '小屋已满', '奇波小屋容量已满')
 
 
 # ms of still camera before the selection is read: the rate shows a few hundred ms after the crosshair came near
@@ -515,7 +518,7 @@ class KiboCatchUI(UI):
             in: star-link mode
         """
         logger.info(f'Star-link card: {card}, reserve {reserve}')
-        timeout = Timer(5, count=10).start()
+        timeout = Timer(6, count=12).start()
         scrolls = 0
         last_sig = None
         empty_confirm = 0
@@ -523,6 +526,8 @@ class KiboCatchUI(UI):
         want_high = card == 'boss' or card in ('purple', 'gold') or (
             isinstance(card, (tuple, list)) and any(f in ('purple', 'gold') for f in card)
         )
+        stock = self.kibo_card_stock()
+        had_stock = stock.known
         for _ in self.loop(skip_first=skip_first_screenshot):
             if timeout.reached():
                 logger.warning('Star-link card cannot be selected')
@@ -533,8 +538,17 @@ class KiboCatchUI(UI):
             # Mid-selection animation shrinks the old CARD_BIG and grows the new one so neither matches for ~0.4s
             if not any(s.selected for s in slots):
                 continue
+            sig = tuple((s.family, s.count) for s in slots)
             stock = self.kibo_card_stock()
-            self._last_slot_cards = stock.update_slots(slots)
+            if len(slots) < 5:
+                # Entire column fits in the 5-slot viewport: safe to zero all unseen tiers
+                self._last_slot_cards = stock.update_slots(slots, known_zero_before=True)
+            elif scrolls > 0 and sig == last_sig:
+                # Scrolled to the bottom and column did not move: preserve cards scrolled off top, zero unseen below
+                self._last_slot_cards = stock.update_slots(slots, known_zero_before=False, known_zero_after=True)
+            else:
+                # 5-slot viewport may be truncated (hiding purple/gold below): do NOT zero unseen tiers
+                self._last_slot_cards = stock.update_slots(slots, known_zero_before=False)
             want = self.card_choose(slots, card=card, reserve=reserve)
             if want is None:
                 if clicked:
@@ -542,11 +556,17 @@ class KiboCatchUI(UI):
                     empty_confirm += 1
                     if empty_confirm < 2:
                         continue
-                sig = tuple((s.family, s.count) for s in slots)
                 if want_high and len(slots) >= 5 and scrolls < 2 and sig != last_sig:
-                    # Cheaper cards can push purple/gold below the 5-slot viewport
+                    # Cheaper cards can push purple/gold below the 5-slot viewport; do not let the truncated
+                    # viewport we just read suppress scrolling down to check higher tiers
                     from tasks.combat.boss_catch import boss_card_families
-                    if not stock.known or boss_card_families(card=card, stock_record=stock, reserve=reserve):
+                    should_scroll = (
+                        not had_stock
+                        or bool(boss_card_families(card=card, stock_record=stock, reserve=reserve))
+                        or all(s.family not in ('purple', 'gold') for s in slots)
+                        or slots[-1].family in ('purple', 'gold')
+                    )
+                    if should_scroll:
                         last_sig = sig
                         scrolls += 1
                         empty_confirm = 0
@@ -905,6 +925,23 @@ class KiboCatchUI(UI):
             logger.attr('KiboCaught', self.caught_kibo)
         return True
 
+    def is_kibo_box_full_toast(self):
+        """
+        Check the top-center toast band for "奇波小屋已满" / "整理奇波小屋" when Star-link does not open.
+
+        Returns:
+            bool: True if a kibo box full toast is visible
+        """
+        image = getattr(getattr(self, 'device', None), 'image', None)
+        if image is None:
+            return False
+        results = Ocr(OCR_STARLINK_TOAST_AREA, name='OCR_STARLINK_TOAST').detect_and_ocr(image)
+        text = ''.join(r.ocr_text.replace(' ', '') for r in results)
+        if any(token in text for token in BOX_FULL_KEYWORDS):
+            logger.warning(f'奇波小屋已满，停止星结（不会自动放生）: {text}')
+            return True
+        return False
+
     def catch(
         self,
         card='cheapest',
@@ -931,6 +968,7 @@ class KiboCatchUI(UI):
                 'none' if no kibo came under the crosshair;
                 'missed' if every throw missed;
                 'no_card' if no card is left above the reserve;
+                'box_full' if 奇波小屋已满 prevented entering Star-link;
                 'refused' if star-link mode does not open, e.g. in a fight
 
         Pages:
@@ -951,6 +989,7 @@ class KiboCatchUI(UI):
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
         # button is tapped every 3 s
         refuse_timer = Timer(8, count=3)
+        toast_timer = Timer(1, count=1)
         # After a hit the star-link plays 6 s or more with the rate gone for a while, a kibo caught before
         # ends on the StarLink banner without a showcase; after a miss the plain crosshair stays
         miss_timer = Timer(8, count=16)
@@ -994,12 +1033,22 @@ class KiboCatchUI(UI):
                         result = 'missed'
                         break
                     continue
-                if refuse_timer.started() and refuse_timer.reached():
-                    logger.warning('Star-link mode does not open')
-                    result = 'refused'
-                    break
+                if refuse_timer.started():
+                    if not toast_timer.started() or toast_timer.reached():
+                        if self.is_kibo_box_full_toast():
+                            result = 'box_full'
+                            break
+                        toast_timer.reset()
+                    if refuse_timer.reached():
+                        if self.is_kibo_box_full_toast():
+                            result = 'box_full'
+                            break
+                        logger.warning('Star-link mode does not open')
+                        result = 'refused'
+                        break
                 if self.handle_starlink_enter():
                     refuse_timer.start()
+                    toast_timer.clear()
                 continue
             notice_timer.clear()
             if not self.is_in_starlink():

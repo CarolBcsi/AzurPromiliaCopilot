@@ -160,6 +160,17 @@ class TestBossRulesAndCards:
         assert fam == '' and kind is None
         assert boss_card_families('boss', stock_record=record, reserve=5) == []
 
+    def test_boss_card_choice_ignores_cheaper_only_partial_stock(self, tmp_path):
+        from module.config.config_file import ConfigFile
+        record = CardStockRecord(ConfigFile('partial', 'cards', folder=str(tmp_path)))
+        # Truncated 5-slot viewport only recorded cheaper cards (no bag scan, no purple/gold keys)
+        record.update_counts({1000001: 10, 1000002: 50, 1000003: 7}, full=False, now=100)
+        assert record.known
+        fam, kind = boss_card_choice(stock_record=record, reserve=5, card='boss')
+        assert fam == 'purple' and kind is None
+        assert boss_card_families('boss', stock_record=record, reserve=5) == ['purple', 'gold']
+        assert boss_card_families(('purple', 'gold'), stock_record=record, reserve=5) == ['purple', 'gold']
+
 
 class StubController(FieldCombat):
     def __init__(self, image_arr):
@@ -439,16 +450,99 @@ class TestBossWeakenAndCatch:
         assert out.status == 'caught'
         assert stub.fight_calls == 1 and stub.catch_calls == 2
 
-    def test_missed_does_not_loop_forever(self, tmp_path):
+    def test_missed_does_not_loop_forever(self, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
         butterfly = WorldBoss.find('WorldBoss_1001004')
         stub = StubBossCatch(
             tmp_path,
             fight_results=['catch_ready'],
-            catch_runs=[('missed', [{'result': 'miss_refunded'}], None, None)],
+            catch_runs=[('missed', [{'result': 'miss_refunded'}], None, None)] * 5,
         )
         out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=3)
         assert out.status == 'missed'
-        assert stub.catch_calls == 1
+        # 1 initial throw + MAX_BOSS_REALIGNS (3) retries, then stops cleanly
+        assert stub.catch_calls == 4
+
+    def test_missed_knockback_rechecks_hp_and_reweakens_or_recatches(self, tmp_path, monkeypatch):
+        from tasks.combat import boss_catch as bc
+        monkeypatch.setattr(bc, 'boss_name_ocr', lambda im: '森彩灵蝶')
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+
+        # Knocked out of Star-link while boss healed above catch_hp -> re-weaken then catch
+        hp_high = make_boss_hp_frame(0.24)
+        stub1 = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready', 'catch_ready'],
+            catch_runs=[
+                ('missed', [{'result': 'unknown'}], None, hp_high),
+                ('caught', [{'result': 'caught'}], KiboSpecies.find(500185), None),
+            ],
+        )
+        out1 = stub1.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert out1.status == 'caught'
+        assert stub1.fight_calls == 2 and stub1.catch_calls == 2
+
+        # Knocked out of Star-link while boss still <= catch_hp -> re-enter Star-link without re-weakening
+        hp_low = make_boss_hp_frame(0.11)
+        stub2 = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'],
+            catch_runs=[
+                ('missed', [{'result': 'unknown'}], None, hp_low),
+                ('caught', [{'result': 'caught'}], KiboSpecies.find(500185), None),
+            ],
+        )
+        out2 = stub2.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert out2.status == 'caught'
+        assert stub2.fight_calls == 1 and stub2.catch_calls == 2
+
+        # Knocked out and boss HP bar gone -> returns 'missed' (not false 'died')
+        stub3 = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'],
+            catch_runs=[('missed', [{'result': 'unknown'}], None, np.zeros((720, 1280, 3), dtype=np.uint8))],
+        )
+        out3 = stub3.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert out3.status == 'missed'
+        assert stub3.catch_calls == 1
+
+    def test_flying_boss_allows_three_realigns_on_none(self, tmp_path):
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        stub = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'] * 4,
+            catch_runs=[
+                ('none', [], None, None),
+                ('none', [], None, None),
+                ('none', [], None, None),
+                ('caught', [{'result': 'caught'}], KiboSpecies.find(500185), None),
+            ],
+        )
+        out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert out.status == 'caught'
+        assert stub.fight_calls == 4 and stub.catch_calls == 4
+
+        # 4th 'none' exceeds MAX_BOSS_REALIGNS=3 and returns 'none'
+        stub_fail = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'] * 5,
+            catch_runs=[('none', [], None, None)] * 5,
+        )
+        out_fail = stub_fail.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert out_fail.status == 'none'
+        assert stub_fail.fight_calls == 4 and stub_fail.catch_calls == 4
+
+    def test_box_full_aborts_boss_catch_cleanly(self, tmp_path):
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        stub = StubBossCatch(
+            tmp_path,
+            fight_results=['catch_ready'],
+            catch_runs=[('box_full', [], None, None)],
+        )
+        out = stub.boss_weaken_and_catch(butterfly, card='boss', reserve=5, max_throws=5)
+        assert out.status == 'box_full'
+        assert stub.fight_calls == 1 and stub.catch_calls == 1 and stub.retreated == 0
 
     def test_uncatchable_and_no_cards(self, tmp_path):
         bird = WorldBoss.find('WorldBoss_1001001')

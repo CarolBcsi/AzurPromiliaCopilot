@@ -1,3 +1,6 @@
+from datetime import datetime
+import math
+
 import numpy as np
 import pytest
 
@@ -5,6 +8,9 @@ from module.config.config import Config
 from module.config.config_file import ConfigFile
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.kibo.farm import (
+    BOSS_DAILY_LIMIT,
+    BOSS_EXCLUSION_METRES,
+    BossDailyRecord,
     FarmSpot,
     farm_species_options,
     load_planner_catch_queue,
@@ -12,11 +18,13 @@ from tasks.kibo.farm import (
     resolve_farm_spots,
     resolve_species,
     select_next_farm_spot,
+    server_date_key,
     species_family,
 )
 from tasks.kibo.kibo import KiboCatch
 from tasks.kibo.keywords import KiboSpecies
 from tasks.kibo.stock import CardStockRecord
+from tasks.map.route.record import SERVER_TZ
 from tasks.world.keywords import WorldBoss
 
 
@@ -75,6 +83,25 @@ class TestResolveFarmSpots:
         assert auto_spots[0].kind == 'boss'
         assert len(auto_spots) == len(boss_spots) + len(wild_spots)
 
+    def test_butterfly_filters_boss_duplicate_story_and_near_boss_fight_spots(self):
+        auto_spots = resolve_farm_spots('森彩灵蝶', include_family=True, method='auto')
+        fight_spots = [s for s in auto_spots if s.kind == 'fight']
+        # No boss-duplicate or uncatchable story fight spots (group 103/476/523) for 500185 森彩灵蝶
+        assert all(s.species.id != 500185 for s in fight_spots)
+        # No fight spot within BOSS_EXCLUSION_METRES (25m) of any WorldBoss on the same plane
+        all_bosses = WorldBoss.all()
+        for spot in fight_spots:
+            for boss in all_bosses:
+                if boss.plane_id == spot.plane:
+                    dist = math.hypot(spot.position[0] - boss.position[0], spot.position[1] - boss.position[1])
+                    assert dist > BOSS_EXCLUSION_METRES
+        # Legitimate sibling fight spots (小浮蝶/浮蝶/幻蝶) are preserved
+        assert {s.species.id for s in fight_spots} >= {500043, 500044, 500045}
+
+        # 500360 怯影之翼 story fight (group 523) is also filtered out
+        wing_wild = resolve_farm_spots('怯影之翼', include_family=False, method='wild_only')
+        assert wing_wild == []
+
     def test_uncatchable_world_boss_excluded(self):
         bird = WorldBoss.find('WorldBoss_1001001')  # 巨刺凶鸟
         assert resolve_farm_spots(bird.cn, include_family=False, method='boss_only', boss_id=bird.id) == []
@@ -97,6 +124,49 @@ class TestResolveFarmSpots:
         spot, wait = select_next_farm_spot([s1, s2], cooldowns={}, now=100.0, blocked={'a', 'b'})
         assert spot is None
 
+    def test_select_next_farm_spot_plane_locality_and_boss_wait(self):
+        sp_boss = KiboSpecies.find(500185)
+        sp_wild = KiboSpecies.find(500044)
+        boss = FarmSpot(key='boss:1001004', kind='boss', species=sp_boss, plane=100000,
+                        position=(-301.5, 167.3), reborn_seconds=60, metres=276.0)
+        w_other_plane = FarmSpot(key='w:200000', kind='wild', species=sp_wild, plane=200000,
+                                 position=(-3.6, 52.0), reborn_seconds=300, metres=129.0)
+        w_same_far = FarmSpot(key='w:100000:far', kind='wild', species=sp_wild, plane=100000,
+                              position=(-199.8, -345.1), reborn_seconds=300, metres=155.0)
+        w_same_near = FarmSpot(key='w:100000:near', kind='wild', species=sp_wild, plane=100000,
+                               position=(-113.3, -747.5), reborn_seconds=300, metres=175.0)
+
+        # Unblocked boss with wait <= 65s finishes cleanly instead of thrashing away to wild spots
+        spot, wait = select_next_farm_spot(
+            [boss, w_other_plane, w_same_near],
+            cooldowns={'boss:1001004': 160.0},
+            now=100.0,
+            current_plane=100000,
+            current_pos=(-301.5, 167.3),
+        )
+        assert spot is boss and wait == pytest.approx(60.0)
+
+        # Boss with wait > 65s yields to ready wild spots on the current plane
+        spot, wait = select_next_farm_spot(
+            [boss, w_other_plane, w_same_far, w_same_near],
+            cooldowns={'boss:1001004': 200.0},
+            now=100.0,
+            current_plane=100000,
+            current_pos=(-122.5, -689.6),
+        )
+        # Nearby spot on plane=100000 (~59m away) beats farther spot on 100000 AND smaller-metres spot on plane=200000
+        assert spot is w_same_near and wait == 0.0
+
+        # Next ready spot on plane=100000 STILL precedes plane=200000 (no map ping-pong)
+        spot2, _ = select_next_farm_spot(
+            [boss, w_other_plane, w_same_far, w_same_near],
+            cooldowns={'boss:1001004': 200.0, 'w:100000:near': 400.0},
+            now=100.0,
+            current_plane=100000,
+            current_pos=(-113.3, -747.5),
+        )
+        assert spot2 is w_same_far
+
 
 class _FakeDev:
     def __init__(self):
@@ -115,21 +185,27 @@ class StubFarmKibo(KiboCatch):
             config=Config('template', task='KiboCatch'),
             device=_FakeDev(),
         )
+        self.now = [clock_now or 1000.0]
         self.stock = CardStockRecord(ConfigFile('apc', 'cards', folder=str(tmp_path)))
         self.stock.set_card(1000004, 20)  # 闪耀紫
         self.stock.set_card(1000002, 30)  # 奇特绿
+        self.boss_daily = BossDailyRecord(ConfigFile('apc', 'boss_daily', folder=str(tmp_path)), now=self.now[0])
         self.teleport_locked = set()
-        self.now = [clock_now or 1000.0]
         self.slept = []
         self.outcomes = list(outcomes)
         self.wild_results = list(wild_results)
         self.boss_calls = []
+        self.wild_calls = []
         self.gotos = []
+        self.reloads = []
         self.follower_states = []
         self.caught_log = []
 
     def kibo_card_stock(self):
         return self.stock
+
+    def kibo_boss_daily(self, now=None):
+        return self.boss_daily
 
     def kibo_follower_away(self):
         pass
@@ -140,8 +216,15 @@ class StubFarmKibo(KiboCatch):
     def follower_set(self, state):
         self.follower_states.append(state)
 
+    def farm_reload_spot(self, spot):
+        self.reloads.append(spot.key)
+        self.minimap.position = (0.0, 0.0)
+        return True
+
     def farm_goto_spot(self, spot):
         self.gotos.append(spot.key)
+        self.minimap.plane = spot.plane
+        self.minimap.position = spot.position
         return True
 
     def boss_weaken_and_catch(self, boss, card='boss', reserve=5, max_throws=5, shiny_action='abort', on_shiny=None):
@@ -153,6 +236,7 @@ class StubFarmKibo(KiboCatch):
         return out
 
     def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5):
+        self.wild_calls.append(spot.key)
         return self.wild_results.pop(0) if self.wild_results else 'none'
 
     def kibo_caught_add(self, spot):
@@ -227,6 +311,219 @@ class TestKiboFarmLoop:
         )
         assert caught == 0
         assert len(main.boss_calls) == 1
+
+    def test_boss_daily_record_0400_reset_and_persistence(self, tmp_path):
+        before_reset = datetime(2026, 12, 5, 3, 59, 59, tzinfo=SERVER_TZ).timestamp()
+        at_reset = datetime(2026, 12, 5, 4, 0, 0, tzinfo=SERVER_TZ).timestamp()
+        assert server_date_key(before_reset) == '2026-12-04'
+        assert server_date_key(at_reset) == '2026-12-05'
+
+        rec = BossDailyRecord.for_config('daily_test', folder=str(tmp_path), now=before_reset)
+        for _ in range(BOSS_DAILY_LIMIT):
+            rec.add(1001004, now=before_reset)
+        rec.save()
+
+        reloaded = BossDailyRecord.for_config('daily_test', folder=str(tmp_path), now=before_reset)
+        assert reloaded.count(1001004, now=before_reset) == 5
+        assert reloaded.is_exhausted(1001004, now=before_reset)
+        assert reloaded.remaining(1001004, now=before_reset) == 0
+
+        # Across 04:00 CN reset, counter resets to 0
+        assert reloaded.count(1001004, now=at_reset) == 0
+        assert not reloaded.is_exhausted(1001004, now=at_reset)
+        assert reloaded.remaining(1001004, now=at_reset) == BOSS_DAILY_LIMIT
+
+    def test_boss_daily_limit_5_switches_seamlessly_to_wild_spots(self, tmp_path):
+        main = StubFarmKibo(
+            tmp_path,
+            outcomes=[BossCatchOutcome(status='caught', throws=1, cards_spent=1)] * 6,
+            wild_results=['caught', 'caught', 'caught'],
+        )
+        caught = main.kibo_farm(
+            '森彩灵蝶',
+            count=7,
+            method='auto',
+            family=True,
+            boss_reserve=5,
+            now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
+        )
+        assert caught == 7
+        # Exactly 5 boss catches (daily respawn cap), then 2 wild catches
+        assert len(main.boss_calls) == 5
+        assert len(main.wild_calls) == 2
+        assert main.boss_daily.is_exhausted(1001004, now=main.now[0])
+
+        # Second session same day skips boss completely and farms wild spots directly
+        main.boss_calls.clear()
+        main.wild_calls.clear()
+        main.wild_results = ['caught']
+        caught2 = main.kibo_farm(
+            '森彩灵蝶',
+            count=1,
+            method='auto',
+            family=True,
+            boss_reserve=5,
+            now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
+        )
+        assert caught2 == 1
+        assert main.boss_calls == []
+        assert len(main.wild_calls) == 1
+
+    def test_boss_none_zone_reload_retry_and_exhaust_fallback_to_wild(self, tmp_path):
+        # Case A: Standing in place after catch #1 -> 'none' -> 1 zone reload -> boss respawns and is caught
+        main = StubFarmKibo(
+            tmp_path,
+            outcomes=[
+                BossCatchOutcome(status='caught', throws=1, cards_spent=1),
+                BossCatchOutcome(status='none'),
+                BossCatchOutcome(status='caught', throws=1, cards_spent=1),
+            ],
+        )
+        caught = main.kibo_farm(
+            '森彩灵蝶',
+            count=2,
+            method='boss_only',
+            now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
+        )
+        assert caught == 2
+        assert main.reloads == ['boss:1001004']
+        assert len(main.boss_calls) == 3
+
+        # Case B: Still 'none' after zone reload -> marks boss exhausted & switches to wild spots in auto mode
+        main2 = StubFarmKibo(
+            tmp_path / 'b',
+            outcomes=[
+                BossCatchOutcome(status='caught', throws=1, cards_spent=1),
+                BossCatchOutcome(status='none'),
+                BossCatchOutcome(status='none'),
+            ],
+            wild_results=['caught', 'caught'],
+        )
+        caught2 = main2.kibo_farm(
+            '森彩灵蝶',
+            count=3,
+            method='auto',
+            family=True,
+            now_fn=lambda: main2.now[0],
+            sleep_fn=lambda s: main2.now.__setitem__(0, main2.now[0] + s),
+        )
+        assert caught2 == 3
+        assert main2.reloads == ['boss:1001004']
+        assert main2.boss_daily.is_exhausted(1001004, now=main2.now[0])
+        assert len(main2.wild_calls) == 2
+
+    def test_separate_boss_and_wild_failure_counters(self, tmp_path):
+        # Boss fails BOSS_FAILURES_IN_ROW (4) times -> only boss is blocked; wild farming continues and succeeds
+        main = StubFarmKibo(
+            tmp_path,
+            outcomes=[BossCatchOutcome(status='missed')] * 4,
+            wild_results=['caught', 'caught'],
+        )
+        main.field_retreat = lambda: None
+        caught = main.kibo_farm(
+            '森彩灵蝶',
+            count=2,
+            method='auto',
+            family=True,
+            now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
+        )
+        assert caught == 2
+        assert len(main.boss_calls) == 4
+        assert len(main.wild_calls) == 2
+
+    def test_auto_mode_boss_card_exhaustion_continues_wild_and_schedules_produce(self, tmp_path, monkeypatch):
+        main = StubFarmKibo(
+            tmp_path,
+            outcomes=[BossCatchOutcome(status='caught', throws=1, cards_spent=1)],
+            wild_results=['caught', 'caught'],
+        )
+        main.stock.set_card(1000004, 6)  # Reserve=5: hits reserve after 1 boss catch
+        caught = main.kibo_farm(
+            '森彩灵蝶',
+            count=3,
+            method='auto',
+            family=True,
+            boss_reserve=5,
+            now_fn=lambda: main.now[0],
+            sleep_fn=lambda s: main.now.__setitem__(0, main.now[0] + s),
+        )
+        # Seamlessly continued to wild spots instead of aborting at 1/3!
+        assert caught == 3
+        assert len(main.boss_calls) == 1
+        assert len(main.wild_calls) == 2
+        assert main.kibo_boss_no_card is True
+        assert main.kibo_no_card is False
+
+        # _kibo_post_run still calls HomeProduce when kibo_boss_no_card is True
+        called = []
+        monkeypatch.setattr(main.config, 'task_call', lambda name, force_call=False: called.append(name))
+        monkeypatch.setattr(main.config, 'task_delay', lambda **kw: None)
+        monkeypatch.setattr(main.config, 'cross_get', lambda *a, **kw: True)
+        monkeypatch.setattr('tasks.kibo.kibo.CardStockRecord.for_config', lambda cfg: main.stock)
+        monkeypatch.setattr('tasks.kibo.kibo.needs_card_crafting', lambda cfg, stock_record=None: False)
+        main._kibo_post_run(caught, 3)
+        assert 'HomeProduce' in called
+
+    def test_box_full_aborts_farm_cleanly_on_boss_and_wild(self, tmp_path):
+        main_boss = StubFarmKibo(tmp_path / 'boss', outcomes=[BossCatchOutcome(status='box_full')])
+        caught_boss = main_boss.kibo_farm(
+            '森彩灵蝶',
+            count=5,
+            method='auto',
+            family=True,
+            now_fn=lambda: main_boss.now[0],
+            sleep_fn=lambda s: main_boss.now.__setitem__(0, main_boss.now[0] + s),
+        )
+        assert caught_boss == 0
+        assert main_boss.kibo_box_full is True
+        assert len(main_boss.boss_calls) == 1 and main_boss.wild_calls == []
+
+        main_wild = StubFarmKibo(tmp_path / 'wild', wild_results=['box_full'])
+        caught_wild = main_wild.kibo_farm(
+            '森彩灵蝶',
+            count=5,
+            method='wild_only',
+            family=True,
+            now_fn=lambda: main_wild.now[0],
+            sleep_fn=lambda s: main_wild.now.__setitem__(0, main_wild.now[0] + s),
+        )
+        assert caught_wild == 0
+        assert main_wild.kibo_box_full is True
+        assert len(main_wild.wild_calls) == 1
+
+    def test_farm_goto_spot_exits_immediately_when_target_boss_aggros(self, tmp_path):
+        main = KiboCatch(config=Config('template', task='KiboCatch'), device=_FakeDev())
+        butterfly = WorldBoss.find('WorldBoss_1001004')
+        spot = FarmSpot(
+            key='boss:1001004',
+            kind='boss',
+            species=KiboSpecies.find(500185),
+            plane=butterfly.plane_id,
+            position=tuple(butterfly.position[:2]),
+            reborn_seconds=60,
+            boss=butterfly,
+            detail='WorldBoss 森彩灵蝶 (1001004)',
+        )
+        main.minimap.plane = butterfly.plane_id
+        main.minimap.position = (butterfly.position[0] + 30.0, butterfly.position[1])
+        goto_calls = []
+        main.world_position = lambda toward=None: (butterfly.plane, main.minimap.position)
+        main.world_start = lambda *a, **kw: None
+        main.WALK_LIMIT = 100.0
+        main.nav_walk = lambda plane: None
+
+        def fake_goto(*waypoints):
+            goto_calls.append(len(waypoints))
+            return ['is_world_combat']
+
+        main.goto = fake_goto
+        assert main.farm_goto_spot(spot) is True
+        # Must NOT loop back into goto() after handle_world_combat() returns False!
+        assert len(goto_calls) == 1
 
 
 class TestPlannerQueueAndModeDispatch:
@@ -314,3 +611,41 @@ class TestPlannerQueueAndModeDispatch:
         )
         assert kibo.farm_wild_spot(spot) == 'none'
         assert fight_called == []
+
+    def test_farm_wild_spot_box_full_and_refused_fight_guard(self, monkeypatch):
+        kibo = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=type('Dev', (), {'image': np.zeros((720, 1280, 3), dtype=np.uint8)})(),
+        )
+        fight_called = []
+        monkeypatch.setattr(kibo, 'kibo_follower_away', lambda: None)
+        monkeypatch.setattr(kibo, 'kibo_look', lambda: 90.0)
+        monkeypatch.setattr(kibo, 'kibo_approach', lambda bearing, far=True: 1)
+        monkeypatch.setattr(kibo, 'field_fight', lambda **kw: fight_called.append(kw) or 'win')
+        kibo.kibo_sighted = {'plate_y': 350, 'bearing': 90}
+
+        spot = FarmSpot(
+            key='fight:500043:100000:-301,24',
+            kind='fight',
+            species=None,
+            plane=100000,
+            position=(-300.6, 23.9),
+            reborn_seconds=600,
+            detail='Fight 小浮蝶 (1)',
+        )
+
+        # 'box_full' must propagate cleanly with zero attacks
+        monkeypatch.setattr(kibo, 'catch', lambda **kw: 'box_full')
+        assert kibo.farm_wild_spot(spot) == 'box_full'
+        assert fight_called == []
+
+        # 'refused' without active combat indicators must NOT invoke field_fight
+        monkeypatch.setattr(kibo, 'catch', lambda **kw: 'refused')
+        monkeypatch.setattr(kibo, 'is_in_fight', lambda: False)
+        assert kibo.farm_wild_spot(spot) == 'refused'
+        assert fight_called == []
+
+        # 'refused' while actively under attack DOES invoke field_fight
+        monkeypatch.setattr(kibo, 'is_in_fight', lambda: True)
+        assert kibo.farm_wild_spot(spot) == 'refused'
+        assert len(fight_called) == 1

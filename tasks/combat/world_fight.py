@@ -191,11 +191,11 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
         return result in ('win', 'none', 'avoid', 'shiny')
 
     def _world_fight_follower_away(self):
-        if self.world_fight_follower_was_out is not None:
-            return
-        self.device.screenshot()
+        if hasattr(self.device, 'screenshot'):
+            self.device.screenshot()
         state = self.follower_state() if hasattr(self, 'follower_state') else 'none'
-        self.world_fight_follower_was_out = state == 'out'
+        if self.world_fight_follower_was_out is None:
+            self.world_fight_follower_was_out = state == 'out'
         if state == 'out':
             self.follower_set(False)
 
@@ -241,6 +241,9 @@ class WorldFight(BossCatchMixin, FieldWorldGuard, FieldCombat, World, ActivityUI
                 if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
                     self.config.task_call('HomeProduce', force_call=False)
                 raise WorldFightOver('no_boss_cards')
+            if outcome.status == 'box_full':
+                logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                raise WorldFightOver('box_full')
             if outcome.status == 'retreat':
                 self.world_fight_record.failed(elite, reached=True)
                 raise WorldFightOver('retreat')
