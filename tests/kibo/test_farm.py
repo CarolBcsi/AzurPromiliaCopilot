@@ -270,3 +270,27 @@ class TestPlannerQueueAndModeDispatch:
         kibo.config.KiboCatch.FarmCount = 5
         kibo.run()
         assert called == [('farm', '森彩灵蝶', 5, 'boss_only'), ('post', 5, 5)]
+
+    def test_farm_wild_spot_never_provokes_fight_when_no_kibo_seen(self, monkeypatch):
+        from tasks.kibo.farm import FarmSpot
+
+        kibo = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=type('Dev', (), {'image': np.zeros((720, 1280, 3), dtype=np.uint8)})(),
+        )
+        fight_called = []
+        monkeypatch.setattr(kibo, 'kibo_follower_away', lambda: None)
+        monkeypatch.setattr(kibo, 'kibo_look', lambda: None)
+        monkeypatch.setattr(kibo, 'field_fight', lambda **kw: fight_called.append(kw) or 'clear')
+
+        spot = FarmSpot(
+            key='fight:500138:100000:503,-140',
+            kind='fight',
+            species=None,
+            plane=100000,
+            position=(503.2, -140.3),
+            reborn_seconds=600,
+            detail='Fight 红宝虫 (1)',
+        )
+        assert kibo.farm_wild_spot(spot) == 'none'
+        assert fight_called == []

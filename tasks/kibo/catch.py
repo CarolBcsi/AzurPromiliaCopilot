@@ -821,19 +821,28 @@ class KiboCatchUI(UI):
         self.aim_rate = 0.
         self.aim_how = ''
         try:
-            if self.aim_lock_still(hold):
+            retry_offset = (offset[0] // 2, offset[1] // 2) if offset != (0, 0) else None
+            if retry_offset and self.aim_probe(hold, retry_offset):
+                self.aim_how = 'ahead+offset'
+            elif self.aim_lock_still(hold):
                 self.aim_how = 'ahead'
             elif self.aim_nudge(hold) and self.aim_lock_still(hold):
                 self.aim_how = 'assist'
             elif use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
                 self.aim_how = 'plate'
             elif self.aim_find(hold, sweep):
-                if use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
+                found_offset = hold.offset
+                if offset == (0, 0) and self.aim_lock_still(hold):
+                    self.aim_how = 'sweep'
+                elif use_plates and self.aim_plate(hold, offset=offset) and self.aim_lock_still(hold):
                     self.aim_how = 'sweep+plate'
                 elif centre and self.aim_centre(hold):
                     self.aim_how = 'sweep+centre'
-                elif self.aim_lock_still(hold):
-                    self.aim_how = 'sweep'
+                else:
+                    if hold.offset != found_offset:
+                        hold.move(found_offset, wait=AIM_SETTLE)
+                    if self.aim_lock_still(hold):
+                        self.aim_how = 'sweep'
             if self.aim_how:
                 self.aim_rate = self.starlink_rate()
                 thrown = True
@@ -884,7 +893,12 @@ class KiboCatchUI(UI):
         if not self.appear(CATCH_NOTICE):
             return False
         if self.caught_kibo is None:
-            name = OCR_CATCH_NOTICE_NAME.ocr_single_line(self.device.image)
+            from module.base.base import get_button
+            btn = get_button(CATCH_NOTICE)
+            bx1, by1, _, _ = btn.button
+            dx, dy = bx1 - 55, by1 - 444
+            area = (max(0, 110 + dx), max(0, 382 + dy), min(1280, 350 + dx), min(720, 410 + dy))
+            name = Ocr(area, name='OCR_CATCH_NOTICE_NAME').ocr_single_line(self.device.image)
             self.caught_kibo = KiboSpecies.find_ocr(name)
             if self.caught_kibo is None:
                 logger.warning(f'Unknown kibo caught: {name!r}')
@@ -932,6 +946,8 @@ class KiboCatchUI(UI):
         card_checked = False
         card_count = None
         thrown_card = None
+        wait_settle = False
+        stock_synced = False
         # The star-link button tapped this long without star-link mode opening: refused, e.g. in a fight. The
         # button is tapped every 3 s
         refuse_timer = Timer(8, count=3)
@@ -941,12 +957,18 @@ class KiboCatchUI(UI):
         # A kibo still selected this long after the throw was missed: the star-link of a hit hides the rate
         # at once, the kibo of a miss stays in the crosshair
         throw_timer = Timer(3, count=6)
+        # Minimum wall-clock time after a throw before a reduced card count is trusted as consumed rather than
+        # an in-flight miss waiting to refund (long-arc misses take ~4-5 s to return; captures take ~6 s).
+        # count=0 because miss_timer / throw_timer already enforce frame counts while this timer elapses.
+        settle_timer = Timer(7, count=0)
         # Back on the world HUD after a throw, the notice of the catch follows the StarLink banner
         notice_timer = Timer(6, count=12)
         # Bound waiting on an interrupted transition when exiting with a known result (e.g. boss knockback)
         exit_timer = Timer(8, count=16)
         for _ in self.loop(skip_first=skip_first_screenshot):
             if result is not None and self.is_in_main():
+                if result == 'caught' and self.caught_kibo is None:
+                    self.handle_catch_notice()
                 break
             if self.handle_get_pet():
                 result = 'caught'
@@ -998,18 +1020,46 @@ class KiboCatchUI(UI):
                 continue
             if thrown:
                 locked = self.is_target_locked()
-                if locked and not throw_timer.reached():
-                    # The kibo is still under the crosshair, or the star-link begins
-                    miss_timer.clear()
+                if wait_settle and not settle_timer.reached():
                     continue
-                if not locked:
-                    # The star-link of a hit plays with the rate gone, a miss leaves the plain crosshair
-                    miss_timer.start()
-                    if not miss_timer.reached():
+                if not wait_settle:
+                    if locked and not throw_timer.reached():
+                        # The kibo is still under the crosshair, or the star-link begins
+                        miss_timer.clear()
                         continue
-                logger.info('Star-link not caught')
-                # A card that missed comes back to the column, one that hit and broke free is used up
+                    if not locked:
+                        # The star-link of a hit plays with the rate gone, a miss leaves the plain crosshair
+                        miss_timer.start()
+                        if not miss_timer.reached():
+                            continue
+                # A card that missed comes back to the column once its flight ends; a card that hit stays used up
                 count = self.starlink_card_count()
+                if count is not None and card_count is not None and count < card_count and not settle_timer.reached():
+                    # Long-arc misses can stay in flight past throw_timer (3 s) before refunding; wait for settle
+                    wait_settle = True
+                    continue
+                wait_settle = False
+                last_rate = float(self.throws_log[-1].get('rate') or 0.0) if self.throws_log else 0.0
+                if (
+                    count is not None
+                    and card_count is not None
+                    and count == card_count - 1
+                    and last_rate >= 99.0
+                ):
+                    # Owned-species catches can keep Star-link open with CATCH_NOTICE covered by the card column;
+                    # once settled, a consumed card at >=99% rate is a guaranteed catch
+                    prev_count = card_count
+                    card_count = count
+                    if self.throws_log:
+                        self.throws_log[-1]['result'] = 'caught'
+                    if thrown_card is not None:
+                        self.kibo_card_stock().set_card(thrown_card, count)
+                        stock_synced = True
+                    logger.info(f'Star-link caught ({last_rate:.1f}% card consumed: {prev_count} -> {count})')
+                    miss_timer.clear()
+                    result = 'caught'
+                    continue
+                logger.info('Star-link not caught')
                 if self.throws_log and count is not None and card_count is not None:
                     self.throws_log[-1]['result'] = {card_count: 'miss_refunded', card_count - 1: 'hit_failed'}.get(
                         count, 'unknown')
@@ -1049,6 +1099,8 @@ class KiboCatchUI(UI):
             thrown += 1
             self.kibo_seen = True
             throw_timer.reset()
+            settle_timer.reset()
+            wait_settle = False
             plate = self.aim_last[0] if self.aim_last else None
             self.throws_log.append({'how': self.aim_how, 'rate': self.aim_rate, 'plate': plate,
                                     'offset': offset if plate else None, 'sighted': self.kibo_sighted,
@@ -1059,7 +1111,7 @@ class KiboCatchUI(UI):
             self.throws_log[-1]['result'] = 'caught'
         if thrown_card is not None:
             stock = self.kibo_card_stock()
-            if result == 'caught':
+            if result == 'caught' and not stock_synced:
                 stock.consume(thrown_card, 1)
             stock.save()
         logger.attr('KiboThrows', self.throws_log)

@@ -531,15 +531,10 @@ class KiboFarmMixin:
         self.kibo_follower_away()
         bearing = self.kibo_look()
         if bearing is None:
-            if spot.kind == 'fight':
-                res = self.field_fight(provoke=True)
-                if res == 'shiny':
-                    return 'shiny'
-                if res == 'retreat':
-                    return 'retreat'
             return 'none'
         plate_y = self.kibo_sighted['plate_y'] if self.kibo_sighted else 0
-        steps = self.kibo_approach(bearing, far=plate_y < 260)
+        from tasks.kibo.kibo import KIBO_FAR_Y
+        steps = self.kibo_approach(bearing, far=plate_y < KIBO_FAR_Y)
         if self.kibo_sighted is not None:
             self.kibo_sighted['runs'] = steps
         res = self.catch(card=card, reserve=reserve, throws=max_throws)

@@ -44,8 +44,8 @@ KIBO_LOOKS = 6
 KIBO_APPROACH_STEPS = 4
 KIBO_APPROACH_SECONDS = 0.6
 KIBO_FACE_SECONDS = 0.15
-# A plate whose icon is above this screen y belongs to a kibo far away (~10 m and more at the usual camera pitch)
-KIBO_FAR_Y = 260
+# A plate whose icon is above this screen y belongs to a kibo still >~7 m away; approach closer before star-link
+KIBO_FAR_Y = 320
 # Focal length of the camera in px (FOV 60 degrees over 720 px, PetCatchCameraConfig): screen x -> bearing
 FOCAL_PX = 623.5
 # Hours before the next try when the kibo near the teleports ran out
@@ -233,6 +233,9 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 plate = min(plates, key=lambda p: abs(p.body[0] - CROSSHAIR[0]))
                 bearing = (result.camera + math.degrees(math.atan((plate.body[0] - CROSSHAIR[0]) / FOCAL_PX))) % 360
                 far = plate.icon[1] < KIBO_FAR_Y
+        if steps == 0:
+            # Always turn the camera to face a nearby kibo before Star-link opens (avoids 80+ px sweep)
+            self.camera_set(bearing, threshold=10)
         logger.info(f'Kibo approach: {steps} runs, then a turn to {bearing:.0f}')
         result = self.minimap.update(self.device.screenshot())
         self.joystick.camera = result.camera if result.camera is not None else bearing
