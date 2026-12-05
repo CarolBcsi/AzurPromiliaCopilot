@@ -21,6 +21,10 @@ FIGHT_SKILL = ClickButton((885, 456, 909, 480), name='FIGHT_SKILL')
 FIGHT_ULTIMATE = ClickButton((958, 389, 982, 413), name='FIGHT_ULTIMATE')
 FIGHT_KIBO = ClickButton((890, 571, 914, 595), name='FIGHT_KIBO')
 FIGHT_LOCKON = ClickButton((819, 519, 843, 543), name='FIGHT_LOCKON')
+# Evade / dash boot button directly below attack (center ~1026, 662; matches DASH_BUTTON in joystick.py)
+FIGHT_EVADE = ClickButton((1010, 646, 1042, 678), name='FIGHT_EVADE')
+# Counter / parry shield button directly right of attack (center ~1160, 526; 反制)
+FIGHT_COUNTER = ClickButton((1144, 510, 1176, 542), name='FIGHT_COUNTER')
 # The ring around the kibo skill fills up while it charges
 KIBO_RING_CENTER = (901, 583)
 KIBO_RING_RADIUS = 36

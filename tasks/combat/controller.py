@@ -29,6 +29,8 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -36,6 +38,13 @@ from module.device.control import TouchBuilder
 from module.ocr.ocr import Digit, Ocr
 from tasks.combat.identity import TeamLearner, skill_icons
 from tasks.combat.profile import CharacterProfile, character_profile
+from tasks.combat.rotation import (
+    RotationProfile,
+    RotationRunner,
+    RotationState,
+    get_builtin_rotation,
+    load_rotation_yaml,
+)
 
 # Seconds between two looks, the screenshot of this device takes ~0.2 s
 CONTROL_INTERVAL = 0.2
@@ -116,6 +125,182 @@ BENCH_FULL = 2.
 SCOUT_STAY = 3.5
 # Seconds between gentle basic-attack taps while throttling a WorldBoss down toward catch_hp
 THROTTLE_TAP_PAUSE = 0.6
+# Central combat arena ROI for red/gold enemy attack telegraph flashes (excludes HUD bars, timer, portraits, skills)
+TELEGRAPH_ROI = (280, 145, 920, 540)
+TELEGRAPH_MIN_AREA = 350
+TELEGRAPH_MAX_AREA = 12000
+TELEGRAPH_MIN_DIM = 14
+TELEGRAPH_MAX_ASPECT = 3.5
+TELEGRAPH_MIN_FILL = 0.25
+# Cooldowns (seconds) after reacting to a telegraph so consecutive frames of the same flash never spam inputs
+TELEGRAPH_EVADE_COOLDOWN = 1.2
+TELEGRAPH_COUNTER_COOLDOWN = 1.5
+# Boss invulnerability / HP-lock detection: boss HP strictly flat for >= 2.5 s while hits are landing
+HP_LOCK_SECONDS = 2.5
+HP_LOCK_EPSILON = 1e-4
+HP_LOCK_MIN_HITS = 2
+OFFENSIVE_ACTIONS = frozenset({'attack', 'hold', 'followup', 'skill', 'ultimate', 'kibo', 'counter'})
+# Top boss break / stagger toughness gauge directly under BOSS_HP_BAR (calibrated on field_elite.webp & hp_blue.webp)
+BOSS_BREAK_BAR = (434, 71, 845, 74)
+BOSS_BROKEN_THRESHOLD = 0.08
+# Elemental mark orbs directly above the player's HP bar (calibrated on abyss_v_wave2.webp & hp_blue.webp)
+ELEMENT_MARK_AREA = (540, 610, 750, 646)
+ELEMENT_MARK_PRIMED_COUNT = 3
+
+_TELEGRAPH_KERNEL = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+
+
+def _qualifying_flash_area(mask):
+    """
+    Return the largest qualifying compact flash cluster area in ``mask``, or 0 if none qualifies.
+    Filters out 1-2 px sparks, thin horizontal HP bars, lock-on reticles, and full-screen washes.
+    """
+    if cv2.countNonZero(mask) < TELEGRAPH_MIN_AREA:
+        return 0
+    cleaned = cv2.morphologyEx(mask, cv2.MORPH_OPEN, _TELEGRAPH_KERNEL)
+    if cv2.countNonZero(cleaned) < TELEGRAPH_MIN_AREA:
+        return 0
+    n, _, stats, _ = cv2.connectedComponentsWithStats(cleaned)
+    best = 0
+    for i in range(1, n):
+        w = int(stats[i, cv2.CC_STAT_WIDTH])
+        h = int(stats[i, cv2.CC_STAT_HEIGHT])
+        area = int(stats[i, cv2.CC_STAT_AREA])
+        if not (TELEGRAPH_MIN_AREA <= area <= TELEGRAPH_MAX_AREA):
+            continue
+        if w < TELEGRAPH_MIN_DIM or h < TELEGRAPH_MIN_DIM:
+            continue
+        aspect = w / h if w >= h else h / w
+        if aspect > TELEGRAPH_MAX_ASPECT:
+            continue
+        if area / float(w * h) < TELEGRAPH_MIN_FILL:
+            continue
+        if area > best:
+            best = area
+    return best
+
+
+def detect_attack_telegraph(image):
+    """
+    Lightweight (<5 ms) OpenCV/NumPy detector for high-luminance red / gold enemy attack warning
+    flashes inside the central combat arena (excluding HUD edges, bars, timer, and skill cluster).
+
+    Args:
+        image (np.ndarray | None): 1280x720 RGB screenshot
+
+    Returns:
+        str: ``'none'``, ``'red'`` (limit-evade warning), or ``'gold'`` (parry / counter warning)
+    """
+    if image is None or not isinstance(image, np.ndarray) or image.ndim < 3:
+        return 'none'
+    x1, y1, x2, y2 = TELEGRAPH_ROI
+    if image.shape[0] < y2 or image.shape[1] < x2:
+        return 'none'
+    roi = image[y1:y2, x1:x2]
+    r, g, b = roi[..., 0], roi[..., 1], roi[..., 2]
+
+    # Intense crimson/red attack telegraph flash
+    red_mask = cv2.bitwise_and(
+        cv2.bitwise_and(cv2.compare(r, 229, cv2.CMP_GT), cv2.compare(cv2.subtract(r, g), 129, cv2.CMP_GT)),
+        cv2.bitwise_and(cv2.compare(cv2.subtract(r, b), 129, cv2.CMP_GT), cv2.compare(g, 105, cv2.CMP_LT)),
+    )
+    # Intense amber/gold parryable attack telegraph flash
+    gold_mask = cv2.bitwise_and(
+        cv2.bitwise_and(cv2.compare(r, 241, cv2.CMP_GT), cv2.compare(g, 194, cv2.CMP_GT)),
+        cv2.bitwise_and(
+            cv2.bitwise_and(cv2.compare(g, 238, cv2.CMP_LT), cv2.compare(b, 85, cv2.CMP_LT)),
+            cv2.bitwise_and(cv2.compare(cv2.subtract(r, b), 169, cv2.CMP_GT),
+                            cv2.compare(cv2.subtract(r, g), 8, cv2.CMP_GT)),
+        ),
+    )
+
+    red_area = _qualifying_flash_area(red_mask)
+    gold_area = _qualifying_flash_area(gold_mask)
+    if red_area and red_area >= gold_area:
+        return 'red'
+    if gold_area:
+        return 'gold'
+    if red_area:
+        return 'red'
+    return 'none'
+
+
+def boss_break_ratio(image, boss_hp=None):
+    """
+    Measure the top boss break / stagger toughness bar fill ratio in ``[0.0, 1.0]``.
+
+    Args:
+        image (np.ndarray | None): 1280x720 RGB screenshot
+        boss_hp (float | None): Pre-computed ``boss_hp_ratio(image)`` if already measured
+
+    Returns:
+        float | None: Toughness fill ratio, or ``None`` if no top boss HP bar is visible
+    """
+    if image is None or not isinstance(image, np.ndarray) or image.ndim < 3:
+        return None
+    x1, y1, x2, y2 = BOSS_BREAK_BAR
+    if image.shape[0] <= y2 or image.shape[1] <= x2:
+        return None
+    if boss_hp is None:
+        from tasks.combat.boss_catch import boss_hp_ratio
+        boss_hp = boss_hp_ratio(image)
+    if boss_hp is None:
+        return None
+    bar = image[y1:y2 + 1, x1:x2 + 1]
+    r, g, b = bar[..., 0], bar[..., 1], bar[..., 2]
+    # Active break/stagger recovery glow turns the track warm amber/gold
+    gold_cols = ((r > 210) & (g > 155) & (b < 110)).sum(axis=0) >= 2
+    if float(gold_cols.mean()) >= 0.2:
+        return 0.0
+    white_cols = ((r > 180) & (g > 180) & (b > 180)).sum(axis=0) >= 2
+    return round(float(white_cols.mean()), 4)
+
+
+def detect_boss_broken(image, boss_hp=None):
+    """
+    Returns:
+        bool: True when a top boss HP bar is visible and its break/stagger gauge is depleted
+    """
+    ratio = boss_break_ratio(image, boss_hp=boss_hp)
+    return ratio is not None and ratio <= BOSS_BROKEN_THRESHOLD
+
+
+def count_elemental_marks(image):
+    """
+    Count glowing elemental mark orbs (元素印记) displayed directly above the player HP bar.
+    """
+    if image is None or not isinstance(image, np.ndarray) or image.ndim < 3:
+        return 0
+    x1, y1, x2, y2 = ELEMENT_MARK_AREA
+    if image.shape[0] < y2 or image.shape[1] < x2:
+        return 0
+    crop = image[y1:y2, x1:x2]
+    hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
+    vivid = ((hsv[..., 1] >= 120) & (hsv[..., 2] >= 165)).astype(np.uint8) * 255
+    n, _, stats, _ = cv2.connectedComponentsWithStats(vivid)
+    marks = 0
+    for i in range(1, n):
+        w = int(stats[i, cv2.CC_STAT_WIDTH])
+        h = int(stats[i, cv2.CC_STAT_HEIGHT])
+        area = int(stats[i, cv2.CC_STAT_AREA])
+        if area < 65 or not (10 <= h <= 36) or w < 10 or w > 200:
+            continue
+        if w <= 34:
+            if area <= 900 and 0.45 <= w / float(h) <= 2.2:
+                marks += 1
+        else:
+            est = max(2, round(w / 22.0))
+            if area >= est * 65:
+                marks += est
+    return marks
+
+
+def detect_elemental_mark(image):
+    """
+    Returns:
+        bool: True when elemental marks above the HP bar are primed for a burst window
+    """
+    return count_elemental_marks(image) >= ELEMENT_MARK_PRIMED_COUNT
 
 def parse_clock(text):
     """
@@ -340,6 +525,9 @@ class CombatController:
     # True to read CombatClock / CombatWave / CombatDamage into ControlRecord during control_step() (off by default:
     # 3 OCR reads/s stall the controller loop on open-world and timed fights alike)
     control_record_ocr = False
+    # Optional declarative YAML/JSON rotation profile (None keeps the default kit/generic controller 100% unchanged)
+    control_rotation = None
+    _control_rotation_runner = None
     _control_pending = None
     _control_rest = None
     _control_held = False
@@ -357,11 +545,207 @@ class CombatController:
     _control_capture = None
     _control_ended_at = None
     _control_throttle_next = 0.
+    # Combat 2.0: telegraph cooldowns and boss HP-lock tracking
+    _control_evade_until = 0.
+    _control_counter_until = 0.
+    _control_boss_hp = None
+    _control_boss_hp_flat_since = None
+    _control_boss_hp_flat_hits = 0
+    _control_hp_locked = False
+    _control_last_action = ''
     # The enemy locked on to in this fight
     _manual_locked = False
     # Element ids of the enemies of the fight to come, the boss first: the enemy_elements of the stage keywords, set
     # by the task once it selected its stage; () if not known (field fights)
     combat_enemies = ()
+
+    @property
+    def hp_locked(self):
+        """bool: True when boss HP stayed strictly flat under hits for >= HP_LOCK_SECONDS."""
+        return bool(self._control_hp_locked)
+
+    def set_rotation(self, rotation):
+        """
+        Attach or clear a declarative YAML/JSON rotation profile for ``control_step()``.
+
+        Args:
+            rotation (RotationProfile | str | os.PathLike | None): Built-in profile name,
+                ``RotationProfile``, YAML/JSON text or file path, or ``None`` to disable
+        """
+        if rotation is None:
+            self.control_rotation = None
+            self._control_rotation_runner = None
+            return None
+        if isinstance(rotation, RotationProfile):
+            profile = rotation
+        elif (isinstance(rotation, str) and '\n' not in rotation and '\r' not in rotation
+              and not os.path.isfile(rotation)):
+            try:
+                profile = get_builtin_rotation(rotation)
+            except Exception:
+                profile = load_rotation_yaml(rotation)
+        else:
+            profile = load_rotation_yaml(rotation)
+        self.control_rotation = profile
+        self._control_rotation_runner = RotationRunner(profile)
+        return profile
+
+    def control_detect_telegraph(self):
+        """Detect red/gold enemy attack telegraph flashes on the current screenshot."""
+        return detect_attack_telegraph(self.device.image)
+
+    def control_boss_hp(self):
+        """Read top boss HP ratio in [0.0, 1.0], or None if no top boss HP bar is shown."""
+        from tasks.combat.boss_catch import boss_hp_ratio
+        return boss_hp_ratio(self.device.image)
+
+    def control_boss_broken(self, boss_hp=None):
+        """Return True if the top boss's break/stagger gauge is depleted."""
+        return detect_boss_broken(self.device.image, boss_hp=boss_hp)
+
+    def control_elemental_mark(self):
+        """Return True if elemental marks above the player HP bar are primed."""
+        return detect_elemental_mark(self.device.image)
+
+    def _control_update_hp_lock(self, boss_hp, hit_active, now):
+        """
+        Track boss HP deltas across looks: if hits are landing while boss HP stays strictly flat
+        for >= HP_LOCK_SECONDS, enter HP-lock and hold back Ultimate and burst skills until HP drops.
+        """
+        if boss_hp is None or boss_hp <= 0.0:
+            self._control_boss_hp = None
+            self._control_boss_hp_flat_since = None
+            self._control_boss_hp_flat_hits = 0
+            self._control_hp_locked = False
+            return False
+
+        if self._control_boss_hp is None:
+            self._control_boss_hp = boss_hp
+            self._control_boss_hp_flat_since = now if hit_active else None
+            self._control_boss_hp_flat_hits = 1 if hit_active else 0
+            self._control_hp_locked = False
+            return False
+
+        if boss_hp < self._control_boss_hp - HP_LOCK_EPSILON:
+            if self._control_hp_locked:
+                logger.info(f'Boss HP resumed dropping ({self._control_boss_hp:.3f} -> {boss_hp:.3f}): '
+                            f'releasing HP-lock')
+            self._control_boss_hp = boss_hp
+            self._control_boss_hp_flat_since = now if hit_active else None
+            self._control_boss_hp_flat_hits = 1 if hit_active else 0
+            self._control_hp_locked = False
+            return False
+
+        if boss_hp > self._control_boss_hp + 0.05:
+            # New phase / fresh boss bar
+            self._control_boss_hp = boss_hp
+            self._control_boss_hp_flat_since = now if hit_active else None
+            self._control_boss_hp_flat_hits = 1 if hit_active else 0
+            self._control_hp_locked = False
+            return False
+
+        # Strictly flat boss HP
+        if hit_active:
+            if self._control_boss_hp_flat_since is None:
+                self._control_boss_hp_flat_since = now
+            self._control_boss_hp_flat_hits += 1
+            if (now - self._control_boss_hp_flat_since >= HP_LOCK_SECONDS
+                    and self._control_boss_hp_flat_hits >= HP_LOCK_MIN_HITS):
+                if not self._control_hp_locked:
+                    logger.info(f'Boss HP flat at {boss_hp:.3f} for >= {HP_LOCK_SECONDS}s under hits: '
+                                f'HP-locked, holding burst')
+                self._control_hp_locked = True
+        return self._control_hp_locked
+
+    def _control_main_slot(self, now):
+        """Return the main DPS slot if the team is resolved and a dealer can field, else None."""
+        if not self._control_resolved or not self._control_members:
+            return None
+        slot = self._control_slot
+        sides = list(self._control_sides)
+        side_hp = dict(zip(sides, self.team_side_hp()))
+        dealers = [s for s, m in sorted(self._control_members.items()) if not m.profile.is_support]
+        able = [s for s in dealers if s == slot or (s in sides and self._control_can_come(s, side_hp, now))]
+        return self.control_main(able) if able else None
+
+    def _control_resolve_swap_target(self, target, hp, now):
+        """Resolve a declarative rotation swap target ('main' | 'support' | 'next' | 1 | 2 | 3) to a side slot."""
+        sides = [s for s in self._control_sides if s is not None]
+        if not sides:
+            return None
+        side_hp = dict(zip(self._control_sides, self.team_side_hp()))
+        available = [s for s in sides if self._control_can_come(s, side_hp, now)]
+        if not available:
+            return None
+        if isinstance(target, int):
+            return target if target in available else None
+        if target == 'main':
+            main = self._control_main_slot(now)
+            return main if main in available else None
+        if target == 'support':
+            if self._control_members:
+                for s in available:
+                    member = self._control_members.get(s)
+                    if member is not None and member.profile.is_support:
+                        return s
+            return max(available, key=lambda s: -1. if side_hp.get(s) is None else side_hp[s])
+        # 'next': pick the next available side slot
+        return available[0]
+
+    def _control_exec_rotation(self, step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now):
+        """Execute one ``RotationStep`` chosen by ``RotationRunner``."""
+        from tasks.combat.field import FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_SKILL, FIGHT_ULTIMATE
+        if step is None:
+            self.control_release()
+            self.control_tap(FIGHT_ATTACK)
+            return 'attack'
+        kind = step.action
+        if kind == 'evade':
+            self.control_release()
+            self.control_tap(FIGHT_EVADE)
+            self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
+            return 'evade'
+        if kind == 'counter':
+            self.control_release()
+            self.control_tap(FIGHT_COUNTER)
+            self._control_counter_until = now + TELEGRAPH_COUNTER_COOLDOWN
+            return 'counter'
+        if kind == 'ultimate' and not suppress_burst and self._control_wants('ultimate', ultimate, now):
+            self.control_release()
+            self.control_tap(FIGHT_ULTIMATE)
+            self._control_sent('ultimate', now)
+            return 'ultimate'
+        if kind == 'kibo_skill' and not suppress_burst and self._control_wants('kibo', kibo, now):
+            self.control_release()
+            self.control_tap(FIGHT_KIBO)
+            self._control_sent('kibo', now)
+            return 'kibo'
+        if kind == 'skill' and not hp_locked:
+            self.control_release()
+            if member is not None:
+                self.control_skill_tap(member, reading, now)
+            else:
+                self.control_tap(FIGHT_SKILL)
+            self._field_skill.reset()
+            return 'skill'
+        if kind == 'swap':
+            target_slot = self._control_resolve_swap_target(step.target, hp, now)
+            if target_slot is not None and self.control_switch_to(target_slot, now):
+                return 'switch'
+            if step.target in ('next', 'support') and self.field_switch(hp):
+                self.control_release()
+                self._manual_locked = False
+                self._control_transit = now + SWITCH_ACK
+                return 'switch'
+        if kind == 'hold_attack':
+            self.control_hold()
+            return 'hold'
+        if kind == 'wait':
+            self.control_release()
+            return 'wait'
+        self.control_release()
+        self.control_tap(FIGHT_ATTACK)
+        return 'attack'
 
     def combat_enemy_elements(self):
         """
@@ -417,6 +801,20 @@ class CombatController:
         self._control_held = False
         self._control_last = 0.
         self._control_throttle_next = 0.
+        self._control_evade_until = 0.
+        self._control_counter_until = 0.
+        self._control_boss_hp = None
+        self._control_boss_hp_flat_since = None
+        self._control_boss_hp_flat_hits = 0
+        self._control_hp_locked = False
+        self._control_last_action = ''
+        if self.control_rotation is not None:
+            if self._control_rotation_runner is None or self._control_rotation_runner.profile != self.control_rotation:
+                self.set_rotation(self.control_rotation)
+            else:
+                self._control_rotation_runner.reset()
+        else:
+            self._control_rotation_runner = None
         self.control_reset_reads()
         self._control_grab()
         self._control_open_log()
@@ -505,6 +903,8 @@ class CombatController:
             'clock_first': record.clock_first, 'clock_last': record.clock_last,
             'team': {slot: member.name for slot, member in sorted((self._control_members or {}).items())},
             'generic': self._control_generic,
+            'hp_locked': self._control_hp_locked,
+            'rotation': self.control_rotation.name if isinstance(self.control_rotation, RotationProfile) else None,
         }
 
     """
@@ -1105,7 +1505,8 @@ class CombatController:
             str: The input made
         """
         from tasks.combat.field import (
-            FIELD_SWITCH_HP, FIGHT_ATTACK, FIGHT_KIBO, FIGHT_LOCKON, FIGHT_SKILL, FIGHT_ULTIMATE, JOYSTICK_RADIUS,
+            FIELD_SWITCH_HP, FIGHT_ATTACK, FIGHT_COUNTER, FIGHT_EVADE, FIGHT_KIBO, FIGHT_LOCKON, FIGHT_SKILL,
+            FIGHT_ULTIMATE, JOYSTICK_RADIUS,
         )
         now = time.time()
         record = self._control_record
@@ -1121,6 +1522,15 @@ class CombatController:
             clock = wave = damage = None
         hp = self.hp_ratio() if self.is_hp_bar() else None
         combo = self.is_combo()
+        # Combat 2.0 observations: telegraph flash, boss HP-lock, break gauge, elemental marks
+        telegraph = 'none' if approach else self.control_detect_telegraph()
+        boss_hp = None if approach else self.control_boss_hp()
+        hit_active = bool(combo or self._control_last_action in OFFENSIVE_ACTIONS)
+        hp_locked = self._control_update_hp_lock(boss_hp, hit_active, now)
+        boss_broken = (not approach) and (not hp_locked) and self.control_boss_broken(boss_hp=boss_hp)
+        mark_primed = (not approach) and (not hp_locked) and hp is not None and self.control_elemental_mark()
+        suppress_burst = bool(no_burst or hp_locked)
+        burst_window = (not suppress_burst) and (not throttle) and (boss_broken or mark_primed)
         # The energy of the member on the field, recorded: members come back with their ultimate charged
         ultimate_fill = self.control_ultimate_fill() if hp is not None else None
         ultimate = self.is_ultimate_ready()
@@ -1142,12 +1552,14 @@ class CombatController:
             # The HUD shown: no HP bar is an animation over it, its skill button too
             reading = self.control_skill_reading(member) if hp is not None else None
             member.reading = reading
-            skill = self.control_skill_due(member, reading, now) if not throttle else False
+            skill = self.control_skill_due(member, reading, now) if (not throttle and not hp_locked) else False
         else:
-            skill = (not throttle and self._field_skill.reached()
+            skill = (not throttle and not hp_locked and self._field_skill.reached()
                      and now - self._control_arrived >= IDENTIFY_WAIT and now >= self._control_transit)
-        plan = self.control_plan(member, now, ultimate=ultimate and not no_burst) if (
+        plan = self.control_plan(member, now, ultimate=ultimate and not suppress_burst) if (
             not approach and not throttle) else None
+        main_slot = (self._control_main_slot(now)
+                     if (burst_window or self._control_rotation_runner is not None) else None)
         # A held attack: the empowered attacks of a state (涂山小玉 与君结缘), a heavy attack derived after a skill
         state_hold = self.control_state_hold and member is not None and member.profile.state_hold \
             and now < member.state_until - STATE_MARGIN
@@ -1155,7 +1567,7 @@ class CombatController:
             self.control_attack == 'hold' or state_hold
             or (now < self._control_followup and self._control_followup_hold)
         )
-        if not hold:
+        if not hold and self._control_rotation_runner is None:
             self.control_release()
 
         action = 'attack'
@@ -1163,12 +1575,62 @@ class CombatController:
             self.control_release()
             self.joystick_hold(dx=0, dy=-JOYSTICK_RADIUS, duration=1.)
             action = 'approach'
+        elif self._control_rotation_runner is not None and not throttle:
+            state = RotationState(
+                now=now,
+                ult_ready=bool(ultimate and not suppress_burst and self._control_wants('ultimate', ultimate, now)),
+                skill_ready=bool(skill and not hp_locked),
+                kibo_ready=bool(kibo and not suppress_burst and self._control_wants('kibo', kibo, now)),
+                hp_locked=hp_locked,
+                telegraph=telegraph,
+                boss_broken=boss_broken,
+                mark_primed=mark_primed,
+                low_hp=bool(hp is not None and hp < FIELD_SWITCH_HP),
+                active_slot=self._control_slot,
+                main_slot=main_slot,
+            )
+            step = self._control_rotation_runner.next_action(state)
+            action = self._control_exec_rotation(
+                step, member, reading, hp, ultimate, kibo, skill, suppress_burst, hp_locked, now,
+            )
+        elif telegraph == 'red' and now >= self._control_evade_until:
+            # Red telegraph flash: trigger evade / sprint-dodge for limit evade (极限闪避)
+            self.control_release()
+            self.control_tap(FIGHT_EVADE)
+            self._control_evade_until = now + TELEGRAPH_EVADE_COOLDOWN
+            action = 'evade'
+        elif telegraph == 'gold' and not throttle and now >= self._control_counter_until:
+            # Gold telegraph flash: trigger counter / parry (反制)
+            self.control_release()
+            self.control_tap(FIGHT_COUNTER)
+            self._control_counter_until = now + TELEGRAPH_COUNTER_COOLDOWN
+            action = 'counter'
         elif ((hp is not None and hp < FIELD_SWITCH_HP)
               or (not throttle and self._control_generic)) and self.field_switch(hp):
             # A low member goes out at once (the healthiest comes in), and the generic rotation of a team not known
             self.control_release()
             self._manual_locked = False
             self._control_transit = now + SWITCH_ACK
+            action = 'switch'
+        elif burst_window and self._control_wants('ultimate', ultimate, now):
+            # Burst window (broken boss or primed elemental mark): Ultimate -> Resonance Skill -> Kibo -> Main DPS
+            self.control_tap(FIGHT_ULTIMATE)
+            self._control_sent('ultimate', now)
+            action = 'ultimate'
+        elif burst_window and skill:
+            if member is not None:
+                self.control_skill_tap(member, reading, now)
+            else:
+                self.control_tap(FIGHT_SKILL)
+            self._field_skill.reset()
+            action = 'skill'
+        elif burst_window and self._control_wants('kibo', kibo, now):
+            self.control_tap(FIGHT_KIBO)
+            self._control_sent('kibo', now)
+            action = 'kibo'
+        elif (burst_window and main_slot is not None and main_slot != self._control_slot
+              and now - self._control_arrived >= FIELD_STAY and 'switch' not in self._control_pending
+              and self.control_switch_to(main_slot, now)):
             action = 'switch'
         elif plan is not None and self.control_switch_to(plan, now):
             action = 'switch'
@@ -1191,11 +1653,11 @@ class CombatController:
             else:
                 self.control_tap(FIGHT_ATTACK)
                 action = 'followup'
-        elif not no_burst and self._control_wants('ultimate', ultimate, now):
+        elif not suppress_burst and self._control_wants('ultimate', ultimate, now):
             self.control_tap(FIGHT_ULTIMATE)
             self._control_sent('ultimate', now)
             action = 'ultimate'
-        elif not no_burst and self._control_wants('kibo', kibo, now):
+        elif not suppress_burst and self._control_wants('kibo', kibo, now):
             self.control_tap(FIGHT_KIBO)
             self._control_sent('kibo', now)
             action = 'kibo'
@@ -1216,6 +1678,7 @@ class CombatController:
                 action = 'hold'
             else:
                 self.control_tap(FIGHT_ATTACK)
+        self._control_last_action = action
         record.count(record.actions, action)
         self.device.stuck_record_clear()
         self._control_write([round(now - record.start, 3), round(record.gaps[-1], 3) if record.gaps else '',
