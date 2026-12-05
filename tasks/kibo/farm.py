@@ -469,20 +469,55 @@ class KiboFarmMixin:
     """
     Continuous targeted species farming loop mixed into `KiboCatch`.
     """
+    _farm_target_spot = None
+    _farm_boss_engaged = False
+
+    def _farm_engaged_target_boss(self):
+        spot = self._farm_target_spot
+        if spot is None or spot.kind != 'boss':
+            return False
+        from tasks.combat.boss_catch import boss_hp_ratio
+        if boss_hp_ratio(self.device.image) is not None:
+            return True
+        here = getattr(self.minimap, 'position', None)
+        plane = getattr(self.minimap, 'plane', 0)
+        return plane == spot.plane and here is not None and math.dist(here, spot.position) <= 45.0
+
+    def handle_world_combat(self):
+        if self._farm_engaged_target_boss():
+            logger.info(f'Target boss {self._farm_target_spot.detail} aggroed during approach, handing off to catch')
+            self._farm_boss_engaged = True
+            return False
+        return super().handle_world_combat()
+
+    def handle_walk_combat(self):
+        if self._farm_engaged_target_boss():
+            logger.info(f'Target boss {self._farm_target_spot.detail} aggroed during walk, handing off to catch')
+            self._farm_boss_engaged = True
+            return False
+        return super().handle_walk_combat()
 
     def farm_goto_spot(self, spot):
         """
         Navigate to `spot` unless already standing within `AT_SPOT_METRES` on the same map.
 
         Returns:
-            bool: True if arrived at `spot`
+            bool: True if arrived at `spot` (or engaged target boss during approach)
         """
         here = getattr(self.minimap, 'position', None)
         plane = getattr(self.minimap, 'plane', 0)
         if plane == spot.plane and here is not None and math.dist(here, spot.position) <= AT_SPOT_METRES:
             return True
-        threshold = 3.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
-        return bool(self.world_goto(spot.plane, spot.position, threshold=threshold))
+        threshold = 10.0 if spot.kind == 'boss' else self.STOP_THRESHOLD
+        height = (getattr(spot.boss, 'height', None) or None) if spot.boss is not None else None
+        self._farm_target_spot = spot if spot.kind == 'boss' else None
+        self._farm_boss_engaged = False
+        try:
+            arrived = bool(self.world_goto(spot.plane, spot.position, threshold=threshold, height=height))
+            return arrived or self._farm_boss_engaged
+        finally:
+            self._farm_target_spot = None
+            self._farm_boss_engaged = False
 
     def farm_wild_spot(self, spot, card='cheapest', reserve=5, max_throws=5):
         """
@@ -545,7 +580,7 @@ class KiboFarmMixin:
         """
         logger.hr(f'Kibo farm: {species_spec} ({method}, family={family}, target={count})', level=2)
         if sleep_fn is None:
-            sleep_fn = self.device.sleep
+            sleep_fn = time.sleep
 
         locked = set(getattr(self, 'teleport_locked', ()))
         if not getattr(self.config, 'is_template_config', False):

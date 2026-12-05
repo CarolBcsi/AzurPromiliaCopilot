@@ -207,23 +207,22 @@ def aim_sweep(left=300, right=210, step=12, rows=(0, 24)):
         yield dx, top
 
 
-def boss_aim_sweep(left=300, right=210, step=16):
+def boss_aim_sweep(left=252, right=204, step=36):
     """
-    Crosshair aim sweep for plate-less WorldBoss / elite catches: starts with tight rings around straight ahead
-    (the character is already facing/locked onto the boss), then sweeps horizontally across high/mid/low rows
-    to handle flying bosses (`森彩灵蝶`, `怯影之翼`) as well as grounded bosses.
+    Fast crosshair aim sweep for plate-less WorldBoss / elite catches (~9 s max): starts with a tight ring
+    around straight ahead (character is facing/locked onto the boss), then sweeps horizontally across mid
+    and elevated rows to catch flying bosses (`森彩灵蝶`, `怯影之翼`) without standing still for 35+ s.
 
     Yields:
         tuple[int, int]: (dx, dy) finger px from throw button origin
     """
     near = [
-        (0, -18), (0, 24), (18, 0), (-18, 0),
-        (18, -18), (-18, -18), (18, 24), (-18, 24),
-        (36, 0), (-36, 0), (36, -18), (-36, -18),
+        (0, -18), (0, 24), (24, 0), (-24, 0),
+        (24, -18), (-24, -18), (24, 24), (-24, 24),
     ]
     for pt in near:
         yield pt
-    for dy in (0, -18, 24):
+    for dy in (0, -18):
         for dx in range(48, right + 1, step):
             yield dx, dy
         for dx in range(-48, -left - 1, -step):
@@ -519,6 +518,8 @@ class KiboCatchUI(UI):
         timeout = Timer(5, count=10).start()
         scrolls = 0
         last_sig = None
+        empty_confirm = 0
+        clicked = False
         want_high = card == 'boss' or card in ('purple', 'gold') or (
             isinstance(card, (tuple, list)) and any(f in ('purple', 'gold') for f in card)
         )
@@ -529,10 +530,18 @@ class KiboCatchUI(UI):
             slots = self.starlink_cards()
             if not slots:
                 continue
+            # Mid-selection animation shrinks the old CARD_BIG and grows the new one so neither matches for ~0.4s
+            if not any(s.selected for s in slots):
+                continue
             stock = self.kibo_card_stock()
             self._last_slot_cards = stock.update_slots(slots)
             want = self.card_choose(slots, card=card, reserve=reserve)
             if want is None:
+                if clicked:
+                    # Wait for the newly clicked card's animation to settle before concluding it vanished
+                    empty_confirm += 1
+                    if empty_confirm < 2:
+                        continue
                 sig = tuple((s.family, s.count) for s in slots)
                 if want_high and len(slots) >= 5 and scrolls < 2 and sig != last_sig:
                     # Cheaper cards can push purple/gold below the 5-slot viewport
@@ -540,15 +549,20 @@ class KiboCatchUI(UI):
                     if not stock.known or boss_card_families(card=card, stock_record=stock, reserve=reserve):
                         last_sig = sig
                         scrolls += 1
+                        empty_confirm = 0
                         builder = TouchBuilder(self.device, contact=0)
                         builder.down(48, 480).commit().wait(60)
                         builder.move(48, 220).commit().wait(120)
                         builder.up().commit().wait(200)
                         builder.send()
                         continue
+                empty_confirm += 1
+                if empty_confirm < 2:
+                    continue
                 stock.save()
                 logger.warning(f'No {card} card with more than {reserve} left')
                 return None
+            empty_confirm = 0
             if want.selected:
                 stock.save()
                 logger.info(f'Card selected: {want}')
@@ -556,6 +570,7 @@ class KiboCatchUI(UI):
             if self.get_interval_timer(want.button, interval=2).reached():
                 self.device.click(want.button)
                 self.interval_reset(want.button, interval=2)
+                clicked = True
         return None
 
     def starlink_card_count(self):
@@ -624,6 +639,8 @@ class KiboCatchUI(UI):
         for offset in sweep:
             hold.move(offset)
             trail.append(offset)
+            if len(trail) % 10 == 0 and hasattr(self.device, 'stuck_record_clear'):
+                self.device.stuck_record_clear()
             self.device.screenshot()
             if not self.is_target_locked():
                 continue
@@ -926,6 +943,8 @@ class KiboCatchUI(UI):
         throw_timer = Timer(3, count=6)
         # Back on the world HUD after a throw, the notice of the catch follows the StarLink banner
         notice_timer = Timer(6, count=12)
+        # Bound waiting on an interrupted transition when exiting with a known result (e.g. boss knockback)
+        exit_timer = Timer(8, count=16)
         for _ in self.loop(skip_first=skip_first_screenshot):
             if result is not None and self.is_in_main():
                 break
@@ -959,10 +978,16 @@ class KiboCatchUI(UI):
                 continue
             notice_timer.clear()
             if not self.is_in_starlink():
-                # The star-link playing over the HUD, a popup
+                # The star-link playing over the HUD, a popup, or knocked out of star-link mode
                 if self.ui_additional():
                     continue
+                if result is not None:
+                    exit_timer.start()
+                    if exit_timer.reached():
+                        logger.warning(f'Star-link exit timed out with result={result}, returning')
+                        break
                 continue
+            exit_timer.clear()
             # In star-link mode
             refuse_timer.clear()
             if result is not None:

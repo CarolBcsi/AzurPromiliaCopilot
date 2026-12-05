@@ -329,6 +329,7 @@ class BossCatchMixin:
         throw_results = []
         shiny_starlink = False
         skip_next_weaken = False
+        realigns = 0
         shiny_info = {'name': '', 'screenshot': ''}
 
         def _on_shiny(name, screenshot=''):
@@ -416,6 +417,11 @@ class BossCatchMixin:
                         cards_spent=throws_spent,
                         throw_results=throw_results,
                     )
+                if catch_res == 'none' and not shiny_starlink and realigns < 1:
+                    logger.info(f'Boss {boss.cn} out of crosshair, re-locking once via field_fight')
+                    realigns += 1
+                    skip_next_weaken = False
+                    continue
                 if catch_res in ('refused', 'none', 'missed'):
                     return BossCatchOutcome(
                         status=catch_res,
@@ -426,8 +432,15 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
 
-                # Back on world HUD after escape: verify boss state and shiny guard
+                # Back on world HUD after escape: wait briefly for the top boss HP bar to settle
                 hp = boss_hp_ratio(self.device.image)
+                if hp is None and hasattr(self.device, 'screenshot'):
+                    for _ in range(5):
+                        time.sleep(0.3)
+                        self.device.screenshot()
+                        hp = boss_hp_ratio(self.device.image)
+                        if hp is not None:
+                            break
                 if hp is None:
                     logger.info(f'Boss {boss.cn} HP bar gone after throw without capture -> died')
                     return BossCatchOutcome(

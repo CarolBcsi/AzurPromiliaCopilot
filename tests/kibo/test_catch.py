@@ -188,4 +188,4 @@ class TestSweep:
         assert points[0] == (0, -18)
         assert max(p[0] for p in points) <= 210 and min(p[0] for p in points) >= -300
         assert {p[1] for p in points} == {-18, 0, 24}
-        assert len(points) > 12
+        assert 12 < len(points) <= 45

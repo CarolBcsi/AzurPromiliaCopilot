@@ -354,7 +354,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 combo = self.is_combo()
                 seen, last_bars = bars and last_bars, bars
                 kibo, last_plates = plates and last_plates, plates
-                if seen or auto or combo:
+                boss_active = boss_hp is not None and boss_seen >= 2
+                if seen or boss_active or auto or combo:
                     fought = True
                     idle.clear()
                     if plates and not kibo:
@@ -426,6 +427,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     break
                 dx, dy, duration = WALK_SPIRAL[holds]
                 holds += 1
+                self.device.stuck_record_clear()
                 self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
                 locked = False
                 engage = Timer(6, count=3).start()
