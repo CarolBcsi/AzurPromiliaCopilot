@@ -49,8 +49,8 @@
         "group": "WorldExplore",
         "arg": "Categories",
         "dt": "filter-order",
-        "value": ["astraxiom", "wumi", "readable"],
-        "option": ["astraxiom", "wumi", "readable"],
+        "value": ["astraxiom", "wumi", "readable", "scenic", "puzzle", "kibo_egg"],
+        "option": ["astraxiom", "wumi", "readable", "scenic", "puzzle", "kibo_egg"],
         "layout": "vert"
       },
       "IncludeChests": {

@@ -35,14 +35,18 @@ from alasio.logger import logger
 from assets.base.page.asset import MENU_CLOSE
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
-from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_WALK, ChestOpen, node_heights, reachable
+from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.map.keywords import (
     MapPlane,
     WorldInteraction_2,
     WorldInteraction_3,
+    WorldInteraction_6,
+    WorldInteraction_30,
+    WorldInteraction_36,
     WorldInteraction_39,
     WorldInteraction_70,
+    WorldInteraction_72,
     WorldInteraction_114,
     WorldInteraction_4109,
     WorldInteraction_4111,
@@ -54,6 +58,7 @@ from tasks.map.keywords import (
     WorldInteraction_10031,
 )
 from tasks.map.keywords.classes import closed_gates
+from tasks.map.route.extra import puzzle_spawner_meta, reborn_egg_targets, scenic_targets
 from tasks.map.route.planner import plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
@@ -65,8 +70,11 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 COLLECTIBLE_PLANES = (100000, 101000)
 # Default collectible categories harvested by WorldCollectibles
 DEFAULT_CATEGORIES = ('astraxiom', 'wumi', 'readable')
-# All collectible categories tracked by explore_progress_summary()
+# Core collectible categories tracked by explore_progress_summary()
 PROGRESS_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'chest')
+# Full open-world exploration categories supported by WorldExplore (including map puzzles, scenic points, wild eggs)
+PUZZLE_OBJECT_KINDS = ('kibo_puzzle', 'spirit_puzzle', 'creature_puzzle')
+ALL_EXPLORE_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'kibo_egg', 'chest')
 
 # Ground-only safety bounds when 3D flight is unavailable (matches Chest's conservative filter)
 COLLECTIBLE_HEIGHT_LIMIT = CHEST_HEIGHT_LIMIT
@@ -77,13 +85,25 @@ COLLECTIBLE_WALK = CHEST_WALK
 #   on a single flying end=True waypoint instead of splitting into a slow ground approach)
 # - readable interact 4150 / 10030: range 1.5 m (阅读)
 # - wumi interact 1006: range 3.0 m
+# - scenic interact 72: range 1.0 m (景观点 blue light beam — live-calibrated: 1.4 m was outside trigger!)
+# - kibo_egg interact 30: range 1.0 m (神秘的蛋？？)
+# - puzzle interact 1004: range 7.5 m (golden-halo Kibo auto-solve button lights up within ~4 m)
 ASTRAXIOM_THRESHOLD = 2.0
 READABLE_THRESHOLD = 1.2
 WUMI_THRESHOLD = 1.8
+SCENIC_THRESHOLD = 0.8
+EGG_THRESHOLD = 0.8
+PUZZLE_THRESHOLD = 2.5
 
 # Book / note / tablet reader overlay close button (live-verified on 1280x720 兽人村民写给朋友的字条):
 # dark circular disc with a white 4-point star X; Android KEY_BACK is ignored on this overlay.
 READABLE_CLOSE = ClickButton((1114, 82, 1152, 118), name='READABLE_CLOSE')
+# Map Kibo Puzzle live-calibrated controls (verified on 菜鸡喷泉 & 石壶嫩苗):
+# Standing within ~4 m lights up the Kibo skill slot at (970, 404) with a bright golden halo and shows the
+# bottom-center prompt '打开奇波轮盘,使用更多奇波技能进行解谜'.
+KIBO_PUZZLE_BUTTON = ClickButton((942, 376, 998, 432), name='KIBO_PUZZLE_BUTTON')
+OCR_PUZZLE_HINT = Ocr((470, 526, 820, 566), name='OCR_PUZZLE_HINT')
+OCR_EGG_PROMPT = Ocr((720, 150, 1080, 560), name='OCR_EGG_PROMPT')
 # Vertical climb thresholds for 3D leg prioritization (metres)
 EXTREME_CLIMB_METRES = 60.0
 CLIMB_SPEED_MPS = 3.0
@@ -115,16 +135,40 @@ READABLE_INTERACTIONS = [
     WorldInteraction_39,     # 调查 (fallback)
     WorldInteraction_4114,   # 查看 (fallback)
 ]
+SCENIC_INTERACTIONS = [
+    WorldInteraction_72,     # 景观点 (range 1.0)
+    WorldInteraction_6,      # 拍照点 (range 2.0)
+    WorldInteraction_36,     # 拍摄 (range 2.0)
+    WorldInteraction_2,      # 调查 (fallback)
+    WorldInteraction_3,      # 调查 (fallback)
+    WorldInteraction_39,     # 调查 (fallback)
+]
+EGG_INTERACTIONS = [
+    WorldInteraction_30,     # 神秘的蛋？？ (range 1.0)
+]
+PUZZLE_INTERACTIONS = [
+    WorldInteraction_2,      # 调查
+    WorldInteraction_3,      # 调查
+    WorldInteraction_39,     # 调查
+    WorldInteraction_4114,   # 查看
+]
 
-# Exploration EXP per collectible object (tables-3325092/explore.json, exploreType 7 filler 101):
+# Exploration EXP per collectible object (tables-3325092/explore.json, exploreType 4 & 7):
 # - astraxiom (objectType 37, 星律): 15 exp
 # - wumi (objectType 163, 发现乌咪): 15 exp
-# - readable (书籍): 0 map explore exp (grants library codex entry + statusReward items)
-# - chest (野外宝箱): 0 map explore exp in explore.json (grants weekly quest progress + loot)
+# - scenic (exploreType 4, 景观点): 10 exp
+# - puzzle (objectType 161/162/18, 奇波解谜/息灵解谜): 10 exp
+# - readable (书籍) / kibo_egg (野外奇波蛋) / chest (野外宝箱): 0 map explore exp (codex/eggs/loot)
 COLLECTIBLE_EXPLORE_EXP = {
     'astraxiom': 15,
     'wumi': 15,
+    'scenic': 10,
+    'puzzle': 10,
+    'kibo_puzzle': 10,
+    'spirit_puzzle': 10,
+    'creature_puzzle': 10,
     'readable': 0,
+    'kibo_egg': 0,
     'chest': 0,
 }
 
@@ -161,8 +205,10 @@ def normalize_categories(categories: Iterable[str]) -> tuple:
     """
     out = []
     for cat in categories:
-        if cat not in PROGRESS_CATEGORIES:
-            raise ValueError(f'Unknown collectible category: {cat!r} (expected one of {PROGRESS_CATEGORIES})')
+        if cat not in ALL_EXPLORE_CATEGORIES:
+            raise ValueError(
+                f'Unknown collectible category: {cat!r} (expected one of {ALL_EXPLORE_CATEGORIES})'
+            )
         if cat not in out:
             out.append(cat)
     return tuple(out)
@@ -253,6 +299,35 @@ def is_book_reader_close_button(image) -> bool:
         return False
     white_outer = int(((outer[:, 0] > 205) & (outer[:, 1] > 205) & (outer[:, 2] > 205)).sum())
     return white_outer < 120
+
+
+def is_puzzle_button_ready(image, threshold: int = 160, quadrant_min: int = 20) -> bool:
+    """
+    Detect the bright golden-yellow circular halo glowing around `KIBO_PUZZLE_BUTTON` center `(970, 404)`
+    when standing next to an unsolved `kibo_puzzle` / `spirit_puzzle` / `creature_puzzle`.
+    Requires golden pixels in all four quadrants of the ring so bright terrain cannot false-trigger.
+    Live-calibrated on 菜鸡喷泉 & 石壶嫩苗.
+    """
+    if image is None or getattr(image, 'ndim', 0) < 3:
+        return False
+    if image.shape[0] < 460 or image.shape[1] < 1030:
+        return False
+    import cv2
+    crop = image[352:456, 918:1022]
+    hsv = cv2.cvtColor(crop, cv2.COLOR_RGB2HSV)
+    yy, xx = np.ogrid[:crop.shape[0], :crop.shape[1]]
+    dy = yy - 52
+    dx = xx - 52
+    dist2 = dx * dx + dy * dy
+    ring = (dist2 >= 30 ** 2) & (dist2 <= 48 ** 2)
+    gold = ring & (hsv[:, :, 0] >= 15) & (hsv[:, :, 0] <= 42) & (hsv[:, :, 1] >= 45) & (hsv[:, :, 2] >= 200)
+    if int(gold.sum()) < threshold:
+        return False
+    q1 = int((gold & (dx >= 0) & (dy < 0)).sum())
+    q2 = int((gold & (dx < 0) & (dy < 0)).sum())
+    q3 = int((gold & (dx < 0) & (dy >= 0)).sum())
+    q4 = int((gold & (dx >= 0) & (dy >= 0)).sum())
+    return min(q1, q2, q3, q4) >= quadrant_min
 
 
 def collectible_leg_value(leg, record=None) -> float:
@@ -469,12 +544,16 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
     @cached_property
     def collected_counts(self) -> Dict[str, int]:
         """Per-category collectible counts completed in this run."""
-        return {cat: 0 for cat in PROGRESS_CATEGORIES}
+        return {cat: 0 for cat in ALL_EXPLORE_CATEGORIES}
 
     def route_threshold(self, stop):
         """
-        Tighter arrival radius for collectibles whose interaction range is 1.5 m (`astraxiom`, `readable`)
-        or 3.0 m (`wumi`). `World.route_walk()` automatically slows to walk speed for the final metres.
+        Category-specific arrival radius matching exact world_interact ranges:
+        - astraxiom: 2.0 m (single flying end=True waypoint)
+        - readable: 1.2 m (range 1.5 m)
+        - wumi: 1.8 m (range 3.0 m)
+        - scenic / kibo_egg: 0.8 m (range 1.0 m; live-calibrated: 1.4 m misses scenic beam)
+        - kibo_puzzle / spirit_puzzle / creature_puzzle: 2.5 m (golden halo triggers within ~4 m)
         """
         kind = stop.target.kind if stop.target is not None else stop.kind
         if kind == 'astraxiom':
@@ -483,6 +562,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             return READABLE_THRESHOLD
         if kind == 'wumi':
             return WUMI_THRESHOLD
+        if kind == 'scenic':
+            return SCENIC_THRESHOLD
+        if kind == 'kibo_egg':
+            return EGG_THRESHOLD
+        if kind in PUZZLE_OBJECT_KINDS or kind == 'puzzle':
+            return PUZZLE_THRESHOLD
         return super().route_threshold(stop)
 
     def collectible_flight_enabled(self, plane) -> bool:
@@ -523,7 +608,20 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             allow_flight = self.collectible_flight_enabled(pid)
 
         gates = self.nav_gates_closed(pid)
-        selected = select_targets(pid, categories=cats)
+        selected = []
+        obj_cats = []
+        for cat in cats:
+            if cat == 'puzzle':
+                obj_cats.extend(PUZZLE_OBJECT_KINDS)
+            elif cat == 'scenic':
+                selected.extend(scenic_targets(pid))
+            elif cat == 'kibo_egg':
+                obj_cats.append('kibo_egg')
+                selected.extend(reborn_egg_targets(pid))
+            else:
+                obj_cats.append(cat)
+        if obj_cats:
+            selected = select_targets(pid, categories=obj_cats) + selected
         if record is not None:
             selected = record.filter(selected)
         candidates = [t for t in selected if not any(g.covers(*t.position) for g in gates)]
@@ -756,6 +854,132 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         self.collected_counts['readable'] += 1
         return DONE
 
+    def collect_scenic(self, stop) -> str:
+        """
+        Trigger a Scenic Photo Point (`景观点`, exploreType=4, 10 EXP each, interactRange=1.0 m).
+        Taps the `景观点` / `拍照点` / `拍摄` row, handles any camera / discovery overlay cleanly back to
+        `page_main`, and returns `DONE`.
+        """
+        logger.info(f'Collect scenic point at {stop}')
+        if not self.is_in_main():
+            if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.READABLE_SETTLE):
+                return FAILED
+            self.collected_counts['scenic'] += 1
+            return DONE
+
+        tapped = self.interact_until_gone(
+            SCENIC_INTERACTIONS,
+            wait=self.WUMI_ROW_WAIT,
+            taps=self.COLLECT_TAPS,
+            retap=self.COLLECT_RETAP,
+            settle=self.READABLE_SETTLE,
+        )
+        self.device.screenshot()
+        if not self.is_in_main():
+            if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.READABLE_SETTLE):
+                return FAILED
+        if tapped or self.interact_row(SCENIC_INTERACTIONS) is None:
+            self.collected_counts['scenic'] += 1
+            return DONE
+        logger.warning(f'Scenic point at {stop}: interaction row stays')
+        return FAILED
+
+    def collect_kibo_egg(self, stop) -> str:
+        """
+        Pick up a wild Kibo Egg (`神秘的蛋？？`, world_interact 30, interactRange=1.0 m).
+        Supports both standard `WorldInteraction_30` rows and OCR fallback for `神秘的蛋` / `奇波蛋`.
+        """
+        logger.info(f'Collect wild kibo egg at {stop}')
+        wait_timer = Timer(2.5, count=3).start()
+        tapped = 0
+        for _ in self.loop(timeout=10):
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
+                self.collected_counts['kibo_egg'] += 1
+                return DONE
+            row = self.interact_row(EGG_INTERACTIONS)
+            if row is None:
+                for res in OCR_EGG_PROMPT.detect_and_ocr(self.device.image):
+                    if '神秘的蛋' in res.ocr_text or '奇波蛋' in res.ocr_text:
+                        row = res.button
+                        break
+            if row is not None:
+                if tapped >= self.COLLECT_TAPS:
+                    logger.warning(f'KiboEgg at {stop}: prompt stays after {tapped} taps')
+                    return FAILED
+                self.device.click(row)
+                tapped += 1
+                wait_timer.reset()
+                continue
+            if tapped:
+                self.collected_counts['kibo_egg'] += 1
+                return DONE
+            if wait_timer.reached():
+                # Respawning egg nest (20/51 or 30/47 active per 3-day cycle) not spawned right now
+                logger.info(f'KiboEgg at {stop}: no egg active at this nest right now')
+                return DONE
+        return DONE
+
+    def collect_puzzle(self, stop) -> str:
+        """
+        Solve an open-world Kibo / Spirit / Creature puzzle (`kibo_puzzle`, `spirit_puzzle`, `creature_puzzle`,
+        10 EXP each, 177 total across 新芽山谷 & 弗利斯城邦).
+        Live-calibrated on 菜鸡喷泉 & 石壶嫩苗: standing within ~4 m illuminates the golden-halo auto-solve
+        Kibo button at `(970, 404)` and displays `'打开奇波轮盘,使用更多奇波技能进行解谜'`.
+        Taps the glowing button, settles the completion animation, and opens any spawned reward chest.
+        """
+        spawner = stop.target.spawner if stop.target is not None else 0
+        meta = puzzle_spawner_meta(spawner) if spawner else None
+        desc = f"{meta['name']}({meta['element']})" if meta and meta.get('name') else str(stop)
+        logger.info(f'Collect puzzle {desc} at {stop}')
+
+        wait_timer = Timer(2.5, count=3).start()
+        tapped = 0
+        saw_hint = False
+        for _ in self.loop(timeout=14):
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
+                break
+            halo = is_puzzle_button_ready(self.device.image)
+            if not halo and not saw_hint:
+                hint_txt = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
+                if '奇波' in hint_txt or '解谜' in hint_txt:
+                    saw_hint = True
+            if halo:
+                if tapped < 2 and self.click_interval(KIBO_PUZZLE_BUTTON, interval=2.5):
+                    logger.info(f'Puzzle {desc}: tapped golden-halo KIBO_PUZZLE_BUTTON (#{tapped + 1})')
+                    tapped += 1
+                    wait_timer = Timer(3.0, count=3).start()
+                    continue
+            row = self.interact_row(PUZZLE_INTERACTIONS)
+            if row is not None and not halo:
+                if self.click_interval(row, interval=2.0):
+                    tapped += 1
+                    wait_timer = Timer(2.5, count=3).start()
+                    continue
+            if wait_timer.reached():
+                break
+
+        self.device.screenshot()
+        if not self.is_in_main():
+            self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
+        # Opportunistically open any reward chest spawned by solving the puzzle
+        if self.is_in_main() and self.interact_row(CHEST_INTERACTIONS) is not None:
+            logger.info(f'Puzzle {desc}: opening spawned reward chest')
+            self.chest_open(stop)
+        if tapped:
+            self.collected_counts['puzzle'] += 1
+            return DONE
+        if saw_hint:
+            elem = meta['element'] if meta else 'matching'
+            logger.info(
+                f'Puzzle {desc}: hint seen without ready golden halo (may require {elem} kibo), skipping'
+            )
+            return SKIP
+        logger.info(f'Puzzle {desc}: no puzzle trigger present (already solved)')
+        self.collected_counts['puzzle'] += 1
+        return DONE
+
     def collect_stop(self, stop) -> str:
         """
         Dispatch a route stop to its category-specific collectible handler.
@@ -767,6 +991,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             return self.collect_wumi(stop)
         if kind == 'readable':
             return self.collect_readable(stop)
+        if kind == 'scenic':
+            return self.collect_scenic(stop)
+        if kind == 'kibo_egg':
+            return self.collect_kibo_egg(stop)
+        if kind in PUZZLE_OBJECT_KINDS or kind == 'puzzle':
+            return self.collect_puzzle(stop)
         if kind == 'chest':
             result = self.chest_open(stop)
             if result == DONE:
@@ -883,7 +1113,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         record = RouteRecord.for_config(self.config.config_name)
         teleports = self.world_teleports_load()
         limit = Timer(minutes * 60).start()
-        for cat in PROGRESS_CATEGORIES:
+        for cat in ALL_EXPLORE_CATEGORIES:
             self.collected_counts[cat] = 0
 
         for name in planes:

@@ -14,10 +14,14 @@ from tasks.explore.collectibles import (
     ASTRAXIOM_THRESHOLD,
     COLLECTIBLE_EXPLORE_EXP,
     DEFAULT_CATEGORIES,
+    EGG_THRESHOLD,
     FLIGHT_UNLOCK_EXP,
+    KIBO_PUZZLE_BUTTON,
+    PUZZLE_THRESHOLD,
     READABLE_CLOSE,
     READABLE_INTERACTIONS,
     READABLE_THRESHOLD,
+    SCENIC_THRESHOLD,
     WUMI_INTERACTIONS,
     WUMI_THRESHOLD,
     WorldCollectibles,
@@ -27,6 +31,7 @@ from tasks.explore.collectibles import (
     estimate_oculus_level,
     explore_progress_summary,
     is_book_reader_close_button,
+    is_puzzle_button_ready,
     normalize_categories,
     parse_explore_level,
 )
@@ -592,3 +597,69 @@ class TestLiveCalibratedUpgrades:
         assert main.close_overlay_to_main(timeout=6.0, settle=0.5, prefer_readable_close=True) is True
         assert dev.clicked_close is True
         assert 'BACK' not in dev.keys
+
+    @image('base/world_day.webp')
+    def test_expanded_categories_scenic_puzzle_and_kibo_egg(self, main: WorldCollectibles, tmp_path):
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        main.nav_fly_has_stamina = False
+
+        assert normalize_categories(['astraxiom', 'scenic', 'puzzle', 'kibo_egg']) == (
+            'astraxiom', 'scenic', 'puzzle', 'kibo_egg'
+        )
+        assert main.route_threshold(RouteStop(position=(0, 0), kind='scenic')) == SCENIC_THRESHOLD
+        assert main.route_threshold(RouteStop(position=(0, 0), kind='kibo_egg')) == EGG_THRESHOLD
+        assert main.route_threshold(RouteStop(position=(0, 0), kind='kibo_puzzle')) == PUZZLE_THRESHOLD
+
+        scenic_100 = main.collectible_targets(100000, record, categories=['scenic'])
+        puzzles_100 = main.collectible_targets(100000, record, categories=['puzzle'])
+        eggs_100 = main.collectible_targets(100000, record, categories=['kibo_egg'])
+        # Default closed WorldGates filter 3 scenic, 22 puzzles, and 21 egg nests on plane 100000
+        assert len(scenic_100) == 7
+        assert len(puzzles_100) == 73
+        assert len(eggs_100) == 36
+
+        # Golden ring detector on KIBO_PUZZLE_BUTTON: 0 on normal world HUD, True with 4-quadrant golden halo
+        assert not is_puzzle_button_ready(WORLD_DAY)
+        halo = WORLD_DAY.copy()
+        yy, xx = np.ogrid[:720, :1280]
+        ring = ((xx - 970) ** 2 + (yy - 404) ** 2 >= 33 ** 2) & ((xx - 970) ** 2 + (yy - 404) ** 2 <= 43 ** 2)
+        halo[ring] = (250, 230, 120)
+        assert is_puzzle_button_ready(halo)
+
+    def test_collect_puzzle_clicks_golden_halo_and_opens_spawned_chest(self, clock):
+        halo_img = WORLD_DAY.copy()
+        yy, xx = np.ogrid[:720, :1280]
+        ring = ((xx - 970) ** 2 + (yy - 404) ** 2 >= 33 ** 2) & ((xx - 970) ** 2 + (yy - 404) ** 2 <= 43 ** 2)
+        halo_img[ring] = (250, 230, 120)
+
+        class PuzzleSim(SimDevice):
+            def __init__(self, clk):
+                self.solved = False
+                self.taps = 0
+                super().__init__(clk)
+
+            def render(self):
+                return WORLD_DAY if self.solved else halo_img
+
+            def on_click(self, button):
+                if button == KIBO_PUZZLE_BUTTON or getattr(button, 'name', '') == 'KIBO_PUZZLE_BUTTON':
+                    self.taps += 1
+                    self.solved = True
+
+        dev = PuzzleSim(clock)
+        main = make_collectibles(dev)
+        chest_opened = []
+        main.interact_row = lambda kw: ClickButton((780, 350, 840, 380), name='CHEST') if (
+            dev.solved and any(k.id == 23 for k in kw)
+        ) else None
+        main.chest_open = lambda stop: chest_opened.append(stop) or DONE
+
+        stop = RouteStop(
+            position=(-205.6, -618.1),
+            kind='kibo_puzzle',
+            target=RouteTarget((-205.6, -618.1), 'kibo_puzzle', 400257, 6021110, 100000),
+        )
+        assert main.collect_stop(stop) == DONE
+        assert dev.taps == 1
+        assert len(chest_opened) == 1
+        assert main.collected_counts['puzzle'] == 1

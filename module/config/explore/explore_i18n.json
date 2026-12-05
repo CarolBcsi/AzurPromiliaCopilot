@@ -55,18 +55,24 @@
         "name": "收集类别",
         "help": "按顺序收集哪些大世界探索物品。",
         "option_i18n": {
-          "astraxiom": "星律（105 处）",
-          "wumi": "乌咪（62 处）",
-          "readable": "文献书籍（45 处）"
+          "astraxiom": "星律",
+          "wumi": "乌咪",
+          "readable": "文献书籍",
+          "scenic": "景观点",
+          "puzzle": "地图解谜",
+          "kibo_egg": "野外奇波蛋"
         }
       },
       "en-US": {
         "name": "Categories",
         "help": "Collectible categories to harvest in order.",
         "option_i18n": {
-          "astraxiom": "Astraxiom (105)",
-          "wumi": "Wumi (62)",
-          "readable": "Readable Books (45)"
+          "astraxiom": "Astraxiom",
+          "wumi": "Wumi",
+          "readable": "Readable Books",
+          "scenic": "Scenic Points",
+          "puzzle": "Map Puzzles",
+          "kibo_egg": "Wild Kibo Eggs"
         }
       }
     },

@@ -16,11 +16,13 @@ class Explore(a.GroupBase):
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
 
 
-LITERAL_WorldExplore_Categories = t.Literal['astraxiom', 'wumi', 'readable']
+LITERAL_WorldExplore_Categories = t.Literal['astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'kibo_egg']
 
 
 class WorldExplore(a.GroupBase):
-    Categories: t.Tuple[LITERAL_WorldExplore_Categories, ...] = ('astraxiom', 'wumi', 'readable')
+    Categories: t.Tuple[LITERAL_WorldExplore_Categories, ...] = (
+        'astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'kibo_egg',
+    )
     IncludeChests: bool = False
     Planes: t.Tuple[LITERAL_Explore_Planes, ...] = ('MapPlane_100000', 'MapPlane_101000')
     TimeLimit: e.Annotated[int, m.Meta(ge=5, le=240)] = 30
