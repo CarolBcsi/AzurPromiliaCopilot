@@ -173,6 +173,7 @@ class GrowGear(GrowSoul):
         self.device.screenshot()
         start = level = OCR_GEAR_LEVEL.ocr_single_line(self.device.image)
         start_uni = OCR_UNI.ocr_single_line(self.device.image)
+        spent_cost = 0
         for _ in range(max_levels):
             ok, cost, uni = self.gear_enhance_affordable(uni_reserve)
             if not ok:
@@ -180,14 +181,17 @@ class GrowGear(GrowSoul):
             self.device.click(GEAR_ENHANCE_CONFIRM)
             # The level turns ~2 s after the tap, after a flash. The 尤尼 owned drop by the cost of the button:
             # that is the level bought, also at the last level where the page shows the highest level alone
-            # (no 强化, the level read fails there: three rarity-2 pieces were read as stuck at +6 at their +7)
+            # (no 强化, the level read fails there: three rarity-2 pieces were read as stuck at +6 at their +7).
+            # At >= 1,000,000 尤尼 the pill shows an abbreviated '1m', so fall back to the level read there.
             bought = False
             for _ in self.loop(timeout=8):
                 if self.handle_level_up_popup():
                     continue
                 if not self.appear(GEAR_ENHANCE_CHECK):
                     continue
-                if OCR_UNI.ocr_single_line(self.device.image) == uni - cost:
+                if OCR_UNI.ocr_single_line(self.device.image) == uni - cost or (
+                    uni >= 1_000_000 and OCR_GEAR_LEVEL.ocr_single_line(self.device.image) > level
+                ):
                     bought = True
                     break
             if not bought:
@@ -195,6 +199,7 @@ class GrowGear(GrowSoul):
                 break
             self.device.click_record_remove(GEAR_ENHANCE_CONFIRM)
             level += 1
+            spent_cost += cost
             # The next level's materials fade in; at the highest level there is no 强化 any more
             self.wait_until_stable(GEAR_ENHANCE_CONFIRM)
             if not self.appear(GEAR_ENHANCE_CONFIRM):
@@ -203,7 +208,8 @@ class GrowGear(GrowSoul):
         self.device.screenshot()
         end_uni = OCR_UNI.ocr_single_line(self.device.image)
         if level > start:
-            self.spending.add(f'gear character row {row} slot {slot + 1}', start, level, {}, start_uni - end_uni)
+            spent = start_uni - end_uni if start_uni > end_uni else spent_cost
+            self.spending.add(f'gear character row {row} slot {slot + 1}', start, level, {}, spent)
         self.gear_leave()
         return level - start
 

@@ -16,6 +16,7 @@ from tasks.base.ui import UI
 from tasks.grow.cells import LEVEL_CELLS, Cell, stock_of
 from tasks.grow.keywords import ExpItem
 from tasks.grow.plan import stock_exp
+from tasks.planner.stock import OcrBagUni
 
 # 星识等级 on the main menu, "Lv.25" right of the player name; the name itself is never read
 OCR_PLAYER_LEVEL = Ocr((425, 52, 480, 75), name='OCR_PLAYER_LEVEL')
@@ -44,7 +45,7 @@ OCR_STATS = (
 # 升级 panel: the level ring and its exp, the 尤尼 owned
 OCR_PANEL_LEVEL = Digit((1000, 125, 1078, 168), name='OCR_PANEL_LEVEL')
 OCR_PANEL_EXP = DigitCounter((1000, 168, 1078, 188), name='OCR_PANEL_EXP')
-OCR_UNI = Digit((1095, 24, 1175, 50), name='OCR_UNI')
+OCR_UNI = OcrBagUni((1095, 24, 1175, 50), name='OCR_UNI')
 # LEVEL UP after a level-up is closed by a tap anywhere
 POPUP_BLANK = ClickButton((560, 600, 720, 660), name='POPUP_BLANK')
 # 尤尼 a level-up costs per exp (measured: 100 exp cost 20, 55100 cost 11020)

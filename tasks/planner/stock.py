@@ -35,17 +35,17 @@ BAG_SUB_TAB.add_state('potion', check_button=BAG_SUB_4)
 
 def parse_uni(text):
     """
-    Parse 尤尼 counts as shown in the bag pill: '437242', '1m', '1.5m', '500k'.
+    Parse 尤尼 counts as shown in the bag / character pill: '437242', '1m', '1.5m', '500k', '12.5万'.
 
     Returns:
         int:
     """
-    clean = ''.join(c for c in text.lower() if c.isdigit() or c in '.mk')
-    match = re.search(r'(\d+(?:\.\d+)?)([mk]?)', clean)
+    cleaned = text.strip().replace(',', '').replace(' ', '').lower()
+    match = re.search(r'(\d+(?:\.\d+)?)([mk万])?(?![a-z])', cleaned)
     if not match:
         return 0
-    num, suffix = match.group(1), match.group(2)
-    scale = {'m': 1_000_000, 'k': 1_000}.get(suffix, 1)
+    num, suffix = match.group(1), match.group(2) or ''
+    scale = {'m': 1_000_000, '万': 10_000, 'k': 1_000}.get(suffix, 1)
     try:
         return int(round(float(num) * scale))
     except ValueError:

@@ -8,11 +8,11 @@ from tasks.base.page import page_bag, page_crisis, page_weekly_remnant
 from tasks.crisis.crisis import Crisis
 from tasks.kibo.keywords import StarlinkCardKind
 from tasks.kibo.stock import BAG_GRID_AREA, CardStockRecord, scan_bag_cards
+from tasks.planner.stock import OCR_BAG_UNI
 from tasks.weekly.weekly import Weekly
 
-# The two currency pills at the top right of the bag
+# The two currency pills at the top right of the bag (尤尼 uses OcrBagUni for '1m' >= 1,000,000)
 OCR_BAG_CRYSTAL = Digit((915, 24, 1012, 54), name='OCR_BAG_CRYSTAL')
-OCR_BAG_UNI = Digit((1075, 24, 1180, 54), name='OCR_BAG_UNI')
 
 
 class DataUpdate(Weekly, Crisis):
