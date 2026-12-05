@@ -221,6 +221,8 @@ class ChestOpen(WorldInteract, World):
         Returns:
             bool: If a chest not tried yet shows within CHEST_DETOUR metres, a check of the walk
         """
+        if self.nav_flying:
+            return False
         if not self.chest_look_timer.reached():
             return False
         self.chest_look_timer.reset()
@@ -283,42 +285,134 @@ class ChestOpen(WorldInteract, World):
 class Chest(ChestOpen, ActivityUI):
     # Random chests met on the way to the one-time ones count too
     WORLD_CHESTS = True
-    # A leg whose teleport turns out locked is skipped, not walked from another landing: the chests are planned
-    # near their landing
+    # A leg whose teleport turns out locked is skipped on foot, not walked from another landing: the ground chests
+    # are planned near their landing; 3D flight overrides route_fallback() to allow direct aerial legs
     FALLBACK_METRES = 0.
+    _chest_aerial_pass = False
 
     def chest_stop(self, stop):
         return self.chest_open(stop)
 
-    def chest_targets(self, plane, record):
+    def chest_flight_enabled(self, plane):
+        """
+        Whether 3D aerial chest harvesting should unlock high-altitude / cross-terrain one-time chests on `plane`.
+        Requires regional flight allowed and not a stamina-bound glider; enabled automatically once no-stamina
+        flight is confirmed (`nav_fly_has_stamina is False`), when `AllOneTime` is on, or during the aerial pass.
+        """
+        if not self.nav_fly_plane_allowed(plane=plane):
+            return False
+        if self.nav_fly_has_stamina is True:
+            return False
+        return (self.nav_fly_has_stamina is False
+                or bool(self.config.Chest.AllOneTime)
+                or self._chest_aerial_pass)
+
+    def chest_targets(self, plane, record, allow_flight=None):
         """
         Returns:
-            list[RouteTarget]: One-time chests of a plane not taken yet, near an activated landing, about as high
+            list[RouteTarget]: One-time chests of a plane not taken yet. When 3D flight is enabled
+                (`allow_flight`), unlocks all non-gated chests on the plane (reachable via direct flight or
+                3D mesh-layered approach); otherwise keeps the conservative ground-only filter near
+                activated landings (`CHEST_HEIGHT_LIMIT`, `CHEST_WALK`).
         """
+        if allow_flight is None:
+            allow_flight = self.chest_flight_enabled(plane)
         teleports = self.world_teleports(plane)
-        heights = node_heights(plane)
-        walk = load_walk(plane)
-        roads = load_roads(plane) if walk is not None else None
         gates = self.nav_gates_closed(plane)
-        targets = [t for t in record.filter(select_targets(plane, categories=['chest']))
-                   if not any(g.covers(*t.position) for g in gates)
-                   and reachable(t, teleports, heights)
-                   and chest_walk(t, teleports, walk, roads) <= OFFROAD * CHEST_WALK]
-        logger.attr('ChestTargets', f'{MapPlane.find(plane).cn}: {len(targets)}')
+        candidates = [t for t in record.filter(select_targets(plane, categories=['chest']))
+                      if not any(g.covers(*t.position) for g in gates)]
+        if allow_flight:
+            targets = candidates
+        else:
+            heights = node_heights(plane)
+            walk = load_walk(plane)
+            roads = load_roads(plane) if walk is not None else None
+            targets = [t for t in candidates
+                       if reachable(t, teleports, heights)
+                       and chest_walk(t, teleports, walk, roads) <= OFFROAD * CHEST_WALK]
+        mode = '3d-flight' if allow_flight else 'ground'
+        logger.attr('ChestTargets', f'{MapPlane.find(plane).cn} ({mode}): {len(targets)}')
         return targets
+
+    def route_fallback(self, teleport, position):
+        """
+        When a leg's teleport turns out locked: on foot keep `FALLBACK_METRES = 0` so ground chests do not walk
+        across cliffs; when 3D flight is active on the plane, fall back to the nearest unlocked landing within
+        `FLY_MAX_DIST` whose aerial chord is clear of closed world gates.
+        """
+        plane = teleport.arrival_plane
+        if not self.chest_flight_enabled(plane):
+            return super().route_fallback(teleport, position)
+        from tasks.map.bigmap.bigmap import nearest_teleport
+        tried = set()
+        while 1:
+            candidate = nearest_teleport(plane, position, exclude=self.teleport_locked | tried)
+            if candidate is None:
+                logger.warning(f'No activated teleport on {MapPlane.find(plane).cn}')
+                return None
+            dist = math.dist(candidate.landing, position)
+            if dist > self.FLY_MAX_DIST:
+                logger.info(f'Leg of {teleport.cn} skipped: nearest landing {candidate.cn} is {dist:.0f} m away')
+                return False
+            if not self.nav_flight_clear_of_gates(plane.id, candidate.landing, position):
+                logger.info(f'Leg of {teleport.cn} skipped: aerial path from {candidate.cn} crosses a closed gate')
+                tried.add(candidate)
+                continue
+            if self.teleport(candidate):
+                return candidate
+            tried.add(candidate)
 
     def chest_plane(self, plane, record, need, limit):
         """
         Open chests on a plane until this run has opened `need`.
+        Uses 3D aerial planning when flight is active (`AllOneTime` or confirmed no-stamina flyer); otherwise
+        harvests easy near-landing ground chests first and promotes to a 3D aerial pass if more chests are still
+        needed and flight remains allowed on the plane.
         """
         teleports = self.world_teleports(plane)
-        targets = self.chest_targets(plane, record)
-        if not targets or not teleports:
+        if not teleports:
             return
-        plan = cut_plan(plan_route(targets, teleports, plane=plane), need - self.chest_count + CHEST_SPARE)
-        run = self.route_run(plan, self.chest_stop, record=record, deadline=limit,
-                             enough=lambda: self.chest_count >= need)
-        logger.info(f'Chests on {MapPlane.find(plane).cn}: {run}')
+
+        def _run_pass(allow_flight):
+            targets = self.chest_targets(plane, record, allow_flight=allow_flight)
+            if not targets:
+                return None
+            if allow_flight:
+                plan = plan_route(targets, teleports, plane=plane, walk=False, roads=False)
+            else:
+                plan = plan_route(targets, teleports, plane=plane)
+            plan = cut_plan(plan, need - self.chest_count + CHEST_SPARE)
+            prev_aerial = self._chest_aerial_pass
+            self._chest_aerial_pass = allow_flight
+            try:
+                def _enough():
+                    if self.chest_count >= need:
+                        return True
+                    if allow_flight and (not self.nav_fly_plane_allowed(plane=plane)
+                                         or self.nav_fly_has_stamina is True):
+                        logger.info(f'Chest aerial pass on {MapPlane.find(plane).cn}: flight unavailable, stopping')
+                        return True
+                    return False
+
+                return self.route_run(plan, self.chest_stop, record=record, deadline=limit, enough=_enough)
+            finally:
+                self._chest_aerial_pass = prev_aerial
+
+        if self.chest_flight_enabled(plane):
+            run = _run_pass(allow_flight=True)
+            if run is not None:
+                logger.info(f'Chests on {MapPlane.find(plane).cn}: {run}')
+            return
+
+        run = _run_pass(allow_flight=False)
+        if run is not None:
+            logger.info(f'Chests on {MapPlane.find(plane).cn} (ground): {run}')
+        if (self.chest_count < need and not limit.reached()
+                and self.nav_fly_plane_allowed(plane=plane)
+                and self.nav_fly_has_stamina is not True):
+            run2 = _run_pass(allow_flight=True)
+            if run2 is not None:
+                logger.info(f'Chests on {MapPlane.find(plane).cn} (3d-flight): {run2}')
 
     @alasio_task('Chest')
     def run(self):

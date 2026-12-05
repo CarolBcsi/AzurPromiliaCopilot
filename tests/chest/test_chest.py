@@ -87,6 +87,55 @@ class TestTargets:
         record.done(chests[401157])
         assert 401157 not in {t.object_id for t in main.chest_targets(100000, record)}
 
+    @image('base/world_day.webp')
+    def test_chest_targets_3d_flight(self, main: Chest, tmp_path):
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        # Confirmed no-stamina flyer unlocks clifftop (400359) and boathouse (401152) chests while still
+        # respecting closed WorldGates (40 open-area chests vs ~9 legacy ground chests)
+        ground_objects = {t.object_id for t in main.chest_targets(100000, record, allow_flight=False)}
+        main.nav_fly_has_stamina = False
+        assert main.chest_flight_enabled(100000)
+        objects = {t.object_id for t in main.chest_targets(100000, record)}
+        assert 401157 in objects and 401152 in objects and 400359 in objects
+        assert len(objects) >= 40 and len(objects) > len(ground_objects) * 3
+
+        # Stamina-bound glider keeps the conservative ground filter
+        main.nav_fly_has_stamina = True
+        assert not main.chest_flight_enabled(100000)
+        glider_objects = {t.object_id for t in main.chest_targets(100000, record)}
+        assert 401152 not in glider_objects and 400359 not in glider_objects
+
+        # Regionally locked flight keeps the conservative ground filter even when AllOneTime is enabled
+        main.nav_fly_has_stamina = False
+        main._fly_plane_locked_set().add(100000)
+        assert not main.chest_flight_enabled(100000)
+
+    @image('base/world_day.webp')
+    def test_chest_plane_promotes_to_aerial_pass(self, main: Chest, tmp_path):
+        from alasio.base.timer import Timer
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        # Mark every ground-reachable chest already opened (Week 2+ state)
+        for t in main.chest_targets(100000, record, allow_flight=False):
+            record.done(t)
+        assert main.chest_targets(100000, record, allow_flight=False) == []
+
+        plans = []
+        main.route_run = lambda plan, handler, **kw: plans.append((plan, main._chest_aerial_pass)) or 'ok'
+        main.chest_count = 0
+        main.chest_plane(100000, record, need=10, limit=Timer(600).start())
+        assert len(plans) == 1
+        plan, was_aerial = plans[0]
+        assert was_aerial is True
+        assert len(plan.targets) >= 10
+        assert not plan.unreachable
+
+    @image('base/world_day.webp')
+    def test_world_chest_skipped_while_flying(self, main: Chest):
+        main.nav_flying = True
+        main.chest_look_timer.clear()
+        assert not main.is_world_chest()
+        main.nav_flying = False
+
 
 class TestWorldChest:
     @image('base/world_day.webp')
