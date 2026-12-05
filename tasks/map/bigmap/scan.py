@@ -23,8 +23,8 @@ from tasks.map.keywords import MapMarkerType, MapRegion
 
 # Screen px between two views: the map on screen less a margin
 SCAN_STEP_PX = (976, 530)
-# Zoom of the scan, percent of the slider: the markers of most types show from 33 %
-SCAN_ZOOM = 35
+# Zoom of the scan, percent of the slider: egg / shiny / rare markers show from 33 %
+SCAN_ZOOM = 38
 # A marker list that stays the same this long is complete: markers far from the player are drawn a few seconds
 # after the map opens, the first view waits for them
 SETTLE_SECONDS = 1.5
@@ -141,9 +141,15 @@ class BigmapScan(BigMap):
         points = scan_points(plane, step=(SCAN_STEP_PX[0] / px_per_m, SCAN_STEP_PX[1] / px_per_m))
         for index, point in enumerate(points):
             logger.info(f'Bigmap scan view {index + 1}/{len(points)} at ({point[0]:.0f}, {point[1]:.0f})')
-            # Each view starts from where the last one ended, under the fog that is all there is to go by
-            screen = self.bigmap_goto(point, area=(SCREEN_CENTRE[0] - 120, SCREEN_CENTRE[1] - 80,
-                                                   SCREEN_CENTRE[0] + 120, SCREEN_CENTRE[1] + 80), prior=self.view)
+            # Each view starts from where the last one ended, under the fog that is all there is to go by.
+            # Never zoom out to 15% during scans: zoom=(33, 100) markers (eggs, special/rare kibos) vanish at 15%.
+            screen = self.bigmap_goto(
+                point,
+                area=(SCREEN_CENTRE[0] - 120, SCREEN_CENTRE[1] - 80,
+                      SCREEN_CENTRE[0] + 120, SCREEN_CENTRE[1] + 80),
+                prior=self.view,
+                allow_zoom_out=False,
+            )
             if screen is None:
                 continue
             if fog_ratio(self.device.image) > 0.9:

@@ -78,12 +78,20 @@ class TestMerge:
         assert b in merged and a not in merged and c in merged and d in merged
 
     def test_scan_points(self):
-        from tasks.map.bigmap.scan import SCAN_STEP_PX
+        from tasks.map.bigmap.scan import SCAN_STEP_PX, SCAN_ZOOM
+        # SCAN_ZOOM must stay >= 33% so zoom=(33, 100) markers (奇波蛋 91, 特殊奇波 92/99, 珍迹奇波 97) stay visible
+        assert SCAN_ZOOM >= 33
         # The regions of 新芽山谷, at the opening zoom and zoomed out to 35 %
         for px_per_m, count in ((2.1215, (25, 35)), (1.685, (16, 26))):
             points = scan_points(VALLEY, step=(SCAN_STEP_PX[0] / px_per_m, SCAN_STEP_PX[1] / px_per_m))
             assert count[0] <= len(points) <= count[1]
             assert all(-1100 < x < 1100 and -1150 < z < 1050 for x, z in points)
+
+    def test_bigmap_scan_forbids_zoom_out_to_15(self):
+        import inspect
+        from tasks.map.bigmap.scan import BigmapScan
+        src = inspect.getsource(BigmapScan.bigmap_scan)
+        assert 'allow_zoom_out=False' in src
 
 
 class TestElites:

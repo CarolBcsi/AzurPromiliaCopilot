@@ -639,7 +639,7 @@ class BigMap(UI):
         logger.info(f'Bigmap goto: the map does not scroll there, zoom out to {GOTO_ZOOM_OUT}%')
         return self.bigmap_zoom_set(GOTO_ZOOM_OUT)
 
-    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8, prior=None):
+    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8, prior=None, allow_zoom_out=True):
         """
         Drag the big map until a world position is inside an area of the screen.
 
@@ -649,6 +649,8 @@ class BigMap(UI):
             drags (int): At most
             prior (BigmapView): Where the map is known to look, e.g. the end of the last goto: under the fog of
                 war it is the only way to know
+            allow_zoom_out (bool): Whether to zoom out to 15% when an edge or drag cap is hit. Must be False
+                during marker scans because markers with zoom=(33, 100) (eggs, special/rare kibos) vanish at 15%.
 
         Returns:
             tuple[float, float] | None: Screen position, None if the map could not be localised
@@ -735,14 +737,14 @@ class BigMap(UI):
                     logger.info('Bigmap at its edge, target near the edge of the screen')
                     self.view = view
                     return point
-                if self._bigmap_goto_zoom_out(zoomed):
+                if allow_zoom_out and self._bigmap_goto_zoom_out(zoomed):
                     zoomed = True
                     prior, last, moved, expected, retry, count, recovery = None, None, None, None, 0, 0, False
                     continue
                 logger.warning(f'Bigmap cannot bring {position} on screen')
                 return None
             if count >= drags:
-                if self._bigmap_goto_zoom_out(zoomed):
+                if allow_zoom_out and self._bigmap_goto_zoom_out(zoomed):
                     zoomed = True
                     prior, last, moved, expected, retry, count, recovery = None, None, None, None, 0, 0, False
                     continue
