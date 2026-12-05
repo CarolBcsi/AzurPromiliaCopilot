@@ -4,7 +4,7 @@ from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.combat.prepare.asset import CHEST_STAMINA_ICON, STAMINA_ICON
-from module.base.button import get_button
+from module.base.button import ClickButton, get_button
 from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.ui import UI
 
@@ -14,6 +14,31 @@ STAMINA_MINUTES = 6
 
 # The cost sentence of the chest popup: 可能获得的奖励如下(获取宝箱需要消耗 [icon] 30)
 OCR_CHEST_COST = (309, 238, 678, 264)
+# Multiplier dropdown on daily commission chest popup: [消耗 1 倍领取 v]
+# Absent on Weekly boss chests (collection/weekly/chest.webp)
+CHEST_MULTI_AREA = (796, 232, 968, 268)
+CHEST_MULTI_BUTTON = ClickButton(CHEST_MULTI_AREA, name='CHEST_MULTI_DROPDOWN')
+# Dropdown option list below CHEST_MULTI_AREA; OCR matches option text regardless of exact row height
+CHEST_MULTI_OPTIONS_AREA = (785, 268, 980, 460)
+CHEST_MULTI_MAX = 3
+
+
+def parse_chest_multiplier(text):
+    """
+    Parse multiplier N (1..3) from OCR text such as '消耗1倍领取', '消耗 2 倍领取', or '3倍领取'.
+
+    Returns:
+        int | None: Multiplier in 1..CHEST_MULTI_MAX, or None if not a multiplier label
+    """
+    if not text:
+        return None
+    cleaned = text.replace(' ', '')
+    cleaned = re.sub(r'(?<=消耗)[lI](?=倍)', '1', cleaned)
+    res = re.search(r'消耗(\d+)倍|(?<!\d)(\d+)倍领取?', cleaned)
+    if not res:
+        return None
+    val = int(res.group(1) or res.group(2))
+    return val if 1 <= val <= CHEST_MULTI_MAX else None
 
 
 class StaminaCounter(DigitCounter):
@@ -105,3 +130,84 @@ class CombatStamina(UI):
                 return cost
         logger.warning(f'Chest cost not readable from {text!r}, assume {default}')
         return default
+
+    def chest_get_multiplier(self):
+        """
+        Read the selected chest claim multiplier from [消耗 N 倍领取 v].
+
+        Pages:
+            in: chest popup
+
+        Returns:
+            int | None: Multiplier in 1..3, or None if no multiplier selector exists (e.g. Weekly boss chest)
+        """
+        text = Ocr(CHEST_MULTI_AREA, name='ChestMultiplier').ocr_single_line(self.device.image)
+        return parse_chest_multiplier(text)
+
+    def chest_find_multiplier_option(self, target):
+        """
+        Locate the dropdown option matching `消耗 {target} 倍领取` via OCR in CHEST_MULTI_OPTIONS_AREA.
+
+        Args:
+            target (int): Desired multiplier (1..3)
+
+        Returns:
+            ClickButton | None: Clickable button of the matching option, None if not visible
+        """
+        results = Ocr(CHEST_MULTI_OPTIONS_AREA, name='ChestMultiplierOptions').detect_and_ocr(self.device.image)
+        for result in results:
+            if parse_chest_multiplier(result.ocr_text) == target:
+                return result.button
+        return None
+
+    def chest_set_multiplier(self, target, skip_first_screenshot=True):
+        """
+        Select the claim multiplier on the chest popup dropdown [消耗 N 倍领取 v].
+        Returns immediately without clicking if no selector exists or the selector already shows `target`.
+
+        Args:
+            target (int): Desired multiplier (1..3)
+            skip_first_screenshot (bool):
+
+        Pages:
+            in: chest popup
+
+        Returns:
+            int | None: Actual multiplier shown on screen after selection, or None if selector is absent
+        """
+        target = max(1, min(int(target), CHEST_MULTI_MAX))
+        current = self.chest_get_multiplier()
+        if current is None or current == target:
+            return current
+
+        logger.info(f'Chest multiplier: {current}x -> {target}x')
+        open_timer = Timer(2)
+        option_timer = Timer(1.5)
+        opened = False
+        first = True
+        for _ in self.loop(skip_first=skip_first_screenshot, timeout=10):
+            if first:
+                first = False
+            else:
+                read = self.chest_get_multiplier()
+                if read is not None:
+                    current = read
+                    if read == target:
+                        logger.attr('ChestMultiplier', read)
+                        return read
+            if opened:
+                option = self.chest_find_multiplier_option(target)
+                if option is not None:
+                    if option_timer.reached():
+                        self.device.click(option)
+                        option_timer.reset()
+                    continue
+            if open_timer.reached():
+                self.device.click(CHEST_MULTI_BUTTON)
+                open_timer.reset()
+                opened = True
+                continue
+
+        actual = self.chest_get_multiplier()
+        logger.warning(f'Chest multiplier {target}x not confirmed, actual={actual}')
+        return actual if actual is not None else current

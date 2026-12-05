@@ -25,7 +25,7 @@ from module.base.button import ClickButton
 from tasks.base.page import Page
 from tasks.combat.enemy import enemy_bars
 from tasks.combat.field import FieldCombat
-from tasks.combat.stamina import CombatStamina
+from tasks.combat.stamina import CHEST_MULTI_MAX, CombatStamina
 from tasks.combat.state import JOYSTICK_RADIUS, WALK_SPIRAL
 
 # Blank area at the bottom of the crisis MVP and score pages, a tap goes to the next page
@@ -64,6 +64,8 @@ class Combat(FieldCombat, CombatStamina):
     combat_reserve = 0
     # False to leave the chest, the run then costs nothing (and gives nothing)
     combat_claim = True
+    # Desired max chest claim multiplier (1..3); default 1 keeps weekly/crisis/legacy callers untouched
+    combat_chest_multiplier = 1
     # Runs finished in this call (chest reached), and claims among them
     combat_done = 0
     combat_claimed = 0
@@ -142,6 +144,28 @@ class Combat(FieldCombat, CombatStamina):
                 return 0
             left = min(left, (resource - self.combat_reserve) // self.combat_cost)
         return max(left, 0)
+
+    def combat_chest_target_multiplier(self, resource, base_cost):
+        """
+        Compute the safe chest claim multiplier in 1..CHEST_MULTI_MAX.
+        Respects `combat_chest_multiplier`, `combat_reserve`, and remaining `combat_limit - combat_done`.
+
+        Args:
+            resource (int | None): Current stamina
+            base_cost (int): Stamina cost of one (1x) claim
+
+        Returns:
+            int: Safe multiplier >= 1
+        """
+        max_mult = max(1, min(int(self.combat_chest_multiplier), CHEST_MULTI_MAX))
+        if max_mult <= 1 or base_cost <= 0 or resource is None:
+            return 1
+        affordable = (resource - self.combat_reserve) // base_cost
+        if self.combat_limit > 0:
+            remaining_runs = self.combat_limit - self.combat_done
+        else:
+            remaining_runs = max_mult
+        return max(1, min(max_mult, affordable, remaining_runs))
 
     """
     Prepare
@@ -392,26 +416,55 @@ class Combat(FieldCombat, CombatStamina):
         Returns:
             bool: True to claim, False to leave the chest
         """
-        self.combat_done += 1
         if not self.combat_claim:
+            self.combat_done += 1
             logger.info('Leave the chest, as asked')
             return False
         if self.combat_cost <= 0:
+            self.combat_done += 1
             self.combat_claimed += 1
             return True
 
         resource = self.combat_resource_get_chest()
         if resource is None:
             resource = self.combat_resource
-        cost = self.chest_get_cost(default=self.combat_cost)
-        logger.attr('ChestCost', cost)
-        if resource is not None and resource < cost:
-            logger.warning(f'Not enough to claim the chest: {resource} < {cost}, leave it')
+        raw_cost = self.chest_get_cost(default=self.combat_cost)
+        base_cost = raw_cost
+        mult = 1
+
+        if self.combat_chest_multiplier > 1:
+            current_mult = self.chest_get_multiplier()
+            if current_mult and current_mult > 1:
+                if self.combat_cost > 0 and raw_cost == self.combat_cost * current_mult:
+                    base_cost = self.combat_cost
+                elif self.combat_cost <= 0 and raw_cost % current_mult == 0:
+                    base_cost = raw_cost // current_mult
+            if resource is not None and resource < base_cost:
+                logger.warning(f'Not enough to claim the chest: {resource} < {base_cost}, leave it')
+                self.combat_done += 1
+                self.combat_resource = resource
+                return False
+            target = self.combat_chest_target_multiplier(resource, base_cost)
+            if current_mult is not None:
+                if current_mult == target:
+                    mult = current_mult
+                else:
+                    actual = self.chest_set_multiplier(target)
+                    mult = actual if actual is not None else 1
+
+        total_cost = base_cost * mult
+        logger.attr('ChestCost', total_cost)
+        if mult > 1:
+            logger.attr('ChestMultiplier', mult)
+        if resource is not None and resource < total_cost:
+            logger.warning(f'Not enough to claim the chest: {resource} < {total_cost}, leave it')
+            self.combat_done += 1
             self.combat_resource = resource
             return False
-        self.combat_claimed += 1
+        self.combat_done += mult
+        self.combat_claimed += mult
         if resource is not None:
-            self.combat_resource = resource - cost
+            self.combat_resource = resource - total_cost
         return True
 
     def _combat_can_again(self):
@@ -626,6 +679,7 @@ class Combat(FieldCombat, CombatStamina):
         self.combat_done = 1
         self.combat_reserve = 0
         self.combat_claim = True
+        self.combat_chest_multiplier = 1
         self.combat_claimed = 0
         self.combat_resource = None
         self.combat_defeated = False
