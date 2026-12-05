@@ -491,3 +491,186 @@ class TestCatchCardConsumption:
         assert plate_called == [((0, 0), (0, 14)), ((102, 24), (0, 14))]
         assert hold2.offset == (102, 24)
         assert hold2.moves[-1] == (102, 24)
+
+
+class TestStarlinkCardScrollAndBoxFull:
+    def _make_slots(self, specs, selected_idx=0):
+        from module.base.button import ClickButton
+        return [
+            CardSlot(
+                index=i,
+                family=fam,
+                count=cnt,
+                selected=(i == selected_idx),
+                button=ClickButton((20, 100 + i * 70, 80, 160 + i * 70), name=f'CARD_SLOT_{i}'),
+            )
+            for i, (fam, cnt) in enumerate(specs)
+        ]
+
+    def test_starlink_card_set_truncated_viewport_scrolls_to_purple_without_zeroing(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+        import tasks.kibo.catch as catch_mod
+        from module.config.config_file import ConfigFile
+        from tasks.kibo.stock import CardStockRecord
+
+        swipes = []
+
+        class _FakeBuilder:
+            def __init__(self, device, contact=0):
+                self.ops = []
+
+            def down(self, x, y):
+                self.ops.append(('down', x, y))
+                return self
+
+            def move(self, x, y):
+                self.ops.append(('move', x, y))
+                return self
+
+            def up(self):
+                self.ops.append(('up',))
+                return self
+
+            def commit(self):
+                return self
+
+            def wait(self, ms):
+                return self
+
+            def send(self):
+                swipes.append(self.ops)
+
+        monkeypatch.setattr(catch_mod, 'TouchBuilder', _FakeBuilder)
+        monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
+
+        top5 = [('white', 10), ('green', 50), ('green', 12), ('blue', 7), ('blue', 9)]
+        scrolled5 = [('green', 12), ('blue', 7), ('blue', 9), ('purple', 15), ('gold', 8)]
+
+        class _ScrollStub(KiboCatchUI):
+            def __init__(self, stock_record, frames):
+                self._stock = stock_record
+                self._frames = list(frames)
+                self.clicks = []
+                self.device = SimpleNamespace(
+                    image=np.zeros((720, 1280, 3), dtype=np.uint8),
+                    click=lambda btn: self.clicks.append(btn.name),
+                )
+
+            def loop(self, skip_first=True):
+                for i in range(20):
+                    yield i
+
+            def kibo_card_stock(self):
+                return self._stock
+
+            def starlink_cards(self):
+                return self._frames.pop(0) if len(self._frames) > 1 else self._frames[0]
+
+            def get_interval_timer(self, button, interval=2):
+                return SimpleNamespace(reached=lambda: True)
+
+            def interval_reset(self, button, interval=2):
+                pass
+
+        # Case A: Prior stock knows purple=15, gold=8; top 5 slots hide them -> must NOT zero & must scroll and pick
+        stock_a = CardStockRecord(ConfigFile('a', 'cards', folder=str(tmp_path)))
+        stock_a.update_counts({1000001: 10, 1000002: 50, 1000004: 15, 1000005: 8}, full=False, now=100)
+        ui_a = _ScrollStub(
+            stock_a,
+            [
+                self._make_slots(top5, selected_idx=0),
+                self._make_slots(scrolled5, selected_idx=0),
+                self._make_slots(scrolled5, selected_idx=3),
+            ],
+        )
+        chosen = ui_a.starlink_card_set(card='boss', reserve=5)
+        assert chosen is not None and chosen.family == 'purple' and chosen.count == 15
+        assert len(swipes) == 1
+        assert ui_a.clicks == ['CARD_SLOT_3']
+        # White & green weak scrolled off top were preserved, purple & gold preserved/updated
+        assert stock_a.count(1000001) == 10
+        assert stock_a.count(1000002) == 50
+        assert stock_a.count(1000004) == 15
+        assert stock_a.count(1000005) == 8
+
+        # Case B: Fresh empty stock -> truncated top 5 must NOT block scroll after update_slots makes stock.known=True
+        swipes.clear()
+        stock_b = CardStockRecord(ConfigFile('b', 'cards', folder=str(tmp_path)))
+        assert not stock_b.known
+        ui_b = _ScrollStub(
+            stock_b,
+            [
+                self._make_slots(top5, selected_idx=0),
+                self._make_slots(scrolled5, selected_idx=3),
+            ],
+        )
+        chosen_b = ui_b.starlink_card_set(card='boss', reserve=5)
+        assert chosen_b is not None and chosen_b.family == 'purple' and chosen_b.count == 15
+        assert len(swipes) == 1
+
+        # Case C: Truly no purple/gold (column unchanged after scroll -> sig == last_sig) -> zeros unseen higher tiers
+        swipes.clear()
+        stock_c = CardStockRecord(ConfigFile('c', 'cards', folder=str(tmp_path)))
+        stock_c.set_card(1000004, 9, now=100)
+        stock_c.set_card(1000005, 7, now=100)
+        ui_c = _ScrollStub(stock_c, [self._make_slots(top5, selected_idx=0)])
+        assert ui_c.starlink_card_set(card='boss', reserve=5) is None
+        assert len(swipes) == 1
+        assert stock_c.count(1000004) == 0
+        assert stock_c.count(1000005) == 0
+        assert stock_c.count(1000001) == 10
+
+    def test_catch_box_full_toast_returns_box_full_immediately(self, monkeypatch):
+        from types import SimpleNamespace
+        import tasks.kibo.catch as catch_mod
+        from module.ocr.ocr import BoxedResult
+
+        monkeypatch.setattr(catch_mod, 'Timer', _StubTimer)
+
+        toast_text = ['奇波小屋已满，无法星结']
+
+        class _FakeOcr:
+            def __init__(self, area, name=''):
+                self.area = area
+
+            def detect_and_ocr(self, img):
+                return [BoxedResult((440, 110, 840, 140), toast_text[0], 0.98)]
+
+        monkeypatch.setattr(catch_mod, 'Ocr', _FakeOcr)
+
+        class _BoxFullStub(KiboCatchUI):
+            def __init__(self):
+                self.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+                self.enter_clicks = 0
+
+            def loop(self, skip_first=True):
+                for i in range(30):
+                    yield i
+
+            def is_in_main(self):
+                return True
+
+            def is_in_starlink(self):
+                return False
+
+            def handle_get_pet(self, interval=3):
+                return False
+
+            def handle_catch_notice(self):
+                return False
+
+            def appear(self, button, *args, **kwargs):
+                return False
+
+            def handle_starlink_enter(self, interval=3):
+                self.enter_clicks += 1
+                return True
+
+        stub = _BoxFullStub()
+        assert stub.catch(card='cheapest', reserve=5) == 'box_full'
+        assert stub.enter_clicks == 1
+
+        # Also detects '整理奇波小屋' variant
+        toast_text[0] = '奇波小屋已满，请前往整理奇波小屋'
+        stub2 = _BoxFullStub()
+        assert stub2.catch(card='boss', reserve=5, boss=True) == 'box_full'

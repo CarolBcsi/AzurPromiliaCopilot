@@ -61,6 +61,63 @@ def test_card_stock_consume_and_slots(tmp_path):
     assert record.count(1000008) == 14 and record.count(1000003) == 0
 
 
+def test_update_slots_truncated_viewport_preserves_offscreen_tiers(tmp_path):
+    record = CardStockRecord.for_config('trunc_test', folder=str(tmp_path))
+    record.update_counts({
+        1000001: 10,  # white
+        1000002: 50,  # green weak
+        1000007: 12,  # green strong
+        1000003: 7,   # blue weak
+        1000008: 9,   # blue strong
+        1000004: 15,  # purple weak
+        1000006: 8,   # purple strong
+        1000005: 6,   # gold weak
+    }, full=False, now=100)
+
+    # Top 5-slot viewport hides purple & gold below -> known_zero_before=False must NOT zero them
+    top5 = [
+        CardSlot(index=0, family='white', count=10, selected=True, button=None),
+        CardSlot(index=1, family='green', count=50, selected=False, button=None),
+        CardSlot(index=2, family='green', count=12, selected=False, button=None),
+        CardSlot(index=3, family='blue', count=7, selected=False, button=None),
+        CardSlot(index=4, family='blue', count=9, selected=False, button=None),
+    ]
+    record.update_slots(top5, known_zero_before=False, now=200)
+    assert record.count(1000004) == 15
+    assert record.count(1000006) == 8
+    assert record.count(1000005) == 6
+
+    # Bottom-edge 2-card family (purple weak visible, purple strong cut off below) must NOT zero purple strong or gold
+    edge5 = [
+        CardSlot(index=0, family='green', count=50, selected=True, button=None),
+        CardSlot(index=1, family='green', count=12, selected=False, button=None),
+        CardSlot(index=2, family='blue', count=7, selected=False, button=None),
+        CardSlot(index=3, family='blue', count=9, selected=False, button=None),
+        CardSlot(index=4, family='purple', count=5, selected=False, button=None),
+    ]
+    record.update_slots(edge5, known_zero_before=False, now=250)
+    assert record.count(1000004) == 5
+    assert record.count(1000006) == 8
+    assert record.count(1000005) == 6
+
+    # Scrolled to bottom (known_zero_before=False, known_zero_after=True):
+    # preserves white & green weak off top, keeps top-edge green strong, zeros unseen purple strong/gold
+    bottom5 = [
+        CardSlot(index=0, family='green', count=12, selected=False, button=None),
+        CardSlot(index=1, family='blue', count=7, selected=False, button=None),
+        CardSlot(index=2, family='blue', count=9, selected=False, button=None),
+        CardSlot(index=3, family='purple', count=5, selected=True, button=None),
+        CardSlot(index=4, family='chromatic', count=1, selected=False, button=None),
+    ]
+    record.update_slots(bottom5, known_zero_before=False, known_zero_after=True, now=300)
+    assert record.count(1000001) == 10  # preserved above top
+    assert record.count(1000002) == 50  # preserved above top
+    assert record.count(1000007) == 12  # top-edge strong preserved
+    assert record.count(1000004) == 5
+    assert record.count(1000006) == 0   # zeroed (interior missing sibling)
+    assert record.count(1000005) == 0   # zeroed (absent below confirmed bottom)
+
+
 def test_card_item_id_variants():
     assert card_item_id(1000004) == 1000004
     assert card_item_id(('common_item', 1000004, 2)) == 1000004

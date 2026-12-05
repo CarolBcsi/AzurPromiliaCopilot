@@ -31,6 +31,8 @@ BOSS_HP_WIDTH = BOSS_HP_BAR[2] - BOSS_HP_BAR[0] + 1
 OCR_BOSS_NAME = (480, 14, 800, 44)
 # Stage 2 throttling window: tap gently while `catch_hp < hp <= catch_hp + STAGE2_MARGIN`
 STAGE2_MARGIN = 0.30
+# Max realign/re-entry retries for flying bosses (e.g. 森彩灵蝶) on crosshair loss or knockback
+MAX_BOSS_REALIGNS = 3
 
 # Non-negotiable shiny / special keywords that must NEVER be attacked
 SPECIAL_BOSS_KEYWORDS = ('异色', '星彩', '珍迹', '闪光', '特殊')
@@ -185,19 +187,40 @@ def boss_catch_hp_ratio(boss):
     return round(float(boss.catch_hp) / 10000.0, 4)
 
 
+def _stock_known_for_pool(stock_record, pool):
+    """
+    Whether `stock_record` has authoritative information for at least one card in `pool`
+    (from a full bag scan or an explicit count/bottom-of-column update), rather than only
+    cheaper cards observed in a truncated 5-slot Star-link viewport.
+    """
+    if stock_record is None or not stock_record.known:
+        return False
+    if getattr(stock_record, 'bag_time', 0) > 0:
+        return True
+    has_fn = getattr(stock_record, 'has', None)
+    if has_fn is None:
+        return True
+    return any(not c.fixed and has_fn(c) for c in pool)
+
+
 def boss_card_families(card='boss', stock_record=None, reserve=0):
     """
     Ordered Star-link card families eligible for `card` choice, excluding `1000091 幻彩的星结卡`.
 
     Args:
-        card (str): 'boss' (purple then gold), 'cheapest', or one of FAMILIES
+        card (str | tuple[str, ...]): 'boss' (purple then gold), 'cheapest', one of FAMILIES, or a sequence of families
         stock_record (CardStockRecord | None): Optional card stock cache
         reserve (int): Minimum cards of a kind to keep
 
     Returns:
         list[str]: Candidate card family colours in throw order
     """
-    if card == 'boss':
+    if isinstance(card, (tuple, list)):
+        families = [f for f in card if f in FAMILIES]
+        if not families:
+            raise ValueError(f'Unknown boss card choice: {card}')
+        pool = tuple(c for c in CARDS if c.colour in families)
+    elif card == 'boss':
         families = list(BOSS_CARD_FAMILIES)
         pool = BOSS_CARDS
     elif card == 'cheapest':
@@ -209,7 +232,7 @@ def boss_card_families(card='boss', stock_record=None, reserve=0):
     else:
         raise ValueError(f'Unknown boss card choice: {card}')
 
-    if stock_record is not None and stock_record.known:
+    if _stock_known_for_pool(stock_record, pool):
         return [
             fam for fam in families
             if any(not c.fixed and c.colour == fam and stock_record.count(c) > reserve for c in pool)
@@ -239,7 +262,7 @@ def boss_card_choice(stock_record=None, reserve=0, card='boss'):
     else:
         raise ValueError(f'Unknown boss card choice: {card}')
 
-    if stock_record is not None and stock_record.known:
+    if _stock_known_for_pool(stock_record, pool):
         for c in pool:
             if not c.fixed and stock_record.count(c) > reserve:
                 return c.colour, c
@@ -317,7 +340,7 @@ class BossCatchMixin:
             return BossCatchOutcome(status='uncatchable')
 
         stock = self.kibo_card_stock() if hasattr(self, 'kibo_card_stock') else CardStockRecord.for_config(self.config)
-        if stock.known and boss_card_choice(stock_record=stock, reserve=reserve, card=card)[1] is None:
+        if not boss_card_choice(stock_record=stock, reserve=reserve, card=card)[0]:
             logger.warning(f'No {card} Star-link cards left above reserve {reserve}, skip catching {boss.cn}')
             return BossCatchOutcome(status='no_boss_cards')
 
@@ -376,7 +399,7 @@ class BossCatchMixin:
                         )
 
                 stock = self.kibo_card_stock()
-                if stock.known and boss_card_choice(stock_record=stock, reserve=reserve, card=card)[1] is None:
+                if not boss_card_choice(stock_record=stock, reserve=reserve, card=card)[0]:
                     logger.warning(f'Out of {card} cards above reserve {reserve}')
                     return BossCatchOutcome(
                         status='no_boss_cards',
@@ -417,12 +440,31 @@ class BossCatchMixin:
                         cards_spent=throws_spent,
                         throw_results=throw_results,
                     )
-                if catch_res == 'none' and not shiny_starlink and realigns < 1:
-                    logger.info(f'Boss {boss.cn} out of crosshair, re-locking once via field_fight')
+                if catch_res == 'box_full':
+                    logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                    return BossCatchOutcome(
+                        status='box_full',
+                        throws=len(throw_results),
+                        cards_spent=throws_spent,
+                        shiny_name=shiny_info['name'],
+                        screenshot=shiny_info['screenshot'],
+                        throw_results=throw_results,
+                    )
+                if catch_res == 'none' and not shiny_starlink and realigns < MAX_BOSS_REALIGNS:
                     realigns += 1
+                    logger.info(
+                        f'Boss {boss.cn} out of crosshair, re-locking via field_fight '
+                        f'({realigns}/{MAX_BOSS_REALIGNS})'
+                    )
                     skip_next_weaken = False
                     continue
-                if catch_res in ('refused', 'none', 'missed'):
+                if catch_res == 'missed' and realigns < MAX_BOSS_REALIGNS:
+                    realigns += 1
+                    logger.info(
+                        f'Boss {boss.cn} Star-link interrupted/missed, re-checking HP '
+                        f'({realigns}/{MAX_BOSS_REALIGNS})'
+                    )
+                elif catch_res in ('refused', 'none', 'missed'):
                     return BossCatchOutcome(
                         status=catch_res,
                         throws=len(throw_results),
@@ -432,7 +474,7 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
 
-                # Back on world HUD after escape: wait briefly for the top boss HP bar (or catch notice) to settle
+                # Back on world HUD after escape/knockback: wait briefly for the top boss HP bar (or catch notice)
                 hp = boss_hp_ratio(self.device.image)
                 if hp is None and hasattr(self.device, 'screenshot'):
                     for _ in range(5):
@@ -463,6 +505,16 @@ class BossCatchMixin:
                             throws=len(throw_results),
                             cards_spent=throws_spent,
                             caught_kibo=self.caught_kibo or getattr(boss, 'pet_keyword', None),
+                            shiny_name=shiny_info['name'],
+                            screenshot=shiny_info['screenshot'],
+                            throw_results=throw_results,
+                        )
+                    if catch_res == 'missed':
+                        logger.info(f'Boss {boss.cn} HP bar gone after missed Star-link -> missed')
+                        return BossCatchOutcome(
+                            status='missed',
+                            throws=len(throw_results),
+                            cards_spent=throws_spent,
                             shiny_name=shiny_info['name'],
                             screenshot=shiny_info['screenshot'],
                             throw_results=throw_results,

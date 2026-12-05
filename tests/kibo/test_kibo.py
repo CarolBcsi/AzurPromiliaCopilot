@@ -187,6 +187,39 @@ class TestKiboHunt:
         assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 1
         assert main.catches == 2
 
+    def test_box_full_stops_hunt(self, tmp_path):
+        main = StubKibo(results=['box_full', 'caught'])
+        main.kibo_log = KiboSpotLog(ConfigFile('test', 'kibo', folder=str(tmp_path)))
+        assert main.kibo_hunt(need=1, record=record_at(tmp_path)) == 0
+        assert main.kibo_box_full is True
+        assert main.catches == 1
+
+    def test_follower_away_rechecks_after_auto_summon(self):
+        main = KiboCatch(
+            config=Config('template', task='KiboCatch'),
+            device=ScreenshotDevice(np.zeros((720, 1280, 3), dtype=np.uint8)),
+        )
+        states = ['away', 'out', 'out']
+        set_calls = []
+        shots = []
+        main.device.screenshot = lambda: shots.append(1) or main.device.image
+        main.follower_state = lambda: states.pop(0)
+        main.follower_set = lambda state: set_calls.append(state) or True
+
+        # First call sees 'away' -> records initial preference False, does not toggle
+        main.kibo_follower_away()
+        assert main.kibo_follower_was_out is False
+        assert set_calls == []
+
+        # After revive/teleport auto-summons follower -> re-checks and puts it away, keeping initial preference False
+        main.kibo_follower_away()
+        assert main.kibo_follower_was_out is False
+        assert set_calls == [False]
+
+        main.kibo_follower_away()
+        assert set_calls == [False, False]
+        assert len(shots) == 3
+
     def test_unreachable(self, tmp_path):
         file = ConfigFile('apc', 'route', folder=str(tmp_path))
         main = StubKibo(results=['caught'], walks=['stuck'])

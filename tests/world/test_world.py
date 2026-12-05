@@ -147,6 +147,17 @@ class TestRouteRun:
         assert gotos == [[(5., 5.), (10., 10.)], [(10., 10.)]]
 
     @image('base/world_day.webp')
+    def test_combat_interrupt_false_aborts_route_walk(self, main: World):
+        # handle_world_combat() returning False (e.g. WorldBoss aggro handoff) aborts route_walk with 'combat'
+        script = Script(main, goto=[['is_world_combat'], ['arrive']])
+        main.handle_world_combat = lambda: script.calls.append(('combat_false',)) or False
+        stop = RouteStop(position=(10., 10.), kind='goto')
+        assert main.route_walk([(5., 5.)], stop) == 'combat'
+        assert ('combat_false',) in script.calls
+        # goto() must NOT be called a second time after handle_world_combat() returned False
+        assert len([c for c in script.calls if c[0] == 'goto']) == 1
+
+    @image('base/world_day.webp')
     def test_failures_and_lost(self, main: World):
         # Every walk is stuck
         stuck = [['stuck']] * 40

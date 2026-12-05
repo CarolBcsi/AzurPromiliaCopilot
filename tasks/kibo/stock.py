@@ -165,7 +165,7 @@ class CardStockRecord:
         self.counts[ident] = max(self.counts[ident] - max(int(delta), 0), 0)
         self.time = int(time.time() if now is None else now)
 
-    def update_slots(self, slots, known_zero_before=True, now=None):
+    def update_slots(self, slots, known_zero_before=True, known_zero_after=None, now=None):
         """
         Reconcile the live starlink picker column slots into per-card counts.
 
@@ -173,18 +173,39 @@ class CardStockRecord:
         When a 2-card colour shows only 1 slot, any prior knowledge that the stronger card was the
         only owned card in that colour is preserved; otherwise the slot is attributed to the weaker card.
 
+        Args:
+            slots (list[CardSlot]): Visible slots in the star-link column, weakest first
+            known_zero_before (bool): True if nothing can be scrolled off above `slots[0]`
+            known_zero_after (bool | None): True if nothing can be truncated below `slots[-1]`;
+                defaults to `known_zero_before`
+            now (float | int | None): Timestamp override
+
         Returns:
             dict[int, StarlinkCardKind]: slot.index -> matched StarlinkCardKind
         """
         if not slots:
             return {}
+        if known_zero_after is None:
+            known_zero_after = known_zero_before
+        visible_fam_idxs = [FAMILIES.index(s.family) for s in slots if s.family in FAMILIES]
+        if not visible_fam_idxs:
+            return {}
+        min_idx = min(visible_fam_idxs)
+        max_idx = max(visible_fam_idxs)
         ts = int(time.time() if now is None else now)
         slot_cards = {}
-        for family in FAMILIES:
+        for fam_idx, family in enumerate(FAMILIES):
             fam_cards = family_cards(family)
             fam_slots = [s for s in slots if s.family == family]
             if not fam_slots:
-                if known_zero_before:
+                if fam_idx < min_idx:
+                    should_zero = known_zero_before
+                elif fam_idx > max_idx:
+                    should_zero = known_zero_after
+                else:
+                    # Strictly between two visible families in the sorted column: definitely 0
+                    should_zero = True
+                if should_zero:
                     for card in fam_cards:
                         self.counts[card.item] = 0
                 continue
@@ -195,12 +216,24 @@ class CardStockRecord:
             elif len(fam_cards) == 2 and len(fam_slots) == 1:
                 weak, strong = fam_cards
                 slot = fam_slots[0]
+                at_top = slot is slots[0]
+                at_bottom = slot is slots[-1]
                 if self.counts.get(strong.item, 0) > 0 and self.counts.get(weak.item, 0) == 0:
+                    chosen, other = strong, weak
+                elif at_top and not known_zero_before and (
+                    self.counts.get(strong.item, 0) > 0 and self.counts.get(weak.item, 0) > 0
+                ):
+                    # Weak sibling scrolled off the top edge of a scrolled viewport
                     chosen, other = strong, weak
                 else:
                     chosen, other = weak, strong
                 self.counts[chosen.item] = max(int(slot.count), 0)
-                self.counts[other.item] = 0
+                can_zero_other = not (
+                    (other is weak and at_top and not known_zero_before)
+                    or (other is strong and at_bottom and not known_zero_after)
+                )
+                if can_zero_other:
+                    self.counts[other.item] = 0
                 slot_cards[slot.index] = chosen
         self.time = ts
         return slot_cards

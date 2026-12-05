@@ -66,10 +66,12 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
     # A kibo of the data may have been caught by the player, or wander off: many misses in a row are normal
     FAILURES_IN_ROW = 15
 
-    # Kibo to catch in this run, caught so far, and if the cards ran out
+    # Kibo to catch in this run, caught so far, and if cards ran out or box filled
     kibo_need = 0
     kibo_caught = 0
     kibo_no_card = False
+    kibo_boss_no_card = False
+    kibo_box_full = False
     kibo_record: RouteRecord = None
     # If the follower kibo was out before the hunt put it away, None before the first spot
     kibo_follower_was_out = None
@@ -154,17 +156,18 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
 
     def kibo_follower_away(self):
         """
-        Put the follower kibo away for the hunt: a big follower stands next to the character and hides the kibo
-        around it (live 12-04: the 2 m wolf of the account filled a third of the screen); kibo_hunt brings it back.
+        Put the follower kibo away for the hunt/boss catch: a big follower stands next to the character, hides
+        nearby kibo (live 12-04: the 2 m wolf filled a third of the screen), and can finish off a weakened boss.
+        Re-checks on every call because revives or teleports can auto-summon the follower back out.
 
         Pages:
             in: page_main
         """
-        if self.kibo_follower_was_out is not None:
-            return
-        self.device.screenshot()
+        if hasattr(self.device, 'screenshot'):
+            self.device.screenshot()
         state = self.follower_state()
-        self.kibo_follower_was_out = state == 'out'
+        if self.kibo_follower_was_out is None:
+            self.kibo_follower_was_out = state == 'out'
         if state == 'out':
             self.follower_set(False)
 
@@ -282,6 +285,10 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             if result == 'no_card':
                 self.kibo_no_card = True
                 raise KiboHuntOver('No 星结卡 left above the reserve')
+            if result == 'box_full':
+                self.kibo_box_full = True
+                logger.warning('奇波小屋已满，停止星结（不会自动放生）')
+                raise KiboHuntOver('奇波小屋已满')
             if self.kibo_seen:
                 self.kibo_seen_add(spot)
             if result == 'refused':
@@ -309,6 +316,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
         self.kibo_need = need
         self.kibo_caught = 0
         self.kibo_no_card = False
+        self.kibo_boss_no_card = False
+        self.kibo_box_full = False
         self.kibo_record = record
         self.kibo_follower_was_out = None
         try:
@@ -335,11 +344,11 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             self.config.task_call('BattlePass', force_call=False)
         if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftCards', default=True):
             stock = CardStockRecord.for_config(self.config)
-            if self.kibo_no_card or card_reserve_check or (
+            if self.kibo_no_card or self.kibo_boss_no_card or card_reserve_check or (
                 caught and needs_card_crafting(self.config, stock_record=stock)
             ):
                 self.config.task_call('HomeProduce', force_call=False)
-        if caught >= need or self.kibo_no_card:
+        if caught >= need or self.kibo_no_card or self.kibo_box_full:
             self.config.task_delay(server_update=True)
         else:
             # The kibo near the teleports ran out or got away, try again later
@@ -355,12 +364,14 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
                 logger.info(f'KiboCatch planner mode: {len(queue)} queued target(s)')
                 self.kibo_caught = 0
                 self.kibo_no_card = False
+                self.kibo_boss_no_card = False
+                self.kibo_box_full = False
                 self.kibo_follower_was_out = None
                 self.ui_goto_main()
                 total_need = 0
                 total_caught = 0
                 for entry in queue:
-                    if self.kibo_no_card:
+                    if self.kibo_no_card or self.kibo_box_full:
                         break
                     total_need += entry['count']
                     total_caught += self.kibo_farm(
@@ -383,6 +394,8 @@ class KiboCatch(BossCatchMixin, KiboFarmMixin, FieldWorldGuard, FieldCombat, Wor
             need = self.config.KiboCatch.FarmCount
             self.kibo_caught = 0
             self.kibo_no_card = False
+            self.kibo_boss_no_card = False
+            self.kibo_box_full = False
             self.kibo_follower_was_out = None
             self.ui_goto_main()
             caught = self.kibo_farm(
