@@ -207,25 +207,25 @@ def aim_sweep(left=300, right=210, step=12, rows=(0, 24)):
         yield dx, top
 
 
-def boss_aim_sweep(left=252, right=204, step=36):
+def boss_aim_sweep(left=160, right=160, step=20):
     """
-    Fast crosshair aim sweep for plate-less WorldBoss / elite catches (~9 s max): starts with a tight ring
-    around straight ahead (character is facing/locked onto the boss), then sweeps horizontally across mid
-    and elevated rows to catch flying bosses (`森彩灵蝶`, `怯影之翼`) without standing still for 35+ s.
+    Fast, dense crosshair aim sweep for plate-less WorldBoss / elite catches (~10 s max): starts with a tight
+    ring around straight ahead (after FIGHT_LOCKON centers the boss), then sweeps horizontally across mid
+    and elevated rows at 20 px steps so flying bosses (`森彩灵蝶`, `怯影之翼`) are never stepped over.
 
     Yields:
         tuple[int, int]: (dx, dy) finger px from throw button origin
     """
     near = [
-        (0, -18), (0, 24), (24, 0), (-24, 0),
-        (24, -18), (-24, -18), (24, 24), (-24, 24),
+        (0, -18), (0, 24), (20, 0), (-20, 0),
+        (20, -18), (-20, -18), (20, 24), (-20, 24),
     ]
     for pt in near:
         yield pt
     for dy in (0, -18):
-        for dx in range(48, right + 1, step):
+        for dx in range(40, right + 1, step):
             yield dx, dy
-        for dx in range(-48, -left - 1, -step):
+        for dx in range(-40, -left - 1, -step):
             yield dx, dy
     yield 0, 0
 

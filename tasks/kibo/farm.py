@@ -677,7 +677,10 @@ class KiboFarmMixin:
                     logger.warning('Team HP low during boss farm, stopping')
                     break
                 else:
-                    cd = spot.reborn_seconds or 60 if outcome.status in ('died', 'none') else 30
+                    if outcome.status != 'died' and hasattr(self, 'field_retreat'):
+                        # Boss may still be alive & aggroed; retreat before any cooldown wait so it cannot wipe team
+                        self.field_retreat()
+                    cd = (spot.reborn_seconds or 60) if outcome.status == 'died' else 15
                     cooldowns[spot.key] = now_fn() + cd
                     failures += 1
                     if failures >= self.FAILURES_IN_ROW:

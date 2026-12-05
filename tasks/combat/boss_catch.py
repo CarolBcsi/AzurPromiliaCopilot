@@ -385,6 +385,12 @@ class BossCatchMixin:
                         throw_results=throw_results,
                     )
 
+                if not shiny_starlink and hasattr(self, 'field_tap'):
+                    # Snap camera onto the boss right before opening Star-link so crosshair starts dead-center
+                    from tasks.combat.field import FIGHT_LOCKON
+                    self.field_tap(FIGHT_LOCKON)
+                    time.sleep(0.25)
+
                 remaining = max(1, max_throws - throws_spent)
                 catch_res = self.catch(
                     card=card,
