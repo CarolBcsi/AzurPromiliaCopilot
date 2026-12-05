@@ -14,7 +14,7 @@ This project is driven by Fable, Opus, Astra, Neon and Carbon. The repo owner on
 
 [![The 04:00 reset, unattended](docs/media/showcase.webp)](docs/media/apc-0400.mp4)
 
-After the 04:00 reset the scheduler restarts the game and works through the login rewards, freebies, homestead, crisis, activity and battle pass with nobody at the controls (recorded on a real device, [full video](docs/media/apc-0400.mp4), 2:32).
+After the 04:00 reset the scheduler restarts the game and works through login rewards, freebies & Pami Post, homestead hatching/production, growth planning, 日渡尘影, shop exchanges, Kibo Duel, daily activity, and battle pass with nobody at the controls (recorded on a real device, [full video](docs/media/apc-0400.mp4), 2:32).
 
 ## Features
 

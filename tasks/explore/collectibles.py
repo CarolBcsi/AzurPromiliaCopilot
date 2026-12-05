@@ -992,13 +992,13 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                         f'Puzzle {desc}: halo stayed lit, cycling squad teammate #{squad_swaps} ({slot_btn.name})'
                     )
                     self.device.click(slot_btn)
-                    time.sleep(1.0)
+                    time.sleep(1.2)
                     self.device.screenshot()
                     if is_puzzle_button_ready(self.device.image):
                         self.device.click(KIBO_PUZZLE_BUTTON)
                         tapped += 1
                         logger.info(f'Puzzle {desc}: tapped KIBO_PUZZLE_BUTTON (#{tapped}) after squad swap')
-                    wait_timer = Timer(2.8, count=3).start()
+                    wait_timer = Timer(3.2, count=3).start()
                     continue
                 if tapped > 0 and wait_timer.reached():
                     break
@@ -1009,6 +1009,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     wait_timer = Timer(2.5, count=3).start()
                     continue
             if wait_timer.reached():
+                if tapped > 0 and squad_swaps < len(SIDE_PORTRAITS):
+                    time.sleep(0.8)
+                    self.device.screenshot()
+                    if is_puzzle_button_ready(self.device.image):
+                        continue
                 break
 
         self.device.screenshot()
