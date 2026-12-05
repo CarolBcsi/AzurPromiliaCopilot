@@ -385,6 +385,7 @@ def test_produce_single_pass_with_cards_and_orders(tmp_path, monkeypatch):
         config_name='single_pass',
         HomeProduce=SimpleNamespace(Orders=['high'], MaterialReserve=100),
         cross_get=lambda task, group, arg, default=None: {
+            ('HomeProduce', 'HomeProduce', 'CraftSaddles'): False,
             ('HomeProduce', 'HomeProduce', 'CraftCards'): True,
             ('HomeProduce', 'HomeProduce', 'BasicCard'): 'none',
             ('HomeProduce', 'HomeProduce', 'BasicCardTarget'): 0,

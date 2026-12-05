@@ -146,6 +146,7 @@ LITERAL_HomeProduce_BossCard = t.Literal[
 class HomeProduce(a.GroupBase):
     Orders: t.Tuple[LITERAL_HomeProduce_Orders, ...] = ('high', 'middle', 'normal')
     MaterialReserve: e.Annotated[int, m.Meta(ge=0, le=99999)] = 100
+    CraftSaddles: bool = True
     CraftCards: bool = True
     BasicCard: LITERAL_HomeProduce_BasicCard = 'auto'
     BasicCardTarget: e.Annotated[int, m.Meta(ge=0, le=999)] = 30

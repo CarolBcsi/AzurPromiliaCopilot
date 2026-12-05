@@ -315,6 +315,13 @@
         "ge": 0,
         "le": 99999
       },
+      "CraftSaddles": {
+        "task": "HomeProduce",
+        "group": "HomeProduce",
+        "arg": "CraftSaddles",
+        "dt": "checkbox",
+        "value": true
+      },
       "CraftCards": {
         "task": "HomeProduce",
         "group": "HomeProduce",

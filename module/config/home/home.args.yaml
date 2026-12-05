@@ -96,6 +96,7 @@ HomeProduce:
     MaterialReserve:
       value: 100
       range: 0~99999
+    CraftSaddles: true
     CraftCards: true
     BasicCard:
       value: auto

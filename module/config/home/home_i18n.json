@@ -948,6 +948,16 @@
         "help": "Keep at least this many of every raw material (ores, wood, element particles ...), it is not used for orders; processed goods such as 木炭 or 尘石砖 are not kept"
       }
     },
+    "CraftSaddles": {
+      "zh-CN": {
+        "name": "自动制作坐骑鞍具",
+        "help": "订单与每周锻造预留之外有余料时，在工作台 / 工作室自动制作尚未拥有的坐骑鞍具（优先已拥有奇波的飞行坐骑，其次其余飞行与水陆坐骑），已制作与未解锁配方自动记忆。"
+      },
+      "en-US": {
+        "name": "Craft mount saddles",
+        "help": "After order, forging, and building reserves, automatically craft missing mount saddles at 工作台 / 工作室 (prioritizing owned flying mounts, then other flying and amphibious/ground mounts), remembering owned and locked recipes."
+      }
+    },
     "CraftCards": {
       "zh-CN": {
         "name": "按需制作星结卡",

@@ -1,0 +1,102 @@
+"""Unit tests for automatic homestead mount saddle crafting."""
+from module.config.config_file import ConfigFile
+from tasks.home.keywords import HomeBuilding, HomeSaddleRecipe
+from tasks.home.panel import ProductionPanel
+from tasks.home.saddle import (
+    WORKBENCH_ID,
+    WORKSHOP_ID,
+    SaddleRecord,
+    is_flying_saddle,
+    is_water_saddle,
+    saddle_buildings_needed,
+    saddle_candidates_for_building,
+    saddle_priority_key,
+)
+
+
+def test_saddle_recipe_keywords_loaded_and_classified():
+    assert len(HomeSaddleRecipe.instances) >= 40
+    # 森彩灵蝶鞍具 (moveType='6', 工作台+工作室)
+    butterfly = HomeSaddleRecipe.find(600024)
+    assert butterfly.cn == '森彩灵蝶鞍具'
+    assert is_flying_saddle(butterfly) is True
+    assert 1 in butterfly.group and 20 in butterfly.group
+
+    # 星鳐鞍具 (moveType='2|3', fly + swim)
+    ray = HomeSaddleRecipe.find(600018)
+    assert is_flying_saddle(ray) is True
+    assert is_water_saddle(ray) is True
+
+    # 音霸蛙鞍具 (moveType='1|3', ground + swim)
+    frog = HomeSaddleRecipe.find(600029)
+    assert is_flying_saddle(frog) is False
+    assert is_water_saddle(frog) is True
+
+    # 拉加野猪鞍具 (moveType='1', ground only)
+    boar = HomeSaddleRecipe.find(600000)
+    assert is_flying_saddle(boar) is False
+    assert is_water_saddle(boar) is False
+
+
+def test_saddle_priority_prefers_owned_flying_then_unowned_flying_then_owned_water_and_ground():
+    owned_kibos = {500185, 500370, 500025}  # 森彩灵蝶, 音霸蛙, 拉加野猪
+    butterfly = HomeSaddleRecipe.find(600024)  # owned flying
+    dragon = HomeSaddleRecipe.find(600008)     # unowned flying (碧羽灵龙)
+    frog = HomeSaddleRecipe.find(600029)       # owned water (音霸蛙)
+    boar = HomeSaddleRecipe.find(600000)       # owned ground (拉加野猪)
+    sheep = HomeSaddleRecipe.find(600001)      # unowned ground (炎灼角羊)
+
+    ranked = sorted([sheep, boar, frog, dragon, butterfly], key=lambda r: saddle_priority_key(r, owned_kibos))
+    assert [r.id for r in ranked] == [butterfly.id, dragon.id, frog.id, boar.id, sheep.id]
+
+
+def test_saddle_record_persistence_and_home_level_unlock(tmp_path):
+    rec = SaddleRecord(ConfigFile('apc', 'saddles', folder=str(tmp_path)))
+    rec.mark_owned(500185, now=1000)
+    rec.mark_locked(600008, home_level=20, now=1000)
+    rec.save()
+
+    reloaded = SaddleRecord(ConfigFile('apc', 'saddles', folder=str(tmp_path)))
+    assert reloaded.is_owned(500185) is True
+    assert 600008 in reloaded.locked_recipes(home_level=20, now=2000)
+    # Leveling up immediately clears stale locked recipes for re-checking
+    assert 600008 not in reloaded.locked_recipes(home_level=25, now=2000)
+    # TTL expiry also clears locked recipes
+    assert 600008 not in reloaded.locked_recipes(home_level=20, now=1000 + 13 * 3600)
+
+
+def test_saddle_buildings_needed_respects_workbench_and_workshop(tmp_path):
+    rec = SaddleRecord(ConfigFile('apc', 'saddles', folder=str(tmp_path)))
+    wb = HomeBuilding.find(WORKBENCH_ID)
+    ws = HomeBuilding.find(WORKSHOP_ID)
+    assert len(saddle_candidates_for_building(wb, rec)) > 20
+    assert len(saddle_candidates_for_building(ws, rec)) > len(saddle_candidates_for_building(wb, rec))
+
+    # Without 工作室 placed: picks 工作台 only (never wastes scroll searching unbuilt Lv30 workshop)
+    assert [b.id for b in saddle_buildings_needed(rec, workshop_present=False)] == [WORKBENCH_ID]
+    # With 工作室 placed: picks 工作室 (covers all 45 saddles)
+    assert [b.id for b in saddle_buildings_needed(rec, workshop_present=True)] == [WORKSHOP_ID]
+
+    # Once every 工作台 saddle is owned, 工作台 is no longer visited
+    for r in HomeSaddleRecipe.instances.values():
+        if 1 in r.group:
+            rec.mark_owned(r.saddle)
+    assert saddle_buildings_needed(rec, workshop_present=False) == []
+    # 工作室 still has Lv30+ saddles pending
+    assert [b.id for b in saddle_buildings_needed(rec, workshop_present=True)] == [WORKSHOP_ID]
+
+
+def test_panel_match_recipe_cell_handles_glued_and_single_char_ocr_typos():
+    from module.base.button import ClickButton
+
+    panel = object.__new__(ProductionPanel)
+    cells = [
+        ('碧羽灵龙鞍具风剪鹰鞍具', ClickButton((480, 449, 640, 499), name='R1'), 560, 519, 480, 640),
+        ('铁景霸主鞍具', ClickButton((700, 325, 760, 375), name='R2'), 730, 395, 700, 760),
+    ]
+    b1 = panel._match_recipe_cell('碧羽灵龙鞍具', cells, grid=True)
+    b2 = panel._match_recipe_cell('风剪鹰鞍具', cells, grid=True)
+    b3 = panel._match_recipe_cell('铁鬃霸主鞍具', cells, grid=True)
+    assert b1 is not None and b2 is not None and b3 is not None
+    # Left half for 碧羽灵龙鞍具, right half for 风剪鹰鞍具
+    assert b1.area[0] < b2.area[0]

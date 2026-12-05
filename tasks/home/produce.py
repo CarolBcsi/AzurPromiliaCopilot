@@ -20,7 +20,11 @@ from tasks.home.cards import (
 from tasks.home.keywords import HomeBuilding, HomeProduct
 from tasks.home.needs import needs_load
 from tasks.home.order import HomeOrder
-from tasks.home.panel import PANEL_QUEUE, ProductionPanel
+from tasks.home.panel import PANEL_QUEUE, PANEL_RECIPES, PanelTabs, ProductionPanel
+from tasks.home.saddle import (
+    SADDLE_TAB, SaddleRecord, WORKSHOP_ID, is_flying_saddle, load_owned_kibos,
+    saddle_buildings_needed, saddle_candidates_for_building, saddle_priority_key,
+)
 from tasks.item.keywords import resolve_item
 from tasks.kibo.stock import CardStockRecord
 
@@ -126,7 +130,7 @@ def material_keys(recipe, materials):
         list[tuple[str, int] | None]: (table, id) of each counter, None if the needs do not fit the recipe
     """
     fixed = [m for m in recipe.materials]
-    choices = [c[0] for c in recipe.choices]
+    choices = [c[0] for c in getattr(recipe, 'choices', ())]
     needs = [need for _, need in materials]
     for refs in (choices + fixed, fixed + choices):
         if [r[2] for r in refs] == needs:
@@ -474,8 +478,145 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         self.ui_goto(page_home_building)
         return busy, False
 
+    def produce_building_saddles(self, building, record, owned_kibos, home_level, reserve, reserves, stock, queued):
+        """
+        Craft missing mount saddles on an already-open `工作台` / `工作室` panel (tab 冒险 '1009').
+
+        Prioritizes flying mounts (owned kibos first), then amphibious/ground mounts. Respects
+        raw `reserve` and higher-priority `reserves` (orders / forging / construction).
+
+        Returns:
+            int: Number of saddles started in this visit
+        """
+        if SADDLE_TAB not in building.tabs:
+            return 0
+        if self.panel_idle_rows() <= 0:
+            return 0
+        candidates = saddle_candidates_for_building(building, record, owned_kibos, home_level=home_level)
+        if not candidates:
+            return 0
+
+        tab_idx = building.tabs.index(SADDLE_TAB)
+        PanelTabs(len(building.tabs)).set(tab_idx, main=self)
+        self.device.screenshot()
+
+        started = 0
+        tried = set()
+        seen_ids = set()
+        full_scan = False
+        grid = building.list_type != 2
+
+        def _try_craft_on_page(recipes_pool):
+            nonlocal started
+            while self.panel_idle_rows() > 0:
+                cells = self._panel_recipe_cells(grid=grid)
+                matches = []
+                for recipe in recipes_pool:
+                    if recipe.id in tried or record.is_owned(recipe.saddle):
+                        continue
+                    btn = self._match_recipe_cell(recipe.cn, cells, grid=grid)
+                    if btn is not None:
+                        seen_ids.add(recipe.id)
+                        matches.append((recipe, btn))
+                if not matches:
+                    break
+                matches.sort(key=lambda pair: saddle_priority_key(pair[0], owned_kibos))
+                progressed = False
+                for recipe, btn in matches:
+                    if self.panel_idle_rows() <= 0:
+                        break
+                    tried.add(recipe.id)
+                    for _ in self.loop(skip_first=False, timeout=5):
+                        if self.panel_selected(recipe.cn):
+                            break
+                        self.click_interval(btn, interval=1.5)
+                    else:
+                        logger.warning(f'Saddle card did not open: {recipe.cn}')
+                        continue
+                    card = self.panel_card([m[2] for m in recipe.materials], quantity=False)
+                    if card is None:
+                        continue
+                    item_stock, materials = card
+                    logger.attr('Saddle', f'{recipe.cn} stock {item_stock}, materials {materials}')
+                    if self.panel_is_locked():
+                        logger.info(f'{recipe.cn} is locked on {building.cn}')
+                        record.mark_locked(recipe.id, home_level=home_level)
+                        continue
+                    record.clear_locked(recipe.id)
+                    if item_stock >= 1:
+                        record.mark_owned(recipe.saddle)
+                        continue
+                    keys = material_keys(recipe, materials)
+                    res_map = reserves() if callable(reserves) else (reserves or {})
+                    keep = [
+                        (reserve if key is None or key[0] != 'common_item' or item_recipe(key) is None else 0)
+                        + (res_map.get(key, 0) if key is not None else 0)
+                        for key in keys
+                    ]
+                    if any(owned - need < k for (owned, need), k in zip(materials, keep)):
+                        logger.info(f'Skip {recipe.cn}: materials {materials} would dip below reserve')
+                        continue
+                    if not self.panel_idle_rows():
+                        break
+                    logger.info(f'Craft saddle {recipe.cn} in {building.cn}')
+                    if self.panel_start():
+                        started += 1
+                        self.produce_made += 1
+                        record.mark_owned(recipe.saddle)
+                        for key, (owned, need) in zip(keys, materials):
+                            if key is not None:
+                                stock[key] = max(owned - need, 0)
+                        progressed = True
+                        break
+                if not progressed:
+                    break
+
+        flying_pool = [r for r in candidates if is_flying_saddle(r)]
+        other_pool = [r for r in candidates if not is_flying_saddle(r)]
+
+        # Phase 1: sweep top-to-bottom crafting flying saddles first while tracking all visible saddles
+        for _ in range(10):
+            cells = self._panel_recipe_cells(grid=grid)
+            for r in candidates:
+                if self._match_recipe_cell(r.cn, cells, grid=grid) is not None:
+                    seen_ids.add(r.id)
+            if flying_pool and self.panel_idle_rows() > 0:
+                _try_craft_on_page(flying_pool)
+            if self.panel_idle_rows() <= 0:
+                break
+            if not PANEL_RECIPES.drag(self, forward=True):
+                full_scan = True
+                break
+            self.device.screenshot()
+
+        if full_scan:
+            # Record recipes not visible anywhere on a full scan so owned / locked saddles are skipped next run
+            for r in candidates:
+                if r.id not in seen_ids and not record.is_owned(r.saddle):
+                    if not r.unlock and not r.player_level:
+                        record.mark_owned(r.saddle)
+                    else:
+                        record.mark_locked(r.id, home_level=home_level)
+
+        # Phase 2: if idle rows remain after all flying saddles, craft remaining saddles sweeping back up
+        if other_pool and self.panel_idle_rows() > 0:
+            for _ in range(10):
+                _try_craft_on_page(other_pool)
+                if self.panel_idle_rows() <= 0:
+                    break
+                if not PANEL_RECIPES.drag(self, forward=False):
+                    break
+                self.device.screenshot()
+
+        record.save()
+        if started and not self.ui_page_appear(page_home_produce):
+            # A newly queued 1/1 saddle shows 制造中 instead of 开始生产 (PRODUCE_CHECK);
+            # switch back to tab 0 so ui_goto(page_home_building) recognises page_home_produce cleanly.
+            PanelTabs(len(building.tabs)).set(0, main=self)
+        return started
+
     def produce_building(self, building, plan, reserve, stock, queued=None, tile=None,
-                         reset_list=True, p1_unstarted=None):
+                         reset_list=True, p1_unstarted=None, saddle_args=None):
         """
         Open a building and make what the plan asks of it.
 
@@ -488,6 +629,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             tile (ClickButton | None): Pre-located tile on page_home_building
             reset_list (bool): Whether to scroll back to top after returning
             p1_unstarted (dict[tuple[str, int], int] | None): Updated as Priority 1 recipes run
+            saddle_args (tuple | None): Optional `(saddle_record, owned_kibos, home_level, reserve_fn)`
 
         Returns:
             list[int]: Seconds until each working row of the building is done
@@ -537,6 +679,13 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                     stock[key] = owned - made * need
         if started:
             self.produce_made += started
+        if saddle_args is not None:
+            saddle_record, owned_kibos, home_level, saddle_reserves = saddle_args
+            saddles_made = self.produce_building_saddles(
+                building, saddle_record, owned_kibos, home_level, reserve, saddle_reserves, stock, queued,
+            )
+            started += saddles_made
+        if started:
             self.device.screenshot()
             busy = self.panel_finish_times()
         self.ui_goto(page_home_building)
@@ -623,11 +772,28 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
             )
             logger.attr('CardMake', {HomeProduct.find(r.id).cn: n for r, n in card_plan.targets.items()})
 
+        reserve_fn = lambda: p2_material_reserves(p1['direct'], p1_unstarted)
         building_entries = merge_building_entries(
             p1, card_plan,
             unavailable_buildings=unavailable_buildings,
-            reserve_fn=lambda: p2_material_reserves(p1['direct'], p1_unstarted),
+            reserve_fn=reserve_fn,
         )
+
+        saddle_building_ids = set()
+        saddle_record = None
+        owned_kibos = set()
+        if self.config.cross_get('HomeProduce', 'HomeProduce', 'CraftSaddles', default=True):
+            saddle_record = SaddleRecord.for_config(self.config)
+            owned_kibos = load_owned_kibos(self.config)
+            saddle_buildings = saddle_buildings_needed(
+                saddle_record, owned_kibos, home_level=home_level,
+                unavailable_buildings=unavailable_buildings,
+                workshop_present=bool(layout.slots_of(WORKSHOP_ID)),
+            )
+            for sb in saddle_buildings:
+                saddle_building_ids.add(sb.id)
+                if sb.id not in building_entries:
+                    building_entries[sb.id] = (sb, [])
 
         if building_entries:
             if not list_ready:
@@ -654,9 +820,15 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
                 for b, tile, slot_no in found:
                     max_seen = max(max_seen, slot_no)
                     entries = building_entries[b.id][1]
+                    saddle_args = (
+                        (saddle_record, owned_kibos, home_level, reserve_fn)
+                        if b.id in saddle_building_ids and saddle_record is not None else None
+                    )
+                    kwargs = {'saddle_args': saddle_args} if saddle_args is not None else {}
                     busy = self.produce_building(
                         b, entries, conf.MaterialReserve, stock,
                         queued=queued, tile=tile, reset_list=False, p1_unstarted=p1_unstarted,
+                        **kwargs,
                     )
                     finish += busy
                     if busy:

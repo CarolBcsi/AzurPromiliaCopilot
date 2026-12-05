@@ -24,7 +24,6 @@ from module.ocr.keyword import normalize
 from module.ocr.ocr import Digit, Duration, Ocr
 from module.ui.draggable_list import DragList
 from module.ui.switch import Switch
-from tasks.base.page import page_home_produce
 from tasks.home.base import HomeUI
 from tasks.home.ocr import NeedCounter
 
@@ -119,20 +118,20 @@ class ProductionPanel(HomeUI):
         taken = 0
         # the basket fades out a moment after the click
         empty = Timer(1.5, count=3)
-        for _ in self.loop(skip_first=False):
-            if not self.on_page(page_home_produce):
+        for _ in self.loop(skip_first=False, timeout=25):
+            rows = self.panel_finished_rows()
+            if rows:
+                empty.clear()
+                if self.click_interval(rows[0], interval=2):
+                    logger.info(f'Take finished goods at {rows[0].area}')
+                    taken += 1
+                continue
+            if self.ui_additional():
                 empty.clear()
                 continue
-            rows = self.panel_finished_rows()
-            if not rows:
-                empty.start()
-                if empty.reached():
-                    break
-                continue
-            empty.clear()
-            if self.click_interval(rows[0], interval=2):
-                logger.info(f'Take finished goods at {rows[0].area}')
-                taken += 1
+            empty.start()
+            if empty.reached():
+                break
         return taken
 
     def panel_finish_times(self):
@@ -179,27 +178,41 @@ class ProductionPanel(HomeUI):
             x1, y1, x2, y2 = result.box
             width = (x2 - x1) / max(len(parts), 1)
             for index, part in enumerate(parts):
-                cx = int(x1 + width * (index + 0.5))
+                px1 = int(x1 + width * index)
+                px2 = int(x1 + width * (index + 1))
+                cx = (px1 + px2) // 2
                 if grid:
                     # the picture above its caption
                     button = ClickButton((cx - 30, y1 - 70, cx + 30, y1 - 20), name=f'RECIPE_{part}')
                 else:
                     button = ClickButton(result.box, name=f'RECIPE_{part}')
-                cells.append((normalize(part), button, cx, y1))
+                cells.append((normalize(part), button, cx, y1, px1, px2))
         return cells
 
     def _match_recipe_cell(self, name, cells, grid=True):
         target = normalize(name)
-        for text, button, _, _ in cells:
+        for text, button, _, _, _, _ in cells:
             if text == target:
                 return ClickButton(button.area, name=f'RECIPE_{name}')
         if grid:
+            # Neighbouring 6-char captions in a tight grid can glue without spaces (e.g. "碧羽灵龙鞍具风剪鹰鞍具")
+            for text, button, _, y1, px1, px2 in cells:
+                if len(text) > len(target) and target in text:
+                    pos = text.index(target)
+                    frac = (pos + len(target) * 0.5) / len(text)
+                    cx = int(px1 + (px2 - px1) * frac)
+                    return ClickButton((cx - 30, y1 - 70, cx + 30, y1 - 20), name=f'RECIPE_{name}')
             # A long caption on a grid tile can wrap across two vertically aligned lines (e.g. "细碎的星结之" + "辉")
-            for head, button, hx, hy in cells:
+            for head, button, hx, hy, _, _ in cells:
                 if not head or not target.startswith(head):
                     continue
-                for tail, _, tx, ty in cells:
+                for tail, _, tx, ty, _, _ in cells:
                     if 0 < ty - hy <= 32 and abs(tx - hx) <= 55 and head + tail == target:
+                        return ClickButton(button.area, name=f'RECIPE_{name}')
+            # Allow a 1-character OCR glyph confusion on >=4-char recipe names (e.g. "铁景霸主鞍具" -> "铁鬃霸主鞍具")
+            if len(target) >= 4:
+                for text, button, _, _, _, _ in cells:
+                    if len(text) == len(target) and sum(a != b for a, b in zip(text, target)) == 1:
                         return ClickButton(button.area, name=f'RECIPE_{name}')
         return None
 

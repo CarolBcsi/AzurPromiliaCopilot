@@ -320,6 +320,31 @@ class HomeBuildingRecipe(Keyword):
 
 
 @dataclass(repr=False, eq=False)
+class HomeSaddleRecipe(Keyword):
+    """
+    A 工作台 / 工作室 recipe that makes a mount saddle (products rows with a mount_saddle output, tab '1009' 冒险).
+    """
+    instances: ClassVar = {}
+
+    # mount_saddle id and mount / KiboSpecies id (from mount.json unlock == saddle)
+    saddle: int
+    kibo: int
+    # mount.json moveType (e.g. '2', '1|2', '2|3', '6', '5', '1|3', '1')
+    move_type: str
+    # Production groups of buildings that make it: (1, 20) for 工作台+工作室, (20,) for 工作室 only
+    group: Tuple[int, ...]
+    tab: str
+    # ((table, id, amount), ...)
+    materials: Tuple[tuple, ...]
+    time: int
+    limit: int
+    satiety: int
+    unlock: str = ''
+    technology: int = 0
+    player_level: int = 0
+
+
+@dataclass(repr=False, eq=False)
 class HomeRanchDrop(Keyword):
     """What a kibo makes on the ranch (home_drop rows of pet_home_talent.farmProducts)"""
     instances: ClassVar = {}
