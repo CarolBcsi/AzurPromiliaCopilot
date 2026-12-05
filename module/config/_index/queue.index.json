@@ -123,6 +123,10 @@
     "zh-CN": "云游戏登录",
     "en-US": "Cloud Login"
   },
+  "PresetApply": {
+    "zh-CN": "一键方案配置",
+    "en-US": "One-Click Presets"
+  },
   "Stroll": {
     "zh-CN": "全图逛街",
     "en-US": "Full-map Stroll"

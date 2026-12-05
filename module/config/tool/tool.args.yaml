@@ -8,6 +8,15 @@ DeviceCheck:
 
 CloudLogin:
 
+# 一键方案配置: applies a curated onboarding task preset without touching device or spending settings
+PresetApply:
+  args:
+    Profile:
+      value: casual
+      option: [ casual, full_auto, shiny_hunter ]
+    DryRun:
+      value: false
+
 # 全图逛街: a tool, and run once at the next chance when switched on; it turns itself off when the sweep is complete
 Stroll:
   args:

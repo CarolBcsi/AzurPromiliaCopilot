@@ -8,6 +8,14 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
+LITERAL_PresetApply_Profile = t.Literal['casual', 'full_auto', 'shiny_hunter']
+
+
+class PresetApply(a.GroupBase):
+    Profile: LITERAL_PresetApply_Profile = 'casual'
+    DryRun: bool = False
+
+
 LITERAL_Stroll_Maps = t.Literal['all', 'MapPlane_100000', 'MapPlane_101000', 'MapPlane_200000']
 
 

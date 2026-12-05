@@ -300,6 +300,12 @@
     },
     "config": {"task": ["StoryQuest"], "group": []}
   },
+  "PresetApply": {
+    "group": {
+      "PresetApply": {"file": "tool/tool_model.py", "cls": "PresetApply", "task": "PresetApply"}
+    },
+    "config": {"task": ["PresetApply"], "group": []}
+  },
   "Stroll": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "Scheduler", "task": "Stroll"},

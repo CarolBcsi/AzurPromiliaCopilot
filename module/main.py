@@ -1,4 +1,5 @@
 from alasio.base.scheduler.scheduler import SchedulerError
+from alasio.base.state import TaskState
 from alasio.base.timer import getnow
 from alasio.logger import logger
 
@@ -57,10 +58,40 @@ class Scheduler(TaskEntryGenerated):
         from module.device.device import create_device
         return create_device(DeviceConfig.from_config(self.config))
 
+    # Tools that never touch the game device and must work even before an emulator
+    # or CloudWeb session is connected.
+    NO_DEVICE_TASKS = frozenset({'CloudLogin', 'PresetApply'})
+
     def CloudLogin(self):
         """Run CloudLogin without instantiating the ADB/Cloud game device first."""
         from tasks.tool.cloud_login import CloudLogin
         CloudLogin(config=self.config).run()
+
+    def PresetApply(self):
+        """Run PresetApply without instantiating the ADB/Cloud game device."""
+        from tasks.tool.preset import PresetApply
+        PresetApply(config=self.config).run()
+
+    def _is_no_device_run(self, task=None):
+        if task in self.NO_DEVICE_TASKS:
+            return True
+        if task is None and getattr(self.config, 'single_task', False):
+            return self.config.task in self.NO_DEVICE_TASKS
+        return False
+
+    def _on_task_switch(self, task):
+        if self._is_no_device_run(task) and 'device' not in self.__dict__:
+            TaskState.reset_all_subclasses()
+            self._send_scheduler_running(task)
+            return
+        super()._on_task_switch(task)
+
+    def _on_idle(self):
+        if self._is_no_device_run(None) and 'device' not in self.__dict__:
+            TaskState.reset_all_subclasses()
+            self._send_scheduler_running(None)
+            return
+        super()._on_idle()
 
     def _skip_first_tasks(self, pending_tasks, next_task):
         """
@@ -153,6 +184,8 @@ class Scheduler(TaskEntryGenerated):
         """
         Upstream writes the last screenshots into the error zip, mask them before
         """
+        if 'device' not in self.__dict__:
+            return
         for data in self.device.screenshot_deque:
             data['image'] = privacy_mask(data['image'])
         super()._save_error_log()

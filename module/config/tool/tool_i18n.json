@@ -23,6 +23,48 @@
       }
     }
   },
+  "PresetApply": {
+    "_info": {
+      "zh-CN": {
+        "name": "一键方案配置",
+        "help": "按推荐方案一键开启或关闭对应的日常、家园与大世界任务，30 秒完成常用托管配置。绝不会改动设备连接、云游戏账号、推送通知、兑换码或任何消耗货币、抽卡与自选礼盒相关的设置。具体变更会列在下方日志中。"
+      },
+      "en-US": {
+        "name": "One-Click Presets",
+        "help": "Apply a curated task schedule in one click to toggle daily, homestead, and open-world routines in seconds. Never modifies device connections, cloud credentials, notifications, gift codes, or any currency, gacha, or selector box spending settings. Every change is listed in the log below."
+      }
+    },
+    "Profile": {
+      "zh-CN": {
+        "name": "推荐方案",
+        "help": "佛系清日常：清理每日与每周基础日常、福利、商店、家园收菜做饭孵蛋、体力委托、周本、危境与奇波对决；全自动长草：在此基础上开启家园合成、激活传送点、野外宝箱与自动采集；通宵刷闪与刷奇波：再额外开启全图逛街、星结奇波与野外头目，并强制开启异色与星彩首领避让保护。",
+        "option_i18n": {
+          "casual": "佛系清日常",
+          "full_auto": "全自动长草",
+          "shiny_hunter": "通宵刷闪与刷奇波"
+        }
+      },
+      "en-US": {
+        "name": "Preset Profile",
+        "help": "Casual Dailies: core daily/weekly routines, freebies, shops, homestead chores, commissions, weekly boss, crisis, and Kibo Duel; Full-Auto Farming: adds order goods crafting, teleport activation, field chests, and gathering; Overnight Shiny Hunter: adds Full-map Stroll, Kibo Catching, and Field Elites with strict shiny boss abort protection.",
+        "option_i18n": {
+          "casual": "Casual Dailies",
+          "full_auto": "Full-Auto Farming",
+          "shiny_hunter": "Overnight Shiny Hunter"
+        }
+      }
+    },
+    "DryRun": {
+      "zh-CN": {
+        "name": "仅预览（不写入）",
+        "help": "开启后只会在下方日志里列出将要修改的开关与选项，不会实际改动当前配置。"
+      },
+      "en-US": {
+        "name": "Preview Only (Dry Run)",
+        "help": "List the exact toggles and options that would change in the log below without modifying your current config."
+      }
+    }
+  },
   "Stroll": {
     "_info": {
       "zh-CN": {

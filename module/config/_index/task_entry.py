@@ -121,6 +121,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.planner.planner import Planner
         Planner(config=self.config, device=self.device).run()
 
+    def PresetApply(self):
+        from tasks.tool.preset import PresetApply
+        PresetApply(config=self.config, device=self.device).run()
+
     def Redeem(self):
         from tasks.redeem.redeem import Redeem
         Redeem(config=self.config, device=self.device).run()
