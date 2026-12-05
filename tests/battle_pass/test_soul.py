@@ -96,15 +96,16 @@ class TestChoice:
         main.config.BattlePass.SoulBox = False
 
     def test_close_when_off(self, clock):
-        # the user chooses: the page is left alone even with the team read
+        # the user chooses: the page is left alone even with the team read (and SoulChoice defaults to False)
         main = BattlePass(Config('template'), device=SoulPage(clock))
+        assert main.config.BattlePass.SoulChoice is False
         main.config.BattlePass.SoulChoice = False
         main.team_professions = Counter({3: 2, 4: 1})
         try:
             assert not main.battle_pass_claim_all()
             assert [str(c) for c in main.device.clicks] == ['SOUL_CHOICE_CLOSE']
         finally:
-            main.config.BattlePass.SoulChoice = True
+            main.config.BattlePass.SoulChoice = False
             main.config.BattlePass.SoulBox = False
 
 
@@ -215,10 +216,15 @@ class TestFlow:
     def test_box_from_bag(self, clock):
         main = BattlePass(Config('template'), device=SoulFlow(clock))
         main.team_professions = Counter({3: 2, 4: 1})
+        main.config.BattlePass.SoulChoice = True
         main.config.BattlePass.SoulBox = True
-        assert main.soul_box_open()
-        clicks = [str(c) for c in main.device.clicks]
-        # each card read for 已拥有, then 猛攻对决 (still selected) taken
-        assert clicks == ['BAG_OPEN', 'SOUL_CARD_1', 'SOUL_CARD_2', 'SOUL_CARD_3', 'SOUL_CARD_4', 'SOUL_CARD_5',
-                          'SOUL_CONFIRM', 'POPUP_CONFIRM', 'SOUL_GET']
-        assert not main.config.BattlePass.SoulBox
+        try:
+            assert main.soul_box_open()
+            clicks = [str(c) for c in main.device.clicks]
+            # each card read for 已拥有, then 猛攻对决 (still selected) taken
+            assert clicks == ['BAG_OPEN', 'SOUL_CARD_1', 'SOUL_CARD_2', 'SOUL_CARD_3', 'SOUL_CARD_4', 'SOUL_CARD_5',
+                              'SOUL_CONFIRM', 'POPUP_CONFIRM', 'SOUL_GET']
+            assert not main.config.BattlePass.SoulBox
+        finally:
+            main.config.BattlePass.SoulChoice = False
+            main.config.BattlePass.SoulBox = False

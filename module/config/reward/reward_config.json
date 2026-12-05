@@ -30,7 +30,7 @@
         "group": "BattlePass",
         "arg": "SoulChoice",
         "dt": "checkbox",
-        "value": true
+        "value": false
       }
     },
     "Scheduler": {

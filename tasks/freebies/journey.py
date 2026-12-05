@@ -20,13 +20,15 @@ JOURNEY_ROW_STRIP = (265, 90, 290, 600)
 OCR_JOURNEY_POINTS = DigitCounter((135, 628, 251, 669), name='OCR_JOURNEY_POINTS')
 # Milestones of the points track: x range of the threshold pill, x centre of the chest.
 # The pill is orange once the points reach it, the chest turns dark with a green check once claimed.
+# Only milestones 50 / 120 / 190 / 220 / 260 (regular gacha tickets 501000) are claimed automatically;
+# the 300-point grand prize (1520901 时光留驻之约, 10-choose-1 5-star 灵子 selector box) is deliberately
+# skipped so players always claim and pick it themselves.
 JOURNEY_CHESTS = (
     (300, 335, 376),
     (443, 483, 523),
     (593, 632, 672),
     (743, 780, 822),
     (890, 930, 970),
-    (1047, 1087, 1150),
 )
 
 

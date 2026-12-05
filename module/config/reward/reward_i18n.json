@@ -33,11 +33,11 @@
     "Journey": {
       "zh-CN": {
         "name": "星之旅录",
-        "help": "领取星之旅录各分页中已完成的旅录任务，以及旅录积分达到后的宝箱"
+        "help": "领取星之旅录各分页中已完成的旅录任务，以及 50~260 旅录积分宝箱（300 分五星灵子自选礼盒留给你自己领）"
       },
       "en-US": {
         "name": "Journey record",
-        "help": "Claim the finished tasks of every tab of the journey record 星之旅录 and the chests of its points track"
+        "help": "Claim the finished tasks of every tab of the journey record 星之旅录 and the 50-260 points track chests (leaves the 300-point 5-star 灵子 selector box for you)"
       }
     },
     "Event": {

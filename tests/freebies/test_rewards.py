@@ -102,6 +102,26 @@ class TestJourney:
         # NEW tags beside the tabs are not dots
         assert [title for title, _ in main.journey_tabs()] == ['星轨旅录', '筑梦据点']
 
+    def test_300_selector_box_never_claimed(self):
+        """300-point grand prize (1520901 时光留驻之约, 5-star 灵子 selector) must never be auto-claimed."""
+        import numpy as np
+        from types import SimpleNamespace
+        from tasks.freebies.journey import JOURNEY_CHESTS, JourneyReward
+
+        assert len(JOURNEY_CHESTS) == 5
+        assert all(x < 1040 for _, _, x in JOURNEY_CHESTS)
+
+        # Synthetic 300/300 track: 50..260 all claimed (dark green check), 300 pill bright orange & chest light
+        img = np.zeros((720, 1280, 3), dtype=np.uint8)
+        for x1, x2, x in JOURNEY_CHESTS:
+            img[656:668, x1:x2] = (250, 180, 90)
+            img[650:670, x - 10:x + 10] = (73, 116, 99)
+        img[656:668, 1047:1087] = (250, 180, 90)
+        img[650:670, 1140:1160] = (180, 180, 180)
+        ui = JourneyReward.__new__(JourneyReward)
+        ui.device = SimpleNamespace(image=img)
+        assert ui.journey_claimable_chest() is None
+
 
 class TestShop:
     @image('freebies/shop_featured.webp')

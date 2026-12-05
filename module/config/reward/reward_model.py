@@ -19,5 +19,5 @@ class Freebies(a.GroupBase):
 
 
 class BattlePass(a.GroupBase):
-    SoulChoice: bool = True
+    SoulChoice: bool = False
     SoulBox: bool = False
