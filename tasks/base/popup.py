@@ -22,6 +22,13 @@ OCR_STORY_SUMMARY = Ocr((560, 440, 1280, 690), name='OCR_STORY_SUMMARY')
 # The right arrow of a guide card, dimmed on its last page
 GUIDE_CARD_NEXT = ClickButton((1105, 295, 1155, 340), name='GUIDE_CARD_NEXT')
 STORY_SUMMARY_SKIP = '跳过剧情'
+# Full-screen overlays with "点击空白处继续" / "点击空白处关闭" at bottom-center (e.g. 普罗米利亚奇波乘骑天赋)
+OCR_CLICK_BLANK = Ocr((540, 650, 740, 712), name='OCR_CLICK_BLANK')
+CLICK_BLANK_CONTINUE = ClickButton((560, 660, 720, 700), name='CLICK_BLANK_CONTINUE')
+CLICK_BLANK_TOKENS = ('点击空白处继续', '点击空白处关闭')
+# 冒险地图 (bigmap exploration detail overlay): has no top-right X, exits via BACK
+OCR_ADVENTURE_MAP = Ocr((48, 20, 175, 62), name='OCR_ADVENTURE_MAP')
+ADVENTURE_MAP_BACK = ClickButton((48, 20, 175, 62), name='ADVENTURE_MAP_BACK')
 
 
 class PopupHandler(ModuleBase):
@@ -245,4 +252,51 @@ class PopupHandler(ModuleBase):
             return False
         if self.appear_then_click(DUEL_PAUSE, interval=interval):
             return True
+        return False
+
+    @cached_property
+    def click_blank_timer(self):
+        return Timer(1.5)
+
+    def handle_click_blank(self, interval=2):
+        """
+        Dismiss full-screen book/license/reward overlays that only show '点击空白处继续' at bottom-center
+        and have no top-right X (e.g. 普罗米利亚奇波乘骑天赋 unlocked right after crafting a mount saddle).
+
+        Returns:
+            bool: If clicked
+        """
+        if not self.click_blank_timer.reached():
+            return False
+        self.click_blank_timer.reset()
+        text = OCR_CLICK_BLANK.ocr_single_line(self.device.image).replace(' ', '')
+        if any(tok in text for tok in CLICK_BLANK_TOKENS):
+            if self.click_interval(CLICK_BLANK_CONTINUE, interval=interval):
+                logger.info(f'Dismiss click-blank overlay: {text}')
+                return True
+        return False
+
+    @cached_property
+    def adventure_map_timer(self):
+        return Timer(1.5)
+
+    def handle_adventure_map(self, interval=2):
+        """
+        Exit the bigmap exploration detail overlay (冒险地图), which has no top-right X or return arrow,
+        by sending BACK so `ui_get_current_page()` returns cleanly to `page_bigmap`.
+
+        Returns:
+            bool: If BACK was sent
+        """
+        if not self.adventure_map_timer.reached():
+            return False
+        self.adventure_map_timer.reset()
+        text = OCR_ADVENTURE_MAP.ocr_single_line(self.device.image).replace(' ', '')
+        if '冒险地图' in text:
+            timer = self.get_interval_timer(ADVENTURE_MAP_BACK, interval=interval)
+            if timer.reached():
+                logger.info('Adventure map (冒险地图) open, press BACK')
+                self.device.key_back()
+                timer.reset()
+                return True
         return False

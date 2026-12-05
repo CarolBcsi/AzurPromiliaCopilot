@@ -1,7 +1,7 @@
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
-from assets.base.page.asset import MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
+from assets.base.page.asset import MAIN_CHAT, MAIN_GOTO_MENU, MENU_BACK, MENU_CLOSE
 from module.exception import GameNotRunningError, GameStuckError
 from module.ocr.ocr import Ocr
 from tasks.base.page import Page, page_main
@@ -29,7 +29,10 @@ class UI(PopupHandler):
             bool: If on the world HUD, where the character can move
         """
         if not self.appear(MAIN_GOTO_MENU, interval=interval):
-            return False
+            # Under bright purple canopies or active scan rings MAIN_GOTO_MENU luma drops to ~0.79-0.84 while
+            # MAIN_CHAT at the bottom-left stays >0.91 (non-world screens score <=0.32 on MAIN_GOTO_MENU)
+            if not (self.appear(MAIN_GOTO_MENU, similarity=0.76, interval=interval) and self.appear(MAIN_CHAT)):
+                return False
         # A template matches whatever the brightness is, the HUD dimmed under a
         # popup is not the main page: the glyph has to be bright
         if not self.image_color_count(MAIN_GOTO_MENU, color=(255, 255, 255), threshold=180, count=150):
@@ -80,6 +83,10 @@ class UI(PopupHandler):
                 timeout.reset()
                 continue
             if self.handle_ui_back():
+                timeout.reset()
+                continue
+            # 冒险地图 (exploration detail view opened from bigmap) has no top-right X: BACK exits to bigmap
+            if self.handle_adventure_map():
                 timeout.reset()
                 continue
 
@@ -377,6 +384,8 @@ class UI(PopupHandler):
         if self.handle_duel_leftover():
             return True
         if self.handle_world_revive():
+            return True
+        if self.handle_click_blank():
             return True
 
         return False
