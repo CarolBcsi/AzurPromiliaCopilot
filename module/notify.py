@@ -1,14 +1,102 @@
 """
-Push notification on errors, the same OnePush config ALAS and SRC use:
+Push notification on errors and shiny/special kibo sightings, using the same OnePush config ALAS and SRC use:
 
     provider: bark
     key: xxxxxx
 
 Set it in "Error.OnePushConfig", `provider: null` disables it.
 """
+import math
+import time
 import yaml
 
 from alasio.logger import logger
+
+# Suppress duplicate OnePush alerts for the same shiny/special kibo within 35 m over 12 hours
+SHINY_NOTIFY_TTL = 12 * 3600
+SHINY_NOTIFY_MERGE_M = 35.0
+_SHINY_NOTIFIED = {}
+
+
+def reset_shiny_notify_cache():
+    """Clear the in-memory shiny notification deduplication cache (for tests)."""
+    _SHINY_NOTIFIED.clear()
+
+
+def notify_shiny(
+    config,
+    *,
+    label,
+    plane='',
+    position=None,
+    action='',
+    screenshot='',
+    now=None,
+):
+    """
+    Send a deduplicated OnePush alert immediately when any task spots a 异色 / 星彩 / 珍迹 kibo or boss.
+    Reuses `Error.OnePushConfig`; silently no-ops when OnePush is unconfigured or disabled.
+
+    Args:
+        config: APC Config object (reads `Error.OnePushConfig` & `config_name`) or raw YAML config str
+        label (str): Human-readable species / marker name (e.g. '异色奇波', '异色森彩灵蝶')
+        plane (str): Map plane name (e.g. '新芽山谷')
+        position (tuple[float, float] | None): World (x, z) coordinates
+        action (str): Protective action taken by APC
+        screenshot (str): Path to the UID-masked screenshot saved locally
+        now (float | None): Optional timestamp override for deterministic tests
+
+    Returns:
+        bool: True if a notification was sent
+    """
+    if isinstance(config, str):
+        onepush_cfg = config
+        cfg_name = ''
+    else:
+        onepush_cfg = getattr(getattr(config, 'Error', None), 'OnePushConfig', '') or ''
+        cfg_name = getattr(config, 'config_name', '') or ''
+    if not onepush_cfg:
+        return False
+
+    ts = time.time() if now is None else float(now)
+    key = (cfg_name, str(plane or ''), str(label or ''))
+    prev = _SHINY_NOTIFIED.get(key, [])
+    fresh = [entry for entry in prev if ts - entry[0] < SHINY_NOTIFY_TTL]
+    for _, px, pz in fresh:
+        if position is None or px is None or pz is None:
+            _SHINY_NOTIFIED[key] = fresh
+            return False
+        if math.hypot(float(position[0]) - px, float(position[1]) - pz) <= SHINY_NOTIFY_MERGE_M:
+            _SHINY_NOTIFIED[key] = fresh
+            return False
+
+    loc = str(plane or '未知地图')
+    if position is not None:
+        loc = f'{loc} ({float(position[0]):.0f}, {float(position[1]):.0f})'
+    title = f'APC 异色警报：{label}' + (f'（{plane}）' if plane else '')
+    lines = []
+    if cfg_name:
+        lines.append(f'配置：{cfg_name}')
+    lines.append(f'目标：{label}')
+    lines.append(f'位置：{loc}')
+    lines.append(f'保护动作：{action or "已零攻击保护并留存打码截图，请尽快上线收服"}')
+    if screenshot:
+        lines.append(f'打码截图：{screenshot}')
+    content = '\n'.join(lines)
+
+    try:
+        sent = bool(handle_notify(onepush_cfg, title=title, content=content))
+    except Exception as e:
+        logger.warning(f'Shiny notify error: {e}')
+        return False
+
+    if sent:
+        px = float(position[0]) if position is not None else None
+        pz = float(position[1]) if position is not None else None
+        fresh.append((ts, px, pz))
+        _SHINY_NOTIFIED[key] = fresh
+        logger.info(f'Shiny OnePush alert sent: {title}')
+    return sent
 
 
 def handle_notify(_config, **kwargs):

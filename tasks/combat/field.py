@@ -142,6 +142,26 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
     Kibo guard
     """
 
+    def _notify_shiny_boss(self, boss_name, shot='', shiny_action='abort'):
+        """Send a deduplicated OnePush alert when a 异色/特殊 boss or elite is detected."""
+        from module.notify import notify_shiny
+        from tasks.map.keywords import MapPlane
+        mm = getattr(self, 'minimap', None)
+        plane_id = getattr(mm, 'plane', 0) if mm is not None else 0
+        plane_obj = MapPlane.find(plane_id) if plane_id else None
+        return notify_shiny(
+            getattr(self, 'config', None),
+            label=f'异色/特殊头目 {boss_name}',
+            plane=plane_obj.cn if plane_obj is not None else '',
+            position=getattr(mm, 'position', None) if mm is not None else None,
+            action=(
+                '已零攻击切入星结模式'
+                if shiny_action == 'starlink_only'
+                else '已零攻击立刻撤退保护，等待你上线收服'
+            ),
+            screenshot=shot,
+        )
+
     def field_kibo_plates(self):
         """
         Returns:
@@ -337,6 +357,7 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             self.control_release()
                             logger.warning(f'发现异色/特殊头目 {boss_name}')
                             shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
+                            self._notify_shiny_boss(boss_name, shot=shot, shiny_action=shiny_action)
                             if on_shiny is not None:
                                 on_shiny(boss_name, shot)
                             if shiny_action == 'starlink_only':

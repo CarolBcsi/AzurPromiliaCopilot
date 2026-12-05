@@ -531,6 +531,7 @@ class BossCatchMixin:
                     self.control_release()
                     logger.warning(f'发现异色/特殊头目 {name}')
                     path = mask_and_save_boss_screenshot(self.device.image)
+                    self._notify_shiny_boss(name, shot=path, shiny_action=shiny_action)
                     _on_shiny(name, path)
                     if shiny_action != 'starlink_only':
                         self.field_retreat()

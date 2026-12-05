@@ -295,8 +295,18 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
             if census.near(plane.id, marker.position, (kind,), CENSUS_MERGE, since=since) is None:
                 logger.warning(f'发现{KIBO_NAMES[kind]} at ({x:.0f}, {z:.0f}) on {plane.cn} '
                                f'({marker.kind.cn} marker, {marker.similarity:.2f}), never attacked')
+                shot = ''
                 if self.bigmap_goto(marker.position, prior=self.view) is not None:
-                    self.stroll_capture(f'{plane.id}_{x:.0f}_{z:.0f}_{kind}')
+                    shot = self.stroll_capture(f'{plane.id}_{x:.0f}_{z:.0f}_{kind}') or ''
+                from module.notify import notify_shiny
+                notify_shiny(
+                    self.config,
+                    label=KIBO_NAMES[kind],
+                    plane=plane.cn,
+                    position=marker.position,
+                    action='大地图已标定位置并留存打码截图，40 米内零攻击保护',
+                    screenshot=shot,
+                )
             census.add(plane.id, kind, marker.position)
         census.save()
         self.stroll_kibo_timer.reset()
@@ -311,7 +321,17 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
             return
         self.stroll_kibo_met.add(id(row))
         logger.info(f'Stroll: passing the {KIBO_NAMES[row[0]]} at ({row[1]:.0f}, {row[2]:.0f})')
-        self.stroll_capture(f'{self.stroll_plane_id}_{row[1]:.0f}_{row[2]:.0f}_{row[0]}_met')
+        shot = self.stroll_capture(f'{self.stroll_plane_id}_{row[1]:.0f}_{row[2]:.0f}_{row[0]}_met') or ''
+        from module.notify import notify_shiny
+        plane_obj = MapPlane.find(self.stroll_plane_id)
+        notify_shiny(
+            self.config,
+            label=KIBO_NAMES[row[0]],
+            plane=plane_obj.cn if plane_obj is not None else str(self.stroll_plane_id),
+            position=(row[1], row[2]),
+            action='巡图经过目标附近，已零攻击绕行保护并留存打码截图',
+            screenshot=shot,
+        )
 
     def stroll_kibo_dashboard(self):
         """Special and rare kibo seen in this sweep, on every map"""
@@ -502,13 +522,14 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         """The screenshot to log/stroll/<time>_<name>.png, the UID masked"""
         image = self.device.image
         if image is None:
-            return
+            return ''
         image = image.copy()
         x1, y1, x2, y2 = UID_AREA
         image[y1:y2, x1:x2] = 0
         file = os.path.join(str(env.PROJECT_ROOT), 'log', 'stroll', f'{time.strftime("%Y%m%d_%H%M%S")}_{name}.png')
         os.makedirs(os.path.dirname(file), exist_ok=True)
         image_save(file, image)
+        return file
 
     """
     A map
