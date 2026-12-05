@@ -92,7 +92,8 @@
         "help": "在哪些地图收割探索收集物，按顺序。",
         "option_i18n": {
           "MapPlane_100000": "新芽山谷",
-          "MapPlane_101000": "弗利斯城邦"
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
         }
       },
       "en-US": {
@@ -100,7 +101,8 @@
         "help": "Maps to harvest collectibles on, in order.",
         "option_i18n": {
           "MapPlane_100000": "新芽山谷",
-          "MapPlane_101000": "弗利斯城邦"
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
         }
       }
     },

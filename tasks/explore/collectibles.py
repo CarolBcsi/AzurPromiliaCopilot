@@ -66,8 +66,8 @@ from tasks.map.route.target import select_targets
 from tasks.map.route.walk import load_walk
 from tasks.map.world.world import DONE, FAILED, SKIP
 
-# Open-world planes with exploration milestones, walk grids, and minimaps
-COLLECTIBLE_PLANES = (100000, 101000)
+# Open-world planes with exploration milestones, walk grids, and minimaps (incl. 夏露露村 200000)
+COLLECTIBLE_PLANES = (100000, 101000, 200000)
 # Default collectible categories harvested by WorldCollectibles
 DEFAULT_CATEGORIES = ('astraxiom', 'wumi', 'readable')
 # Core collectible categories tracked by explore_progress_summary()
