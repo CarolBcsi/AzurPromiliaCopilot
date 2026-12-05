@@ -8,6 +8,7 @@ from assets.combat.finish.asset import (
     CRISIS_STATISTICS,
     DEFEAT_CHECK,
     DEFEAT_EXIT,
+    DEFEAT_REVIVE,
     RESULT_AGAIN,
     RESULT_BACK,
 )
@@ -142,7 +143,21 @@ class TestFinish:
     def test_defeat(self, main: Combat):
         assert main.appear(DEFEAT_CHECK)
         assert main.appear(DEFEAT_EXIT)
+        assert not main.appear(DEFEAT_REVIVE)
         assert not main.appear(CHEST_CHECK)
+        assert not main.handle_world_revive()
+
+    @image('combat/defeat_revive.webp')
+    def test_defeat_revive(self, main: Combat):
+        from tasks.map.world.world import World
+
+        assert main.appear(DEFEAT_CHECK)
+        assert main.appear(DEFEAT_REVIVE)
+        assert not main.appear(DEFEAT_EXIT)
+        assert not main.appear(CHEST_CHECK)
+        assert World.is_world_dead(main)
+        assert main.ui_additional()
+        assert [button.name for button in main.device.clicks] == ['DEFEAT_REVIVE']
 
     @image('crisis/mvp.webp')
     def test_crisis_mvp(self, main: Combat):

@@ -82,6 +82,17 @@ DEFEAT_EXIT = Asset(
         ),
     )
 )
+# Open-world defeat page: centered 复苏 button (no 退出挑战 / 再次挑战)
+DEFEAT_REVIVE = Asset(
+    path=_path_, name='DEFEAT_REVIVE',
+    button=(482, 557, 766, 597),
+    template=lambda: (
+        Template(
+            area=(607, 564, 647, 587), color=(201, 202, 198)
+            # source='~world_defeat_revive.webp'
+        ),
+    )
+)
 # Result page of 主线委托: 再次挑战, between 返回 and 下一关
 MAIN_RESULT_AGAIN = Asset(
     path=_path_, name='MAIN_RESULT_AGAIN',

@@ -833,16 +833,28 @@ class World(MapControl, BigmapScan):
         Returns:
             bool: If the character fell and waits to be revived
         """
-        return False
+        from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
+        return self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE)
 
-    def handle_world_dead(self):
+    def handle_world_dead(self, skip_first_screenshot=True):
         """
         Revive, the route then goes on from where the character stands
 
         Returns:
             bool: If handled
         """
-        return False
+        if not self.is_world_dead():
+            return False
+        logger.warning('World team wiped, reviving at nearest node')
+        for _ in self.loop(skip_first=skip_first_screenshot):
+            if self.is_in_main():
+                break
+            if self.handle_world_revive():
+                continue
+            if self.ui_additional():
+                continue
+        self.world_relocate()
+        return True
 
     def handle_world_stuck(self, stop):
         """

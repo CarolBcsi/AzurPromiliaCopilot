@@ -12,6 +12,7 @@ from assets.combat.finish.asset import (
     CRISIS_STATISTICS,
     DEFEAT_CHECK,
     DEFEAT_EXIT,
+    DEFEAT_REVIVE,
     MAIN_RESULT_AGAIN,
     MAIN_RESULT_BACK,
     RESULT_AGAIN,
@@ -536,6 +537,8 @@ class Combat(FieldCombat, CombatStamina):
                     break
 
             if self.appear_then_click(DEFEAT_EXIT, interval=3):
+                continue
+            if self.appear_then_click(DEFEAT_REVIVE, interval=3):
                 continue
 
     def combat_call_quests(self):

@@ -302,6 +302,14 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                     self.device.stuck_record_clear()
                     stuck_timer.reset()
 
+                from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
+                if self.appear(DEFEAT_CHECK) and self.appear(DEFEAT_REVIVE):
+                    self.control_release()
+                    self.handle_world_revive()
+                    self.ui_goto_main()
+                    result = 'retreat'
+                    break
+
                 special = self.field_special_kibo()
                 if special is not None:
                     # Nothing pressed near a special kibo, not even the lock: away, then look again

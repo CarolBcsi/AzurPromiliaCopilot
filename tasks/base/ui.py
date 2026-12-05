@@ -339,6 +339,19 @@ class UI(PopupHandler):
             return True
         return False
 
+    def handle_world_revive(self, interval=3):
+        """
+        Open-world team-wipe screen (CHALLENGE FAILED with a single centered 复苏 button).
+
+        Returns:
+            bool: If clicked
+        """
+        from assets.combat.finish.asset import DEFEAT_CHECK, DEFEAT_REVIVE
+        if self.appear(DEFEAT_CHECK) and self.appear_then_click(DEFEAT_REVIVE, interval=interval):
+            logger.warning('Open-world team wiped, reviving')
+            return True
+        return False
+
     def ui_additional(self):
         """
         Handle the popups that may show up on any page.
@@ -362,6 +375,8 @@ class UI(PopupHandler):
         if self.handle_guide_card():
             return True
         if self.handle_duel_leftover():
+            return True
+        if self.handle_world_revive():
             return True
 
         return False
