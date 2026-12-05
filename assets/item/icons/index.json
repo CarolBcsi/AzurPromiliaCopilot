@@ -1688,10 +1688,106 @@
     168
    ]
   },
+  "UI/Icon/Item/tex_icon_item_dna_fruit01_01.png": {
+   "file": "83ce0078b1652176.webp",
+   "items": [
+    "common_item:1750035",
+    "common_item:1750036",
+    "common_item:1750037",
+    "common_item:1750038",
+    "common_item:1750041",
+    "common_item:1750042",
+    "common_item:1750045",
+    "common_item:1750046",
+    "common_item:1750047",
+    "common_item:1750049",
+    "common_item:1750050",
+    "common_item:1750051",
+    "common_item:1750052",
+    "common_item:1750053",
+    "common_item:1750054",
+    "common_item:1750057",
+    "common_item:1750058",
+    "common_item:1750060",
+    "common_item:1750061",
+    "common_item:1750067",
+    "common_item:1750068"
+   ],
+   "size": [
+    128,
+    116
+   ],
+   "source_sha256": "83ce0078b1652176311b521364c0f9d742ef9ce772ae6bddf5d82132203b61b5",
+   "source_size": [
+    216,
+    195
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_dna_fruit01_02.png": {
+   "file": "e94ea2a8c90c01ab.webp",
+   "items": [
+    "common_item:1750044",
+    "common_item:1750048",
+    "common_item:1750062",
+    "common_item:1750063",
+    "common_item:1750064",
+    "common_item:1750065",
+    "common_item:1750066"
+   ],
+   "size": [
+    128,
+    116
+   ],
+   "source_sha256": "e94ea2a8c90c01ab0665914998b535a48d6b7904e30158dd56ccd9c4303cda38",
+   "source_size": [
+    216,
+    195
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_dna_fruit01_03.png": {
+   "file": "149c9997f883f996.webp",
+   "items": [
+    "common_item:1750039",
+    "common_item:1750040",
+    "common_item:1750043",
+    "common_item:1750055",
+    "common_item:1750056",
+    "common_item:1750059"
+   ],
+   "size": [
+    128,
+    116
+   ],
+   "source_sha256": "149c9997f883f996c7b68bfbffa33ec3d0e052f0ed2d8573dcba4d5c356f3c6c",
+   "source_size": [
+    216,
+    195
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_dna_fruit02_01.png": {
    "file": "eeeee77c546da3b0.webp",
    "items": [
-    "common_item:1750080"
+    "common_item:1750069",
+    "common_item:1750070",
+    "common_item:1750071",
+    "common_item:1750072",
+    "common_item:1750075",
+    "common_item:1750076",
+    "common_item:1750079",
+    "common_item:1750080",
+    "common_item:1750081",
+    "common_item:1750083",
+    "common_item:1750084",
+    "common_item:1750085",
+    "common_item:1750086",
+    "common_item:1750087",
+    "common_item:1750088",
+    "common_item:1750091",
+    "common_item:1750092",
+    "common_item:1750094",
+    "common_item:1750095",
+    "common_item:1750101",
+    "common_item:1750102"
    ],
    "size": [
     128,
@@ -1701,6 +1797,123 @@
    "source_size": [
     203,
     200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_dna_fruit02_02.png": {
+   "file": "a7f301f6f1cf363c.webp",
+   "items": [
+    "common_item:1750078",
+    "common_item:1750082",
+    "common_item:1750096",
+    "common_item:1750097",
+    "common_item:1750098",
+    "common_item:1750099",
+    "common_item:1750100"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "a7f301f6f1cf363cc2289a909183d6864979e5faf44061cfc62123679845fc37",
+   "source_size": [
+    203,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_dna_fruit02_03.png": {
+   "file": "7d5cc808fdccf5fd.webp",
+   "items": [
+    "common_item:1750073",
+    "common_item:1750074",
+    "common_item:1750077",
+    "common_item:1750089",
+    "common_item:1750090",
+    "common_item:1750093"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "7d5cc808fdccf5fd49bc74765212b3efb396dc912ab9930c59386661aa0ea91c",
+   "source_size": [
+    203,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_dna_fruit06_01.png": {
+   "file": "a5a7a9b1c4d08b35.webp",
+   "items": [
+    "common_item:1750001",
+    "common_item:1750002",
+    "common_item:1750003",
+    "common_item:1750004",
+    "common_item:1750007",
+    "common_item:1750008",
+    "common_item:1750011",
+    "common_item:1750012",
+    "common_item:1750013",
+    "common_item:1750015",
+    "common_item:1750016",
+    "common_item:1750017",
+    "common_item:1750018",
+    "common_item:1750019",
+    "common_item:1750020",
+    "common_item:1750023",
+    "common_item:1750024",
+    "common_item:1750026",
+    "common_item:1750027",
+    "common_item:1750033",
+    "common_item:1750034"
+   ],
+   "size": [
+    123,
+    128
+   ],
+   "source_sha256": "a5a7a9b1c4d08b3568cdc3d6ca0b30c9586dc97a64331a8fd3707e12b5569ef3",
+   "source_size": [
+    205,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_dna_fruit06_02.png": {
+   "file": "0618cbd23caa36f0.webp",
+   "items": [
+    "common_item:1750010",
+    "common_item:1750014",
+    "common_item:1750028",
+    "common_item:1750029",
+    "common_item:1750030",
+    "common_item:1750031",
+    "common_item:1750032"
+   ],
+   "size": [
+    123,
+    128
+   ],
+   "source_sha256": "0618cbd23caa36f06ada375b07c2c2f51c771055071845056a14dbaf628fa549",
+   "source_size": [
+    205,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_dna_fruit06_03.png": {
+   "file": "52348ddc89e4b8a8.webp",
+   "items": [
+    "common_item:1750005",
+    "common_item:1750006",
+    "common_item:1750009",
+    "common_item:1750021",
+    "common_item:1750022",
+    "common_item:1750025"
+   ],
+   "size": [
+    123,
+    128
+   ],
+   "source_sha256": "52348ddc89e4b8a82665ad3e6185e6caf6ae1ef1785fd95d6d7f5acf1dec93f1",
+   "source_size": [
+    205,
+    213
    ]
   },
   "UI/Icon/Item/tex_icon_item_drug01.png": {
@@ -4142,6 +4355,36 @@
     222
    ]
   },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500002.png": {
+   "file": "8136111032776d7d.webp",
+   "items": [
+    "common_item:2200001"
+   ],
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "8136111032776d7d84027cdc8ea81efc5a06dc789cee17e7128f5393dcbaf0b5",
+   "source_size": [
+    211,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500005.png": {
+   "file": "9cbe59695e94eda0.webp",
+   "items": [
+    "common_item:2200002"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "9cbe59695e94eda007b50af0404bd9bf934773bfae19ff2abbd0f160433bb7ac",
+   "source_size": [
+    211,
+    208
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_kiboecho_500020.png": {
    "file": "93ad16c7f7fb5950.webp",
    "items": [
@@ -4157,6 +4400,683 @@
     200
    ]
   },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500023.png": {
+   "file": "89a2a7aacb1548a0.webp",
+   "items": [
+    "common_item:2200004"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "89a2a7aacb1548a0950f7272dbf65c2243f5766699051ea69df62f2d8b9da99a",
+   "source_size": [
+    210,
+    206
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500035.png": {
+   "file": "03a74534a9c88842.webp",
+   "items": [
+    "common_item:2200005"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "03a74534a9c88842c357e8d991df417b2ea3fdf2d2bf35e2aacac5954a82f903",
+   "source_size": [
+    210,
+    206
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500037.png": {
+   "file": "eb35801d78ea9614.webp",
+   "items": [
+    "common_item:2200006"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "eb35801d78ea96144e45b6bd3784a926f278cf48daeaefc2f7d82ef0e81c9a4c",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500040.png": {
+   "file": "f4e72d4ce7b053c3.webp",
+   "items": [
+    "common_item:2200007"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "f4e72d4ce7b053c3f8bc72672ba0f20db6f2a3c93f4adb2538026379dcaff4db",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500043.png": {
+   "file": "78b4c1aad935f743.webp",
+   "items": [
+    "common_item:2200008"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "78b4c1aad935f743ec028414a7d99203003edb796cf8ddf800d79e30e9286836",
+   "source_size": [
+    211,
+    208
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500046.png": {
+   "file": "8dbc1814d96238ee.webp",
+   "items": [
+    "common_item:2200009"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "8dbc1814d96238ee1f6c2516cb6caa14bb25751ede76858f146ca594945512ee",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500051.png": {
+   "file": "64af5599fd36798e.webp",
+   "items": [
+    "common_item:2200010"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "64af5599fd36798eac948b8c6db4d7aa5353391baa1c9827cc25a0d3af105b6b",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500054.png": {
+   "file": "3b2b2e49dec330b4.webp",
+   "items": [
+    "common_item:2200011"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "3b2b2e49dec330b4d3f0f05e5027ec3e6b0696b92b5888724d6e7037fe3fdd6d",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500057.png": {
+   "file": "ef38b8091e8db4af.webp",
+   "items": [
+    "common_item:2200012"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "ef38b8091e8db4af4842b57ef8ad4e109fa137570da3f44c35e10e4d0f2fb9bd",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500058.png": {
+   "file": "44ec6bb5088ea0a3.webp",
+   "items": [
+    "common_item:2200013"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "44ec6bb5088ea0a3c74d2d4cce684a7c850fb074d0948f53eaaef400adcc63ed",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500064.png": {
+   "file": "62c2c690e5334ca6.webp",
+   "items": [
+    "common_item:2200014"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "62c2c690e5334ca60624dde65d5c569983071c3e82b693ebaa494571880941f2",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500066.png": {
+   "file": "adc62bd2186f5e29.webp",
+   "items": [
+    "common_item:2200015"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "adc62bd2186f5e2949399b2a70a328060866de9446172e2b3a7325b80a6d4dce",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500069.png": {
+   "file": "93ea9666ffd24acf.webp",
+   "items": [
+    "common_item:2200016"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "93ea9666ffd24acfb86f75602640b4c7cb8d942c76f34a99ddbd6a632130b918",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500072.png": {
+   "file": "dab718c9d80ee281.webp",
+   "items": [
+    "common_item:2290001"
+   ],
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "dab718c9d80ee28107002f9c2b88308ede9de87101fa591e6bea124316b23ce0",
+   "source_size": [
+    211,
+    211
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500079.png": {
+   "file": "9389c65a0ecc73d4.webp",
+   "items": [
+    "common_item:2200018"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "9389c65a0ecc73d444361bc5969ad437415124f1650a6c875deffcd26aaa6e62",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500083.png": {
+   "file": "66b0d9e87776b7ec.webp",
+   "items": [
+    "common_item:2200019"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "66b0d9e87776b7ecee655e646991bcf737b1998b5d0bbf73c8bfc3f1e7988053",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500091.png": {
+   "file": "c2b0d3c2510f5b48.webp",
+   "items": [
+    "common_item:2290002"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "c2b0d3c2510f5b48d7113fa5cad304929c488ad21ed956bc18f41c52f1f01ebd",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500092.png": {
+   "file": "542c065e5eccb296.webp",
+   "items": [
+    "common_item:2200020"
+   ],
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "542c065e5eccb2968a176bad087af83e6086a9e343e7e2870e9559ad672c8d80",
+   "source_size": [
+    211,
+    212
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500093.png": {
+   "file": "a9e0372dbc6497b7.webp",
+   "items": [
+    "common_item:2200021"
+   ],
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "a9e0372dbc6497b7def75622491c2969ea1722404f170bef72e1ceede82e2594",
+   "source_size": [
+    211,
+    210
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500095.png": {
+   "file": "048b3af542f1f833.webp",
+   "items": [
+    "common_item:2200022"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "048b3af542f1f8334a4236a71dfa51515ef62eb8a20e2575ff905390e71392d9",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500097.png": {
+   "file": "a3f5ab3de4a87917.webp",
+   "items": [
+    "common_item:2200023"
+   ],
+   "size": [
+    128,
+    119
+   ],
+   "source_sha256": "a3f5ab3de4a87917909dcca5306ea4c95ab202216132e45cb706ffa13f8d5811",
+   "source_size": [
+    215,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500110.png": {
+   "file": "10920c6fbf7f181a.webp",
+   "items": [
+    "common_item:2200024"
+   ],
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "10920c6fbf7f181a46b372bfce2c65f2271798c01db94233a68ccfdaaca1d87d",
+   "source_size": [
+    211,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500114.png": {
+   "file": "a7ffc400edad50b0.webp",
+   "items": [
+    "common_item:2200025"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "a7ffc400edad50b0f2a359f55b5e43d04798f4833262aeace6d748af62613045",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500117.png": {
+   "file": "7b96bc3ffc074371.webp",
+   "items": [
+    "common_item:2200026"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "7b96bc3ffc0743719d2728b306761b8419eda5d91dc8ada1929654714149c11d",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500120.png": {
+   "file": "b082571f3d73d7bd.webp",
+   "items": [
+    "common_item:2200027"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "b082571f3d73d7bd47a11d3985c3790da1e16e3f6da10147fc6fd804241a7a74",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500123.png": {
+   "file": "43d9fabd253bb724.webp",
+   "items": [
+    "common_item:2200028"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "43d9fabd253bb7246af03e9af63dd1bdb5b56dfb6fb7857ab073918646e29822",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500126.png": {
+   "file": "e186212404b338cf.webp",
+   "items": [
+    "common_item:2200029"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "e186212404b338cf779ea3674f4fea7c15f3f312c7fb8a4c159f044dd82d8f31",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500129.png": {
+   "file": "a65566ec1d29022d.webp",
+   "items": [
+    "common_item:2200030"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "a65566ec1d29022d0763a52f678be41aee06e576db5a205eb332d253c4641490",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500132.png": {
+   "file": "a765a76ac3297c2b.webp",
+   "items": [
+    "common_item:2200031"
+   ],
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "a765a76ac3297c2b45535d67ef898f24dab983d40b836eefe6fb03045159dc0d",
+   "source_size": [
+    211,
+    211
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500133.png": {
+   "file": "e7b0c01ff32d965f.webp",
+   "items": [
+    "common_item:2200032",
+    "common_item:2290016"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "e7b0c01ff32d965f2db290a9961ff3232abff4e076c4d8123cb56d0716210bba",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500135.png": {
+   "file": "cf2f778e089ed8a9.webp",
+   "items": [
+    "common_item:2200033"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "cf2f778e089ed8a9fb108227d9260a70b69bfe6a83c0a910bed617aef4189229",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500138.png": {
+   "file": "902dc5709f64d618.webp",
+   "items": [
+    "common_item:2200034"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "902dc5709f64d618fe0cc048e10fe8a61498c3106880321584981802e8ebaa0b",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500147.png": {
+   "file": "92e961b1500c41d3.webp",
+   "items": [
+    "common_item:2200035"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "92e961b1500c41d361498333aeab66dd614994e9d919121a3b0c822b793d212e",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500156.png": {
+   "file": "d50916e3510c38db.webp",
+   "items": [
+    "common_item:2200036",
+    "common_item:2290010"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "d50916e3510c38db58962348f0c912ba7906df670ff79e60cb2aaad401832ea7",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500164.png": {
+   "file": "632a9090b419eb20.webp",
+   "items": [
+    "common_item:2200037"
+   ],
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "632a9090b419eb203f13a048a2b363b452155f4b9340344f805f1b8fddeede72",
+   "source_size": [
+    211,
+    209
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500167.png": {
+   "file": "6a67505223e23635.webp",
+   "items": [
+    "common_item:2200038"
+   ],
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "6a67505223e23635af720ae5d20896090f6cd82bcbc49d63f461c00386be156a",
+   "source_size": [
+    211,
+    211
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500173.png": {
+   "file": "633d2b949ffc3d4c.webp",
+   "items": [
+    "common_item:2200039"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "633d2b949ffc3d4cbcafe48bd2f14bbd8e7084383de487c07eb354d5d6e18196",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500179.png": {
+   "file": "1c41ac74b885e09f.webp",
+   "items": [
+    "common_item:2200040"
+   ],
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "1c41ac74b885e09f53d6befd1a881865b9e71280d0353a45b19cdd0c1ecd1fa7",
+   "source_size": [
+    211,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500186.png": {
+   "file": "b2e64b4f6e195a4d.webp",
+   "items": [
+    "common_item:2200041"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "b2e64b4f6e195a4d7ea4f81fa19404b91630d80b1d25fbaa6b965a4ae66120ca",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500206.png": {
+   "file": "b465f3b4e5516748.webp",
+   "items": [
+    "common_item:2200043"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "b465f3b4e5516748b58ac5653f9855624bc58f75e868b0f6ff3e77d0533ee626",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500207.png": {
+   "file": "eac4e9d93eabd5c3.webp",
+   "items": [
+    "common_item:2200044"
+   ],
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "eac4e9d93eabd5c378378925f7fa141cfa4788f4dc1e5452252c9bcbc88e7f9a",
+   "source_size": [
+    210,
+    201
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500211.png": {
+   "file": "a91f81cb9dcac5d2.webp",
+   "items": [
+    "common_item:2200045"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "a91f81cb9dcac5d21d9b623864ae7e9a3fa3ab4f9523bafe395313680d0b24c9",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500213.png": {
+   "file": "13188428b554beb3.webp",
+   "items": [
+    "common_item:2200046"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "13188428b554beb329cb4d3af89f115265d3d2e55c4ffcb0431fee5861b229ad",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500214.png": {
+   "file": "acda666b4279a5ff.webp",
+   "items": [
+    "common_item:2200047"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "acda666b4279a5ffe94fe9f6055144add673858beccfd8299793322b5d4a73be",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500220.png": {
+   "file": "67e7b42b8ed4d6c2.webp",
+   "items": [
+    "common_item:2200048"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "67e7b42b8ed4d6c2e5c6f5e8711f811c0de18d77dfc63e08018013b1cd3aeac4",
+   "source_size": [
+    210,
+    203
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_kiboecho_500244.png": {
    "file": "a13eb2bd11134c02.webp",
    "items": [
@@ -4167,6 +5087,36 @@
     124
    ],
    "source_sha256": "a13eb2bd11134c02c393dafb42028852ace696edce736a09a752498cd9c688e1",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500247.png": {
+   "file": "f2fa349eccd3ea41.webp",
+   "items": [
+    "common_item:2200051"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "f2fa349eccd3ea415e886d2d9736c57e1b303f926a8e756d80cfb02eaabcdd0e",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500254.png": {
+   "file": "39fbe79571676f10.webp",
+   "items": [
+    "common_item:2200052"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "39fbe79571676f10b5dd57d03ddd59f8add273d8a1afce696696dbea286ea4bb",
    "source_size": [
     210,
     203
@@ -4202,6 +5152,426 @@
     203
    ]
   },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500293.png": {
+   "file": "4c1c8fa34d3ad4fd.webp",
+   "items": [
+    "common_item:2200055"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "4c1c8fa34d3ad4fd5c058adc9920843d02a57c849b2d0ad2cda6063bd3f54ca7",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500296.png": {
+   "file": "0ebe31385d666a62.webp",
+   "items": [
+    "common_item:2290003"
+   ],
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "0ebe31385d666a62e4db6e6ee02f5c76b1bd93aa965bc2e91c3b64a54d97fefa",
+   "source_size": [
+    211,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500297.png": {
+   "file": "8ab1af19ce6178db.webp",
+   "items": [
+    "common_item:2290004"
+   ],
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "8ab1af19ce6178db34f1fd31cf13d36122abd6864313714e72dc4404968f58cb",
+   "source_size": [
+    211,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500304.png": {
+   "file": "c01442bdffd78f24.webp",
+   "items": [
+    "common_item:2200056"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "c01442bdffd78f24a8ef70608c70d43fc4ddd7a50119ce051ee838e5ece52606",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500309.png": {
+   "file": "f8eeb64c81148618.webp",
+   "items": [
+    "common_item:2290005"
+   ],
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "f8eeb64c811486187783097daa4dc119ab8503e100d2064b232be52622a9dd91",
+   "source_size": [
+    211,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500313.png": {
+   "file": "c199154a532d2a7d.webp",
+   "items": [
+    "common_item:2200057"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "c199154a532d2a7de340d163fc56e7c9e342ae5dffe29726df053941892fbe84",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500319.png": {
+   "file": "49d3b3e6ad51d1c4.webp",
+   "items": [
+    "common_item:2200058"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "49d3b3e6ad51d1c4bf470349ea7bbf8cf9f2d6183410ffa636aa73a9799cce53",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500354.png": {
+   "file": "240cc11194c05a4d.webp",
+   "items": [
+    "common_item:2200060"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "240cc11194c05a4d1faa0ad40ba25388c3f777231668c6fbd6be2fb2cd05b3dc",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500356.png": {
+   "file": "e7a17958cce8efd8.webp",
+   "items": [
+    "common_item:2290006"
+   ],
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "e7a17958cce8efd83339cd00fafe0459a6136f91703c4c5476f95073a8203a88",
+   "source_size": [
+    211,
+    211
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500357.png": {
+   "file": "a48827237fa51c5d.webp",
+   "items": [
+    "common_item:2200061"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "a48827237fa51c5dbc8cf3a8ab0b4f8d9af155bce961fdc66b1875b55d51f805",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500364.png": {
+   "file": "39806512f266a991.webp",
+   "items": [
+    "common_item:2200062"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "39806512f266a991c16c1294c7028221a8628bb44d0397c26a507e16d9f1b30c",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500365.png": {
+   "file": "dab816d15bd09a69.webp",
+   "items": [
+    "common_item:2200063"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "dab816d15bd09a694cf4b3869d651846624f69695d5802ccc09a92e8b460121c",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500368.png": {
+   "file": "736df7f8dd2c9bd6.webp",
+   "items": [
+    "common_item:2200064"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "736df7f8dd2c9bd66ae309930fffd971ed6b913555a06456984b859dea934c2c",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500371.png": {
+   "file": "106e29e812054b63.webp",
+   "items": [
+    "common_item:2200065"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "106e29e812054b63e22151ac0bb9279ba8455c53254d4376fdf048ea0c6f798e",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500399.png": {
+   "file": "3fe6d2554b4c4f69.webp",
+   "items": [
+    "common_item:2200066"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "3fe6d2554b4c4f69361810526c23ae836a65118200d115053a8209da70a65106",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500419.png": {
+   "file": "42ba88a29d4a8e9c.webp",
+   "items": [
+    "common_item:2200067"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "42ba88a29d4a8e9cc377147ec0dff1a194bf183017905cdca2d4d9aab9ec82c7",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500467.png": {
+   "file": "af52ffa0a948d850.webp",
+   "items": [
+    "common_item:2200069"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "af52ffa0a948d8501a4363e8e24a5a5d5c52fa474cc0c09af7b4a49ea6bf342f",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500469.png": {
+   "file": "5bfeb5569b6816db.webp",
+   "items": [
+    "common_item:2200070"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "5bfeb5569b6816db514c6ce7b380f8c34ba18009c64e098bdde5e45fed0aec64",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500490.png": {
+   "file": "f194474a3bf08604.webp",
+   "items": [
+    "common_item:2290007"
+   ],
+   "size": [
+    128,
+    127
+   ],
+   "source_sha256": "f194474a3bf086041d5928bee7037634060344dc2f52f7ed0cd64b2208d9c224",
+   "source_size": [
+    211,
+    210
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500516.png": {
+   "file": "3eefb5cb13bb8dba.webp",
+   "items": [
+    "common_item:2200071"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "3eefb5cb13bb8dba02fa69145c7803793d7a9a3a7796e8a822c1c21000ed4c95",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500537.png": {
+   "file": "a7835bf5c4549816.webp",
+   "items": [
+    "common_item:2200072"
+   ],
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "a7835bf5c454981627575f7409488e6f5c760be87a2b0ad5c155266f3debba55",
+   "source_size": [
+    211,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500544.png": {
+   "file": "4ffe9b3e3296b73f.webp",
+   "items": [
+    "common_item:2290008"
+   ],
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "4ffe9b3e3296b73f49af2b62b6a534f0d384fc405b1b643a37162c1130245ea8",
+   "source_size": [
+    211,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500557.png": {
+   "file": "70c827090f4a482f.webp",
+   "items": [
+    "common_item:2200073"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "70c827090f4a482f19095c8cf648f730ed26dbc2e46c291609e9b7583be28c24",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500573.png": {
+   "file": "fd83b87a21604f75.webp",
+   "items": [
+    "common_item:2200074"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "fd83b87a21604f75435ff5133e6ec36d1f86f936fc16746ea7fa80c6560a18e5",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500576.png": {
+   "file": "4b61c4c5fd891de2.webp",
+   "items": [
+    "common_item:2200075"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "4b61c4c5fd891de2711656fbaea6336deedfba171ee7d4b95d6d570bad6ad986",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500599.png": {
+   "file": "d487847cff7b3e3e.webp",
+   "items": [
+    "common_item:2200076"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "d487847cff7b3e3e5855bc96624abdea9ea35e4c65c9490bd6ecf2fc4d0849f0",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500602.png": {
+   "file": "159252409b829733.webp",
+   "items": [
+    "common_item:2200077"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "159252409b82973323fbe7ed1d5b50ee29a28a3b7c0b38b263f055163bb13472",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500605.png": {
+   "file": "0d7ea45763e19a85.webp",
+   "items": [
+    "common_item:2200078"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "0d7ea45763e19a85066df99851dce0a7b03b7cc50d96a8acd566d5075f8f5b7e",
+   "source_size": [
+    210,
+    203
+   ]
+  },
   "UI/Icon/Item/tex_icon_item_kiboecho_500609.png": {
    "file": "7a39a843bb5adb25.webp",
    "items": [
@@ -4215,6 +5585,231 @@
    "source_size": [
     210,
     203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500713.png": {
+   "file": "b743cc2ce1fd85ed.webp",
+   "items": [
+    "common_item:2200080"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "b743cc2ce1fd85ed0f3dfd26aff645a9d0043fffcbc9cd077b0d3cd23d8e17b2",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500748.png": {
+   "file": "77ce61995e651573.webp",
+   "items": [
+    "common_item:2290011"
+   ],
+   "size": [
+    128,
+    121
+   ],
+   "source_sha256": "77ce61995e6515733d61804f45ad4bdd9ce7d3ae73f20abc9ffb225820a2dbe3",
+   "source_size": [
+    211,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500750.png": {
+   "file": "6295841977fc972f.webp",
+   "items": [
+    "common_item:2290012"
+   ],
+   "size": [
+    127,
+    128
+   ],
+   "source_sha256": "6295841977fc972f74d68e99b599d16c9b27bf23462972e8542b62f7f7a30308",
+   "source_size": [
+    211,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500751.png": {
+   "file": "bd7e3baeeaa8729d.webp",
+   "items": [
+    "common_item:2290013"
+   ],
+   "size": [
+    126,
+    128
+   ],
+   "source_sha256": "bd7e3baeeaa8729d60580e36c07b796c12d0ddf84ab2047af44e03307f9c635c",
+   "source_size": [
+    210,
+    213
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500752.png": {
+   "file": "ec5679274cad9f29.webp",
+   "items": [
+    "common_item:2290014"
+   ],
+   "size": [
+    128,
+    123
+   ],
+   "source_sha256": "ec5679274cad9f29b1ee061ff464e93bd06b08285a5c87c772469e4a47991705",
+   "source_size": [
+    211,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500753.png": {
+   "file": "3033f5583460286f.webp",
+   "items": [
+    "common_item:2290015"
+   ],
+   "size": [
+    128,
+    128
+   ],
+   "source_sha256": "3033f5583460286fe3c64e9fc542361b7731881b6ae5faf9ae81e56bca34be73",
+   "source_size": [
+    211,
+    211
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500755.png": {
+   "file": "9d2d5416bc143c47.webp",
+   "items": [
+    "common_item:2290017"
+   ],
+   "size": [
+    128,
+    126
+   ],
+   "source_sha256": "9d2d5416bc143c4763b646316c9441613d0df173e7a31691c1ba581073268f47",
+   "source_size": [
+    211,
+    207
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500764.png": {
+   "file": "80e01eafbb44eb63.webp",
+   "items": [
+    "common_item:2200081"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "80e01eafbb44eb63912c59808991f3ee9719713d199c210cae92279f9cc735d7",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500812.png": {
+   "file": "74b1c79d8a4f1706.webp",
+   "items": [
+    "common_item:2200082"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "74b1c79d8a4f1706be1636378edb5bd9e983d63ffd8f1a32a167eee38f501288",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500815.png": {
+   "file": "0cd98323a77e35f3.webp",
+   "items": [
+    "common_item:2200083"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "0cd98323a77e35f3337a51d054764e17f60067fa64e3372dfcd017bc01235969",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500817.png": {
+   "file": "b6aee3cc4d4de03a.webp",
+   "items": [
+    "common_item:2200084"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "b6aee3cc4d4de03a59337891c10529031e4802a62cc93f7ef3b488c66b9beae0",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500819.png": {
+   "file": "5230433efb60d467.webp",
+   "items": [
+    "common_item:2200085"
+   ],
+   "size": [
+    128,
+    124
+   ],
+   "source_sha256": "5230433efb60d46701e072cc3f4beccdf0fa7a698949128270bfa6d11439a703",
+   "source_size": [
+    210,
+    203
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500871.png": {
+   "file": "4369d9a0b3083a87.webp",
+   "items": [
+    "common_item:2200086"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "4369d9a0b3083a87069c131d19efd6a57acafc8269f6d1588f7778a98e5b9a03",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500896.png": {
+   "file": "f2a99c43b2584fd9.webp",
+   "items": [
+    "common_item:2200087"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "f2a99c43b2584fd9bcd1c0780147cd58aff123b4695e631f31b29edeebf61840",
+   "source_size": [
+    210,
+    200
+   ]
+  },
+  "UI/Icon/Item/tex_icon_item_kiboecho_500932.png": {
+   "file": "ac60c151f977d84b.webp",
+   "items": [
+    "common_item:2200088"
+   ],
+   "size": [
+    128,
+    122
+   ],
+   "source_sha256": "ac60c151f977d84b010fa5fcfc3cc7390dc7b54bdfb21ec1cd531b09ec991d73",
+   "source_size": [
+    210,
+    200
    ]
   },
   "UI/Icon/Item/tex_icon_item_kiboecho_box1.png": {

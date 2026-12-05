@@ -129,7 +129,13 @@
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
       "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
-      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"},
+      "KiboPlanOverall": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanOverall", "task": "Dashboard"},
+      "KiboPlanGoal1": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal1", "task": "Dashboard"},
+      "KiboPlanGoal2": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal2", "task": "Dashboard"},
+      "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
+      "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
+      "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"}
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
@@ -172,6 +178,18 @@
       "PlanCharacter4": {"file": "grow/grow_model.py", "cls": "PlanCharacter4", "task": "Planner"}
     },
     "config": {"task": ["Planner"], "group": []}
+  },
+  "KiboPlanner": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboPlanner"},
+      "KiboPlanner": {"file": "grow/grow_model.py", "cls": "KiboPlanner", "task": "KiboPlanner"},
+      "KiboPlannerSlot1": {"file": "grow/grow_model.py", "cls": "KiboPlannerSlot1", "task": "KiboPlanner"},
+      "KiboPlannerSlot2": {"file": "grow/grow_model.py", "cls": "KiboPlannerSlot2", "task": "KiboPlanner"},
+      "KiboPlannerSlot3": {"file": "grow/grow_model.py", "cls": "KiboPlannerSlot3", "task": "KiboPlanner"},
+      "KiboPlannerSlot4": {"file": "grow/grow_model.py", "cls": "KiboPlannerSlot4", "task": "KiboPlanner"},
+      "KiboPlannerSlot5": {"file": "grow/grow_model.py", "cls": "KiboPlannerSlot5", "task": "KiboPlanner"}
+    },
+    "config": {"task": ["KiboPlanner"], "group": []}
   },
   "Home": {
     "group": {
@@ -331,7 +349,13 @@
       "StrollValley": {"file": "dashboard/dashboard_model.py", "cls": "StrollValley", "task": "Dashboard"},
       "StrollCity": {"file": "dashboard/dashboard_model.py", "cls": "StrollCity", "task": "Dashboard"},
       "StrollVillage": {"file": "dashboard/dashboard_model.py", "cls": "StrollVillage", "task": "Dashboard"},
-      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"}
+      "StrollSpecialKibo": {"file": "dashboard/dashboard_model.py", "cls": "StrollSpecialKibo", "task": "Dashboard"},
+      "KiboPlanOverall": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanOverall", "task": "Dashboard"},
+      "KiboPlanGoal1": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal1", "task": "Dashboard"},
+      "KiboPlanGoal2": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal2", "task": "Dashboard"},
+      "KiboPlanGoal3": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanGoal3", "task": "Dashboard"},
+      "KiboPlanCards": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanCards", "task": "Dashboard"},
+      "KiboPlanAction": {"file": "dashboard/dashboard_model.py", "cls": "KiboPlanAction", "task": "Dashboard"}
     },
     "config": {"task": ["Device", "Alas", "Dashboard"], "group": []}
   }

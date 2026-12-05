@@ -736,6 +736,260 @@
         "value": 0,
         "ge": 0
       }
+    },
+    "KiboPlanOverall": {
+      "_info": {"group": "KiboPlanOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#e8a33d"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboPlanOverall",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "KiboPlanOverall",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "KiboPlanOverall",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      }
+    },
+    "KiboPlanGoal1": {
+      "_info": {"group": "KiboPlanGoal1", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#f07c9a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal1",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal1",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal1",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal1",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal1",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "KiboPlanGoal2": {
+      "_info": {"group": "KiboPlanGoal2", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#7ec8e3"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal2",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal2",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal2",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal2",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal2",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "KiboPlanGoal3": {
+      "_info": {"group": "KiboPlanGoal3", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#8fd18b"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal3",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal3",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal3",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal3",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "KiboPlanGoal3",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "KiboPlanCards": {
+      "_info": {"group": "KiboPlanCards", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#9fb4ff"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboPlanCards",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "KiboPlanCards",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "KiboPlanCards",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboPlanCards",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "KiboPlanCards",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "KiboPlanAction": {
+      "_info": {"group": "KiboPlanAction", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#e6c17a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "KiboPlanAction",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Dashboard",
+        "group": "KiboPlanAction",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Dashboard",
+        "group": "KiboPlanAction",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "KiboPlanAction",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "KiboPlanAction",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
     }
   }
 }

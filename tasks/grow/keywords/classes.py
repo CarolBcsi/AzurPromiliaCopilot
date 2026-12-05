@@ -320,3 +320,19 @@ class GearQuality(Keyword):
     # Share of the attributes it gives, ‱
     value: int
 
+
+@dataclass(repr=False, eq=False)
+class GrowConstant(Keyword):
+    """A numeric game constant for growth & cultivation (game / grow_constants)"""
+    instances: ClassVar = {}
+
+    key: str = ''
+    value: int = 0
+
+    @classmethod
+    def get(cls, key: str, default: int = 0) -> int:
+        for item in cls.instances.values():
+            if item.key == key:
+                return item.value
+        return default
+

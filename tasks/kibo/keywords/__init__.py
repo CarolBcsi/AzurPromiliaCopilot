@@ -5,3 +5,7 @@ from .labour import *
 from .species import *
 from .card import *
 from .source import *
+from .starsoul import *
+from .dna import *
+from .train import *
+from .potential import *

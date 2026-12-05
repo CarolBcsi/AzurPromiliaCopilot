@@ -178,3 +178,173 @@ PlanCharacter4:
     Total:
       value: 0
       range: x>=0
+
+# 奇波捕捉养成规划: reads local cached plans/codex/labour/cards/teleports, builds unified Kibo catch & growth bill
+KiboPlanner:
+  args:
+    Mode:
+      value: auto
+      option: [ auto, custom ]
+    MaxCodexGoals:
+      value: 5
+      range: 0~20
+    MaxLabourGoals:
+      value: 4
+      range: 0~10
+    DefaultTrainAttempts:
+      value: 1
+      range: 0~100
+    DefaultPotentialLevel:
+      value: 5
+      range: 1~9
+
+# Custom slot for KiboPlanner when Mode == custom (1..5 in priority order)
+KiboPlannerSlot1:
+  args:
+    Species:
+      value: _none
+      option: [ _none ]
+    GoalKind:
+      value: combat_build
+      option: [ codex, combat_build, labour_build, factor_farm ]
+    TargetCount:
+      value: 1
+      range: 1~999
+    TargetLevel:
+      value: 0
+      range: 0~100
+    TargetStarSoul:
+      value: 21
+      range: 0~21
+    TrainAttempts:
+      value: 0
+      range: 0~100
+    TargetPotential:
+      value: 5
+      range: 0~9
+    TargetDna:
+      dt: input
+      value: ""
+    RouteSource:
+      value: auto
+      option: [ auto, boss_only, wild_only, egg_only, all ]
+
+KiboPlannerSlot2:
+  args:
+    Species:
+      value: _none
+      option: [ _none ]
+    GoalKind:
+      value: combat_build
+      option: [ codex, combat_build, labour_build, factor_farm ]
+    TargetCount:
+      value: 1
+      range: 1~999
+    TargetLevel:
+      value: 0
+      range: 0~100
+    TargetStarSoul:
+      value: 21
+      range: 0~21
+    TrainAttempts:
+      value: 0
+      range: 0~100
+    TargetPotential:
+      value: 5
+      range: 0~9
+    TargetDna:
+      dt: input
+      value: ""
+    RouteSource:
+      value: auto
+      option: [ auto, boss_only, wild_only, egg_only, all ]
+
+KiboPlannerSlot3:
+  args:
+    Species:
+      value: _none
+      option: [ _none ]
+    GoalKind:
+      value: combat_build
+      option: [ codex, combat_build, labour_build, factor_farm ]
+    TargetCount:
+      value: 1
+      range: 1~999
+    TargetLevel:
+      value: 0
+      range: 0~100
+    TargetStarSoul:
+      value: 21
+      range: 0~21
+    TrainAttempts:
+      value: 0
+      range: 0~100
+    TargetPotential:
+      value: 5
+      range: 0~9
+    TargetDna:
+      dt: input
+      value: ""
+    RouteSource:
+      value: auto
+      option: [ auto, boss_only, wild_only, egg_only, all ]
+
+KiboPlannerSlot4:
+  args:
+    Species:
+      value: _none
+      option: [ _none ]
+    GoalKind:
+      value: combat_build
+      option: [ codex, combat_build, labour_build, factor_farm ]
+    TargetCount:
+      value: 1
+      range: 1~999
+    TargetLevel:
+      value: 0
+      range: 0~100
+    TargetStarSoul:
+      value: 21
+      range: 0~21
+    TrainAttempts:
+      value: 0
+      range: 0~100
+    TargetPotential:
+      value: 5
+      range: 0~9
+    TargetDna:
+      dt: input
+      value: ""
+    RouteSource:
+      value: auto
+      option: [ auto, boss_only, wild_only, egg_only, all ]
+
+KiboPlannerSlot5:
+  args:
+    Species:
+      value: _none
+      option: [ _none ]
+    GoalKind:
+      value: combat_build
+      option: [ codex, combat_build, labour_build, factor_farm ]
+    TargetCount:
+      value: 1
+      range: 1~999
+    TargetLevel:
+      value: 0
+      range: 0~100
+    TargetStarSoul:
+      value: 21
+      range: 0~21
+    TrainAttempts:
+      value: 0
+      range: 0~100
+    TargetPotential:
+      value: 5
+      range: 0~9
+    TargetDna:
+      dt: input
+      value: ""
+    RouteSource:
+      value: auto
+      option: [ auto, boss_only, wild_only, egg_only, all ]

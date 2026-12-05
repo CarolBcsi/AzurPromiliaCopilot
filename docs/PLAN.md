@@ -47,13 +47,14 @@ APC 是一个标准的 Alasio Mod：打开任务开关后，从启动游戏开�
 | Chest | 野外宝箱：一次性宝箱（过滤已关闭空气墙），路上的 HUD 宝箱标记 | 实机 12-05：首段步行 8.4s 到点；随机宝箱与地形稳定性验证中（默认关闭） |
 | Explore | 激活传送点：持久缓存已激活传送点（跨日不清空），大地图单视野零点击批量识图区分已激活/未激活图标（仅被遮挡时回退点开详情）；按每分钟步行能拿到的探索经验选节点（700 m / 1000 m 两档 + 3D 高度分层与 55 条弹跳蘑菇/跳板路网 + 防微碎点折返），迷雾里走到节点交互范围，已可读地图未读出个别节点不误判迷雾；路上的宝箱顺手开 | 实机 12-05：零点击识图冷扫新芽山谷 14/14 + 弗利斯城邦 13/13 全部准确，热缓存复跑 2.03s；实机走 446m 零折返并经弹跳蘑菇 `1301305`（落点误差 0.2m）成功激活 `执言者祭坛`，两张图 27/27 传送点全部解锁（默认关闭） |
 | Planner | 养成规划（只读取，默认开启）：自动（当前编队，星识上限，最弱的先）或自定义（编队 / 主角 / 向下滚动按名字选人及分项开关，按顺序）；按游戏数据（`DailyStage.rewards`/`gear`、`WeeklyStage.rewards`、`TalentRank`、`TalentRune`、`RuneRecipe`、`RuneBox`、`Gear`、`GearQuality`、`GrowLine.gold_per_exp`）算角色等级、灵子等级与突破、已装 5 部位装备强化、星赐（`(0,2,1,4,3)` 顺位与已/未赐予识别，经「装备替换」侧边栏一次读完避免滚动复位错位）、奇波等级、下一档上限经验，背包按顺序抵扣（材料页 `BAG_SUB_2` 翻页避开底部裁切行、`1m` 缩写、礼盒页 `BAG_SUB_1` 只读识别、符文合成）；仪表盘每种材料 已有 / 需要 / 天数，每个角色进度；日常委托「自动」据此选关，解决 12-04 角色经验缺口判断 | ✓ 实机（12-05：`page_main` / `page_menu` 双起点复验全队/灵子/装备/星赐与 31 项库存缺口 100% 一致，自动选关 `结晶萃取 III` ×31） |
+| KiboPlanner | 奇波捕捉养成规划（纯离线合成 <1s，默认开启；严禁放生、严禁陪练消耗奇波）：自动三支柱（编队战斗奇波 > 图鉴缺失 > 家园缺口优选小体型高下限）或自定义 5 槽（图鉴 / 战斗成型 / 劳作补充 / 因子刷取如霸主限定「森彩灵蝶」与词条筛选）；汇总进化链（`499xxx`）、星魂表（`KiboStarSoul` 尤尼/回响/源脉果）、特训补给预算（`KiboTrainCost` `1760000`）、潜能果实（`KiboPotential`）、预期星结卡水位，输出 `kibo_planner.json`（`card_floors`、`shop_wants`、`egg_priority`、`catch_queue`、`farm_hints`）并更新仪表盘卡片（`KiboPlanOverall`/`Goal1..3`/`Cards`/`Action`），联动 `HomeProduce` / `HomeHatch` / `Shop`（抽卡券永远第一，护栏不变） | ✓ 离线数据与集成单测全通过 |
 | Grow | 养成：每日一次最省的角色 / 灵子 / 奇波升级（活跃度任务），队伍升到最高成员或推荐等级（星识上限内），材料按保留量逐个放入，记录花费；可选装备（一键装备 + 逐级强化）、编队灵子、星赐 | ✓ 实机（12-03：队伍 50 / 50 / 50，奇波 41 / 46 / 50；12-04：装备 / 灵子 / 星赐后生命 3670 / 4097 / 4966；默认关闭） |
 | KiboDuel | 奇波对决：传送到新芽山谷的燎焰，对话，补满 8 只对决阵容，开始后放弃（参与即可），每日 1 / 每周 3 | ✓ 实机 |
 | KiboCodex | 奇波图鉴：每周逐页读星临图志，记录已收集的奇波，供孵化、换蛋、星结使用 | ✓ 实机（92/215） |
 | Shop | 商店：资源交换（危机讨伐、日渡尘影）、星轨兑换（星辉重聚、星轨回归）、闪亮奇珍；抽卡券最先，ALAS 风格筛选（价值类别优先于周期，闪亮奇珍及同类商品先清永久限购再买周期材料）；闪亮奇珍每周最多 5 万硬币（抽卡券除外），留 2 万；复用整页 OCR、跳过非目标卡片与无效尾段提速 | ✓ 实机（12-03 五个商店各买一轮，余额与计划一致；12-04 无可买时空跑两次；12-05 优先级与 OCR/拖拽提速重构） |
 | SpecialExchange | 特殊兑换：夏露露村村长，精致的贝壳按价值换（星赐礼盒 > 装备 > 回响 > 灵粹 > 蛋，图鉴缺少的蛋优先），每周一 | 步行、打开、面板 ✓ 实机（第一轮）；新规则待实机（默认关闭） |
 
-任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Planner > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > StoryQuest > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
+任务优先级：`RestartDevice > RestartGame > Redeem > Freebies > Home > HomeCook > HomeHatch > HomeProduce > Planner > KiboPlanner > Grow > Weekly > Crisis > Dungeon > Abyss > WorldFight > KiboCatch > KiboCodex > Shop > SpecialExchange > KiboDuel > DailyQuest > BattlePass > StoryQuest > Explore > Gather > Chest > Stroll > DataUpdate`（工具 DeviceCheck 只从工具页启动）。
 产生任务进度的任务（战斗、家园）结束时会唤起 DailyQuest 与 BattlePass 领取。
 
 ## 里程碑

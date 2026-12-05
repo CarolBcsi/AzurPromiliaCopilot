@@ -103,6 +103,15 @@ class HomeHatch(HomeBuildingList):
     # Work types by need, from the labour file of HomeLabour (tasks/codex/plan.labour_order)
     _hatch_labour = None
     _hatch_card_stock = None
+    _hatch_egg_priority = None
+
+    def hatch_egg_priority(self):
+        if self._hatch_egg_priority is None:
+            from tasks.kibo_planner.model import kibo_plan_hints
+
+            raw = kibo_plan_hints(self.config).get('egg_priority') or {}
+            self._hatch_egg_priority = {int(k): float(v) for k, v in raw.items() if float(v) > 0}
+        return self._hatch_egg_priority or None
 
     def hatch_card_stock(self):
         if self._hatch_card_stock is None:
@@ -378,6 +387,7 @@ class HomeHatch(HomeBuildingList):
             in: page_home_hatch
         """
         record, order = self.hatch_codex(), self.hatch_labour()
+        priority = self.hatch_egg_priority()
         out = []
         for nest in self.hatch_free_eggs():
             if tuple(nest.area) in skip:
@@ -389,7 +399,11 @@ class HomeHatch(HomeBuildingList):
             eggs = egg_candidates(text)
             button = ClickButton((center - 20, y1 - 48, center + 20, y1 - 8), name='HATCH_EGG')
             button.nest = tuple(nest.area)
-            out.append((min((egg_rank(egg, record, order) for egg in eggs), default=UNKNOWN_EGG), button, eggs))
+            out.append((
+                min((egg_rank(egg, record, order, priority=priority) for egg in eggs), default=UNKNOWN_EGG),
+                button,
+                eggs,
+            ))
         out.sort(key=lambda option: option[0])
         return out
 
@@ -469,7 +483,8 @@ class HomeHatch(HomeBuildingList):
         """
         eggs = egg_candidates(OCR_EGG_TITLE.ocr_single_line(self.device.image))
         record, order = self.hatch_codex(), self.hatch_labour()
-        return min((egg_rank(egg, record, order) for egg in eggs), default=UNKNOWN_EGG), eggs
+        priority = self.hatch_egg_priority()
+        return min((egg_rank(egg, record, order, priority=priority) for egg in eggs), default=UNKNOWN_EGG), eggs
 
     def hatch_selected_is(self, button, eggs):
         """

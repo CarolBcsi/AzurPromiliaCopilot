@@ -100,6 +100,15 @@ class ConfigGenerated(AlasioConfigBase):
     PlanCharacter3: "grow.PlanCharacter3"
     PlanCharacter4: "grow.PlanCharacter4"
 
+    # ----- KiboPlanner -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboPlanner: "grow.KiboPlanner"
+    KiboPlannerSlot1: "grow.KiboPlannerSlot1"
+    KiboPlannerSlot2: "grow.KiboPlannerSlot2"
+    KiboPlannerSlot3: "grow.KiboPlannerSlot3"
+    KiboPlannerSlot4: "grow.KiboPlannerSlot4"
+    KiboPlannerSlot5: "grow.KiboPlannerSlot5"
+
     """
     ========== nav: home ==========
     """
@@ -257,3 +266,9 @@ class ConfigGenerated(AlasioConfigBase):
     StrollCity: "dashboard.StrollCity"
     StrollVillage: "dashboard.StrollVillage"
     StrollSpecialKibo: "dashboard.StrollSpecialKibo"
+    KiboPlanOverall: "dashboard.KiboPlanOverall"
+    KiboPlanGoal1: "dashboard.KiboPlanGoal1"
+    KiboPlanGoal2: "dashboard.KiboPlanGoal2"
+    KiboPlanGoal3: "dashboard.KiboPlanGoal3"
+    KiboPlanCards: "dashboard.KiboPlanCards"
+    KiboPlanAction: "dashboard.KiboPlanAction"

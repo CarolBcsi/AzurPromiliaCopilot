@@ -191,14 +191,20 @@ class Generator(IndexGenerator):
 
     @args_yaml_postprocess('grow')
     def grow_options(cls, data):
+        from tasks.kibo_planner.model import KIBO_PLANNER_SLOTS, slot_species_options
         from tasks.planner.model import PLANNER_SLOTS, character_options
         for group in PLANNER_SLOTS:
             data = deep_set(data, keys=f'{group}.args.Character.option', value=character_options())
+        species = slot_species_options()
+        for group in KIBO_PLANNER_SLOTS:
+            data = deep_set(data, keys=f'{group}.args.Species.option', value=species)
         return data
 
     @i18n_json_postprocess('grow')
     def grow_i18n(cls, data):
         from tasks.combat.keywords import CharacterKit
+        from tasks.kibo.keywords import KiboSpecies
+        from tasks.kibo_planner.model import KIBO_PLANNER_SLOTS, KIBO_SLOT_I18N, slot_species_options
         from tasks.planner.model import PLANNER_SLOTS, SLOT_I18N, character_options
         for group in PLANNER_SLOTS:
             for name in character_options():
@@ -206,6 +212,13 @@ class Generator(IndexGenerator):
                     if name not in SLOT_I18N:
                         text = CharacterKit.find(name).text(lang)
                     data = deep_set(data, keys=[group, 'Character', lang, 'option_i18n', name], value=text)
+        species = slot_species_options()
+        for group in KIBO_PLANNER_SLOTS:
+            for name in species:
+                for lang, text in zip(LANGS, KIBO_SLOT_I18N.get(name, ('', ''))):
+                    if name not in KIBO_SLOT_I18N:
+                        text = KiboSpecies.find(name).text(lang)
+                    data = deep_set(data, keys=[group, 'Species', lang, 'option_i18n', name], value=text)
         return data
 
     @args_yaml_postprocess('kibo')

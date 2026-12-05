@@ -316,5 +316,117 @@
         "help": "Special kibo (异色 / 特殊奇波) and rare kibo (珍迹奇波) the current Full-map Stroll saw on the big map; their positions are in the log. The stroll never attacks them: a fight next to one is left, riding on."
       }
     }
+  },
+  "KiboPlanOverall": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波规划总览",
+        "help": "奇波捕捉养成规划整体材料就绪度与缺口汇总"
+      },
+      "en-US": {
+        "name": "Kibo Plan Overall",
+        "help": "Overall readiness and shortfall summary for the Kibo capture & growth plan"
+      }
+    }
+  },
+  "KiboPlanGoal1": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波目标 1",
+        "help": "第 1 顺位奇波目标进度与数值"
+      },
+      "en-US": {
+        "name": "Kibo Goal 1",
+        "help": "Priority 1 Kibo goal progress and count/level"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "当前", "help": ""},
+      "en-US": {"name": "Current", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标", "help": ""},
+      "en-US": {"name": "Target", "help": ""}
+    }
+  },
+  "KiboPlanGoal2": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波目标 2",
+        "help": "第 2 顺位奇波目标进度与数值"
+      },
+      "en-US": {
+        "name": "Kibo Goal 2",
+        "help": "Priority 2 Kibo goal progress and count/level"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "当前", "help": ""},
+      "en-US": {"name": "Current", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标", "help": ""},
+      "en-US": {"name": "Target", "help": ""}
+    }
+  },
+  "KiboPlanGoal3": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波目标 3",
+        "help": "第 3 顺位奇波目标进度与数值"
+      },
+      "en-US": {
+        "name": "Kibo Goal 3",
+        "help": "Priority 3 Kibo goal progress and count/level"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "当前", "help": ""},
+      "en-US": {"name": "Current", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标", "help": ""},
+      "en-US": {"name": "Target", "help": ""}
+    }
+  },
+  "KiboPlanCards": {
+    "_info": {
+      "zh-CN": {
+        "name": "星结卡水位",
+        "help": "奇波捕捉规划要求的星结卡最低保留+库存水位"
+      },
+      "en-US": {
+        "name": "Starlink Card Floor",
+        "help": "Required starlink card floor including CardReserve for KiboPlanner"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "现有可用", "help": ""},
+      "en-US": {"name": "Available", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "目标水位", "help": ""},
+      "en-US": {"name": "Floor", "help": ""}
+    }
+  },
+  "KiboPlanAction": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波下一步",
+        "help": "当前最需要处理的奇波资源缺口或捕捉行动"
+      },
+      "en-US": {
+        "name": "Next Kibo Action",
+        "help": "Highest-priority shortfall or catching action in KiboPlanner"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "已完成目标", "help": ""},
+      "en-US": {"name": "Done goals", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "总目标数", "help": ""},
+      "en-US": {"name": "Total goals", "help": ""}
+    }
   }
 }
