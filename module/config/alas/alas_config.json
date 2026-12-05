@@ -8,7 +8,7 @@
         "arg": "Platform",
         "dt": "select",
         "value": "android",
-        "option": ["android", "cloud_web", "win_pc"]
+        "option": ["android", "cloud_web"]
       },
       "PackageName": {
         "task": "Alas",
@@ -16,7 +16,7 @@
         "arg": "PackageName",
         "dt": "select",
         "value": "auto",
-        "option": ["auto", "com.manjuu.promilia", "com.manjuu.promilia.bilibili", "com.manjuu.promilia.jp", "com.manjuu.promilia.en"]
+        "option": ["auto", "com.manjuu.promilia"]
       }
     }
   },
