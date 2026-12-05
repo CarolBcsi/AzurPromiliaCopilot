@@ -153,6 +153,22 @@ class StrollSpecialKibo(a.DashboardAmount):
     pass
 
 
+class ExploreAstraxiom(a.DashboardDynamicTotal):
+    pass
+
+
+class ExploreWumi(a.DashboardDynamicTotal):
+    pass
+
+
+class ExploreScenic(a.DashboardDynamicTotal):
+    pass
+
+
+class ExplorePuzzle(a.DashboardDynamicTotal):
+    pass
+
+
 class KiboPlanOverall(a.DashboardPlanner):
     pass
 

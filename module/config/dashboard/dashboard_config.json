@@ -737,6 +737,122 @@
         "ge": 0
       }
     },
+    "ExploreAstraxiom": {
+      "_info": {"group": "ExploreAstraxiom", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#7db8ff"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreAstraxiom",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreAstraxiom",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreAstraxiom",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreWumi": {
+      "_info": {"group": "ExploreWumi", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#9fd67a"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreWumi",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreWumi",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreWumi",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreScenic": {
+      "_info": {"group": "ExploreScenic", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#57c7e3"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExploreScenic",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExploreScenic",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExploreScenic",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExplorePuzzle": {
+      "_info": {"group": "ExplorePuzzle", "arg": "_info", "dashboard": "DynamicTotal", "dashboard_color": "#f2b857"},
+      "Time": {
+        "task": "Dashboard",
+        "group": "ExplorePuzzle",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Value": {
+        "task": "Dashboard",
+        "group": "ExplorePuzzle",
+        "arg": "Value",
+        "i18ngroup": "DashboardAmount",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Dashboard",
+        "group": "ExplorePuzzle",
+        "arg": "Total",
+        "i18ngroup": "DashboardDynamicTotal",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
     "KiboPlanOverall": {
       "_info": {"group": "KiboPlanOverall", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#e8a33d"},
       "Time": {

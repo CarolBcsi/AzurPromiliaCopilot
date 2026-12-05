@@ -685,3 +685,60 @@ class TestLiveCalibratedUpgrades:
         stop_close = RouteStop(position=(0.8, 0.0), kind='astraxiom')
         assert main.collect_astraxiom(stop_close) == DONE
         assert nudges == []
+
+    def test_collect_kibo_egg_empty_reborn_nest_returns_skip(self, clock):
+        class WorldSim(SimDevice):
+            def render(self):
+                return WORLD_DAY
+
+        dev = WorldSim(clock)
+        main = make_collectibles(dev)
+        main.device.screenshot()
+        main.interact_row = lambda kw: None
+        reborn_stop = RouteStop(
+            position=(10., 20.),
+            kind='kibo_egg',
+            target=RouteTarget((10., 20.), 'kibo_egg', 990001, 1501, 100000, reborn='1|252000'),
+        )
+        assert main.collect_kibo_egg(reborn_stop) == SKIP
+        assert main.collected_counts['kibo_egg'] == 0
+        static_stop = RouteStop(
+            position=(10., 20.),
+            kind='kibo_egg',
+            target=RouteTarget((10., 20.), 'kibo_egg', 600540, 0, 100000, reborn=''),
+        )
+        assert main.collect_kibo_egg(static_stop) == DONE
+        assert main.collected_counts['kibo_egg'] == 0
+
+    def test_update_explore_dashboard_syncs_all_four_cards(self, clock, tmp_path):
+        class _Card:
+            def __init__(self):
+                self.value = None
+                self.total = None
+
+            def set(self, v, t):
+                self.value, self.total = v, t
+
+        dev = SimDevice(clock)
+        main = make_collectibles(dev)
+        main.config.ExploreAstraxiom = _Card()
+        main.config.ExploreWumi = _Card()
+        main.config.ExploreScenic = _Card()
+        main.config.ExplorePuzzle = _Card()
+
+        from tasks.map.route.extra import scenic_targets
+        rec = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        rec.done(select_targets(100000, categories=['astraxiom'])[0])
+        rec.done(select_targets(200000, categories=['wumi'])[0])
+        rec.done(scenic_targets(100000)[0])
+        rec.done(select_targets(100000, categories=['kibo_puzzle'])[0])
+
+        summary = main.update_explore_dashboard(rec)
+        assert summary['astraxiom'] == (1, 105)
+        assert summary['wumi'] == (1, 62)
+        assert summary['scenic'] == (1, 18)
+        assert summary['puzzle'] == (1, 186)
+        assert (main.config.ExploreAstraxiom.value, main.config.ExploreAstraxiom.total) == (1, 105)
+        assert (main.config.ExploreWumi.value, main.config.ExploreWumi.total) == (1, 62)
+        assert (main.config.ExploreScenic.value, main.config.ExploreScenic.total) == (1, 18)
+        assert (main.config.ExplorePuzzle.value, main.config.ExplorePuzzle.total) == (1, 186)

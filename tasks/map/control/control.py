@@ -1303,6 +1303,7 @@ class MapControl(NavState):
         best_fly_remain = math.inf
         orbit_sweep = 0.
         last_target_bearing = None
+        last_stall_pos = None
         prev_t = time.time()
         self.device.stuck_record_clear()
         self.device.click_record_clear()
@@ -1503,8 +1504,18 @@ class MapControl(NavState):
                             self.map_camera = controller.camera
                         self.fly_land(dismount=True)
                         return ['stuck']
+                    if climbs >= 2 and position is not None and last_stall_pos is not None \
+                            and distance(last_stall_pos, position) < 3.0:
+                        logger.info(f'GotoFly {fly_wp}: pinned under overhang/canopy after {climbs} climbs, '
+                                    f'dropping to foot to step clear')
+                        self._nav_record_speed(FlyMotion, controller)
+                        if controller.camera is not None:
+                            self.map_camera = controller.camera
+                        self.fly_land(dismount=True)
+                        return ['stuck']
                     if climbs < max_climbs:
                         climbs += 1
+                        last_stall_pos = position
                         if position is not None:
                             target_b = bearing(position, fly_wp.position)
                         else:

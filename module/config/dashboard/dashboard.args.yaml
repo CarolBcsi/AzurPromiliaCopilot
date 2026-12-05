@@ -220,6 +220,23 @@ StrollSpecialKibo:
   parent: DashboardAmount
   dashboard_color: "#e86fb0"
 
+# 大世界探索: 累计收割进度 (星律 / 乌咪 / 景观点 / 地图解谜)
+ExploreAstraxiom:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#7db8ff"
+
+ExploreWumi:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#9fd67a"
+
+ExploreScenic:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#57c7e3"
+
+ExplorePuzzle:
+  parent: DashboardDynamicTotal
+  dashboard_color: "#f2b857"
+
 # 奇波规划: overall readiness progress & shortfall summary
 KiboPlanOverall:
   parent: DashboardPlanner

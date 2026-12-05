@@ -317,6 +317,54 @@
       }
     }
   },
+  "ExploreAstraxiom": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 星律",
+        "help": "新芽山谷与弗利斯城邦累计已收割星律数量（供奉星律神龛与提升探索度）"
+      },
+      "en-US": {
+        "name": "Explore · Astraxiom",
+        "help": "Total Astraxioms collected across Newbud Valley and Fris City"
+      }
+    }
+  },
+  "ExploreWumi": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 乌咪",
+        "help": "新芽山谷、弗利斯城邦与夏露露村累计已发现乌咪数量"
+      },
+      "en-US": {
+        "name": "Explore · Wumi",
+        "help": "Total Wumi discovered across open-world regions"
+      }
+    }
+  },
+  "ExploreScenic": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 景观点",
+        "help": "全图景观点打卡进度"
+      },
+      "en-US": {
+        "name": "Explore · Scenic Points",
+        "help": "Scenic photo points discovered across open-world regions"
+      }
+    }
+  },
+  "ExplorePuzzle": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索 · 地图解谜",
+        "help": "全图奇波解谜、息灵解谜与生灵解谜累计完成进度"
+      },
+      "en-US": {
+        "name": "Explore · Map Puzzles",
+        "help": "Open-world Kibo & Spirit puzzles solved across all regions"
+      }
+    }
+  },
   "KiboPlanOverall": {
     "_info": {
       "zh-CN": {

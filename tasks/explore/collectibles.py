@@ -957,8 +957,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 self.collected_counts['kibo_egg'] += 1
                 return DONE
             if wait_timer.reached():
-                # Respawning egg nest (20/51 or 30/47 active per 3-day cycle) not spawned right now
-                logger.info(f'KiboEgg at {stop}: no egg active at this nest right now')
+                # Respawning egg nest (20/51 or 30/47 active per 3-day cycle) not spawned right now:
+                # return SKIP so empty nests are not counted as picked eggs or put on a 70h cooldown.
+                if stop.target is not None and stop.target.reborn:
+                    logger.info(f'KiboEgg at {stop}: respawning nest empty right now, skipping')
+                    return SKIP
+                logger.info(f'KiboEgg at {stop}: static egg already collected before')
                 return DONE
         return DONE
 
@@ -1104,6 +1108,42 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 return level
         return None
 
+    def update_explore_dashboard(self, record) -> dict:
+        """
+        Sync global open-world exploration harvest progress (星律 / 乌咪 / 景观点 / 地图解谜)
+        onto the Overview dashboard cards (`ExploreAstraxiom`, `ExploreWumi`, `ExploreScenic`, `ExplorePuzzle`).
+        """
+        totals = {
+            'astraxiom': [0, 0],
+            'wumi': [0, 0],
+            'scenic': [0, 0],
+            'puzzle': [0, 0],
+        }
+        for pid in COLLECTIBLE_PLANES:
+            for cat in ('astraxiom', 'wumi'):
+                t = select_targets(pid, categories=[cat])
+                if t:
+                    totals[cat][0] += record.summary(t)['known']
+                    totals[cat][1] += len(t)
+            sc = scenic_targets(pid)
+            if sc:
+                totals['scenic'][0] += record.summary(sc)['known']
+                totals['scenic'][1] += len(sc)
+            pz = select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS))
+            if pz:
+                totals['puzzle'][0] += record.summary(pz)['known']
+                totals['puzzle'][1] += len(pz)
+        for cat, attr in (
+            ('astraxiom', 'ExploreAstraxiom'),
+            ('wumi', 'ExploreWumi'),
+            ('scenic', 'ExploreScenic'),
+            ('puzzle', 'ExplorePuzzle'),
+        ):
+            card = getattr(self.config, attr, None)
+            if card is not None and hasattr(card, 'set'):
+                card.set(totals[cat][0], totals[cat][1])
+        return {k: tuple(v) for k, v in totals.items()}
+
     def collect_plane(self, plane, record, categories=DEFAULT_CATEGORIES, limit=None, allow_flight=None):
         """
         Harvest configured collectible categories on `plane`.
@@ -1156,12 +1196,15 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 run_ground = _run_pass(flying=False)
                 if run_ground is not None:
                     logger.info(f'Collectibles on {plane_obj.cn} (ground fallback): {run_ground}')
+                    self.update_explore_dashboard(record)
                     return run_ground
+            self.update_explore_dashboard(record)
             return run
 
         run = _run_pass(flying=False)
         if run is not None:
             logger.info(f'Collectibles on {plane_obj.cn} (ground): {run}')
+        self.update_explore_dashboard(record)
         return run
 
     def _run_options(self):

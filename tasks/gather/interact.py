@@ -210,6 +210,13 @@ class GatherInteract(UI):
                 continue
             rows = self.gather_rows()
             row = node_row(rows, names, kind=kind)
+            if row is None and kind == 'kibo_egg':
+                # Wild egg fallback: if the hand icon template is occluded by bright terrain/grass,
+                # still match the 神秘的蛋 / 奇波蛋 row directly by OCR.
+                for res in Ocr((720, 150, 1080, 560), name='OCR_EGG_ROW').detect_and_ocr(self.device.image):
+                    if name_match(res.ocr_text, names):
+                        row = GatherRow(button=res.button, kind='pick', name=res.ocr_text)
+                        break
             if row is not None:
                 # The row goes away within a second of a tap that took
                 if taps and not retap.reached():
