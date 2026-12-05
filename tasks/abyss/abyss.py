@@ -1,7 +1,8 @@
+import inspect
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import cv2
 from alasio.base.scheduler.task_entry import alasio_task
@@ -20,7 +21,7 @@ from assets.combat.finish.asset import DEFEAT_EXIT
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from module.ui.draggable_list import DragList
-from tasks.abyss.keywords import AbyssMode, AbyssStage, AbyssText
+from tasks.abyss.keywords import AbyssBuff, AbyssMode, AbyssStage, AbyssText
 from tasks.base.page import page_abyss, page_abyss_stages
 from tasks.combat.combat import Combat
 from tasks.combat.controller import parse_clock
@@ -67,6 +68,33 @@ BOX_PIXELS = 200
 REWARDS_BADGE = (938, 620, 958, 640)
 # The member slots of the stage panel, three silhouettes with a + when empty
 TEAM_SLOTS = (740, 320, 1200, 390)
+# Dual-team stage panel (恒溯圜影 / 汐变圜影): Team 1 (top banner) & Team 2 (bottom banner).
+# TODO(live-verify): verify exact y-offsets and Team-2 tab coordinates on live device once 塑流圜影Ⅶ is cleared.
+TEAM_SLOTS_DUAL = (
+    (740, 225, 1200, 295),
+    (740, 425, 1200, 495),
+)
+# Click targets to focus Team 1 / Team 2 before opening 预设编队 in dual-team modes
+TEAM_TABS = (
+    ClickButton((640, 240, 740, 280), name='ABYSS_TEAM_1'),
+    ClickButton((640, 440, 740, 480), name='ABYSS_TEAM_2'),
+)
+# OCR search area on page_abyss_prepare for team/room tabs (第1间 / 第2间 / 队伍1 / 队伍2)
+OCR_ABYSS_TEAM_TABS = (460, 120, 1220, 580)
+# Boss level boxes on dual-team stage panel (Team 1 top row, Team 2 bottom row)
+OCR_ABYSS_BOSS_LEVEL_DUAL = (
+    (512, 260, 600, 295),
+    (512, 460, 600, 495),
+)
+# Stage title on the left of page_abyss_prepare (fallback for stage opening check)
+OCR_ABYSS_PREPARE_TITLE = (60, 125, 340, 185)
+# Top-left fight HUD banner showing room index, e.g. '塑流圜影V 第1间' / '恒溯圜影I 第2间'
+OCR_ABYSS_ROOM = (70, 26, 360, 64)
+# Mode 3 (汐变圜影) selectable buff cards & confirm button (TODO(live-verify) on live Mode 3 unlock)
+OCR_ABYSS_BUFF_CHOICE = (220, 160, 1060, 580)
+ABYSS_BUFF_CONFIRM = ClickButton((560, 590, 720, 640), name='ABYSS_BUFF_CONFIRM')
+# Ordered Abyss modes from abbys_mode: 1 塑流圜影 (1 team), 2 恒溯圜影 (2 teams), 3 汐变圜影 (2 teams, rotating)
+ABYSS_MODE_IDS = (1, 2, 3)
 # The check mark of a preset row, from the top left of its number
 PRESET_APPLY = (453, 9)
 # A stage that gained nothing this many times in a row waits for the team to grow, or for MISS_DAYS days
@@ -76,6 +104,193 @@ ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
 # OCR of the numerals: Ⅱ comes as II, a small I as l, | or 1
 NUMERAL_TABLE = str.maketrans({'Ⅰ': 'I', 'Ⅱ': 'II', 'Ⅲ': 'III', 'Ⅳ': 'IV', 'Ⅴ': 'V', 'Ⅵ': 'VI', 'Ⅶ': 'VII',
                                'l': 'I', '|': 'I', '1': 'I', 'i': 'I', 'v': 'V'})
+_ROOM_INDEX_RE = re.compile(r'第\s*(\d+)\s*间')
+_BUFF_STRIP_TAGS_RE = re.compile(r'<[^>]+>')
+_UNIVERSAL_BUFF_KEYWORDS = (
+    ('全队', 4),
+    ('暴击', 3),
+    ('伤害提升', 3),
+    ('最终伤害', 3),
+    ('攻击力', 2),
+    ('星决', 2),
+    ('架势', 2),
+    ('印记', 2),
+)
+
+
+@dataclass(frozen=True)
+class AbyssModeInfo:
+    """Mode metadata derived from game tables (abbys_mode / abbys_level / abbys_time / abbys_direct_pass)."""
+    id: int
+    name: str
+    mode: AbyssMode
+    teams: int
+    rotating: bool
+    unlock_stage_id: Optional[int]
+    direct_pass: Tuple[Tuple[int, int], ...]
+    stage_ids: Tuple[int, ...]
+    rotation_id: Optional[int] = None
+    max_stars: int = 21
+
+    @property
+    def is_dual_team(self) -> bool:
+        return self.teams >= 2
+
+    @property
+    def active(self) -> bool:
+        return bool(self.stage_ids)
+
+
+def abyss_mode_stages(mode: AbyssMode, now=None) -> List[AbyssStage]:
+    """
+    Stages of ``mode`` in order. Works for both fixed modes (1 塑流圜影, 2 恒溯圜影)
+    and rotating mode (3 汐变圜影, resolved via ``AbyssRotation.current(now)``).
+    """
+    return list(mode.stage_keywords(now))
+
+
+def abyss_mode_registry(now=None) -> Dict[int, AbyssModeInfo]:
+    """
+    Build the full registry of all three 日渡尘影 modes from generated game-data keywords:
+      - 1: 塑流圜影 (single-team, fixed 7 stages, Preset)
+      - 2: 恒溯圜影 (dual-team, fixed 7 stages, Preset + SecondPreset, unlocks after 10007)
+      - 3: 汐变圜影 (dual-team rotating season, Preset + SecondPreset, unlocks after 20007, direct_pass)
+    """
+    registry: Dict[int, AbyssModeInfo] = {}
+    for mode_id in ABYSS_MODE_IDS:
+        mode = AbyssMode.find(mode_id)
+        stages = abyss_mode_stages(mode, now=now)
+        rotation = mode.rotation(now) if mode.rotating else None
+        unlock = mode.unlock_stage
+        registry[mode_id] = AbyssModeInfo(
+            id=mode.id,
+            name=mode.cn,
+            mode=mode,
+            teams=mode.teams,
+            rotating=mode.rotating,
+            unlock_stage_id=unlock.id if unlock is not None else None,
+            direct_pass=tuple(mode.direct_pass),
+            stage_ids=tuple(s.id for s in stages),
+            rotation_id=rotation.id if rotation is not None else None,
+            max_stars=sum(s.max_stars for s in stages) if stages else 21,
+        )
+    return registry
+
+
+def abyss_stage_metadata(stage: AbyssStage) -> dict:
+    """
+    Structured stage & room metadata helper for single-team and dual-team stages.
+    """
+    rooms = []
+    for idx, room in enumerate(stage.rooms, start=1):
+        rooms.append({
+            'room_index': idx,
+            'dungeon_id': room.dungeon_id,
+            'level': room.level,
+            'time_limit': room.time_limit,
+            'recommended_elements': tuple(room.elements),
+            'enemy_elements': tuple(room.enemy_elements),
+            'boss': room.boss,
+            'buff_choices': tuple(room.buff_choices),
+        })
+    return {
+        'id': stage.id,
+        'name': stage.cn,
+        'mode': stage.mode,
+        'index': stage.index,
+        'rotation': stage.rotation,
+        'teams': stage.teams,
+        'is_dual_team': stage.teams >= 2,
+        'level': stage.level,
+        'levels': tuple(stage.levels),
+        'time_limit': stage.time_limit,
+        'max_stars': stage.max_stars,
+        'environment_buff': stage.environment_buff,
+        'has_buff_choice': any(bool(r['buff_choices']) for r in rooms),
+        'rooms': tuple(rooms),
+        'stars': tuple(stage.stars),
+    }
+
+
+def abyss_direct_pass_skip(mode: AbyssMode, best_three_stars: int) -> int:
+    """
+    Number of leading floors auto-cleared with 3 stars via ``abbys_direct_pass`` when a new
+    汐变圜影 rotation begins (e.g. 7 -> skip 4, 6 -> skip 3; 0 for fixed modes or best < 6).
+    """
+    return mode.skip(best_three_stars)
+
+
+def abyss_direct_pass_floors(cards: Dict[int, 'AbyssCard'], stages: List[AbyssStage], mode: AbyssMode) -> List[int]:
+    """
+    Recognize leading floors that were auto-cleared via ``abbys_direct_pass`` (3 stars already
+    earned on leading stages ``1..skip`` matching one of ``mode.direct_pass`` thresholds while
+    stage ``skip + 1`` is unlocked with 0 stars).
+
+    Returns:
+        list[int]: 1-based stage indices skipped by direct pass, or ``[]`` if not applicable
+    """
+    if not mode.direct_pass or not stages:
+        return []
+    skip_counts = sorted({skip for _, skip in mode.direct_pass if skip > 0}, reverse=True)
+    for skip in skip_counts:
+        if skip >= len(stages):
+            continue
+        leading_ok = all(
+            idx in cards and cards[idx].locked is False and cards[idx].stars == 3
+            for idx in range(1, skip + 1)
+        )
+        next_idx = skip + 1
+        next_open = next_idx in cards and cards[next_idx].locked is False and cards[next_idx].stars == 0
+        if leading_ok and next_open:
+            return list(range(1, skip + 1))
+    return []
+
+
+def parse_abyss_room_index(text: str) -> Optional[int]:
+    """Parse 0-based room index from fight HUD header ('塑流圜影V 第1间' -> 0, '恒溯圜影I 第2间' -> 1)."""
+    match = _ROOM_INDEX_RE.search(text or '')
+    if not match:
+        return None
+    room_no = int(match.group(1))
+    return room_no - 1 if room_no >= 1 else None
+
+
+def abyss_pick_buff(stage: AbyssStage, room_index: int = 0, team_elements: Tuple[int, ...] = ()) -> Optional[AbyssBuff]:
+    """
+    Select the strongest buff from a stage room's ``buff_choices`` (Mode 3 汐变圜影).
+    Returns ``None`` if the room has no selectable buff choices.
+    """
+    if not stage.rooms or not (0 <= room_index < len(stage.rooms)):
+        return None
+    choices = stage.rooms[room_index].buff_choices
+    if not choices:
+        return None
+    candidates = [AbyssBuff.find_or_none(buff_id) for buff_id in choices]
+    candidates = [buff for buff in candidates if buff is not None]
+    if not candidates:
+        return None
+
+    element_abbrs = []
+    if team_elements:
+        from tasks.combat.keywords import Element
+        for elem_id in team_elements:
+            elem = Element.find_or_none(elem_id)
+            if elem is not None and elem.abbr:
+                element_abbrs.append(elem.abbr)
+
+    def score(buff: AbyssBuff) -> Tuple[int, int]:
+        text = _BUFF_STRIP_TAGS_RE.sub('', buff.desc_choice or buff.desc or '')
+        pts = 0
+        for abbr in element_abbrs:
+            if f'{abbr}属性' in text:
+                pts += 10
+        for token, weight in _UNIVERSAL_BUFF_KEYWORDS:
+            if token in text:
+                pts += weight
+        # Preserve table order on tie
+        return pts, -choices.index(buff.id)
+
+    return max(candidates, key=score)
 
 
 def game_day(now=None):
@@ -226,6 +441,13 @@ class AbyssUI(Combat):
     combat_leave_at_chest = False
     combat_manual_reason = '日渡尘影 has no auto battle, not even on a cleared stage: fight by hand'
     combat_auto_exists = False
+    # Current stage / room / season clock context for dual-team stages and Mode 3 rotations
+    _abyss_stage = None
+    _abyss_room_index = 0
+    _abyss_room_check_needed = False
+    _abyss_expected_stars = 21
+    _abyss_now = None
+    _abyss_selected_buffs = None
 
     """
     The fight, hooks of Combat
@@ -260,11 +482,51 @@ class AbyssUI(Combat):
 
     def handle_combat_popup(self):
         # The buff of the stage when its fight begins, 点击任意处关闭
-        return self.appear_then_click(ABYSS_BUFF_CLOSE, interval=2)
+        if self.appear_then_click(ABYSS_BUFF_CLOSE, interval=2):
+            return True
+        if self._abyss_stage is not None:
+            room_idx = self._abyss_room_index
+            if 0 <= room_idx < len(self._abyss_stage.rooms) and self._abyss_stage.rooms[room_idx].buff_choices:
+                if self.abyss_buff_choose(self._abyss_stage, room_index=room_idx, click=True) is not None:
+                    return True
+        return False
 
     def combat_progress_update(self, hud=True):
-        # No damage row on this HUD, the timer of the stage ends a fight that does not progress
+        # No damage row on this HUD, the timer of the stage ends a fight that does not progress.
+        # On dual-team stages, a non-HUD gap (loading screen between 第1间 and 第2间) triggers a room check.
+        if not hud:
+            self._abyss_room_check_needed = True
+            return 0.
+        if (self._abyss_room_check_needed and self._abyss_stage is not None
+                and self._abyss_stage.teams >= 2):
+            self._abyss_room_check_needed = False
+            room = self.abyss_room_index()
+            if room is not None and room != self._abyss_room_index:
+                self.abyss_on_room_change(room)
         return 0.
+
+    def abyss_room_index(self):
+        """
+        Read 0-based room index from top-left fight HUD header (e.g. '恒溯圜影I 第2间' -> 1).
+        """
+        text = Ocr(OCR_ABYSS_ROOM, name='AbyssRoom').ocr_single_line(self.device.image)
+        return parse_abyss_room_index(text)
+
+    def abyss_on_room_change(self, room_index):
+        """
+        Handle transition from Room 1 (第1间) to Room 2 (第2间) in dual-team Abyss modes:
+        updates ``combat_enemies`` for the new room and resets ``TeamLearner`` so Team 2 is
+        identified cleanly without Team 1's cached members.
+        """
+        stage = self._abyss_stage
+        prev = self._abyss_room_index
+        self._abyss_room_index = room_index
+        if stage is not None and 0 <= room_index < len(stage.rooms):
+            self.combat_enemies = stage.rooms[room_index].enemy_elements
+            logger.info(f'{stage.cn}: switched room {prev + 1} -> {room_index + 1}, '
+                        f'enemy elements {self.combat_enemies}')
+        if self.combat_manual:
+            self.control_reset(keep_team=False)
 
     def combat_execute_end(self):
         # BATTLE RESULTS with TRIAL COMPLETED, the stars of the goals reached and 返回 / 下一关. The art of the member
@@ -373,6 +635,10 @@ class AbyssUI(Combat):
         logger.hr('Abyss fight', level=2)
         self.abyss_result_time = None
         self._abyss_result_reads = ()
+        self._abyss_room_index = 0
+        self._abyss_room_check_needed = False
+        if self._abyss_stage is not None and self._abyss_stage.rooms:
+            self.combat_enemies = self._abyss_stage.rooms[0].enemy_elements
         self.combat_cost = 0
         self.combat_limit = 1
         self.combat_reserve = 0
@@ -484,7 +750,8 @@ class AbyssUI(Combat):
             in: page_abyss_stages
         """
         current, _, total = DigitCounter(OCR_ABYSS_STARS, name='AbyssStars').ocr_single_line(self.device.image)
-        if total != 21 or current > total:
+        expected = self._abyss_expected_stars or 21
+        if total != expected or current > total:
             return None
         return current
 
@@ -640,7 +907,8 @@ class AbyssUI(Combat):
     def abyss_stage_opened(self, mode):
         """
         The stage of the panel on screen, told by the level of its boss: the stages of a mode have levels of
-        their own (塑流 Lv.40-70). OCR drops the numeral of the title (塑流圜影I read 塑流圜影, live 12-04).
+        their own (塑流 Lv.40-70, 恒溯 Lv.60-80, 汐变 Lv.70-90). OCR drops the numeral of the title
+        (塑流圜影I read 塑流圜影, live 12-04).
 
         Returns:
             int | None: 1 to 7, None if not readable
@@ -648,10 +916,22 @@ class AbyssUI(Combat):
         Pages:
             in: page_abyss_prepare
         """
-        level = Digit(OCR_ABYSS_BOSS_LEVEL, name='AbyssBossLevel').ocr_single_line(self.device.image)
-        for stage in [AbyssStage.find(stage_id) for stage_id in mode.stages]:
-            if stage.level == level:
-                return stage.index
+        stages = abyss_mode_stages(mode, now=self._abyss_now)
+        if not stages:
+            return None
+        areas = [OCR_ABYSS_BOSS_LEVEL]
+        if mode.teams >= 2:
+            areas.extend(OCR_ABYSS_BOSS_LEVEL_DUAL)
+        for area in areas:
+            level = Digit(area, name='AbyssBossLevel').ocr_single_line(self.device.image)
+            for stage in stages:
+                if stage.level == level:
+                    return stage.index
+        # Fallback: parse numeral from stage preparation title if OCR read it cleanly
+        title = Ocr(OCR_ABYSS_PREPARE_TITLE, name='AbyssPrepareTitle').ocr_single_line(self.device.image)
+        numeral = card_numeral(title, mode)
+        if numeral is not None and any(s.index == numeral for s in stages):
+            return numeral
         return None
 
     def abyss_stage_open(self, mode, index, skip_first_screenshot=True):
@@ -668,14 +948,19 @@ class AbyssUI(Combat):
             out: page_abyss_prepare
         """
         logger.hr(f'Abyss stage {mode.cn}{ROMAN[index]}', level=2)
+        stages = {s.index: s for s in abyss_mode_stages(mode, now=self._abyss_now)}
+        target_stage = stages.get(index)
         click_timer = Timer(3, count=3)
         drags = 0
         for _ in self.loop(skip_first=skip_first_screenshot, timeout=60):
             if self.appear(ABYSS_START):
                 opened = self.abyss_stage_opened(mode)
                 if opened == index:
-                    # The fight by hand picks the damage dealer against the room's boss (塑流 rooms are one team)
-                    self.combat_enemies = AbyssStage.find(mode.stages[index - 1]).rooms[0].enemy_elements
+                    # The fight by hand picks the damage dealer against the room's boss
+                    if target_stage is not None and target_stage.rooms:
+                        self._abyss_stage = target_stage
+                        self._abyss_room_index = 0
+                        self.combat_enemies = target_stage.rooms[0].enemy_elements
                     return True
                 if opened is not None:
                     logger.warning(f'Opened {ROMAN[opened]} instead of {ROMAN[index]}, back')
@@ -696,7 +981,55 @@ class AbyssUI(Combat):
         logger.warning(f'Abyss stage {mode.cn}{ROMAN[index]} not opened')
         return False
 
-    def abyss_team_fill(self, preset, skip_first_screenshot=True):
+    def abyss_team_slots_area(self, team_index=1, teams=1):
+        """
+        Return the member-slot search area for ``team_index`` (1-based) on ``page_abyss_prepare``.
+        """
+        if teams <= 1:
+            return TEAM_SLOTS
+        idx = max(0, min(team_index - 1, len(TEAM_SLOTS_DUAL) - 1))
+        return TEAM_SLOTS_DUAL[idx]
+
+    def abyss_team_empty_count(self, team_index=1, teams=1):
+        """
+        Count empty member silhouettes (0..3) in the given team's slot area.
+        """
+        search = self.abyss_team_slots_area(team_index=team_index, teams=teams)
+        return len(self.match_multi(ABYSS_TEAM_EMPTY, search=search))
+
+    def abyss_team_select(self, team_index, teams=2, skip_first_screenshot=True):
+        """
+        Focus Team 1 or Team 2 on a dual-team stage panel before opening 预设编队.
+        Tries OCR tab labels (第{n}间 / 队伍{n}) first, falling back to calibrated TEAM_TABS coordinates.
+
+        Args:
+            team_index (int): 1 or 2
+            teams (int): Number of teams on the stage (2 for 恒溯圜影 / 汐变圜影)
+
+        Returns:
+            bool: True if a team focus click was sent (or single-team no-op)
+        """
+        if teams <= 1:
+            return True
+        if not skip_first_screenshot:
+            self.device.screenshot()
+        patterns = (f'第{team_index}间', f'队伍{team_index}')
+        try:
+            for result in Ocr(OCR_ABYSS_TEAM_TABS, name='AbyssTeamTabs').detect_and_ocr(self.device.image):
+                clean = result.ocr_text.replace(' ', '')
+                if any(pat in clean for pat in patterns):
+                    logger.info(f'Select dual-team tab {clean} (team {team_index})')
+                    self.device.click(result.button)
+                    return True
+        except Exception as e:
+            logger.warning(f'AbyssTeamTabs OCR fallback to coordinates: {e}')
+        idx = max(0, min(team_index - 1, len(TEAM_TABS) - 1))
+        button = TEAM_TABS[idx]
+        logger.info(f'Select dual-team row {team_index} via {button.name}')
+        self.device.click(button)
+        return True
+
+    def abyss_team_fill(self, preset, skip_first_screenshot=True, team_index=1, teams=1):
         """
         A stage has a team of its own, empty until a player sets it, then kept for the next stages. An empty one is
         filled from a preset of the player (预设编队): no preset, member, kibo or gear is edited, and a team set
@@ -704,9 +1037,11 @@ class AbyssUI(Combat):
 
         Args:
             preset (int): 1 to 4, the row of 预设编队
+            team_index (int): 1 for single-team or Half 1; 2 for Half 2 in dual-team modes
+            teams (int): Number of teams required by the stage (1 or 2)
 
         Returns:
-            bool: If the stage has a team
+            bool: If the team slot has a team
 
         Pages:
             in: page_abyss_prepare
@@ -714,11 +1049,13 @@ class AbyssUI(Combat):
         """
         if not skip_first_screenshot:
             self.device.screenshot()
-        empty = len(self.match_multi(ABYSS_TEAM_EMPTY, search=TEAM_SLOTS))
+        empty = self.abyss_team_empty_count(team_index=team_index, teams=teams)
         if empty < 3:
-            logger.info(f'The stage has its team ({3 - empty} of 3 members)')
+            logger.info(f'The stage team {team_index} has its team ({3 - empty} of 3 members)')
             return True
-        logger.hr(f'Abyss team from preset {preset:02d}', level=2)
+        if teams >= 2:
+            self.abyss_team_select(team_index=team_index, teams=teams, skip_first_screenshot=True)
+        logger.hr(f'Abyss team {team_index} from preset {preset:02d}', level=2)
         applied = False
         click_timer = Timer(2, count=3)
         for _ in self.loop(timeout=30):
@@ -735,7 +1072,7 @@ class AbyssUI(Combat):
                     if number and int(number.group(1)) == preset:
                         x, y = result.box[0] + PRESET_APPLY[0], result.box[1] + PRESET_APPLY[1]
                         self.device.click(ClickButton((x - 12, y - 12, x + 12, y + 12), name=f'ABYSS_PRESET_{preset}'))
-                        logger.info(f'Apply preset {preset:02d} to the empty team of the stage')
+                        logger.info(f'Apply preset {preset:02d} to empty team {team_index} of the stage')
                         applied = True
                         click_timer.reset()
                         break
@@ -744,17 +1081,90 @@ class AbyssUI(Combat):
                     click_timer.reset()
                 continue
             if self.appear(ABYSS_START):
-                empty = len(self.match_multi(ABYSS_TEAM_EMPTY, search=TEAM_SLOTS))
+                empty = self.abyss_team_empty_count(team_index=team_index, teams=teams)
                 if empty < 3:
-                    logger.info(f'The stage has its team from preset {preset:02d} ({3 - empty} of 3 members)')
+                    logger.info(f'Team {team_index} filled from preset {preset:02d} ({3 - empty} of 3 members)')
                     return True
                 if applied:
                     logger.error(f'Preset {preset:02d} is empty, set a team in it or choose another one')
                     return False
                 self.appear_then_click(ABYSS_PRESET, interval=3)
                 continue
-        logger.warning('The team of the stage was not set')
+        logger.warning(f'Team {team_index} of the stage was not set')
         return False
+
+    def _abyss_call_team_fill(self, preset, team_index=1, teams=1, skip_first_screenshot=True):
+        """
+        Invoke ``self.abyss_team_fill`` while remaining 100% compatible with subclasses/stubs that
+        override the legacy 2-argument ``abyss_team_fill(self, preset, skip_first_screenshot=True)``.
+        """
+        sig = inspect.signature(self.abyss_team_fill)
+        if 'team_index' in sig.parameters and 'teams' in sig.parameters:
+            return self.abyss_team_fill(
+                preset=preset,
+                skip_first_screenshot=skip_first_screenshot,
+                team_index=team_index,
+                teams=teams,
+            )
+        if teams >= 2 and team_index > 1:
+            self.abyss_team_select(team_index=team_index, teams=teams, skip_first_screenshot=skip_first_screenshot)
+        return self.abyss_team_fill(preset=preset, skip_first_screenshot=skip_first_screenshot)
+
+    def abyss_teams_fill(self, stage, preset=None, second_preset=None, skip_first_screenshot=True):
+        """
+        Fill all required teams of ``stage`` without ever overwriting a non-empty user-customized team:
+          - Single-team (塑流圜影): Team 1 from ``Abyss.Preset``
+          - Dual-team (恒溯圜影 / 汐变圜影): Team 1 from ``Abyss.Preset``, then switch to Team 2 tab
+            and fill Team 2 from ``Abyss.SecondPreset`` if empty.
+        """
+        first = self.config.Abyss.Preset if preset is None else preset
+        second = self.config.Abyss.SecondPreset if second_preset is None else second_preset
+        if stage.teams <= 1:
+            return self.abyss_team_fill(preset=first, skip_first_screenshot=skip_first_screenshot)
+
+        if first == second:
+            logger.warning(f'{stage.cn}: Abyss.Preset ({first}) == Abyss.SecondPreset ({second}); '
+                           f'dual-team Abyss requires distinct teams')
+
+        presets = [first, second]
+        for team_idx in range(1, stage.teams + 1):
+            team_preset = presets[min(team_idx - 1, len(presets) - 1)]
+            ok = self._abyss_call_team_fill(
+                preset=team_preset,
+                team_index=team_idx,
+                teams=stage.teams,
+                skip_first_screenshot=(skip_first_screenshot if team_idx == 1 else False),
+            )
+            if not ok:
+                logger.warning(f'{stage.cn}: failed to prepare team {team_idx} (preset {team_preset:02d})')
+                return False
+        return True
+
+    def abyss_buff_choose(self, stage, room_index=0, team_elements=(), click=False):
+        """
+        Hook for Mode 3 (汐变圜影) rooms with selectable ``buff_choices`` (abbys_buff_group).
+        Picks the best buff via ``abyss_pick_buff`` and, when ``click=True`` and the buff card
+        text is visible in ``OCR_ABYSS_BUFF_CHOICE``, clicks it and confirms.
+
+        Returns:
+            AbyssBuff | None: Selected buff, or None if the room has no buff choices (or click=True did not find UI)
+        """
+        buff = abyss_pick_buff(stage, room_index=room_index, team_elements=team_elements)
+        if buff is None:
+            return None
+        if self._abyss_selected_buffs is None:
+            self._abyss_selected_buffs = {}
+        self._abyss_selected_buffs[(stage.id, room_index)] = buff.id
+        if not click:
+            logger.info(f'{stage.cn} room {room_index + 1} buff choice planned: {buff.cn} ({buff.id})')
+            return buff
+        for result in Ocr(OCR_ABYSS_BUFF_CHOICE, name='AbyssBuffChoice').detect_and_ocr(self.device.image):
+            if buff.cn and buff.cn in result.ocr_text.replace(' ', ''):
+                logger.info(f'{stage.cn} room {room_index + 1}: select buff {buff.cn}')
+                self.device.click(result.button)
+                self.device.click(ABYSS_BUFF_CONFIRM)
+                return buff
+        return None
 
     def abyss_boxes_claim(self, mode, skip_first_screenshot=True):
         """
@@ -865,18 +1275,33 @@ class AbyssUI(Combat):
 
 class Abyss(AbyssUI):
     """
-    日渡尘影, the stages of 塑流圜影 one after another (abbys_level: Lv.40-70, one team, 5 min, three stars:
-    击败所有敌人 / 无人倒地 / 剩余时间大于3分钟):
+    日渡尘影, supporting all three modes from abbys_mode / abbys_level / abbys_time / abbys_direct_pass:
+      - Mode 1 塑流圜影: single-team (Abyss.Preset), Lv.40-70, 5 min, 7 stages
+      - Mode 2 恒溯圜影: dual-team (Abyss.Preset + Abyss.SecondPreset), Lv.60-80, 10 min, unlocks after 塑流圜影Ⅶ
+      - Mode 3 汐变圜影: dual-team rotating season (Abyss.Preset + Abyss.SecondPreset), Lv.70-90, unlocks after
+        恒溯圜影Ⅶ, supports floor-skip recognition (abbys_direct_pass) and per-room selectable buff choices
 
+    Safety & scheduling rules:
+    - never overwrite a non-empty user-customized team on any stage
     - the first stage never cleared, then the one it unlocks, while they are won; the first loss ends the day
-    - the first-clear box of each stage and every star milestone reached (奖励馈赠, 75 秘虹晶 each)
-    - then one stage short of three stars is fought again, the lowest first, once a day
-    - a stage that gained nothing twice in a row (lost, or won again without a new star) waits until the weakest
-      member of the team gained a level (Grow) or for two days: no 5 min a day on a fight the team cannot win
-
+    - claim first-clear boxes and star milestones (奖励馈赠)
+    - one stage short of three stars is fought again, the lowest first, once a day
+    - a stage that gained nothing twice in a row waits for GrowTeamLevel to change or for MISS_DAYS days
     Nothing is charged, no stamina and no attempts; nothing is bought.
-    恒溯圜影 and 汐变圜影 take two teams of Lv.60-80, they are not played yet.
     """
+
+    def abyss_modes_to_run(self, now=None) -> List[AbyssMode]:
+        """
+        Return ordered playable modes (Mode 1 -> Mode 2 -> active Mode 3 rotation).
+        Skips Mode 3 automatically during off-season gaps (汐变之契关闭).
+        """
+        modes = []
+        for info in abyss_mode_registry(now=now).values():
+            if info.active:
+                modes.append(info.mode)
+            else:
+                logger.info(f'{info.name}: no active rotation right now (汐变之契关闭), skip')
+        return modes
 
     def abyss_stage_waits(self, stage):
         """
@@ -940,11 +1365,16 @@ class Abyss(AbyssUI):
             in: page_abyss_stages
             out: page_abyss_stages
         """
-        logger.hr(f'{stage.cn} Lv.{stage.level}', level=1)
+        logger.hr(f'{stage.cn} Lv.{stage.level} ({stage.teams} team{"s" if stage.teams > 1 else ""})', level=1)
+        self._abyss_stage = stage
+        self._abyss_room_index = 0
         if not self.abyss_stage_open(mode, stage.index):
             return None
-        if not self.abyss_team_fill(preset=self.config.Abyss.Preset):
+        if not self.abyss_teams_fill(stage):
             return None
+        for room_idx, room in enumerate(stage.rooms):
+            if room.buff_choices:
+                self.abyss_buff_choose(stage, room_index=room_idx, click=False)
         won = self.abyss_fight()
         if won:
             self.abyss_boxes_claim(mode, skip_first_screenshot=False)
@@ -952,19 +1382,37 @@ class Abyss(AbyssUI):
             self.abyss_stage_record(stage, gained=False, lost=True)
         return won
 
-    def abyss_mode_run(self, mode):
+    def abyss_mode_run(self, mode, now=None):
         """
+        Run all eligible stages and claim boxes & milestones for ``mode`` (Mode 1, 2, or 3).
+
+        Returns:
+            dict: Summary with ``mode``, ``entered``, ``stars``, ``cleared_last``, ``skipped_floors``, ``reason``
+
         Pages:
             in: page_abyss
             out: page_abyss_stages
         """
+        self._abyss_now = now
+        stages = abyss_mode_stages(mode, now=now)
+        if not stages:
+            logger.info(f'{mode.cn}: no stages active right now, skip')
+            return {
+                'mode': mode.id, 'entered': False, 'stars': None,
+                'cleared_last': False, 'skipped_floors': [], 'reason': 'inactive',
+            }
+        self._abyss_expected_stars = sum(s.max_stars for s in stages)
         if not self.abyss_mode_enter(mode):
-            return
+            return {
+                'mode': mode.id, 'entered': False, 'stars': None,
+                'cleared_last': False, 'skipped_floors': [], 'reason': 'locked',
+            }
         self.abyss_boxes_claim(mode)
-        stages = [AbyssStage.find(stage_id) for stage_id in mode.stages]
         retried = False
         # A stage won and its stars before the fight, what it gained shows on the next read of the list
         fought = None
+        skipped_floors: List[int] = []
+        cleared_last = False
         while 1:
             self.config.AbyssLossesToday.update()
             if self.config.AbyssLossesToday.Value > 0:
@@ -972,12 +1420,19 @@ class Abyss(AbyssUI):
                 break
             cards = self.abyss_cards_all(mode)
             stars = self.abyss_stars()
-            if stars is not None:
+            if stars is not None and mode.id == 1:
                 self.config.AbyssStars.set(stars)
             read = [cards[s.index].stars if s.index in cards else None for s in stages]
             if stars is None or None in read or sum(read) != stars:
                 logger.warning(f'Stars of the stages {read} do not add up to {stars}, read again next time')
                 break
+            if not skipped_floors and mode.direct_pass:
+                detected = abyss_direct_pass_floors(cards, stages, mode)
+                if detected:
+                    skipped_floors = detected
+                    logger.info(f'{mode.cn}: recognized direct-pass floors {skipped_floors} '
+                                f'(abbys_direct_pass), starting from stage {ROMAN[skipped_floors[-1] + 1]}')
+            cleared_last = bool(read and read[-1] and read[-1] > 0)
             if fought is not None:
                 stage, before = fought
                 self.abyss_stage_record(stage, gained=read[stage.index - 1] > before)
@@ -1006,15 +1461,31 @@ class Abyss(AbyssUI):
                 fought = (stage, cards[stage.index].stars)
         self.abyss_rewards_claim(skip_first_screenshot=False)
         stars = self.abyss_stars()
-        if stars is not None:
+        if stars is not None and mode.id == 1:
             self.config.AbyssStars.set(stars)
-        logger.attr('AbyssStars', stars)
+        logger.attr(f'AbyssStars_{mode.id}' if mode.id != 1 else 'AbyssStars', stars)
+        return {
+            'mode': mode.id,
+            'entered': True,
+            'stars': stars,
+            'cleared_last': cleared_last,
+            'skipped_floors': skipped_floors,
+            'reason': 'done',
+        }
 
     @alasio_task('Abyss')
     def run(self):
         self.combat_leftover()
-        self.ui_ensure(page_abyss)
-        self.abyss_mode_run(AbyssMode.find(1))
+        for mode in self.abyss_modes_to_run():
+            self.config.AbyssLossesToday.update()
+            if self.config.AbyssLossesToday.Value > 0:
+                logger.info('A stage was lost today, stop before entering next Abyss mode')
+                break
+            self.ui_ensure(page_abyss)
+            result = self.abyss_mode_run(mode)
+            if not result['entered'] or not result['cleared_last']:
+                # Next mode unlocks only after clearing the final stage (VII) of the previous mode
+                break
         # A run started indoors ends indoors: out, where the big map opens, for the World tasks after this one
         self.abyss_end_outdoors()
         self.config.task_delay(server_update=True)
