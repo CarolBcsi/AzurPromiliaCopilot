@@ -15,9 +15,10 @@ from tasks.grow.keywords import Soul
 # Tab 装备 of 角色 and the 灵子 of the character, the big circle above its equipment
 EQUIP_TAB = ClickButton((365, 660, 445, 686), name='EQUIP_TAB')
 SOUL_SLOT = ClickButton((955, 225, 1065, 335), name='SOUL_SLOT')
-# Level-up page of a 灵子: "6 / 50" and "0/35"
+# Level-up page of a 灵子: "6 / 50" and "0/35"; breakthrough cap lock text "星识等级需达到40级"
 OCR_SOUL_LEVEL = Ocr((1035, 110, 1150, 158), name='OCR_SOUL_LEVEL')
 OCR_SOUL_EXP = DigitCounter((1050, 182, 1112, 201), name='OCR_SOUL_EXP')
+OCR_SOUL_CAP_LOCK = Ocr((950, 500, 1220, 545), name='OCR_SOUL_CAP_LOCK')
 # 装备替换: the 灵子 of the character on the right, its name, "Lv.6/50" and "0/35"
 OCR_REPLACE_NAME = Ocr((960, 122, 1220, 162), name='OCR_REPLACE_NAME')
 OCR_REPLACE_LEVEL = Ocr((930, 236, 1040, 266), name='OCR_REPLACE_LEVEL')
@@ -146,8 +147,14 @@ class GrowSoul(GrowCharacter):
         level, cap = parse_level_cap(OCR_SOUL_LEVEL.ocr_single_line(self.device.image))
         exp, _, total = OCR_SOUL_EXP.ocr_single_line(self.device.image)
         uni = OCR_UNI.ocr_single_line(self.device.image)
-        logger.attr('Soul', f'Lv{level}/{cap} {exp}/{total} uni={uni}')
-        return Panel(level=level, exp=exp, total=total, cells=[], uni=uni, capped=0 < cap <= level), cap
+        capped = 0 < cap <= level
+        if not capped and not self.appear(SOUL_CHECK):
+            lock_txt = OCR_SOUL_CAP_LOCK.ocr_single_line(self.device.image)
+            if '需达到' in lock_txt or '等级' in lock_txt:
+                logger.info(f'Soul breakthrough gated: {lock_txt}')
+                capped = True
+        logger.attr('Soul', f'Lv{level}/{cap} {exp}/{total} uni={uni} capped={capped}')
+        return Panel(level=level, exp=exp, total=total, cells=[], uni=uni, capped=capped), cap
 
     def soul_picker_open(self):
         """
@@ -166,12 +173,20 @@ class GrowSoul(GrowCharacter):
         """
         Pages:
             in: material picker
-            out: level-up page of the 灵子
+            out: level-up page of the 灵子 (or breakthrough-capped 灵子 page where SOUL_CHECK hides)
         """
+        closed_settle = Timer(1.0, count=2)
         for _ in self.loop(timeout=20):
-            if not self.appear(SOUL_PICKER_CHECK) and self.appear(SOUL_CHECK):
-                break
-            if self.appear(SOUL_PICKER_CHECK):
+            if not self.appear(SOUL_PICKER_CHECK):
+                if self.appear(SOUL_CHECK):
+                    break
+                if self.appear(SOUL_CLOSE):
+                    closed_settle.start()
+                    if closed_settle.reached():
+                        break
+                    continue
+            else:
+                closed_settle.clear()
                 if self.get_interval_timer(SOUL_PICKER_CLOSE, interval=2).reached():
                     self.device.click(SOUL_PICKER_CLOSE)
                     self.interval_reset(SOUL_PICKER_CLOSE, interval=2)
@@ -195,8 +210,14 @@ class GrowSoul(GrowCharacter):
             if self.handle_popup_confirm():
                 continue
             if not self.appear(SOUL_CHECK):
-                # SUCCESS shows first
-                settle.reset()
+                # Either SUCCESS popup is showing, or the soul just reached its breakthrough cap (60/60 -> 60/70)
+                if clicked and self.appear(SOUL_CLOSE):
+                    if not settle.started():
+                        settle.start()
+                    if settle.reached():
+                        break
+                else:
+                    settle.reset()
                 continue
             # An empty first slot: the materials are used
             if not self.appear(SOUL_ADD):

@@ -39,3 +39,8 @@ class TestMainPageAndRecovery:
         main.adventure_map_timer.clear()
         assert main.handle_adventure_map() is True
         assert clicks == ['EXPLORE_SECRET_CLOSE', 'ADVENTURE_MAP_EXIT']
+
+        monkeypatch.setattr(popup_mod.OCR_ADVENTURE_MAP, 'ocr_single_line', lambda img: '玩家名片')
+        main.adventure_map_timer.clear()
+        assert main.handle_adventure_map() is True
+        assert clicks == ['EXPLORE_SECRET_CLOSE', 'ADVENTURE_MAP_EXIT', 'MENU_CLOSE']

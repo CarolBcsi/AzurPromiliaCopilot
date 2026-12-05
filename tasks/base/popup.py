@@ -306,4 +306,8 @@ class PopupHandler(ModuleBase):
             if self.click_interval(ADVENTURE_MAP_EXIT, interval=interval):
                 logger.info('Adventure map (冒险地图) open, click top-left exit badge')
                 return True
+        if '玩家名片' in text:
+            if self.click_interval(MENU_CLOSE, interval=interval):
+                logger.info('Player profile card (玩家名片) open, click close X')
+                return True
         return False

@@ -102,10 +102,10 @@ class LabelSwitch(Switch):
         return True
 
 
-# Bottom tabs of the 商城; the bar scrolls, 资源交换 is its last tab
+# Bottom tabs of the 商城; the bar scrolls, 资源交换 is its last tab (y2=694 stays above the bottom-left UID bar)
 MALL_TAB = LabelSwitch(
-    'MallTab', area=(0, 664, 1280, 716), labels=('资源交换', '星轨兑换'), dark=True,
-    drag=DragList('MALL_TAB_BAR', area=(150, 664, 1130, 716), direction='right'))
+    'MallTab', area=(0, 664, 1280, 694), labels=('资源交换', '星轨兑换'), dark=True,
+    drag=DragList('MALL_TAB_BAR', area=(150, 664, 1130, 694), direction='right'))
 # Sub tabs along the top
 MALL_SUB_TAB = LabelSwitch('MallSubTab', area=(430, 80, 1240, 116),
                            labels=(Shop_502.cn, Shop_504.cn, Shop_401.cn, Shop_402.cn))

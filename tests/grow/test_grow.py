@@ -337,3 +337,14 @@ class TestLivePopups:
         panel, cap = main.kibo_read()
         # 音霸蛙 at the cap of 星识 25 after the feed
         assert (panel.level, cap) == (50, 50) and panel.capped
+
+    @image('base/world_day.webp')
+    def test_soul_breakthrough_cap_detected(self, main: Grow, monkeypatch):
+        from tasks.grow import soul as soul_mod
+        monkeypatch.setattr(soul_mod.OCR_SOUL_LEVEL, 'ocr_single_line', lambda img: '60 / 70')
+        monkeypatch.setattr(soul_mod.OCR_SOUL_EXP, 'ocr_single_line', lambda img: (6340, 0, 6340))
+        monkeypatch.setattr(soul_mod.OCR_UNI, 'ocr_single_line', lambda img: 1000000)
+        monkeypatch.setattr(soul_mod.OCR_SOUL_CAP_LOCK, 'ocr_single_line', lambda img: '星识等级需达到40级')
+        monkeypatch.setattr(main, 'appear', lambda btn, *a, **kw: btn is soul_mod.SOUL_CLOSE)
+        panel, cap = main.soul_read()
+        assert panel.capped is True and panel.level == 60 and cap == 70

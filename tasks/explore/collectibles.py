@@ -37,6 +37,7 @@ from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_INTERACTIONS, CHEST_WALK, ChestOpen, node_heights, reachable
 from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.combat.team import SIDE_PORTRAITS
 from tasks.map.keywords import (
     MapPlane,
     WorldInteraction_2,
@@ -963,7 +964,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         wait_timer = Timer(2.5, count=3).start()
         tapped = 0
         saw_hint = False
-        for _ in self.loop(timeout=14):
+        squad_swaps = 0
+        for _ in self.loop(timeout=22):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
                 break
@@ -973,11 +975,30 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 if '奇波' in hint_txt or '解谜' in hint_txt:
                     saw_hint = True
             if halo:
-                if tapped < 2 and self.click_interval(KIBO_PUZZLE_BUTTON, interval=2.5):
-                    logger.info(f'Puzzle {desc}: tapped golden-halo KIBO_PUZZLE_BUTTON (#{tapped + 1})')
+                if tapped == 0 and self.click_interval(KIBO_PUZZLE_BUTTON, interval=2.5):
+                    logger.info(f'Puzzle {desc}: tapped golden-halo KIBO_PUZZLE_BUTTON (#1)')
                     tapped += 1
-                    wait_timer = Timer(3.0, count=3).start()
+                    wait_timer = Timer(2.8, count=3).start()
                     continue
+                # If the golden halo stayed lit after our first tap, the active character's Kibo element likely
+                # did not match this puzzle: cycle through the other 2 squad characters (each carries a Kibo)
+                if tapped > 0 and wait_timer.reached() and squad_swaps < len(SIDE_PORTRAITS):
+                    slot_btn = SIDE_PORTRAITS[squad_swaps]
+                    squad_swaps += 1
+                    logger.info(
+                        f'Puzzle {desc}: halo stayed lit, cycling squad teammate #{squad_swaps} ({slot_btn.name})'
+                    )
+                    self.device.click(slot_btn)
+                    self.device.sleep(1.0)
+                    self.device.screenshot()
+                    if is_puzzle_button_ready(self.device.image):
+                        self.device.click(KIBO_PUZZLE_BUTTON)
+                        tapped += 1
+                        logger.info(f'Puzzle {desc}: tapped KIBO_PUZZLE_BUTTON (#{tapped}) after squad swap')
+                    wait_timer = Timer(2.8, count=3).start()
+                    continue
+                if tapped > 0 and wait_timer.reached():
+                    break
             row = self.interact_row(PUZZLE_INTERACTIONS)
             if row is not None and not halo:
                 if self.click_interval(row, interval=2.0):
