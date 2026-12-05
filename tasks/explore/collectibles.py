@@ -23,6 +23,7 @@ height and ground-walk filtering (`COLLECTIBLE_HEIGHT_LIMIT`, `COLLECTIBLE_WALK`
 """
 import math
 import re
+import time
 from dataclasses import dataclass
 from typing import Dict, Iterable, Optional
 
@@ -635,11 +636,13 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             heights = node_heights(pid)
             walk = load_walk(pid)
             roads = load_roads(pid) if walk is not None else None
-            max_cost = OFFROAD * COLLECTIBLE_WALK
+            # Small safe village planes (200000 夏露露村, no flight) allow whole-village ground reachability
+            walk_limit = 400.0 if pid == 200000 else COLLECTIBLE_WALK
+            max_cost = OFFROAD * walk_limit
             targets = [
                 t for t in candidates
                 if reachable(t, teleports, heights, limit=COLLECTIBLE_HEIGHT_LIMIT)
-                and collectible_walk(t, teleports, walk, roads, limit=COLLECTIBLE_WALK) <= max_cost
+                and collectible_walk(t, teleports, walk, roads, limit=walk_limit) <= max_cost
             ]
 
         mode = '3d-flight' if allow_flight else 'ground'
@@ -989,7 +992,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                         f'Puzzle {desc}: halo stayed lit, cycling squad teammate #{squad_swaps} ({slot_btn.name})'
                     )
                     self.device.click(slot_btn)
-                    self.device.sleep(1.0)
+                    time.sleep(1.0)
                     self.device.screenshot()
                     if is_puzzle_button_ready(self.device.image):
                         self.device.click(KIBO_PUZZLE_BUTTON)
