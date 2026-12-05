@@ -179,3 +179,18 @@ class TestWorldChest:
         assert handled == [1]
         # The second walk starts at the waypoint that was interrupted
         assert gotos[1][0] == (20., 20.)
+
+    @image('base/world_day.webp')
+    def test_world_chest_aborts_immediately_on_stuck_detour(self, main: Chest):
+        calls = []
+        opened = []
+        main.world_chest = (100., 100.)
+        main.minimap = type('M', (), {'position': (80., 100.)})()
+        main.goto = lambda wp: calls.append((wp.position, wp.timeout)) or ['stuck']
+        main.chest_open = lambda stop: opened.append(stop) or 'done'
+        assert main.handle_world_chest() is True
+        # Must NOT loop 3 times on a stuck cliff chest or waste time calling chest_open 20 m away
+        assert len(calls) == 1
+        assert calls[0][1] == 15.
+        assert opened == []
+        assert main.CHEST_TRIED >= 20

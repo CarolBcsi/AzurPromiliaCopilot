@@ -1457,7 +1457,9 @@ class MapControl(NavState):
                         climbing = False
                     # Concurrent diagonal descent on final approach when high above target ground
                     # (zero extra travel time, prevents high-altitude drop fall damage and canopy landings).
-                    if (not climbing and not resting and position is not None
+                    # Skip early descent after an obstacle climb (`climbs > 0`) so we never dive straight
+                    # back into the unmapped tree/roof/wall we just climbed over.
+                    if (climbs == 0 and not climbing and not resting and position is not None
                             and start_y is not None and end_y is not None):
                         est_y = start_y + climbed_s * climb_rate - descended_s * descent_rate
                         excess_m = est_y - end_y

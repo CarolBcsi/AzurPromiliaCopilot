@@ -130,8 +130,9 @@ class ChestOpen(WorldInteract, World):
     CHEST_DETOUR = 30
     # Seconds between two looks for the indicator during a walk, a look takes about 40 ms
     CHEST_LOOK = 2
-    # Metres within which a chest counts as the one tried already
-    CHEST_TRIED = 8
+    # Metres within which a chest counts as the one tried already (matches census CENSUS_MERGE = 20 m
+    # so angle-estimate scatter of 10-15 m never re-triggers detours to the same unreachable chest)
+    CHEST_TRIED = 20
     # Metres of the indicator that count as at the chest, its row 宝箱 shows within 2 m
     CHEST_AT = 2
     # Seconds to wait for the row 宝箱 at a chest, the list fills in a moment after arriving
@@ -247,8 +248,14 @@ class ChestOpen(WorldInteract, World):
         logger.info(f'Chest on the way at ({chest[0]:.1f}, {chest[1]:.1f})')
         self.chest_detour = True
         try:
+            reached = False
             for _ in range(3):
-                self.goto(Waypoint(chest, threshold=1.5))
+                res = self.goto(Waypoint(chest, threshold=1.5, timeout=15.))
+                if res != ['arrive']:
+                    here = self.minimap.position
+                    reached = here is not None and math.dist(here, chest) <= 4.0
+                    break
+                reached = True
                 self.device.screenshot()
                 seen = self.world_chest_seen(tried=False)
                 here = self.minimap.position
@@ -257,7 +264,7 @@ class ChestOpen(WorldInteract, World):
                 # Each estimate of this chest counts as tried, the next look must not take it for another one
                 chest = seen
                 self.world_chests_tried.append(chest)
-            result = self.chest_open(RouteStop(position=chest, kind='chest'))
+            result = self.chest_open(RouteStop(position=chest, kind='chest')) if reached else FAILED
         finally:
             self.chest_detour = False
         logger.attr('WorldChest', f'({chest[0]:.1f}, {chest[1]:.1f}) {result}')
