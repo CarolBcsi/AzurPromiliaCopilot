@@ -93,6 +93,10 @@ class TestMerge:
         src = inspect.getsource(BigmapScan.bigmap_scan)
         assert 'allow_zoom_out=False' in src
 
+    def test_large_overlay_cap_prevents_fog_stall(self):
+        from tasks.map.bigmap.markers import LARGE_OVERLAY, MAX_LARGE_OVERLAY
+        assert LARGE_OVERLAY < MAX_LARGE_OVERLAY <= 320
+
 
 class TestElites:
     @image('map/bigmap/elites.webp')

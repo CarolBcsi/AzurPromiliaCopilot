@@ -857,27 +857,53 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
     def collect_scenic(self, stop) -> str:
         """
         Trigger a Scenic Photo Point (`景观点`, exploreType=4, 10 EXP each, interactRange=1.0 m).
-        Taps the `景观点` / `拍照点` / `拍摄` row, handles any camera / discovery overlay cleanly back to
-        `page_main`, and returns `DONE`.
+        Taps the `景观点` / `拍照点` / `拍摄` row, breaks out as soon as the scenic cutscene / photo overlay
+        leaves `page_main`, closes or settles cleanly back to `page_main`, and returns `DONE`.
         """
         logger.info(f'Collect scenic point at {stop}')
-        if not self.is_in_main():
-            if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.READABLE_SETTLE):
+        wait_timer = Timer(self.WUMI_ROW_WAIT, count=3).start()
+        retap_timer = Timer(self.COLLECT_RETAP)
+        settle_timer = Timer(self.READABLE_SETTLE, count=2)
+        tapped = 0
+        opened_overlay = False
+
+        for _ in self.loop(timeout=15):
+            if not self.is_in_main():
+                opened_overlay = True
+                break
+
+            row = self.interact_row(SCENIC_INTERACTIONS)
+            if row is not None:
+                settle_timer.clear()
+                if tapped and not retap_timer.reached():
+                    continue
+                if tapped >= self.COLLECT_TAPS:
+                    logger.warning(f'Scenic point at {stop}: interaction row stays after {tapped} taps')
+                    return FAILED
+                self.device.click(row)
+                tapped += 1
+                retap_timer.reset()
+                continue
+
+            if tapped:
+                settle_timer.start()
+                if settle_timer.reached():
+                    break
+                continue
+
+            if wait_timer.reached():
+                break
+
+        if opened_overlay or not self.is_in_main():
+            if not self.close_overlay_to_main(
+                timeout=max(self.BOOK_CLOSE_TIMEOUT, 20.0),
+                settle=self.READABLE_SETTLE,
+            ):
+                logger.warning(f'Scenic point at {stop}: scenic overlay/cutscene did not return to page_main')
                 return FAILED
             self.collected_counts['scenic'] += 1
             return DONE
 
-        tapped = self.interact_until_gone(
-            SCENIC_INTERACTIONS,
-            wait=self.WUMI_ROW_WAIT,
-            taps=self.COLLECT_TAPS,
-            retap=self.COLLECT_RETAP,
-            settle=self.READABLE_SETTLE,
-        )
-        self.device.screenshot()
-        if not self.is_in_main():
-            if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.READABLE_SETTLE):
-                return FAILED
         if tapped or self.interact_row(SCENIC_INTERACTIONS) is None:
             self.collected_counts['scenic'] += 1
             return DONE
@@ -964,12 +990,21 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
         # Opportunistically open any reward chest spawned by solving the puzzle
+        opened_chest = False
         if self.is_in_main() and self.interact_row(CHEST_INTERACTIONS) is not None:
             logger.info(f'Puzzle {desc}: opening spawned reward chest')
             self.chest_open(stop)
+            opened_chest = True
         if tapped:
-            self.collected_counts['puzzle'] += 1
-            return DONE
+            if opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
+                self.collected_counts['puzzle'] += 1
+                return DONE
+            elem = meta['element'] if meta else 'matching'
+            logger.info(
+                f'Puzzle {desc}: golden halo stayed active after {tapped} taps '
+                f'(likely needs {elem} kibo on wheel), skipping without marking collected'
+            )
+            return SKIP
         if saw_hint:
             elem = meta['element'] if meta else 'matching'
             logger.info(

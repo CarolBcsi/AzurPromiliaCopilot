@@ -50,6 +50,9 @@ MERGE_METRES = 8.
 STATIC_METRES = 10.
 # An overlay larger than this is several markers drawn next to each other, px
 LARGE_OVERLAY = 90
+# An overlay wider or taller than this is a cloud, fog-rim, or map-border slab rather than an icon cluster;
+# running masked matchTemplate over hundreds of pixels per icon stalls bigmap_scan for minutes on edge views
+MAX_LARGE_OVERLAY = 280
 
 
 @dataclass
@@ -339,6 +342,8 @@ class MarkerFinder:
                 continue
             # The player off screen: the arrow in a dark disc at the edge
             if is_arrow(image, (x1, y1, x2, y2)):
+                continue
+            if max(x2 - x1, y2 - y1) > MAX_LARGE_OVERLAY:
                 continue
             if max(x2 - x1, y2 - y1) > LARGE_OVERLAY:
                 markers = self.name_all(image, (x1, y1, x2, y2))
