@@ -20,6 +20,16 @@
         "help": "Claim the attachments of all mails, mails are never deleted"
       }
     },
+    "Pami": {
+      "zh-CN": {
+        "name": "帕米邮局闪光来信巡检",
+        "help": "巡检「帕米邮局 → 交游来信」中的呱呱目击来信，发现异色 / 星彩 / 珍迹奇波出没情报时立即通过 OnePush 推送手机报警。"
+      },
+      "en-US": {
+        "name": "Pami Post Shiny Sighting Check",
+        "help": "Checks Pami Post (交游来信) for active shiny/starlight/rare kibo sighting letters and sends an immediate OnePush mobile alert."
+      }
+    },
     "SignIn": {
       "zh-CN": {
         "name": "每日签到",

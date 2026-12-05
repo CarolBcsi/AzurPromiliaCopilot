@@ -1,6 +1,7 @@
 Freebies:
   args:
     Mail: true
+    Pami: true
     SignIn: true
     Journey: true
     Event: true

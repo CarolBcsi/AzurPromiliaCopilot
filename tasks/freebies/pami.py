@@ -23,11 +23,38 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Dict, Optional, Tuple, Union
 
+import cv2
+import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 import module.notify as apc_notify
+from assets.base.page.asset import MENU_BACK, MENU_CLOSE
+from module.base.button import ClickButton
+from module.ocr.ocr import Ocr
+from tasks.base.page import page_menu
 from tasks.base.ui import UI
+
+# Live-calibrated 1280x720 coordinates for 帕米邮局 (page_menu -> MORE -> 帕米邮局)
+MENU_MORE_BUTTON = ClickButton((615, 650, 665, 700), name='MENU_MORE')
+MORE_PAMI_POST_BUTTON = ClickButton((595, 348, 685, 400), name='MORE_PAMI_POST')
+OCR_MORE_DRAWER = (400, 320, 880, 420)
+OCR_PAMI_TABS = (78, 196, 162, 434)
+OCR_PAMI_EMPTY = (800, 440, 1060, 600)
+OCR_PAMI_CARDS = (180, 460, 1100, 710)
+OCR_PAMI_LETTER_BODY = (220, 90, 1080, 630)
+
+PAMI_TAB_COMPANION = ClickButton((55, 205, 148, 240), name='PAMI_TAB_COMPANION')
+PAMI_TAB_SOCIAL = ClickButton((55, 298, 148, 336), name='PAMI_TAB_SOCIAL')
+PAMI_TAB_JOURNEY = ClickButton((55, 392, 148, 428), name='PAMI_TAB_JOURNEY')
+
+# Live-calibrated coral-red unread '!' badge ROIs (live: unread = 132-134 px, empty = 0 px)
+PAMI_TAB_BADGE_AREAS: Dict[str, Tuple[int, int, int, int]] = {
+    'companion': (128, 198, 156, 224),
+    'social': (128, 290, 156, 316),
+    'journey': (128, 384, 156, 410),
+}
+PAMI_TAB_BADGE_THRESHOLD = 45
 
 PAMI_CATEGORIES: Dict[int, str] = {
     1: '同伴来信',
@@ -407,12 +434,137 @@ def process_pami_letter(
     return result, claimed
 
 
+def pami_tab_has_badge(
+    image: Optional[np.ndarray],
+    tab: str = 'social',
+    threshold: int = PAMI_TAB_BADGE_THRESHOLD,
+) -> bool:
+    """
+    Detect the coral-red unread '!' badge on a left category tab of 帕米邮局.
+    Live-calibrated on 1280x720: unread tabs measure 132-134 red HSV pixels; empty tabs measure 0.
+    """
+    if image is None or not isinstance(image, np.ndarray) or image.ndim < 3:
+        return False
+    area = PAMI_TAB_BADGE_AREAS.get(tab)
+    if area is None:
+        return False
+    x1, y1, x2, y2 = area
+    if image.shape[0] < y2 or image.shape[1] < x2:
+        return False
+    hsv = cv2.cvtColor(image[y1:y2, x1:x2], cv2.COLOR_RGB2HSV)
+    mask = ((hsv[:, :, 0] <= 12) | (hsv[:, :, 0] >= 165)) & (hsv[:, :, 1] >= 110) & (hsv[:, :, 2] >= 140)
+    return int(mask.sum()) >= threshold
+
+
 class PamiLetterReward(UI):
     """
-    UI mixin for Pami letter inspection & safe reward claiming.
-    Navigation assets (`page_pami`, entry button, letter list/title/body OCR regions)
-    are pending live UI capture before enabling inside `Freebies.run()`.
+    Live-calibrated UI mixin for 帕米邮局 (`page_menu` -> `MORE` -> `帕米邮局`):
+    scans `交游来信` for unread `呱呱` shiny/starlight/rare kibo sighting letters and
+    immediately routes active sightings to `module.notify.notify_shiny(...)`.
     """
+
+    def is_in_pami_post(self) -> bool:
+        """True when the 帕米邮局 screen (with 同伴来信 / 交游来信 / 旅途来信 sidebar) is visible."""
+        texts = [r.ocr_text for r in Ocr(OCR_PAMI_TABS, name='OCR_PAMI_TABS').detect_and_ocr(self.device.image)]
+        joined = ''.join(texts)
+        hits = sum(1 for tok in ('同伴', '交游', '旅途') if tok in joined)
+        return hits >= 2
+
+    def pami_post_open(self) -> bool:
+        """
+        Navigate from anywhere via `page_menu` -> `MORE` -> `帕米邮局`.
+
+        Returns:
+            bool: True if 帕米邮局 opened cleanly
+        """
+        self.ui_ensure(page_menu)
+        for _ in self.loop(timeout=18):
+            if self.is_in_pami_post():
+                return True
+            if self.ui_page_appear(page_menu):
+                if self.click_interval(MENU_MORE_BUTTON, interval=2.5):
+                    continue
+                continue
+            # Inside the MORE radial drawer, tap 帕米邮局
+            drawer = Ocr(OCR_MORE_DRAWER, name='OCR_MORE_DRAWER').detect_and_ocr(self.device.image)
+            pami_hit = next((r for r in drawer if '帕米' in r.ocr_text or '邮局' in r.ocr_text), None)
+            if pami_hit is not None:
+                if self.click_interval(MORE_PAMI_POST_BUTTON, interval=2.5):
+                    continue
+                continue
+            if self.ui_additional():
+                continue
+        logger.warning('Pami: 帕米邮局 did not open in time')
+        return False
+
+    def pami_post_close(self) -> None:
+        """Exit 帕米邮局 (and the MORE drawer) cleanly back to `page_menu`."""
+        for _ in self.loop(timeout=15):
+            if self.ui_page_appear(page_menu):
+                return
+            if self.appear_then_click(MENU_CLOSE, interval=1.5):
+                continue
+            if self.appear_then_click(MENU_BACK, interval=1.5):
+                continue
+            if self.ui_additional():
+                continue
+
+    def pami_check_shiny_sightings(self) -> list[PamiLetterClassification]:
+        """
+        Open 帕米邮局, inspect `交游来信` for unread `呱呱` shiny/starlight sighting letters,
+        fire deduplicated `notify_shiny()` alerts immediately on any active sighting, and return
+        cleanly to `page_menu`.
+
+        Returns:
+            list[PamiLetterClassification]: Active or parsed letters inspected in `交游来信`
+        """
+        logger.hr('Pami post', level=2)
+        found: list[PamiLetterClassification] = []
+        if not self.pami_post_open():
+            self.pami_post_close()
+            return found
+
+        try:
+            has_social_badge = pami_tab_has_badge(self.device.image, 'social')
+            logger.attr('PamiSocialBadge', has_social_badge)
+            if not has_social_badge:
+                return found
+
+            # Open 交游来信 tab and inspect cards
+            self.device.click(PAMI_TAB_SOCIAL)
+            wait = Timer(1.2, count=3).start()
+            for _ in self.loop(timeout=8):
+                if wait.reached():
+                    break
+            empty_txt = ''.join(
+                r.ocr_text for r in Ocr(OCR_PAMI_EMPTY, name='OCR_PAMI_EMPTY').detect_and_ocr(self.device.image)
+            )
+            if '什么也没有' in empty_txt:
+                logger.info('Pami: 交游来信 is empty')
+                return found
+
+            cards = Ocr(OCR_PAMI_CARDS, name='OCR_PAMI_CARDS').detect_and_ocr(self.device.image)
+            # Tap first envelope card along bottom fan to read title & body
+            card_btn = next((r.button for r in cards if len(r.ocr_text.strip()) >= 2), None)
+            if card_btn is not None:
+                self.device.click(card_btn)
+                settle = Timer(1.2, count=3).start()
+                for _ in self.loop(timeout=6):
+                    if settle.reached():
+                        break
+                lines = [
+                    r.ocr_text.strip()
+                    for r in Ocr(OCR_PAMI_LETTER_BODY, name='OCR_PAMI_LETTER_BODY').detect_and_ocr(self.device.image)
+                    if r.ocr_text.strip()
+                ]
+                if lines:
+                    title = lines[0]
+                    body = '\n'.join(lines[1:])
+                    cls, _ = self.pami_handle_open_letter(title, body)
+                    found.append(cls)
+        finally:
+            self.pami_post_close()
+        return found
 
     def pami_handle_open_letter(
         self,

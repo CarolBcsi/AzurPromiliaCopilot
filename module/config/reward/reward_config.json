@@ -64,6 +64,13 @@
         "dt": "checkbox",
         "value": true
       },
+      "Pami": {
+        "task": "Freebies",
+        "group": "Freebies",
+        "arg": "Pami",
+        "dt": "checkbox",
+        "value": true
+      },
       "SignIn": {
         "task": "Freebies",
         "group": "Freebies",

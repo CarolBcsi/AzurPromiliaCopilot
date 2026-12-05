@@ -5,15 +5,18 @@ from tasks.freebies.codex import CodexReward
 from tasks.freebies.event import EventReward
 from tasks.freebies.journey import JourneyReward
 from tasks.freebies.mail import Mail
+from tasks.freebies.pami import PamiLetterReward
 from tasks.freebies.shop import ShopReward
 from tasks.freebies.signin import SignIn
 
 
-class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, AchievementReward, ShopReward):
+class Freebies(Mail, SignIn, JourneyReward, EventReward, CodexReward, AchievementReward, ShopReward, PamiLetterReward):
     @alasio_task('Freebies')
     def run(self):
         if self.config.Freebies.Mail:
             self.mail_claim_all()
+        if getattr(self.config.Freebies, 'Pami', True):
+            self.pami_check_shiny_sightings()
         if self.config.Freebies.SignIn:
             self.signin_claim()
         # Before the events, some event tasks count the points of the journey record

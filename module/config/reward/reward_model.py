@@ -10,6 +10,7 @@ import typing_extensions as e
 
 class Freebies(a.GroupBase):
     Mail: bool = True
+    Pami: bool = True
     SignIn: bool = True
     Journey: bool = True
     Event: bool = True

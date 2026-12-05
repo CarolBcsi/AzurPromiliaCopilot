@@ -4,9 +4,11 @@ from types import SimpleNamespace
 
 from module.notify import reset_shiny_notify_cache
 from tasks.freebies.pami import (
+    PAMI_TAB_BADGE_AREAS,
     builtin_special_pami_letters,
     classify_pami_letter,
     load_pami_letters,
+    pami_tab_has_badge,
     process_pami_letter,
 )
 from tasks.freebies.trial import (
@@ -150,6 +152,20 @@ class TestPamiLetterClassifier:
         assert res_sh.is_shiny_sighting is True
         assert claimed2 is False
         assert claimed_calls == ['claimed']
+
+    def test_pami_tab_badge_detector(self):
+        import numpy as np
+
+        dark = np.full((720, 1280, 3), 40, dtype=np.uint8)
+        assert not pami_tab_has_badge(dark, 'social')
+        assert not pami_tab_has_badge(dark, 'companion')
+        assert not pami_tab_has_badge(dark, 'unknown')
+
+        lit = dark.copy()
+        x1, y1, x2, y2 = PAMI_TAB_BADGE_AREAS['social']
+        lit[y1 + 5:y1 + 18, x1 + 5:x1 + 18] = (235, 70, 65)
+        assert pami_tab_has_badge(lit, 'social')
+        assert not pami_tab_has_badge(lit, 'companion')
 
 
 class TestHeroTrialTracker:
