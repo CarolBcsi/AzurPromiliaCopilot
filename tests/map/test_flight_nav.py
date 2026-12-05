@@ -60,6 +60,9 @@ class _DummyDevice:
     def stuck_record_clear(self):
         self.stuck_clears += 1
 
+    def stuck_record_add(self, *_a):
+        pass
+
     def click_record_clear(self):
         pass
 
@@ -597,18 +600,25 @@ def test_per_plane_flight_lock_and_default_flyer_fast_path(monkeypatch):
 
     monkeypatch.setattr(ctrl_mod.time, 'sleep', lambda _s: None)
 
-    # 1. is_fly_up_locked() detects the red prohibition slash (🚫) on regional-locked maps
+    # 1. is_fly_up_locked() detects the red prohibition slash (🚫) ONLY when FLY_UP template is occluded
     class _LockState(NavState):
-        def __init__(self, img):
+        def __init__(self, img, visible=False):
             self.device = _DummyDevice()
             self.device.image = img
+            self._vis = visible
+
+        def is_fly_up_visible(self):
+            return self._vis
 
     clean = np.full((720, 1280, 3), 240, dtype=np.uint8)
-    assert _LockState(clean).is_fly_up_locked() is False
+    assert _LockState(clean, visible=False).is_fly_up_locked() is False
     locked_img = clean.copy()
     x1, y1, x2, y2 = FLY_UP_AREA
-    locked_img[y1 + 10:y1 + 25, x1 + 10:x1 + 25] = (220, 60, 55)  # 225 red slash px
-    assert _LockState(locked_img).is_fly_up_locked() is True
+    locked_img[y1 + 8:y1 + 23, x1 + 8:x1 + 23] = (220, 60, 55)  # 225 red slash px
+    # Red scenery behind an UNOBSTRUCTED FLY_UP button must NOT false-trigger
+    assert _LockState(locked_img, visible=True).is_fly_up_locked() is False
+    # Occluded FLY_UP with red 🚫 slash -> locked!
+    assert _LockState(locked_img, visible=False).is_fly_up_locked() is True
 
     # 2. Default-flyer MOUNT_BUTTON fast-path on unlocked plane 100000 enters flight in 1 tap (no triple_jump)
     nav = _DummyNav()

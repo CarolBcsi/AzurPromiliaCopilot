@@ -27,9 +27,9 @@ SATIETY_ICON_AREA = (515, 554, 533, 569)
 SATIETY_BAR_AREA = (534, 558, 616, 567)
 STAMINA_ICON_AREA = (513, 586, 533, 606)
 STAMINA_BAR_AREA = (534, 591, 616, 602)
-# Flying mount ascend button area (1280x720): shows a vivid red prohibition slash (🚫) when regional
-# exploration level has not unlocked free flying on the current map (234 red px vs 0 px unlocked).
-FLY_UP_AREA = (1035, 375, 1105, 445)
+# Flying mount ascend button core area (1280x720): shows a vivid red prohibition slash (🚫) over the white
+# winged up-arrow when regional exploration level has not unlocked free flying on the current map.
+FLY_UP_AREA = (1048, 388, 1094, 434)
 # Follower kibo button at the bottom right: a kibo head and an arrow, down while the follower walks with the
 # character, up while it is put away. A tap toggles (probe 12-03: one tap away, the next back beside the
 # character). The area of the arrow
@@ -120,17 +120,19 @@ class NavState(UI):
 
     def is_fly_up_locked(self):
         """
-        True when `FLY_UP` shows the red prohibition slash (`🚫`), indicating regional free flight is
-        locked by exploration level on the current map (e.g. Exploration Lv.1 before Lv.2 unlock).
+        True when `FLY_UP` is occluded by the red prohibition slash (`🚫`), indicating regional free flight
+        is locked by exploration level on the current map (e.g. Exploration Lv.1 before Lv.2 unlock).
+        If the unobstructed white `FLY_UP` arrow template matches cleanly, returns False immediately so
+        red scenery behind the translucent button (e.g. carnival tents, sunset) never false-triggers.
         """
-        if self.device.image is None:
+        if self.device.image is None or self.is_fly_up_visible():
             return False
         red = _count(
             self.device.image,
             FLY_UP_AREA,
-            lambda r, g, b: (r > 150) & (r - g > 35) & (r - b > 35),
+            lambda r, g, b: (r > 155) & (r - g > 40) & (r - b > 40),
         )
-        return red >= 60
+        return red >= 80
 
     def mount_mode(self):
         """

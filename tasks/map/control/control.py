@@ -990,12 +990,18 @@ class MapControl(NavState):
                     self.device.screenshot()
                     if self.is_flying():
                         if self.is_fly_up_locked():
-                            logger.info(f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight')
-                            self._fly_plane_locked_set().add(plane_id)
-                            self.nav_flying = True
-                            self.fly_land(dismount=True, quick=True)
-                            self._nav_count('fly_plane_locked')
-                            return False
+                            # Confirm across a second frame so summon fade-in never falsely locks an unlocked plane
+                            time.sleep(0.2)
+                            self.device.screenshot()
+                            if self.is_flying() and self.is_fly_up_locked():
+                                logger.info(
+                                    f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight'
+                                )
+                                self._fly_plane_locked_set().add(plane_id)
+                                self.nav_flying = True
+                                self.fly_land(dismount=True, quick=True)
+                                self._nav_count('fly_plane_locked')
+                                return False
                         self.nav_default_mount_is_flyer = True
                         break
                     if self.is_mounted():
