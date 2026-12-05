@@ -80,6 +80,7 @@ class JourneyReward(UI):
             out: page_journey, the tab opened
         """
         self.interval_clear(button)
+        clicked = False
         for _ in self.loop(timeout=15):
             if self.handle_reward():
                 continue
@@ -87,9 +88,15 @@ class JourneyReward(UI):
                 continue
             if title not in [t for t, _ in self.journey_tabs()]:
                 break
+            # Some tabs (e.g. 大冒险家) keep a visible red dot even after selection until their row is claimed;
+            # since journey_claim_all() drains the previous tab first, seeing an orange claimable row confirms
+            # the newly clicked tab is already open.
+            if clicked and self.journey_claimable_row() is not None:
+                break
             if self.get_interval_timer(button, interval=2).reached():
                 self.device.click(button)
                 self.interval_reset(button, interval=2)
+                clicked = True
         else:
             logger.warning(f'Journey tab {title} not opened')
         # The rows of the tab slide in

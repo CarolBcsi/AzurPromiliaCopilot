@@ -454,3 +454,28 @@ steps:
         actions = game.run(2.0, step=0.25)
         assert actions
         assert Inputs is not None
+
+    @image('combat/hud_xiaoyu.webp')
+    def test_refused_switch_slot_exponential_backoff_stops_ko_spam(self, main: Combat):
+        from tasks.combat.controller import REFUSED_REST, SWITCH_ACK, Pending
+        main._control_grab = lambda: None
+        main.control_reset()
+        main._control_sides = [2, 3]
+        t = 100.0
+        # 1st consecutive double-refusal -> REFUSED_REST (10 s)
+        main._control_pending['switch'] = Pending(name='switch', issued=t - SWITCH_ACK - 0.1, slot=2, tries=2)
+        assert main._control_switch_pending(t) is None
+        assert not main._control_can_come(2, {}, t + REFUSED_REST - 0.5)
+        assert main._control_can_come(2, {}, t + REFUSED_REST + 0.5)
+        # 2nd consecutive double-refusal -> 3x REFUSED_REST (30 s)
+        t2 = t + REFUSED_REST + 1.0
+        main._control_pending['switch'] = Pending(name='switch', issued=t2 - SWITCH_ACK - 0.1, slot=2, tries=2)
+        assert main._control_switch_pending(t2) is None
+        assert not main._control_can_come(2, {}, t2 + REFUSED_REST * 2.5)
+        assert main._control_can_come(2, {}, t2 + REFUSED_REST * 3.1)
+        # 3rd consecutive double-refusal (KO'd slot) -> 300 s rest for remainder of fight
+        t3 = t2 + REFUSED_REST * 3.5
+        main._control_pending['switch'] = Pending(name='switch', issued=t3 - SWITCH_ACK - 0.1, slot=2, tries=2)
+        assert main._control_switch_pending(t3) is None
+        assert not main._control_can_come(2, {}, t3 + 200.0)
+        assert main._control_can_come(2, {}, t3 + 305.0)

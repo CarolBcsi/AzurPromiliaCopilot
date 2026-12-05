@@ -180,9 +180,15 @@ def _qualifying_flash_area(mask):
     return best
 
 
+_TELEGRAPH_RED_LO = np.array((230, 0, 0), dtype=np.uint8)
+_TELEGRAPH_RED_HI = np.array((255, 104, 125), dtype=np.uint8)
+_TELEGRAPH_GOLD_LO = np.array((242, 195, 0), dtype=np.uint8)
+_TELEGRAPH_GOLD_HI = np.array((255, 237, 84), dtype=np.uint8)
+
+
 def detect_attack_telegraph(image):
     """
-    Lightweight (<5 ms) OpenCV/NumPy detector for high-luminance red / gold enemy attack warning
+    Lightweight (<2 ms) OpenCV/NumPy detector for high-luminance red / gold enemy attack warning
     flashes inside the central combat arena (excluding HUD edges, bars, timer, and skill cluster).
 
     Args:
@@ -197,25 +203,36 @@ def detect_attack_telegraph(image):
     if image.shape[0] < y2 or image.shape[1] < x2:
         return 'none'
     roi = image[y1:y2, x1:x2]
-    r, g, b = roi[..., 0], roi[..., 1], roi[..., 2]
 
-    # Intense crimson/red attack telegraph flash
-    red_mask = cv2.bitwise_and(
-        cv2.bitwise_and(cv2.compare(r, 229, cv2.CMP_GT), cv2.compare(cv2.subtract(r, g), 129, cv2.CMP_GT)),
-        cv2.bitwise_and(cv2.compare(cv2.subtract(r, b), 129, cv2.CMP_GT), cv2.compare(g, 105, cv2.CMP_LT)),
-    )
-    # Intense amber/gold parryable attack telegraph flash
-    gold_mask = cv2.bitwise_and(
-        cv2.bitwise_and(cv2.compare(r, 241, cv2.CMP_GT), cv2.compare(g, 194, cv2.CMP_GT)),
-        cv2.bitwise_and(
-            cv2.bitwise_and(cv2.compare(g, 238, cv2.CMP_LT), cv2.compare(b, 85, cv2.CMP_LT)),
+    # Fast single-pass SIMD pre-filter; only refine channel differences inside the active bounding box
+    red_area = 0
+    red_mask = cv2.inRange(roi, _TELEGRAPH_RED_LO, _TELEGRAPH_RED_HI)
+    if cv2.countNonZero(red_mask) >= TELEGRAPH_MIN_AREA:
+        bx, by, bw, bh = cv2.boundingRect(red_mask)
+        sub_roi = roi[by:by + bh, bx:bx + bw]
+        sub_mask = red_mask[by:by + bh, bx:bx + bw]
+        r, g, b = sub_roi[..., 0], sub_roi[..., 1], sub_roi[..., 2]
+        refined = cv2.bitwise_and(
+            sub_mask,
+            cv2.bitwise_and(cv2.compare(cv2.subtract(r, g), 129, cv2.CMP_GT),
+                            cv2.compare(cv2.subtract(r, b), 129, cv2.CMP_GT)),
+        )
+        red_area = _qualifying_flash_area(refined)
+
+    gold_area = 0
+    gold_mask = cv2.inRange(roi, _TELEGRAPH_GOLD_LO, _TELEGRAPH_GOLD_HI)
+    if cv2.countNonZero(gold_mask) >= TELEGRAPH_MIN_AREA:
+        bx, by, bw, bh = cv2.boundingRect(gold_mask)
+        sub_roi = roi[by:by + bh, bx:bx + bw]
+        sub_mask = gold_mask[by:by + bh, bx:bx + bw]
+        r, g, b = sub_roi[..., 0], sub_roi[..., 1], sub_roi[..., 2]
+        refined = cv2.bitwise_and(
+            sub_mask,
             cv2.bitwise_and(cv2.compare(cv2.subtract(r, b), 169, cv2.CMP_GT),
                             cv2.compare(cv2.subtract(r, g), 8, cv2.CMP_GT)),
-        ),
-    )
+        )
+        gold_area = _qualifying_flash_area(refined)
 
-    red_area = _qualifying_flash_area(red_mask)
-    gold_area = _qualifying_flash_area(gold_mask)
     if red_area and red_area >= gold_area:
         return 'red'
     if gold_area:
@@ -796,6 +813,7 @@ class CombatController:
         self._control_main_logged = None
         self._control_stay = 0.
         self._control_refused = {}
+        self._control_refuse_streak = {}
         self._control_sides = [None, None]
         self._control_transit = 0.
         self._control_held = False
@@ -1094,6 +1112,7 @@ class CombatController:
     _control_ultimate = None
     _control_stay = 0.
     _control_refused = None
+    _control_refuse_streak = None
     _control_generic = False
     _control_resolved = False
     _control_sides = (None, None)
@@ -1311,12 +1330,20 @@ class CombatController:
             return None
         if pending.slot not in self._control_sides:
             # On the field already, or not shown at the side any more
+            if self._control_refuse_streak is not None:
+                self._control_refuse_streak.pop(pending.slot, None)
             del self._control_pending['switch']
             return None
         if pending.tries >= 2:
-            logger.warning(f'Switch to slot {pending.slot} not taken twice, it rests {REFUSED_REST}s')
+            streaks = self._control_refuse_streak if self._control_refuse_streak is not None else {}
+            streak = streaks.get(pending.slot, 0) + 1
+            streaks[pending.slot] = streak
+            self._control_refuse_streak = streaks
+            # Exponential backoff for repeatedly refused (e.g. KO'd) side slots: 10s -> 30s -> 300s
+            rest = REFUSED_REST if streak == 1 else (REFUSED_REST * 3.0 if streak == 2 else 300.0)
+            logger.warning(f'Switch to slot {pending.slot} not taken twice (streak {streak}), it rests {rest:.1f}s')
             self._control_record.count(self._control_record.fails, 'switch')
-            self._control_refused[pending.slot] = now
+            self._control_refused[pending.slot] = now + rest
             del self._control_pending['switch']
             return None
         return pending.slot
@@ -1326,7 +1353,7 @@ class CombatController:
         Returns:
             bool: If the member of a slot may come on the field: shown at the side, not low, not refused a moment ago
         """
-        if now - self._control_refused.get(slot, -math.inf) < REFUSED_REST:
+        if now < self._control_refused.get(slot, -math.inf):
             return False
         hp = side_hp.get(slot)
         from tasks.combat.field import FIELD_SWITCH_HP

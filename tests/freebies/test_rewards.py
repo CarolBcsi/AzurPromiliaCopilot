@@ -122,6 +122,20 @@ class TestJourney:
         ui.device = SimpleNamespace(image=img)
         assert ui.journey_claimable_chest() is None
 
+    @image('freebies/shop_featured.webp')
+    def test_journey_tab_open_breaks_once_claimable_row_shows(self, main: Freebies):
+        from module.base.button import ClickButton
+        btn = ClickButton((60, 200, 200, 250), name='JOURNEY_TAB')
+        clicks = []
+        main.handle_reward = lambda: False
+        main.appear = lambda asset: True
+        main.journey_tabs = lambda: [('大冒险家', btn)]
+        main.journey_claimable_row = lambda: ClickButton((300, 120, 560, 170), name='JOURNEY_ROW') if clicks else None
+        main.device.screenshot = lambda: main.device.image
+        main.device.click = lambda b: clicks.append(b)
+        main.journey_tab_open('大冒险家', btn)
+        assert len(clicks) == 1
+
 
 class TestShop:
     @image('freebies/shop_featured.webp')
