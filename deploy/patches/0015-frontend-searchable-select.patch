@@ -1,0 +1,1133 @@
+Add searchable combobox for long Select lists and unused search in FilterOrderDialog
+
+When dt="select" has 10 or more options, render a Popover-based searchable combobox
+matching the Select.Trigger appearance and height with auto-focused search input,
+Chinese IME composition safety, case-insensitive multi-token filtering over both
+translated labels and raw option values, keyboard navigation, and numeric value
+type preservation. Lists with fewer than 10 options keep Select.Root unchanged.
+
+When dt="filter-order" (including grouped filter-order-pair) has 10 or more options,
+render a search box above the Unused column filtering both flat items and grouped
+blocks by translated label and raw option value/key, resetting on dialog open/close.
+
+Applied by deploy/build_alasio.py on top of the pinned commit.
+---
+diff --git a/frontend/src/i18n/Input.json b/frontend/src/i18n/Input.json
+index c28be27..69754dd 100644
+--- a/frontend/src/i18n/Input.json
++++ b/frontend/src/i18n/Input.json
+@@ -111,6 +111,27 @@
+     "zh-TW": "長度必須最多為 {value}",
+     "es-ES": "La longitud debe ser como máximo {value}"
+   },
++  "SearchPlaceholder": {
++    "en-US": "Search...",
++    "zh-CN": "搜索...",
++    "ja-JP": "検索...",
++    "zh-TW": "搜尋...",
++    "es-ES": "Buscar..."
++  },
++  "ClearSearch": {
++    "en-US": "Clear search",
++    "zh-CN": "清空搜索",
++    "ja-JP": "検索をクリア",
++    "zh-TW": "清除搜尋",
++    "es-ES": "Limpiar búsqueda"
++  },
++  "NoMatchingOptions": {
++    "en-US": "No matching options",
++    "zh-CN": "无匹配选项",
++    "ja-JP": "一致する選択肢がありません",
++    "zh-TW": "無符合選項",
++    "es-ES": "Sin opciones coincidentes"
++  },
+   "FilterOrderDrag": {
+     "en-US": "Drag to reorder",
+     "zh-CN": "拖动排序",
+diff --git a/frontend/src/lib/components/arginput/Select.svelte b/frontend/src/lib/components/arginput/Select.svelte
+index 4d0220c..e4c6aca 100644
+--- a/frontend/src/lib/components/arginput/Select.svelte
++++ b/frontend/src/lib/components/arginput/Select.svelte
+@@ -1,7 +1,15 @@
+ <script lang="ts">
+-  import { type InputProps, useArgValue } from "$lib/components/arg/utils.svelte";
++  import { tick } from "svelte";
++  import Check from "@lucide/svelte/icons/check";
++  import ChevronDown from "@lucide/svelte/icons/chevron-down";
++  import Search from "@lucide/svelte/icons/search";
++  import X from "@lucide/svelte/icons/x";
++  import { type InputProps, getArgName, i18nTextToOneLine, useArgValue } from "$lib/components/arg/utils.svelte";
++  import * as Popover from "$lib/components/ui/popover";
+   import * as Select from "$lib/components/ui/select";
++  import { t } from "$lib/i18n";
+   import { cn } from "$lib/utils";
++  import { SEARCH_THRESHOLD, matchesTokens, tokenizeQuery } from "./search";
+ 
+   let { data = $bindable(), class: className, handleEdit, isDesc = false }: InputProps = $props();
+   const arg = $derived(useArgValue<string>(data));
+@@ -10,6 +18,7 @@
+ 
+   // Get options from data.option or use empty array as fallback
+   const options = $derived(data.option || []);
++  const searchable = $derived(options.length >= SEARCH_THRESHOLD);
+   // Convert value to string for Select component compatibility
+   const stringValue = $derived(arg.value !== undefined && arg.value !== null ? String(arg.value) : undefined);
+ 
+@@ -21,6 +30,25 @@
+     return "Select an option";
+   });
+ 
++  // Searchable combobox state (used only when options.length >= SEARCH_THRESHOLD)
++  const uid = $props.id();
++  const listboxId = `${uid}-listbox`;
++  const optionId = (index: number) => `${uid}-option-${index}`;
++
++  let open = $state(false);
++  let searchQuery = $state("");
++  let isComposing = $state(false);
++  let highlighted = $state(0);
++  let searchInputEl = $state<HTMLInputElement | null>(null);
++  let optionEls: Record<string, HTMLElement> = $state({});
++
++  const searchTokens = $derived(tokenizeQuery(searchQuery));
++  const filteredOptions = $derived(
++    searchTokens.length === 0
++      ? options
++      : options.filter((opt: any) => matchesTokens(searchTokens, arg.getLabel(opt), opt)),
++  );
++
+   function onValueChange(value: string | undefined) {
+     if (value !== undefined) {
+       // Convert back to the original type if needed
+@@ -41,6 +69,7 @@
+       }, 0);
+     }
+   }
++
+   function onOpenChangeComplete(isOpen: boolean) {
+     // Remove focus from the trigger after clicking it to close
+     if (!isOpen && triggerEl) {
+@@ -49,48 +78,252 @@
+       }, 0);
+     }
+   }
++
++  function selectOption(option: any) {
++    onValueChange(String(option));
++    searchQuery = "";
++    isComposing = false;
++    open = false;
++  }
++
++  function clearSearch() {
++    searchQuery = "";
++    searchInputEl?.focus();
++  }
++
++  function isImeEvent(event: KeyboardEvent): boolean {
++    return isComposing || event.isComposing || event.keyCode === 229;
++  }
++
++  function onSearchKeydown(event: KeyboardEvent) {
++    // Never hijack Space/Enter/Escape while an IME candidate composition is active
++    if (isImeEvent(event)) return;
++    switch (event.key) {
++      case "ArrowDown":
++        event.preventDefault();
++        if (filteredOptions.length > 0) {
++          highlighted = Math.min(highlighted + 1, filteredOptions.length - 1);
++        }
++        return;
++      case "ArrowUp":
++        event.preventDefault();
++        if (filteredOptions.length > 0) {
++          highlighted = Math.max(highlighted - 1, 0);
++        }
++        return;
++      case "Enter": {
++        event.preventDefault();
++        const option = filteredOptions[highlighted];
++        if (option !== undefined) {
++          selectOption(option);
++        }
++        return;
++      }
++      case "Escape":
++        event.preventDefault();
++        open = false;
++        return;
++    }
++  }
++
++  // Reset search state on close and seed highlight on open / query change
++  $effect.pre(() => {
++    if (!open) {
++      searchQuery = "";
++      isComposing = false;
++      return;
++    }
++    const list = filteredOptions;
++    if (searchQuery.trim() === "") {
++      const selectedIdx = list.findIndex((opt: any) => String(opt) === stringValue);
++      highlighted = selectedIdx >= 0 ? selectedIdx : 0;
++    } else {
++      highlighted = 0;
++    }
++  });
++
++  // Focus the search input as soon as the popover content mounts
++  $effect(() => {
++    if (!open) return;
++    tick().then(() => {
++      if (open) searchInputEl?.focus?.();
++    });
++  });
++
++  // Keep the highlighted option scrolled into view inside the popover list
++  $effect(() => {
++    if (!open) return;
++    const option = filteredOptions[highlighted];
++    if (option === undefined) return;
++    const key = String(option);
++    tick().then(() => {
++      if (!open) return;
++      optionEls[key]?.scrollIntoView?.({ block: "nearest" });
++    });
++  });
+ </script>
+ 
+ <div class={cn("w-full", className)}>
+-  <Select.Root type="single" value={stringValue} {onValueChange} {onOpenChangeComplete}>
+-    <Select.Trigger
+-      class={cn(
+-        "group relative h-7! w-full border-0 bg-card p-1 pl-2 shadow-none dark:bg-card",
+-        "focus:shadow-none",
+-        "focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-5 focus:ring-offset-background",
+-        // The shadcn trigger draws a wider translucent ring on keyboard focus
+-        // (focus-visible:ring-3 ring-ring/50); the arg inputs draw the plain
+-        // theme color ring, so the row keeps that one.
+-        "focus-visible:ring-2 focus-visible:ring-ring",
+-        "transition-shadow duration-200",
+-      )}
+-      bind:ref={triggerEl}
+-    >
+-      <span class="flex-1 truncate text-left">
+-        {triggerContent()}
+-      </span>
+-      <!-- Draw bottom border with peer -->
+-      <div
++  {#if searchable}
++    <Popover.Root bind:open {onOpenChangeComplete}>
++      <Popover.Trigger
++        aria-haspopup="listbox"
++        class={cn(
++          "group relative flex h-7! w-full items-center justify-between gap-1.5 rounded-md border-0 bg-card p-1 pr-2 pl-2 text-sm whitespace-nowrap shadow-none outline-none dark:bg-card",
++          "focus:shadow-none",
++          "focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-5 focus:ring-offset-background",
++          "focus-visible:ring-2 focus-visible:ring-ring",
++          "data-[state=open]:z-10 data-[state=open]:shadow-none data-[state=open]:ring-offset-5 data-[state=open]:ring-offset-background",
++          "data-[state=open]:ring-2 data-[state=open]:ring-ring",
++          "transition-shadow duration-200",
++        )}
++        bind:ref={triggerEl}
++      >
++        <span class="flex-1 truncate text-left">
++          {triggerContent()}
++        </span>
++        <ChevronDown class="pointer-events-none size-4 shrink-0 text-muted-foreground" />
++        <!-- Draw bottom border with peer -->
++        <div
++          class={cn(
++            "absolute right-0 bottom-0 left-0 border-b-2 transition-colors duration-200 group-focus:border-foreground/35",
++            isDesc ? "border-transparent group-hover:border-primary" : "border-primary",
++          )}
++        ></div>
++      </Popover.Trigger>
++
++      <Popover.Content
++        class="w-(--bits-floating-anchor-width) min-w-52 overflow-hidden p-0"
++        sideOffset={4}
++        align="end"
++        collisionPadding={{ top: 56, right: 8, bottom: 8, left: 8 }}
++        onOpenAutoFocus={(event) => {
++          event.preventDefault();
++          searchInputEl?.focus?.();
++        }}
++        onEscapeKeydown={(event) => {
++          if (isImeEvent(event)) {
++            event.preventDefault();
++          }
++        }}
++      >
++        <div data-slot="select-search" class="flex items-center gap-1.5 border-b border-border px-2 py-1.5">
++          <Search class="size-3.5 shrink-0 text-muted-foreground" />
++          <input
++            type="text"
++            role="combobox"
++            aria-expanded={open}
++            aria-autocomplete="list"
++            aria-controls={listboxId}
++            aria-activedescendant={filteredOptions.length > 0 ? optionId(highlighted) : undefined}
++            aria-label={t.Input.SearchPlaceholder()}
++            placeholder={t.Input.SearchPlaceholder()}
++            bind:this={searchInputEl}
++            bind:value={searchQuery}
++            oncompositionstart={() => (isComposing = true)}
++            oncompositionend={() => (isComposing = false)}
++            onkeydown={onSearchKeydown}
++            class="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-foreground placeholder:text-muted-foreground focus:ring-0 focus:outline-none"
++          />
++          {#if searchQuery}
++            <button
++              type="button"
++              aria-label={t.Input.ClearSearch()}
++              class="rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
++              onclick={clearSearch}
++            >
++              <X class="size-3.5" />
++            </button>
++          {/if}
++          <span data-slot="select-search-count" class="shrink-0 text-xs text-muted-foreground tabular-nums">
++            {filteredOptions.length} / {options.length}
++          </span>
++        </div>
++
++        <div
++          role="listbox"
++          id={listboxId}
++          aria-label={i18nTextToOneLine(getArgName(data))}
++          tabindex={-1}
++          class="max-h-[min(20rem,calc(var(--bits-floating-available-height)-2.75rem))] overflow-y-auto overscroll-contain py-1"
++        >
++          {#if filteredOptions.length > 0}
++            {#each filteredOptions as option, index (option)}
++              {@const key = String(option)}
++              {@const label = arg.getLabel(option)}
++              {@const selected = key === stringValue}
++              <!-- Keyboard navigation is owned by the search input via aria-activedescendant;
++                   hover updates highlight without stealing focus from IME typing -->
++              <!-- svelte-ignore a11y_click_events_have_key_events -->
++              <div
++                role="option"
++                id={optionId(index)}
++                aria-selected={selected}
++                data-highlighted={index === highlighted ? "" : undefined}
++                tabindex={-1}
++                bind:this={optionEls[key]}
++                class={cn(
++                  "flex cursor-default items-center gap-2 px-2 py-1 text-sm select-none",
++                  index === highlighted && "bg-accent text-accent-foreground",
++                )}
++                onpointermove={() => (highlighted = index)}
++                onclick={() => selectOption(option)}
++              >
++                <span class="flex-1 truncate">{label}</span>
++                {#if selected}
++                  <Check class="size-3.5 shrink-0" />
++                {/if}
++              </div>
++            {/each}
++          {:else}
++            <div data-slot="select-empty" class="px-2 py-4 text-center text-xs text-muted-foreground">
++              {t.Input.NoMatchingOptions()}
++            </div>
++          {/if}
++        </div>
++      </Popover.Content>
++    </Popover.Root>
++  {:else}
++    <Select.Root type="single" value={stringValue} {onValueChange} {onOpenChangeComplete}>
++      <Select.Trigger
+         class={cn(
+-          "absolute right-0 bottom-0 left-0 border-b-2 transition-colors duration-200 group-focus:border-foreground/35",
+-          isDesc ? "border-transparent group-hover:border-primary" : "border-primary",
++          "group relative h-7! w-full border-0 bg-card p-1 pl-2 shadow-none dark:bg-card",
++          "focus:shadow-none",
++          "focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-5 focus:ring-offset-background",
++          // The shadcn trigger draws a wider translucent ring on keyboard focus
++          // (focus-visible:ring-3 ring-ring/50); the arg inputs draw the plain
++          // theme color ring, so the row keeps that one.
++          "focus-visible:ring-2 focus-visible:ring-ring",
++          "transition-shadow duration-200",
+         )}
+-      ></div>
+-    </Select.Trigger>
+-
+-    <Select.Content>
+-      <Select.Group>
+-        {#if options.length > 0}
+-          {#each options as option (option)}
+-            {@const label = arg.getLabel(option)}
+-            <Select.Item value={String(option)} {label}>
+-              {label}
+-            </Select.Item>
+-          {/each}
+-        {:else}
+-          <Select.Label>No options available</Select.Label>
+-        {/if}
+-      </Select.Group>
+-    </Select.Content>
+-  </Select.Root>
++        bind:ref={triggerEl}
++      >
++        <span class="flex-1 truncate text-left">
++          {triggerContent()}
++        </span>
++        <!-- Draw bottom border with peer -->
++        <div
++          class={cn(
++            "absolute right-0 bottom-0 left-0 border-b-2 transition-colors duration-200 group-focus:border-foreground/35",
++            isDesc ? "border-transparent group-hover:border-primary" : "border-primary",
++          )}
++        ></div>
++      </Select.Trigger>
++
++      <Select.Content>
++        <Select.Group>
++          {#if options.length > 0}
++            {#each options as option (option)}
++              {@const label = arg.getLabel(option)}
++              <Select.Item value={String(option)} {label}>
++                {label}
++              </Select.Item>
++            {/each}
++          {:else}
++            <Select.Label>No options available</Select.Label>
++          {/if}
++        </Select.Group>
++      </Select.Content>
++    </Select.Root>
++  {/if}
+ </div>
+diff --git a/frontend/src/lib/components/arginput/Select.test.ts b/frontend/src/lib/components/arginput/Select.test.ts
+new file mode 100644
+index 0000000..2b79e6f
+--- /dev/null
++++ b/frontend/src/lib/components/arginput/Select.test.ts
+@@ -0,0 +1,347 @@
++/**
++ * Tests for the dt=select input (Select.svelte).
++ *
++ * Lists shorter than SEARCH_THRESHOLD (10) keep the standard bits-ui Select
++ * unchanged; lists with 10 or more options render a Popover-based searchable
++ * combobox with IME-safe Chinese filtering, multi-token matching over both
++ * translated labels and raw option keys, keyboard navigation, and numeric
++ * option type preservation.
++ */
++import { mount, unmount } from "svelte";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
++import type { ArgData } from "$lib/components/arg/utils.svelte";
++import { t } from "$lib/i18n";
++import { flushEffects } from "$lib/test-utils/flush-effects";
++import Select from "./Select.svelte";
++
++class ResizeObserverStub {
++  observe() {}
++  unobserve() {}
++  disconnect() {}
++}
++
++function makeShortArg(overrides: Partial<ArgData> = {}): ArgData {
++  return {
++    task: "Test",
++    group: "KiboCatch",
++    arg: "Card",
++    dt: "select",
++    value: "cheapest",
++    option: ["cheapest", "white", "green", "blue", "purple", "gold"],
++    option_i18n: {
++      cheapest: "最便宜的",
++      white: "白色",
++      green: "绿色",
++      blue: "蓝色",
++      purple: "紫色",
++      gold: "金色",
++    },
++    ...overrides,
++  };
++}
++
++function makeLongArg(overrides: Partial<ArgData> = {}): ArgData {
++  const options = [
++    "KiboSpecies_500001",
++    "KiboSpecies_500023",
++    "KiboSpecies_500024",
++    "KiboSpecies_500043",
++    "KiboSpecies_500044",
++    "KiboSpecies_500045",
++    "KiboSpecies_500120",
++    "KiboSpecies_500138",
++    "KiboSpecies_500185",
++    "KiboSpecies_500207",
++    "KiboSpecies_500258",
++    "KiboSpecies_500365",
++  ];
++  return {
++    task: "KiboCatch",
++    group: "KiboCatch",
++    arg: "FarmSpecies",
++    dt: "select",
++    name: "刷种目标奇波",
++    value: "KiboSpecies_500043",
++    option: options,
++    option_i18n: {
++      KiboSpecies_500001: "迅狼",
++      KiboSpecies_500023: "苗鸡",
++      KiboSpecies_500024: "菜鸡",
++      KiboSpecies_500043: "小浮蝶",
++      KiboSpecies_500044: "浮蝶",
++      KiboSpecies_500045: "幻蝶",
++      KiboSpecies_500120: "哈加",
++      KiboSpecies_500138: "红宝虫",
++      KiboSpecies_500185: "森彩灵蝶",
++      KiboSpecies_500207: "棕木鹿",
++      KiboSpecies_500258: "小芽狐",
++      KiboSpecies_500365: "萤萤",
++    },
++    ...overrides,
++  };
++}
++
++let mounted: any[] = [];
++
++async function settle() {
++  await flushEffects();
++  await flushEffects();
++  await vi.advanceTimersByTimeAsync(20);
++  await flushEffects();
++}
++
++async function mountInput(arg: ArgData, props: { isDesc?: boolean } = {}) {
++  const target = document.createElement("div");
++  document.body.appendChild(target);
++  const handleEdit = vi.fn();
++  mounted.push(mount(Select, { target, props: { data: arg, handleEdit, ...props } }));
++  await flushEffects();
++  return { arg, target, handleEdit };
++}
++
++function popoverTrigger(target: HTMLElement): HTMLButtonElement | null {
++  return target.querySelector<HTMLButtonElement>('[data-slot="popover-trigger"]');
++}
++
++function selectTrigger(target: HTMLElement): HTMLButtonElement | null {
++  return target.querySelector<HTMLButtonElement>('[data-slot="select-trigger"]');
++}
++
++function popoverContent(): HTMLElement | null {
++  return document.querySelector<HTMLElement>('[data-slot="popover-content"]');
++}
++
++function searchInput(): HTMLInputElement | null {
++  return document.querySelector<HTMLInputElement>('[data-slot="select-search"] input');
++}
++
++function searchCount(): string {
++  return document.querySelector('[data-slot="select-search-count"]')?.textContent?.trim() ?? "";
++}
++
++function optionLabels(): string[] {
++  return [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent?.trim() ?? "");
++}
++
++function activeOption(): string | undefined {
++  const id = searchInput()?.getAttribute("aria-activedescendant");
++  return id ? (document.getElementById(id)?.textContent?.trim() ?? undefined) : undefined;
++}
++
++async function openSearchable(target: HTMLElement) {
++  popoverTrigger(target)!.click();
++  await settle();
++}
++
++async function typeQuery(text: string) {
++  const input = searchInput()!;
++  input.value = text;
++  input.dispatchEvent(new Event("input", { bubbles: true }));
++  await settle();
++}
++
++async function pressOnSearch(key: string, init: KeyboardEventInit = {}) {
++  const input = searchInput()!;
++  input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
++  await settle();
++}
++
++beforeEach(() => {
++  vi.useFakeTimers();
++  vi.clearAllMocks();
++  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
++});
++
++afterEach(() => {
++  for (const component of mounted) {
++    unmount(component);
++  }
++  mounted = [];
++  document.body.innerHTML = "";
++  vi.unstubAllGlobals();
++  vi.useRealTimers();
++});
++
++describe("TestSelectShortThreshold", () => {
++  it("keeps standard Select.Root unchanged when options.length < 10", async () => {
++    const { target } = await mountInput(makeShortArg());
++
++    expect(selectTrigger(target)).not.toBeNull();
++    expect(popoverTrigger(target)).toBeNull();
++    expect(selectTrigger(target)!.textContent?.trim()).toBe("最便宜的");
++  });
++});
++
++describe("TestSearchableSelect", () => {
++  it("renders a Popover trigger matching Select.Trigger styling when options.length >= 10", async () => {
++    const { target } = await mountInput(makeLongArg());
++
++    const trigger = popoverTrigger(target)!;
++    expect(trigger).not.toBeNull();
++    expect(selectTrigger(target)).toBeNull();
++    expect(trigger.textContent?.trim()).toBe("小浮蝶");
++    expect(trigger.className).toContain("h-7!");
++    expect(trigger.querySelector(".border-b-2")?.className).toContain("border-primary");
++    expect(popoverContent()).toBeNull();
++  });
++
++  it("uses transparent bottom border when isDesc is true", async () => {
++    const { target } = await mountInput(makeLongArg(), { isDesc: true });
++
++    const border = popoverTrigger(target)!.querySelector(".border-b-2")!;
++    expect(border.className).toContain("border-transparent");
++    expect(border.className).toContain("group-hover:border-primary");
++  });
++
++  it("opens, auto-focuses the search input, shows count, and marks the current value", async () => {
++    const { target } = await mountInput(makeLongArg());
++    await openSearchable(target);
++
++    expect(popoverContent()).not.toBeNull();
++    expect(document.activeElement).toBe(searchInput());
++    expect(searchCount()).toBe("12 / 12");
++    expect(optionLabels()).toHaveLength(12);
++    expect(activeOption()).toBe("小浮蝶");
++    const selected = document.querySelector('[role="option"][aria-selected="true"]')!;
++    expect(selected.textContent?.trim()).toBe("小浮蝶");
++    expect(selected.querySelector("svg")).not.toBeNull();
++  });
++
++  it("filters case-insensitively across both translated labels and raw option values with multi-token queries", async () => {
++    const { target } = await mountInput(makeLongArg());
++    await openSearchable(target);
++
++    // Partial Chinese label match
++    await typeQuery("蝶");
++    expect(optionLabels()).toEqual(["小浮蝶", "浮蝶", "幻蝶", "森彩灵蝶"]);
++    expect(searchCount()).toBe("4 / 12");
++
++    // Specific Chinese label
++    await typeQuery("森彩");
++    expect(optionLabels()).toEqual(["森彩灵蝶"]);
++    expect(searchCount()).toBe("1 / 12");
++
++    // Raw option ID match
++    await typeQuery("500185");
++    expect(optionLabels()).toEqual(["森彩灵蝶"]);
++
++    // Case-insensitive raw prefix + Chinese multi-token match
++    await typeQuery("kibospecies 灵 500185");
++    expect(optionLabels()).toEqual(["森彩灵蝶"]);
++
++    // Empty state + clear button
++    await typeQuery("不存在的奇波");
++    expect(optionLabels()).toEqual([]);
++    expect(searchCount()).toBe("0 / 12");
++    expect(document.querySelector('[data-slot="select-empty"]')?.textContent?.trim()).toBe(t.Input.NoMatchingOptions());
++
++    const clearBtn = document.querySelector<HTMLButtonElement>(`[aria-label="${t.Input.ClearSearch()}"]`)!;
++    expect(clearBtn).not.toBeNull();
++    clearBtn.click();
++    await settle();
++
++    expect(searchInput()!.value).toBe("");
++    expect(searchCount()).toBe("12 / 12");
++    expect(document.activeElement).toBe(searchInput());
++  });
++
++  it("stays safe during Chinese IME composition and never steals focus on hover", async () => {
++    const { target, handleEdit, arg } = await mountInput(makeLongArg());
++    await openSearchable(target);
++
++    const input = searchInput()!;
++    input.dispatchEvent(new Event("compositionstart", { bubbles: true }));
++    await settle();
++
++    // Enter / Space / Escape during IME composition must not select or close
++    await pressOnSearch("Enter");
++    await pressOnSearch(" ");
++    await pressOnSearch("Escape");
++    expect(popoverContent()).not.toBeNull();
++    expect(handleEdit).not.toHaveBeenCalled();
++
++    // isComposing=true without compositionstart is also ignored
++    input.dispatchEvent(new Event("compositionend", { bubbles: true }));
++    await typeQuery("森彩");
++    await pressOnSearch("Enter", { isComposing: true });
++    expect(popoverContent()).not.toBeNull();
++    expect(handleEdit).not.toHaveBeenCalled();
++
++    // Pointer hover updates highlight without moving focus off the search input
++    await typeQuery("蝶");
++    const rows = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
++    rows[3].dispatchEvent(new Event("pointermove", { bubbles: true }));
++    await settle();
++    expect(activeOption()).toBe("森彩灵蝶");
++    expect(document.activeElement).toBe(input);
++
++    // Committing after compositionend selects the highlighted item
++    await pressOnSearch("Enter");
++    expect(handleEdit).toHaveBeenCalledTimes(1);
++    expect(arg.value).toBe("KiboSpecies_500185");
++    expect(popoverContent()).toBeNull();
++  });
++
++  it("navigates with ArrowDown/ArrowUp, scrolls into view, commits with Enter, and resets query", async () => {
++    const scrollIntoView = vi.fn();
++    (Element.prototype as any).scrollIntoView = scrollIntoView;
++    try {
++      const { target, handleEdit, arg } = await mountInput(makeLongArg());
++      await openSearchable(target);
++
++      await typeQuery("蝶");
++      expect(activeOption()).toBe("小浮蝶");
++
++      await pressOnSearch("ArrowDown");
++      await pressOnSearch("ArrowDown");
++      await pressOnSearch("ArrowDown");
++      // Clamped at the end of the 4 matches
++      await pressOnSearch("ArrowDown");
++      expect(activeOption()).toBe("森彩灵蝶");
++      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
++
++      await pressOnSearch("ArrowUp");
++      expect(activeOption()).toBe("幻蝶");
++
++      await pressOnSearch("Enter");
++      expect(handleEdit).toHaveBeenCalledTimes(1);
++      expect(arg.value).toBe("KiboSpecies_500045");
++      expect(popoverTrigger(target)!.textContent?.trim()).toBe("幻蝶");
++      expect(popoverContent()).toBeNull();
++
++      // Reopening starts with an empty query and highlights the newly selected value
++      await openSearchable(target);
++      expect(searchInput()!.value).toBe("");
++      expect(searchCount()).toBe("12 / 12");
++      expect(activeOption()).toBe("幻蝶");
++
++      // Escape closes without editing
++      await typeQuery("迅狼");
++      await pressOnSearch("Escape");
++      expect(popoverContent()).toBeNull();
++      expect(handleEdit).toHaveBeenCalledTimes(1);
++    } finally {
++      delete (Element.prototype as any).scrollIntoView;
++    }
++  });
++
++  it("preserves numeric option values when selecting from a searchable list", async () => {
++    const numericArg: ArgData = {
++      task: "Test",
++      group: "Numbers",
++      arg: "Slot",
++      dt: "select",
++      value: 1,
++      option: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
++    };
++    const { target, handleEdit, arg } = await mountInput(numericArg);
++    await openSearchable(target);
++
++    await typeQuery("11");
++    await pressOnSearch("Enter");
++
++    expect(handleEdit).toHaveBeenCalledTimes(1);
++    expect(arg.value).toBe(11);
++    expect(typeof arg.value).toBe("number");
++  });
++});
+diff --git a/frontend/src/lib/components/arginput/filter-order/FilterOrder.svelte.test.ts b/frontend/src/lib/components/arginput/filter-order/FilterOrder.svelte.test.ts
+index ffc82bc..27bbb49 100644
+--- a/frontend/src/lib/components/arginput/filter-order/FilterOrder.svelte.test.ts
++++ b/frontend/src/lib/components/arginput/filter-order/FilterOrder.svelte.test.ts
+@@ -1441,7 +1441,9 @@ describe("TestFilterRegex", () => {
+       // The box of a select takes the same column: every column class of a
+       // hydrated trigger is on the placeholder too, so the swap moves nothing
+       // (the trigger marks its height important, the token is the same)
+-      const triggerClasses = regexTriggers(regexRows()[0])[0].className.split(/\s+/).map((name) => name.replace(/!$/, ""));
++      const triggerClasses = regexTriggers(regexRows()[0])[0]
++        .className.split(/\s+/)
++        .map((name) => name.replace(/!$/, ""));
+       for (const box of boxes) {
+         const boxClasses = box.className.split(/\s+/);
+         for (const shared of ["h-6", "min-w-0", "flex-1", "items-center", "rounded-md", "bg-accent"]) {
+@@ -1632,3 +1634,160 @@ describe("TestFilterRegex", () => {
+     expect(footerButton(t.Input.Save()).disabled).toBe(false);
+   });
+ });
++
++describe("TestFilterOrderUnusedSearch", () => {
++  function unusedSearchInput(): HTMLInputElement | null {
++    return column("unused").querySelector<HTMLInputElement>('[data-slot="filter-order-unused-search"] input');
++  }
++
++  function unusedSearchCount(): string {
++    return column("unused").querySelector('[data-slot="filter-order-unused-count"]')?.textContent?.trim() ?? "";
++  }
++
++  async function typeUnusedSearch(text: string) {
++    const input = unusedSearchInput()!;
++    input.value = text;
++    input.dispatchEvent(new Event("input", { bubbles: true }));
++    await settle();
++  }
++
++  function makeManyDnaArg(overrides: Partial<ArgData> = {}): ArgData {
++    const options = [
++      "KiboDna_533821",
++      "KiboDna_533815",
++      "KiboDna_533818",
++      "KiboDna_533825",
++      "KiboDna_536026",
++      "KiboDna_533801",
++      "KiboDna_533802",
++      "KiboDna_533803",
++      "KiboDna_533804",
++      "KiboDna_533805",
++      "KiboDna_533806",
++      "KiboDna_531053",
++    ];
++    return makeArg({
++      value: ["KiboDna_533821"],
++      option: options,
++      option_i18n: {
++        KiboDna_533821: "全能 (+639)",
++        KiboDna_533815: "无孔不入 (+639)",
++        KiboDna_533818: "大力士 (+639)",
++        KiboDna_533825: "超凡 (+639)",
++        KiboDna_536026: "锐不可当 (+512)",
++        KiboDna_533801: "冒险家 (+639)",
++        KiboDna_533802: "捣蛋鬼 (+639)",
++        KiboDna_533803: "元气满满 (+639)",
++        KiboDna_533804: "迎难而上 (+639)",
++        KiboDna_533805: "影响力 (+639)",
++        KiboDna_533806: "慧眼无双 (+639)",
++        KiboDna_531053: "鲁莽 (-26)",
++      },
++      ...overrides,
++    });
++  }
++
++  it("omits the unused search box when options.length < 10", async () => {
++    const { target } = await mountArg(makeArg());
++    await openDialog(target);
++
++    expect(unusedSearchInput()).toBeNull();
++  });
++
++  it("filters flat unused items by translated label and raw key, supports clear, and resets on reopen", async () => {
++    const { target, arg } = await mountArg(makeManyDnaArg());
++    await openDialog(target);
++
++    expect(unusedSearchInput()).not.toBeNull();
++    expect(unusedSearchCount()).toBe("11 / 11");
++
++    // Match by translated Chinese label
++    await typeUnusedSearch("大力");
++    expect(columnLabels("unused")).toEqual(["大力士 (+639)"]);
++    expect(unusedSearchCount()).toBe("1 / 11");
++
++    // Match by raw option ID
++    await typeUnusedSearch("536026");
++    expect(columnLabels("unused")).toEqual(["锐不可当 (+512)"]);
++    expect(unusedSearchCount()).toBe("1 / 11");
++
++    // Add a filtered item and check counters update
++    rowButton("unused", t.Input.FilterOrderAdd(), "锐不可当 (+512)").click();
++    await settle();
++    expect(columnLabels("selected")).toEqual(["全能 (+639)", "锐不可当 (+512)"]);
++    expect(columnLabels("unused")).toEqual([]);
++    expect(unusedSearchCount()).toBe("0 / 10");
++    expect(column("unused").textContent).toContain(t.Input.NoMatchingOptions());
++
++    // Clear restores all remaining unused items
++    const clearBtn = column("unused").querySelector<HTMLButtonElement>(`[aria-label="${t.Input.ClearSearch()}"]`)!;
++    clearBtn.click();
++    await settle();
++    expect(unusedSearchInput()!.value).toBe("");
++    expect(unusedSearchCount()).toBe("10 / 10");
++
++    // Save, reopen, and verify unusedQuery resets on open/close
++    await typeUnusedSearch("超凡");
++    expect(columnLabels("unused")).toEqual(["超凡 (+639)"]);
++    footerButton(t.Input.Save()).click();
++    await settle();
++    expect(arg.value).toEqual(["KiboDna_533821", "KiboDna_536026"]);
++
++    await openDialog(target);
++    expect(unusedSearchInput()!.value).toBe("");
++    expect(unusedSearchCount()).toBe("10 / 10");
++  });
++
++  it("filters both bare items and grouped blocks in filter-order-pair", async () => {
++    const options = [
++      "UrgentCube",
++      "ExtraCube",
++      "Major",
++      "Daily1",
++      "Daily2",
++      "Daily3",
++      "Daily4",
++      "Daily5",
++      "Daily6",
++      "Daily7",
++    ];
++    const { target } = await mountArg(
++      makePairArg({
++        value: ["UrgentCube-1:30"],
++        option: options,
++        option_dict: {
++          UrgentCube: ["1:30", "1:45", "3"],
++          ExtraCube: ["0:30", "1:30"],
++        },
++        option_command: ["shortest"],
++        option_i18n: {
++          UrgentCube: "紧急魔方",
++          ExtraCube: "额外魔方",
++          Major: "主线委托",
++        },
++      }),
++    );
++    await openDialog(target);
++
++    // 2 remaining UrgentCube + 2 ExtraCube + 8 bare + 1 command = 13 unused rows
++    expect(unusedSearchCount()).toBe("13 / 13");
++
++    // Filter by translated group label + raw secondary value
++    await typeUnusedSearch("紧急 1:45");
++    expect(groupHeaders()).toEqual(["紧急魔方 2/3"]);
++    expect(columnLabels("unused")).toEqual(["紧急魔方-1:45"]);
++    expect(unusedSearchCount()).toBe("1 / 13");
++
++    // Filter by bare item translated label
++    await typeUnusedSearch("主线");
++    expect(groupHeaders()).toEqual([]);
++    expect(columnLabels("unused")).toEqual(["主线委托"]);
++    expect(unusedSearchCount()).toBe("1 / 13");
++
++    // Filter by raw command value
++    await typeUnusedSearch("shortest");
++    expect(groupHeaders()).toEqual([`${t.Input.FilterOrderCommands()} 1/1`]);
++    expect(columnLabels("unused")).toEqual(["shortest"]);
++    expect(unusedSearchCount()).toBe("1 / 13");
++  });
++});
+diff --git a/frontend/src/lib/components/arginput/filter-order/FilterOrderDialog.svelte b/frontend/src/lib/components/arginput/filter-order/FilterOrderDialog.svelte
+index 85b3558..5c4be33 100644
+--- a/frontend/src/lib/components/arginput/filter-order/FilterOrderDialog.svelte
++++ b/frontend/src/lib/components/arginput/filter-order/FilterOrderDialog.svelte
+@@ -1,5 +1,8 @@
+ <script lang="ts">
++  import Search from "@lucide/svelte/icons/search";
++  import X from "@lucide/svelte/icons/x";
+   import { type ArgData, getArgName, i18nTextToOneLine, useArgValue } from "$lib/components/arg/utils.svelte";
++  import { SEARCH_THRESHOLD, matchesTokens, tokenizeQuery } from "$lib/components/arginput/search";
+   import { type DndEndCallbackDetail } from "$lib/components/dnd";
+   import { t } from "$lib/i18n";
+   import { scrollToEnd } from "$lib/use/scroll.svelte";
+@@ -54,11 +57,21 @@
+ 
+   // Working copy, only save commits it
+   let draft = $state<FilterOrderItemValue[]>([]);
++  let unusedQuery = $state("");
++  let isUnusedComposing = $state(false);
++  let unusedSearchEl = $state<HTMLInputElement | null>(null);
+   let wasOpen = $state(false);
+   $effect.pre(() => {
+     // Initialize the draft when the dialog opens; an external change of
+     // `value` while it is open must not overwrite the pending edits
+-    if (open && !wasOpen) draft = [...value];
++    if (open && !wasOpen) {
++      draft = [...value];
++      unusedQuery = "";
++      isUnusedComposing = false;
++    } else if (!open && wasOpen) {
++      unusedQuery = "";
++      isUnusedComposing = false;
++    }
+     wasOpen = open;
+   });
+ 
+@@ -89,6 +102,12 @@
+ 
+   const usedPrimaries = $derived(new Set(draft.map(primaryOfRow)));
+   const unused = $derived(options.filter((item) => !usedPrimaries.has(String(item))));
++  const searchableUnused = $derived(options.length >= SEARCH_THRESHOLD);
++  const unusedTokens = $derived(searchableUnused ? tokenizeQuery(unusedQuery) : []);
++  const hasUnusedQuery = $derived(unusedTokens.length > 0);
++  const filteredUnused = $derived(
++    hasUnusedQuery ? unused.filter((item) => matchesTokens(unusedTokens, labelOf(item), item)) : unused,
++  );
+ 
+   /**
+    * One block of the unused column of a filter-order-pair: a bare item, or a
+@@ -164,6 +183,51 @@
+     return blocks;
+   });
+ 
++  const filteredUnusedBlocks = $derived.by<UnusedBlock[]>(() => {
++    if (!hasUnusedQuery) return unusedBlocks;
++    const result: UnusedBlock[] = [];
++    for (const block of unusedBlocks) {
++      if (block.kind === "item") {
++        if (matchesTokens(unusedTokens, block.label, block.value, block.key)) {
++          result.push(block);
++        }
++      } else {
++        const groupKey = block.key.startsWith("\u0000") ? "" : block.key;
++        const groupMatches = matchesTokens(unusedTokens, block.label, groupKey);
++        const rows = groupMatches
++          ? block.rows
++          : block.rows.filter((row) => matchesTokens(unusedTokens, row.label, row.value, block.label, groupKey));
++        if (rows.length > 0) {
++          result.push({ ...block, rows });
++        }
++      }
++    }
++    return result;
++  });
++
++  const unusedTotalCount = $derived.by(() => {
++    if (!grouped) return unused.length;
++    let count = 0;
++    for (const block of unusedBlocks) {
++      count += block.kind === "item" ? 1 : block.rows.length;
++    }
++    return count;
++  });
++
++  const unusedMatchedCount = $derived.by(() => {
++    if (!grouped) return filteredUnused.length;
++    let count = 0;
++    for (const block of filteredUnusedBlocks) {
++      count += block.kind === "item" ? 1 : block.rows.length;
++    }
++    return count;
++  });
++
++  function clearUnusedSearch() {
++    unusedQuery = "";
++    unusedSearchEl?.focus();
++  }
++
+   /**
+    * True for an item that is in the order but not a legal item anymore: its
+    * primary item or its secondary option was removed from the yaml, or a
+@@ -372,17 +436,53 @@
+         <div class="border-b border-border pb-1.5 text-xs font-medium text-muted-foreground">
+           {t.Input.FilterOrderUnused()}
+         </div>
++        {#if searchableUnused}
++          <div
++            data-slot="filter-order-unused-search"
++            class="flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-xs focus-within:ring-1 focus-within:ring-ring"
++          >
++            <Search class="size-3.5 shrink-0 text-muted-foreground" />
++            <input
++              type="text"
++              bind:this={unusedSearchEl}
++              bind:value={unusedQuery}
++              placeholder={t.Input.SearchPlaceholder()}
++              aria-label={t.Input.SearchPlaceholder()}
++              oncompositionstart={() => (isUnusedComposing = true)}
++              oncompositionend={() => (isUnusedComposing = false)}
++              onkeydown={(event) => {
++                if (isUnusedComposing || event.isComposing || event.keyCode === 229) {
++                  event.stopPropagation();
++                }
++              }}
++              class="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-foreground placeholder:text-muted-foreground focus:ring-0 focus:outline-none"
++            />
++            {#if unusedQuery}
++              <button
++                type="button"
++                aria-label={t.Input.ClearSearch()}
++                class="rounded-xs p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
++                onclick={clearUnusedSearch}
++              >
++                <X class="size-3" />
++              </button>
++            {/if}
++            <span data-slot="filter-order-unused-count" class="shrink-0 text-muted-foreground tabular-nums">
++              {unusedMatchedCount} / {unusedTotalCount}
++            </span>
++          </div>
++        {/if}
+         <FilterOrderColumn column="unused">
+           {#if grouped}
+-            {#if unusedBlocks.length === 0}
++            {#if filteredUnusedBlocks.length === 0}
+               <div class="flex min-h-16 items-center justify-center px-2 text-center text-xs text-muted-foreground">
+-                {t.Input.FilterOrderUnusedEmpty()}
++                {hasUnusedQuery ? t.Input.NoMatchingOptions() : t.Input.FilterOrderUnusedEmpty()}
+               </div>
+             {:else}
+               <!-- Every block is one primary item of "option", in the option
+                    order: a bare row when it declares no secondary options, a
+                    non-draggable header plus its unused pairs when it does -->
+-              {#each unusedBlocks as block (block.key)}
++              {#each filteredUnusedBlocks as block (block.key)}
+                 {#if block.kind === "group"}
+                   <FilterOrderGroupHeader label={block.label} remaining={block.remaining} total={block.total} />
+                   {#each block.rows as row (row.value)}
+@@ -405,12 +505,12 @@
+                 {/if}
+               {/each}
+             {/if}
+-          {:else if unused.length === 0}
++          {:else if filteredUnused.length === 0}
+             <div class="flex min-h-16 items-center justify-center px-2 text-center text-xs text-muted-foreground">
+-              {t.Input.FilterOrderUnusedEmpty()}
++              {hasUnusedQuery ? t.Input.NoMatchingOptions() : t.Input.FilterOrderUnusedEmpty()}
+             </div>
+           {:else}
+-            {#each unused as item (item)}
++            {#each filteredUnused as item (item)}
+               <FilterOrderItem
+                 rowId={`unused-${item}`}
+                 {item}
+diff --git a/frontend/src/lib/components/arginput/search.ts b/frontend/src/lib/components/arginput/search.ts
+new file mode 100644
+index 0000000..8a0155c
+--- /dev/null
++++ b/frontend/src/lib/components/arginput/search.ts
+@@ -0,0 +1,23 @@
++/**
++ * Shared client-side option search helpers for long select and filter-order lists.
++ *
++ * Matching is case-insensitive and multi-token (whitespace separated): every
++ * token must appear in at least one candidate field (e.g. translated label or
++ * raw option key/value).
++ */
++
++/** Minimum option count before a select or filter-order column shows a search input. */
++export const SEARCH_THRESHOLD = 10;
++
++export function tokenizeQuery(query: string): string[] {
++  return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
++}
++
++export function matchesTokens(tokens: readonly string[], ...fields: unknown[]): boolean {
++  if (tokens.length === 0) return true;
++  const haystack = fields
++    .filter((field) => field !== undefined && field !== null)
++    .map((field) => String(field).toLowerCase())
++    .join("\n");
++  return tokens.every((token) => haystack.includes(token));
++}

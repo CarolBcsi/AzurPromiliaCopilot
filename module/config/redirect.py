@@ -20,6 +20,35 @@ REDIRECT_GROUPS = {
 }
 # The arg of a moved group that became the Scheduler.Enable of its new task
 REDIRECT_SWITCH = 'Enable'
+KIBO_PLANNER_SLOT_GROUPS = frozenset(f'KiboPlannerSlot{i}' for i in range(1, 6))
+
+
+def _upgrade_arg_events(task, group, values):
+    """
+    Upgrade legacy hand-typed string values in-place when an arg becomes a typed select / filter-order.
+    """
+    events = []
+    if task == 'KiboCatch' and group == 'KiboCatch':
+        farm = values.get('FarmSpecies')
+        if isinstance(farm, str) and farm.strip() and not farm.startswith('KiboSpecies_'):
+            from tasks.kibo.farm import resolve_species
+            sp = resolve_species(farm)
+            if sp is not None:
+                events.append(ConfigSetEvent(task=task, group=group, arg='FarmSpecies', value=sp.name))
+    elif group in KIBO_PLANNER_SLOT_GROUPS:
+        dna = values.get('TargetDna')
+        if isinstance(dna, str):
+            from tasks.kibo_planner.catalog import resolve_dna_filter
+            _terms, dna_ids = resolve_dna_filter(dna)
+            events.append(
+                ConfigSetEvent(
+                    task=task,
+                    group=group,
+                    arg='TargetDna',
+                    value=[f'KiboDna_{i}' for i in dna_ids],
+                )
+            )
+    return events
 
 
 def redirect_events(rows):
@@ -33,11 +62,14 @@ def redirect_events(rows):
     events = []
     old = []
     for row in rows:
+        values = msgspec.msgpack.decode(row.value)
         task = REDIRECT_GROUPS.get((row.task, row.group))
         if task is None:
+            if isinstance(values, dict):
+                events.extend(_upgrade_arg_events(row.task, row.group, values))
             continue
         old.append((row.task, row.group))
-        for arg, value in msgspec.msgpack.decode(row.value).items():
+        for arg, value in values.items():
             if arg == REDIRECT_SWITCH:
                 events.append(ConfigSetEvent(task=task, group='Scheduler', arg='Enable', value=value))
             else:
@@ -47,19 +79,20 @@ def redirect_events(rows):
 
 def config_redirect(config):
     """
-    Carry the values of the moved groups of a config over to their new tasks, once.
+    Carry the values of the moved groups of a config over to their new tasks, once,
+    and upgrade legacy hand-typed entity strings to typed select / filter-order values.
 
     Args:
         config (Config): Before its rows are cached
 
     Returns:
-        int: Values carried over
+        int: Values carried over / upgraded
     """
     if config.is_template_config:
         return 0
     table = AlasioConfigTable(config.config_name)
     events, old = redirect_events(table.select())
-    if not old:
+    if not events and not old:
         return 0
     done = 0
     for event in events:

@@ -1,6 +1,7 @@
 from tasks.grow.keywords import GrowConstant, GrowLine
 from tasks.kibo.keywords import KiboDna, KiboLabour, KiboPotential, KiboSpecies, KiboStarSoul, KiboTrainCost
 from tasks.kibo_planner import catalog
+from tasks.kibo_planner.model import slot_dna_i18n, slot_dna_options
 from tasks.planner.model import FRUIT, UNI
 
 
@@ -83,6 +84,37 @@ class TestRoutesCardsAndLabourCatalog:
         assert 533825 in ids  # 超凡
         assert len(ids) >= len(terms)
         assert KiboDna.instances[533821].cn == '全能'
+
+    def test_dna_filter_order_and_options_backward_compat(self):
+        # filter-order tuple of KiboDna_* names
+        terms, ids = catalog.resolve_dna_filter(
+            ('KiboDna_533821', 'KiboDna_533815', 'KiboDna_533818', 'KiboDna_533825', 'KiboDna_536026')
+        )
+        assert terms == ['全能', '无孔不入', '大力士', '超凡', '锐不可当']
+        assert ids == (533821, 533815, 533818, 533825, 536026)
+
+        # filter-order '>' string syntax and numeric IDs
+        terms_str, ids_str = catalog.resolve_dna_filter('KiboDna_533821 > KiboDna_533815 > 536026')
+        assert terms_str == ['全能', '无孔不入', '锐不可当']
+        assert ids_str == (533821, 533815, 536026)
+
+        # Empty forms
+        assert catalog.resolve_dna_filter(()) == ([], ())
+        assert catalog.resolve_dna_filter([]) == ([], ())
+        assert catalog.resolve_dna_filter('') == ([], ())
+        assert catalog.resolve_dna_filter(None) == ([], ())
+
+        # Options sorted by grade_score descending with unique i18n labels
+        opts = slot_dna_options()
+        assert len(opts) == len(KiboDna.instances)
+        scores = [KiboDna.find(name).grade_score for name in opts]
+        assert scores == sorted(scores, reverse=True)
+        for top_dna in ('KiboDna_533821', 'KiboDna_533815', 'KiboDna_533818', 'KiboDna_533825'):
+            assert opts.index(top_dna) < 25
+        labels = slot_dna_i18n('zh-CN')
+        assert labels['KiboDna_533821'] == '全能 (+639)'
+        assert labels['KiboDna_536026'] == '锐不可当 (+512)'
+        assert len(set(labels.values())) == len(labels)
 
     def test_labour_ranking_prefers_small_obtainable_species(self):
         for lid in sorted(KiboLabour.instances):

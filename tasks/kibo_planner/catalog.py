@@ -578,16 +578,58 @@ def best_labour_candidates(
     return [(sp, lo, score) for _, sp, lo, score in candidates[:limit]]
 
 
-def resolve_dna_filter(text: str) -> Tuple[List[str], Tuple[int, ...]]:
+def resolve_dna_filter(text) -> Tuple[List[str], Tuple[int, ...]]:
     """
-    Parse `'全能|无孔不入|大力士|超凡|锐不可当'` -> (terms, matching KiboDna ids).
+    Parse target DNA filter values into `(terms, matching KiboDna ids)`.
+
+    Accepts:
+    - `dt: filter-order` sequences of `KiboDna_*` names (or ints / `KiboDna` instances)
+    - `filter-order` strings (`'KiboDna_533821 > KiboDna_533815'`)
+    - Legacy pipe/comma/whitespace-separated Chinese strings (`'全能|无孔不入|大力士|超凡|锐不可当'`)
     """
     if not text:
         return [], ()
-    raw_terms = [t.strip() for t in re.split(r'[|,，、\s]+', text) if t.strip()]
+    if isinstance(text, KiboDna):
+        raw_items = [text]
+    elif isinstance(text, int):
+        raw_items = [text]
+    elif isinstance(text, str):
+        raw_items = [t.strip() for t in re.split(r'[>|,，、\s]+', text) if t.strip()]
+    else:
+        raw_items = []
+        for entry in text:
+            if isinstance(entry, str):
+                raw_items.extend(t.strip() for t in re.split(r'[>|,，、\s]+', entry) if t.strip())
+            elif entry is not None:
+                raw_items.append(entry)
+
+    terms: List[str] = []
     dna_ids: List[int] = []
     seen = set()
-    for term in raw_terms:
+    for item in raw_items:
+        exact = None
+        if isinstance(item, KiboDna):
+            exact = item
+        elif isinstance(item, int):
+            exact = KiboDna.instances.get(item)
+        elif isinstance(item, str):
+            if item.isdigit():
+                exact = KiboDna.instances.get(int(item))
+            elif item.startswith('KiboDna_'):
+                exact = KiboDna.find_or_none(item)
+
+        if exact is not None:
+            if exact.cn:
+                terms.append(exact.cn)
+            if exact.id not in seen:
+                seen.add(exact.id)
+                dna_ids.append(exact.id)
+            continue
+
+        term = str(item).strip()
+        if not term:
+            continue
+        terms.append(term)
         for dna in KiboDna.instances.values():
             if not dna.cn:
                 continue
@@ -595,7 +637,7 @@ def resolve_dna_filter(text: str) -> Tuple[List[str], Tuple[int, ...]]:
                 if dna.id not in seen:
                     seen.add(dna.id)
                     dna_ids.append(dna.id)
-    return raw_terms, tuple(dna_ids)
+    return terms, tuple(dna_ids)
 
 
 def shop_sources_for_item(item_key_tuple: tuple) -> Tuple[str, ...]:

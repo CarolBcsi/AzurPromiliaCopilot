@@ -101,13 +101,19 @@ class TestCustomButterflyFactorFarmAndTask:
         cfg = _make_isolated_config(tmp_path, monkeypatch, mode='custom')
         plan_save(cfg, Plan(time=100, player_level=70, stock={UNI: 500000, FRUIT: 10000}))
 
-        # Configure "杀蝶" Slot 1: 森彩灵蝶 boss_only x10 with DNA filter & training supply budget
+        # Configure "杀蝶" Slot 1: 森彩灵蝶 boss_only x10 with filter-order TargetDna & training supply budget
         slot1 = cfg.KiboPlannerSlot1
         slot1.Species = 'KiboSpecies_500185'
         slot1.GoalKind = 'factor_farm'
         slot1.TargetCount = 10
         slot1.RouteSource = 'boss_only'
-        slot1.TargetDna = '全能|无孔不入|大力士|超凡|锐不可当'
+        slot1.TargetDna = (
+            'KiboDna_533821',
+            'KiboDna_533815',
+            'KiboDna_533818',
+            'KiboDna_533825',
+            'KiboDna_536026',
+        )
         slot1.TrainAttempts = 2
 
         # Avoid SQLite task_delay write on synthetic template-derived Config
@@ -127,6 +133,7 @@ class TestCustomButterflyFactorFarmAndTask:
         assert g.kind == 'factor_farm'
         assert g.target_count == 10
         assert g.route_source == 'boss_only'
+        assert g.dna_ids == (533821, 533815, 533818, 533825, 536026)
         assert all(r.kind == 'boss' and r.boss_id == 1001004 for r in g.routes)
         assert g.card_tier == 'boss'
         assert saved.card_floors['boss'] >= 10 + 5  # >= 10 catches * expected + CardReserve(5)
@@ -143,6 +150,23 @@ class TestCustomButterflyFactorFarmAndTask:
         assert cfg.KiboPlanGoal1.Total == 10
         assert cfg.KiboPlanCards.Total == saved.card_floors['boss']
         assert cfg.KiboPlanAction.Eta
+
+    def test_custom_slot_accepts_legacy_pipe_target_dna_string(self, tmp_path, monkeypatch):
+        cfg = _make_isolated_config(tmp_path, monkeypatch, mode='custom')
+        plan_save(cfg, Plan(time=100, player_level=70, stock={UNI: 500000, FRUIT: 10000}))
+
+        slot1 = cfg.KiboPlannerSlot1
+        slot1.Species = 'KiboSpecies_500185'
+        slot1.GoalKind = 'factor_farm'
+        slot1.TargetCount = 3
+        slot1.RouteSource = 'boss_only'
+        slot1.TargetDna = '全能|无孔不入|大力士|超凡|锐不可当'
+
+        plan = synthesize_plan(cfg)
+        assert len(plan.goals) == 1
+        assert plan.goals[0].target_dna == ('全能', '无孔不入', '大力士', '超凡', '锐不可当')
+        assert 533821 in plan.goals[0].dna_ids
+        assert plan.catch_queue[0]['dna_filter'] == '全能|无孔不入|大力士|超凡|锐不可当'
 
     def test_empty_config_runs_cleanly_offline(self, tmp_path, monkeypatch):
         cfg = _make_isolated_config(tmp_path, monkeypatch, mode='auto')

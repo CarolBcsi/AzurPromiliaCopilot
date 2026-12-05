@@ -312,7 +312,7 @@ def _custom_slot_goals(
         train_attempts = max(0, int(getattr(group, 'TrainAttempts', 0) or 0))
         target_potential = max(0, int(getattr(group, 'TargetPotential', 0) or 0))
         route_source = getattr(group, 'RouteSource', 'auto') or 'auto'
-        dna_terms, dna_ids = catalog.resolve_dna_filter(getattr(group, 'TargetDna', '') or '')
+        dna_terms, dna_ids = catalog.resolve_dna_filter(getattr(group, 'TargetDna', ()) or ())
 
         include_family = kind != 'codex' and route_source != 'boss_only'
         routes = _to_routes(

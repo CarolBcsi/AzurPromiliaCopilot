@@ -223,8 +223,9 @@ KiboPlannerSlot1:
       value: 5
       range: 0~9
     TargetDna:
-      dt: input
-      value: ""
+      dt: filter-order
+      value: []
+      option: [ KiboDna_533821 ]
     RouteSource:
       value: auto
       option: [ auto, boss_only, wild_only, egg_only, all ]
@@ -253,8 +254,9 @@ KiboPlannerSlot2:
       value: 5
       range: 0~9
     TargetDna:
-      dt: input
-      value: ""
+      dt: filter-order
+      value: []
+      option: [ KiboDna_533821 ]
     RouteSource:
       value: auto
       option: [ auto, boss_only, wild_only, egg_only, all ]
@@ -283,8 +285,9 @@ KiboPlannerSlot3:
       value: 5
       range: 0~9
     TargetDna:
-      dt: input
-      value: ""
+      dt: filter-order
+      value: []
+      option: [ KiboDna_533821 ]
     RouteSource:
       value: auto
       option: [ auto, boss_only, wild_only, egg_only, all ]
@@ -313,8 +316,9 @@ KiboPlannerSlot4:
       value: 5
       range: 0~9
     TargetDna:
-      dt: input
-      value: ""
+      dt: filter-order
+      value: []
+      option: [ KiboDna_533821 ]
     RouteSource:
       value: auto
       option: [ auto, boss_only, wild_only, egg_only, all ]
@@ -343,8 +347,9 @@ KiboPlannerSlot5:
       value: 5
       range: 0~9
     TargetDna:
-      dt: input
-      value: ""
+      dt: filter-order
+      value: []
+      option: [ KiboDna_533821 ]
     RouteSource:
       value: auto
       option: [ auto, boss_only, wild_only, egg_only, all ]

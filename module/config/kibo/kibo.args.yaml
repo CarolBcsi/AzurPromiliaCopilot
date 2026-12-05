@@ -20,8 +20,9 @@ KiboCatch:
       value: 5
       range: 0~9999
     FarmSpecies:
-      dt: input
-      value: "森彩灵蝶"
+      value: KiboSpecies_500185
+      # option list is generated from KiboSource & WorldBoss, see module/config/gen.py
+      option: [ KiboSpecies_500185 ]
     FarmFamily: true
     FarmMethod:
       value: auto

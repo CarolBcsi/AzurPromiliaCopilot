@@ -71,3 +71,38 @@ class TestRedirect:
         produce.Scheduler.Enable = False
         Config._redirected.discard(old_config)
         assert Config(old_config, task='HomeProduce').Scheduler.Enable is False
+
+    def test_upgrade_legacy_kibo_farm_species_and_target_dna(self):
+        name = f'test_redirect_{uuid.uuid4().hex[:8]}'
+        table = AlasioConfigTable(name)
+        try:
+            table.upsert_row(
+                ConfigRow(
+                    task='KiboCatch',
+                    group='KiboCatch',
+                    value=msgspec.msgpack.encode({'FarmSpecies': '森彩灵蝶'}),
+                )
+            )
+            table.upsert_row(
+                ConfigRow(
+                    task='KiboPlanner',
+                    group='KiboPlannerSlot1',
+                    value=msgspec.msgpack.encode({'TargetDna': '全能|无孔不入'}),
+                )
+            )
+            Config._redirected.discard(name)
+            catch_cfg = Config(name, task='KiboCatch')
+            assert catch_cfg.KiboCatch.FarmSpecies == 'KiboSpecies_500185'
+
+            planner_cfg = Config(name, task='KiboPlanner')
+            assert planner_cfg.KiboPlannerSlot1.TargetDna == ('KiboDna_533821', 'KiboDna_533815')
+
+            # Idempotent after upgrade: no more redirect events emitted
+            events, old = redirect_events(table.select())
+            assert events == [] and old == []
+        finally:
+            Config._redirected.discard(name)
+            for suffix in ('', '-wal', '-shm'):
+                file = os.path.join(str(env.PROJECT_ROOT), 'config', f'{name}.db{suffix}')
+                if os.path.exists(file):
+                    os.remove(file)

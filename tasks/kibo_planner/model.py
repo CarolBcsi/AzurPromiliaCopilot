@@ -1,11 +1,12 @@
 """
 Data model and JSON persistence (`config/<name>.kibo_planner.json`) for KiboPlanner.
 """
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Tuple
 
 from module.config.config_file import ConfigFile
-from tasks.kibo.keywords import KiboSpecies
+from tasks.kibo.keywords import KiboDna, KiboSpecies
 from tasks.planner.model import key_item, key_text
 
 KIBO_PLANNER_SLOTS = tuple(f'KiboPlannerSlot{i}' for i in range(1, 6))
@@ -20,6 +21,30 @@ def slot_species_options() -> List[str]:
         key=lambda s: (-s.rarity, s.pet_group or 9999, s.id),
     )
     return [KIBO_SLOT_NONE] + [s.name for s in species]
+
+
+def slot_dna_options() -> List[str]:
+    """Ordered `filter-order` options for `KiboPlannerSlot1..5.TargetDna`, best grade_score first."""
+    dnas = sorted(
+        (d for d in KiboDna.instances.values() if d.cn),
+        key=lambda d: (-d.grade_score, -d.rarity, d.id),
+    )
+    return [d.name for d in dnas]
+
+
+def slot_dna_i18n(lang: str = 'zh-CN') -> Dict[str, str]:
+    """Display labels for `KiboPlannerSlot1..5.TargetDna` options (`name (+score)`)."""
+    dnas = [d for d in KiboDna.instances.values() if d.cn]
+    counts = Counter(d.text(lang) for d in dnas)
+    out: Dict[str, str] = {}
+    for dna in dnas:
+        label = dna.text(lang)
+        score = f'{dna.grade_score:+d}' if dna.grade_score else '0'
+        if counts[label] > 1:
+            out[dna.name] = f'{label} ({score}) #{dna.id}'
+        else:
+            out[dna.name] = f'{label} ({score})'
+    return out
 
 
 @dataclass

@@ -6,6 +6,7 @@ from module.config.config_file import ConfigFile
 from tasks.combat.boss_catch import BossCatchOutcome
 from tasks.kibo.farm import (
     FarmSpot,
+    farm_species_options,
     load_planner_catch_queue,
     parse_reborn_seconds,
     resolve_farm_spots,
@@ -37,6 +38,24 @@ class TestSpeciesResolution:
         # Exact single species mode excludes sibling evolution stages
         single = species_family('森彩灵蝶', include_family=False)
         assert [s.id for s in single] == [500185]
+        # String ID and sentinel values
+        assert resolve_species('500185') == KiboSpecies.find(500185)
+        assert resolve_species('KiboSpecies_500185') == KiboSpecies.find(500185)
+        assert resolve_species('_none') is None
+        assert resolve_species('any') is None
+
+    def test_farm_species_options_and_default(self):
+        options = farm_species_options()
+        assert len(options) >= 100
+        assert all(s.catchable and s.cn for s in options)
+        butterfly = KiboSpecies.find('KiboSpecies_500185')
+        assert butterfly in options
+        # Catchable WorldBosses appear near the top
+        assert options.index(butterfly) < 10
+        # Generated config default is the keyword name and resolves to 500185
+        cfg = Config('template', task='KiboCatch')
+        assert cfg.KiboCatch.FarmSpecies == 'KiboSpecies_500185'
+        assert resolve_species(cfg.KiboCatch.FarmSpecies) == butterfly
 
 
 class TestResolveFarmSpots:
@@ -262,14 +281,15 @@ class TestPlannerQueueAndModeDispatch:
         kibo.run()
         assert called == [('farm', '森彩灵蝶', 3, 'boss_only'), ('post', 3, 3)]
 
-        # Mode='farm' runs targeted farm directly
-        called.clear()
-        kibo.config.KiboCatch.Mode = 'farm'
-        kibo.config.KiboCatch.FarmSpecies = '森彩灵蝶'
-        kibo.config.KiboCatch.FarmMethod = 'boss_only'
-        kibo.config.KiboCatch.FarmCount = 5
-        kibo.run()
-        assert called == [('farm', '森彩灵蝶', 5, 'boss_only'), ('post', 5, 5)]
+        # Mode='farm' runs targeted farm with keyword name, numeric ID string, and legacy CN name
+        for raw_species in ('KiboSpecies_500185', '500185', '森彩灵蝶'):
+            called.clear()
+            kibo.config.KiboCatch.Mode = 'farm'
+            kibo.config.KiboCatch.FarmSpecies = raw_species
+            kibo.config.KiboCatch.FarmMethod = 'boss_only'
+            kibo.config.KiboCatch.FarmCount = 5
+            kibo.run()
+            assert called == [('farm', raw_species, 5, 'boss_only'), ('post', 5, 5)]
 
     def test_farm_wild_spot_never_provokes_fight_when_no_kibo_seen(self, monkeypatch):
         from tasks.kibo.farm import FarmSpot

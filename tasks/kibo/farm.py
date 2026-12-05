@@ -129,7 +129,7 @@ def resolve_species(spec):
     if spec is None:
         return None
     text = str(spec).strip()
-    if not text or text.lower() in ('none', 'any'):
+    if not text or text.lower() in ('none', '_none', 'any'):
         return None
     if text.isdigit():
         found = KiboSpecies.instances.get(int(text))
@@ -143,6 +143,36 @@ def resolve_species(spec):
     if boss is not None and boss.pet:
         return KiboSpecies.instances.get(boss.pet)
     return None
+
+
+def farm_species_options():
+    """
+    Catchable Kibo species with at least one boss, wild, or fight farm spot in
+    `KiboSource` or catchable `WorldBoss`.
+
+    Returns:
+        list[KiboSpecies]: Catchable WorldBoss species first, then by rarity desc, evolution family, id
+    """
+    boss_pets = {boss.pet for boss in WorldBoss.all() if is_boss_catchable(boss) and boss.pet}
+    ids = set()
+    for src in KiboSource.instances.values():
+        sp = KiboSpecies.instances.get(src.id)
+        if not (sp and sp.catchable and sp.cn):
+            continue
+        has_catchable_boss = any(
+            bid in WorldBoss.instances and is_boss_catchable(WorldBoss.instances[bid])
+            for bid in src.bosses
+        )
+        if src.wild or src.fights or has_catchable_boss:
+            ids.add(sp.id)
+    for sid in boss_pets:
+        sp = KiboSpecies.instances.get(sid)
+        if sp and sp.catchable and sp.cn:
+            ids.add(sp.id)
+    return sorted(
+        (KiboSpecies.instances[sid] for sid in ids),
+        key=lambda s: (0 if s.id in boss_pets else 1, -s.rarity, s.pet_group or 9999, s.id),
+    )
 
 
 def species_family(spec, include_family=True):
