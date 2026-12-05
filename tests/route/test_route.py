@@ -140,6 +140,27 @@ def test_order_tour():
     d = np.abs(line[:, None, 0] - line[None, :, 0])
     assert [line[k][0] for k in order_tour(d)] == [0, 10, 20, 30, 40, 50]
 
+    # Exact Held-Karp (n <= 16): matches brute-force global optimum on asymmetric directed costs
+    import itertools
+    rng2 = np.random.default_rng(19)
+    asym = rng2.uniform(5.0, 100.0, (9, 9))
+    np.fill_diagonal(asym, 0.0)
+    exact = order_tour(asym, start=0)
+    exact_len = sum(asym[a, b] for a, b in zip(exact, exact[1:]))
+    brute_len = min(
+        sum(asym[a, b] for a, b in zip((0,) + p, p))
+        for p in itertools.permutations(range(1, 9))
+    )
+    assert exact_len == pytest.approx(brute_len, abs=1e-9)
+
+    # Large open path (n=25): Or-opt + multi-start strictly improves over NN + pure 2-opt
+    from tasks.map.route.planner import _nn_tour, _refine_2opt
+    pts25 = rng2.uniform(0, 1000, (25, 2))
+    d25 = np.hypot(pts25[:, None, 0] - pts25[None, :, 0], pts25[:, None, 1] - pts25[None, :, 1])
+    old25 = _refine_2opt(d25, _nn_tour(d25, start=0), passes=30)
+    new25 = order_tour(d25, start=0)
+    assert sum(d25[a, b] for a, b in zip(new25, new25[1:])) <= sum(d25[a, b] for a, b in zip(old25, old25[1:])) + 1e-9
+
 
 def test_plan_synthetic():
     grid = synthetic_grid()

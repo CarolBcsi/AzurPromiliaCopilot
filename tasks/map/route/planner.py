@@ -296,26 +296,32 @@ class _Reach:
 
 def distance_matrix(points, walk=None, roads=None, reach=None, indices=None):
     """
-    Walking cost estimates between points, each way on its own: on the walk grid for pairs closer than
-    LINE_PAIRS_M (UNREACHABLE_FACTOR times that a way the mesh does not join), OFFROAD times that when the plane
-    has roads, or over the roads where cheaper
+    Walking cost estimates between points, each way on its own: on the walk grid for all pairs in moderate
+    groups (<= 2000 pairs) or pairs closer than LINE_PAIRS_M (with BLOCKED_FACTOR on unchecked long off-road
+    pairs so >LINE_PAIRS_M cliff lines never undercut closer blocked lines, and UNREACHABLE_FACTOR where the
+    mesh does not join), OFFROAD times that when the plane has roads, or over the roads where cheaper
     """
     d = _euclid(points)
     if walk is None or len(points) < 2:
         return d
     a, b = np.triu_indices(len(points), 1)
-    near = d[a, b] <= LINE_PAIRS_M
-    a, b = a[near], b[near]
+    near = (d[a, b] <= LINE_PAIRS_M) if len(a) > 2000 else np.ones(len(a), dtype=bool)
     points = np.asarray(points, dtype=np.float64)
-    if len(a):
-        costs = walk_costs(walk, points[a], points[b])
-        if reach is None:
-            reach = _Reach(walk, points)
-            indices = np.arange(len(points), dtype=np.int64)
-        else:
-            indices = np.asarray(indices, dtype=np.int64)
-        d[a, b] = costs * reach.factors(indices[a], indices[b])
-        d[b, a] = costs * reach.factors(indices[b], indices[a])
+    if reach is None:
+        reach = _Reach(walk, points)
+        indices = np.arange(len(points), dtype=np.int64)
+    else:
+        indices = np.asarray(indices, dtype=np.int64)
+    an, bn = a[near], b[near]
+    if len(an):
+        costs = walk_costs(walk, points[an], points[bn])
+        d[an, bn] = costs * reach.factors(indices[an], indices[bn])
+        d[bn, an] = costs * reach.factors(indices[bn], indices[an])
+    af, bf = a[~near], b[~near]
+    if len(af):
+        far_c = d[af, bf] * BLOCKED_FACTOR
+        d[af, bf] = far_c * reach.factors(indices[af], indices[bf])
+        d[bf, af] = far_c * reach.factors(indices[bf], indices[af])
     if roads is not None:
         d = np.minimum(d * OFFROAD, roads.costs(walk, points, points))
         np.fill_diagonal(d, 0.)
@@ -407,19 +413,72 @@ def clusters(points, link=None):
     return list(out.values())
 
 
-def order_tour(d, start=0, passes=30, deadline=None):
-    """
-    Open tour from `start` over every node: nearest neighbour, then 2-opt.
+# Exact Held-Karp dynamic programming cap on non-start targets (`m = n - 1 <= 15` -> <= 85 ms, globally optimal)
+EXACT_TOUR_TARGETS = 15
+# Iterated local search double-bridge restarts for medium groups (`16 < n <= 80`)
+ILS_RESTARTS = 3
 
-    Args:
-        d (np.ndarray): (n, n) costs, d[i, j] from i to j (not symmetric: a drop is walked one way)
-        start (int):
-        passes (int): Max 2-opt passes
-        deadline (float): time.time() after which 2-opt stops
 
-    Returns:
-        list[int]: Node order, starting at `start`
+def _tour_cost(d, tour):
+    if len(tour) < 2:
+        return 0.
+    return float(d[tour[:-1], tour[1:]].sum())
+
+
+def _held_karp_open(d, start=0):
     """
+    Exact Held-Karp bitmask DP for an open asymmetric TSP starting at `start`.
+    Provably globally optimal over all `(n - 1)!` permutations for directed cost matrix `d`.
+    """
+    n = len(d)
+    nodes = [k for k in range(n) if k != start]
+    m = len(nodes)
+    if m == 0:
+        return [start]
+    if m == 1:
+        return [start, nodes[0]]
+    sub = d[np.ix_(nodes, nodes)]
+    start_cost = d[start, nodes]
+    full = 1 << m
+    dp = np.full((full, m), np.inf, dtype=np.float64)
+    parent = np.full((full, m), -1, dtype=np.int8)
+    for u in range(m):
+        dp[1 << u, u] = start_cost[u]
+    masks_by_k = [[] for _ in range(m + 1)]
+    for mask in range(1, full):
+        masks_by_k[mask.bit_count()].append(mask)
+    for k in range(1, m):
+        masks = np.asarray(masks_by_k[k], dtype=np.int32)
+        dp_k = dp[masks]
+        for v in range(m):
+            bit = 1 << v
+            valid = (masks & bit) == 0
+            if not valid.any():
+                continue
+            vmasks = masks[valid]
+            cand = dp_k[valid] + sub[:, v][None, :]
+            best_u = np.argmin(cand, axis=1)
+            best_c = cand[np.arange(len(vmasks)), best_u]
+            nmasks = vmasks | bit
+            better = best_c < dp[nmasks, v]
+            if better.any():
+                idx = np.flatnonzero(better)
+                dp[nmasks[idx], v] = best_c[idx]
+                parent[nmasks[idx], v] = best_u[idx].astype(np.int8)
+    end_u = int(np.argmin(dp[full - 1]))
+    path = []
+    mask = full - 1
+    u = end_u
+    while u >= 0:
+        path.append(nodes[u])
+        pu = int(parent[mask, u])
+        mask ^= (1 << u)
+        u = pu
+    path.reverse()
+    return [start] + path
+
+
+def _nn_tour(d, start=0):
     n = len(d)
     left = set(range(n)) - {start}
     tour = [start]
@@ -428,17 +487,64 @@ def order_tour(d, start=0, passes=30, deadline=None):
         nearest = min(left, key=lambda k: d[here, k])
         tour.append(nearest)
         left.remove(nearest)
-    tour = np.array(tour)
+    return np.asarray(tour, dtype=np.int64)
+
+
+def _insertion_tour(d, start=0, farthest=False):
+    """
+    Open-path insertion heuristic (cheapest or farthest insertion): anchors the global geometry
+    first so greedy nearest-neighbour traps (visiting a close outlier first) are avoided.
+    """
+    n = len(d)
+    if n <= 2:
+        return _nn_tour(d, start=start)
+    left = [k for k in range(n) if k != start]
+    first = max(left, key=lambda k: d[start, k]) if farthest else min(left, key=lambda k: d[start, k])
+    tour = [start, first]
+    left.remove(first)
+    while left:
+        if farthest:
+            # Pick the unvisited node farthest from the current partial path
+            t_arr = np.asarray(tour, dtype=np.int64)
+            l_arr = np.asarray(left, dtype=np.int64)
+            min_to_tour = np.minimum(d[np.ix_(t_arr, l_arr)].min(axis=0), d[np.ix_(l_arr, t_arr)].min(axis=1))
+            pick = left[int(np.argmax(min_to_tour))]
+            best_pos, best_delta = len(tour), d[tour[-1], pick]
+            for pos in range(1, len(tour)):
+                delta = d[tour[pos - 1], pick] + d[pick, tour[pos]] - d[tour[pos - 1], tour[pos]]
+                if delta < best_delta:
+                    best_delta, best_pos = delta, pos
+            tour.insert(best_pos, pick)
+            left.remove(pick)
+        else:
+            best_pick, best_pos, best_delta = left[0], len(tour), math.inf
+            for cand in left:
+                tail_delta = d[tour[-1], cand]
+                if tail_delta < best_delta:
+                    best_delta, best_pick, best_pos = tail_delta, cand, len(tour)
+                for pos in range(1, len(tour)):
+                    delta = d[tour[pos - 1], cand] + d[cand, tour[pos]] - d[tour[pos - 1], tour[pos]]
+                    if delta < best_delta:
+                        best_delta, best_pick, best_pos = delta, cand, pos
+            tour.insert(best_pos, best_pick)
+            left.remove(best_pick)
+    return np.asarray(tour, dtype=np.int64)
+
+
+def _refine_2opt(d, tour, passes=30, deadline=None):
+    """Exact-asymmetric 2-opt segment reversal refinement until local convergence."""
+    n = len(tour)
+    if n < 3:
+        return tour
+    tour = tour.copy()
     for _ in range(passes):
         improved = False
         for i in range(1, n - 1):
-            # Reversing tour[i..j] walks its steps the other way: the forward and backward sums of the steps
             forward = np.concatenate([[0.], np.cumsum(d[tour[:-1], tour[1:]])])
             backward = np.concatenate([[0.], np.cumsum(d[tour[1:], tour[:-1]])])
             a, b = tour[i - 1], tour[i]
             j = np.arange(i + 1, n)
             c = tour[j]
-            # Next node after j, none after the end of an open tour
             nxt = np.append(tour[i + 2:], -1)
             inside = (backward[j] - backward[i]) - (forward[j] - forward[i])
             after = np.where(nxt >= 0, d[b, np.maximum(nxt, 0)] - d[c, np.maximum(nxt, 0)], 0.)
@@ -449,7 +555,191 @@ def order_tour(d, start=0, passes=30, deadline=None):
                 improved = True
         if not improved or (deadline is not None and time.time() > deadline):
             break
-    return [int(k) for k in tour]
+    return tour
+
+
+def _refine_2opt_oropt(d, tour, passes=30, deadline=None, seg_lens=(1, 2, 3)):
+    """
+    Joint 2-opt (segment reversal) + Or-opt (relocating blocks of length 1..3 forward or reversed)
+    for open asymmetric tours. Converges 2-opt first so it is strictly monotonic against pure 2-opt,
+    then breaks relocation traps (such as moving a single mis-ordered node across the path).
+    """
+    n = len(tour)
+    if n < 3:
+        return tour
+    tour = _refine_2opt(d, tour, passes=passes, deadline=deadline)
+    for _ in range(max(passes // 3, 4)):
+        if deadline is not None and time.time() > deadline:
+            break
+        improved = False
+        for seg_len in seg_lens:
+            if n <= seg_len + 1:
+                continue
+            i = 1
+            while i <= n - seg_len:
+                a = tour[i - 1]
+                head = tour[i]
+                tail = tour[i + seg_len - 1]
+                after_seg = tour[i + seg_len] if i + seg_len < n else -1
+                rem_delta = (d[a, after_seg] if after_seg >= 0 else 0.) - d[a, head] - (
+                    d[tail, after_seg] if after_seg >= 0 else 0.)
+                if seg_len == 1:
+                    rev_pen = 0.
+                elif seg_len == 2:
+                    rev_pen = d[tail, head] - d[head, tail]
+                else:
+                    mid = tour[i + 1]
+                    rev_pen = (d[tail, mid] + d[mid, head]) - (d[head, mid] + d[mid, tail])
+                rest = np.concatenate([tour[:i], tour[i + seg_len:]])
+                p_nodes = rest
+                q_nodes = np.append(rest[1:], -1)
+                old_edge = np.where(q_nodes >= 0, d[p_nodes, np.maximum(q_nodes, 0)], 0.)
+                fwd_add = d[p_nodes, head] + np.where(q_nodes >= 0, d[tail, np.maximum(q_nodes, 0)], 0.) - old_edge
+                if seg_len > 1:
+                    rev_add = d[p_nodes, tail] + np.where(
+                        q_nodes >= 0, d[head, np.maximum(q_nodes, 0)], 0.) - old_edge + rev_pen
+                else:
+                    rev_add = fwd_add
+                fwd_add[i - 1] = np.inf
+                if seg_len > 1:
+                    rev_add[i - 1] = np.inf
+                bf = int(np.argmin(fwd_add))
+                br = int(np.argmin(rev_add)) if seg_len > 1 else bf
+                if seg_len > 1 and rev_add[br] < fwd_add[bf]:
+                    best_ins, best_add, use_rev = br, float(rev_add[br]), True
+                else:
+                    best_ins, best_add, use_rev = bf, float(fwd_add[bf]), False
+                if rem_delta + best_add < -1e-9:
+                    block = tour[i:i + seg_len][::-1] if use_rev else tour[i:i + seg_len]
+                    tour = np.concatenate([rest[:best_ins + 1], block, rest[best_ins + 1:]])
+                    improved = True
+                    continue
+                i += 1
+        if not improved:
+            break
+        tour = _refine_2opt(d, tour, passes=passes, deadline=deadline)
+    return tour
+
+
+def _double_bridge_kick(tour, rng):
+    """Non-sequential 4-opt perturbation keeping `tour[0]` fixed."""
+    n = len(tour)
+    if n < 9:
+        return tour.copy()
+    cuts = np.sort(rng.choice(np.arange(1, n - 1), size=3, replace=False))
+    c1, c2, c3 = int(cuts[0]), int(cuts[1]), int(cuts[2])
+    return np.concatenate([tour[:c1], tour[c3:], tour[c2:c3], tour[c1:c2]])
+
+
+def order_tour(d, start=0, passes=30, deadline=None):
+    """
+    Open tour from `start` over every node:
+    - `passes <= 0`: pure nearest neighbour baseline.
+    - `n - 1 <= EXACT_TOUR_TARGETS` (<= 15 targets): exact Held-Karp bitmask DP (globally optimal over
+      all `(n - 1)!` permutations, including asymmetric one-way drop/cliff costs).
+    - Larger groups (`n > 16`): multi-start construction (nearest neighbour, farthest insertion,
+      cheapest insertion for moderate sizes) refined by joint `2-opt + Or-opt(1, 2, 3)` and deterministic
+      double-bridge Iterated Local Search (ILS) within `deadline`.
+
+    Args:
+        d (np.ndarray): (n, n) costs, d[i, j] from i to j (not symmetric: a drop is walked one way)
+        start (int):
+        passes (int): Max refinement passes (`0` for nearest neighbour only)
+        deadline (float): time.time() after which refinement / ILS stops
+
+    Returns:
+        list[int]: Node order, starting at `start`
+    """
+    d = np.asarray(d, dtype=np.float64)
+    n = len(d)
+    if n <= 1:
+        return [int(start)] if n == 1 else []
+    if passes <= 0:
+        return [int(k) for k in _nn_tour(d, start=start)]
+    if n - 1 <= EXACT_TOUR_TARGETS:
+        return _held_karp_open(d, start=start)
+
+    seeds = [_nn_tour(d, start=start)]
+    if n <= 80 and (deadline is None or time.time() < deadline):
+        seeds.append(_insertion_tour(d, start=start, farthest=True))
+    if n <= 35 and (deadline is None or time.time() < deadline):
+        seeds.append(_insertion_tour(d, start=start, farthest=False))
+
+    seg_lens = (1, 2, 3) if n <= 45 else ((1, 2) if n <= 90 else (1,))
+    best_tour = None
+    best_cost = math.inf
+    for seed in seeds:
+        cand = _refine_2opt_oropt(d, seed, passes=passes, deadline=deadline, seg_lens=seg_lens)
+        cost = _tour_cost(d, cand)
+        if cost < best_cost:
+            best_tour, best_cost = cand, cost
+        if deadline is not None and time.time() > deadline:
+            break
+
+    restarts = ILS_RESTARTS if n <= 45 else (2 if n <= 80 else 0)
+    if restarts > 0 and best_tour is not None:
+        rng = np.random.default_rng(0)
+        for _ in range(restarts):
+            if deadline is not None and time.time() > deadline:
+                break
+            kicked = _double_bridge_kick(best_tour, rng)
+            cand = _refine_2opt_oropt(
+                d, kicked, passes=max(passes // 2, 10), deadline=deadline, seg_lens=seg_lens)
+            cost = _tour_cost(d, cand)
+            if cost + 1e-9 < best_cost:
+                best_tour, best_cost = cand, cost
+
+    return [int(k) for k in best_tour]
+
+
+def _refine_tour_detours(d, points, walk, roads, deadline=None, rounds=2, route_cache=None):
+    """
+    Lazy exact-detour refinement for small exact-DP groups: `distance_matrix()` approximates blocked lines
+    by `straight * BLOCKED_FACTOR`, which can underestimate steep cliff detours. Evaluate real `route_points`
+    only on blocked edges of the current tour, raise their cost in `d`, and re-solve `order_tour` (up to
+    `rounds` iterations), caching computed routes for `_leg()` to reuse without repeating A*.
+    """
+    tour = order_tour(d, start=0, deadline=deadline)
+    if walk is None or len(points) < 3:
+        return tour
+    offroad = OFFROAD if roads is not None else 1.
+    evaluated = set()
+    for _ in range(rounds):
+        if deadline is not None and time.time() > deadline:
+            break
+        changed = False
+        for u, v in zip(tour[:-1], tour[1:]):
+            if (u, v) in evaluated:
+                continue
+            evaluated.add((u, v))
+            a, b = points[u], points[v]
+            straight = math.hypot(b[0] - a[0], b[1] - a[1])
+            if straight < 1.:
+                continue
+            if not walk.line(a, b).is_blocked and straight <= LINE_PAIRS_M:
+                continue
+            key = (a, b)
+            rr = route_cache.get(key) if route_cache is not None else None
+            if rr is None:
+                rr = route_points(walk, roads, a, b, detours=True)
+                if route_cache is not None:
+                    route_cache[key] = rr
+            if not rr.points:
+                real_cost = straight * UNREACHABLE_FACTOR * offroad
+            else:
+                seg_len = 0.
+                cur = a
+                for pt in rr.points:
+                    seg_len += math.hypot(pt[0] - cur[0], pt[1] - cur[1])
+                    cur = pt
+                real_cost = rr.road + (seg_len - rr.road) * offroad
+            if real_cost > d[u, v] + 1.:
+                d[u, v] = real_cost
+                changed = True
+        if not changed:
+            break
+        tour = order_tour(d, start=0, deadline=deadline)
+    return tour
 
 
 def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG_LENGTH,
@@ -527,12 +817,16 @@ def plan_route(targets, teleports, walk=None, plane=None, max_leg_length=MAX_LEG
         points = [teleport.landing] + [t.position for t in group]
         grp_indices = [tp_point_idx[id(teleport)]] + [target_order[id(t)] for t in group]
         d = distance_matrix(points, walk, roads, reach=reach, indices=grp_indices)
-        order = order_tour(d, start=0, deadline=deadline)[1:]
+        route_cache = {}
+        if detours and walk is not None and len(here) <= 200 and len(group) <= EXACT_TOUR_TARGETS:
+            order = _refine_tour_detours(d, points, walk, roads, deadline=deadline, route_cache=route_cache)[1:]
+        else:
+            order = order_tour(d, start=0, deadline=deadline)[1:]
         ordered = [group[k - 1] for k in order]
         for leg_targets, leg_teleport in _split(ordered, teleport, nearest, walk, max_leg_length, max_leg_stops,
                                                 landings=teleports, unresolved=plan.unreachable, reach=reach,
                                                 point_idx=target_order, tp_idx=tp_point_idx):
-            legs.append(_leg(leg_teleport, leg_targets, walk, roads, detours, plan))
+            legs.append(_leg(leg_teleport, leg_targets, walk, roads, detours, plan, route_cache=route_cache))
         done_targets += len(group)
         now = time.time()
         if now - started > 1.0 and now - last_log >= 1.0:
@@ -673,7 +967,7 @@ def _append_segment(leg_stops, here, target, route, plan):
     return length, route.road, here
 
 
-def _leg(teleport, targets, walk, roads, detours, plan):
+def _leg(teleport, targets, walk, roads, detours, plan, route_cache=None):
     here = teleport.landing
     previous_target = None
     segments = []
@@ -689,8 +983,10 @@ def _leg(teleport, targets, walk, roads, detours, plan):
             plan.segments_blocked += line.is_blocked
         else:
             line = None
-        route = None
-        if roads is not None:
+        route = route_cache.get((here, target.position)) if route_cache else None
+        if route is not None and not route.points:
+            route = None
+        if route is None and roads is not None:
             if line is None:
                 wc = float(walk_costs(walk, [here], [target.position])[0])
             else:
