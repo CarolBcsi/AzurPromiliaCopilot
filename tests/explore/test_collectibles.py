@@ -1,0 +1,533 @@
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+from alasio.base.image.imfile import image_load
+from alasio.base.timer import Timer
+from alasio.testing.screenshot import image
+
+from module.base.button import ClickButton
+from module.config.config import Config
+from module.config.config_file import ConfigFile
+from tasks.explore.collectibles import (
+    ASTRAXIOM_INTERACTIONS,
+    ASTRAXIOM_THRESHOLD,
+    COLLECTIBLE_EXPLORE_EXP,
+    DEFAULT_CATEGORIES,
+    FLIGHT_UNLOCK_EXP,
+    READABLE_INTERACTIONS,
+    READABLE_THRESHOLD,
+    WUMI_INTERACTIONS,
+    WUMI_THRESHOLD,
+    WorldCollectibles,
+    WorldExplore,
+    collectible_leg_value,
+    estimate_explore_level,
+    estimate_oculus_level,
+    explore_progress_summary,
+    normalize_categories,
+    parse_explore_level,
+)
+from tasks.map.interact import interact_ocr
+from tasks.map.keywords import Teleport
+from tasks.map.route.planner import RouteLeg, RouteStop, plan_route
+from tasks.map.route.record import RouteRecord
+from tasks.map.route.target import RouteTarget, select_targets
+from tasks.map.world.world import DONE, FAILED, SKIP, RouteRun
+from tests.sim import SimDevice
+
+WORLD_DAY = image_load('collection/base/world_day.webp')
+POPUP_REWARD = image_load('collection/base/popup_get_reward.webp')
+MENU_SCREEN = image_load('collection/base/menu.webp')
+# Synthetic dark fullscreen book reader overlay (no MENU_CLOSE/MENU_BACK -> tests BACK/ESC dismissal)
+BOOK_OVERLAY = np.full((720, 1280, 3), 24, dtype=np.uint8)
+
+
+class OverlaySimDevice(SimDevice):
+    """SimDevice whose screen transitions between world HUD, reward popup, menu close, and book overlay."""
+
+    def __init__(self, clock, states, close_on_click=(), close_on_back=()):
+        self.states = list(states)
+        self.close_on_click = set(close_on_click)
+        self.close_on_back = set(close_on_back)
+        super().__init__(clock)
+
+    @property
+    def state(self):
+        return self.states[0]
+
+    def _advance(self):
+        if len(self.states) > 1:
+            self.states.pop(0)
+
+    def render(self):
+        return {
+            'main': WORLD_DAY,
+            'reward': POPUP_REWARD,
+            'menu_book': MENU_SCREEN,
+            'esc_book': BOOK_OVERLAY,
+        }[self.state]
+
+    def on_click(self, button):
+        if self.state in self.close_on_click:
+            self._advance()
+
+    def on_key_back(self):
+        if self.state in self.close_on_back:
+            self._advance()
+
+
+def make_collectibles(device):
+    return WorldCollectibles(Config('template'), device=device)
+
+
+class TestCollectibleTargets:
+    def test_alias_and_categories(self):
+        assert WorldExplore is WorldCollectibles
+        assert normalize_categories(['astraxiom', 'wumi', 'astraxiom', 'readable']) == (
+            'astraxiom', 'wumi', 'readable')
+        assert normalize_categories(['chest', 'astraxiom']) == ('chest', 'astraxiom')
+        with pytest.raises(ValueError):
+            normalize_categories(['nonexistent'])
+
+    def test_exact_counts_across_planes(self):
+        # Plane 100000 (新芽山谷): 59 星律, 28 乌咪, 12 书籍, 67 宝箱
+        c100 = {cat: select_targets(100000, categories=[cat]) for cat in ('astraxiom', 'wumi', 'readable', 'chest')}
+        assert len(c100['astraxiom']) == 59
+        assert len(c100['wumi']) == 28
+        assert len(c100['readable']) == 12
+        assert len(c100['chest']) == 67
+
+        # Plane 101000 (弗利斯城邦): 46 星律, 33 乌咪, 31 书籍, 9 宝箱
+        c101 = {cat: select_targets(101000, categories=[cat]) for cat in ('astraxiom', 'wumi', 'readable', 'chest')}
+        assert len(c101['astraxiom']) == 46
+        assert len(c101['wumi']) == 33
+        assert len(c101['readable']) == 31
+        assert len(c101['chest']) == 9
+
+        # Combined across main open-world planes (100000 + 101000): 105 星律, 61 乌咪, 43 书籍
+        assert len(c100['astraxiom']) + len(c101['astraxiom']) == 105
+        assert len(c100['wumi']) + len(c101['wumi']) == 61
+        assert len(c100['readable']) + len(c101['readable']) == 43
+
+        # Including 200000 (夏露露村: 1 乌咪, 2 书籍): 105 星律, 62 乌咪, 45 书籍
+        c200_wumi = select_targets(200000, categories=['wumi'])
+        c200_read = select_targets(200000, categories=['readable'])
+        assert len(c100['wumi']) + len(c101['wumi']) + len(c200_wumi) == 62
+        assert len(c100['readable']) + len(c101['readable']) + len(c200_read) == 45
+
+    @image('base/world_day.webp')
+    def test_gate_and_record_filtering(self, main: WorldCollectibles, tmp_path):
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        main.nav_fly_has_stamina = False
+
+        # Plane 100000 default closed gates exclude 15 astraxiom and 2 wumi
+        t100_astr = main.collectible_targets(100000, record, categories=['astraxiom'])
+        t100_wumi = main.collectible_targets(100000, record, categories=['wumi'])
+        t100_read = main.collectible_targets(100000, record, categories=['readable'])
+        assert len(t100_astr) == 44
+        assert len(t100_wumi) == 26
+        assert len(t100_read) == 12
+
+        # None of the selected targets lie inside any closed WorldGate polygon
+        gates_100 = main.nav_gates_closed(100000)
+        assert gates_100
+        for target in t100_astr + t100_wumi + t100_read:
+            assert not any(g.covers(*target.position) for g in gates_100)
+
+        # Plane 101000 default closed gate excludes 1 readable
+        t101_astr = main.collectible_targets(101000, record, categories=['astraxiom'])
+        t101_wumi = main.collectible_targets(101000, record, categories=['wumi'])
+        t101_read = main.collectible_targets(101000, record, categories=['readable'])
+        assert len(t101_astr) == 46
+        assert len(t101_wumi) == 33
+        assert len(t101_read) == 30
+
+        # Marking targets done in RouteRecord permanently filters them out (reborn == '')
+        first_astr = t100_astr[0]
+        record.done(first_astr)
+        after = {t.object_id for t in main.collectible_targets(100000, record, categories=['astraxiom'])}
+        assert first_astr.object_id not in after
+        assert len(after) == 43
+
+        # Opening all story-gated WorldGates unlocks the gated collectibles
+        main.nav_condition = lambda _cond: True
+        unlocked_astr = main.collectible_targets(100000, record, categories=['astraxiom'])
+        # 59 total - 1 collected - any permanent gate without opens_at
+        assert len(unlocked_astr) > 43
+
+    @image('base/world_day.webp')
+    def test_flight_vs_ground_filtering_and_aerial_planning(self, main: WorldCollectibles, tmp_path):
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+
+        # Ground-only filter keeps conservative near-landing targets
+        ground_100 = main.collectible_targets(100000, record, categories=DEFAULT_CATEGORIES, allow_flight=False)
+        ground_101 = main.collectible_targets(101000, record, categories=DEFAULT_CATEGORIES, allow_flight=False)
+        assert 0 < len(ground_100) < 20
+        assert 0 < len(ground_101) < 25
+        assert {t.kind for t in ground_100} == {'astraxiom', 'wumi', 'readable'}
+        assert {t.kind for t in ground_101} == {'astraxiom', 'wumi', 'readable'}
+
+        # Confirmed no-stamina 3D flight unlocks all open high-altitude & clifftop collectibles
+        main.nav_fly_has_stamina = False
+        assert main.collectible_flight_enabled(100000)
+        flight_100 = main.collectible_targets(100000, record, categories=DEFAULT_CATEGORIES)
+        flight_101 = main.collectible_targets(101000, record, categories=DEFAULT_CATEGORIES)
+        assert len(flight_100) == 44 + 26 + 12 == 82
+        assert len(flight_101) == 46 + 33 + 30 == 109
+        assert len(flight_100) > len(ground_100) * 4
+        assert len(flight_101) > len(ground_101) * 4
+
+        # Fast 3D aerial route planning has zero unreachable stops on both planes
+        for plane, targets in ((100000, flight_100), (101000, flight_101)):
+            teleports = main.world_teleports(plane)
+            plan = plan_route(targets, teleports, plane=plane, walk=False, roads=False)
+            assert plan.unreachable == []
+            assert len(plan.targets) == len(targets)
+            assert plan.legs
+
+        # Stamina-bound glider disables 3D flight harvesting -> conservative ground targets
+        main.nav_fly_has_stamina = True
+        assert not main.collectible_flight_enabled(100000)
+        assert len(main.collectible_targets(100000, record, categories=DEFAULT_CATEGORIES)) == len(ground_100)
+
+        # Regionally locked flight disables 3D flight harvesting even with no-stamina mount
+        main.nav_fly_has_stamina = False
+        main._fly_plane_locked_set().add(100000)
+        assert not main.collectible_flight_enabled(100000)
+        assert main.collectible_flight_enabled(101000)
+
+    @image('base/world_day.webp')
+    def test_collect_plane_aerial_and_ground_downgrade(self, main: WorldCollectibles, tmp_path):
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        main.nav_fly_has_stamina = None
+        seen = []
+
+        def fake_route_run(plan, handler, **kwargs):
+            seen.append((plan, main._collect_aerial_pass, kwargs.get('enough')))
+            if main._collect_aerial_pass:
+                # Simulate mid-run detection of stamina-bound glider -> enough() stops aerial pass
+                main.nav_fly_has_stamina = True
+                assert kwargs['enough']() is True
+                return RouteRun(aborted='enough')
+            return RouteRun(done=len(plan.targets))
+
+        main.route_run = fake_route_run
+        run = main.collect_plane(100000, record, categories=DEFAULT_CATEGORIES, limit=Timer(600).start())
+        assert len(seen) == 2
+        aerial_plan, was_aerial_1, _ = seen[0]
+        ground_plan, was_aerial_2, _ = seen[1]
+        assert was_aerial_1 is True and was_aerial_2 is False
+        assert aerial_plan.unreachable == []
+        assert len(aerial_plan.targets) == 82
+        assert 0 < len(ground_plan.targets) < len(aerial_plan.targets)
+        assert run.done == len(ground_plan.targets)
+
+    @image('base/world_day.webp')
+    def test_route_thresholds_and_leg_value(self, main: WorldCollectibles):
+        assert main.route_threshold(RouteStop(position=(0, 0), kind='astraxiom')) == ASTRAXIOM_THRESHOLD
+        assert main.route_threshold(RouteStop(position=(0, 0), kind='readable')) == READABLE_THRESHOLD
+        assert main.route_threshold(RouteStop(position=(0, 0), kind='wumi')) == WUMI_THRESHOLD
+        assert main.route_threshold(RouteStop(position=(0, 0), kind='chest')) == main.STOP_THRESHOLD
+
+        # A leg with astraxiom (15 exp) scores higher than an equal-length leg with readable (0 exp -> 5 tie-break)
+        tp = Teleport.find(1000001)
+        astr_stop = RouteStop(position=(0, 0), kind='astraxiom',
+                              target=RouteTarget((0, 0), 'astraxiom', 1, 8001700, 100000))
+        read_stop = RouteStop(position=(0, 0), kind='readable',
+                              target=RouteTarget((0, 0), 'readable', 2, 171041, 100000))
+        leg_astr = RouteLeg(teleport=tp, stops=[astr_stop], length=100.)
+        leg_read = RouteLeg(teleport=tp, stops=[read_stop], length=100.)
+        assert collectible_leg_value(leg_astr) > collectible_leg_value(leg_read)
+
+
+class TestAerialFallback:
+    @image('base/world_day.webp')
+    def test_aerial_fallback_clear_and_distance_and_gates(self, main: WorldCollectibles):
+        main.nav_fly_has_stamina = False
+        locked = Teleport.find(1000012)  # 残迹深涧
+        nearby = Teleport.find(1000001)  # 狼嚎平原
+        target_pos = (nearby.landing[0] + 25., nearby.landing[1] + 25.)
+        main.teleport_locked.add(locked)
+
+        # Nearby target within FLY_MAX_DIST and clear of gates -> teleports to nearest unlocked landing
+        teleported = []
+        main.teleport = lambda tp: teleported.append(tp) or True
+        main.nav_flight_clear_of_gates = lambda plane_id, a, b: True
+        chosen = main.route_fallback(locked, target_pos)
+        assert chosen == nearby
+        assert teleported == [nearby]
+
+        # If nearest candidate crosses a closed gate, skip it and pick the next unobstructed landing
+        teleported.clear()
+        main.nav_flight_clear_of_gates = lambda plane_id, a, b: a != nearby.landing
+        chosen2 = main.route_fallback(locked, target_pos)
+        assert chosen2 is not None and chosen2 is not False and chosen2 != nearby
+
+        # If every candidate crosses a closed gate -> return False (skip leg), NOT None (do not abort whole map)
+        main.nav_flight_clear_of_gates = lambda plane_id, a, b: False
+        assert main.route_fallback(locked, target_pos) is False
+
+        # Target farther than FLY_MAX_DIST from every landing -> False
+        main.nav_flight_clear_of_gates = lambda plane_id, a, b: True
+        assert main.route_fallback(locked, (99999., 99999.)) is False
+
+        # Ground-only mode skips locked leg cleanly (FALLBACK_METRES = 0.)
+        main.nav_fly_has_stamina = True
+        assert main.route_fallback(locked, target_pos) is False
+
+
+class TestStopHandlers:
+    def test_wumi_and_readable_interaction_patterns(self):
+        # Verify exact WorldInteraction keywords match expected HUD texts
+        wumi_ocr = interact_ocr(WUMI_INTERACTIONS)
+        assert wumi_ocr.after_process('与乌咪互动') == '与{0}互动'
+        assert any(k.cn == '调查' for k in WUMI_INTERACTIONS)
+        assert any(k.cn == '抚摸' for k in WUMI_INTERACTIONS)
+        assert any(k.cn == '查看' for k in WUMI_INTERACTIONS)
+
+        assert any(k.id == 4150 and k.cn == '阅读' for k in READABLE_INTERACTIONS)
+        assert any(k.id == 10030 and k.cn == '阅读' for k in READABLE_INTERACTIONS)
+        assert any(k.id == 10031 and k.cn == '织补星律' for k in ASTRAXIOM_INTERACTIONS)
+
+    def test_astraxiom_auto_collect_and_popup_and_prompt(self, clock):
+        stop = RouteStop(position=(-443.5, -362.5), kind='astraxiom',
+                         target=RouteTarget((-443.5, -362.5), 'astraxiom', 400271, 8001700, 100000))
+
+        # 1) Proximity auto-collect on approach (no prompt row, stays on page_main)
+        dev = OverlaySimDevice(clock, ['main'])
+        main = make_collectibles(dev)
+        main.interact_row = lambda kw: None
+        assert main.collect_stop(stop) == DONE
+        assert main.collected_counts['astraxiom'] == 1
+
+        # 2) Proximity pickup triggers brief reward popup -> handled via ui_additional() back to page_main
+        dev = OverlaySimDevice(clock, ['reward', 'main'], close_on_click={'reward'})
+        main = make_collectibles(dev)
+        ui_calls = []
+        orig_ui_add = main.ui_additional
+
+        def spy_ui_add():
+            res = orig_ui_add()
+            ui_calls.append(res)
+            return res
+
+        main.ui_additional = spy_ui_add
+        assert main.collect_stop(stop) == DONE
+        assert True in ui_calls
+        assert dev.state == 'main'
+        assert main.collected_counts['astraxiom'] == 1
+
+        # 3) Explicit prompt row shown -> tapped via interact_until_gone
+        dev = OverlaySimDevice(clock, ['main'])
+        main = make_collectibles(dev)
+        fake_btn = ClickButton((780, 350, 840, 380), name='ASTRAXIOM_ROW')
+        main.interact_row = lambda kw: fake_btn
+        mock_until = MagicMock(return_value=True)
+        main.interact_until_gone = mock_until
+        assert main.collect_stop(stop) == DONE
+        mock_until.assert_called_once()
+        assert mock_until.call_args.args[0] == ASTRAXIOM_INTERACTIONS
+
+    def test_wumi_interact_and_popup_and_stuck(self, clock):
+        stop = RouteStop(position=(-120.2, -894.9), kind='wumi',
+                         target=RouteTarget((-120.2, -894.9), 'wumi', 300044, 6021230, 100000))
+
+        # 1) Row tapped until gone + follow-up reward popup dismissed via ui_additional()
+        dev = OverlaySimDevice(clock, ['main', 'reward', 'main'], close_on_click={'reward'})
+        main = make_collectibles(dev)
+
+        def fake_until_gone(kw, **kwargs):
+            assert kw == WUMI_INTERACTIONS
+            dev._advance()  # tapping wumi opens a follow-up reward popup
+            return True
+
+        main.interact_until_gone = fake_until_gone
+        assert main.collect_stop(stop) == DONE
+        assert dev.state == 'main'
+        assert main.collected_counts['wumi'] == 1
+
+        # 2) Row stays stuck -> FAILED
+        dev = OverlaySimDevice(clock, ['main'])
+        main = make_collectibles(dev)
+        fake_btn = ClickButton((780, 350, 840, 380), name='WUMI_ROW')
+        main.interact_until_gone = lambda kw, **kwargs: False
+        main.interact_row = lambda kw: fake_btn
+        assert main.collect_stop(stop) == FAILED
+        assert main.collected_counts['wumi'] == 0
+
+        # 3) Proximity-triggered / already collected (no row) -> DONE
+        dev = OverlaySimDevice(clock, ['main'])
+        main = make_collectibles(dev)
+        main.interact_until_gone = lambda kw, **kwargs: False
+        main.interact_row = lambda kw: None
+        assert main.collect_stop(stop) == DONE
+        assert main.collected_counts['wumi'] == 1
+
+    def test_readable_menu_close_and_back_esc_and_missing(self, clock):
+        stop = RouteStop(position=(56.5, -343.1), kind='readable',
+                         target=RouteTarget((56.5, -343.1), 'readable', 903211, 171041, 100000))
+        read_btn = ClickButton((780, 350, 840, 380), name='READ_ROW')
+
+        # 1) Taps 阅读 -> opens overlay with MENU_CLOSE X -> closes -> reward popup -> back to page_main -> DONE
+        dev = OverlaySimDevice(clock, ['main', 'menu_book', 'reward', 'main'],
+                               close_on_click={'main', 'menu_book', 'reward'})
+        main = make_collectibles(dev)
+        main.interact_row = lambda kw: read_btn if dev.state == 'main' else None
+        assert main.collect_stop(stop) == DONE
+        assert dev.state == 'main'
+        assert main.collected_counts['readable'] == 1
+
+        # 2) Taps 阅读 -> opens custom fullscreen book overlay -> closed cleanly with key_back() (ESC/BACK) -> DONE
+        dev = OverlaySimDevice(clock, ['main', 'esc_book', 'main'],
+                               close_on_click={'main'}, close_on_back={'esc_book'})
+        main = make_collectibles(dev)
+        main.interact_row = lambda kw: read_btn if dev.state == 'main' else None
+        assert main.collect_stop(stop) == DONE
+        assert dev.state == 'main'
+        assert 'BACK' in dev.keys
+        assert main.collected_counts['readable'] == 1
+
+        # 3) No 阅读 row shown -> FAILED
+        dev = OverlaySimDevice(clock, ['main'])
+        main = make_collectibles(dev)
+        main.interact_row = lambda kw: None
+        assert main.collect_stop(stop) == FAILED
+        assert main.collected_counts['readable'] == 0
+
+        # 4) Overlay refuses to close -> bounded timeout returns FAILED (never hangs)
+        dev = OverlaySimDevice(clock, ['main', 'esc_book'], close_on_click={'main'})
+        main = make_collectibles(dev)
+        main.BOOK_CLOSE_TIMEOUT = 2.5
+        main.interact_row = lambda kw: read_btn if dev.state == 'main' else None
+        assert main.collect_stop(stop) == FAILED
+
+    def test_chest_delegation_and_record_integration(self, clock, tmp_path):
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        dev = OverlaySimDevice(clock, ['main'])
+        main = make_collectibles(dev)
+
+        chest_target = select_targets(100000, categories=['chest'])[0]
+        stop = RouteStop(position=chest_target.position, kind='chest', target=chest_target)
+        main.chest_open = MagicMock(return_value=DONE)
+
+        assert main.collect_stop(stop) == DONE
+        main.chest_open.assert_called_once_with(stop)
+        assert main.collected_counts['chest'] == 1
+
+        # Unknown stop kind skips cleanly
+        assert main.collect_stop(RouteStop(position=(0, 0), kind='unknown_kind')) == SKIP
+
+        # RouteRecord marks completed collectibles permanently done
+        astr_target = select_targets(100000, categories=['astraxiom'])[0]
+        record.done(astr_target)
+        assert not record.available(astr_target)
+        assert record.entries[astr_target.key]['until'] is None
+
+
+class TestExploreProgressSummary:
+    def test_progress_math_100000_and_101000(self, tmp_path):
+        record = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+
+        # Fresh plane 100000 (新芽山谷)
+        p100 = explore_progress_summary(100000, record)
+        assert p100.plane == 100000
+        assert p100.categories['astraxiom'].total == 59
+        assert p100.categories['astraxiom'].collected == 0
+        assert p100.categories['astraxiom'].remaining == 59
+        assert p100.categories['astraxiom'].open_remaining == 44
+        assert p100.categories['astraxiom'].gated_remaining == 15
+        assert p100.categories['wumi'].total == 28
+        assert p100.categories['wumi'].open_remaining == 26
+        assert p100.categories['wumi'].gated_remaining == 2
+        assert p100.categories['readable'].total == 12
+        assert p100.categories['chest'].total == 67
+        assert p100.collected_exp == 0
+        assert p100.remaining_exp == 59 * COLLECTIBLE_EXPLORE_EXP['astraxiom'] + 28 * COLLECTIBLE_EXPLORE_EXP['wumi']
+        assert p100.remaining_exp == 1305
+        assert p100.open_remaining_exp == 44 * 15 + 26 * 15 == 1050
+        assert p100.flight_unlock_exp == FLIGHT_UNLOCK_EXP[100000] == 1100
+        assert p100.flight_unlock_ratio == 0.0
+        assert not p100.flight_unlocked_estimate
+        assert p100.estimated_level == 0
+        assert p100.oculus_required == 56
+        assert p100.oculus_level == 0
+
+        # Collect 20 astraxiom, 10 wumi, 5 readable, 3 chest; fail 1 astraxiom (must NOT count as collected)
+        astr_list = select_targets(100000, categories=['astraxiom'])
+        wumi_list = select_targets(100000, categories=['wumi'])
+        read_list = select_targets(100000, categories=['readable'])
+        chest_list = select_targets(100000, categories=['chest'])
+        for t in astr_list[:20]:
+            record.done(t)
+        record.failed(astr_list[20])
+        for t in wumi_list[:10]:
+            record.done(t)
+        for t in read_list[:5]:
+            record.done(t)
+        for t in chest_list[:3]:
+            record.done(t)
+
+        mid = explore_progress_summary(100000, record)
+        assert mid.categories['astraxiom'].collected == 20
+        assert mid.categories['astraxiom'].remaining == 39
+        assert mid.categories['wumi'].collected == 10
+        assert mid.categories['wumi'].remaining == 18
+        assert mid.categories['readable'].collected == 5
+        assert mid.categories['readable'].remaining == 7
+        assert mid.categories['chest'].collected == 3
+        assert mid.categories['chest'].remaining == 64
+        assert mid.collected_exp == 20 * 15 + 10 * 15 == 450
+        assert mid.remaining_exp == 1305 - 450 == 855
+        assert abs(mid.flight_unlock_ratio - 450 / 1100) < 1e-9
+        # 3+3+4+5+5 = 20 -> oculus lv 5
+        assert mid.oculus_level == 5
+        assert not mid.flight_unlocked_estimate
+
+        # With base_exp from activated teleports (e.g. 650 -> 1100 total), Lv 2 flight unlock reached
+        with_nodes = explore_progress_summary(100000, record, base_exp=650)
+        assert with_nodes.estimated_exp == 1100
+        assert with_nodes.flight_unlock_ratio == 1.0
+        assert with_nodes.flight_unlocked_estimate is True
+        assert with_nodes.estimated_level == 2
+
+        # Plane 101000 (弗利斯城邦): collecting all 46 astraxiom + 33 wumi exceeds 1040 flight threshold & maxes oculus
+        rec101 = RouteRecord(ConfigFile('apc', 'route101', folder=str(tmp_path)))
+        for t in select_targets(101000, categories=['astraxiom', 'wumi']):
+            rec101.done(t)
+        p101 = explore_progress_summary(101000, rec101)
+        assert p101.collected_exp == 46 * 15 + 33 * 15 == 1185
+        assert p101.flight_unlock_exp == 1040
+        assert p101.flight_unlocked_estimate is True
+        assert p101.flight_unlock_ratio == 1.0
+        assert p101.estimated_level == 2
+        assert p101.oculus_required == 32
+        assert p101.oculus_level == 7
+        assert 'ExploreProgress(' in str(p101)
+
+    def test_level_and_oculus_estimators(self):
+        assert estimate_explore_level(100000, 0) == 0
+        assert estimate_explore_level(100000, 549) == 0
+        assert estimate_explore_level(100000, 550) == 1
+        assert estimate_explore_level(100000, 1100) == 2
+        assert estimate_explore_level(100000, 6820) == 10
+        assert estimate_explore_level(101000, 1040) == 2
+        assert estimate_explore_level(101000, 6440) == 10
+
+        assert estimate_oculus_level(100000, 2) == 0
+        assert estimate_oculus_level(100000, 3) == 1
+        assert estimate_oculus_level(100000, 56) == 10
+        assert estimate_oculus_level(101000, 32) == 7
+
+        assert parse_explore_level('探索度lv2') == 2
+        assert parse_explore_level('探索度 lv 1') == 1
+        assert parse_explore_level('等级10') == 10
+        assert parse_explore_level('采集物') is None
+
+    @image('map/bigmap/open.webp')
+    def test_bigmap_explore_level_100000(self, main: WorldCollectibles):
+        assert main.bigmap_explore_level() == 2
+
+    @image('map/bigmap/fris_zoom15.webp')
+    def test_bigmap_explore_level_101000(self, main: WorldCollectibles):
+        assert main.bigmap_explore_level() == 1

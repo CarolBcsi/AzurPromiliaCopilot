@@ -1,0 +1,844 @@
+"""
+Open-world collectible harvesting (星律 / 乌咪 / 书籍 / 野外宝箱) and exploration milestone tracking.
+
+All collectible placements come from the game data (`assets/map/<plane>/objects.json`, generated from
+`worldmap_<scene>` + `world_spawner`):
+- `astraxiom` (星律, spawner 8001700, objectType 37): 59 on 新芽山谷 (100000), 46 on 弗利斯城邦 (101000) -> 105 total.
+  Uses proximity interaction 10040 (range 1.5 m, auto-collect on approach); each grants 15 map exploration EXP
+  (explore.json exploreType 7) and feeds the regional 星律 shrine (explore_oculus: 56 for 100000, 32 for 101000).
+- `wumi` (乌咪, spawner 6021230, objectType 163, blueprint 300037): 28 on 100000, 33 on 101000 (+1 in 200000 夏露露村).
+  Uses proximity trigger 1006 (range 3.0 m) / blueprint interaction rows (调查 / 抚摸 / 查看 / 与{0}互动); each grants
+  15 map exploration EXP (explore.json exploreType 7).
+- `readable` (书籍 / 信件 / 泥板书, objectType 13): 12 on 100000, 31 on 101000 (+2 in 200000 夏露露村).
+  Uses WorldInteraction 4150 / 10030 (阅读, range 1.5 m); opens the book reader overlay, which is closed back to
+  page_main cleanly.
+- `chest` (野外宝箱, optional delegation to ChestOpen): 67 on 100000, 9 on 101000 (+8 in 200000).
+
+None of these categories respawn (`reborn == ''`), so `RouteRecord.done()` permanently records collected objects.
+When 3D flight is enabled (`nav_fly_plane_allowed(plane)` and `nav_fly_has_stamina is not True`), all open
+non-gated collectibles — including clifftops and rooftops — are planned via fast direct 3D aerial routing
+(`plan_route(..., walk=False, roads=False)`), while `World.route_start()` automatically checks `nav_has_roof_above`
+to route underground/cave collectibles along 3D mesh-layered ground paths. Without flight, safe near-landing
+height and ground-walk filtering (`COLLECTIBLE_HEIGHT_LIMIT`, `COLLECTIBLE_WALK`) is applied.
+"""
+import math
+import re
+from dataclasses import dataclass
+from typing import Dict, Iterable, Optional
+
+from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
+from alasio.ext.cache import cached_property
+from alasio.logger import logger
+
+from assets.base.page.asset import MENU_CLOSE
+from module.base.button import ClickButton
+from module.ocr.ocr import Ocr
+from tasks.chest.chest import CHEST_HEIGHT_LIMIT, CHEST_WALK, ChestOpen, node_heights, reachable
+from tasks.combat.field import FieldCombat, FieldWorldGuard
+from tasks.map.keywords import (
+    MapPlane,
+    WorldInteraction_2,
+    WorldInteraction_3,
+    WorldInteraction_39,
+    WorldInteraction_70,
+    WorldInteraction_114,
+    WorldInteraction_4109,
+    WorldInteraction_4111,
+    WorldInteraction_4114,
+    WorldInteraction_4150,
+    WorldInteraction_4401,
+    WorldInteraction_6000,
+    WorldInteraction_10030,
+    WorldInteraction_10031,
+)
+from tasks.map.keywords.classes import closed_gates
+from tasks.map.route.planner import plan_route, route_points
+from tasks.map.route.record import RouteRecord
+from tasks.map.route.roads import OFFROAD, load_roads
+from tasks.map.route.target import select_targets
+from tasks.map.route.walk import load_walk
+from tasks.map.world.world import DONE, FAILED, SKIP
+
+# Open-world planes with exploration milestones, walk grids, and minimaps
+COLLECTIBLE_PLANES = (100000, 101000)
+# Default collectible categories harvested by WorldCollectibles
+DEFAULT_CATEGORIES = ('astraxiom', 'wumi', 'readable')
+# All collectible categories tracked by explore_progress_summary()
+PROGRESS_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'chest')
+
+# Ground-only safety bounds when 3D flight is unavailable (matches Chest's conservative filter)
+COLLECTIBLE_HEIGHT_LIMIT = CHEST_HEIGHT_LIMIT
+COLLECTIBLE_WALK = CHEST_WALK
+
+# Arrival thresholds (metres): match the exact interactRange of each category in world_interact.json
+# - astraxiom interact 10040: range 1.5 m (auto-collect on approach)
+# - readable interact 4150 / 10030: range 1.5 m (阅读)
+# - wumi interact 1006: range 3.0 m
+ASTRAXIOM_THRESHOLD = 1.2
+READABLE_THRESHOLD = 1.2
+WUMI_THRESHOLD = 1.8
+
+# Matching WorldInteraction rows from world_interact.json / tasks/map/keywords/interaction.py
+ASTRAXIOM_INTERACTIONS = [
+    WorldInteraction_10031,  # 织补星律 (range 6.0)
+    WorldInteraction_2,      # 调查 (range 2.0)
+    WorldInteraction_3,      # 调查 (range 2.0)
+    WorldInteraction_39,     # 调查 (range 3.0)
+]
+WUMI_INTERACTIONS = [
+    WorldInteraction_2,      # 调查 (range 2.0)
+    WorldInteraction_3,      # 调查 (range 2.0)
+    WorldInteraction_39,     # 调查 (range 3.0)
+    WorldInteraction_70,     # 调查 (range 3.0)
+    WorldInteraction_114,    # 抚摸 (range 3.5)
+    WorldInteraction_4111,   # 调查 (range 3.0)
+    WorldInteraction_4114,   # 查看 (range 2.0)
+    WorldInteraction_4401,   # 调查 (range 3.0)
+    WorldInteraction_6000,   # 与{0}互动 (range 5.0, matches e.g. 与乌咪互动)
+]
+READABLE_INTERACTIONS = [
+    WorldInteraction_4150,   # 阅读 (range 1.5, primary worldmap interactOption)
+    WorldInteraction_10030,  # 阅读 (range 1.5, alternate worldmap interactOption)
+    WorldInteraction_4109,   # 阅读 (range 3.0)
+    WorldInteraction_2,      # 调查 (fallback)
+    WorldInteraction_3,      # 调查 (fallback)
+    WorldInteraction_39,     # 调查 (fallback)
+    WorldInteraction_4114,   # 查看 (fallback)
+]
+
+# Exploration EXP per collectible object (tables-3325092/explore.json, exploreType 7 filler 101):
+# - astraxiom (objectType 37, 星律): 15 exp
+# - wumi (objectType 163, 发现乌咪): 15 exp
+# - readable (书籍): 0 map explore exp (grants library codex entry + statusReward items)
+# - chest (野外宝箱): 0 map explore exp in explore.json (grants weekly quest progress + loot)
+COLLECTIBLE_EXPLORE_EXP = {
+    'astraxiom': 15,
+    'wumi': 15,
+    'readable': 0,
+    'chest': 0,
+}
+
+# Per-level exploration EXP step costs (tables-3325092/explore_map_reward.json)
+# Plane 100000 (mapId 100 新芽山谷): Lv 1=550, Lv 2=550 (cum 1100 -> 新芽山谷飞行解锁), ..., Lv 10 cum 6820
+# Plane 101000 (mapId 101 弗利斯城邦): Lv 1=520, Lv 2=520 (cum 1040 -> 弗利斯飞行解锁), ..., Lv 10 cum 6440
+EXPLORE_LEVEL_STEPS = {
+    100000: (550, 550, 660, 660, 660, 660, 770, 770, 770, 770),
+    101000: (520, 520, 620, 620, 620, 620, 730, 730, 730, 730),
+}
+FLIGHT_UNLOCK_LEVEL = 2
+FLIGHT_UNLOCK_EXP = {
+    plane: sum(steps[:FLIGHT_UNLOCK_LEVEL])
+    for plane, steps in EXPLORE_LEVEL_STEPS.items()
+}
+
+# 星律 shrine submission costs per level (tables-3325092/explore_oculus.json):
+# - Plane 100000 (region 100): 10 levels, 56 total 星律 needed (59 exist on plane)
+# - Plane 101000 (region 101): 7 levels, 32 total 星律 needed (46 exist on plane)
+OCULUS_LEVEL_COSTS = {
+    100000: (3, 3, 4, 5, 5, 6, 7, 7, 8, 8),
+    101000: (3, 4, 4, 5, 5, 5, 6),
+}
+
+# Bigmap right-side 探索度 button (verified on collection/map/bigmap/open.webp & fris_zoom15.webp)
+BIGMAP_EXPLORE_BUTTON = ClickButton((1196, 466, 1248, 518), name='BIGMAP_EXPLORE')
+OCR_BIGMAP_EXPLORE = Ocr((1175, 500, 1278, 535), name='OCR_BIGMAP_EXPLORE')
+_EXPLORE_LV_RE = re.compile(r'(?:lv\.?|等级)\s*(\d+)', re.IGNORECASE)
+
+
+def normalize_categories(categories: Iterable[str]) -> tuple:
+    """
+    Validate and deduplicate collectible categories while preserving caller order.
+    """
+    out = []
+    for cat in categories:
+        if cat not in PROGRESS_CATEGORIES:
+            raise ValueError(f'Unknown collectible category: {cat!r} (expected one of {PROGRESS_CATEGORIES})')
+        if cat not in out:
+            out.append(cat)
+    return tuple(out)
+
+
+def parse_explore_level(text: str) -> Optional[int]:
+    """
+    Parse the bigmap 探索度 badge text (e.g. '探索度lv2', '探索度 lv 1') into its integer level.
+    """
+    match = _EXPLORE_LV_RE.search(str(text or ''))
+    return int(match.group(1)) if match else None
+
+
+def estimate_explore_level(plane, exp: int) -> int:
+    """
+    Estimated regional exploration level reached by `exp` cumulative exploration points.
+    """
+    pid = MapPlane.find(plane).id
+    steps = EXPLORE_LEVEL_STEPS.get(pid, ())
+    level = 0
+    total = 0
+    for step in steps:
+        total += step
+        if exp < total:
+            break
+        level += 1
+    return level
+
+
+def estimate_oculus_level(plane, astraxiom_collected: int) -> int:
+    """
+    Number of 星律 shrine levels (explore_oculus.json) unlockable with `astraxiom_collected`.
+    """
+    pid = MapPlane.find(plane).id
+    costs = OCULUS_LEVEL_COSTS.get(pid, ())
+    level = 0
+    needed = 0
+    for cost in costs:
+        needed += cost
+        if astraxiom_collected < needed:
+            break
+        level += 1
+    return level
+
+
+def collectible_walk(target, teleports, walk, roads, limit=COLLECTIBLE_WALK) -> float:
+    """
+    Shortest ground walk cost from any usable teleport landing to `target`, in road metres
+    (off-road metres weighted by `OFFROAD`). Returns `inf` if unreachable or farther than `OFFROAD * limit`.
+    """
+    best = math.inf
+    max_cost = OFFROAD * limit
+    ordered = sorted(
+        ((math.dist(tp.landing, target.position), tp) for tp in teleports),
+        key=lambda item: item[0],
+    )
+    for dist, teleport in ordered:
+        if dist > max_cost or dist >= best:
+            break
+        route = route_points(walk, roads, teleport.landing, target.position)
+        if not route.points:
+            continue
+        best = min(best, route.road + OFFROAD * route.offroad)
+    return best
+
+
+def collectible_leg_value(leg, record=None) -> float:
+    """
+    Estimated exploration yield per minute of a leg: prioritizes legs dense with exploration-EXP
+    collectibles (星律 / 乌咪 = 15 EXP each) so time-limited runs unlock regional flight fastest.
+    """
+    minutes = (leg.length / 6. + len(leg.targets) * 5. + 10.) / 60.
+    score = 0.
+    for target in leg.targets:
+        weight = record.weight(target) if record is not None else 1.
+        base = COLLECTIBLE_EXPLORE_EXP.get(target.kind, 0) or 5
+        score += base * weight
+    return score / max(minutes, 1e-6)
+
+
+@dataclass(frozen=True)
+class CategoryProgress:
+    """Collected and remaining counts for one collectible category on a plane."""
+    category: str
+    total: int
+    collected: int
+    remaining: int
+    open_remaining: int
+    gated_remaining: int
+    unreachable: int
+    exp_per_item: int
+    collected_exp: int
+    remaining_exp: int
+    open_remaining_exp: int
+
+
+@dataclass(frozen=True)
+class ExploreProgress:
+    """Regional collectible completion and exploration milestone progress on one plane."""
+    plane: int
+    plane_cn: str
+    categories: Dict[str, CategoryProgress]
+    collected_exp: int
+    remaining_exp: int
+    open_remaining_exp: int
+    total_collectible_exp: int
+    base_exp: int
+    estimated_exp: int
+    flight_unlock_exp: int
+    flight_unlock_ratio: float
+    flight_unlocked_estimate: bool
+    estimated_level: int
+    oculus_collected: int
+    oculus_required: int
+    oculus_level: int
+
+    def __str__(self):
+        parts = [f'{cat}={p.collected}/{p.total}(open_left={p.open_remaining})'
+                 for cat, p in self.categories.items()]
+        flight = f'{self.estimated_exp}/{self.flight_unlock_exp} ({self.flight_unlock_ratio:.0%})' \
+            if self.flight_unlock_exp else 'n/a'
+        return (f'ExploreProgress({self.plane_cn}: {", ".join(parts)}, '
+                f'exp={self.estimated_exp}, flight={flight}, lv~{self.estimated_level}, '
+                f'oculus={self.oculus_collected}/{self.oculus_required} lv{self.oculus_level})')
+
+
+def _is_collected(record, target) -> bool:
+    if record is None:
+        return False
+    entry = record.entries.get(target.key)
+    if not entry:
+        return False
+    return entry.get('status') == 'done' or bool(entry.get('taken'))
+
+
+def _is_unreachable(record, target) -> bool:
+    if record is None:
+        return False
+    entry = record.entries.get(target.key)
+    return bool(entry) and entry.get('status') == 'unreachable' and not record.available(target)
+
+
+def explore_progress_summary(plane, record, gates=None, base_exp: int = 0) -> ExploreProgress:
+    """
+    Compute collected & remaining counts per collectible category (`astraxiom`, `wumi`, `readable`, `chest`),
+    estimated exploration points, regional flight-unlock progress, and 星律 shrine level for `plane`.
+
+    Args:
+        plane (MapPlane | int | str): Target plane (e.g. 100000 or 101000)
+        record (RouteRecord | None): Account route record
+        gates (Iterable[WorldGate] | None): Closed gates of the plane; when None, uses default closed gates
+            with unknown story conditions (`closed_gates(plane, lambda _: None)`)
+        base_exp (int): Optional extra exploration EXP already earned from other sources (e.g. teleports)
+
+    Returns:
+        ExploreProgress:
+    """
+    plane_obj = MapPlane.find(plane)
+    pid = plane_obj.id
+    closed = list(closed_gates(pid, lambda _: None) if gates is None else gates)
+
+    categories: Dict[str, CategoryProgress] = {}
+    collected_exp = 0
+    remaining_exp = 0
+    open_remaining_exp = 0
+
+    for cat in PROGRESS_CATEGORIES:
+        targets = select_targets(pid, categories=[cat])
+        total = len(targets)
+        collected = 0
+        open_remaining = 0
+        gated_remaining = 0
+        unreachable = 0
+        for target in targets:
+            if _is_collected(record, target):
+                collected += 1
+                continue
+            if _is_unreachable(record, target):
+                unreachable += 1
+            if any(g.covers(*target.position) for g in closed):
+                gated_remaining += 1
+            else:
+                open_remaining += 1
+        remaining = total - collected
+        exp_each = COLLECTIBLE_EXPLORE_EXP.get(cat, 0)
+        cat_collected_exp = collected * exp_each
+        cat_remaining_exp = remaining * exp_each
+        cat_open_remaining_exp = open_remaining * exp_each
+        collected_exp += cat_collected_exp
+        remaining_exp += cat_remaining_exp
+        open_remaining_exp += cat_open_remaining_exp
+        categories[cat] = CategoryProgress(
+            category=cat,
+            total=total,
+            collected=collected,
+            remaining=remaining,
+            open_remaining=open_remaining,
+            gated_remaining=gated_remaining,
+            unreachable=unreachable,
+            exp_per_item=exp_each,
+            collected_exp=cat_collected_exp,
+            remaining_exp=cat_remaining_exp,
+            open_remaining_exp=cat_open_remaining_exp,
+        )
+
+    estimated_exp = max(int(base_exp), 0) + collected_exp
+    flight_exp = FLIGHT_UNLOCK_EXP.get(pid, 0)
+    flight_ratio = min(estimated_exp / flight_exp, 1.0) if flight_exp > 0 else 1.0
+    flight_unlocked = estimated_exp >= flight_exp if flight_exp > 0 else True
+    oculus_collected = categories['astraxiom'].collected
+    oculus_required = sum(OCULUS_LEVEL_COSTS.get(pid, ()))
+
+    return ExploreProgress(
+        plane=pid,
+        plane_cn=plane_obj.cn,
+        categories=categories,
+        collected_exp=collected_exp,
+        remaining_exp=remaining_exp,
+        open_remaining_exp=open_remaining_exp,
+        total_collectible_exp=collected_exp + remaining_exp,
+        base_exp=max(int(base_exp), 0),
+        estimated_exp=estimated_exp,
+        flight_unlock_exp=flight_exp,
+        flight_unlock_ratio=flight_ratio,
+        flight_unlocked_estimate=flight_unlocked,
+        estimated_level=estimate_explore_level(pid, estimated_exp),
+        oculus_collected=oculus_collected,
+        oculus_required=oculus_required,
+        oculus_level=estimate_oculus_level(pid, oculus_collected),
+    )
+
+
+class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
+    """
+    Open-world collectible harvester for 星律 (`astraxiom`), 乌咪 (`wumi`), 书籍 (`readable`),
+    and optional `chest` delegation across open-world planes `(100000, 101000)`.
+    """
+    # Opportunistically open random field chests encountered while on foot
+    WORLD_CHESTS = True
+    # Ground-only mode skips legs whose teleport is locked rather than walking across cliffs;
+    # aerial mode overrides route_fallback() to allow direct 3D flight legs within FLY_MAX_DIST
+    FALLBACK_METRES = 0.
+    # None outside collect_plane(); bool while a pass is active so route_fallback() matches the active pass
+    _collect_aerial_pass: Optional[bool] = None
+
+    # Stop handler timing parameters
+    ASTRAXIOM_WAIT = 1.5
+    ASTRAXIOM_SETTLE = 1.0
+    WUMI_ROW_WAIT = 3.0
+    WUMI_RETAP = 2.5
+    WUMI_TAPS = 3
+    WUMI_SETTLE = 1.5
+    READABLE_ROW_WAIT = 3.0
+    READABLE_RETAP = 2.0
+    READABLE_TAPS = 3
+    READABLE_SETTLE = 1.0
+    COLLECT_TAPS = 3
+    COLLECT_RETAP = 2.5
+    OVERLAY_CLOSE_TIMEOUT = 8.0
+    BOOK_CLOSE_TIMEOUT = 10.0
+    OVERLAY_BACK_INTERVAL = 2.0
+
+    @cached_property
+    def collected_counts(self) -> Dict[str, int]:
+        """Per-category collectible counts completed in this run."""
+        return {cat: 0 for cat in PROGRESS_CATEGORIES}
+
+    def route_threshold(self, stop):
+        """
+        Tighter arrival radius for collectibles whose interaction range is 1.5 m (`astraxiom`, `readable`)
+        or 3.0 m (`wumi`). `World.route_walk()` automatically slows to walk speed for the final metres.
+        """
+        kind = stop.target.kind if stop.target is not None else stop.kind
+        if kind == 'astraxiom':
+            return ASTRAXIOM_THRESHOLD
+        if kind == 'readable':
+            return READABLE_THRESHOLD
+        if kind == 'wumi':
+            return WUMI_THRESHOLD
+        return super().route_threshold(stop)
+
+    def collectible_flight_enabled(self, plane) -> bool:
+        """
+        Whether 3D aerial harvesting is enabled on `plane`: regional flight must be allowed
+        (`nav_fly_plane_allowed(plane)`) and the mount must not be a stamina-bound glider
+        (`nav_fly_has_stamina is not True`). Respects an explicit ground-only pass (`_collect_aerial_pass is False`).
+        """
+        if self._collect_aerial_pass is False:
+            return False
+        pid = MapPlane.find(plane).id
+        if not self.nav_fly_plane_allowed(plane=pid):
+            return False
+        if self.nav_fly_has_stamina is True:
+            return False
+        return True
+
+    def collectible_targets(self, plane, record, categories=DEFAULT_CATEGORIES, allow_flight=None):
+        """
+        Select uncollected targets of `categories` on `plane`.
+        - Filters already-collected or temporarily cooling-down targets via `RouteRecord`.
+        - Strictly excludes targets covered by closed `WorldGate` polygons (`nav_gates_closed(plane)`).
+        - When 3D flight is enabled (`allow_flight`), unlocks all open non-gated collectibles including
+          high-altitude / clifftop placements (`World.route_start()` still automatically routes under-roof
+          collectibles on 3D mesh layers via `nav_has_roof_above`).
+        - Without flight, keeps the conservative near-landing height & ground-walk filter (`COLLECTIBLE_HEIGHT_LIMIT`,
+          `COLLECTIBLE_WALK`), matching `Chest`.
+
+        Returns:
+            list[RouteTarget]:
+        """
+        cats = normalize_categories(categories)
+        if not cats:
+            return []
+        plane_obj = MapPlane.find(plane)
+        pid = plane_obj.id
+        if allow_flight is None:
+            allow_flight = self.collectible_flight_enabled(pid)
+
+        gates = self.nav_gates_closed(pid)
+        selected = select_targets(pid, categories=cats)
+        if record is not None:
+            selected = record.filter(selected)
+        candidates = [t for t in selected if not any(g.covers(*t.position) for g in gates)]
+
+        if allow_flight:
+            targets = candidates
+        else:
+            teleports = self.world_teleports(pid)
+            heights = node_heights(pid)
+            walk = load_walk(pid)
+            roads = load_roads(pid) if walk is not None else None
+            max_cost = OFFROAD * COLLECTIBLE_WALK
+            targets = [
+                t for t in candidates
+                if reachable(t, teleports, heights, limit=COLLECTIBLE_HEIGHT_LIMIT)
+                and collectible_walk(t, teleports, walk, roads, limit=COLLECTIBLE_WALK) <= max_cost
+            ]
+
+        mode = '3d-flight' if allow_flight else 'ground'
+        logger.attr('CollectibleTargets', f'{plane_obj.cn} ({mode}, {",".join(cats)}): {len(targets)}')
+        return targets
+
+    def route_fallback(self, teleport, position):
+        """
+        When a leg's teleport turns out locked:
+        - With 3D flight active on the plane, fall back to the nearest unlocked landing within `FLY_MAX_DIST`
+          whose aerial chord is clear of closed `WorldGate` polygons.
+        - Without flight, delegate to `World.route_fallback` (`FALLBACK_METRES = 0.` skips the locked leg).
+        """
+        plane = teleport.arrival_plane
+        if not self.collectible_flight_enabled(plane):
+            return super().route_fallback(teleport, position)
+        from tasks.map.bigmap.bigmap import nearest_teleport
+        tried = set()
+        blocked_by_gate = False
+        while 1:
+            candidate = nearest_teleport(plane, position, exclude=self.teleport_locked | tried)
+            if candidate is None:
+                if blocked_by_gate:
+                    logger.info(f'Leg of {teleport.cn} skipped: every nearby landing crosses a closed gate')
+                    return False
+                logger.warning(f'No activated teleport on {MapPlane.find(plane).cn}')
+                return None
+            dist = math.dist(candidate.landing, position)
+            if dist > self.FLY_MAX_DIST:
+                logger.info(f'Leg of {teleport.cn} skipped: nearest landing {candidate.cn} is {dist:.0f} m away')
+                return False
+            if not self.nav_flight_clear_of_gates(plane.id, candidate.landing, position):
+                logger.info(f'Leg of {teleport.cn} skipped: aerial path from {candidate.cn} crosses a closed gate')
+                blocked_by_gate = True
+                tried.add(candidate)
+                continue
+            if self.teleport(candidate):
+                return candidate
+            tried.add(candidate)
+
+    def close_overlay_to_main(self, timeout=None, settle=1.0) -> bool:
+        """
+        Dismiss any modal overlay (book reader, discovery/reward popup, guide card, or brief dialog)
+        until the world HUD (`is_in_main()`) stays settled.
+
+        Returns:
+            bool: True if returned cleanly to `page_main`, False on timeout
+        """
+        deadline = Timer(self.OVERLAY_CLOSE_TIMEOUT if timeout is None else timeout, count=4).start()
+        settle_timer = Timer(settle, count=2)
+        back_timer = Timer(self.OVERLAY_BACK_INTERVAL).start()
+        for _ in self.loop():
+            if self.is_in_main():
+                settle_timer.start()
+                if settle_timer.reached():
+                    return True
+                continue
+            settle_timer.clear()
+            if deadline.reached():
+                logger.warning('WorldCollectibles: overlay did not close back to page_main in time')
+                return False
+            if self.ui_additional():
+                back_timer.reset()
+                continue
+            if self.handle_popup_cancel():
+                back_timer.reset()
+                continue
+            if self.appear_then_click(MENU_CLOSE, interval=1.5):
+                back_timer.reset()
+                continue
+            if self.handle_ui_back(interval=1.5):
+                back_timer.reset()
+                continue
+            if back_timer.reached():
+                logger.info('WorldCollectibles: closing overlay with BACK/ESC')
+                self.device.key_back()
+                back_timer.reset()
+        return False
+
+    def collect_astraxiom(self, stop) -> str:
+        """
+        Collect a 星律 (`astraxiom`, spawner 8001700, proximity interact 10040 at 1.5 m).
+        Auto-collects on approach; if an interaction row (`织补星律` / `调查`) is shown, taps it until gone.
+        Handles any brief reward/unlock popup cleanly back to `page_main`.
+        """
+        logger.info(f'Collect astraxiom at {stop}')
+        wait_timer = Timer(self.ASTRAXIOM_WAIT, count=2).start()
+        for _ in self.loop():
+            if not self.is_in_main():
+                if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.ASTRAXIOM_SETTLE):
+                    return FAILED
+                self.collected_counts['astraxiom'] += 1
+                return DONE
+
+            if self.interact_row(ASTRAXIOM_INTERACTIONS) is not None:
+                ok = self.interact_until_gone(
+                    ASTRAXIOM_INTERACTIONS,
+                    wait=self.ASTRAXIOM_WAIT,
+                    taps=self.COLLECT_TAPS,
+                    retap=self.COLLECT_RETAP,
+                    settle=self.ASTRAXIOM_SETTLE,
+                )
+                self.device.screenshot()
+                if not self.is_in_main():
+                    if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.ASTRAXIOM_SETTLE):
+                        return FAILED
+                if ok or self.interact_row(ASTRAXIOM_INTERACTIONS) is None:
+                    self.collected_counts['astraxiom'] += 1
+                    return DONE
+                logger.warning(f'Astraxiom at {stop}: interaction row stays')
+                return FAILED
+
+            if wait_timer.reached():
+                self.collected_counts['astraxiom'] += 1
+                return DONE
+        return DONE
+
+    def collect_wumi(self, stop) -> str:
+        """
+        Collect a 乌咪 (`wumi`, spawner 6021230, blueprint 300037).
+        Checks matching `WUMI_INTERACTIONS` rows (调查 / 抚摸 / 查看 / 与{0}互动) and taps until gone,
+        handling follow-up dialogs or reward popups via `ui_additional()` / `close_overlay_to_main()`.
+        If no row appears (proximity trigger 1006 fired on approach or already discovered before), settles cleanly.
+        """
+        logger.info(f'Collect wumi at {stop}')
+        if not self.is_in_main():
+            if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE):
+                return FAILED
+            self.collected_counts['wumi'] += 1
+            return DONE
+
+        tapped = self.interact_until_gone(
+            WUMI_INTERACTIONS,
+            wait=self.WUMI_ROW_WAIT,
+            taps=self.WUMI_TAPS,
+            retap=self.WUMI_RETAP,
+            settle=self.WUMI_SETTLE,
+        )
+        self.device.screenshot()
+        if not self.is_in_main():
+            if not self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE):
+                return FAILED
+        if tapped:
+            self.collected_counts['wumi'] += 1
+            return DONE
+        if self.interact_row(WUMI_INTERACTIONS) is not None:
+            logger.warning(f'Wumi at {stop}: interaction row stays')
+            return FAILED
+        logger.info(f'Wumi at {stop}: no row, auto-triggered or collected before')
+        self.collected_counts['wumi'] += 1
+        return DONE
+
+    def collect_readable(self, stop) -> str:
+        """
+        Read a world book/letter/tablet (`readable`, WorldInteraction 4150 / 10030 `阅读`).
+        Taps the `阅读` / `调查` row, then closes the book reader overlay cleanly via close/back/ESC
+        until `is_in_main()` settles, and returns `DONE`.
+        """
+        logger.info(f'Collect readable at {stop}')
+        wait_timer = Timer(self.READABLE_ROW_WAIT, count=3).start()
+        retap_timer = Timer(self.READABLE_RETAP)
+        settle_timer = Timer(self.READABLE_SETTLE, count=2)
+        tapped = 0
+        opened_overlay = False
+
+        for _ in self.loop():
+            if not self.is_in_main():
+                opened_overlay = True
+                break
+
+            row = self.interact_row(READABLE_INTERACTIONS)
+            if row is not None:
+                settle_timer.clear()
+                if tapped and not retap_timer.reached():
+                    continue
+                if tapped >= self.READABLE_TAPS:
+                    logger.warning(f'Readable at {stop}: row stays after {tapped} taps')
+                    return FAILED
+                self.device.click(row)
+                tapped += 1
+                retap_timer.reset()
+                continue
+
+            if tapped:
+                settle_timer.start()
+                if settle_timer.reached():
+                    break
+                continue
+
+            if wait_timer.reached():
+                logger.warning(f'Readable at {stop}: no 阅读 row found')
+                return FAILED
+
+        if opened_overlay or not self.is_in_main():
+            if not self.close_overlay_to_main(timeout=self.BOOK_CLOSE_TIMEOUT, settle=self.READABLE_SETTLE):
+                logger.warning(f'Readable at {stop}: book reader overlay did not close')
+                return FAILED
+
+        self.collected_counts['readable'] += 1
+        return DONE
+
+    def collect_stop(self, stop) -> str:
+        """
+        Dispatch a route stop to its category-specific collectible handler.
+        """
+        kind = stop.target.kind if stop.target is not None else stop.kind
+        if kind == 'astraxiom':
+            return self.collect_astraxiom(stop)
+        if kind == 'wumi':
+            return self.collect_wumi(stop)
+        if kind == 'readable':
+            return self.collect_readable(stop)
+        if kind == 'chest':
+            result = self.chest_open(stop)
+            if result == DONE:
+                self.collected_counts['chest'] += 1
+            return result
+        logger.warning(f'WorldCollectibles: unsupported stop kind {kind!r} at {stop}')
+        return SKIP
+
+    def explore_progress_summary(self, plane, record, base_exp: int = 0) -> ExploreProgress:
+        """
+        Regional collectible & exploration milestone progress for `plane`, accounting for this
+        account's currently closed `WorldGate`s.
+        """
+        pid = MapPlane.find(plane).id
+        return explore_progress_summary(pid, record, gates=self.nav_gates_closed(pid), base_exp=base_exp)
+
+    def bigmap_explore_level(self) -> Optional[int]:
+        """
+        Read the current plane's exploration level from the 探索度 badge on `page_bigmap`
+        (right column above 世界地图, e.g. '探索度lv2' -> 2).
+
+        Pages:
+            in: page_bigmap
+        """
+        for result in OCR_BIGMAP_EXPLORE.detect_and_ocr(self.device.image):
+            level = parse_explore_level(result.ocr_text)
+            if level is not None:
+                logger.attr('BigmapExploreLevel', level)
+                return level
+        return None
+
+    def collect_plane(self, plane, record, categories=DEFAULT_CATEGORIES, limit=None, allow_flight=None):
+        """
+        Harvest configured collectible categories on `plane`.
+        Plans a pure 3D aerial route (`walk=False, roads=False`) when 3D flight is enabled (with automatic
+        mid-run downgrade to safe ground harvesting if flight turns out regionally locked or stamina-bound).
+        """
+        plane_obj = MapPlane.find(plane)
+        pid = plane_obj.id
+        cats = normalize_categories(categories)
+        teleports = self.world_teleports(pid)
+        if not teleports:
+            logger.warning(f'WorldCollectibles: no usable teleports on {plane_obj.cn}')
+            return None
+
+        def _run_pass(flying: bool):
+            targets = self.collectible_targets(pid, record, categories=cats, allow_flight=flying)
+            if not targets:
+                return None
+            if flying:
+                plan = plan_route(targets, teleports, plane=pid, walk=False, roads=False)
+            else:
+                plan = plan_route(targets, teleports, walk=self.nav_walk(pid), plane=pid)
+            plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+
+            prev = self._collect_aerial_pass
+            self._collect_aerial_pass = flying
+            try:
+                def _enough():
+                    if flying and (not self.nav_fly_plane_allowed(plane=pid)
+                                   or self.nav_fly_has_stamina is True):
+                        logger.info(f'WorldCollectibles aerial pass on {plane_obj.cn}: '
+                                    f'flight unavailable, stopping aerial pass')
+                        return True
+                    return False
+
+                return self.route_run(plan, self.collect_stop, record=record, deadline=limit, enough=_enough)
+            finally:
+                self._collect_aerial_pass = prev
+
+        use_flight = self.collectible_flight_enabled(pid) if allow_flight is None else bool(allow_flight)
+        if use_flight:
+            run = _run_pass(flying=True)
+            if run is not None:
+                logger.info(f'Collectibles on {plane_obj.cn} (3d-flight): {run}')
+            # If flight turned out regionally locked or stamina-bound mid-run, fall back to safe ground pass
+            if (allow_flight is None
+                    and run is not None
+                    and run.aborted == 'enough'
+                    and (limit is None or not limit.reached())):
+                run_ground = _run_pass(flying=False)
+                if run_ground is not None:
+                    logger.info(f'Collectibles on {plane_obj.cn} (ground fallback): {run_ground}')
+                    return run_ground
+            return run
+
+        run = _run_pass(flying=False)
+        if run is not None:
+            logger.info(f'Collectibles on {plane_obj.cn} (ground): {run}')
+        return run
+
+    def _run_options(self):
+        """
+        Read planes, categories, and time limit from `config.WorldExplore` when wired,
+        falling back cleanly to `config.Explore` and defaults before config generation.
+        """
+        cfg = getattr(self.config, 'WorldExplore', None)
+        if cfg is not None:
+            planes = getattr(cfg, 'Planes', None) or COLLECTIBLE_PLANES
+            categories = list(getattr(cfg, 'Categories', None) or DEFAULT_CATEGORIES)
+            if getattr(cfg, 'IncludeChests', False) and 'chest' not in categories:
+                categories.append('chest')
+            minutes = getattr(cfg, 'TimeLimit', 30)
+            return planes, normalize_categories(categories), minutes
+
+        explore_cfg = getattr(self.config, 'Explore', None)
+        planes = getattr(explore_cfg, 'Planes', None) or COLLECTIBLE_PLANES
+        minutes = getattr(explore_cfg, 'TimeLimit', 30)
+        return planes, DEFAULT_CATEGORIES, minutes
+
+    @alasio_task('WorldExplore')
+    def run(self):
+        planes, categories, minutes = self._run_options()
+        record = RouteRecord.for_config(self.config.config_name)
+        teleports = self.world_teleports_load()
+        limit = Timer(minutes * 60).start()
+        for cat in PROGRESS_CATEGORIES:
+            self.collected_counts[cat] = 0
+
+        for name in planes:
+            plane = MapPlane.find(name).id
+            if plane not in COLLECTIBLE_PLANES:
+                continue
+            if limit.reached():
+                break
+            if not self.bigmap_plane_set(plane):
+                logger.warning(f'WorldCollectibles: {MapPlane.find(plane).cn} is not reachable yet')
+                continue
+            self.collect_plane(plane, record, categories=categories, limit=limit)
+            logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
+
+        record.save()
+        self.world_teleports_save(teleports)
+        logger.attr('CollectiblesHarvested', dict(self.collected_counts))
+        self.ui_goto_main()
+        self.config.task_delay(server_update=True)
+
+
+# Alias exposed for scheduler / task wiring
+WorldExplore = WorldCollectibles
