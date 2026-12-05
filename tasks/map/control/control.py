@@ -910,7 +910,10 @@ class MapControl(NavState):
         if not self.nav_fly_allowed():
             return False
         straight = distance(here, target)
-        if straight < 15. or straight > self.FLY_MAX_DIST:
+        # When no ground path exists to the target's elevation layer (path is None, e.g. a floating 星律 or
+        # rock pillar 5-14 m away), allow short-hop vertical takeoff as long as the target is open-air
+        min_dist = 2.0 if path is None else 15.
+        if straight < min_dist or straight > self.FLY_MAX_DIST:
             return False
         plane = self.minimap.plane
         if plane and not self.nav_flight_clear_of_gates(plane, here, target):
