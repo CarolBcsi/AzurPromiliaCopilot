@@ -251,6 +251,57 @@ def building_tile(box):
     return ClickButton((x1 - 12, y1 + 42, x1 + 178, y1 + 132), name='BUILDING_TILE')
 
 
+def building_slots_from_ocr(ocr_results):
+    """
+    Extract `{slot_no: HomeBuilding}` and any unslotted `HomeBuilding` hits from a single
+    `OCR_BUILDING_LIST.detect_and_ocr()` pass so multi-copy buildings (e.g. 3x 孵化桩) keep
+    separate entries per `NO.x` slot across scroll frames.
+
+    Args:
+        ocr_results (list[BoxedResult]): Raw OCR results from `OCR_BUILDING_LIST`
+
+    Returns:
+        tuple[dict[int, HomeBuilding], list[HomeBuilding]]: (slotted, unslotted)
+    """
+    anchors = []
+    raw_names = []
+    for result in ocr_results:
+        found_num = LABEL_NUMBER.match(result.ocr_text.replace(' ', ''))
+        if found_num:
+            anchors.append((int(found_num.group(1)), tuple(result.box[:2])))
+            continue
+        kw = OCR_BUILDING_LIST._match_result(result.ocr_text, [HomeBuilding])
+        if kw is not None:
+            raw_names.append((kw, tuple(result.box)))
+
+    slotted = {}
+    unslotted = []
+    for kw, box in raw_names:
+        bx, by = box[:2]
+        slot_no = 0
+        for num, (ax, ay) in anchors:
+            if abs(bx - ax) <= 45 and 0 <= by - ay <= 45:
+                slot_no = num
+                break
+        if not slot_no and anchors:
+            # Infer NO.x from a visible grid anchor when this tile's own NO.x label was clipped/unreadable
+            for ax_no, (ax, ay) in anchors:
+                dcol = round((bx - ax) / LIST_COLUMN_DX)
+                drow = round((by - 25 - ay) / LIST_ROW_DY)
+                if (abs((bx - ax) - dcol * LIST_COLUMN_DX) <= 55
+                        and abs((by - 25 - ay) - drow * LIST_ROW_DY) <= 55):
+                    col = (ax_no - 1) % LIST_COLUMNS + dcol
+                    row = (ax_no - 1) // LIST_COLUMNS + drow
+                    if 0 <= col < LIST_COLUMNS and row >= 0:
+                        slot_no = row * LIST_COLUMNS + col + 1
+                        break
+        if slot_no > 0:
+            slotted[slot_no] = kw
+        else:
+            unslotted.append(kw)
+    return slotted, unslotted
+
+
 class HomeBuildingList(HomeUI):
     def building_scroll(self, down=True):
         """
@@ -332,10 +383,11 @@ class HomeBuildingList(HomeUI):
 
     def building_inventory(self):
         """
-        Every building of the list, read from its top to its end.
+        Every building instance of the list, read from its top to its end.
+        Duplicate buildings (e.g. 3x 孵化桩, 2x 熔炉) are tracked per NO.x slot so each copy is counted.
 
         Returns:
-            list[HomeBuilding]:
+            list[HomeBuilding]: One entry per placed building instance
 
         Pages:
             in: Any
@@ -344,18 +396,29 @@ class HomeBuildingList(HomeUI):
         self.building_list_enter()
         # a bubble of finished goods hides the name of its building
         self.building_collect()
-        found = {}
+        layout = self.building_layout()
+        by_slot = {}
+        fallback = {}
 
         def read():
-            for result in OCR_BUILDING_LIST.matched_ocr(self.device.image, HomeBuilding):
-                found[result.matched_keyword.id] = result.matched_keyword
+            slotted, unslotted = building_slots_from_ocr(OCR_BUILDING_LIST.detect_and_ocr(self.device.image))
+            by_slot.update(slotted)
+            for building in unslotted:
+                fallback[building.id] = building
             # on to the end of the list
             return None
 
         BUILDING_LIST_DRAG.insight(self, find=read)
+        if by_slot:
+            layout.mark_scanned({slot: b.id for slot, b in by_slot.items()}, max_seen=max(by_slot))
+            layout.save()
+        slotted_ids = {b.id for b in by_slot.values()}
+        buildings = [by_slot[slot] for slot in sorted(by_slot)] + [
+            b for bid, b in fallback.items() if bid not in slotted_ids
+        ]
         self.building_list_enter()
-        logger.attr('Buildings', [b.cn for b in found.values()])
-        return list(found.values())
+        logger.attr('Buildings', [b.cn for b in buildings])
+        return buildings
 
     _building_layout = None
 

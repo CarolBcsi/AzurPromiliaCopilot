@@ -9,9 +9,9 @@ What to buy in the shops that sell for a soft currency, using ALAS-style filter 
    Shops like 闪亮奇珍 default to ``gacha > permanent > ...`` so permanent one-time items clear before recurring
    growth materials; finite-currency shops like 特殊兑换 keep pure value-class ordering.
 3. Eggs: species the codex lacks, then species with a strong labour score, random eggs last (tasks/codex/plan.py).
-Never: a price in 秘虹晶, stamina (原初水滴), goods without a limit (the currency waits for the next limited goods),
-vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild). Not in the default filter:
-kibo evolution items, affection gifts, home buildings, lore books, 尤尼.
+Never: a price in 秘虹晶, stamina (原初水滴) outside 闪亮奇珍's free home-coin offer, goods without a limit (currency
+waits for the next limited goods), vehicles, 幻彩的星结卡 (APC never throws it), quest items (家园扩建许可: HomeBuild).
+Not in the default filter: kibo evolution items, affection gifts, home buildings, lore books, 尤尼.
 Within one item the cheapest tier first; a recurring periodic tier at twice the price of the item's cheapest tier or
 more is left unless the shop allows expensive tiers (one-time permanent discount tiers and gacha tickets are kept).
 """
@@ -26,13 +26,14 @@ from tasks.shop.keywords import ShopGoods
 
 # Value classes of goods, the filter tokens of the config
 GACHA = 'gacha'
+STAMINA = 'stamina'
 PERMANENT = 'permanent'
-CLASS_OPTIONS = ('gacha', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts',
-                 'buildings', 'books', 'currency')
+CLASS_OPTIONS = ('gacha', 'stamina', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution',
+                 'gifts', 'buildings', 'books', 'currency')
 FILTER_DEFAULT = 'gacha > runes > gear > kibo > materials > exp > cards > eggs'
-SHINY_FILTER_DEFAULT = 'gacha > permanent > runes > gear > kibo > materials > exp > eggs > cards'
-FILTER_OPTIONS = ('gacha', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution',
-                  'gifts', 'buildings', 'books', 'currency')
+SHINY_FILTER_DEFAULT = 'gacha > stamina > permanent > runes > gear > kibo > materials > exp > eggs > cards'
+FILTER_OPTIONS = ('gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs',
+                  'evolution', 'gifts', 'buildings', 'books', 'currency')
 PERIODIC_PERIODS = ('daily', 'weekly', 'monthly')
 PERIOD_TOKENS = ('daily', 'weekly', 'monthly', 'permanent', 'periodic')
 # Unicode > and - variants normalized like alasio.base.filter
@@ -70,6 +71,9 @@ TABLE_CLASS = {'soulessence': 'runes', 'accessory_customed': 'gear', 'pet_custom
 # 幻彩的星结卡 is never thrown by APC
 NEVER_ITEMS = {1000091}
 PREMIUM = ('currency', 1)
+HOME_COIN = ('currency', 103)
+# 闪亮奇珍 - 角色养成: the only shop allowed to buy weekly 原初水滴 (paid in free 闪亮的硬币)
+SHINY_STAMINA_SHOPS = frozenset({200022})
 # Within the same class/slot, clear permanent limits before refreshing periodic limits; gacha prefers periodic first
 PERIOD_ORDER = {'permanent': 0, 'daily': 1, 'weekly': 2, 'monthly': 3}
 GACHA_PERIOD_ORDER = {'daily': 0, 'weekly': 1, 'monthly': 2, 'permanent': 3}
@@ -91,6 +95,11 @@ def goods_class(goods):
             return 'never'
         if item.type == 6:
             return BOX_CLASS.get(ident, 'never')
+        if item.type == 100:
+            # Weekly 原初水滴 is only allowed in 闪亮奇珍 for free 闪亮的硬币, never for 秘虹晶 or other shops
+            if goods.shop in SHINY_STAMINA_SHOPS and tuple(goods.cost[:2]) == HOME_COIN:
+                return STAMINA
+            return 'never'
         return ITEM_TYPE_CLASS.get(item.type, 'never')
     return TABLE_CLASS.get(table, 'never')
 

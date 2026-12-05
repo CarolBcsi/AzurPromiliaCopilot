@@ -12,8 +12,8 @@ HomeFarm:
   args:
     Enable: true
     Filler:
-      value: slow
-      option: [ slow, fast, none ]
+      value: economy
+      option: [ economy, slow, fast, none ]
     SeedReserve:
       value: 10
       range: 0~9999
@@ -57,8 +57,8 @@ HomeFeed:
       range: 0~99999
     Foods:
       dt: filter-order
-      value: HomeFood_9002901
-      option: [ HomeFood_9002901 ]
+      value: HomeFood_9002901 > HomeFood_9002902 > HomeFood_9002903 > HomeFood_9002904 > HomeFood_9002905
+      option: [ HomeFood_9002901, HomeFood_9002902, HomeFood_9002903, HomeFood_9002904, HomeFood_9002905 ]
 
 HomeHatch:
   args:

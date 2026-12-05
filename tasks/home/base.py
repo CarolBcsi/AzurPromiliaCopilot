@@ -44,6 +44,24 @@ def home_hours(config):
     return home_arg(config, 'Home', 'RunInterval', 4)
 
 
+def known_player_level(config, default=999):
+    """
+    Last known account 星识等级 from Planner or KiboPlanner state files.
+    Returns `default` when unknown so callers do not falsely hide unlocked goods.
+    """
+    if config is None or getattr(config, 'is_template_config', False):
+        return default
+    from tasks.planner.model import plan_load
+    plan = plan_load(config)
+    if plan is not None and plan.player_level > 0:
+        return int(plan.player_level)
+    from tasks.kibo_planner.model import kibo_plan_load
+    kplan = kibo_plan_load(config)
+    if kplan is not None and kplan.player_level > 0:
+        return int(kplan.player_level)
+    return default
+
+
 class HomeUI(UI):
     # chips and table satiety of the hub read on this run, see home_state()
     hub_chips = {}

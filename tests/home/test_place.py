@@ -330,14 +330,14 @@ class TestPlaceBuildings:
 @pytest.mark.parametrize('layout', [LAYOUT_SMALL, LAYOUT_LARGE], ids=['small', 'large'])
 class TestPlaceFields:
     def test_fields(self, clock, tmp_path, layout):
-        # 6 fields to place, 旱田 at 40 of 44: 4 旱田 and 2 良田
+        # 6 fields to place, 良田 at 16 of 20: 4 良田 first, then 2 旱田
         device = SimHome(clock, layout['expansion'], taken=layout['taken'])
-        device.fields = [40, 0]
+        device.fields = [40, 16]
         memory = PlaceMemory('alas', folder=str(tmp_path))
         main = home(device, memory, expanded=layout['expansion'] == 2, plots=6)
         memory.check(main.place_key(6))
         assert main.build_fields(6) == 6
-        assert device.fields == [44, 2]
+        assert device.fields == [42, 20]
         for rect in device.taken[len(layout['taken']):]:
             assert device.in_area(rect)
             assert not any(overlap(rect, r) for r in layout['taken'])

@@ -26,8 +26,12 @@ from tasks.home.produce import item_recipe
 WORKBENCH = 1000
 # HomeBuilding ids in the order they are crafted: 闪锡矿场 (a mine of a new ore), 磨坊 (flours), 孵化桩 (more eggs),
 # 共鸣石台 (starlink cards), the second 熔炉 and 纺车 (青铜锭 and 月麻布 of the forge and the orders), the other second
-# copies, 元素星楔 (more element particles kept), the dorm, the display
-CONSTRUCT_ORDER = (13011, 2014, 3023, 11001, 2004, 2008, 10001, 1000, 2007, 8001, 5001, 13010)
+# copies, 元素星楔 (more element particles kept), the dorm, the display, then progression/Lv30+ buildings in unlock
+# order: 元素石炉 (Lv15), 锻造铺 (Lv20), 镜铁矿场 / 熔炼铺 / 纺织铺 / 制革铺 / 工作室 / 料理铺 (Lv30), 空铁矿场 (Lv45)
+CONSTRUCT_ORDER = (
+    13011, 2014, 3023, 11001, 2004, 2008, 10001, 1000, 2007, 8001, 5001, 13010,
+    2009, 2024, 13012, 2020, 2022, 2021, 2023, 2027, 13013,
+)
 # Columns of the cards of the tab, x of the middle of the name under the picture
 CARD_COLUMNS = (430, 535, 640, 745)
 

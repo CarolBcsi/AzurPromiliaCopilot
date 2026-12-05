@@ -450,7 +450,7 @@ class HomeBuild(HomeScene):
     def build(self):
         """
         Place what waits on the nearest free ground of the building areas: the buildings crafted at the 工作台 (in
-        the 快捷栏) first, then the fields the hub counts as 未开垦, 旱田 first. Nothing placed is moved.
+        the 快捷栏) first, then the fields the hub counts as 未开垦, 良田 first. Nothing placed is moved.
 
         Returns:
             int: Buildings and fields placed
@@ -701,7 +701,7 @@ class HomeBuild(HomeScene):
 
     def build_fields(self, count):
         """
-        Cultivate up to `count` fields, 旱田 first then 良田, in snake rows from the nearest spots where a field fits.
+        Cultivate up to `count` fields, 良田 first then 旱田, in snake rows from the nearest spots where a field fits.
 
         Returns:
             int: Fields made
@@ -727,9 +727,9 @@ class HomeBuild(HomeScene):
                 self.farm_mode_exit()
                 break
             here = 0
-            for kind, placed, cap in ((False, dry, dry_cap), (True, good, good_cap)):
+            for kind, placed, cap in ((True, good, good_cap), (False, dry, dry_cap)):
                 if made + here < count and placed < cap and self.appear(FARM_MODE_EXIT):
-                    # the 良田 go on from the end of the rows of 旱田
+                    # 良田 first (also supports permanent fruit trees), then 旱田 go on from the end of its rows
                     here += self.field_fill(good=kind, count=min(cap - placed, count - made - here), start=not here)
             made += here
             # a field stands on the spot now, or none fitted

@@ -15,19 +15,32 @@ def buildings(names):
 class TestPlan:
     def test_demand(self):
         demand = labour_demand(buildings(ACCOUNT))
-        # 燃火 熔炉 烹饪锅, 手工 工作台 制革台 纺车, 伐木 林果园, 元素 石炉 炼金 共鸣 祭坛, the farm 2 耕作 + 1 浇水,
-        # 采矿 two mines, 照料 孵化桩 投食点
-        assert demand == {1: 2, 2: 3, 3: 1, 4: 4, 5: 2, 6: 1, 7: 2, 9: 2}
+        # 燃火 熔炉 烹饪锅, 手工 制革台 纺车 (工作台 excluded as zero-requirement station), 伐木 林果园,
+        # 元素 石炉 炼金 共鸣 祭坛, the farm 2 耕作 + 1 浇水, 采矿 two mines, 照料 孵化桩 投食点
+        assert demand == {1: 2, 2: 2, 3: 1, 4: 4, 5: 2, 6: 1, 7: 2, 9: 2}
         # the farm is not in the building list, it is there anyway
         assert labour_demand(buildings([n for n in ACCOUNT if n != '耕作小屋'])) == demand
+
+    def test_demand_multi_copy_and_skip_zero_req_stations(self):
+        # 3x 孵化桩 + 投食点 -> 4 照料; 2x 熔炉 + 2x 烹饪锅 -> 4 燃火; 2x 纺车 + 制革台 -> 3 手工;
+        # duplicate 工作台 and 磨坊 add 0 mandatory 手工 places
+        multi = buildings([
+            '工作台', '工作台', '磨坊', '孵化桩', '孵化桩', '孵化桩', '投食点',
+            '熔炉', '熔炉', '烹饪锅', '烹饪锅', '纺车', '纺车', '制革台',
+        ])
+        demand = labour_demand(multi)
+        assert demand[9] == 4
+        assert demand[1] == 4
+        assert demand[2] == 3
+        assert demand[5] == 2 and demand[6] == 1
 
     def test_next(self):
         demand = {1: 2, 2: 3, 3: 1, 4: 4, 5: 2, 6: 1, 7: 2, 9: 2}
         # the NUM column of the capture: 元素 3 for 4 places is the only type short
         counts = {1: 2, 2: 6, 3: 4, 4: 3, 5: 9, 6: 2, 7: 6, 9: 4, 11: 0}
         assert labour_next(demand, counts) == 4
-        # every type covered: the one with the least spare kibo for its places, then the fewest kibo a place
-        assert labour_next(demand, {**counts, 4: 4}) in (1, 4)
+        # every type covered: fewest spare kibo for its places, then essential priority (燃火 before 元素)
+        assert labour_next(demand, {**counts, 4: 4}) == 1
         assert labour_next(demand, {**counts, 4: 5}) == 1
         assert labour_next({}, counts) is None
 

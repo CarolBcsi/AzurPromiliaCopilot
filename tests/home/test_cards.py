@@ -49,11 +49,21 @@ def test_tier_recipes_and_unlock_levels():
     assert recipe_required_player_level(HomeProduct.find(501005)) == 25
     assert recipe_required_player_level(HomeProduct.find(501009)) == 60
 
-    # Auto picks highest unlocked; falls back when higher recipes are locked or level-gated
-    assert pick_tier_recipe('blue', 'auto').id == 501005
-    assert pick_tier_recipe('blue', 'auto', locked={501005}).id == 501004
+    # Auto picks optimal value recipe per tier:
+    # - basic: ore-free 奇特 (501002) -> 普通 (501001) -> 精美 (501003)
+    # - blue: material-efficient 珍贵 (501004) -> 出众 (501005)
+    # - boss: highest unlocked (501009 -> ... -> 501006)
+    assert pick_tier_recipe('basic', 'auto').id == 501002
+    assert pick_tier_recipe('basic', 'auto', locked={501002}).id == 501001
+    assert pick_tier_recipe('basic', 'auto', locked={501002, 501001}).id == 501003
+    assert pick_tier_recipe('blue', 'auto').id == 501004
+    assert pick_tier_recipe('blue', 'auto', locked={501004}).id == 501005
     assert pick_tier_recipe('blue', 'auto', player_level=22).id == 501004
+    assert pick_tier_recipe('boss', 'auto').id == 501009
     assert pick_tier_recipe('boss', 'auto', player_level=22) is None
+    # Explicit user card selections are always 100% respected
+    assert pick_tier_recipe('basic', 'HomeProduct_501003').id == 501003
+    assert pick_tier_recipe('blue', 'HomeProduct_501005').id == 501005
     assert pick_tier_recipe('basic', 'HomeProduct_501002').id == 501002
     assert pick_tier_recipe('basic', 'none') is None
 
@@ -199,18 +209,19 @@ def test_locked_card_fallback_and_persistence(tmp_path):
     p.panel_set_quantity = lambda qty: True
     p.ui_goto = lambda page: None
     p.produce_open_tile = lambda tile: None
-    # Single scan sees 出众 + 珍贵 + 闪耀; 无瑕/鎏光/卓然 are absent from the list
+    # Single scan sees 奇特 + 普通 + 珍贵 + 闪耀; 精美/出众/无瑕/鎏光/卓然 are absent from the list
     visible_scans = []
 
     def panel_visible_recipes(names, tab=None, tabs=0, grid=True):
         visible_scans.append((tab, tabs, grid, list(names)))
-        return {'出众的星结卡', '珍贵的星结卡', '闪耀的星结卡'}
+        return {'奇特的星结卡', '普通的星结卡', '珍贵的星结卡', '闪耀的星结卡'}
 
     p.panel_visible_recipes = panel_visible_recipes
     cur_locked = [False]
     p.panel_is_locked = lambda: cur_locked[0]
 
-    # 501006 闪耀 shows 前往查看 (locked=True) with stock=22; 501005 出众 fails; 501004 珍贵 crafts 3
+    # 501006 闪耀 shows 前往查看 (locked=True) with stock=22; 501002 奇特 fails -> falls back to 501001 普通;
+    # 501004 珍贵 (preferred auto blue) crafts 3 directly without touching 501005
     selected_ids = []
 
     def produce_recipe(building, recipe, want, reserve, reserves=None, queued=0, busy=False):
@@ -219,8 +230,10 @@ def test_locked_card_fallback_and_persistence(tmp_path):
             cur_locked[0] = True
             return 0, 22, [(1611, 15), (0, 2), (0, 2)]
         cur_locked[0] = False
-        if recipe.id == 501005:
+        if recipe.id == 501002:
             return 0, None, []
+        if recipe.id == 501001:
+            return 4, 1, [(100, 2)]
         if recipe.id == 501004:
             return 3, 2, [(100, 5), (30, 2), (30, 2)]
         return 0, 0, []
@@ -230,27 +243,29 @@ def test_locked_card_fallback_and_persistence(tmp_path):
     queued = {}
     busy, missing = p.produce_cards(
         HomeBuilding.find(CARD_BENCH_ID),
-        [('blue', 'auto', 10), ('boss', 'auto', 10)],
+        [('basic', 'auto', 10), ('blue', 'auto', 10), ('boss', 'auto', 10)],
         record, home_level=15, stock=stock, queued=queued,
         p1_reserves={CLOTH_MOON: 20}, reserve=100, tile='T',
     )
     assert not missing and busy == []
-    # Scanned once on tab 1 (星结), skipped 501007/501008/501009 without calling produce_recipe on them
+    # Scanned once on tab 1 (星结), skipped absent 501003/501005/501007/501008/501009 without calling produce_recipe
     assert len(visible_scans) == 1 and visible_scans[0][:3] == (1, 3, False)
-    assert set(selected_ids) == {501005, 501004, 501006}
+    assert selected_ids == [501002, 501001, 501004, 501006]
+    assert queued[('common_item', 1000001)] == 4
     assert queued[('common_item', 1000003)] == 3
-    for locked_id in (501005, 501006, 501007, 501008, 501009):
+    for locked_id in (501002, 501003, 501005, 501006, 501007, 501008, 501009):
         assert record.is_locked(locked_id, home_level=15)
+    assert not record.is_locked(501001, home_level=15)
     assert not record.is_locked(501004, home_level=15)
     assert record.count(1000003) == 2
     assert record.count(1000004) == 22
     assert stock[('common_item', 1000004)] == 22
 
     reloaded = CardStockRecord.for_config('cards_locked', folder=str(tmp_path))
-    assert reloaded.is_locked(501005, home_level=15)
+    assert reloaded.is_locked(501002, home_level=15)
     assert reloaded.is_locked(501006, home_level=15)
     assert reloaded.is_locked(501009, home_level=15)
-    assert not reloaded.is_locked(501005, home_level=16)
+    assert not reloaded.is_locked(501002, home_level=16)
 
 
 def test_compute_gather_short_reserves_and_fallbacks():

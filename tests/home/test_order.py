@@ -51,3 +51,56 @@ class TestNeedCounter:
         assert read('6771', [2, 1, 1]) == (67, 1)
         assert read('6437/3', [3, 1]) == (6437, 3)
         assert read('6771', []) == (0, 0)
+
+
+class TestOrderDisambiguation:
+    def test_duplicate_name_disambiguation(self):
+        from tasks.home.order import disambiguate_order, order_candidates, parse_order_reward
+
+        # 迷你狼神石俑委托: tutorial lv=1 reward=7000 (1000001) vs repeatable lv=3 reward=40000 (1101041)
+        wolf = order_candidates('迷你狼神石俑委托')
+        assert {o.level for o in wolf} == {1, 3}
+        assert disambiguate_order(wolf, need_counts=[7], level=3).id == 1101041
+        assert disambiguate_order(wolf, need_counts=[7], level=1).id == 1000001
+        assert disambiguate_order(wolf, need_counts=[7], reward=40000).id == 1101041
+        assert disambiguate_order(wolf, need_counts=[7], reward=7000).id == 1000001
+        assert disambiguate_order(wolf, need_counts=[7]).id == 1101041
+
+        # 烟花工坊大采购: 2-need (20, 67) reward 15000 vs (25, 83) reward 18000
+        fw = order_candidates('烟花工坊大采购')
+        assert len(fw) == 2
+        assert disambiguate_order(fw, need_counts=[20, 67]).reward[0][2] == 15000
+        assert disambiguate_order(fw, need_counts=[25, 83]).reward[0][2] == 18000
+        assert disambiguate_order(fw, need_counts=[25]).reward[0][2] == 18000
+        assert disambiguate_order(fw, reward=15000).needs == (('common_item', 303008, 20), ('common_item', 303005, 67))
+        assert disambiguate_order(fw, reward=18000).needs == (('common_item', 303008, 25), ('common_item', 303005, 83))
+
+        # Reward parser handles coin-icon prefix and UP-badge trailing artifacts
+        assert parse_order_reward('0X40000', expected=[40000, 7000]) == 40000
+        assert parse_order_reward('0X80001', expected=[8000]) == 8000
+        assert parse_order_reward('X18000W', expected=[15000, 18000]) == 18000
+
+    def test_multi_need_order_card_reads_both_counters(self, monkeypatch):
+        from types import SimpleNamespace
+        from tasks.home import order as home_order
+        from tasks.home.order import HomeOrder
+
+        ho = HomeOrder.__new__(HomeOrder)
+        ho.config = SimpleNamespace(is_template_config=True)
+        ho.device = SimpleNamespace(image=None)
+        ho.match_multi = lambda asset, search=None: [SimpleNamespace(area=(502, 266, 560, 286))]
+
+        monkeypatch.setattr(home_order.Ocr, 'ocr_single_line', lambda self, img: '烟花工坊大采购')
+        monkeypatch.setattr(
+            home_order.Ocr, 'detect_and_ocr',
+            lambda self, img: [
+                SimpleNamespace(ocr_text='10/25', box=(470, 326, 520, 350)),
+                SimpleNamespace(ocr_text='30/83', box=(540, 326, 590, 350)),
+            ],
+        )
+        found = ho.order_cards()
+        assert len(found) == 1
+        _, _, kw, have, need = found[0]
+        assert kw.cn == '烟花工坊大采购'
+        assert kw.reward[0][2] == 18000
+        assert have == (10, 30) and need == (25, 83)

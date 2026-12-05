@@ -59,9 +59,11 @@ def food_stars():
     return {item: quality for recipe in HomeCooking.all() for quality, _, item in recipe.variants}
 
 
-# A working kibo spends 1 satiety every 720 s on the farm (HomeLaborJob), crafts and eggs take more
-KIBO_SATIETY_PER_HOUR = 5
+# A working kibo spends 1 satiety every 576 s on gathering/ranch/hatchery jobs (HomeLaborJob = 6.25/h)
+KIBO_SATIETY_PER_HOUR = 6.25
 FEED_MARGIN = 1.5
+# Extra satiety buffer so a mid/high production batch does not empty the table and trigger the -40% fatigue penalty
+PRODUCTION_SATIETY_BUFFER = 600
 
 
 class HomeFeed(HomeStrip):
@@ -203,6 +205,8 @@ class HomeFeed(HomeStrip):
         workers = level.worker_max - self.hub_chips.get('workers', 0) if level is not None else 0
         # until the next feed of the Home task; HomeCook reads it too
         need = int(workers * KIBO_SATIETY_PER_HOUR * home_hours(self.config) * FEED_MARGIN)
+        if workers > 0:
+            need += PRODUCTION_SATIETY_BUFFER
         target = max(home_arg(self.config, 'HomeFeed', 'TargetSatiety', 1000), need)
         logger.attr('FeedTarget', f'{target} ({workers} workers)')
         return target

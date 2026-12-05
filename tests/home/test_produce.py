@@ -52,6 +52,50 @@ class TestPlan:
     def test_nothing_missing(self):
         assert production_needs({STONE_BRICK: 0}) == ({}, {})
 
+    def test_multi_need_order_and_satiety_time_sort(self):
+        from tasks.home.keywords import HomeOrder, HomeProduct
+        from tasks.home.produce import order_production_cost, order_sort_key, plan_priority_needs
+
+        # Extracted satiety field on HomeProduct matches game data
+        assert HomeProduct.find(309002).satiety == 1  # 月麻布
+        assert HomeProduct.find(301002).satiety == 1  # 木炭
+        assert HomeProduct.find(304006).satiety == 2  # 青铜锭
+        assert HomeProduct.find(304003).satiety == 3  # 镜铁锭
+        assert HomeProduct.find(304005).satiety == 4  # 空铁锭
+
+        # Multi-need order (烟花工坊大采购): BOTH 闪硝矿 (303008) and 苍火黄矿 (303005) are tracked
+        fw = HomeOrder.find(1104045)
+        p1 = plan_priority_needs([(fw, (5, 13), (25, 83))], {}, {})
+        assert p1['order_need'] == {('common_item', 303008): 25, ('common_item', 303005): 83}
+        assert p1['order_have'] == {('common_item', 303008): 5, ('common_item', 303005): 13}
+        assert p1['raw'] == {('common_item', 303008): 20, ('common_item', 303005): 70}
+        # Legacy single-int counter fallback still includes all needs
+        p1_legacy = plan_priority_needs([(fw, 5, 25)], {}, {})
+        assert p1_legacy['order_need'] == {('common_item', 303008): 25, ('common_item', 303005): 83}
+
+        # Same tier (lv=2) & same reward (25,000 coins): 月麻布×30 (30 sat, 90s) runs before 木炭×800 (800 sat, 2400s)
+        cloth_25k = next(o for o in HomeOrder.instances.values() if o.cn == '月麻布大量供应')
+        brick_25k = next(o for o in HomeOrder.instances.values() if o.cn == '尘石砖大量供应')
+        bronze_25k = next(o for o in HomeOrder.instances.values() if o.cn == '青铜锭大量供应')
+        charcoal_25k = next(o for o in HomeOrder.instances.values() if o.cn == '木炭大量供应')
+        high_40k = next(o for o in HomeOrder.instances.values() if o.cn == '浮音风铃委托')
+        assert order_production_cost(cloth_25k, 0, 30) == (30, 90)
+        assert order_production_cost(charcoal_25k, 0, 800) == (800, 2400)
+        assert order_production_cost(bronze_25k, 0, 62) == (434, 1302)
+
+        ranks = [3, 2, 1]
+        demands = [
+            (charcoal_25k, 0, 800),
+            (bronze_25k, 0, 62),
+            (brick_25k, 0, 160),
+            (cloth_25k, 0, 30),
+            (high_40k, 0, 5),
+        ]
+        ordered = sorted(demands, key=lambda d: order_sort_key(d, ranks))
+        assert [d[0].cn for d in ordered] == [
+            '浮音风铃委托', '月麻布大量供应', '尘石砖大量供应', '青铜锭大量供应', '木炭大量供应',
+        ]
+
 
 from alasio.testing.screenshot import image  # noqa: E402
 

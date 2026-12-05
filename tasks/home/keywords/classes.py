@@ -64,6 +64,8 @@ class HomeProduct(Keyword):
     choices: Tuple[tuple, ...] = ()
     # Most made by one production run
     limit: int = 0
+    # Satiety spent per unit crafted (products.satietyCost)
+    satiety: int = 0
     # unlockCondition of the table: '11012#<HomeTechnology type>#<level>', '2004#<星识等级>', '12045#<task>#<step>'
     unlock: str = ''
     # HomeTechnology id of an unlock '11012#<type>#<level>', 星识等级 of an unlock '2004#<level>', else 0

@@ -11,6 +11,7 @@ from alasio.logger import logger
 from tasks.base.page import page_home_cook
 from tasks.home.feed import HomeFeed
 from tasks.home.keywords import HomeCooking, HomeFood
+from tasks.home.needs import needs_save
 from tasks.home.panel import ProductionPanel
 
 # The tabs of the pot: 近期 全部 恢复 战斗 生存, every recipe is in 全部
@@ -18,6 +19,17 @@ COOK_TABS = 5
 COOK_TAB_ALL = 1
 # Items of 金麦 in all qualities, the material shown on the dashboard
 WHEAT_ITEMS = (400101, 400102, 400103, 400104, 400105)
+WHEAT_KEY = ('common_item', 400101)
+WHEAT_MIN_FLOOR = 400
+
+
+def cook_wheat_shortage(wheat_owned, target, wheat_per=4, cooked=0):
+    """
+    Wheat short of two cooking targets (at least WHEAT_MIN_FLOOR), after subtracting what was just started.
+    """
+    floor = max(WHEAT_MIN_FLOOR, 2 * target * wheat_per)
+    remaining = max(wheat_owned - cooked * wheat_per, 0)
+    return max(floor - remaining, 0)
 
 
 def cook_recipes():
@@ -71,22 +83,25 @@ class HomeCook(ProductionPanel, HomeFeed):
         logger.attr('CookStock', stock)
         logger.attr('CookMaterials', materials)
         logger.attr('CookIdleRows', idle)
-        if recipe.materials[0].items == WHEAT_ITEMS:
-            self.config.HomeWheat.set(materials[0][0])
         target = self.cook_target(recipe)
+        is_wheat = bool(recipe.materials and recipe.materials[0].items == WHEAT_ITEMS)
+        if is_wheat:
+            wheat_owned, wheat_per = materials[0]
+            self.config.HomeWheat.set(wheat_owned)
+        started = 0
         if stock >= target:
             logger.info(f'Stock {stock} reached target {target}')
-            return 0
-        if idle <= 0:
+        elif idle <= 0:
             logger.info('No idle row in the cooking queue')
-            return 0
-        quantity = min([target - stock] + [(owned - conf.MaterialReserve) // need for owned, need in materials])
-        if quantity <= 0:
-            logger.info(f'Materials {materials} are not enough above the reserve {conf.MaterialReserve}')
-            return 0
-        if not self.panel_set_quantity(quantity):
-            return 0
-        logger.info(f'Start cooking {quantity}')
-        if not self.panel_start():
-            return 0
-        return quantity
+        else:
+            quantity = min([target - stock] + [(owned - conf.MaterialReserve) // need for owned, need in materials])
+            if quantity <= 0:
+                logger.info(f'Materials {materials} are not enough above the reserve {conf.MaterialReserve}')
+            elif self.panel_set_quantity(quantity):
+                logger.info(f'Start cooking {quantity}')
+                if self.panel_start():
+                    started = quantity
+        if is_wheat:
+            short = cook_wheat_shortage(wheat_owned, target, wheat_per=wheat_per, cooked=started)
+            needs_save(self.config, 'cook', {WHEAT_KEY: short} if short > 0 else {})
+        return started

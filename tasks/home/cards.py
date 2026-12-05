@@ -24,6 +24,13 @@ _TIER_QUALITIES = {
     'blue': (2,),      # blue: 珍贵 / 出众
     'boss': (3, 4),    # purple + gold: 闪耀 / 卓然 / 鎏光 / 无瑕
 }
+# Preferred recipe ID order when `choice == 'auto'`:
+# - basic: prefer ore-free 奇特 (501002) / 普通 (501001) over ore-consuming 精美 (501003)
+# - blue: prefer material-efficient 珍贵 (501004) over 出众 (501005)
+_AUTO_TIER_ORDER = {
+    'basic': (501002, 501001, 501003),
+    'blue': (501004, 501005),
+}
 
 
 @cache
@@ -90,7 +97,14 @@ def tier_candidates(tier, choice='auto', locked=(), player_level=0):
         return []
     recipes = tier_recipes(tier)
     if choice == 'auto':
-        ordered = reversed(recipes)
+        preferred = _AUTO_TIER_ORDER.get(tier)
+        if preferred is not None:
+            by_id = {r.id: r for r in recipes}
+            ordered = [by_id[rid] for rid in preferred if rid in by_id] + [
+                r for r in reversed(recipes) if r.id not in preferred
+            ]
+        else:
+            ordered = list(reversed(recipes))
     else:
         ordered = [r for r in recipes if r.name == choice or str(r.id) == str(choice)]
     out = []
