@@ -973,17 +973,20 @@ class MapControl(NavState):
         plane_id = self._fly_plane_key()
         mount_avail = self.is_mount_available()
         if not self.is_flying():
-            # Fast-path for players whose default mount (`当前骑乘`) IS a flying mount: a single 80 ms tap
-            # on MOUNT_BUTTON enters flight in ~0.5 s (immune to tree canopies & slopes) and immediately
-            # exposes the red `🚫` slash on `FLY_UP` if regional exploration has not unlocked flying here.
-            if (not self.nav_riding and not self.is_mounted() and mount_avail
-                    and self.nav_default_mount_is_flyer is not False
-                    and callable(getattr(self.joystick, 'tap', None))):
+            # Wait out the full ~5.5 s post-dismount mount cooldown once if we just landed from a previous flight
+            if mount_avail and self.nav_fly_land_time > 0.:
                 since_land = time.time() - self.nav_fly_land_time
-                if self.nav_fly_land_time > 0. and since_land < 5.5:
-                    wait_cd = min(max(5.5 - since_land, 0.5), 2.5)
+                if 0. <= since_land < 5.5 and (
+                        self.nav_default_mount_is_flyer is not False or self.nav_fly_has_stamina is not None):
+                    wait_cd = min(5.5 - since_land, 5.5)
                     logger.info(f'Fly takeoff: post-dismount cooldown ({since_land:.1f}s), waiting {wait_cd:.1f}s')
                     time.sleep(wait_cd)
+
+            def _try_default_mount():
+                if not (not self.nav_riding and not self.is_mounted() and mount_avail
+                        and self.nav_default_mount_is_flyer is not False
+                        and callable(getattr(self.joystick, 'tap', None))):
+                    return 'skip'
                 self._tap_mount_button_quick()
                 t0 = time.time()
                 while time.time() - t0 < 1.0:
@@ -1001,12 +1004,17 @@ class MapControl(NavState):
                                 self.nav_flying = True
                                 self.fly_land(dismount=True, quick=True)
                                 self._nav_count('fly_plane_locked')
-                                return False
+                                return 'locked'
                         self.nav_default_mount_is_flyer = True
-                        break
+                        return 'flying'
                     if self.is_mounted():
                         self.nav_riding = True
-                        break
+                        return 'ground'
+                return 'none'
+
+            # Fast-path for players whose default mount (`当前骑乘`) IS a flying mount (~0.5 s instant takeoff)
+            if _try_default_mount() == 'locked':
+                return False
 
             # Only probe hybrid mount lift-off when actually riding (avoids yellow foliage false-positives on foot)
             if not self.is_flying() and self.nav_riding and self.is_mounted():
@@ -1041,22 +1049,50 @@ class MapControl(NavState):
                     return False
 
                 if not _try_triple_jump() and mount_avail:
-                    # Re-summoning within ~5.5 s of dismounting hits the mount cooldown: wait it out once and retry.
-                    # Otherwise, if this player has a confirmed flying mount on this plane, a tree canopy / crystal
-                    # overhead or teleport settle likely blocked the jump: step ~2.5 m clear and retry once.
+                    # Wait out remaining cooldown if not waited above (e.g. first ground-default retry)
                     since_land = time.time() - self.nav_fly_land_time
-                    if self.nav_fly_land_time > 0. and since_land < 6.5:
-                        wait_cd = min(max(5.5 - since_land, 0.8), 2.8)
+                    if self.nav_fly_land_time > 0. and since_land < 6.0:
+                        wait_cd = min(max(5.5 - since_land, 0.8), 5.5)
                         logger.info(f'Fly takeoff: post-dismount cooldown ({since_land:.1f}s), '
                                     f'waiting {wait_cd:.1f}s and retrying once')
                         time.sleep(wait_cd)
-                        _try_triple_jump()
-                    elif self.nav_fly_has_stamina is not None and self._fly_plane_fails_map().get(plane_id, 0) == 0:
-                        step_dir = ((heading if heading is not None else (self.map_camera or 0.)) + 90.) % 360.
-                        logger.info(f'Fly takeoff: blocked/swallowed under cover, stepping {step_dir:.0f} and retrying')
+                        if self.nav_default_mount_is_flyer is True:
+                            if _try_default_mount() == 'locked':
+                                return False
+                        if not self.is_flying():
+                            _try_triple_jump()
+
+                    # Displacement-verified escape under cover (tree canopy, teleport crystal, wall, rock):
+                    # step ~4 m in an open direction that actually moves >= 2 m on minimap, then retry takeoff.
+                    if not self.is_flying() and self.nav_fly_has_stamina is not None \
+                            and self._fly_plane_fails_map().get(plane_id, 0) == 0:
+                        base_dir = heading if heading is not None else (self.map_camera or 0.)
                         self.joystick.camera = self.map_camera or 0.
-                        self.joystick.hold(step_dir, 0.55, run=True)
-                        _try_triple_jump()
+                        retries = 0
+                        for turn in (180., 90., -90., 0.):
+                            if retries >= 2 or self.is_flying():
+                                break
+                            step_dir = (base_dir + turn) % 360.
+                            before = self.minimap.position
+                            logger.info(f'Fly takeoff: blocked under cover, stepping {step_dir:.0f} to open clearing')
+                            self.joystick.hold(step_dir, 1.0, run=True)
+                            self.device.screenshot()
+                            after = self.minimap.update(self.device.image, rotation=False).position
+                            moved = distance(before, after) if (before is not None and after is not None) else 99.
+                            if moved < 2.0:
+                                logger.info(
+                                    f'Fly takeoff: escape dir {step_dir:.0f} blocked (moved {moved:.1f}m), pivot'
+                                )
+                                continue
+                            retries += 1
+                            if self.nav_default_mount_is_flyer is True:
+                                status = _try_default_mount()
+                                if status == 'locked':
+                                    return False
+                                if status == 'flying':
+                                    break
+                            if not self.is_flying() and _try_triple_jump():
+                                break
 
         if self.is_flying() and self.is_fly_up_locked():
             logger.info(f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight')

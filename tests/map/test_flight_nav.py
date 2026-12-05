@@ -569,14 +569,23 @@ def test_fly_takeoff_cooldown_retry_and_fly_land_clears_stale_height(monkeypatch
     assert nav.nav_height is None
     assert nav.nav_height_at is None
 
-    # Under-tree / obstructed takeoff on a confirmed flyer steps ~2.5 m clear and retries once
+    # Under-tree / obstructed takeoff on a confirmed flyer verifies displacement & pivots to open clearing
     nav2 = _DummyNav()
     nav2.FLY_TAKEOFF_TIMEOUT = 0.01
     nav2.nav_fly_has_stamina = False
+    nav2.minimap.position = (0., 0.)
     steps = []
     tries2 = [0]
+    pos_seq = iter([(0.5, 0.), (4.5, 0.)])  # 1st dir blocked (0.5m < 2m), 2nd dir clears (4.5m >= 2m)!
 
-    def _tj2(self, gap=0.24):
+    def _fake_update(_img, rotation=False):
+        p = next(pos_seq)
+        nav2.minimap.position = p
+        return type('R', (), {'position': p})()
+
+    nav2.minimap.update = _fake_update
+
+    def _tj2(self, gap=0.28):
         tries2[0] += 1
         if tries2[0] >= 2:
             nav2._flying = True
@@ -592,7 +601,7 @@ def test_fly_takeoff_cooldown_retry_and_fly_land_clears_stale_height(monkeypatch
     })()
     assert nav2.fly_takeoff(climb_s=0., heading=0.) is True
     assert tries2[0] == 2
-    assert len(steps) == 1 and steps[0][0] == 90.0
+    assert [s[0] for s in steps] == [180.0, 90.0]
 
 
 def test_per_plane_flight_lock_and_default_flyer_fast_path(monkeypatch):
