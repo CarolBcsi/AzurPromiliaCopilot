@@ -17,9 +17,11 @@ OCR_CHEST_COST = (309, 238, 678, 264)
 # Multiplier dropdown on daily commission chest popup: [消耗 1 倍领取 v]
 # Absent on Weekly boss chests (collection/weekly/chest.webp)
 CHEST_MULTI_AREA = (796, 232, 968, 268)
-CHEST_MULTI_BUTTON = ClickButton(CHEST_MULTI_AREA, name='CHEST_MULTI_DROPDOWN')
-# Dropdown option list below CHEST_MULTI_AREA; OCR matches option text regardless of exact row height
+# Inset inside the rounded pill so random taps never hit the border (live: y=235 missed, y=255 hit)
+CHEST_MULTI_BUTTON = ClickButton((815, 240, 955, 262), name='CHEST_MULTI_DROPDOWN')
+# Dropdown option list below (primary) or above (fallback) CHEST_MULTI_AREA
 CHEST_MULTI_OPTIONS_AREA = (785, 268, 980, 460)
+CHEST_MULTI_OPTIONS_ABOVE = (785, 100, 980, 234)
 CHEST_MULTI_MAX = 3
 
 
@@ -146,7 +148,7 @@ class CombatStamina(UI):
 
     def chest_find_multiplier_option(self, target):
         """
-        Locate the dropdown option matching `消耗 {target} 倍领取` via OCR in CHEST_MULTI_OPTIONS_AREA.
+        Locate the dropdown option matching `消耗 {target} 倍领取` via OCR below (or above) CHEST_MULTI_AREA.
 
         Args:
             target (int): Desired multiplier (1..3)
@@ -154,10 +156,11 @@ class CombatStamina(UI):
         Returns:
             ClickButton | None: Clickable button of the matching option, None if not visible
         """
-        results = Ocr(CHEST_MULTI_OPTIONS_AREA, name='ChestMultiplierOptions').detect_and_ocr(self.device.image)
-        for result in results:
-            if parse_chest_multiplier(result.ocr_text) == target:
-                return result.button
+        for area in (CHEST_MULTI_OPTIONS_AREA, CHEST_MULTI_OPTIONS_ABOVE):
+            results = Ocr(area, name='ChestMultiplierOptions').detect_and_ocr(self.device.image)
+            for result in results:
+                if parse_chest_multiplier(result.ocr_text) == target:
+                    return result.button
         return None
 
     def chest_set_multiplier(self, target, skip_first_screenshot=True):
