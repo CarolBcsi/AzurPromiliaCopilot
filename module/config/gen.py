@@ -14,6 +14,7 @@ ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI']
 SHOP_FILTER_GROUPS = ('ShopCrisis', 'ShopDusk', 'ShopStarTrack', 'ShopShiny', 'SpecialExchange')
 SHOP_FILTER_I18N = {
     'gacha': ('抽卡券（忆痕）', 'Gacha tickets'),
+    'stamina': ('体力药水（原初水滴，仅闪亮奇珍）', 'Stamina potion (原初水滴, Shiny Shop only)'),
     'permanent': ('永久限购（已选类别）', 'Permanent limits (enabled classes)'),
     'runes': ('灵子与星赐', 'Runes and 星赐'),
     'gear': ('装备与装备材料', 'Equipment'),
@@ -129,7 +130,7 @@ class Generator(IndexGenerator):
                 # the name carries the quality: 普通小份波波饼, 优质小份波波饼 ...
                 data = deep_set(data, keys=['HomeFeed', 'Foods', lang, 'option_i18n', food.name],
                                 value=f'{food.text(lang)} (+{food.pet_satiety})')
-            auto_text = '自动（已解锁最高）' if lang == 'zh-CN' else 'Auto (highest unlocked)'
+            auto_text = '自动（推荐性价比）' if lang == 'zh-CN' else 'Auto (recommended)'
             none_text = '不制作' if lang == 'zh-CN' else 'Disabled'
             for tier, key in zip(CARD_TIERS, ('BasicCard', 'BlueCard', 'BossCard')):
                 data = deep_set(data, keys=['HomeProduce', key, lang, 'option_i18n', 'auto'], value=auto_text)

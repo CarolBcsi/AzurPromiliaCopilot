@@ -32,6 +32,7 @@
         "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
         "option_i18n": {
           "gacha": "抽卡券（忆痕）",
+          "stamina": "体力药水（原初水滴，仅闪亮奇珍）",
           "permanent": "永久限购（已选类别）",
           "runes": "灵子与星赐",
           "gear": "装备与装备材料",
@@ -52,6 +53,7 @@
         "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
         "option_i18n": {
           "gacha": "Gacha tickets",
+          "stamina": "Stamina potion (原初水滴, Shiny Shop only)",
           "permanent": "Permanent limits (enabled classes)",
           "runes": "Runes and 星赐",
           "gear": "Equipment",
@@ -90,6 +92,7 @@
         "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
         "option_i18n": {
           "gacha": "抽卡券（忆痕）",
+          "stamina": "体力药水（原初水滴，仅闪亮奇珍）",
           "permanent": "永久限购（已选类别）",
           "runes": "灵子与星赐",
           "gear": "装备与装备材料",
@@ -110,6 +113,7 @@
         "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
         "option_i18n": {
           "gacha": "Gacha tickets",
+          "stamina": "Stamina potion (原初水滴, Shiny Shop only)",
           "permanent": "Permanent limits (enabled classes)",
           "runes": "Runes and 星赐",
           "gear": "Equipment",
@@ -148,6 +152,7 @@
         "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
         "option_i18n": {
           "gacha": "抽卡券（忆痕）",
+          "stamina": "体力药水（原初水滴，仅闪亮奇珍）",
           "permanent": "永久限购（已选类别）",
           "runes": "灵子与星赐",
           "gear": "装备与装备材料",
@@ -168,6 +173,7 @@
         "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
         "option_i18n": {
           "gacha": "Gacha tickets",
+          "stamina": "Stamina potion (原初水滴, Shiny Shop only)",
           "permanent": "Permanent limits (enabled classes)",
           "runes": "Runes and 星赐",
           "gear": "Equipment",
@@ -206,6 +212,7 @@
         "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
         "option_i18n": {
           "gacha": "抽卡券（忆痕）",
+          "stamina": "体力药水（原初水滴，仅闪亮奇珍）",
           "permanent": "永久限购（已选类别）",
           "runes": "灵子与星赐",
           "gear": "装备与装备材料",
@@ -226,6 +233,7 @@
         "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
         "option_i18n": {
           "gacha": "Gacha tickets",
+          "stamina": "Stamina potion (原初水滴, Shiny Shop only)",
           "permanent": "Permanent limits (enabled classes)",
           "runes": "Runes and 星赐",
           "gear": "Equipment",
@@ -292,6 +300,7 @@
         "help": "按顺序购买这些类别的限购商品，抽卡券总是最先；不在列表里的类别不买。从不花秘虹晶，不买体力、载具、幻彩的星结卡和不限购的商品",
         "option_i18n": {
           "gacha": "抽卡券（忆痕）",
+          "stamina": "体力药水（原初水滴，仅闪亮奇珍）",
           "permanent": "永久限购（已选类别）",
           "runes": "灵子与星赐",
           "gear": "装备与装备材料",
@@ -312,6 +321,7 @@
         "help": "Classes of goods with a purchase limit to buy, in order; gacha tickets always come first. Classes not in the list are not bought. Never premium currency, stamina, vehicles, 幻彩的星结卡 or goods without a limit",
         "option_i18n": {
           "gacha": "Gacha tickets",
+          "stamina": "Stamina potion (原初水滴, Shiny Shop only)",
           "permanent": "Permanent limits (enabled classes)",
           "runes": "Runes and 星赐",
           "gear": "Equipment",

@@ -1,3 +1,5 @@
+import re
+
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
@@ -5,7 +7,7 @@ from assets.home.order.asset import ORDER_MATERIAL, ORDER_SUBMIT
 from module.base.button import ClickButton
 from module.ocr.ocr import Digit, DigitCounter, Ocr
 from tasks.base.page import page_home_order
-from tasks.home.base import HomeUI
+from tasks.home.base import HomeUI, known_player_level
 from tasks.home.keywords import HomeOrder as OrderKeyword
 from tasks.home.ocr import NeedCounter
 
@@ -19,15 +21,140 @@ ORDER_VIEW = (420, 100, 1250, 612)
 ORDER_ROW = 330
 ORDER_COLUMN = 202
 ORDER_FIRST = (502, 266)
+# Tier pill above the card title -> HomeOrder.level
+ORDER_TIERS = {'普通': 1, '中级': 2, '高级': 3}
+REGEX_ORDER_REWARD = re.compile(r'[Xx×]\s*(\d+)')
+
+
+def order_candidates(title):
+    """
+    Return one representative `OrderKeyword` per distinct `(level, needs, reward)` signature
+    matching `title` via OCR.
+    """
+    matched = OrderKeyword.find_ocr(title)
+    if matched is None:
+        return []
+    seen = {}
+    for order in OrderKeyword.instances.values():
+        if order.cn != matched.cn:
+            continue
+        sig = (order.level, order.needs, order.reward)
+        if sig not in seen or order.id < seen[sig].id:
+            seen[sig] = order
+    return [seen[sig] for sig in sorted(seen, key=lambda s: seen[s].id)]
+
+
+def parse_order_reward(text, expected=()):
+    """
+    Parse the coin reward displayed on an order card (e.g. 'X40000', '0X16000W', '0X80001').
+    When `expected` candidate rewards are provided, ignores trailing badge noise like the UP icon.
+    """
+    m = REGEX_ORDER_REWARD.search(text or '')
+    digits = m.group(1) if m else re.sub(r'\D', '', text or '')
+    if not digits:
+        return 0
+    val = int(digits)
+    if not expected:
+        return val
+    valid = sorted({int(r) for r in expected if r > 0}, reverse=True)
+    if val in valid:
+        return val
+    for r in valid:
+        if digits.startswith(str(r)):
+            return r
+    return val
+
+
+def disambiguate_order(candidates, need_counts=None, reward=0, level=0, player_level=0):
+    """
+    Pick the matching order among distinct same-name candidates (e.g. 烟花工坊大采购 20/67 vs 25/83,
+    迷你狼神石俑委托 Lv1 7000 vs Lv3 40000) using displayed required counts, tier badge, reward,
+    and player level.
+    """
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    pool = list(candidates)
+    if need_counts:
+        counts = tuple(int(c) for c in need_counts)
+        exact = [o for o in pool if tuple(n[2] for n in o.needs) == counts]
+        if exact:
+            pool = exact
+        else:
+            partial = [o for o in pool if any(c in {n[2] for n in o.needs} for c in counts)]
+            if partial:
+                pool = partial
+    if len(pool) > 1 and level in (1, 2, 3):
+        by_level = [o for o in pool if o.level == level]
+        if by_level:
+            pool = by_level
+    if len(pool) > 1 and reward > 0:
+        by_reward = [o for o in pool if o.reward and o.reward[0][2] == reward]
+        if by_reward:
+            pool = by_reward
+    if len(pool) == 1:
+        return pool[0]
+    if player_level and player_level >= 15:
+        return max(pool, key=lambda o: (o.level, o.reward[0][2] if o.reward else 0, o.id))
+    # Prefer standard repeatable orders (id >= 1100000) over one-off tutorial order (1000001)
+    return max(pool, key=lambda o: (o.id >= 1100000, o.level, o.reward[0][2] if o.reward else 0))
+
+
+def _format_order_demand(order, have, need):
+    if isinstance(have, (tuple, list)) and isinstance(need, (tuple, list)):
+        pairs = ', '.join(f'{h}/{n}' for h, n in zip(have, need))
+        return f'{order.cn} {pairs}'
+    return f'{order.cn} {have}/{need}'
 
 
 class HomeOrder(HomeUI):
+    def _read_order_tier(self, x, y):
+        text = Ocr((x - 20, y - 62, x + 75, y - 38), name='OCR_ORDER_TIER').ocr_single_line(self.device.image)
+        for name, level in ORDER_TIERS.items():
+            if name in text:
+                return level
+        return 0
+
+    def _read_order_reward(self, x, y, candidates):
+        text = Ocr((x - 15, y + 84, x + 80, y + 112), name='OCR_ORDER_REWARD').ocr_single_line(self.device.image)
+        expected = [o.reward[0][2] for o in candidates if o.reward]
+        return parse_order_reward(text, expected=expected)
+
+    def _read_order_counters(self, x, y, candidates):
+        image = self.device.image
+        max_needs = max(len(o.needs) for o in candidates)
+        if max_needs <= 1:
+            all_needs = sorted({o.needs[0][2] for o in candidates if o.needs})
+            have, _, need = NeedCounter((x - 15, y + 60, x + 70, y + 84), needs=all_needs,
+                                        name='OCR_ORDER_COUNTER').ocr_single_line(image)
+            return [(have, need)] if need in all_needs else []
+        hits = sorted(
+            Ocr((x - 55, y + 58, x + 115, y + 86), name='OCR_ORDER_COUNTERS').detect_and_ocr(image),
+            key=lambda r: r.box[0],
+        )
+        slot_needs = [
+            sorted({o.needs[idx][2] for o in candidates if len(o.needs) > idx})
+            for idx in range(max_needs)
+        ]
+        all_need_vals = sorted({n[2] for o in candidates for n in o.needs})
+        parsed = []
+        for idx, hit in enumerate(hits):
+            expected = slot_needs[idx] if idx < len(slot_needs) else all_need_vals
+            have, _, need = NeedCounter((0, 0, 10, 10), needs=expected, name='OCR_ORDER_COUNTER').format_result(
+                hit.ocr_text
+            )
+            if need in expected:
+                parsed.append((have, need))
+        return parsed
+
     def order_cards(self):
         """
-        The cards in view whose title and counter are whole.
+        The cards in view whose title and counter(s) are whole.
 
         Returns:
-            list[tuple[int, int, OrderKeyword, int, int]]: (x, y) of the label 提交材料, the order, have, need
+            list[tuple[int, int, OrderKeyword, int | tuple[int, ...], int | tuple[int, ...]]]:
+                (x, y) of the label 提交材料, the order, have, need (int for 1-need orders, tuple for multi-need)
         """
         image = self.device.image
         cards = []
@@ -36,18 +163,50 @@ class HomeOrder(HomeUI):
             if y - 38 < ORDER_VIEW[1] or y + 84 > ORDER_VIEW[3]:
                 continue
             title = Ocr((x - 40, y - 38, x + 95, y - 14), name='OCR_ORDER_TITLE').ocr_single_line(image)
-            # titles repeat for each faction, with the same need
-            order = OrderKeyword.find_ocr(title)
-            if order is None:
+            candidates = order_candidates(title)
+            if not candidates:
                 logger.warning(f'Unknown order card at {(x, y)}: {title}')
                 continue
-            # "0/70" on the ring of the material, a plain read takes the slash for a 1
-            have, _, need = NeedCounter((x - 15, y + 60, x + 70, y + 84), needs=[order.needs[0][2]],
-                                        name='OCR_ORDER_COUNTER').ocr_single_line(image)
-            if need != order.needs[0][2]:
-                logger.warning(f'Unreadable counter of {title} at {(x, y)}: {have}/{need}')
-                continue
-            cards.append((x, y, order, have, need))
+            counters = self._read_order_counters(x, y, candidates)
+            need_counts = [need for _, need in counters]
+            if len(candidates) > 1:
+                # Only do extra tier/reward OCR when required counts alone do not disambiguate
+                exact = [o for o in candidates if tuple(n[2] for n in o.needs) == tuple(need_counts)]
+                if len(exact) == 1:
+                    order = exact[0]
+                else:
+                    level = self._read_order_tier(x, y)
+                    reward = self._read_order_reward(x, y, candidates)
+                    player_level = known_player_level(getattr(self, 'config', None), default=0)
+                    order = disambiguate_order(
+                        candidates, need_counts=need_counts, reward=reward, level=level, player_level=player_level
+                    )
+            else:
+                order = candidates[0]
+            if len(order.needs) == 1:
+                if not counters or counters[0][1] != order.needs[0][2]:
+                    logger.warning(f'Unreadable counter of {title} at {(x, y)}: {counters}')
+                    continue
+                have, need = counters[0]
+                cards.append((x, y, order, have, need))
+            else:
+                if not counters:
+                    logger.warning(f'Unreadable counters of {title} at {(x, y)}')
+                    continue
+                # Pair read counters to order.needs by required count (preserving order)
+                remaining = list(counters)
+                haves = []
+                needs = []
+                for req in (n[2] for n in order.needs):
+                    match_idx = next((i for i, (_, n) in enumerate(remaining) if n == req), None)
+                    if match_idx is not None:
+                        h, n = remaining.pop(match_idx)
+                        haves.append(h)
+                        needs.append(n)
+                    else:
+                        haves.append(0)
+                        needs.append(req)
+                cards.append((x, y, order, tuple(haves), tuple(needs)))
         return cards
 
     def order_drag(self, down=True):
@@ -102,7 +261,7 @@ class HomeOrder(HomeUI):
                 break
             offset += moved
         demands = [cards[cell] for cell in sorted(cards)]
-        logger.attr('OrderDemands', [f'{order.cn} {have}/{need}' for order, have, need in demands])
+        logger.attr('OrderDemands', [_format_order_demand(order, have, need) for order, have, need in demands])
         return demands
 
     def get_order_coin(self, record=True):

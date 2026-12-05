@@ -687,7 +687,8 @@ class Generator:
             kwargs.update(output=self.use(output)[0], materials=self.use(_refs(row['materials'])),
                           time=row['time_seconds'] or 0, tab=row['tab'], type=row['type'],
                           group=tuple(_int(g) for g in str(row.get('group') or '').split('|') if _int(g)),
-                          choices=tuple(c for c in choices if c), limit=_int(row.get('queue_limit')))
+                          choices=tuple(c for c in choices if c), limit=_int(row.get('queue_limit')),
+                          satiety=row.get('satiety_cost') or 0)
             kwargs.update(_unlock_fields(row.get('unlock'), technologies))
             if row.get('is_quick_product'):
                 kwargs['is_quick_product'] = True

@@ -16,12 +16,12 @@ class HomeCollect(a.GroupBase):
     Enable: bool = True
 
 
-LITERAL_HomeFarm_Filler = t.Literal['slow', 'fast', 'none']
+LITERAL_HomeFarm_Filler = t.Literal['economy', 'slow', 'fast', 'none']
 
 
 class HomeFarm(a.GroupBase):
     Enable: bool = True
-    Filler: LITERAL_HomeFarm_Filler = 'slow'
+    Filler: LITERAL_HomeFarm_Filler = 'economy'
     SeedReserve: e.Annotated[int, m.Meta(ge=0, le=9999)] = 10
     BuySeeds: bool = True
     CoinReserve: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 20000
@@ -111,7 +111,9 @@ LITERAL_HomeFeed_Foods = t.Literal[
 class HomeFeed(a.GroupBase):
     Enable: bool = True
     TargetSatiety: e.Annotated[int, m.Meta(ge=0, le=99999)] = 1000
-    Foods: t.Tuple[LITERAL_HomeFeed_Foods, ...] = ('HomeFood_9002901',)
+    Foods: t.Tuple[LITERAL_HomeFeed_Foods, ...] = (
+        'HomeFood_9002901', 'HomeFood_9002902', 'HomeFood_9002903', 'HomeFood_9002904', 'HomeFood_9002905',
+    )
 
 
 class HomeHatch(a.GroupBase):

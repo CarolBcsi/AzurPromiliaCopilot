@@ -9,7 +9,7 @@ import typing_extensions as e
 # ``` python -m module.config.gen ```
 
 LITERAL_ShopCrisis_Filter = t.Literal[
-    'gacha', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts',
+    'gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'cards', 'eggs', 'evolution', 'gifts',
     'buildings', 'books', 'currency',
 ]
 
@@ -38,7 +38,7 @@ class ShopStarTrack(a.GroupBase):
 class ShopShiny(a.GroupBase):
     Enable: bool = True
     Filter: t.Tuple[LITERAL_ShopCrisis_Filter, ...] = (
-        'gacha', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'eggs', 'cards',
+        'gacha', 'stamina', 'permanent', 'runes', 'gear', 'kibo', 'materials', 'exp', 'eggs', 'cards',
     )
     WeeklySpend: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 50000
     CoinReserve: e.Annotated[int, m.Meta(ge=0, le=9999999)] = 20000

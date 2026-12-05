@@ -11,7 +11,8 @@ from assets.home.hub.asset import HARVEST_CHECK
 from module.base.button import ClickButton, get_button
 from module.ocr.ocr import Digit, Ocr
 from tasks.base.page import page_home_farm, page_home_seed
-from tasks.home.keywords import HomeSeed
+from tasks.home.base import known_player_level
+from tasks.home.keywords import HomeSeed, HomeSellPrice
 from tasks.home.needs import needs_load
 from tasks.home.seed_shop import HomeSeedShop, plan_seed_purchase, seeds_wanted, stock_with_shop
 from tasks.home.strip import HomeStrip, icon_family
@@ -43,8 +44,11 @@ SEED_SLOT_COUNT = (14, 67, 47, 87)
 SEED_SLOT_LABEL = (8, 59)
 # The sacks of the queue are smaller than the ones of the strip
 SCALE_SEED_SLOT = 0.32
-# Crops planted when nothing asks for any: the slowest first, a seed then keeps a plot busy longest
+# Crops planted when nothing asks for any: slow (longest per seed), fast (quickest turn),
+# or economy (wheat -> textile crops -> fast-turning crops)
 FILLERS = {'slow': -1, 'fast': 1}
+WHEAT_CROP_ID = 1
+TEXTILE_CROP_TYPE = 5
 
 
 def seed_hours(seed):
@@ -63,6 +67,58 @@ def seed_crop(seed):
     if len(seed.harvest) < 2:
         return None
     return seed.harvest[0], seed.harvest[1]
+
+
+@cache
+def crop_item_family():
+    """
+    Returns:
+        dict[int, int]: Harvest crop item id -> HomeSeed.crop_id (shared across 1★..5★ qualities)
+    """
+    out = {}
+    for seed in HomeSeed.all():
+        info = seed_crop(seed)
+        if info is not None and seed.crop_id:
+            out[info[0]] = seed.crop_id
+    return out
+
+
+def seed_crop_family(seed):
+    """
+    Returns:
+        int | None: Crop family id (HomeSeed.crop_id, or harvest item id if crop_id is 0), None if no harvest
+    """
+    info = seed_crop(seed)
+    if info is None:
+        return None
+    return seed.crop_id or info[0]
+
+
+@cache
+def _crop_sell_prices():
+    return {p.item[1]: p.price for p in HomeSellPrice.all() if p.item and p.item[0] == 'common_item'}
+
+
+def seed_coin_per_hour(seed):
+    """
+    Gross coin value per plot-hour from selling a seed's harvest at the trading post.
+    """
+    info = seed_crop(seed)
+    hours = seed_hours(seed)
+    if info is None or hours <= 0:
+        return 0.0
+    price = _crop_sell_prices().get(info[0], 0)
+    return info[1] * price / hours
+
+
+def _filler_sort_key(seed, left, filler):
+    if filler == 'economy':
+        if seed.crop_id == WHEAT_CROP_ID:
+            return (0, -seed.star, seed.grow_seconds, -left[seed])
+        if seed.crop_type == TEXTILE_CROP_TYPE:
+            return (1, -seed_coin_per_hour(seed), seed.grow_seconds, -left[seed])
+        return (2, seed.grow_seconds, -seed.star, -left[seed])
+    return (FILLERS[filler] * seed.grow_seconds, -left[seed])
 
 
 def is_field_seed(seed):
@@ -84,19 +140,26 @@ def plan_seeds(stock, queued, plots, hours, demand, reserve, free_slots, filler=
         demand (dict[int, int]): Crop item id -> crops wanted (orders, feeding)
         reserve (int): Seeds kept of every kind
         free_slots (int):
-        filler (str): 'slow', 'fast' or 'none', the crops for the plots no demand takes
+        filler (str): 'economy', 'slow', 'fast' or 'none', the crops for the plots no demand takes
 
     Returns:
         list[tuple[HomeSeed, int]]: (seed, quantity) in planting order
     """
     # plot-hours to fill until the next run; what the queue holds is planted first, and counts for the demand
     budget = plots * hours
-    demand = dict(demand)
+    families = crop_item_family()
+    family_demand = {}
+    for crop, amount in demand.items():
+        if amount <= 0:
+            continue
+        fam = families.get(crop, crop)
+        family_demand[fam] = family_demand.get(fam, 0) + amount
     for seed, count in queued:
         budget -= count * (seed_hours(seed) if seed is not None else 1)
         info = seed_crop(seed) if seed is not None else None
-        if info is not None and info[0] in demand:
-            demand[info[0]] -= count * info[1]
+        fam = seed_crop_family(seed) if seed is not None else None
+        if info is not None and fam in family_demand:
+            family_demand[fam] -= count * info[1]
     left = {seed: count - reserve for seed, count in stock.items() if count > reserve and is_field_seed(seed)}
     plan = []
 
@@ -111,15 +174,17 @@ def plan_seeds(stock, queued, plots, hours, demand, reserve, free_slots, filler=
         return amount
 
     # crops something asks for, whatever the budget: an order pays more than the plot-hours
-    for crop, amount in demand.items():
+    for fam, amount in family_demand.items():
+        if amount <= 0:
+            continue
         for seed in sorted(left, key=lambda s: -s.star):
             info = seed_crop(seed)
-            if info is None or info[0] != crop or amount <= 0:
+            if info is None or seed_crop_family(seed) != fam or amount <= 0:
                 continue
             amount -= take(seed, math.ceil(amount / info[1])) * info[1]
     # then whatever keeps the plots busy
-    if filler in FILLERS:
-        for seed in sorted(left, key=lambda s: (FILLERS[filler] * s.grow_seconds, -left[s])):
+    if filler == 'economy' or filler in FILLERS:
+        for seed in sorted(left, key=lambda s: _filler_sort_key(s, left, filler)):
             if budget <= 0:
                 break
             take(seed, math.ceil(budget / seed_hours(seed)))
@@ -440,11 +505,13 @@ class HomeFarm(HomeStrip, HomeSeedShop):
         record.update()
         spent = record.Value
         coins = self.config.HomeCoin.Value
-        shop = stock_with_shop(stock, conf.SeedReserve)
+        level = known_player_level(self.config)
+        shop = stock_with_shop(stock, conf.SeedReserve, level=level)
         plan = plan_seeds(shop, queued, plots, hours, demand, conf.SeedReserve, free, filler=conf.Filler)
         wanted = seeds_wanted(plan, stock, conf.SeedReserve)
-        purchases = plan_seed_purchase(wanted, coins, spent, conf.CoinReserve, conf.DailySpend)
-        logger.attr('SeedPurchases', f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {conf.DailySpend} today')
+        purchases = plan_seed_purchase(wanted, coins, spent, conf.CoinReserve, conf.DailySpend, level=level)
+        logger.attr('SeedPurchases',
+                    f'{[(g.cn, n) for g, n in purchases]}, spent {spent} of {conf.DailySpend} today (lv {level})')
         if not purchases:
             return 0
         cost = self.seed_shop_trip(purchases, conf.CoinReserve)

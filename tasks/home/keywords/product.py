@@ -31,6 +31,7 @@ HomeProduct_160002 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -60,6 +61,7 @@ HomeProduct_160003 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -89,6 +91,7 @@ HomeProduct_160004 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -118,6 +121,7 @@ HomeProduct_160005 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -147,6 +151,7 @@ HomeProduct_160006 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -176,6 +181,7 @@ HomeProduct_160007 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -205,6 +211,7 @@ HomeProduct_160008 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -234,6 +241,7 @@ HomeProduct_160009 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -263,6 +271,7 @@ HomeProduct_160010 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -281,6 +290,7 @@ HomeProduct_180009 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=99,
+    satiety=7,
     unlock='11012#33025#1',
     technology=3302501,
 )
@@ -299,6 +309,7 @@ HomeProduct_180010 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=99,
+    satiety=5,
     unlock='11012#33020#1',
     technology=3302001,
 )
@@ -317,6 +328,7 @@ HomeProduct_180013 = HomeProduct(
     group=(20,),
     choices=(),
     limit=99,
+    satiety=7,
     unlock='11012#33045#1',
     technology=3304501,
 )
@@ -335,6 +347,7 @@ HomeProduct_180014 = HomeProduct(
     group=(20,),
     choices=(),
     limit=99,
+    satiety=5,
     unlock='11012#33040#1',
     technology=3304001,
 )
@@ -353,6 +366,7 @@ HomeProduct_180100 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=99,
+    satiety=7,
     unlock='11012#33025#1',
     technology=3302501,
 )
@@ -371,6 +385,7 @@ HomeProduct_180101 = HomeProduct(
     group=(20,),
     choices=(),
     limit=99,
+    satiety=7,
     unlock='11012#33045#1',
     technology=3304501,
 )
@@ -389,6 +404,7 @@ HomeProduct_301001 = HomeProduct(
     group=(7,),
     choices=(),
     limit=500,
+    satiety=3,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -407,6 +423,7 @@ HomeProduct_301002 = HomeProduct(
     group=(4, 17),
     choices=((('common_item', 300000, 1), ('common_item', 300001, 1)),),
     limit=500,
+    satiety=1,
     unlock='11012#11010#1',
     technology=1101001,
 )
@@ -425,6 +442,7 @@ HomeProduct_302001 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=500,
+    satiety=1,
     unlock='11012#11005#1',
     technology=1100501,
 )
@@ -443,6 +461,7 @@ HomeProduct_302002 = HomeProduct(
     group=(20,),
     choices=(),
     limit=500,
+    satiety=5,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -473,6 +492,7 @@ HomeProduct_303001 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=2,
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -503,6 +523,7 @@ HomeProduct_303002 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=3,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -533,6 +554,7 @@ HomeProduct_303003 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=4,
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -563,6 +585,7 @@ HomeProduct_303004 = HomeProduct(
         ),
     ),
     limit=500,
+    satiety=1,
     unlock='11012#11015#1',
     technology=1101501,
 )
@@ -581,6 +604,7 @@ HomeProduct_304001 = HomeProduct(
     group=(4, 17),
     choices=(),
     limit=500,
+    satiety=1,
     unlock='11012#11010#1',
     technology=1101001,
 )
@@ -599,6 +623,7 @@ HomeProduct_304003 = HomeProduct(
     group=(17,),
     choices=(),
     limit=500,
+    satiety=3,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -617,6 +642,7 @@ HomeProduct_304005 = HomeProduct(
     group=(17,),
     choices=(),
     limit=500,
+    satiety=4,
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -635,6 +661,7 @@ HomeProduct_304006 = HomeProduct(
     group=(4, 17),
     choices=(),
     limit=500,
+    satiety=2,
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -653,6 +680,7 @@ HomeProduct_305001 = HomeProduct(
     group=(7,),
     choices=(),
     limit=500,
+    satiety=3,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -671,6 +699,7 @@ HomeProduct_306001 = HomeProduct(
     group=(4, 17),
     choices=(),
     limit=500,
+    satiety=1,
     unlock='11012#11010#1',
     technology=1101001,
 )
@@ -689,6 +718,7 @@ HomeProduct_306002 = HomeProduct(
     group=(17,),
     choices=(),
     limit=500,
+    satiety=3,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -707,6 +737,7 @@ HomeProduct_307001 = HomeProduct(
     group=(7,),
     choices=(),
     limit=500,
+    satiety=3,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -725,6 +756,7 @@ HomeProduct_308001 = HomeProduct(
     group=(6, 18),
     choices=(),
     limit=500,
+    satiety=1,
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -743,6 +775,7 @@ HomeProduct_308002 = HomeProduct(
     group=(18,),
     choices=(),
     limit=500,
+    satiety=3,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -761,6 +794,7 @@ HomeProduct_309001 = HomeProduct(
     group=(19,),
     choices=(),
     limit=500,
+    satiety=3,
     unlock='11012#33030#1',
     technology=3303001,
 )
@@ -779,6 +813,7 @@ HomeProduct_309002 = HomeProduct(
     group=(5, 19),
     choices=(),
     limit=500,
+    satiety=1,
     unlock='11012#33020#1',
     technology=3302001,
 )
@@ -797,6 +832,7 @@ HomeProduct_400101 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -815,6 +851,7 @@ HomeProduct_400102 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -833,6 +870,7 @@ HomeProduct_400103 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -851,6 +889,7 @@ HomeProduct_400104 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -869,6 +908,7 @@ HomeProduct_400105 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -887,6 +927,7 @@ HomeProduct_400201 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -905,6 +946,7 @@ HomeProduct_400202 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -923,6 +965,7 @@ HomeProduct_400203 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -941,6 +984,7 @@ HomeProduct_400204 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -959,6 +1003,7 @@ HomeProduct_400205 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -977,6 +1022,7 @@ HomeProduct_400301 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -995,6 +1041,7 @@ HomeProduct_400302 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1013,6 +1060,7 @@ HomeProduct_400303 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1031,6 +1079,7 @@ HomeProduct_400304 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1049,6 +1098,7 @@ HomeProduct_400305 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1067,6 +1117,7 @@ HomeProduct_400401 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1085,6 +1136,7 @@ HomeProduct_400402 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1103,6 +1155,7 @@ HomeProduct_400403 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1121,6 +1174,7 @@ HomeProduct_400404 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1139,6 +1193,7 @@ HomeProduct_400405 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1157,6 +1212,7 @@ HomeProduct_400501 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1175,6 +1231,7 @@ HomeProduct_400502 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1193,6 +1250,7 @@ HomeProduct_400503 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1211,6 +1269,7 @@ HomeProduct_400504 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1229,6 +1288,7 @@ HomeProduct_400505 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1247,6 +1307,7 @@ HomeProduct_400601 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -1265,6 +1326,7 @@ HomeProduct_400602 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -1283,6 +1345,7 @@ HomeProduct_400603 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -1301,6 +1364,7 @@ HomeProduct_400604 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -1319,6 +1383,7 @@ HomeProduct_400605 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -1337,6 +1402,7 @@ HomeProduct_400701 = HomeProduct(
     group=(14,),
     choices=(),
     limit=100,
+    satiety=1,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -1355,6 +1421,7 @@ HomeProduct_501001 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=1,
     unlock='2004#1',
     player_level=1,
     is_quick_product=True,
@@ -1374,6 +1441,7 @@ HomeProduct_501002 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=1,
     unlock='12045#106010#127',
     is_quick_product=True,
 )
@@ -1392,6 +1460,7 @@ HomeProduct_501003 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=1,
     unlock='11012#33015#1',
     technology=3301501,
     is_quick_product=True,
@@ -1411,6 +1480,7 @@ HomeProduct_501004 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#33020#1',
     technology=3302001,
 )
@@ -1429,6 +1499,7 @@ HomeProduct_501005 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#33025#1',
     technology=3302501,
 )
@@ -1447,6 +1518,7 @@ HomeProduct_501006 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#33035#1',
     technology=3303501,
 )
@@ -1465,6 +1537,7 @@ HomeProduct_501007 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#33045#1',
     technology=3304501,
 )
@@ -1483,6 +1556,7 @@ HomeProduct_501008 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#33055#1',
     technology=3305501,
 )
@@ -1501,6 +1575,7 @@ HomeProduct_501009 = HomeProduct(
     group=(8,),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#39060#1',
     technology=3906001,
 )
@@ -1519,6 +1594,7 @@ HomeProduct_502001 = HomeProduct(
     group=(8,),
     choices=(),
     limit=10,
+    satiety=2,
     unlock='11012#33015#1',
     technology=3301501,
 )
@@ -1537,6 +1613,7 @@ HomeProduct_502002 = HomeProduct(
     group=(8,),
     choices=(),
     limit=10,
+    satiety=4,
     unlock='11012#33030#1',
     technology=3303001,
 )
@@ -1555,6 +1632,7 @@ HomeProduct_502003 = HomeProduct(
     group=(8,),
     choices=(),
     limit=10,
+    satiety=6,
     unlock='11012#33045#1',
     technology=3304501,
 )
@@ -1573,6 +1651,7 @@ HomeProduct_800001 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='11012#11005#1',
     technology=1100501,
 )
@@ -1591,6 +1670,7 @@ HomeProduct_800002 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='11012#11010#1',
     technology=1101001,
 )
@@ -1609,6 +1689,7 @@ HomeProduct_800003 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -1627,6 +1708,7 @@ HomeProduct_800005 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=10,
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -1645,6 +1727,7 @@ HomeProduct_800007 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -1663,6 +1746,7 @@ HomeProduct_800008 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=10,
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -1681,6 +1765,7 @@ HomeProduct_800011 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=5,
     unlock='11012#11025#1',
     technology=1102501,
 )
@@ -1699,6 +1784,7 @@ HomeProduct_800012 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -1717,6 +1803,7 @@ HomeProduct_800013 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='11012#11010#1',
     technology=1101001,
 )
@@ -1735,6 +1822,7 @@ HomeProduct_800015 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -1753,6 +1841,7 @@ HomeProduct_800016 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='11012#11030#1',
     technology=1103001,
 )
@@ -1771,6 +1860,7 @@ HomeProduct_800017 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=10,
     unlock='11012#11045#1',
     technology=1104501,
 )
@@ -1789,6 +1879,7 @@ HomeProduct_800018 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=5,
     unlock='11012#11025#1',
     technology=1102501,
 )
@@ -1807,6 +1898,7 @@ HomeProduct_800021 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=5,
     unlock='11012#11020#1',
     technology=1102001,
 )
@@ -1825,6 +1917,7 @@ HomeProduct_800022 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='61001#11#4',
 )
 # 密文环饰
@@ -1842,6 +1935,7 @@ HomeProduct_800023 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='61001#11#1',
 )
 # 新芽塔香
@@ -1859,6 +1953,7 @@ HomeProduct_800024 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='61001#10#4',
 )
 # 凝质晶球
@@ -1876,6 +1971,7 @@ HomeProduct_800025 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='61001#10#1',
 )
 # 软绒围巾
@@ -1893,6 +1989,7 @@ HomeProduct_800026 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='61001#12#1',
 )
 # 灵角摆饰
@@ -1910,6 +2007,7 @@ HomeProduct_800027 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='61001#12#3',
 )
 # 锋喙契印
@@ -1927,6 +2025,7 @@ HomeProduct_800028 = HomeProduct(
     group=(20,),
     choices=(),
     limit=100,
+    satiety=8,
     unlock='61001#12#4',
 )
 # 斑斓羽冠
@@ -1944,6 +2043,7 @@ HomeProduct_800029 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=100,
+    satiety=3,
     unlock='61001#12#2',
 )
 # 祖灵水滴
@@ -1973,6 +2073,7 @@ HomeProduct_1600022 = HomeProduct(
         ),
     ),
     limit=40,
+    satiety=10,
     unlock='11012#33010#1',
     technology=3301001,
 )
@@ -2014,6 +2115,7 @@ HomeProduct_1600023 = HomeProduct(
         ),
     ),
     limit=40,
+    satiety=10,
     unlock='11012#33010#1',
     technology=3301001,
 )
@@ -2032,6 +2134,7 @@ HomeProduct_1800001 = HomeProduct(
     group=(4,),
     choices=(),
     limit=1,
+    satiety=1,
     unlock='12045#312022#4',
 )
 # 「孢子快跑解毒瓶」
@@ -2049,6 +2152,7 @@ HomeProduct_1800003 = HomeProduct(
     group=(30,),
     choices=(),
     limit=1,
+    satiety=10,
     unlock='12045#106015#63',
     is_quick_product=True,
 )
@@ -2067,6 +2171,7 @@ HomeProduct_1800004 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=1,
+    satiety=1,
     unlock='12045#107016#24',
     is_quick_product=True,
 )
@@ -2085,6 +2190,7 @@ HomeProduct_1800005 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=1,
+    satiety=1,
     unlock='12045#806005#11',
 )
 # 夏露露村仪式篝火
@@ -2102,6 +2208,7 @@ HomeProduct_1800006 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=1,
+    satiety=1,
     unlock='12045#806007#20',
 )
 # 世界树圣楔
@@ -2119,6 +2226,7 @@ HomeProduct_1800008 = HomeProduct(
     group=(1, 20),
     choices=(),
     limit=3,
+    satiety=1,
     unlock='12045#106020#5',
 )
 # 普通金麦面包
@@ -2136,6 +2244,7 @@ HomeProduct_9100101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2154,6 +2263,7 @@ HomeProduct_9100102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2172,6 +2282,7 @@ HomeProduct_9100103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2190,6 +2301,7 @@ HomeProduct_9100104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2208,6 +2320,7 @@ HomeProduct_9100105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2226,6 +2339,7 @@ HomeProduct_9100201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2244,6 +2358,7 @@ HomeProduct_9100202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2262,6 +2377,7 @@ HomeProduct_9100203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2280,6 +2396,7 @@ HomeProduct_9100204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2298,6 +2415,7 @@ HomeProduct_9100205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2316,6 +2434,7 @@ HomeProduct_9100301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -2334,6 +2453,7 @@ HomeProduct_9100302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -2352,6 +2472,7 @@ HomeProduct_9100303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -2370,6 +2491,7 @@ HomeProduct_9100304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -2388,6 +2510,7 @@ HomeProduct_9100305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -2406,6 +2529,7 @@ HomeProduct_9100401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2424,6 +2548,7 @@ HomeProduct_9100402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2442,6 +2567,7 @@ HomeProduct_9100403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2460,6 +2586,7 @@ HomeProduct_9100404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2478,6 +2605,7 @@ HomeProduct_9100405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2496,6 +2624,7 @@ HomeProduct_9100501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2514,6 +2643,7 @@ HomeProduct_9100502 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2532,6 +2662,7 @@ HomeProduct_9100503 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2550,6 +2681,7 @@ HomeProduct_9100504 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2568,6 +2700,7 @@ HomeProduct_9100505 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -2586,6 +2719,7 @@ HomeProduct_9100601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2604,6 +2738,7 @@ HomeProduct_9100602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2622,6 +2757,7 @@ HomeProduct_9100603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2640,6 +2776,7 @@ HomeProduct_9100604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2658,6 +2795,7 @@ HomeProduct_9100605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -2676,6 +2814,7 @@ HomeProduct_9100701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2694,6 +2833,7 @@ HomeProduct_9100702 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2712,6 +2852,7 @@ HomeProduct_9100703 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2730,6 +2871,7 @@ HomeProduct_9100704 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2748,6 +2890,7 @@ HomeProduct_9100705 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -2766,6 +2909,7 @@ HomeProduct_9100801 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2784,6 +2928,7 @@ HomeProduct_9100802 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2802,6 +2947,7 @@ HomeProduct_9100803 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2820,6 +2966,7 @@ HomeProduct_9100804 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2838,6 +2985,7 @@ HomeProduct_9100805 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2856,6 +3004,7 @@ HomeProduct_9100901 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2874,6 +3023,7 @@ HomeProduct_9100902 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2892,6 +3042,7 @@ HomeProduct_9100903 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2910,6 +3061,7 @@ HomeProduct_9100904 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2928,6 +3080,7 @@ HomeProduct_9100905 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -2946,6 +3099,7 @@ HomeProduct_9101001 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -2964,6 +3118,7 @@ HomeProduct_9101002 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -2982,6 +3137,7 @@ HomeProduct_9101003 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3000,6 +3156,7 @@ HomeProduct_9101004 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3018,6 +3175,7 @@ HomeProduct_9101005 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3036,6 +3194,7 @@ HomeProduct_9101101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3054,6 +3213,7 @@ HomeProduct_9101102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3072,6 +3232,7 @@ HomeProduct_9101103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3090,6 +3251,7 @@ HomeProduct_9101104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3108,6 +3270,7 @@ HomeProduct_9101105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3126,6 +3289,7 @@ HomeProduct_9101201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3144,6 +3308,7 @@ HomeProduct_9101202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3162,6 +3327,7 @@ HomeProduct_9101203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3180,6 +3346,7 @@ HomeProduct_9101204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3198,6 +3365,7 @@ HomeProduct_9101205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3216,6 +3384,7 @@ HomeProduct_9101301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3234,6 +3403,7 @@ HomeProduct_9101302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3252,6 +3422,7 @@ HomeProduct_9101303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3270,6 +3441,7 @@ HomeProduct_9101304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3288,6 +3460,7 @@ HomeProduct_9101305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -3306,6 +3479,7 @@ HomeProduct_9101401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3324,6 +3498,7 @@ HomeProduct_9101402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3342,6 +3517,7 @@ HomeProduct_9101403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3360,6 +3536,7 @@ HomeProduct_9101404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3378,6 +3555,7 @@ HomeProduct_9101405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3396,6 +3574,7 @@ HomeProduct_9101501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -3414,6 +3593,7 @@ HomeProduct_9101502 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -3432,6 +3612,7 @@ HomeProduct_9101503 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -3450,6 +3631,7 @@ HomeProduct_9101504 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -3468,6 +3650,7 @@ HomeProduct_9101505 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -3486,6 +3669,7 @@ HomeProduct_9101601 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -3504,6 +3688,7 @@ HomeProduct_9101602 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -3522,6 +3707,7 @@ HomeProduct_9101603 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -3540,6 +3726,7 @@ HomeProduct_9101604 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -3558,6 +3745,7 @@ HomeProduct_9101605 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -3576,6 +3764,7 @@ HomeProduct_9101701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -3594,6 +3783,7 @@ HomeProduct_9101702 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -3612,6 +3802,7 @@ HomeProduct_9101703 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -3630,6 +3821,7 @@ HomeProduct_9101704 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -3648,6 +3840,7 @@ HomeProduct_9101705 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -3666,6 +3859,7 @@ HomeProduct_9101801 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3684,6 +3878,7 @@ HomeProduct_9101802 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3702,6 +3897,7 @@ HomeProduct_9101803 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3720,6 +3916,7 @@ HomeProduct_9101804 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3738,6 +3935,7 @@ HomeProduct_9101805 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=5,
     unlock='11012#22040#1',
     technology=2204001,
 )
@@ -3756,6 +3954,7 @@ HomeProduct_9101901 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3774,6 +3973,7 @@ HomeProduct_9101902 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3792,6 +3992,7 @@ HomeProduct_9101903 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3810,6 +4011,7 @@ HomeProduct_9101904 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3828,6 +4030,7 @@ HomeProduct_9101905 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -3846,6 +4049,7 @@ HomeProduct_9102001 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    satiety=2,
     unlock='2004#1',
     player_level=1,
 )
@@ -3864,6 +4068,7 @@ HomeProduct_9102002 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    satiety=2,
     unlock='2004#1',
     player_level=1,
 )
@@ -3882,6 +4087,7 @@ HomeProduct_9102003 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    satiety=2,
     unlock='2004#1',
     player_level=1,
 )
@@ -3900,6 +4106,7 @@ HomeProduct_9102004 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    satiety=2,
     unlock='2004#1',
     player_level=1,
 )
@@ -3918,6 +4125,7 @@ HomeProduct_9102005 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=100,
+    satiety=2,
     unlock='2004#1',
     player_level=1,
 )
@@ -3936,6 +4144,7 @@ HomeProduct_9102101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106016#30',
 )
 # 普通璐璐卡营养餐
@@ -3953,6 +4162,7 @@ HomeProduct_9102201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106013#17',
 )
 # 优质璐璐卡营养餐
@@ -3970,6 +4180,7 @@ HomeProduct_9102202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106013#17',
 )
 # 卓越璐璐卡营养餐
@@ -3987,6 +4198,7 @@ HomeProduct_9102203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106013#17',
 )
 # 完美璐璐卡营养餐
@@ -4004,6 +4216,7 @@ HomeProduct_9102204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106013#17',
 )
 # 臻品璐璐卡营养餐
@@ -4021,6 +4234,7 @@ HomeProduct_9102205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106013#17',
 )
 # 普通星临者素肉丸
@@ -4038,6 +4252,7 @@ HomeProduct_9102301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106016#30',
 )
 # 优质星临者素肉丸
@@ -4055,6 +4270,7 @@ HomeProduct_9102302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106016#30',
 )
 # 卓越星临者素肉丸
@@ -4072,6 +4288,7 @@ HomeProduct_9102303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106016#30',
 )
 # 完美星临者素肉丸
@@ -4089,6 +4306,7 @@ HomeProduct_9102304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106016#30',
 )
 # 臻品星临者素肉丸
@@ -4106,6 +4324,7 @@ HomeProduct_9102305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='12045#106016#30',
 )
 # 普通清爽沙拉
@@ -4123,6 +4342,7 @@ HomeProduct_9102401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4141,6 +4361,7 @@ HomeProduct_9102402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4159,6 +4380,7 @@ HomeProduct_9102403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4177,6 +4399,7 @@ HomeProduct_9102404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4195,6 +4418,7 @@ HomeProduct_9102405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4213,6 +4437,7 @@ HomeProduct_9102501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4231,6 +4456,7 @@ HomeProduct_9102502 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4249,6 +4475,7 @@ HomeProduct_9102503 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4267,6 +4494,7 @@ HomeProduct_9102504 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4285,6 +4513,7 @@ HomeProduct_9102505 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4303,6 +4532,7 @@ HomeProduct_9102601 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -4321,6 +4551,7 @@ HomeProduct_9102602 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -4339,6 +4570,7 @@ HomeProduct_9102603 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -4357,6 +4589,7 @@ HomeProduct_9102604 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -4375,6 +4608,7 @@ HomeProduct_9102605 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -4393,6 +4627,7 @@ HomeProduct_9102701 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -4411,6 +4646,7 @@ HomeProduct_9102702 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -4429,6 +4665,7 @@ HomeProduct_9102703 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -4447,6 +4684,7 @@ HomeProduct_9102704 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -4465,6 +4703,7 @@ HomeProduct_9102705 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22030#1',
     technology=2203001,
 )
@@ -4483,6 +4722,7 @@ HomeProduct_9102801 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4501,6 +4741,7 @@ HomeProduct_9102802 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4519,6 +4760,7 @@ HomeProduct_9102803 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4537,6 +4779,7 @@ HomeProduct_9102804 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4555,6 +4798,7 @@ HomeProduct_9102805 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -4573,6 +4817,7 @@ HomeProduct_9102901 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4591,6 +4836,7 @@ HomeProduct_9102902 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4609,6 +4855,7 @@ HomeProduct_9102903 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4627,6 +4874,7 @@ HomeProduct_9102904 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4645,6 +4893,7 @@ HomeProduct_9102905 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4663,6 +4912,7 @@ HomeProduct_9103001 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4681,6 +4931,7 @@ HomeProduct_9103002 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4699,6 +4950,7 @@ HomeProduct_9103003 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4717,6 +4969,7 @@ HomeProduct_9103004 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4735,6 +4988,7 @@ HomeProduct_9103005 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4753,6 +5007,7 @@ HomeProduct_9103101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4771,6 +5026,7 @@ HomeProduct_9103102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4789,6 +5045,7 @@ HomeProduct_9103103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4807,6 +5064,7 @@ HomeProduct_9103104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4825,6 +5083,7 @@ HomeProduct_9103105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4843,6 +5102,7 @@ HomeProduct_9103201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -4861,6 +5121,7 @@ HomeProduct_9103202 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -4879,6 +5140,7 @@ HomeProduct_9103203 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -4897,6 +5159,7 @@ HomeProduct_9103204 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -4915,6 +5178,7 @@ HomeProduct_9103205 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22010#1',
     technology=2201001,
 )
@@ -4933,6 +5197,7 @@ HomeProduct_9103301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4951,6 +5216,7 @@ HomeProduct_9103302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4969,6 +5235,7 @@ HomeProduct_9103303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -4987,6 +5254,7 @@ HomeProduct_9103304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5005,6 +5273,7 @@ HomeProduct_9103305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5023,6 +5292,7 @@ HomeProduct_9103401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -5041,6 +5311,7 @@ HomeProduct_9103402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -5059,6 +5330,7 @@ HomeProduct_9103403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -5077,6 +5349,7 @@ HomeProduct_9103404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -5095,6 +5368,7 @@ HomeProduct_9103405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22015#1',
     technology=2201501,
 )
@@ -5113,6 +5387,7 @@ HomeProduct_9103501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='61001#10#2',
 )
 # 普通汁汁炖肉
@@ -5130,6 +5405,7 @@ HomeProduct_9103601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5148,6 +5424,7 @@ HomeProduct_9103602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5166,6 +5443,7 @@ HomeProduct_9103603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5184,6 +5462,7 @@ HomeProduct_9103604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5202,6 +5481,7 @@ HomeProduct_9103605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5220,6 +5500,7 @@ HomeProduct_9103701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='61001#11#2',
 )
 # 普通派派酥
@@ -5237,6 +5518,7 @@ HomeProduct_9103801 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5255,6 +5537,7 @@ HomeProduct_9103802 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5273,6 +5556,7 @@ HomeProduct_9103803 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5291,6 +5575,7 @@ HomeProduct_9103804 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5309,6 +5594,7 @@ HomeProduct_9103805 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5327,6 +5613,7 @@ HomeProduct_9103901 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -5345,6 +5632,7 @@ HomeProduct_9103902 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -5363,6 +5651,7 @@ HomeProduct_9103903 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -5381,6 +5670,7 @@ HomeProduct_9103904 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -5399,6 +5689,7 @@ HomeProduct_9103905 = HomeProduct(
     group=(24,),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='11012#22035#1',
     technology=2203501,
 )
@@ -5417,6 +5708,7 @@ HomeProduct_9104001 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5435,6 +5727,7 @@ HomeProduct_9104002 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5453,6 +5746,7 @@ HomeProduct_9104003 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5471,6 +5765,7 @@ HomeProduct_9104004 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5489,6 +5784,7 @@ HomeProduct_9104005 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5507,6 +5803,7 @@ HomeProduct_9104101 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22005#1',
     technology=2200501,
 )
@@ -5525,6 +5822,7 @@ HomeProduct_9104102 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22005#1',
     technology=2200501,
 )
@@ -5543,6 +5841,7 @@ HomeProduct_9104103 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22005#1',
     technology=2200501,
 )
@@ -5561,6 +5860,7 @@ HomeProduct_9104104 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22005#1',
     technology=2200501,
 )
@@ -5579,6 +5879,7 @@ HomeProduct_9104105 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=2,
     unlock='11012#22005#1',
     technology=2200501,
 )
@@ -5597,6 +5898,7 @@ HomeProduct_9104201 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='61001#11#3',
 )
 # 普通火辣辣辣红果
@@ -5614,6 +5916,7 @@ HomeProduct_9104301 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5632,6 +5935,7 @@ HomeProduct_9104302 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5650,6 +5954,7 @@ HomeProduct_9104303 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5668,6 +5973,7 @@ HomeProduct_9104304 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5686,6 +5992,7 @@ HomeProduct_9104305 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22020#1',
     technology=2202001,
 )
@@ -5704,6 +6011,7 @@ HomeProduct_9104401 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5722,6 +6030,7 @@ HomeProduct_9104402 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5740,6 +6049,7 @@ HomeProduct_9104403 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5758,6 +6068,7 @@ HomeProduct_9104404 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5776,6 +6087,7 @@ HomeProduct_9104405 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5794,6 +6106,7 @@ HomeProduct_9104501 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='61001#10#3',
 )
 # 普通隔夜金麦
@@ -5811,6 +6124,7 @@ HomeProduct_9104601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5829,6 +6143,7 @@ HomeProduct_9104602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5847,6 +6162,7 @@ HomeProduct_9104603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5865,6 +6181,7 @@ HomeProduct_9104604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5883,6 +6200,7 @@ HomeProduct_9104605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='11012#22025#1',
     technology=2202501,
 )
@@ -5901,6 +6219,7 @@ HomeProduct_9104901 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='12045#340004#9',
 )
 # 优质红茄烘蛋
@@ -5918,6 +6237,7 @@ HomeProduct_9104902 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='12045#340004#9',
 )
 # 卓越红茄烘蛋
@@ -5935,6 +6255,7 @@ HomeProduct_9104903 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='12045#340004#9',
 )
 # 完美红茄烘蛋
@@ -5952,6 +6273,7 @@ HomeProduct_9104904 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='12045#340004#9',
 )
 # 臻品红茄烘蛋
@@ -5969,6 +6291,7 @@ HomeProduct_9104905 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=4,
     unlock='12045#340004#9',
 )
 # 普通蜂蜜松饼
@@ -5986,6 +6309,7 @@ HomeProduct_9105601 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#31',
 )
 # 优质蜂蜜松饼
@@ -6003,6 +6327,7 @@ HomeProduct_9105602 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#31',
 )
 # 卓越蜂蜜松饼
@@ -6020,6 +6345,7 @@ HomeProduct_9105603 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#31',
 )
 # 完美蜂蜜松饼
@@ -6037,6 +6363,7 @@ HomeProduct_9105604 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#31',
 )
 # 臻品蜂蜜松饼
@@ -6054,6 +6381,7 @@ HomeProduct_9105605 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#31',
 )
 # 普通金麦奶早餐
@@ -6071,6 +6399,7 @@ HomeProduct_9105701 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#6',
 )
 # 优质金麦奶早餐
@@ -6088,6 +6417,7 @@ HomeProduct_9105702 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#6',
 )
 # 卓越金麦奶早餐
@@ -6105,6 +6435,7 @@ HomeProduct_9105703 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#6',
 )
 # 完美金麦奶早餐
@@ -6122,6 +6453,7 @@ HomeProduct_9105704 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#6',
 )
 # 臻品金麦奶早餐
@@ -6139,5 +6471,6 @@ HomeProduct_9105705 = HomeProduct(
     group=(9, 24),
     choices=(),
     limit=50,
+    satiety=3,
     unlock='12045#102030#6',
 )

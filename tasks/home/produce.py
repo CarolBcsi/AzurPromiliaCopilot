@@ -143,6 +143,56 @@ def recipe_height(ref):
     return 1 + max((recipe_height((t, i)) for t, i, _ in recipe.materials), default=0)
 
 
+def iter_order_needs(order, owned=None, amount=None):
+    """
+    Yield `(item_key, have, need)` for every material of `order.needs` (supports both 1-need int
+    counters and multi-need tuple/list counters).
+    """
+    is_seq = isinstance(owned, (tuple, list)) and isinstance(amount, (tuple, list))
+    for idx, need_ref in enumerate(order.needs):
+        key = tuple(need_ref[:2])
+        if is_seq:
+            have_i = owned[idx] if idx < len(owned) else 0
+            amt_i = amount[idx] if idx < len(amount) else need_ref[2]
+        else:
+            have_i = owned if (idx == 0 and owned is not None) else 0
+            amt_i = amount if (idx == 0 and amount is not None) else need_ref[2]
+        yield key, have_i, amt_i
+
+
+def order_production_cost(order, owned=None, amount=None):
+    """
+    Estimate `(total_satiety_cost, total_seconds)` to craft the remaining missing items of an order
+    (including upstream craftable intermediates).
+    """
+    missing = defaultdict(int)
+    for key, have_i, amt_i in iter_order_needs(order, owned, amount):
+        short = max(amt_i - have_i, 0)
+        if short > 0:
+            missing[key] += short
+    make, _ = production_needs(missing)
+    total_satiety = 0
+    total_seconds = 0
+    for key, qty in make.items():
+        recipe = item_recipe(key)
+        if recipe is None or qty <= 0:
+            continue
+        total_satiety += qty * (recipe.satiety or 1)
+        total_seconds += qty * recipe.time
+    return total_satiety, total_seconds
+
+
+def order_sort_key(demand, ranks):
+    """
+    Order production priority: configured tier rank, higher coin reward first,
+    then lower total satiety cost and shorter total craft seconds within the same tier & reward.
+    """
+    order, owned, amount = demand
+    reward = order.reward[0][2] if order.reward else 0
+    satiety, seconds = order_production_cost(order, owned, amount)
+    return (ranks.index(order.level), -reward, satiety, seconds)
+
+
 def plan_priority_needs(demands, make_loaded, reserve_loaded):
     """
     Combine Priority 1 needs (HomeOrder + HomeForge + HomeConstruct) without double-counting
@@ -154,9 +204,9 @@ def plan_priority_needs(demands, make_loaded, reserve_loaded):
     order_need = defaultdict(int)
     order_have = defaultdict(int)
     for order, owned, amount in demands:
-        key = tuple(order.needs[0][:2])
-        order_need[key] += amount
-        order_have[key] = max(order_have[key], owned)
+        for key, have_i, amt_i in iter_order_needs(order, owned, amount):
+            order_need[key] += amt_i
+            order_have[key] = max(order_have[key], have_i)
 
     extra_make = {
         k: max(reserve_loaded.get(k, 0), make_loaded.get(k, 0))
@@ -514,7 +564,7 @@ class HomeProduce(ProductionPanel, HomeBuildingList, HomeOrder):
         ranks = [levels[o] for o in conf.Orders if o in levels]
         self.ui_ensure(page_home_order)
         demands = sorted((d for d in self.order_demands() if d[0].level in ranks),
-                         key=lambda d: (ranks.index(d[0].level), -d[0].reward[0][2] if d[0].reward else 0))
+                         key=lambda d: order_sort_key(d, ranks))
 
         p1 = plan_priority_needs(
             demands,

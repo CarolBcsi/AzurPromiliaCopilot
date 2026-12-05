@@ -55,8 +55,9 @@
     "Filler": {
       "zh-CN": {
         "name": "补种作物",
-        "help": "订单需要的作物之外，用什么种子把田地种满。所有作物每块田每小时的价值相同，种子有限时慢熟的作物能让一颗种子占用田地更久。",
+        "help": "订单需要的作物之外，用什么种子把田地种满。收益优先按金麦（5★高收益+波波饼循环）→ 云棉/月麻（纺织高收益且用于锻造/星结卡/订单）→ 快熟作物的顺序补种。",
         "option_i18n": {
+          "economy": "收益优先（金麦→云棉/月麻→快熟）",
           "slow": "慢熟作物优先",
           "fast": "快熟作物优先",
           "none": "只种订单需要的作物"
@@ -64,8 +65,9 @@
       },
       "en-US": {
         "name": "Filler crops",
-        "help": "What fills the plots beyond the crops the orders need. Every crop is worth the same per plot and hour; with few seeds, slow crops keep a plot busy longest per seed.",
+        "help": "What fills the plots beyond the crops the orders need. Economy prioritizes wheat (food loop & 5★ value), then textile crops (cloud cotton / moon hemp), then fast-turning crops.",
         "option_i18n": {
+          "economy": "Economy first (wheat, textiles, fast)",
           "slow": "Slow crops first",
           "fast": "Fast crops first",
           "none": "Only crops the orders need"
@@ -961,7 +963,7 @@
         "name": "白/绿星结卡（孵化与抓捕）",
         "help": "用于孵蛋和低级奇波抓捕的白绿星结卡配方；自动模式优先选用当前已解锁的最高级白/绿卡。",
         "option_i18n": {
-          "auto": "自动（已解锁最高）",
+          "auto": "自动（推荐性价比）",
           "HomeProduct_501001": "普通的星结卡",
           "HomeProduct_501002": "奇特的星结卡",
           "HomeProduct_501003": "精美的星结卡",
@@ -972,7 +974,7 @@
         "name": "White/green card (hatch & catch)",
         "help": "Recipe for basic hatch and capture cards; Auto picks the highest unlocked white/green card.",
         "option_i18n": {
-          "auto": "Auto (highest unlocked)",
+          "auto": "Auto (recommended)",
           "HomeProduct_501001": "普通的星结卡",
           "HomeProduct_501002": "奇特的星结卡",
           "HomeProduct_501003": "精美的星结卡",
@@ -995,7 +997,7 @@
         "name": "蓝星结卡（日常抓捕）",
         "help": "用于中级奇波抓捕与孵化的蓝色星结卡配方；消耗细碎的星结之辉、月麻布和青铜锭（不抢占锻造和订单预留）。",
         "option_i18n": {
-          "auto": "自动（已解锁最高）",
+          "auto": "自动（推荐性价比）",
           "HomeProduct_501004": "珍贵的星结卡",
           "HomeProduct_501005": "出众的星结卡",
           "none": "不制作"
@@ -1005,7 +1007,7 @@
         "name": "Blue card (general catch)",
         "help": "Recipe for blue capture cards; uses excess 细碎的星结之辉, 月麻布 and 青铜锭 after orders and weekly forging.",
         "option_i18n": {
-          "auto": "Auto (highest unlocked)",
+          "auto": "Auto (recommended)",
           "HomeProduct_501004": "珍贵的星结卡",
           "HomeProduct_501005": "出众的星结卡",
           "none": "Disabled"
@@ -1027,7 +1029,7 @@
         "name": "紫/金星结卡（首领抓捕）",
         "help": "用于大世界霸主/稀有奇波抓捕的紫/金星结卡配方；未解锁对应科技或高级纺/熔建筑时自动跳过。",
         "option_i18n": {
-          "auto": "自动（已解锁最高）",
+          "auto": "自动（推荐性价比）",
           "HomeProduct_501006": "闪耀的星结卡",
           "HomeProduct_501007": "卓然的星结卡",
           "HomeProduct_501008": "鎏光的星结卡",
@@ -1039,7 +1041,7 @@
         "name": "Purple/gold card (boss catch)",
         "help": "Recipe for purple/gold boss cards; automatically skipped while locked or missing advanced buildings.",
         "option_i18n": {
-          "auto": "Auto (highest unlocked)",
+          "auto": "Auto (recommended)",
           "HomeProduct_501006": "闪耀的星结卡",
           "HomeProduct_501007": "卓然的星结卡",
           "HomeProduct_501008": "鎏光的星结卡",

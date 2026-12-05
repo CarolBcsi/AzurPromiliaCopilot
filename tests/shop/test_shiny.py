@@ -197,7 +197,7 @@ class TestSpeed:
         calls = self._count_single_line(monkeypatch)
         wanted_names = {g.cn for g in filter_wanted(CANDIDATES, SHINY_FILTER_DEFAULT)}
         cards1 = main.shop_cards(SHINY_GRID, CANDIDATES, wanted_names=wanted_names, read_unique_price=False)
-        assert len(cards1) == 11  # 原初水滴 (2030102) skipped
+        assert len(cards1) == 12  # includes weekly 原初水滴 (2030102)
         # Before optimization: ~38 single-line OCRs; now only partial limits + 4 duplicate-name prices (<= 8)
         assert len(calls) <= 8
         # Re-scanning with skip_goods reuses already-seen unique cards (e.g. 耕种之时, 洪流之怒, 历战勇士 x5)

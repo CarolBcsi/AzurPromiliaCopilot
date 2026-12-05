@@ -36,10 +36,36 @@ class TestClasses:
         assert cls['萦光的灵粹'] == 'materials' and cls['纯澈的星脉结晶'] == 'exp'
         assert cls['小雪狼蛋'] == 'eggs' and cls['闪耀的奇波蛋·火'] == 'eggs'
         assert cls['惊雷锐冠'] == 'evolution' and cls['苗鸡玩偶'] == 'gifts' and cls['炽烈图腾'] == 'buildings'
-        # never: stamina, the permit, vehicles, the 幻彩 card, premium prices
-        for never in ('原初水滴', '家园扩建许可', '轻盈的初次邂逅', '幻彩的星结卡', '星空奇蛋·载具'):
+        # 原初水滴 in 闪亮奇珍 (shop 200022, free home coins currency:103) is allowed as 'stamina'
+        assert cls['原初水滴'] == 'stamina'
+        # never: the permit, vehicles, the 幻彩 card, premium prices
+        for never in ('家园扩建许可', '轻盈的初次邂逅', '幻彩的星结卡', '星空奇蛋·载具'):
             assert cls[never] == 'never', never
         assert all(goods_class(g) == 'never' for g in Shop.find(403).goods)
+
+    def test_stamina_banned_outside_shiny_or_for_premium(self):
+        from types import SimpleNamespace
+        stamina = ShopGoods.find(2030102)
+        assert goods_class(stamina) == 'stamina'
+
+        def fake_good(**overrides):
+            base = dict(
+                id=9999001, cn=stamina.cn, shop=stamina.shop, item=stamina.item, cost=stamina.cost,
+                price=stamina.price, limit=stamina.limit, period=stamina.period,
+                player_level=stamina.player_level, rarity=stamina.rarity, order=stamina.order,
+            )
+            base.update(overrides)
+            return SimpleNamespace(**base)
+
+        # Never allowed if priced in 秘虹晶 (currency:1) or any non-200022 shop
+        assert goods_class(fake_good(cost=('currency', 1, 50))) == 'never'
+        assert goods_class(fake_good(shop=403, cost=('currency', 1, 50))) == 'never'
+        assert goods_class(fake_good(shop=502, cost=('currency', 502, 50))) == 'never'
+        assert goods_class(fake_good(shop=130100, cost=('currency', 103, 2000))) == 'never'
+        # Even explicitly naming 原初水滴 never buys a premium-currency or non-shiny offer
+        premium_offer = Offer(goods=fake_good(cost=('currency', 1, 50), price=50), left=1)
+        other_shop_offer = Offer(goods=fake_good(shop=502, cost=('currency', 103, 2000)), left=1)
+        assert plan_purchase([premium_offer, other_shop_offer], balance=999999, filter_text='stamina > 原初水滴') == []
 
     def test_filter(self):
         assert parse_filter('gacha > runes\n> eggs > nonsense') == ['gacha', 'runes', 'eggs']
@@ -61,28 +87,33 @@ class TestShiny:
         assert tickets == [(2030101, 2), (2030201, 2), (2030301, 2)]
         assert spent(plan, gacha=True) == 72000
         assert spent(plan, gacha=False) <= 50000
-        for never in ('原初水滴', '家园扩建许可', '惊雷锐冠', '苗鸡玩偶', '炽烈图腾', '幻彩的星结卡'):
+        # weekly 原初水滴 (2000 home coins) is bought right after gacha tickets
+        assert plan[3] == (ShopGoods.find(2030102), 1)
+        assert bought['原初水滴'] == 1
+        for never in ('家园扩建许可', '惊雷锐冠', '苗鸡玩偶', '炽烈图腾', '幻彩的星结卡'):
             assert never not in bought
         # expensive weekly/monthly repeat tiers stay out
         ids = {g.id for g, _ in plan}
         assert not ids & {2030311, 2040305, 2040306, 2030407, 2040319, 2040408}
-        # permanent limited items clear before recurring weekly/monthly growth mats
-        non_gacha_periods = [g.period for g, _ in plan if goods_class(g) != 'gacha']
-        assert non_gacha_periods and all(p == 'permanent' for p in non_gacha_periods)
-        # cheapest runes permanent tier first
-        assert plan[3][0].id == 2030104
+        # permanent limited items clear before recurring weekly/monthly growth mats (stamina runs right after gacha)
+        non_priority_periods = [g.period for g, _ in plan if goods_class(g) not in ('gacha', 'stamina')]
+        assert non_priority_periods and all(p == 'permanent' for p in non_priority_periods)
+        # cheapest runes permanent tier right after gacha + stamina
+        assert plan[4][0].id == 2030104
 
     def test_permanent_before_recurring_mats(self):
-        # With large budget at lv 25, permanent items (runes, gear, 斗士之果, cheap permanent exp, 星彩蛋)
+        # With large budget at lv 25, gacha -> stamina -> permanent items (runes, gear, 斗士之果, exp, 星彩蛋)
         # ALL clear before monthly 潜能训练补给 and weekly 灵粹
         plan = plan_purchase(offers(*SHINY), balance=600000, level=25, reserve=20000, budget=500000,
                              filter_text=SHINY_FILTER_DEFAULT)
         ordered_ids = [g.id for g, _ in plan]
+        assert ordered_ids[:4] == [2030101, 2030201, 2030301, 2030102]
         for perm_id in (2030104, 2030203, 2030103, 2030112, 2040307, 2040201, 2040103, 2040202):
             assert perm_id in ordered_ids
         # Weekly materials and monthly kibo come AFTER all permanent items
-        first_periodic = next(i for i, (g, _) in enumerate(plan) if g.period in ('daily', 'weekly', 'monthly'))
-        assert all(g.period in ('daily', 'weekly', 'monthly') for g, _ in plan[first_periodic:])
+        growth = [(g, n) for g, n in plan if goods_class(g) not in ('gacha', 'stamina')]
+        first_periodic = next(i for i, (g, _) in enumerate(growth) if g.period in ('daily', 'weekly', 'monthly'))
+        assert all(g.period in ('daily', 'weekly', 'monthly') for g, _ in growth[first_periodic:])
         assert ordered_ids.index(2040307) < ordered_ids.index(2030310)
         assert ordered_ids.index(2040103) < ordered_ids.index(2030310)
         assert ordered_ids.index(2040202) < ordered_ids.index(2030310)
@@ -118,12 +149,13 @@ class TestShiny:
         assert non_gacha[1:4] == [2040103, 2040202, 2040303]
         assert non_gacha[4:] == [2030104, 2030203, 2030103]
         # Non-negotiable safety: even explicitly naming forbidden / unlimited items never buys them
-        unsafe = '原初水滴 > 家园扩建许可 > 轻盈的初次邂逅 > 幻彩的星结卡 > 星空奇蛋·载具 > 40101 > 502014'
-        plan_unsafe = plan_purchase(offers(*SHINY, 401, 502, 504), balance=999999, filter_text=unsafe)
+        unsafe = '家园扩建许可 > 轻盈的初次邂逅 > 幻彩的星结卡 > 星空奇蛋·载具 > 40101 > 502014'
+        plan_unsafe = plan_purchase(offers(*SHINY, 401, 403, 502, 504), balance=999999, filter_text=unsafe)
         assert [g for g, _ in plan_unsafe if goods_class(g) != 'gacha'] == []
         assert all(g.limit > 0 for g, _ in plan_unsafe)
         assert filter_wanted(Shop.find(504).goods, unsafe) == []
         assert filter_wanted(Shop.find(401).goods, unsafe) == []
+        assert filter_wanted(Shop.find(403).goods, unsafe) == []
         assert filter_wanted(Shop.find(502).goods, unsafe) == []
 
     def test_tickets_outside_cap(self):
@@ -228,7 +260,7 @@ class TestKiboPlannerShopHooks:
         # In ShopShiny (*SHINY), periodic kibo_wants (e.g. weekly 1600034) must NEVER jump ahead of permanent goods
         plan_shiny = plan_purchase(offers(*SHINY), balance=99999999, level=50,
                                    filter_text=SHINY_FILTER_DEFAULT, kibo_wants={1600034: 100})
-        periods = [g.period for g, _ in plan_shiny if goods_class(g) != 'gacha']
+        periods = [g.period for g, _ in plan_shiny if goods_class(g) not in ('gacha', 'stamina')]
         last_perm = max(i for i, p in enumerate(periods) if p == 'permanent')
         first_non_perm = min(i for i, p in enumerate(periods) if p != 'permanent')
         assert last_perm < first_non_perm

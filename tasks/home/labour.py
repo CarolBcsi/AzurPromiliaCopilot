@@ -69,6 +69,10 @@ class LabourTagOcr(Ocr):
 
 # 耕作小屋, a tab of its own beside the building list
 FARM_HOUSE = 2017
+# Zero-requirement / instant-recipe stations (工作台, 磨坊): excluded from mandatory staffing demand so kibos
+# are not wasted burning satiety on stations that do not need a worker
+SKIP_LABOUR_BUILDINGS = frozenset({1000, 2014})
+_LABOUR_PRIORITY_RANK = {labor: idx for idx, labor in enumerate(UPGRADE_ORDER)}
 
 
 def tile_center(row, column):
@@ -78,14 +82,16 @@ def tile_center(row, column):
 def labour_demand(buildings):
     """
     Args:
-        buildings (iterable[HomeBuilding]): Buildings of the homestead
+        buildings (iterable[HomeBuilding]): Building instances of the homestead (multi-copy buildings counted per copy)
 
     Returns:
-        Counter: Work type -> places at the buildings
+        Counter: Work type -> places at essential buildings (excluding SKIP_LABOUR_BUILDINGS)
     """
     # every homestead has its 耕作小屋, not in the building list
     demand = Counter()
     for building in [HomeBuilding.find(FARM_HOUSE)] + [b for b in buildings if b.id != FARM_HOUSE]:
+        if building.id in SKIP_LABOUR_BUILDINGS:
+            continue
         # a production building one kibo of its first work type, a gathering one of its type, the farm one per job
         for labor, places in building.labor_places:
             if labor in WORK_TYPES:
@@ -117,12 +123,16 @@ def labour_swap(tiles):
 def labour_next(demand, counts):
     """
     Returns:
-        int | None: The work type to add a kibo of: the one with the fewest kibo for its places
+        int | None: The work type to add a kibo of: the one with the fewest kibo for its places,
+            breaking ties by essential work-type priority (UPGRADE_ORDER)
     """
-    short = [(counts.get(t, 0) - places, counts.get(t, 0) / places, t) for t, places in demand.items() if places > 0]
+    short = [
+        (counts.get(t, 0) - places, counts.get(t, 0) / places, _LABOUR_PRIORITY_RANK.get(t, 99), t)
+        for t, places in demand.items() if places > 0
+    ]
     if not short:
         return None
-    return min(short)[2]
+    return min(short)[3]
 
 
 # Texts of the confirm dialogs of 劳作管理 seen live and known to only move a kibo between work places at home.

@@ -152,6 +152,30 @@ class TestBuildSkip:
         home.build()
         assert entered and not memory.full
 
+    def test_build_fields_good_soil_before_dry(self):
+        from module.config.config import Config
+        from tasks.home.home import Home as H
+        from tasks.home.place import PlaceMemory
+        home = H.__new__(H)
+        home.config = Config('template', task='Home')
+        home.place_memory = PlaceMemory(home.config)
+        home.build_search = lambda size: iter([(0.0, 0.0)])
+        home.build_goto = lambda spot: True
+        home.farm_mode_enter = lambda: True
+        home.farm_mode_exit = lambda: None
+        home.appear = lambda asset: True
+        home.field_counts = lambda: ((24, 44), (0, 20))
+        calls = []
+
+        def fake_fill(good, count, width=6, start=True):
+            calls.append((good, count, start))
+            return count
+
+        home.field_fill = fake_fill
+        assert home.build_fields(25) == 25
+        # 良田 (good=True) fills all 20 first, then 旱田 (good=False) takes the remaining 5
+        assert calls == [(True, 20, True), (False, 5, False)]
+
 
 class TestBuildMode:
     @image('home/scene_build_fits.webp')

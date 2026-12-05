@@ -119,3 +119,60 @@ class TestBuildingList:
         reloaded.mark_absent([2015], now=1000)
         reloaded.invalidate()
         assert reloaded.known_absent(2015, now=1060) is False
+
+    def test_building_inventory_counts_multi_copy_instances(self, tmp_path, monkeypatch):
+        from collections import Counter
+        from types import SimpleNamespace
+        from tasks.home import building as home_building
+        from tasks.home.building import BuildingLayoutRecord, HomeBuildingList, building_slots_from_ocr
+
+        def box(text, x, y):
+            return SimpleNamespace(ocr_text=text, box=(x, y, x + 60, y + 24))
+
+        # Viewport 1: NO.1 工作台, NO.5 烹饪锅, NO.7 熔炉, plus NO.8 孵化桩 with missing NO.8 label (inferred from NO.7)
+        frame1 = [
+            box('NO.1', 171, 147), box('工作台', 172, 173),
+            box('NO.2', 461, 147), box('孵化桩', 462, 173),
+            box('NO.3', 750, 147), box('纺车', 750, 173),
+            box('NO.4', 171, 403), box('熔炉', 171, 428),
+            box('NO.5', 460, 403), box('烹饪锅', 460, 428),
+            # NO.6 label missing/clipped, inferred from NO.4/NO.5 grid
+            box('孵化桩', 750, 428),
+        ]
+        # Overlapping Viewport 2: re-sees NO.4 熔炉 & NO.5 烹饪锅 + new NO.7 熔炉, NO.8 孵化桩, NO.9 纺车, NO.10 烹饪锅
+        frame2 = [
+            box('NO.4', 171, 147), box('熔炉', 171, 173),
+            box('NO.5', 460, 147), box('烹饪锅', 460, 173),
+            box('NO.6', 750, 147), box('孵化桩', 750, 173),
+            box('NO.7', 171, 403), box('熔炉', 171, 428),
+            box('NO.8', 460, 403), box('孵化桩', 460, 428),
+            box('NO.9', 750, 403), box('纺车', 750, 428),
+            box('NO.10', 171, 658), box('烹饪锅', 171, 683),
+        ]
+
+        slotted1, unslotted1 = building_slots_from_ocr(frame1)
+        assert unslotted1 == []
+        assert slotted1[6].cn == '孵化桩'
+
+        frames = [frame1, frame2]
+        idx = {'i': 0}
+
+        def fake_insight(main_obj, find):
+            for i in range(len(frames)):
+                idx['i'] = i
+                find()
+            return None
+
+        monkeypatch.setattr(home_building.BUILDING_LIST_DRAG, 'insight', fake_insight)
+        monkeypatch.setattr(home_building.OCR_BUILDING_LIST, 'detect_and_ocr', lambda img: frames[idx['i']])
+
+        bld = HomeBuildingList.__new__(HomeBuildingList)
+        bld.config = SimpleNamespace(is_template_config=True)
+        bld.device = SimpleNamespace(image=None)
+        bld._building_layout = BuildingLayoutRecord.for_config('inv_test', folder=str(tmp_path))
+        bld.building_list_enter = lambda: None
+        bld.building_collect = lambda: False
+
+        inv = bld.building_inventory()
+        counts = Counter(b.cn for b in inv)
+        assert counts == {'工作台': 1, '孵化桩': 3, '纺车': 2, '熔炉': 2, '烹饪锅': 2}

@@ -12,6 +12,20 @@ class TestConstruct:
             assert recipe is not None and recipe.materials
         assert building_recipe(HomeBuilding.find(13011)).cn == '闪锡矿场'
 
+    def test_progression_buildings_unlock_order(self):
+        from tasks.home.keywords import HomeTechnology
+        expected = (2009, 2024, 13012, 2020, 2022, 2021, 2023, 2027, 13013)
+        for bid in expected:
+            assert bid in CONSTRUCT_ORDER
+        # Verify appended progression buildings are ordered by non-decreasing tech player_level (15 <= 20 <= 30 <= 45)
+        levels = []
+        for bid in expected:
+            rec = building_recipe(HomeBuilding.find(bid))
+            tech = HomeTechnology.instances.get(rec.technology)
+            levels.append(tech.player_level if tech else rec.player_level)
+        assert levels == sorted(levels)
+        assert levels[0] == 15 and levels[1] == 20 and levels[-1] == 45
+
     @image('home/bench_buildings.webp')
     def test_cards(self, main: Home):
         # the 生产 tab of the 工作台 at home level 38
