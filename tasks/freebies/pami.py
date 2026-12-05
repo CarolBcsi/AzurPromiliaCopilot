@@ -1,0 +1,454 @@
+"""
+Pami Letter (`帕咪来信` / `pami_letter_list`) classifier, shiny-sighting alert router,
+and safe reward attachment claimer.
+
+Distilled from AzurPromiliaData tables-3325092 (`pami_letter_list.json` [128 rows],
+`pami_letter_text.json` [144 rows], `pami_letter_group.json`, `pami_letter_category.json`):
+- Category 1 (`同伴来信`, type 2): 111 companion bond/chat letters (disappear=0)
+- Category 2 (`交游来信`, type 4, group 201 `呱呱`): 15 shiny/starlight kibo alert letters
+  (disappear=86400s):
+  - 20101..20105: Active sighting alerts (`「异色/闪光/闪光异色/星彩/闪光星彩奇波」出没中！`)
+  - 20106..20110: Post-catch congratulations (`恭喜星临者呱！`) — NOT active sightings
+  - 20111..20115: Expired/missed notices (`「...奇波」消失了呱！`) — NOT active sightings
+- Category 3 (`旅途来信`, type 3): 2 story letters (`30201 融冬湖畔的邀约`, `30301 「凶兽猎人大赛」开启！`)
+
+Live UI note: Pami letter page assets (`PAMI_CHECK`, entry icon, category tab coords,
+title/body OCR boxes, claim attachment button) have not yet been captured from live screens
+and must be calibrated before wiring into the automatic `Freebies.run()` loop.
+"""
+import json
+import re
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Callable, Dict, Optional, Tuple, Union
+
+from alasio.base.timer import Timer
+from alasio.logger import logger
+
+import module.notify as apc_notify
+from tasks.base.ui import UI
+
+PAMI_CATEGORIES: Dict[int, str] = {
+    1: '同伴来信',
+    2: '交游来信',
+    3: '旅途来信',
+}
+
+PAMI_LETTER_TYPES: Dict[int, str] = {
+    1: 'daily_hero',
+    2: 'bond_hero',
+    3: 'story',
+    4: 'npc',
+}
+
+# Ordered longest-first so compound variants ('闪光异色', '闪光星彩') match before base words
+SHINY_VARIANTS: Tuple[str, ...] = (
+    '闪光异色',
+    '闪光星彩',
+    '异色',
+    '星彩',
+    '闪光',
+    '珍迹',
+)
+
+# `pami_letter_list.param` -> shiny variant label for group 201 (呱呱)
+PARAM_TO_VARIANT: Dict[str, str] = {
+    '1': '异色',
+    '2': '闪光',
+    '3': '闪光异色',
+    '4': '星彩',
+    '5': '闪光星彩',
+}
+
+# Distilled high-signal Pami letters from `pami_letter_list.json` (128 rows total:
+# 15 NPC shiny lifecycle letters + 2 story letters; remaining 111 rows are type=2 companion bond chats).
+# (letter_id, group_id, letter_type, category_id, disappear_sec, kind, variant, title)
+DISTILLED_SPECIAL_LETTERS = (
+    (20101, 201, 4, 2, 86400, 'shiny_sighting', '异色', '「异色奇波」出没中！'),
+    (20102, 201, 4, 2, 86400, 'shiny_sighting', '闪光', '「闪光奇波」出没中！'),
+    (20103, 201, 4, 2, 86400, 'shiny_sighting', '闪光异色', '「闪光异色奇波」出没中！'),
+    (20104, 201, 4, 2, 86400, 'shiny_sighting', '星彩', '「星彩奇波」出没中！'),
+    (20105, 201, 4, 2, 86400, 'shiny_sighting', '闪光星彩', '「闪光星彩奇波」出没中！'),
+    (20106, 201, 4, 2, 86400, 'shiny_caught', '异色', '恭喜星临者呱！'),
+    (20107, 201, 4, 2, 86400, 'shiny_caught', '闪光', '恭喜星临者呱！'),
+    (20108, 201, 4, 2, 86400, 'shiny_caught', '闪光异色', '恭喜星临者呱！'),
+    (20109, 201, 4, 2, 86400, 'shiny_caught', '星彩', '恭喜星临者呱！'),
+    (20110, 201, 4, 2, 86400, 'shiny_caught', '闪光星彩', '恭喜星临者呱！'),
+    (20111, 201, 4, 2, 86400, 'shiny_expired', '异色', '「异色奇波」消失了呱！'),
+    (20112, 201, 4, 2, 86400, 'shiny_expired', '闪光', '「闪光奇波」消失了呱！'),
+    (20113, 201, 4, 2, 86400, 'shiny_expired', '闪光异色', '「闪光异色奇波」消失了呱！'),
+    (20114, 201, 4, 2, 86400, 'shiny_expired', '星彩', '「星彩奇波」消失了呱！'),
+    (20115, 201, 4, 2, 86400, 'shiny_expired', '闪光星彩', '「闪光星彩奇波」消失了呱！'),
+    (30201, 302, 3, 3, 0, 'story', '', '融冬湖畔的邀约'),
+    (30301, 303, 3, 3, 0, 'story', '', '「凶兽猎人大赛」开启！'),
+)
+
+PAMI_TOTAL_TABLE_ROWS = 128
+
+_VARIANT_PAT = '|'.join(SHINY_VARIANTS)
+
+# Matches live game body template:
+# "请星临者注意！\n在{0}出现了异色{1}的目击情报呱！有空的话，可以去找找看！\n这么珍稀的奇波在{2}以后就没有了呱！"
+_RE_SIGHTING_BODY = re.compile(
+    rf'在\s*(?P<plane>[^\s，。！!？?、\n]+?)\s*(?:出现了|发现(?:了)?|出没(?:了)?)\s*'
+    rf'(?P<variant>{_VARIANT_PAT})\s*(?P<species>[^\s，。！!？?、\n]+?)?(?:的?目击情报|奇波|呱|！|!|。|$)'
+)
+_RE_SIGHTING_TITLE = re.compile(rf'(?P<variant>{_VARIANT_PAT})奇波[」』】\s]*出没')
+_RE_EXPIRES = re.compile(r'在\s*(?P<expires>[^\n！!？?呱]+?)\s*(?:以后|之后)就没有了')
+_RE_CAUGHT_BODY = re.compile(
+    rf'(?:恭喜星临者|星结).*(?P<variant>{_VARIANT_PAT})\s*(?P<species>[^\s，。！!？?、\n]+?)?(?:可是|真|很|！|!|。|$)',
+    re.S,
+)
+_RE_EXPIRED_TITLE = re.compile(rf'(?P<variant>{_VARIANT_PAT})奇波[」』】\s]*消失')
+_RE_EXPIRED_BODY = re.compile(
+    rf'错过了\s*(?P<variant>{_VARIANT_PAT})\s*(?P<species>[^\s，。！!？?、\n吗？?]+)?'
+)
+_RE_REWARD_TEXT = re.compile(r'附件奖励|领取附件|可领取|附赠|奖励如下|随信附上')
+
+
+@dataclass(frozen=True)
+class PamiLetterSpec:
+    id: int
+    group_id: int
+    letter_type: int
+    category_id: int
+    disappear_seconds: int
+    kind: str  # 'shiny_sighting' | 'shiny_caught' | 'shiny_expired' | 'reward' | 'story' | 'chat'
+    variant: str
+    title: str
+    has_reward: bool = False
+
+
+@dataclass(frozen=True)
+class PamiLetterClassification:
+    kind: str  # 'shiny_sighting' | 'shiny_caught' | 'shiny_expired' | 'reward' | 'story' | 'chat'
+    is_shiny_sighting: bool
+    should_claim_reward: bool
+    title: str
+    variant: str = ''
+    plane: str = ''
+    species: str = ''
+    expires_at: str = ''
+    letter_id: int = 0
+    notified: bool = False
+
+
+@lru_cache(maxsize=1)
+def builtin_special_pami_letters() -> Dict[int, PamiLetterSpec]:
+    return {
+        row[0]: PamiLetterSpec(
+            id=row[0],
+            group_id=row[1],
+            letter_type=row[2],
+            category_id=row[3],
+            disappear_seconds=row[4],
+            kind=row[5],
+            variant=row[6],
+            title=row[7],
+        )
+        for row in DISTILLED_SPECIAL_LETTERS
+    }
+
+
+def _classify_table_row(letter_id: int, letter_type: int, param: str, title: str, has_reward: bool) -> Tuple[str, str]:
+    variant = PARAM_TO_VARIANT.get(str(param or '').strip(), '')
+    if letter_type == 4:
+        if '出没' in title:
+            return 'shiny_sighting', variant or _extract_variant(title)
+        if '消失' in title:
+            return 'shiny_expired', variant or _extract_variant(title)
+        if '恭喜' in title:
+            return 'shiny_caught', variant or _extract_variant(title)
+    if has_reward:
+        return 'reward', ''
+    if letter_type == 3:
+        return 'story', ''
+    return 'chat', ''
+
+
+def load_pami_letters(
+    list_path: Optional[Union[str, Path]] = None,
+    text_path: Optional[Union[str, Path]] = None,
+) -> Dict[int, PamiLetterSpec]:
+    """
+    Load Pami letter specs from `pami_letter_list.json` (and optional `pami_letter_text.json`).
+    Falls back to the built-in distilled special-letter catalog when `list_path` is omitted.
+    """
+    if list_path is None:
+        return dict(builtin_special_pami_letters())
+
+    raw_list = json.loads(Path(list_path).read_text(encoding='utf-8'))
+    texts = raw_list.get('texts', {}).get('zh-CN', {})
+    reward_letters = set()
+    if text_path is not None and Path(text_path).exists():
+        raw_text = json.loads(Path(text_path).read_text(encoding='utf-8'))
+        for trow in raw_text.get('rows', ()):
+            if trow.get('reward'):
+                reward_letters.add(int(trow['letterId']))
+
+    out: Dict[int, PamiLetterSpec] = {}
+    for row in raw_list.get('rows', ()):
+        lid = int(row['id'])
+        ltype = int(row.get('type', 2) or 2)
+        gid = int(row.get('groupId', 0) or 0)
+        title = texts.get(str(row.get('title', '')), '')
+        has_reward = lid in reward_letters
+        kind, variant = _classify_table_row(lid, ltype, str(row.get('param', '') or ''), title, has_reward)
+        cat_id = 2 if ltype == 4 else (3 if ltype == 3 else 1)
+        out[lid] = PamiLetterSpec(
+            id=lid,
+            group_id=gid,
+            letter_type=ltype,
+            category_id=cat_id,
+            disappear_seconds=int(row.get('disappear', 0) or 0),
+            kind=kind,
+            variant=variant,
+            title=title,
+            has_reward=has_reward,
+        )
+    return out
+
+
+def _extract_variant(text: str) -> str:
+    for v in SHINY_VARIANTS:
+        if v in text:
+            return v
+    return ''
+
+
+def _clean_species(raw: Optional[str]) -> str:
+    if not raw:
+        return ''
+    cleaned = raw.strip().strip('「」『』【】""\'’。，,！!？?呱 ')
+    if cleaned.endswith('的目击情报'):
+        cleaned = cleaned[:-5]
+    if cleaned.endswith('的'):
+        cleaned = cleaned[:-1]
+    if cleaned in ('奇波', ''):
+        return ''
+    return cleaned
+
+
+def _match_letter_id(kind: str, variant: str, title: str) -> int:
+    for spec in builtin_special_pami_letters().values():
+        if spec.kind == kind and variant and spec.variant == variant:
+            return spec.id
+        if title and spec.title and spec.title == title.strip():
+            return spec.id
+    return 0
+
+
+def classify_pami_letter(
+    title: str,
+    body: str = '',
+    *,
+    config=None,
+    has_reward: bool = False,
+    notify: Optional[bool] = None,
+    now: Optional[float] = None,
+) -> PamiLetterClassification:
+    """
+    Classify a Pami letter from its OCR/table `title` and `body`.
+
+    - Detects active shiny / starlight / rare kibo sightings (`shiny_sighting`), extracts
+      `variant`, `plane`, `species`, and `expires_at`, and immediately fires
+      `module.notify.notify_shiny(...)` when `config` is supplied (unless `notify=False`).
+    - Distinguishes post-catch congrats (`shiny_caught`) and missed/expired notices
+      (`shiny_expired`) so they NEVER trigger false-positive sighting alerts.
+    - Flags normal letters with attachments (`reward`) as `should_claim_reward=True`.
+    """
+    t = (title or '').strip()
+    b = (body or '').strip()
+
+    # 1. Expired / missed rare kibo notice (check before active sighting)
+    m_exp_title = _RE_EXPIRED_TITLE.search(t)
+    m_exp_body = _RE_EXPIRED_BODY.search(b)
+    if m_exp_title or ('消失了' in t and _extract_variant(t)) or m_exp_body:
+        variant = (
+            (m_exp_body.group('variant') if m_exp_body else '')
+            or (m_exp_title.group('variant') if m_exp_title else '')
+            or _extract_variant(t + b)
+        )
+        species = _clean_species(m_exp_body.group('species') if m_exp_body else '')
+        return PamiLetterClassification(
+            kind='shiny_expired',
+            is_shiny_sighting=False,
+            should_claim_reward=bool(has_reward),
+            title=t,
+            variant=variant,
+            species=species,
+            letter_id=_match_letter_id('shiny_expired', variant, t),
+        )
+
+    # 2. Caught congratulations notice (not an active sighting)
+    if '恭喜星临者' in t or ('恭喜星临者' in b and '星结' in b):
+        m_caught = _RE_CAUGHT_BODY.search(b)
+        variant = (m_caught.group('variant') if m_caught else '') or _extract_variant(t + b)
+        species = _clean_species(m_caught.group('species') if m_caught else '')
+        return PamiLetterClassification(
+            kind='shiny_caught',
+            is_shiny_sighting=False,
+            should_claim_reward=bool(has_reward),
+            title=t,
+            variant=variant,
+            species=species,
+            letter_id=_match_letter_id('shiny_caught', variant, t),
+        )
+
+    # 3. Active shiny / starlight / rare kibo sighting letter!
+    m_title = _RE_SIGHTING_TITLE.search(t)
+    m_body = _RE_SIGHTING_BODY.search(b)
+    has_sighting_cue = bool(
+        m_title
+        or m_body
+        or ('出没中' in t and _extract_variant(t))
+        or ('目击情报' in b and _extract_variant(t + b))
+    )
+    if has_sighting_cue:
+        variant = (
+            (m_body.group('variant') if m_body else '')
+            or (m_title.group('variant') if m_title else '')
+            or _extract_variant(t + b)
+            or '异色'
+        )
+        plane = (m_body.group('plane').strip() if m_body and m_body.group('plane') else '')
+        species = _clean_species(m_body.group('species') if m_body else '')
+        m_expires = _RE_EXPIRES.search(b)
+        expires_at = m_expires.group('expires').strip() if m_expires else ''
+        letter_id = _match_letter_id('shiny_sighting', variant, t)
+
+        should_notify = (config is not None) if notify is None else bool(notify)
+        notified = False
+        if should_notify and config is not None:
+            label = f'{variant}{species}' if species else f'{variant}奇波'
+            expire_note = f'（有效期至 {expires_at}）' if expires_at else ''
+            action = f'帕咪来信目击警报{expire_note}，请尽快上线前往收服'
+            notified = bool(
+                apc_notify.notify_shiny(
+                    config,
+                    label=label,
+                    plane=plane,
+                    action=action,
+                    now=now,
+                )
+            )
+
+        return PamiLetterClassification(
+            kind='shiny_sighting',
+            is_shiny_sighting=True,
+            should_claim_reward=False,
+            title=t,
+            variant=variant,
+            plane=plane,
+            species=species,
+            expires_at=expires_at,
+            letter_id=letter_id,
+            notified=notified,
+        )
+
+    # 4. Story letters
+    for spec in builtin_special_pami_letters().values():
+        if spec.kind == 'story' and spec.title and spec.title == t:
+            return PamiLetterClassification(
+                kind='story',
+                is_shiny_sighting=False,
+                should_claim_reward=bool(has_reward or _RE_REWARD_TEXT.search(b)),
+                title=t,
+                letter_id=spec.id,
+            )
+
+    # 5. Normal reward attachment vs plain chat
+    is_reward = bool(has_reward or _RE_REWARD_TEXT.search(t + '\n' + b))
+    return PamiLetterClassification(
+        kind='reward' if is_reward else 'chat',
+        is_shiny_sighting=False,
+        should_claim_reward=is_reward,
+        title=t,
+    )
+
+
+def process_pami_letter(
+    title: str,
+    body: str = '',
+    *,
+    config=None,
+    has_reward: bool = False,
+    claim_fn: Optional[Callable[[], bool]] = None,
+    now: Optional[float] = None,
+) -> Tuple[PamiLetterClassification, bool]:
+    """
+    Classify one Pami letter, alert immediately on shiny sightings, and claim normal reward
+    attachments via `claim_fn` when applicable.
+
+    Returns:
+        (classification, claimed)
+    """
+    result = classify_pami_letter(
+        title,
+        body,
+        config=config,
+        has_reward=has_reward,
+        notify=(config is not None),
+        now=now,
+    )
+    claimed = False
+    if result.is_shiny_sighting:
+        logger.warning(
+            f'Pami shiny sighting: {result.variant}{result.species or "奇波"} '
+            f'at {result.plane or "未知地图"} (expires={result.expires_at or "?"}, notified={result.notified})'
+        )
+        return result, False
+
+    if result.should_claim_reward and claim_fn is not None:
+        claimed = bool(claim_fn())
+        if claimed:
+            logger.info(f'Pami reward claimed: {result.title}')
+    return result, claimed
+
+
+class PamiLetterReward(UI):
+    """
+    UI mixin for Pami letter inspection & safe reward claiming.
+    Navigation assets (`page_pami`, entry button, letter list/title/body OCR regions)
+    are pending live UI capture before enabling inside `Freebies.run()`.
+    """
+
+    def pami_handle_open_letter(
+        self,
+        title: str,
+        body: str,
+        *,
+        has_reward: bool = False,
+        claim_button=None,
+        now: Optional[float] = None,
+    ) -> Tuple[PamiLetterClassification, bool]:
+        """Handle an already-opened Pami letter: alert on shiny sighting or claim attachment."""
+        def _do_claim() -> bool:
+            if claim_button is None:
+                return False
+            claimed_any = False
+            wait = Timer(2, count=4)
+            clicked = False
+            for _ in self.loop(timeout=15):
+                if self.handle_reward():
+                    claimed_any = True
+                    wait.reset()
+                    continue
+                if not clicked:
+                    if self.click_interval(claim_button, interval=2):
+                        clicked = True
+                        wait.reset()
+                    continue
+                if wait.reached():
+                    break
+            return claimed_any
+
+        return process_pami_letter(
+            title,
+            body,
+            config=self.config,
+            has_reward=has_reward,
+            claim_fn=_do_claim if claim_button is not None else None,
+            now=now,
+        )

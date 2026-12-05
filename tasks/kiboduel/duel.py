@@ -1,25 +1,73 @@
 import re
+import time
 
+import numpy as np
 from alasio.base.image.imfile import crop
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from assets.kiboduel.asset import (
-    DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
+    DUEL_AUTO_LOCKED, DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_PAUSE,
+    DUEL_SLOT_EMPTY, DUEL_START)
 from module.base.button import ClickButton
 from module.device.control import insert_swipe
 from module.ocr.ocr import Ocr
+from tasks.kiboduel.ai import BattleState, DuelCard, KiboDuelAI, SkillSlot, get_duel_stage
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_34
 
 # The button of the prep page reads 编成8只奇波开启对决 until the team has 8 kibo
 OCR_DUEL_START = Ocr((500, 662, 790, 698), name='OCR_DUEL_START')
+# Result banner area (DUEL DEFEAT / DUEL VICTORY)
+OCR_DUEL_RESULT = Ocr((430, 125, 850, 185), name='OCR_DUEL_RESULT')
 # Kibo box of the team editor: 4 columns of cards, the level "Lv.N" at the top of each card
 OCR_DUEL_BOX = Ocr((28, 95, 425, 610), name='OCR_DUEL_BOX')
 BOX_COLUMNS = (80, 177, 273, 370)
 BOX_ROW_TOP = 118
 BOX_ROW_PITCH = 129
 BOX_ROWS = 4
+
+# Battle HUD (1280x720, measured against collection/kiboduel/battle.webp):
+# Top-right auto-battle toggle (same spot as DUEL_AUTO_LOCKED when unlocked at region level III+)
+DUEL_AUTO_BUTTON = ClickButton((1182, 18, 1220, 56), name='DUEL_AUTO_BUTTON')
+# Player (blue, left) and enemy (red/orange, right) top HP bar strips
+DUEL_PLAYER_HP_AREA = (175, 36, 569, 49)
+DUEL_ENEMY_HP_AREA = (712, 36, 1108, 49)
+# Fan of up to 7 playable summon cards along the bottom arc (~100 px x-pitch)
+DUEL_HAND_SLOTS = (
+    ClickButton((315, 600, 365, 660), name='DUEL_HAND_0'),
+    ClickButton((415, 580, 465, 640), name='DUEL_HAND_1'),
+    ClickButton((515, 568, 565, 628), name='DUEL_HAND_2'),
+    ClickButton((615, 563, 665, 623), name='DUEL_HAND_3'),
+    ClickButton((713, 568, 763, 628), name='DUEL_HAND_4'),
+    ClickButton((813, 580, 863, 640), name='DUEL_HAND_5'),
+    ClickButton((913, 600, 963, 660), name='DUEL_HAND_6'),
+)
+# Provisional bottom-right duel skill buttons (pending live calibration when duel master skills unlock)
+DUEL_SKILL_SLOTS = (
+    ClickButton((1095, 575, 1155, 635), name='DUEL_SKILL_0'),
+    ClickButton((1180, 540, 1240, 600), name='DUEL_SKILL_1'),
+)
+
+
+def duel_hp_ratios(image):
+    """
+    Estimate (player_hp_ratio, enemy_hp_ratio) in [0.0, 1.0] from the top duel HP bars.
+    Player bar (left) fills bright blue; enemy bar (right) fills bright red/orange.
+    """
+    px1, py1, px2, py2 = DUEL_PLAYER_HP_AREA
+    p_strip = image[py1:py2, px1:px2].astype(np.int16)
+    p_blue = (p_strip[..., 2] > 170) & (p_strip[..., 2] - p_strip[..., 0] > 60)
+    p_cols = p_blue.mean(axis=0) > 0.35
+    player_ratio = float(p_cols.mean()) if p_cols.size else 1.0
+
+    ex1, ey1, ex2, ey2 = DUEL_ENEMY_HP_AREA
+    e_strip = image[ey1:ey2, ex1:ex2].astype(np.int16)
+    e_red = (e_strip[..., 0] > 180) & (e_strip[..., 0] - e_strip[..., 2] > 80)
+    e_cols = e_red.mean(axis=0) > 0.35
+    enemy_ratio = float(e_cols.mean()) if e_cols.size else 1.0
+
+    return round(player_ratio, 3), round(enemy_ratio, 3)
 
 
 def box_cell(x, y):
@@ -209,3 +257,164 @@ class KiboDuelUI(WorldInteract):
             if self.handle_duel_leftover():
                 continue
         return False
+
+    def duel_result_status(self):
+        """
+        Inspect whether the duel has reached a result screen.
+
+        Returns:
+            str: `'defeat'`, `'victory'`, or `''` if still in battle / transition
+        """
+        if self.appear(DUEL_DEFEAT):
+            return 'defeat'
+        if self.appear(DUEL_EXIT):
+            text = OCR_DUEL_RESULT.ocr_single_line(self.device.image).upper()
+            if 'VICTORY' in text or '胜利' in text:
+                return 'victory'
+            return 'defeat'
+        return ''
+
+    def duel_summon_card(self, card_button, target_point):
+        """
+        Summon a kibo card from the battle hand onto `target_point` `(x, y)` on the battlefield.
+        Uses a quick swipe from the card centre to the lane drop point.
+        """
+        p1 = ((card_button.button[0] + card_button.button[2]) // 2,
+              (card_button.button[1] + card_button.button[3]) // 2)
+        p2 = (int(target_point[0]), int(target_point[1]))
+        logger.info(f'Duel summon: {card_button} -> {p2}')
+        builder = self.device.touch
+        builder.down(*p1).commit().wait(120)
+        for point in insert_swipe(p0=p1, p3=p2, speed=24)[1:]:
+            builder.move(*point).commit().wait(12)
+        builder.move(*p2).commit().wait(100)
+        builder.up().commit()
+        builder.send()
+
+    def duel_battle_state(
+        self,
+        stage_id=None,
+        *,
+        elapsed_sec=0.0,
+        auto_enabled=False,
+        squad_avg_level=0.0,
+        cost=5.0,
+        deployed_count=0,
+        hand=None,
+        skills=None,
+    ):
+        """
+        Build a `BattleState` snapshot from the current battle frame for `KiboDuelAI`.
+        """
+        stage = get_duel_stage(stage_id) if stage_id else None
+        player_hp, enemy_hp = duel_hp_ratios(self.device.image)
+        auto_unlocked = not self.appear(DUEL_AUTO_LOCKED)
+        default_hand = hand
+        if default_hand is None:
+            default_hand = [
+                DuelCard(
+                    slot_index=idx,
+                    name=btn.name,
+                    level=int(squad_avg_level) if squad_avg_level > 0 else 1,
+                    cost=2,
+                    ready=True,
+                    button=btn,
+                )
+                for idx, btn in enumerate(DUEL_HAND_SLOTS)
+            ]
+        default_skills = skills
+        if default_skills is None:
+            default_skills = [
+                SkillSlot(skill_id=idx + 1, slot_index=idx, cooldown_sec=12.0, ready=True, button=btn)
+                for idx, btn in enumerate(DUEL_SKILL_SLOTS)
+            ]
+        return BattleState(
+            stage_id=int(stage_id or 0),
+            recommend_level=stage.recommend_level if stage is not None else 0,
+            squad_avg_level=float(squad_avg_level),
+            elapsed_sec=float(elapsed_sec),
+            player_hp_ratio=player_hp,
+            enemy_hp_ratio=enemy_hp,
+            cost=float(cost),
+            deployed_count=int(deployed_count),
+            max_deployed=stage.kibo_number if stage is not None else 3,
+            hand=list(default_hand),
+            skills=list(default_skills),
+            auto_unlocked=auto_unlocked,
+            auto_enabled=bool(auto_enabled),
+        )
+
+    def duel_battle(
+        self,
+        stage_id=None,
+        *,
+        ai=None,
+        smart_battle=False,
+        timeout=180,
+        squad_avg_level=0.0,
+    ):
+        """
+        Execute a KiboDuel match.
+
+        By default (`smart_battle=False`), delegates immediately to `duel_forfeit()` so
+        existing fast-forfeit daily/weekly completion behavior is preserved unchanged.
+
+        When `smart_battle=True`, runs `KiboDuelAI` to enable auto-battle (if unlocked),
+        cast skills off cooldown, summon advantage cards into tactical lanes, and cleanly
+        fall back to `duel_forfeit()` if enemy power far exceeds squad level or defeat
+        becomes unavoidable.
+
+        Returns:
+            str: `'victory'`, `'defeat'`, or `'forfeit'`
+        """
+        if not smart_battle:
+            self.duel_forfeit()
+            return 'forfeit'
+
+        logger.hr('Duel smart battle', level=2)
+        stage = get_duel_stage(stage_id) if stage_id else None
+        engine = ai if ai is not None else KiboDuelAI(stage=stage)
+        auto_enabled = False
+        started_at = time.monotonic()
+
+        for _ in self.loop(timeout=timeout):
+            status = self.duel_result_status()
+            if status:
+                logger.attr('DuelResult', status)
+                return status
+            if not self.appear(DUEL_PAUSE):
+                continue
+
+            now = time.monotonic()
+            state = self.duel_battle_state(
+                stage_id=stage_id,
+                elapsed_sec=now - started_at,
+                auto_enabled=auto_enabled,
+                squad_avg_level=squad_avg_level,
+            )
+            decision = engine.decide(state, now=now)
+            if decision.action == 'forfeit':
+                logger.info(f'Duel AI fallback forfeit: {decision.reason}')
+                self.duel_forfeit()
+                return 'forfeit'
+            if decision.action == 'enable_auto':
+                if self.click_interval(DUEL_AUTO_BUTTON, interval=3):
+                    auto_enabled = True
+                    logger.info('Duel AI enabled auto-battle')
+                continue
+            if decision.action == 'cast_skill' and decision.skill is not None:
+                btn = decision.skill.button
+                if btn is not None and self.click_interval(btn, interval=2):
+                    engine.mark_skill_used(decision.skill.skill_id, now=now)
+                    logger.info(f'Duel AI skill: {btn}')
+                continue
+            if decision.action == 'summon' and decision.card is not None and decision.target_point is not None:
+                btn = decision.card.button
+                if btn is not None and self.get_interval_timer(btn, interval=2).reached():
+                    self.duel_summon_card(btn, decision.target_point)
+                    self.interval_reset(btn, interval=2)
+                continue
+
+        logger.warning('Duel smart battle timed out, falling back to forfeit')
+        self.duel_forfeit()
+        return 'forfeit'
