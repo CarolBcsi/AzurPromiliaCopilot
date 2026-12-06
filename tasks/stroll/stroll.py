@@ -777,13 +777,14 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
             return False
         return deadline.reached() if isinstance(deadline, Timer) else time.time() >= deadline
 
-    def stroll_map(self, plane, deadline=None):
+    def stroll_map(self, plane, deadline=None, initial_scan=True):
         """
         Sweep a map: its rounds, leg by leg from where the last run stopped.
 
         Args:
             plane (MapPlane): Plane to sweep
             deadline (Timer | float | None): Optional wall-clock deadline; returns False cleanly when reached
+            initial_scan (bool): Run an upfront full-bigmap shiny scan before walking legs
 
         Returns:
             bool: If the map is done (False if stopped early at deadline)
@@ -791,7 +792,7 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         progress = self.stroll_progress
         logger.hr(f'Stroll {plane.cn}', level=1)
         teleports = self.stroll_teleports(plane)
-        if teleports:
+        if teleports and initial_scan:
             self.stroll_kibo_scan(plane)
         self.stroll_plane_id = plane.id
         try:
@@ -821,7 +822,7 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
                         teleports = [t for t in teleports if t.id != leg.teleport]
                         break
                     self.stroll_dashboard(plane)
-                    if self.config.task_switched():
+                    if getattr(self.config, 'task', '') and self.config.task_switched():
                         self.config.task_stop()
                     if self.stroll_kibo_timer.reached():
                         self.stroll_kibo_scan(plane)
