@@ -306,14 +306,12 @@ class World(MapControl, BigmapScan):
             return StartChoice('unresolved')
         radius = self.NAV_REACH_METRES if radius is None else radius
         tried = set()
+        was_trapped = bool(landing)
         while 1:
             landings = [t for t in self.world_teleports(plane) if t not in tried]
             heights = (self.nav_height_here(standing), height) if height is not None else None
             choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
                                   heights=heights)
-            if choice.kind == 'unresolved' and landing and standing is not None:
-                landing = False
-                continue
             plane_id = MapPlane.find(plane).id
             if self.nav_fly_plane_allowed(plane=plane_id) and not self.nav_has_roof_above(plane_id, position, height):
                 # Evaluate open-air direct flight starts (standing or usable landing within FLY_MAX_DIST, clear of
@@ -323,7 +321,7 @@ class World(MapControl, BigmapScan):
                 v_fly = max(self._nav_effective_fly_speed(), 1.5)
                 candidates = []
                 refused = self.nav_fly_refused
-                if standing is not None and not landing:
+                if standing is not None and not was_trapped:
                     standing_clear = (refused is None or self.nav_fly_has_stamina is not None
                                       or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE)
                     d = math.dist(standing, position)
@@ -350,6 +348,9 @@ class World(MapControl, BigmapScan):
                     if use_fly:
                         choice = StartChoice(ckind, ctp, WalkPath([position], 'grid', 'fly_fallback'), secs)
                         self._nav_count('world_fly_fallback')
+            if choice.kind == 'unresolved' and landing and standing is not None:
+                landing = False
+                continue
             text = f'Start to ({position[0]:.1f}, {position[1]:.1f}): {choice.kind}'
             if choice.teleport is not None:
                 text += f' {choice.teleport.cn}'

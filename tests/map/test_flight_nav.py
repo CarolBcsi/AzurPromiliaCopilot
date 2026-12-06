@@ -731,3 +731,50 @@ def test_fly_land_descends_from_high_altitude_before_dismount(monkeypatch):
     nav2.fly_land(dismount=True, quick=True, drop_height=4.0)
     assert 'fly_down:True' not in seq2
     assert seq2.index('mount_tap') < seq2.index('release')
+
+
+def test_world_start_trapped_teleports_out_of_pavilion_instead_of_reflying_from_trap(monkeypatch):
+    import tasks.map.world.world as world_mod
+    from tasks.map.keywords import Teleport
+    from tasks.map.route.select import StartChoice
+    from tasks.map.world.world import World
+
+    class _DummyWorld(World):
+        def __init__(self):
+            self.device = _DummyDevice()
+            self.config = None
+            self.nav_fly_has_stamina = False
+            self.nav_fly_speed = 9.0
+            self.teleported = []
+
+        def nav_walk(self, plane=None):
+            return object()
+
+        def nav_gate_at(self, plane, pos):
+            return None
+
+        def nav_has_roof_above(self, plane, pos, height):
+            return False
+
+        def nav_flight_clear_of_gates(self, plane, a, b):
+            return True
+
+        def world_teleports(self, plane):
+            return [Teleport.find(1000001)]
+
+        def teleport(self, tp):
+            self.teleported.append(tp.id)
+            return True
+
+        def map_init(self, plane, pos):
+            pass
+
+    monkeypatch.setattr(world_mod, 'choose_start', lambda *a, **kw: StartChoice('unresolved'))
+    w = _DummyWorld()
+    tp = Teleport.find(1000001)
+    trapped_spot = (tp.landing[0] + 10.0, tp.landing[1] + 10.0)
+    target = (tp.landing[0] + 80.0, tp.landing[1] + 10.0)
+    choice = w.world_start(100000, target, standing=trapped_spot, landing=True)
+    # Must teleport to open landing 1000001 instead of trying to fly again from trapped_spot!
+    assert choice.kind == 'teleport'
+    assert w.teleported == [1000001]
