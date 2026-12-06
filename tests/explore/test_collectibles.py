@@ -1022,3 +1022,50 @@ class TestLiveCalibratedUpgrades:
         t_puz = RouteTarget((421.5, 702.5), 'kibo_puzzle', 2500158, 6021110, 101000, height=234.5)
         assert wc.collect_puzzle(RouteStop((421.5, 702.5), 'kibo_puzzle', target=t_puz)) == 'done'
         assert actions == [('click', 'PUZZLE_GRID_SLOT_5')]
+
+    def test_collect_scenic_presses_camera_shutter_before_exiting(self, monkeypatch):
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        # Synthetic 1280x720 camera viewfinder with glowing cream-yellow shutter disc at (1150..1190, 340..380)
+        cam_img = np.zeros((720, 1280, 3), dtype=np.uint8)
+        cam_img[340:380, 1150:1190] = (248, 232, 172)
+        assert col.is_scenic_camera_shutter(cam_img) is True
+        assert col.is_scenic_camera_shutter(np.zeros((720, 1280, 3), dtype=np.uint8)) is False
+
+        clicks = []
+        state = {'in_main': True, 'shutter_pressed': False}
+
+        class _CamDev:
+            @property
+            def image(self):
+                return np.zeros((720, 1280, 3), dtype=np.uint8) if state['in_main'] else (
+                    np.zeros((720, 1280, 3), dtype=np.uint8) if state['shutter_pressed'] else cam_img
+                )
+
+            def screenshot(self):
+                return self.image
+
+            def click(self, btn):
+                name = getattr(btn, 'name', str(btn))
+                clicks.append(name)
+                if name == 'ROW_SCENIC':
+                    state['in_main'] = False
+                elif name == 'SCENIC_SHUTTER':
+                    state['shutter_pressed'] = True
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.device = _CamDev()
+        wc.collected_counts = {'scenic': 0}
+        wc.is_in_main = lambda: state['in_main']
+        wc.interact_row = lambda *a, **kw: type('Row', (), {'name': 'ROW_SCENIC'})() if state['in_main'] else None
+        wc.close_overlay_to_main = lambda **kw: (state.__setitem__('in_main', True), True)[1]
+        wc.loop = lambda timeout=15: iter(range(4))
+        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
+        monkeypatch.setattr(col.OCR_SCENIC_VIEW, 'ocr_single_line', lambda img: '')
+
+        t_sc = RouteTarget((640.2, 555.5), 'scenic', 400294, 6040000, 101000, height=210.1)
+        assert wc.collect_scenic(RouteStop((640.2, 555.5), 'scenic', target=t_sc)) == 'done'
+        assert clicks == ['ROW_SCENIC', 'SCENIC_SHUTTER']
+        assert wc.collected_counts['scenic'] == 1

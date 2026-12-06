@@ -1291,8 +1291,11 @@ class MapControl(NavState):
         if climb_need_m >= 12.0 and horiz_dist < climb_need_m * 1.8:
             init_cap = 8.0 if self.nav_fly_has_stamina is not True else 4.5
         else:
-            init_cap = 1.4 if self.nav_fly_has_stamina is not True else 2.6
-        init_climb = min(max(climb_need_m / est_rate, 0.7), init_cap) if climb_s is None else climb_s
+            init_cap = 1.8 if self.nav_fly_has_stamina is False else (
+                1.4 if self.nav_fly_has_stamina is not True else 2.6
+            )
+        min_climb = 1.5 if self.nav_fly_has_stamina is False else 0.7
+        init_climb = min(max(climb_need_m / est_rate, min_climb), init_cap) if climb_s is None else climb_s
         if not self.fly_takeoff(climb_s=init_climb, heading=init_heading):
             return ['no_fly']
         true_flyer = self.nav_fly_has_stamina is False
@@ -1607,7 +1610,7 @@ class MapControl(NavState):
                                 cur_s = self.flight_stamina()
                                 if cur_s is None or cur_s >= self.FLY_STAMINA_RESUME:
                                     break
-                        pulse = 2.6 if climb_need_m >= 12.0 else 1.8
+                        pulse = 2.8 if (climb_need_m >= 12.0 or true_flyer) else 1.8
                         self._fly_climb_pulse(pulse)
                         climbed_s += pulse
                         controller.best_time = time.time()

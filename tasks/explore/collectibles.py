@@ -101,6 +101,11 @@ PUZZLE_THRESHOLD = 2.5
 # dark circular disc with a white 4-point star X; Android KEY_BACK is ignored on this overlay.
 READABLE_CLOSE = ClickButton((1114, 82, 1152, 118), name='READABLE_CLOSE')
 OVERLAY_BLANK_TAP = ClickButton((610, 610, 670, 650), name='OVERLAY_BLANK_TAP')
+# Scenic Photo Point camera viewfinder (live-calibrated 2026-12-06 on 丰饶谷地 400294, 1280x720):
+# Tapping `景观点` opens the scenic camera showing bottom pill `◀ 视角01 ▶` and a large glowing
+# cream-yellow shutter disc on the right at (1170, 360); pressing the shutter actually completes `拍照点`.
+SCENIC_SHUTTER = ClickButton((1130, 320, 1210, 400), name='SCENIC_SHUTTER')
+OCR_SCENIC_VIEW = Ocr((550, 615, 730, 660), name='OCR_SCENIC_VIEW')
 # Map Kibo Puzzle live-calibrated controls (verified on 菜鸡喷泉 & 石壶嫩苗):
 # Standing within ~4 m lights up the Kibo skill slot at (970, 404) with a bright golden halo and shows the
 # bottom-center prompt '打开奇波轮盘,使用更多奇波技能进行解谜'.
@@ -318,6 +323,23 @@ def is_book_reader_close_button(image) -> bool:
         return False
     white_outer = int(((outer[:, 0] > 205) & (outer[:, 1] > 205) & (outer[:, 2] > 205)).sum())
     return white_outer < 120
+
+
+def is_scenic_camera_shutter(image) -> bool:
+    """
+    Detect the large glowing cream-yellow shutter disc at `SCENIC_SHUTTER` (1170, 360) in the
+    scenic viewpoint camera UI (`景观点` -> `视角01`).
+    Live-calibrated 2026-12-06: inner 40x40 patch has warm bright uniform fill
+    (R >= 225, G >= 205, B >= 145, R - B >= 25, std <= 22).
+    """
+    if image is None or getattr(image, 'ndim', 0) < 3:
+        return False
+    if image.shape[0] < 400 or image.shape[1] < 1210:
+        return False
+    inner = image[340:380, 1150:1190]
+    r, g, b = float(inner[:, :, 0].mean()), float(inner[:, :, 1].mean()), float(inner[:, :, 2].mean())
+    max_ch_std = float(inner.std(axis=(0, 1)).max())
+    return r >= 220.0 and g >= 200.0 and b >= 140.0 and (r - b) >= 25.0 and max_ch_std <= 25.0
 
 
 def is_puzzle_button_ready(image, threshold: int = 160, quadrant_min: int = 20) -> bool:
@@ -1161,7 +1183,26 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                         time.sleep(0.5)
 
         if opened_overlay or not self.is_in_main():
-            if not self.close_overlay_to_main(
+            # Tapping `景观点` opens the scenic camera viewfinder (`视角01` + shutter disc at (1170, 360)):
+            # press the shutter button before exiting so the photo actually registers toward `拍照点`!
+            time.sleep(0.8)
+            self.device.screenshot()
+            for attempt in range(2):
+                if self.is_in_main():
+                    break
+                is_cam = is_scenic_camera_shutter(self.device.image)
+                if not is_cam:
+                    view_txt = OCR_SCENIC_VIEW.ocr_single_line(self.device.image).replace(' ', '')
+                    is_cam = '视角' in view_txt
+                if not is_cam:
+                    break
+                logger.info(
+                    f'Scenic point at {stop}: camera viewfinder active, pressing SCENIC_SHUTTER (#{attempt + 1})'
+                )
+                self.device.click(SCENIC_SHUTTER)
+                time.sleep(2.4)
+                self.device.screenshot()
+            if not self.is_in_main() and not self.close_overlay_to_main(
                 timeout=max(self.BOOK_CLOSE_TIMEOUT, 20.0),
                 settle=self.READABLE_SETTLE,
             ):

@@ -1,6 +1,9 @@
+import numpy as np
+
 from module.config.config_file import ConfigFile
 from tasks.explore.panel import (
     RegionExploreStats,
+    find_claimable_explore_reward_card,
     match_region_by_name,
     parse_accordion_rows,
     parse_percent,
@@ -73,3 +76,11 @@ class TestExplorePanelParsers:
         # 丰饶谷地 astraxioms reopened; 狼嚎平原 stayed done!
         assert all(rec.available(t) for t in fris_astr)
         assert not any(rec.available(t) for t in wolf_astr)
+
+    def test_find_claimable_explore_reward_card(self):
+        blank = np.zeros((720, 1280, 3), dtype=np.uint8)
+        assert find_claimable_explore_reward_card(blank) is None
+        with_dot = blank.copy()
+        with_dot[305:320, 1220:1235] = (230, 40, 40)
+        card = find_claimable_explore_reward_card(with_dot)
+        assert card is not None and card.name == 'EXPLORE_REWARD_CARD_1'

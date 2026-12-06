@@ -33,12 +33,22 @@ EXPLORE_REWARD_GIFT = ClickButton((635, 450, 715, 525), name='EXPLORE_REWARD_GIF
 
 OCR_EXPLORE_REGION_TITLE = Ocr((850, 62, 1170, 118), name='OCR_EXPLORE_REGION_TITLE')
 OCR_EXPLORE_PERCENT = Ocr((950, 128, 1070, 168), name='OCR_EXPLORE_PERCENT')
-OCR_EXPLORE_PUZZLE = Ocr((775, 210, 888, 272), name='OCR_EXPLORE_PUZZLE')
-OCR_EXPLORE_CHALLENGE = Ocr((896, 210, 1008, 272), name='OCR_EXPLORE_CHALLENGE')
-OCR_EXPLORE_WUMI = Ocr((1016, 210, 1128, 272), name='OCR_EXPLORE_WUMI')
-OCR_EXPLORE_ASTRAXIOM = Ocr((1134, 210, 1250, 272), name='OCR_EXPLORE_ASTRAXIOM')
+# Tight single-line ratio boxes below the 4 category labels (y=234..268 avoids icon/label bleed)
+OCR_EXPLORE_PUZZLE = Ocr((782, 234, 882, 268), name='OCR_EXPLORE_PUZZLE')
+OCR_EXPLORE_CHALLENGE = Ocr((902, 234, 1002, 268), name='OCR_EXPLORE_CHALLENGE')
+OCR_EXPLORE_WUMI = Ocr((1022, 234, 1122, 268), name='OCR_EXPLORE_WUMI')
+OCR_EXPLORE_ASTRAXIOM = Ocr((1140, 234, 1244, 268), name='OCR_EXPLORE_ASTRAXIOM')
 OCR_EXPLORE_ACCORDION = Ocr((770, 270, 1255, 715), name='OCR_EXPLORE_ACCORDION')
 OCR_EXPLORE_PLANE_LV = Ocr((545, 615, 705, 695), name='OCR_EXPLORE_PLANE_LV')
+# Regional exploration reward dialog (`城邦秘藏` / `山谷秘藏`, live-calibrated 2026-12-06):
+# Gold-bordered claimable reward cards sit in the right column (x=795..1235, y=300..590) with a red
+# notification dot near x=1224..1238 along each claimable card's upper-right edge.
+EXPLORE_REWARD_CARD_ROWS = (
+    ClickButton((860, 355, 1120, 420), name='EXPLORE_REWARD_CARD_1'),
+    ClickButton((860, 490, 1120, 555), name='EXPLORE_REWARD_CARD_2'),
+    ClickButton((860, 210, 1120, 275), name='EXPLORE_REWARD_CARD_0'),
+)
+EXPLORE_REWARD_BLANK_TAP = ClickButton((560, 620, 680, 665), name='EXPLORE_REWARD_BLANK_TAP')
 
 _RATIO_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
 _PERCENT_RE = re.compile(r'(\d{1,3})\s*%')
@@ -229,6 +239,62 @@ def read_explore_region_panel(image, plane: int) -> RegionExploreStats:
     )
 
 
+def find_claimable_explore_reward_card(image) -> Optional[ClickButton]:
+    """
+    Detect a claimable regional exploration level card in `城邦秘藏` / `山谷秘藏` by checking for
+    the bright golden card border (R >= 220, G >= 165, B <= 90) & red notification dot along the
+    right column `(x=790..1240, y=180..620)`. Returns the card ClickButton, or None if none claimable.
+    """
+    if image is None or getattr(image, 'ndim', 0) < 3:
+        return None
+    if image.shape[0] < 620 or image.shape[1] < 1245:
+        return None
+    for card in EXPLORE_REWARD_CARD_ROWS:
+        y1 = max(0, card.area[1] - 58)
+        y2 = min(image.shape[0], card.area[1] - 18)
+        # Red exclamation dot sits at top-right corner of each claimable card (x=1215..1240)
+        dot = image[y1:y2, 1212:1242]
+        red_px = int(((dot[:, :, 0] > 195) & (dot[:, :, 1] < 95) & (dot[:, :, 2] < 95)).sum())
+        # Bright golden horizontal top border across x=820..1180
+        border = image[y1 + 8:y2 + 8, 820:1180]
+        gold_px = int(((border[:, :, 0] > 220) & (border[:, :, 1] > 165) & (border[:, :, 2] < 95)).sum())
+        if red_px >= 12 or gold_px >= 180:
+            return card
+    return None
+
+
+def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
+    """
+    Claim all ready regional exploration level rewards (`城邦秘藏` / `山谷秘藏`, explore_map_reward.json)
+    on `plane` (100% safe gold, EXP books, Star-Link cards, and regional flight/exploration unlocks;
+    zero selector boxes). Returns the number of reward tiers claimed.
+    """
+    plane_obj = MapPlane.find(plane)
+    wc.bigmap_plane_set(plane_obj)
+    time.sleep(0.6)
+    wc.device.click(BIGMAP_EXPLORE_BUTTON)
+    time.sleep(1.3)
+    wc.device.click(EXPLORE_REWARD_GIFT)
+    time.sleep(1.3)
+
+    claimed = 0
+    for _ in range(max_claims):
+        wc.device.screenshot()
+        card = find_claimable_explore_reward_card(wc.device.image)
+        if card is None:
+            break
+        logger.info(f'ExploreReward: claiming {plane_obj.cn} tier via {card.name}')
+        wc.device.click(card)
+        claimed += 1
+        time.sleep(1.2)
+        wc.device.click(EXPLORE_REWARD_BLANK_TAP)
+        time.sleep(0.8)
+    if claimed:
+        logger.info(f'ExploreReward: claimed {claimed} tier(s) on {plane_obj.cn}')
+    wc.ui_goto_main()
+    return claimed
+
+
 def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
     """
     Open the official 探索度 panel on `plane`, cycle through every sub-region tab,
@@ -242,23 +308,33 @@ def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
     wc.bigmap_plane_set(plane_obj)
     time.sleep(0.6)
     wc.device.click(BIGMAP_EXPLORE_BUTTON)
-    time.sleep(1.3)
+    time.sleep(1.5)
 
     seen_keys = set()
     results: List[RegionExploreStats] = []
-    for idx in range(max_tabs + 1):
+    for _ in range(max_tabs + 1):
         wc.device.screenshot()
         st = read_explore_region_panel(wc.device.image, pid)
         key = st.region_id if st.region_id is not None else st.region_cn
         if key in seen_keys:
-            break
+            # First click after opening can occasionally be swallowed during slide-in animation; retry once
+            if len(results) == 1 and max_tabs > 1:
+                wc.device.click(EXPLORE_REGION_NEXT)
+                time.sleep(1.0)
+                wc.device.screenshot()
+                st = read_explore_region_panel(wc.device.image, pid)
+                key = st.region_id if st.region_id is not None else st.region_cn
+                if key in seen_keys:
+                    break
+            else:
+                break
         seen_keys.add(key)
         results.append(st)
         logger.info(f'[OfficialExplore] {plane_obj.cn} | {st.format_line()}')
         if len(results) >= max_tabs:
             break
         wc.device.click(EXPLORE_REGION_NEXT)
-        time.sleep(0.8)
+        time.sleep(0.9)
 
     wc.ui_goto_main()
     return results
