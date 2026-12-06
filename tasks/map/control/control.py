@@ -1309,7 +1309,7 @@ class MapControl(NavState):
         joystick = self.joystick
         combat = dict(hp=0., hurt=0, quiet=0.)
         climbs = 0
-        max_climbs = 4 if climb_need_m >= 12.0 else 2
+        max_climbs = 4 if (climb_need_m >= 12.0 or true_flyer) else 2
         climbed_s = init_climb
         descended_s = 0.
         climbing = False
@@ -1525,11 +1525,15 @@ class MapControl(NavState):
                     if climbs >= 2 and position is not None and last_stall_pos is not None \
                             and distance(last_stall_pos, position) < 3.0:
                         logger.info(f'GotoFly {fly_wp}: pinned under overhang/canopy after {climbs} climbs, '
-                                    f'dropping to foot to step clear')
+                                    f'dropping to foot and stepping clear')
                         self._nav_record_speed(FlyMotion, controller)
                         if controller.camera is not None:
                             self.map_camera = controller.camera
                         self.fly_land(dismount=True)
+                        # Physically step clear of canopy/overhang so any retry takes off in open sky
+                        clear_b = (bearing(position, fly_wp.position) + 150.) % 360.
+                        joystick.camera = controller.camera or self.map_camera or 0.
+                        joystick.hold(clear_b, 1.6, run=True)
                         return ['stuck']
                     if climbs < max_climbs:
                         climbs += 1
@@ -1538,13 +1542,15 @@ class MapControl(NavState):
                             target_b = bearing(position, fly_wp.position)
                         else:
                             target_b = self.map_camera or 0.
-                        back_offset = (180., 135., -135., 180.)[(climbs - 1) % 4]
+                        # Bank laterally (+105 / -105 deg) first for 1.8s so wide-turning flyers actually
+                        # clear trees, castle walls, and cliff overhangs instead of stalling in place on 0.65s reverse.
+                        back_offset = (105., -105., 165., -150.)[(climbs - 1) % 4]
+                        hold_s = 1.8 if true_flyer else 1.2
                         logger.info(f'GotoFly: cliff/obstacle stall at {remain_now:.1f}m, '
-                                    f'back off {back_offset:+.0f} & climb ({climbs}/{max_climbs})')
+                                    f'bank {back_offset:+.0f} ({hold_s:.1f}s) & climb ({climbs}/{max_climbs})')
                         joystick.release()
                         joystick.camera = controller.camera or self.map_camera or 0.
-                        # Pull back clear of cliff overhang / rock face before ascending
-                        joystick.hold((target_b + back_offset) % 360., 0.65, run=True)
+                        joystick.hold((target_b + back_offset) % 360., hold_s, run=True)
                         # Wait briefly in hover if glider stamina is low so we get a full climb burst
                         if stam is not None:
                             t_wait = time.time()
