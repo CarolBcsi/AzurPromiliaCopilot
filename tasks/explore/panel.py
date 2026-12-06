@@ -284,7 +284,8 @@ def _open_explore_panel_from_bigmap(wc, plane: int) -> bool:
     """
     plane_obj = MapPlane.find(plane)
     pid = plane_obj.id
-    wc.bigmap_plane_set(plane_obj)
+    if not wc.bigmap_plane_set(plane_obj):
+        return False
     for _ in wc.loop(timeout=12):
         title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
         if match_region_by_name(pid, title) is not None:
