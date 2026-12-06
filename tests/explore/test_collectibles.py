@@ -867,3 +867,70 @@ class TestLiveCalibratedUpgrades:
         assert wc.collect_puzzle(stop) == 'done'
         assert clicks == ['PUZZLE_GRID_SLOT_4']
         assert wc.collected_counts['puzzle'] == 1
+
+    def test_collect_puzzle_prefers_grid_before_tapping_wrong_halo_and_retries_busy_toast(self, monkeypatch):
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        # 1) Halo is lit on a 光 puzzle -> dispatches PUZZLE_GRID_SLOT_8 directly without tapping KIBO_PUZZLE_BUTTON
+        clicks = []
+        solved = [False]
+
+        class _HaloDev:
+            image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+            def screenshot(self):
+                return self.image
+
+            def click(self, btn):
+                name = getattr(btn, 'name', str(btn))
+                clicks.append(name)
+                if name == 'PUZZLE_GRID_SLOT_8':
+                    solved[0] = True
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.device = _HaloDev()
+        wc.config = SimpleNamespace(
+            WorldExplore=SimpleNamespace(PuzzleGrid='auto_setup', PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗')
+        )
+        wc._puzzle_grid_ready = True
+        wc.collected_counts = {'puzzle': 0}
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda *a, **kw: None
+        wc._open_puzzle_grid = lambda hold_s=1.3: True
+        wc._close_puzzle_grid = lambda: True
+        wc._open_puzzle_reward_chest = lambda stop, desc: False
+        wc.click_interval = lambda btn, interval=0: (clicks.append(getattr(btn, 'name', str(btn))), True)[1]
+        wc.loop = lambda timeout=20: iter(range(8))
+
+        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
+        monkeypatch.setattr(col, 'puzzle_grid_populated_slots', lambda img: list(col.PUZZLE_GRID_SLOTS))
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: not solved[0])
+        monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '烛台景观', 'element': '光'})
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+
+        target = RouteTarget(position=(10.0, 20.0), kind='kibo_puzzle', object_id=1, spawner=6021242, plane=101000)
+        stop = RouteStop(kind='kibo_puzzle', position=(10.0, 20.0), target=target)
+        assert wc.collect_puzzle(stop) == 'done'
+        assert clicks == ['PUZZLE_GRID_SLOT_8']
+
+        # 2) _open_puzzle_grid retries cleanly after '已经唤出奇波啦,请稍等一会' toast
+        long_clicks = []
+        ocr_seq = iter(['', '已经唤出奇波啦,请稍等一会', '', '点击直接释放奇波解谜技能'])
+
+        class _RetryDev:
+            image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+            def screenshot(self):
+                return self.image
+
+            def long_click(self, btn, duration=(1.3, 1.4)):
+                long_clicks.append(getattr(btn, 'name', str(btn)))
+
+        wc2 = WorldCollectibles.__new__(WorldCollectibles)
+        wc2.device = _RetryDev()
+        monkeypatch.setattr(col.OCR_PUZZLE_GRID_TITLE, 'ocr_single_line', lambda img: next(ocr_seq, ''))
+        assert wc2._open_puzzle_grid(hold_s=1.3, retries=2) is True
+        assert len(long_clicks) == 2

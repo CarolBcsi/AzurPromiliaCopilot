@@ -401,8 +401,12 @@ class ProductionPanel(HomeUI):
         """
         out = []
         for result in sorted(OCR_PANEL_MATERIALS.detect_and_ocr(self.device.image), key=lambda r: r.box[0]):
-            if '万' in result.ocr_text or not re.search(r'\d', result.ocr_text):
-                counter = parse_material(result.ocr_text)
+            text = result.ocr_text
+            if '万' in text or not re.search(r'\d', text):
+                counter = parse_material(text)
+            elif '/' not in text and len(re.findall(r'\d', text)) < 2:
+                # Ignore stray single-digit labels (e.g. quantity spinner '1') that cannot be an owned/need ratio
+                continue
             else:
                 # the loose read may take the slash for a digit ("67/1" -> "6771"), the ink is read again tightly
                 x1, y1, x2, y2 = result.box

@@ -1068,11 +1068,18 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
         return parse_puzzle_grid_order(getattr(cfg, 'PuzzleGridOrder', ''))
 
-    def _open_puzzle_grid(self, hold_s: float = 1.3) -> bool:
+    def _puzzle_grid_is_open(self, image=None) -> bool:
+        """True if the 9-slot `奇波解谜网格` overlay is currently open on screen."""
+        img = self.device.image if image is None else image
+        title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(img).replace(' ', '')
+        return '奇波解谜' in title or '解谜技能' in title
+
+    def _open_puzzle_grid(self, hold_s: float = 1.3, retries: int = 2) -> bool:
         """
         Long-press `KIBO_PUZZLE_BUTTON (970, 404)` via contact 0 to open the 9-slot `奇波解谜网格`
         (guide_pic 8801: 长按奇波技能按钮，可呼出奇波解谜网格). Dismounts first if mounted so the
-        Kibo skill button is visible on the HUD.
+        Kibo skill button is visible on the HUD. Automatically waits and retries if the game shows
+        `已经唤出奇波啦,请稍等一会` (previous Kibo still despawning on the field).
         """
         if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
             self.mount_set(False)
@@ -1081,20 +1088,31 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         cx, cy = KIBO_PUZZLE_BUTTON.button[:2]
         x2, y2 = KIBO_PUZZLE_BUTTON.button[2:]
         mx, my = (cx + x2) // 2, (cy + y2) // 2
-        if hasattr(self.device, 'maatouch_send') or hasattr(self.device, 'touch_send'):
-            TouchBuilder(self.device, contact=0).down(mx, my).commit().send()
-            try:
-                time.sleep(hold_s)
-            finally:
-                TouchBuilder(self.device, contact=0).up().commit().send()
-        else:
-            self.device.long_click(KIBO_PUZZLE_BUTTON, duration=(hold_s, hold_s + 0.1))
-        for _ in range(3):
-            time.sleep(0.45)
-            self.device.screenshot()
-            title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(self.device.image).replace(' ', '')
-            if '奇波解谜' in title or '解谜技能' in title:
-                return True
+        for attempt in range(retries + 1):
+            if hasattr(self.device, 'maatouch_send') or hasattr(self.device, 'touch_send'):
+                TouchBuilder(self.device, contact=0).down(mx, my).commit().send()
+                try:
+                    time.sleep(hold_s)
+                finally:
+                    TouchBuilder(self.device, contact=0).up().commit().send()
+            elif hasattr(self.device, 'long_click'):
+                self.device.long_click(KIBO_PUZZLE_BUTTON, duration=(hold_s, hold_s + 0.1))
+            else:
+                return False
+            busy_toast = False
+            for _ in range(3):
+                time.sleep(0.45)
+                self.device.screenshot()
+                title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(self.device.image).replace(' ', '')
+                if '奇波解谜' in title or '解谜技能' in title:
+                    return True
+                if '已经唤出' in title or '请稍等' in title:
+                    busy_toast = True
+            if busy_toast and attempt < retries:
+                logger.info('WorldCollectibles: Kibo still summoned on field, waiting 2.5s before opening grid')
+                time.sleep(2.5)
+                continue
+            break
         return False
 
     def _close_puzzle_grid(self):
@@ -1114,12 +1132,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             time.sleep(0.7)
         return self.is_in_main()
 
-    def ensure_puzzle_grid_ready(self, force: bool = False) -> bool:
+    def ensure_puzzle_grid_ready(self, force: bool = False, keep_open: bool = False) -> bool:
         """
         Ensure the 9-slot `奇波解谜网格` is populated with all 9 puzzle elements (independent of the combat
         squad). When `PuzzleGrid == 'auto_setup'` and slots are empty, opens `编辑网格` and clicks in-game
         `一键装配` (automatically clearing any one-time first-open tutorial spotlights) before closing back
-        to `page_main`.
+        to `page_main` (unless `keep_open=True` and the grid is already 9/9 populated).
         """
         mode = self._puzzle_grid_mode()
         if mode == 'squad_only':
@@ -1139,7 +1157,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             logger.info('WorldCollectibles: 9-slot 奇波解谜网格 already 9/9 populated')
             self._puzzle_grid_ready = True
             self._puzzle_grid_empty = False
-            self._close_puzzle_grid()
+            if not keep_open:
+                self._close_puzzle_grid()
             return True
 
         # Wait briefly in case the one-time '点击编辑奇波网格' tutorial spotlight fades in, then tap 编辑网格
@@ -1199,9 +1218,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         mode = self._puzzle_grid_mode()
         if mode == 'squad_only' or getattr(self, '_puzzle_grid_empty', False):
             return False
+        already_open = False
         if mode == 'auto_setup' and not getattr(self, '_puzzle_grid_ready', False):
-            self.ensure_puzzle_grid_ready()
-        if not self._open_puzzle_grid(hold_s=1.3):
+            if self.ensure_puzzle_grid_ready(keep_open=True):
+                already_open = self._puzzle_grid_is_open()
+        if not already_open and not self._open_puzzle_grid(hold_s=1.3):
             return False
         populated = puzzle_grid_populated_slots(self.device.image)
         if not populated:
@@ -1229,18 +1250,23 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             if idx > 0 and not self._open_puzzle_grid(hold_s=1.3):
                 break
             self.device.click(slot_btn)
-            time.sleep(2.6)
-            self.device.screenshot()
-            if not self.is_in_main():
-                self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
-                logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (cutscene/reward)')
-                return True
-            if self.interact_row(CHEST_INTERACTIONS) is not None:
-                logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (reward chest spawned)')
-                return True
-            if not self._puzzle_trigger_still_present():
-                logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
-                return True
+            # Kibo summon -> cast -> puzzle break animation takes ~3.5-5.5s; poll up to ~6.2s
+            # so we return as soon as the puzzle clears without cutting into an active cast.
+            time.sleep(2.2)
+            for poll in range(5):
+                self.device.screenshot()
+                if not self.is_in_main():
+                    self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
+                    logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (cutscene/reward)')
+                    return True
+                if self.interact_row(CHEST_INTERACTIONS) is not None:
+                    logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (reward chest spawned)')
+                    return True
+                if not self._puzzle_trigger_still_present():
+                    logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
+                    return True
+                if poll < 4:
+                    time.sleep(0.95)
         if not self.is_in_main():
             self._close_puzzle_grid()
         return False
@@ -1284,7 +1310,16 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         desc = f"{meta['name']}({elem})" if meta and meta.get('name') else str(stop)
         logger.info(f'Collect puzzle {desc} at {stop}')
 
+        if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
+            self.mount_set(False)
+            time.sleep(0.4)
+
         grid_enabled = self._puzzle_grid_mode() != 'squad_only' and not getattr(self, '_puzzle_grid_empty', False)
+        prefer_grid_first = (
+            grid_enabled
+            and bool(elem)
+            and puzzle_grid_slot_for_element(elem, self._puzzle_grid_order()) is not None
+        )
         wait_timer = Timer(2.5, count=3).start()
         tapped = 0
         saw_hint = False
@@ -1299,6 +1334,17 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 hint_txt = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
                 if '奇波' in hint_txt or '解谜' in hint_txt:
                     saw_hint = True
+            # When the required element is known and mapped on the 9-slot 奇波解谜网格,
+            # open the grid and cast the exact element FIRST instead of blindly tapping
+            # KIBO_PUZZLE_BUTTON (which summons a wrong-element active Kibo and locks the
+            # grid behind `已经唤出奇波啦,请稍等一会` for ~6s).
+            if (halo or saw_hint) and prefer_grid_first and not grid_tried:
+                grid_tried = True
+                if self._try_puzzle_grid_slots(desc, element=elem):
+                    tapped += 1
+                    break
+                wait_timer = Timer(1.2, count=1).start()
+                continue
             if halo:
                 if tapped == 0 and self.click_interval(KIBO_PUZZLE_BUTTON, interval=2.5):
                     logger.info(f'Puzzle {desc}: tapped golden-halo KIBO_PUZZLE_BUTTON (#1)')
