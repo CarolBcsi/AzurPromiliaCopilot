@@ -481,9 +481,8 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
     Walk
     """
 
-    def nav_track_add(self, position):
-        # Every fix of a walk: the walk grid learns it (MapControl), the sweep counts it and uses 集中 on the way
-        super().nav_track_add(position)
+    def _stroll_on_position(self, position):
+        """Record swept coverage, pulse 100 m 集中 radar, census nearby chests, and guard protected shinies."""
         if self.stroll_plane_id and position is not None and self.minimap.plane == self.stroll_plane_id:
             self.stroll_progress.add_fix(self.stroll_plane_id, position)
             if self.stroll_radar_refresh_on:
@@ -494,6 +493,16 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
                 self.stroll_census_timer.reset()
                 self.stroll_census_look(position)
             self.stroll_kibo_meet(position)
+
+    def nav_track_add(self, position):
+        # Every fix of a walk: the walk grid learns it (MapControl), the sweep counts it and uses 集中 on the way
+        super().nav_track_add(position)
+        self._stroll_on_position(position)
+
+    def nav_fly_track_add(self, position):
+        # Every fix of a flight: record aerial sweep coverage and pulse 100 m 集中 radar without polluting WalkGrid
+        super().nav_fly_track_add(position)
+        self._stroll_on_position(position)
 
     """
     Special kibo (异色 / 珍迹): never attacked, recorded (the owner's rule)

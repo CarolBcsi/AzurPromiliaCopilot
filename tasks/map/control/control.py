@@ -626,6 +626,13 @@ class MapControl(NavState):
             track[1] += step
         track[0].append(tuple(position))
 
+    def nav_fly_track_add(self, position):
+        """
+        A fix while flying on a mount (hook for flight-aware tasks such as `Stroll` to record aerial
+        coverage and fire 100 m radar scans without teaching `WalkGrid` that mid-air cells are walkable).
+        """
+        return None
+
     def nav_learn(self, force=False):
         """
         Give the walked track to the walk grid, save it when enough was walked
@@ -1366,6 +1373,7 @@ class MapControl(NavState):
                 position, local = result.position, result.local
                 if position is not None:
                     self.device.stuck_record_clear()
+                    self.nav_fly_track_add(position)
                 controller.camera_hint(result.camera)
                 command = controller.step(position, now, age=time.time() - now, local=local)
                 logger.info(f'[Fly] {result} -> {command.action} {command.bearing:.0f} stam={stam}'

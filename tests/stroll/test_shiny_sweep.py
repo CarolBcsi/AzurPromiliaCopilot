@@ -372,3 +372,26 @@ class TestCoverageExport:
         expired = Timer(0).start()
         assert stroll.stroll_map(plane, deadline=expired) is False
         assert stroll.stroll_map(plane, deadline=time.time() - 1.0) is False
+
+    def test_nav_fly_track_add_records_coverage_and_scans_without_polluting_walk_grid(self, tmp_path):
+        from types import SimpleNamespace
+        stroll = _make_stroll(tmp_path)
+        stroll.stroll_plane_id = 100000
+        stroll.minimap = SimpleNamespace(plane=100000, position=(10.0, 20.0))
+        stroll._nav_track = {}
+        stroll.config.Stroll.Scan = True
+        stroll.config.Stroll.Census = False
+        stroll.config.Stroll.RadarRefresh = False
+        scanned = []
+        met = []
+        stroll.stroll_scan_step = lambda pos: scanned.append(pos)
+        stroll.stroll_kibo_meet = lambda pos: met.append(pos)
+
+        stroll.nav_fly_track_add((10.0, 20.0))
+        stroll.nav_fly_track_add((45.0, 60.0))
+
+        # Aerial fixes record stroll coverage, trigger 100m scan & shiny guard, and NEVER pollute WalkGrid
+        assert scanned == [(10.0, 20.0), (45.0, 60.0)]
+        assert met == [(10.0, 20.0), (45.0, 60.0)]
+        assert len(stroll.stroll_progress.plane(100000)['track']) >= 1
+        assert stroll._nav_track == {}
