@@ -1351,6 +1351,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
 
         record.save()
         self.world_teleports_save(teleports)
+        self.update_explore_dashboard(record)
+        try:
+            from tasks.explore.report import export_explore_report
+            export_explore_report(config_name=self.config.config_name)
+        except Exception as e:
+            logger.warning(f'WorldCollectibles: failed to export explore report: {e}')
         logger.attr('CollectiblesHarvested', dict(self.collected_counts))
         self.ui_goto_main()
         self.config.task_delay(server_update=True)
