@@ -73,8 +73,8 @@ OCR_WORLDMAP = Ocr((260, 120, 1100, 640), name='OCR_WORLDMAP')
 
 # Where a marker can be tapped, away from the buttons of the big map
 MAP_TAP_AREA = (160, 110, 1100, 600)
-# Last resort near the edges of the map, where it cannot be dragged further
-MAP_TAP_AREA_WIDE = (150, 75, 1170, 630)
+# Last resort near the edges of the map, where it cannot be dragged further (above bottom zoom bar at y=661)
+MAP_TAP_AREA_WIDE = (150, 75, 1170, 645)
 # Where drags start and end, clear of the pinned-marker bands at all four edges
 DRAG_AREA = (150, 145, 1135, 575)
 # The map moves this much of the finger's way
