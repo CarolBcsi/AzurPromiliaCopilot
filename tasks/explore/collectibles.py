@@ -607,6 +607,9 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
     """
     # Opportunistically open random field chests encountered while on foot
     WORLD_CHESTS = True
+    # Skip one stubborn cave/tower leg after 3 failures instead of aborting the remaining legs on the plane
+    LEG_FAILURES_SKIP = 3
+    FAILURES_IN_ROW = 12
     # Ground-only mode skips legs whose teleport is locked rather than walking across cliffs;
     # aerial mode overrides route_fallback() to allow direct 3D flight legs within FLY_MAX_DIST
     FALLBACK_METRES = 0.

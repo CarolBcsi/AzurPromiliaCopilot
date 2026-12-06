@@ -194,3 +194,83 @@ class TestWorldChest:
         assert calls[0][1] == 15.
         assert opened == []
         assert main.CHEST_TRIED >= 20
+
+    @image('base/world_day.webp')
+    def test_chest_open_clears_monster_sealed_chest(self, main: Chest, monkeypatch):
+        from tasks.chest.indicator import ChestIndicator
+        from tasks.combat.field import FieldCombat, FieldWorldGuard
+        from tasks.map.world.world import DONE, FAILED
+
+        assert isinstance(main, FieldWorldGuard) and isinstance(main, FieldCombat)
+        assert main.LEG_FAILURES_SKIP == 3 and main.FAILURES_IN_ROW == 12
+
+        stop = RouteStop(position=(464.9, -203.2), kind='chest')
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators',
+                            lambda _: [ChestIndicator((690, 596), 0)])
+        main.interact_row = lambda *a, **kw: None
+        calls = {'interact': 0, 'fight': [], 'goto': []}
+
+        def fake_interact(*a, **kw):
+            calls['interact'] += 1
+            return calls['interact'] >= 2
+
+        main.interact_until_gone = fake_interact
+        main.field_fight = lambda **kw: calls['fight'].append(kw) or 'win'
+        main.minimap = type('M', (), {'position': (470.0, -203.2)})()
+        main.goto = lambda wp: calls['goto'].append(wp.position) or ['arrive']
+        main.chest_count = 0
+        assert main.chest_open(stop) == DONE
+        assert main.chest_count == 1
+        assert calls['fight'] == [{'provoke': True, 'timeout': 45}]
+        assert calls['goto'] == [(464.9, -203.2)]
+
+        # Shiny / avoid never retries or opens
+        calls['interact'] = 0
+        main.interact_until_gone = lambda *a, **kw: False
+        main.field_fight = lambda **kw: 'shiny'
+        assert main.chest_open(stop) == FAILED
+
+    @image('base/world_day.webp')
+    def test_chest_open_overhang_step_out_climb(self, main: Chest, monkeypatch):
+        from tasks.chest.indicator import ChestIndicator
+        from tasks.map.world.world import DONE
+
+        class FakeJoy:
+            def __init__(self):
+                self.holds = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def hold(self, bearing, seconds, run=False):
+                self.holds.append((bearing, seconds, run))
+
+        stop = RouteStop(position=(-67.0, 855.2), kind='chest')
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators',
+                            lambda _: [ChestIndicator((638, 130), 9, 'up')])
+        main.interact_row = lambda *a, **kw: None
+        main.nav_fly_allowed = lambda *a, **kw: True
+        takeoffs, flies = [], []
+        main.fly_takeoff = lambda climb_s=1.0: takeoffs.append(climb_s) or True
+        main.fly_land = lambda **kw: True
+        main._goto_fly = lambda wp, end=True: flies.append(wp.position) or ['arrive']
+        fake_joy = FakeJoy()
+        main.joystick = fake_joy
+        main.minimap = type('M', (), {'position': (-67.0, 855.2),
+                                      'result': type('R', (), {'camera': 0.0})()})()
+        attempts = {'n': 0}
+
+        def fake_interact(*a, **kw):
+            attempts['n'] += 1
+            return attempts['n'] >= 3
+
+        main.interact_until_gone = fake_interact
+        main.chest_count = 0
+        assert main.chest_open(stop) == DONE
+        assert main.chest_count == 1
+        assert len(takeoffs) == 2 and takeoffs[1] > takeoffs[0]
+        assert fake_joy.holds == [(180.0, 1.5, True)]
+        assert flies == [(-67.0, 855.2)]

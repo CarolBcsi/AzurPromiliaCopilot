@@ -84,6 +84,8 @@ class RouteRun:
     started: float = field(default_factory=time.time)
     # enough() of route_run()
     enough: object = field(default=None, repr=False)
+    # Consecutive failed stops across legs (resets on any DONE stop)
+    consecutive_failures: int = field(default=0, repr=False)
 
     def __str__(self):
         seconds = time.time() - self.started
@@ -106,8 +108,10 @@ class World(MapControl, BigmapScan):
     # within the 3 m of its 采集 row
     STOP_THRESHOLD = 2.
     STOP_BLOCKED = 3.
-    # A route stops after this many failed stops in a row
+    # A route stops after this many failed stops in a row across legs
     FAILURES_IN_ROW = 5
+    # Optional per-leg failure cap (> 0 skips the rest of one stuck leg without aborting later legs)
+    LEG_FAILURES_SKIP = 0
     # Seconds to get a fix of the minimap
     LOCATE_TIMEOUT = 4
     # A leg whose teleport is locked walks from the nearest activated landing instead, unless that walk has more
@@ -270,6 +274,60 @@ class World(MapControl, BigmapScan):
         stop = RouteStop(position=position, kind='goto')
         return self.route_walk(points[:-1], stop, threshold=threshold, height=height) == 'arrive'
 
+    def world_open_air_lip(self, plane, position, height, radius=3.0, max_dist=60.0, max_tris=400):
+        """
+        When a target sits under a roof/overhang on an isolated cliff balcony or cave-mouth shelf
+        that no ground teleport reaches, BFS walkable NavMesh triangles from the target's elevation
+        layer to find the closest open-air landing lip on the same connected shelf, plus the short
+        walkable path from that lip into `position`.
+
+        Returns:
+            tuple[tuple[float, float], float, list] | None: `(lip_xy, lip_y, walk_points)` or None
+        """
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None or height is None:
+            return None
+        from collections import deque
+        plane_id = MapPlane.find(plane).id
+        pos = (float(position[0]), float(position[1]))
+        h = float(height)
+        cands = mesh.candidates(pos, radius=max(radius, 3.0))
+        if not cands:
+            return None
+        start_tri = min(cands, key=lambda tr: abs(float(mesh.height(tr, pos)) - h))
+        if abs(float(mesh.height(start_tri, pos)) - h) > 3.5:
+            return None
+        seen = {start_tri}
+        queue = deque([start_tri])
+        open_lips = []
+        while queue and len(seen) < max_tris:
+            tri = queue.popleft()
+            cx, cz = float(mesh.centres[tri, 0]), float(mesh.centres[tri, 1])
+            d = math.dist((cx, cz), pos)
+            if d > max_dist:
+                continue
+            cy = float(mesh.height(tri, (cx, cz)))
+            if not self.nav_has_roof_above(plane_id, (cx, cz), cy):
+                open_lips.append((d, (cx, cz), cy))
+            for k in range(mesh._starts[tri], mesh._starts[tri + 1]):
+                if mesh._edge[k] >= mesh._normal:
+                    continue
+                nb = mesh._links[k]
+                if nb not in seen:
+                    seen.add(nb)
+                    queue.append(nb)
+        if not open_lips:
+            return None
+        open_lips.sort(key=lambda item: item[0])
+        for _, lip_pt, lip_y in open_lips[:6]:
+            if self.nav_gate_at(plane_id, lip_pt) is not None:
+                continue
+            inner = walk.plan(lip_pt, pos, radius=radius, heights=(lip_y, h))
+            if inner.ok and inner.points:
+                return lip_pt, lip_y, list(inner.points)
+        return None
+
     def world_start(self, plane, position, standing=None, radius=None, landing=False, height=None):
         """
         Where the walk to a position starts, carried out (select.choose_start, the one policy of the walks in the
@@ -358,6 +416,46 @@ class World(MapControl, BigmapScan):
                             use_fly = real_ground_eta > max(secs * 2.0, secs + 35.0)
                     if use_fly:
                         choice = StartChoice(ckind, ctp, WalkPath([position], 'grid', 'fly_fallback'), secs)
+                        self._nav_count('world_fly_fallback')
+            elif (
+                choice.kind == 'unresolved'
+                and height is not None
+                and self.nav_fly_plane_allowed(plane=plane_id)
+                and self.nav_fly_has_stamina is False
+                and self.nav_has_roof_above(plane_id, position, height)
+            ):
+                # Isolated cliff balcony / cave-mouth shelf under a roof: fly onto the nearest open-air
+                # lip of the same connected NavMesh shelf, then walk inside to the under-roof target.
+                lip = self.world_open_air_lip(plane_id, position, height, radius=radius)
+                if lip is not None:
+                    from tasks.map.route.walk import WalkPath
+                    lip_pt, lip_y, inner_pts = lip
+                    v_fly = max(self._nav_effective_fly_speed(), 1.5)
+                    candidates = []
+                    refused = self.nav_fly_refused
+                    if standing is not None and not was_trapped:
+                        standing_clear = (refused is None or self.nav_fly_has_stamina is not None
+                                          or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE)
+                        d = math.dist(standing, lip_pt)
+                        if standing_clear and d <= max_fly \
+                                and self.nav_flight_clear_of_gates(plane_id, standing, lip_pt):
+                            candidates.append((d / v_fly + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None))
+                    for tp in landings:
+                        d = math.dist(tp.landing, lip_pt)
+                        if d <= max_fly and self.nav_flight_clear_of_gates(plane_id, tp.landing, lip_pt):
+                            fly_s = d / v_fly + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
+                            candidates.append((fly_s, 'teleport', tp))
+                    if candidates:
+                        secs, ckind, ctp = min(candidates, key=lambda c: c[0])
+                        walk_pts = [lip_pt] + [p for p in inner_pts if math.dist(p, lip_pt) > 0.5]
+                        if not walk_pts or math.dist(walk_pts[-1], position) > 0.5:
+                            walk_pts.append(position)
+                        logger.info(
+                            f'Roof target ({position[0]:.1f}, {position[1]:.1f}, y={height:.1f}) resolved via '
+                            f'open-air balcony lip ({lip_pt[0]:.1f}, {lip_pt[1]:.1f}, y={lip_y:.1f}, '
+                            f'{math.dist(lip_pt, position):.1f}m walk-in)'
+                        )
+                        choice = StartChoice(ckind, ctp, WalkPath(walk_pts, 'grid', 'fly_fallback'), secs)
                         self._nav_count('world_fly_fallback')
             if choice.kind == 'unresolved' and landing and standing is not None:
                 landing = False
@@ -673,17 +771,22 @@ class World(MapControl, BigmapScan):
                 if outcome == DONE:
                     run.done += 1
                     failures = 0
+                    run.consecutive_failures = 0
                     if record is not None:
                         record.done(stop.target)
                         dirty += 1
                 elif outcome == FAILED:
                     run.failed += 1
                     failures += 1
+                    run.consecutive_failures += 1
                     if record is not None:
                         record.failed(stop.target, reached=result == 'arrive')
                         dirty += 1
-                    if failures >= self.FAILURES_IN_ROW:
+                    if run.consecutive_failures >= self.FAILURES_IN_ROW:
                         run.aborted = 'failures'
+                        return
+                    if self.LEG_FAILURES_SKIP and failures >= self.LEG_FAILURES_SKIP:
+                        logger.warning(f'Leg {leg.teleport.cn}: {failures} failures in a row, skipping rest of leg')
                         return
                 else:
                     run.skipped += 1

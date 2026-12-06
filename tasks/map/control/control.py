@@ -2479,23 +2479,35 @@ class MapControl(NavState):
                         and self.minimap.plane
                         and self.nav_has_roof_above(self.minimap.plane, final_wp.position, final_wp.height)
                     ):
-                        # Hybrid fly-to-cave-entrance: when the final target sits under a cave/building roof,
-                        # fly to the last open-air NavMesh approach waypoint outside the entrance, then walk in.
+                        # Hybrid fly-to-cave-entrance / cliff-balcony-lip: when the final target sits under
+                        # a cave/building roof, fly to the last open-air NavMesh approach waypoint outside
+                        # the entrance (including disconnected balcony lips), then walk in.
                         plane_id = self.minimap.plane
                         walk_grid = self.nav_walk()
+                        mesh = getattr(walk_grid, 'mesh', None) if walk_grid is not None else None
                         for idx in range(len(waypoints) - 2, -1, -1):
                             cand = waypoints[idx]
-                            if distance(here, cand.position) < 28.0:
-                                continue
                             if self.nav_has_roof_above(plane_id, cand.position, cand.height):
                                 continue
+                            d_cand = distance(here, cand.position)
+                            disconnected = (
+                                mesh is not None
+                                and not mesh.reaches(
+                                    here,
+                                    cand.position,
+                                    radius=3.0,
+                                    heights=(self.nav_height_here(here), cand.height),
+                                )
+                            )
+                            if d_cand < 28.0 and not disconnected:
+                                continue
+                            cand_path = None if disconnected else full_path[:idx + 1]
                             if self._should_fly_shortcut(
-                                here, cand.position, full_path[:idx + 1], walk=walk_grid, height=cand.height
+                                here, cand.position, cand_path, walk=walk_grid, height=cand.height
                             ):
                                 logger.info(
                                     f'Goto {final_wp}: hybrid fly-to-entrance wp#{idx + 1}/{len(waypoints)} '
-                                    f'({distance(here, cand.position):.0f}m air -> '
-                                    f'{len(waypoints) - idx - 1} indoor wps)'
+                                    f'({d_cand:.0f}m air -> {len(waypoints) - idx - 1} indoor wps)'
                                 )
                                 self._nav_count('fly_shortcut')
                                 approach_wp = replace(cand, threshold=max(cand.get_threshold(True), 3.0))

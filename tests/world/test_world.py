@@ -629,3 +629,48 @@ class TestRouteHeightWiring:
         assert run.done == 1
         assert seen_starts and seen_starts[0][1] == 289.6
         assert seen_walk[0].position.kind == 'pad' and seen_walk[-1].height == 289.6
+
+    @image('base/world_day.webp')
+    def test_leg_failures_skip_moves_to_next_leg(self, main: World):
+        Script(main, goto=[['stuck'], ['stuck'], ['stuck'], ['arrive'], ['arrive']])
+        leg1 = RouteLeg(
+            teleport=FakeTeleport(1, 'tower', (0., 0.)),
+            stops=stops(*[target(k, k, k) for k in range(1, 6)]),
+        )
+        leg2 = RouteLeg(
+            teleport=FakeTeleport(2, 'plains', (100., 100.)),
+            stops=stops(target(6, 105, 105), target(7, 110, 110)),
+        )
+        prev_skip, prev_row = main.LEG_FAILURES_SKIP, main.FAILURES_IN_ROW
+        main.LEG_FAILURES_SKIP = 3
+        main.FAILURES_IN_ROW = 12
+        try:
+            run = main.route_run(RoutePlan(plane=100000, legs=[leg1, leg2], unreachable=[]), lambda stop: DONE)
+        finally:
+            main.LEG_FAILURES_SKIP, main.FAILURES_IN_ROW = prev_skip, prev_row
+        # Leg 1 skipped after 3 failures; Leg 2 still ran and completed both stops without aborting the plan
+        assert (run.legs, run.failed, run.done, run.aborted) == (2, 3, 2, '')
+
+    @image('base/world_day.webp')
+    def test_world_open_air_lip_resolves_cliff_balcony_under_roof(self, main: World):
+        # spirit_puzzle 400260 sits on a disconnected y=264.8m cliff balcony under a y=290.6m overhang
+        pos, h = (-327.1, -546.5), 264.8
+        Script(main, real_start=True)
+        prev_stamina = main.nav_fly_has_stamina
+        try:
+            # Unconfirmed flight keeps strict unresolved behavior (does not break non-flyer tests)
+            main.nav_fly_has_stamina = None
+            choice_unconfirmed = main.world_start(100000, pos, standing=None, radius=2.5, height=h)
+            assert choice_unconfirmed.kind == 'unresolved'
+
+            # Confirmed true flyer resolves via nearest open-air lip on the same y=264.6m shelf + walk-in
+            main.nav_fly_has_stamina = False
+            choice = main.world_start(100000, pos, standing=None, radius=2.5, height=h)
+            assert choice.kind == 'teleport'
+            assert choice.path is not None and choice.path.reason == 'fly_fallback'
+            assert len(choice.path.points) >= 2
+            lip = choice.path.points[0]
+            assert not main.nav_has_roof_above(100000, lip, h)
+            assert math.dist(lip, pos) < 15.0
+        finally:
+            main.nav_fly_has_stamina = prev_stamina

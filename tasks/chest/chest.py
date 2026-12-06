@@ -22,6 +22,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from tasks.chest.indicator import chest_indicators, indicator_position
+from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
 from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
@@ -194,6 +195,61 @@ class ChestOpen(WorldInteract, World):
                     logger.info(f'Chest opened at {stop} after vertical climb')
                     self.chest_count += 1
                     return DONE
+            # If the chest STILL shows overhead, a balcony/awning roof directly above blocked vertical ascent:
+            # step ~8 m outward into clear sky, climb higher, then fly horizontally onto the rooftop.
+            after_inds = [i for i in chest_indicators(self) if i.side == 'up' and 0 < i.distance <= 15]
+            if after_inds and hasattr(self, '_goto_fly') and hasattr(self, 'joystick'):
+                here = getattr(getattr(self, 'minimap', None), 'position', None)
+                cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
+                if here is not None and math.dist(here, stop.position) > 0.5:
+                    away = math.degrees(math.atan2(here[0] - stop.position[0], here[1] - stop.position[1])) % 360.
+                elif cam is not None:
+                    away = (float(cam) + 180.) % 360.
+                else:
+                    away = 180.
+                logger.info(
+                    f'Chest at {stop}: still overhead ({after_inds[0]}), stepping out bearing {away:.0f}° '
+                    f'to clear roof overhang and flying onto rooftop'
+                )
+                with self.joystick:
+                    self.joystick.hold(away, 1.5, run=True)
+                stop_h = (stop.target.height or None) if stop.target is not None else None
+                if self.fly_takeoff(climb_s=min(climb_s + 1.5, 6.5)):
+                    self._goto_fly(Waypoint(tuple(stop.position), threshold=2.0, height=stop_h), end=True)
+                    if self.interact_until_gone(
+                        CHEST_INTERACTIONS,
+                        wait=self.CHEST_ROW_WAIT,
+                        taps=self.CHEST_TAPS,
+                        retap=self.CHEST_RETAP,
+                    ):
+                        logger.info(f'Chest opened at {stop} after overhang step-out climb')
+                        self.chest_count += 1
+                        return DONE
+        if (
+            ind.side == ''
+            and 0 <= ind.distance <= self.CHEST_NEAR
+            and hasattr(self, 'field_fight')
+        ):
+            # Visible chest right at our level with no interaction row is commonly red-sealed by a
+            # nearby monster camp: clear guarding enemies safely (FieldWorldGuard protects all shinies/kibos),
+            # walk back to the chest coordinate, and retry opening it.
+            logger.info(
+                f'Chest at {stop}: {ind} visible with no row (likely monster-sealed), clearing nearby camp'
+            )
+            fight_res = self.field_fight(provoke=True, timeout=45)
+            if fight_res == 'win':
+                here = getattr(getattr(self, 'minimap', None), 'position', None)
+                if here is not None and math.dist(here, stop.position) > 2.0 and hasattr(self, 'goto'):
+                    self.goto(Waypoint(tuple(stop.position), threshold=1.8, timeout=15.))
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    logger.info(f'Chest opened at {stop} after clearing guarding monsters')
+                    self.chest_count += 1
+                    return DONE
         logger.warning(f'Chest at {stop}: {ind} but no row, out of reach')
         return FAILED
 
@@ -317,9 +373,12 @@ class ChestOpen(WorldInteract, World):
         return 0, 0
 
 
-class Chest(ChestOpen, ActivityUI):
+class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     # Random chests met on the way to the one-time ones count too
     WORLD_CHESTS = True
+    # Skip one stubborn tower/dungeon leg after 3 failures instead of aborting the whole map run
+    LEG_FAILURES_SKIP = 3
+    FAILURES_IN_ROW = 12
     # A leg whose teleport turns out locked is skipped on foot, not walked from another landing: the ground chests
     # are planned near their landing; 3D flight overrides route_fallback() to allow direct aerial legs
     FALLBACK_METRES = 0.
