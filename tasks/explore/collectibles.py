@@ -1097,17 +1097,24 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
     def collect_scenic(self, stop) -> str:
         """
         Trigger a Scenic Photo Point (`景观点`, exploreType=4, 10 EXP each, interactRange=1.0 m).
-        Taps the `景观点` / `拍照点` / `拍摄` row, breaks out as soon as the scenic cutscene / photo overlay
-        leaves `page_main`, closes or settles cleanly back to `page_main`, and returns `DONE`.
+        Dismounts and settles briefly so the interact row is stable, taps `景观点` / `拍照点`,
+        waits for the scenic camera viewfinder (`视角01` + `SCENIC_SHUTTER`), presses the shutter
+        so the photo officially registers, then exits cleanly back to `page_main`.
         """
         logger.info(f'Collect scenic point at {stop}')
+        if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
+            self.mount_set(False)
+            time.sleep(0.5)
+        else:
+            time.sleep(0.4)
         wait_timer = Timer(self.WUMI_ROW_WAIT, count=3).start()
         retap_timer = Timer(self.COLLECT_RETAP)
-        settle_timer = Timer(self.READABLE_SETTLE, count=2)
+        # Camera fade-in after clicking `景观点` takes ~1.3-1.8s: wait >=2.4s after a tap before assuming no overlay
+        settle_timer = Timer(2.5, count=3)
         tapped = 0
         opened_overlay = False
 
-        for _ in self.loop(timeout=15):
+        for _ in self.loop(timeout=18):
             if not self.is_in_main():
                 opened_overlay = True
                 break
@@ -1123,6 +1130,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 self.device.click(row)
                 tapped += 1
                 retap_timer.reset()
+                time.sleep(0.8)
                 continue
 
             if tapped:

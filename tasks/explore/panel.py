@@ -64,14 +64,24 @@ ACCORDION_LABELS = (
 
 
 def parse_ratio(text: str) -> Optional[Tuple[int, int]]:
-    """Extract `(done, total)` from OCR text like `'17/28'` or `'拍照点【1/2】'`."""
-    m = _RATIO_RE.search(str(text or ''))
-    if not m:
+    """
+    Extract `(done, total)` from OCR text like `'17/28'` or `'拍照点【1/2】'`.
+    Also recovers thin-slash OCR misreads where `'/'` is read as `'1'` between two single digits
+    (e.g. `'316'` -> `(3, 6)`, `'919'` -> `(9, 9)`, `'019'` -> `(0, 9)`).
+    """
+    raw = str(text or '').strip()
+    m = _RATIO_RE.search(raw)
+    if m:
+        done, total = int(m.group(1)), int(m.group(2))
+        if total > 0 and done <= total:
+            return done, total
         return None
-    done, total = int(m.group(1)), int(m.group(2))
-    if total <= 0 or done > total:
-        return None
-    return done, total
+    digits = re.sub(r'\D', '', raw)
+    if len(digits) == 3 and digits[1] == '1':
+        done, total = int(digits[0]), int(digits[2])
+        if total > 0 and done <= total:
+            return done, total
+    return None
 
 
 def parse_percent(text: str) -> Optional[int]:

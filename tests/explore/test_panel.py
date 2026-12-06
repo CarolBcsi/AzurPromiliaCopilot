@@ -19,6 +19,8 @@ class TestExplorePanelParsers:
         assert parse_ratio('奇波解谜 17/28') == (17, 28)
         assert parse_ratio('拍照点【1/2】') == (1, 2)
         assert parse_ratio('星律 11／17') == (11, 17)
+        assert parse_ratio('316') == (3, 6)
+        assert parse_ratio('919') == (9, 9)
         assert parse_ratio('invalid 20/10') is None
         assert parse_ratio('no numbers') is None
         assert parse_percent('53%') == 53
