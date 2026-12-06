@@ -1418,6 +1418,35 @@ class MapControl(NavState):
                 else:
                     drop_radius = fly_threshold
                 if position is not None and (remain <= fly_threshold or remain <= drop_radius or orbit_break):
+                    # Before drop-landing on a higher rooftop/cliff/balcony, verify our accumulated climb
+                    # has cleared `end_y + 1.5 m`; otherwise hover-climb straight up first so we land ON TOP
+                    # instead of dropping right back underneath the roof.
+                    cur_est_y = (
+                        start_y + climbed_s * climb_rate - descended_s * descent_rate
+                        if start_y is not None else None
+                    )
+                    if (
+                        end_y is not None
+                        and start_y is not None
+                        and cur_est_y is not None
+                        and end_y > start_y + 4.0
+                        and cur_est_y < end_y + 1.5
+                        and climbed_s < climb_budget_s
+                    ):
+                        extra_s = min(climb_budget_s - climbed_s, max(1.0, (end_y + 2.5 - cur_est_y) / climb_rate))
+                        if climbing or descending:
+                            joystick.fly_vertical_release()
+                            climbing = False
+                            descending = False
+                        joystick.release()
+                        logger.info(
+                            f'GotoFly {fly_wp}: horizontally over target ({remain:.1f}m) but below '
+                            f'end_y={end_y:.1f} (est={cur_est_y:.1f}), hover-climbing {extra_s:.1f}s first'
+                        )
+                        self._fly_climb_pulse(extra_s)
+                        climbed_s += extra_s
+                        prev_t = time.time()
+                        continue
                     if climbing or descending:
                         joystick.fly_vertical_release()
                         climbing = False

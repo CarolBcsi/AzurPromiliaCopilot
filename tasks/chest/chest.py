@@ -171,7 +171,30 @@ class ChestOpen(WorldInteract, World):
         if not nearby:
             logger.info(f'Chest at {stop}: nearest indicator is far ({indicators[0]}), opened before')
             return DONE
-        logger.warning(f'Chest at {stop}: {nearby[0]} but no row, out of reach')
+        ind = nearby[0]
+        if (
+            ind.side == 'up'
+            and 0 < ind.distance <= 15
+            and hasattr(self, 'nav_fly_allowed')
+            and self.nav_fly_allowed()
+            and hasattr(self, 'fly_takeoff')
+        ):
+            climb_s = min(max((ind.distance + 3.0) / 5.5, 1.5), 6.0)
+            logger.info(
+                f'Chest at {stop}: {ind} overhead, taking off and hover-climbing {climb_s:.1f}s to rooftop'
+            )
+            if self.fly_takeoff(climb_s=climb_s):
+                self.fly_land(dismount=True, quick=True, drop_height=1.0)
+                if self.interact_until_gone(
+                    CHEST_INTERACTIONS,
+                    wait=self.CHEST_ROW_WAIT,
+                    taps=self.CHEST_TAPS,
+                    retap=self.CHEST_RETAP,
+                ):
+                    logger.info(f'Chest opened at {stop} after vertical climb')
+                    self.chest_count += 1
+                    return DONE
+        logger.warning(f'Chest at {stop}: {ind} but no row, out of reach')
         return FAILED
 
     """
