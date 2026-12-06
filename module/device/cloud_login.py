@@ -262,7 +262,8 @@ class CloudLoginSession:
                 )
                 data = res.get('data')
                 return base64.b64decode(data) if data else None
-            except Exception:
+            except Exception as e:
+                logger.warning(f'CloudLogin capture_jpeg transient error: {type(e).__name__}: {e}')
                 return None
 
     def send_mouse(self, event_type: str, x: float, y: float, button: str = 'left', click_count: int = 1) -> None:

@@ -86,6 +86,8 @@ def test_windows_real_browsers_sequential_and_overlap(tmp_path, monkeypatch):
 
 def test_windows_cloud_login_session_lifecycle(tmp_path, monkeypatch):
     """Verify full CloudLoginSession start -> capture_jpeg -> poll -> clean close on real Windows."""
+    import time
+
     from alasio.ext import env
     from alasio.ext.path import PathStr
     from module.device.cloud_login import CloudLoginManager
@@ -97,7 +99,14 @@ def test_windows_cloud_login_session_lifecycle(tmp_path, monkeypatch):
         assert snap['state'] == 'ready', snap
         sess = mgr.get_session('win_smoke')
         assert sess is not None and sess.is_active
-        jpeg = sess.capture_jpeg(quality=60)
+        # Page.navigate is asynchronous; poll capture_jpeg just like the GUI 450ms refresh loop
+        jpeg = None
+        deadline = time.monotonic() + 12.0
+        while time.monotonic() < deadline:
+            jpeg = sess.capture_jpeg(quality=60)
+            if jpeg and len(jpeg) > 500:
+                break
+            time.sleep(0.5)
         assert jpeg and len(jpeg) > 500, 'Expected valid JPEG frame from in-app CloudLogin view'
         # Immediately switch to visible window login without manual stop (reproduces real GUI flow)
         snap2 = mgr.start_login('win_smoke', headless=False, configured_browser='auto')
