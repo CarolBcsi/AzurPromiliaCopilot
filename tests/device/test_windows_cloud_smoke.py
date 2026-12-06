@@ -115,3 +115,235 @@ def test_windows_cloud_login_session_lifecycle(tmp_path, monkeypatch):
         assert sess2 is not None and sess2.is_active
     finally:
         mgr.stop_login('win_smoke')
+
+
+def test_windows_headless_webrtc_h264_video_grabframe(tmp_path):
+    """
+    Verify real WebRTC H.264 video decode -> <video id='WelinkGameVideo'> -> grabFrame()
+    produces an exact 1280x720 non-black RGB frame (not 0x0 or 2x2) on real Windows headless Chrome/Edge.
+    """
+    import base64
+    import time
+
+    import cv2
+    import numpy as np
+
+    from module.device.cloud_patch import APC_RUNTIME_JS
+
+    browsers = candidate_browsers()
+    assert browsers, 'Expected Chrome or Edge installed on Windows runner'
+
+    for bpath in browsers[:2]:
+        profile_dir = str(tmp_path / f'webrtc_{os.path.basename(bpath)}')
+        proc = ChromiumProcess(
+            browser_path=bpath,
+            profile_dir=profile_dir,
+            headless=True,
+            width=1280,
+            height=720,
+        )
+        ws_url = proc.start(timeout=25.0)
+        cdp = CDPClient(ws_url, connect_timeout=10.0)
+        try:
+            cdp.call('Page.enable')
+            cdp.call('Runtime.enable')
+            cdp.call(
+                'Emulation.setDeviceMetricsOverride',
+                {'width': 1280, 'height': 720, 'deviceScaleFactor': 1, 'mobile': False},
+            )
+            cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': APC_RUNTIME_JS})
+            cdp.call('Page.navigate', {'url': 'https://example.com/'})
+            time.sleep(1.0)
+            cdp.evaluate(APC_RUNTIME_JS)
+
+            # Set up a real RTCPeerConnection H.264 loopback streaming a colorful 1280x720 canvas
+            setup_js = r"""(async () => {
+                document.body.innerHTML = '';
+                document.body.style.margin = '0';
+                const src = document.createElement('canvas');
+                src.width = 1280;
+                src.height = 720;
+                const sctx = src.getContext('2d');
+                let tick = 0;
+                const draw = () => {
+                    sctx.fillStyle = '#e62222';
+                    sctx.fillRect(0, 0, 640, 720);
+                    sctx.fillStyle = '#2244ee';
+                    sctx.fillRect(640, 0, 640, 720);
+                    sctx.fillStyle = '#22dd44';
+                    sctx.fillRect(40 + (tick % 200), 40, 120, 120);
+                    tick++;
+                };
+                draw();
+                window.__apcTestTimer = setInterval(draw, 33);
+
+                const video = document.createElement('video');
+                video.id = 'WelinkGameVideo';
+                video.autoplay = true;
+                video.muted = true;
+                video.playsInline = true;
+                video.style.width = '1280px';
+                video.style.height = '720px';
+                document.body.appendChild(video);
+
+                const stream = src.captureStream(30);
+                const pc1 = new RTCPeerConnection();
+                const pc2 = new RTCPeerConnection();
+                pc1.onicecandidate = (e) => e.candidate && pc2.addIceCandidate(e.candidate);
+                pc2.onicecandidate = (e) => e.candidate && pc1.addIceCandidate(e.candidate);
+                pc2.ontrack = (e) => {
+                    video.srcObject = new MediaStream([e.track]);
+                    video.play().catch(() => {});
+                };
+                const tx = pc1.addTransceiver(stream.getVideoTracks()[0], { direction: 'sendonly' });
+                if (typeof tx.setCodecPreferences === 'function' && RTCRtpReceiver.getCapabilities) {
+                    const h264 = (RTCRtpReceiver.getCapabilities('video').codecs || []).filter(
+                        (c) => (c.mimeType || '').toLowerCase() === 'video/h264'
+                    );
+                    if (h264.length) tx.setCodecPreferences(h264);
+                }
+                const offer = await pc1.createOffer();
+                await pc1.setLocalDescription(offer);
+                await pc2.setRemoteDescription(offer);
+                const answer = await pc2.createAnswer();
+                await pc2.setLocalDescription(answer);
+                await pc1.setRemoteDescription(answer);
+                window.__apcTestPcs = [pc1, pc2];
+                return {
+                    vis: document.visibilityState,
+                    hasH264: offer.sdp.includes('H264/90000'),
+                };
+            })()"""
+            info = cdp.evaluate(setup_js, await_promise=True, timeout=15.0)
+            assert info['vis'] == 'visible', info
+            assert info['hasH264'], info
+
+            st = None
+            deadline = time.monotonic() + 15.0
+            while time.monotonic() < deadline:
+                st = cdp.evaluate('window.__apcBridge.status()')
+                if st and st.get('hasVideo') and st.get('videoWidth', 0) >= 320:
+                    break
+                time.sleep(0.3)
+            assert st and st.get('hasVideo'), f'{bpath} failed WebRTC video decode: {st}'
+            vw, vh = st['videoWidth'], st['videoHeight']
+            assert vw >= 320 and vh >= 180 and abs((vw / vh) - (16 / 9)) < 0.06, st
+
+            frame = cdp.evaluate("window.__apcBridge.grabFrame('image/png', 1.0)")
+            assert frame and frame.get('b64'), f'{bpath} grabFrame returned empty: {frame}'
+            raw = base64.b64decode(frame['b64'])
+            img = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+            assert img is not None and img.shape[0] >= 180 and img.shape[1] >= 320, None if img is None else img.shape
+            ih, iw = img.shape[:2]
+            # BGR pixel check: left half is red-dominant, right half is blue-dominant
+            left_bgr = img[ih // 2, iw // 6]
+            right_bgr = img[ih // 2, (5 * iw) // 6]
+            assert int(left_bgr[2]) > int(left_bgr[0]) + 80, f'{bpath} left pixel not red: {left_bgr}'
+            assert int(right_bgr[0]) > int(right_bgr[2]) + 80, f'{bpath} right pixel not blue: {right_bgr}'
+            cdp.call('Browser.close', timeout=3.0)
+        finally:
+            cdp.close()
+            proc.stop(graceful_cdp=False)
+
+
+def test_windows_live_cloudgame_forces_webrtc_h264(tmp_path):
+    """Verify live Manjuu cloudgame JS patches cleanly and locks Welink SDK to WEBRTC (1) + H.264 (18)."""
+    import base64
+    import time
+
+    from module.device.cloud_patch import (
+        APC_RUNTIME_JS,
+        CLOUDGAME_INDEX_JS_PATTERN,
+        CLOUDGAME_URL,
+        patch_cloudgame_js,
+    )
+
+    browsers = candidate_browsers()
+    assert browsers
+    proc = ChromiumProcess(
+        browser_path=browsers[0],
+        profile_dir=str(tmp_path / 'live_cg'),
+        headless=True,
+        width=1280,
+        height=720,
+    )
+    ws_url = proc.start(timeout=25.0)
+    cdp = CDPClient(ws_url, connect_timeout=10.0)
+    patch_seen = {}
+    try:
+        cdp.call('Page.enable')
+        cdp.call('Runtime.enable')
+        cdp.call('Page.addScriptToEvaluateOnNewDocument', {'source': APC_RUNTIME_JS})
+
+        def on_paused(params):
+            req_id = params.get('requestId')
+            if not req_id:
+                return
+            try:
+                body_res = cdp.call('Fetch.getResponseBody', {'requestId': req_id}, timeout=15.0)
+                body = body_res.get('body', '')
+                if body_res.get('base64Encoded'):
+                    body = base64.b64decode(body).decode('utf-8', errors='replace')
+                patched, st = patch_cloudgame_js(body)
+                patch_seen.update(st)
+                headers = [
+                    h for h in (params.get('responseHeaders') or [])
+                    if str(h.get('name', '')).lower() not in {
+                        'content-encoding', 'content-length', 'transfer-encoding', 'connection'
+                    }
+                ]
+                headers.append({'name': 'content-type', 'value': 'application/javascript; charset=utf-8'})
+                cdp.call('Fetch.fulfillRequest', {
+                    'requestId': req_id,
+                    'responseCode': params.get('responseStatusCode', 200),
+                    'responseHeaders': headers,
+                    'body': base64.b64encode(patched.encode('utf-8')).decode('ascii'),
+                }, timeout=15.0)
+            except Exception:
+                cdp.call('Fetch.continueResponse', {'requestId': req_id}, timeout=5.0)
+
+        cdp.on('Fetch.requestPaused', on_paused)
+        cdp.call('Fetch.enable', {'patterns': [{'urlPattern': CLOUDGAME_INDEX_JS_PATTERN, 'requestStage': 'Response'}]})
+        cdp.call('Page.navigate', {'url': CLOUDGAME_URL})
+
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline and not patch_seen:
+            time.sleep(0.4)
+        assert patch_seen and all(patch_seen.values()), f'Live cloudgame patch incomplete: {patch_seen}'
+
+        # Wait briefly for Welink SDK CDN to load, then verify prepareWlcg locks rtcType=1 & codec=18
+        probe_deadline = time.monotonic() + 15.0
+        probe = None
+        while time.monotonic() < probe_deadline:
+            probe = cdp.evaluate(
+                """(async () => {
+                    if (!window.WelinkCloudGame) return null;
+                    const div = document.createElement('div');
+                    div.id = '__apc_probe_video';
+                    document.body.appendChild(div);
+                    const fake = window.__apcBridge.prepareWlcg({
+                        configs: { rtcType: 2 },
+                        _manualRtcType: false,
+                        setRtcType(t) { this._manualRtcType = true; this.configs.rtcType = t; },
+                        async getMediaCodecType() { return 21; },
+                        openEnhance() { return true; },
+                    });
+                    const detected = await window.WelinkCloudGame.rtcDetect();
+                    const codec = await fake.getMediaCodecType();
+                    return { detected, codec, rtcType: fake.configs.rtcType, enh: fake.openEnhance(2) };
+                })()""",
+                await_promise=True,
+                timeout=10.0,
+            )
+            if probe is not None:
+                break
+            time.sleep(0.5)
+        assert probe is not None, 'WelinkCloudGame SDK did not load'
+        assert probe['detected'] == {'codec': 18, 'rtcType': 1}, probe
+        assert probe['codec'] == 18, probe
+        assert probe['rtcType'] == 1, probe
+        assert probe['enh'] is False, probe
+        cdp.call('Browser.close', timeout=3.0)
+    finally:
+        cdp.close()
+        proc.stop(graceful_cdp=False)

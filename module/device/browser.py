@@ -788,6 +788,11 @@ class ChromiumProcess:
                     '--use-angle=swiftshader',
                     '--enable-unsafe-swiftshader',
                 ])
+            else:
+                # On Windows / macOS, headless hardware video decoders (D3D11VA / MediaFoundation /
+                # VideoToolbox) can stall at 0x0 or 2x2 black frames without a visible swapchain.
+                # Force Chromium's built-in software H.264 decoder for deterministic 720p WebRTC frames.
+                args.append('--disable-accelerated-video-decode')
         if _is_linux_root():
             args.append('--no-sandbox')
             args.append('--disable-dev-shm-usage')

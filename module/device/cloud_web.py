@@ -488,6 +488,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         # Wait through node selection / queue / WebRTC negotiation until <video> streams 1280x720
         stream_deadline = time.monotonic() + 180.0
         last_log = 0.0
+        connected_since: float | None = None
+        recovered_once = False
         while time.monotonic() < stream_deadline:
             time.sleep(1.0)
             self._ensure_bridge()
@@ -505,7 +507,11 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 self._click_dom_text(_NODE_CONFIRM_LABELS, exact=True)
             vw, vh = int(st.get('videoWidth') or 0), int(st.get('videoHeight') or 0)
             if st.get('hasVideo') and vw >= MIN_CLOUD_VIDEO_SIZE[0] and vh >= MIN_CLOUD_VIDEO_SIZE[1]:
-                logger.info(f'CloudWeb stream live: {vw}x{vh} (session={st.get("sessionId")})')
+                logger.info(
+                    f'CloudWeb stream live: {vw}x{vh} '
+                    f'(rtc={st.get("rtcType")}, codec={st.get("codecType")}, '
+                    f'tag={st.get("videoTag")}, session={st.get("sessionId")})'
+                )
                 self._eval('window.__apcBridge.ensureStyle()')
                 self._sync_session_meta(st)
                 self._screen_size_checked = False
@@ -514,11 +520,38 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 self.click_record_clear()
                 return
             now = time.monotonic()
+            if st.get('connectionState') == 'connected':
+                if connected_since is None:
+                    connected_since = now
+                stalled_s = now - connected_since
+                if stalled_s >= 20.0 and not recovered_once:
+                    recovered_once = True
+                    rec = self._eval('window.__apcBridge.recoverStream()')
+                    logger.warning(
+                        f'CloudWeb connected {stalled_s:.0f}s with video={vw}x{vh} '
+                        f'(rtc={st.get("rtcType")}, codec={st.get("codecType")}, tag={st.get("videoTag")}), '
+                        f'recoverStream -> {rec}'
+                    )
+                elif stalled_s >= 55.0:
+                    raise GameNotRunningError(
+                        f'CloudWeb video stalled after {stalled_s:.0f}s connected '
+                        f'(video={vw}x{vh}, tag={st.get("videoTag")}, rs={st.get("readyState")}, '
+                        f'rtc={st.get("rtcType")}, codec={st.get("codecType")}, '
+                        f'vReady={st.get("videoReady")}, vis={st.get("visibilityState")})'
+                    )
+            else:
+                connected_since = None
             if now - last_log >= 10.0:
                 last_log = now
+                stats = st.get('streamStats') or {}
                 logger.info(
                     f'CloudWeb waiting for stream: status={st.get("queueStatus")} '
-                    f'queue_min={st.get("queueMinutes")} conn={st.get("connectionState")} video={vw}x{vh}'
+                    f'queue_min={st.get("queueMinutes")} conn={st.get("connectionState")} '
+                    f'video={vw}x{vh} tag={st.get("videoTag")} rs={st.get("readyState")} '
+                    f'src={st.get("hasSrcObject")} paused={st.get("videoPaused")} '
+                    f'rtc={st.get("rtcType")} codec={st.get("codecType")} '
+                    f'vReady={st.get("videoReady")} fps={stats.get("decodeFps", 0)}/{stats.get("renderFps", 0)} '
+                    f'vis={st.get("visibilityState")}'
                 )
 
         raise GameNotRunningError('Timed out waiting for CloudWeb video stream')

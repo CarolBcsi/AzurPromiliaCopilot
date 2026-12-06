@@ -38,7 +38,8 @@ class TestCloudPatch:
         assert all(status.values()), status
         assert DEFAULT_CMDLINE_SUFFIX in patched
         assert 'lockPoint:!1,envType:`mobile`,mouseShortcut:null' in patched
-        assert 'let a=window.__apcWlcg=new window.WelinkCloudGame(' in patched
+        assert 'let a=window.__apcWlcg=(window.__apcBridge&&window.__apcBridge.prepareWlcg?' in patched
+        assert 'prepareWlcg(new window.WelinkCloudGame(e)):new window.WelinkCloudGame(e))' in patched
         assert 'window.__apcCleanExit=qX;' in patched
         assert 'H=window.__apcPlayStore=' in patched
         assert 'Q_=window.__apcTermStore=' in patched
@@ -118,7 +119,9 @@ class TestBrowserAndMeta:
             assert create_device(cfg) == 'CLOUD_DEV'
             mock_cloud.assert_called_once_with(cfg)
 
-    def test_chromium_launch_args_windows_safe(self, tmp_path):
+    def test_chromium_launch_args_windows_safe(self, tmp_path, monkeypatch):
+        import module.device.browser as browser_mod
+
         proc = ChromiumProcess('/usr/bin/chrome', str(tmp_path / 'prof'), headless=True)
         proc.port = 19222
         args = proc._build_args()
@@ -131,6 +134,10 @@ class TestBrowserAndMeta:
         feat = next(a for a in args if a.startswith('--disable-features='))
         assert 'msEdgeStartupBoost' in feat
         assert 'CalculateNativeWinOcclusion' in feat
+
+        monkeypatch.setattr(browser_mod.platform, 'system', lambda: 'Windows')
+        win_args = proc._build_args()
+        assert '--disable-accelerated-video-decode' in win_args
 
     def test_clean_browser_env_strips_electron_vars(self, monkeypatch):
         monkeypatch.setenv('ELECTRON_RUN_AS_NODE', '1')
@@ -191,7 +198,9 @@ class TestBrowserAndMeta:
         from module.device.cloud_web import CloudWebDevice
 
         assert 'MIN_VIDEO_W = 320' in APC_RUNTIME_JS
-        assert 'v.videoWidth >= MIN_VIDEO_W' in APC_RUNTIME_JS
+        assert 'prepareWlcg' in APC_RUNTIME_JS
+        assert 'recoverStream' in APC_RUNTIME_JS
+        assert 'w >= MIN_VIDEO_W && h >= MIN_VIDEO_H' in APC_RUNTIME_JS
 
         def _encode_png(w: int, h: int) -> dict:
             arr = np.full((h, w, 3), 120, dtype=np.uint8)

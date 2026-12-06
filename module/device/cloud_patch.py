@@ -61,12 +61,35 @@ def patch_cloudgame_js(text: str, cmdline_suffix: str = DEFAULT_CMDLINE_SUFFIX) 
         text = text.replace(mobile_anchor, 'lockPoint:!1,envType:`mobile`,mouseShortcut:null', 1)
         status['mobile'] = True
 
-    # 3. WelinkCloudGame instance hook
+    # 3. WelinkCloudGame instance hook — force standard WEBRTC (rtcType=1) + H.264 (codecType=18)
+    #    and disable WebGL2 OffscreenCanvas enhance so Windows Chrome never stalls in WL_RTC/H.265.
     wlcg_re = re.compile(r'let\s+([\w$]+)=new\s+window\.WelinkCloudGame\(')
     m = wlcg_re.search(text)
     if m:
         var = m.group(1)
-        text = text[:m.start()] + f'let {var}=window.__apcWlcg=new window.WelinkCloudGame(' + text[m.end():]
+        # Match the closing paren of `new window.WelinkCloudGame(<arg>)`
+        paren_start = m.end() - 1
+        depth = 0
+        end_idx = -1
+        for i in range(paren_start, min(len(text), paren_start + 256)):
+            ch = text[i]
+            if ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+                if depth == 0:
+                    end_idx = i + 1
+                    break
+        if end_idx > paren_start:
+            ctor_call = text[m.start() + len(f'let {var}='):end_idx]
+            wrapped = (
+                f'let {var}=window.__apcWlcg='
+                f'(window.__apcBridge&&window.__apcBridge.prepareWlcg'
+                f'?window.__apcBridge.prepareWlcg({ctor_call}):{ctor_call})'
+            )
+            text = text[:m.start()] + wrapped + text[end_idx:]
+        else:
+            text = text[:m.start()] + f'let {var}=window.__apcWlcg=new window.WelinkCloudGame(' + text[m.end():]
         status['wlcg'] = True
 
     # 4. Graceful session exit hook (`playing/exit` + SDK exitGame)
@@ -130,8 +153,81 @@ APC_RUNTIME_JS = r"""
   let canvas = null;
   let ctx = null;
 
+  function findVideoEl() {
+    return (
+      document.getElementById('WelinkGameVideo') ||
+      document.querySelector('#gameVideo video, #gameVideo canvas')
+    );
+  }
+
   function touchTarget() {
-    return document.getElementById('gamePlayLayer') || document.getElementById('WelinkGameVideo');
+    return document.getElementById('gamePlayLayer') || findVideoEl();
+  }
+
+  function prepareWlcg(inst) {
+    try {
+      // Force standard WebRTC (rtcType=1) + H.264 (codecType=18) so Windows Chrome/Edge never
+      // picks WL_RTC (WebTransport + WebCodecs H.265 + MediaStreamTrackGenerator) or WebRTC H.265,
+      // which frequently stalls at 0x0 or 2x2 black frames under --headless=new.
+      if (window.WelinkCloudGame) {
+        window.WelinkCloudGame.rtcDetect = async () => ({ codec: 18, rtcType: 1 });
+      }
+      if (inst) {
+        if (typeof inst.setRtcType === 'function') inst.setRtcType(1);
+        inst._manualRtcType = true;
+        if (inst.configs) inst.configs.rtcType = 1;
+        inst.getMediaCodecType = async () => 18;
+        inst.openEnhance = () => false;
+        inst.openSuperResolution = () => false;
+        if (typeof inst.startGame === 'function' && !inst.__apcStartWrapped) {
+          const origStart = inst.startGame.bind(inst);
+          inst.__apcStartWrapped = true;
+          inst.startGame = function (sdkData, mode) {
+            try {
+              if (typeof inst.setRtcType === 'function') inst.setRtcType(1);
+              if (inst.configs) inst.configs.rtcType = 1;
+              if (sdkData && typeof sdkData === 'string') {
+                const parsed = JSON.parse(sdkData);
+                if (parsed && String(parsed.codecType) === '21') {
+                  parsed.codecType = '18';
+                  sdkData = JSON.stringify(parsed);
+                }
+              } else if (sdkData && typeof sdkData === 'object' && String(sdkData.codecType) === '21') {
+                sdkData = Object.assign({}, sdkData, { codecType: '18' });
+              }
+            } catch {}
+            return origStart(sdkData, mode);
+          };
+        }
+      }
+    } catch {}
+    return inst;
+  }
+
+  function recoverStream() {
+    const v = findVideoEl();
+    if (v && v.tagName === 'VIDEO') {
+      try {
+        v.muted = true;
+        if (v.srcObject) v.play().catch(() => {});
+      } catch {}
+    }
+    const w = window.__apcWlcg;
+    if (!w) return 'no_wlcg';
+    try {
+      const rtcType = w.configs ? w.configs.rtcType : null;
+      const codec = w.sdkData ? String(w.sdkData.codecType || '') : '';
+      if ((rtcType !== 1 || codec === '21') && typeof w.downgradeWebRtc === 'function') {
+        w.downgradeWebRtc();
+      }
+      if (typeof w.reconnectServer === 'function') {
+        w.reconnectServer();
+        return 'reconnected';
+      }
+    } catch (e) {
+      return 'error:' + String(e);
+    }
+    return 'noop';
   }
 
   function ensureStyle() {
@@ -150,7 +246,7 @@ APC_RUNTIME_JS = r"""
 
   function dispatchPointer(type, contact, x, y) {
     const target = touchTarget();
-    const video = document.getElementById('WelinkGameVideo') || target;
+    const video = findVideoEl() || target;
     if (!target || !video) return false;
     const rect = video.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
@@ -216,21 +312,48 @@ APC_RUNTIME_JS = r"""
   const MIN_VIDEO_W = 320;
   const MIN_VIDEO_H = 180;
 
+  function videoMetrics(v) {
+    if (!v) return { tag: null, w: 0, h: 0, readyState: 0, ready: false, paused: false, hasSrc: false };
+    const tag = (v.tagName || '').toUpperCase();
+    if (tag === 'CANVAS') {
+      const w = Number(v.width || 0);
+      const h = Number(v.height || 0);
+      return { tag, w, h, readyState: 4, ready: w >= MIN_VIDEO_W && h >= MIN_VIDEO_H, paused: false, hasSrc: true };
+    }
+    const w = Number(v.videoWidth || 0);
+    const h = Number(v.videoHeight || 0);
+    const rs = Number(v.readyState || 0);
+    return {
+      tag,
+      w,
+      h,
+      readyState: rs,
+      ready: w >= MIN_VIDEO_W && h >= MIN_VIDEO_H && rs >= 2,
+      paused: !!v.paused,
+      hasSrc: !!v.srcObject,
+    };
+  }
+
   function grabFrame(mime = 'image/webp', quality = 0.98) {
-    const v = document.getElementById('WelinkGameVideo');
-    if (!v || v.videoWidth < MIN_VIDEO_W || v.videoHeight < MIN_VIDEO_H || v.readyState < 2) return null;
-    if (!canvas || canvas.width !== v.videoWidth || canvas.height !== v.videoHeight) {
+    const v = findVideoEl();
+    const m = videoMetrics(v);
+    if (!m.ready) return null;
+    if (!canvas || canvas.width !== m.w || canvas.height !== m.h) {
       canvas = document.createElement('canvas');
-      canvas.width = v.videoWidth;
-      canvas.height = v.videoHeight;
+      canvas.width = m.w;
+      canvas.height = m.h;
       ctx = canvas.getContext('2d');
     }
-    ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+    try {
+      ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+    } catch {
+      return null;
+    }
     const dataUrl = mime === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL(mime, quality);
     const idx = dataUrl.indexOf(',');
     return {
-      w: v.videoWidth,
-      h: v.videoHeight,
+      w: m.w,
+      h: m.h,
       b64: idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl,
     };
   }
@@ -298,10 +421,15 @@ APC_RUNTIME_JS = r"""
   }
 
   function status() {
-    const v = document.getElementById('WelinkGameVideo');
-    if (v && v.paused && v.srcObject) {
-      try { v.play().catch(() => {}); } catch {}
+    const v = findVideoEl();
+    if (v && v.tagName === 'VIDEO' && v.paused && v.srcObject) {
+      try {
+        v.muted = true;
+        v.play().catch(() => {});
+      } catch {}
     }
+    const m = videoMetrics(v);
+    const w = window.__apcWlcg || null;
     const ps = window.__apcPlayStore?.getState?.() || null;
     const ts = window.__apcTermStore?.getState?.() || null;
     const as = window.__apcAssetStore?.getState?.() || null;
@@ -312,12 +440,21 @@ APC_RUNTIME_JS = r"""
       url: location.href,
       uid,
       hasToken,
-      hasVideo: !!(v && v.videoWidth >= MIN_VIDEO_W && v.videoHeight >= MIN_VIDEO_H && v.readyState >= 2),
-      videoWidth: v ? v.videoWidth : 0,
-      videoHeight: v ? v.videoHeight : 0,
-      readyState: v ? v.readyState : 0,
+      hasVideo: m.ready,
+      videoTag: m.tag,
+      videoWidth: m.w,
+      videoHeight: m.h,
+      readyState: m.readyState,
+      videoPaused: m.paused,
+      hasSrcObject: m.hasSrc,
+      visibilityState: document.visibilityState || '',
+      rtcType: w && w.configs ? w.configs.rtcType : null,
+      codecType: w && w.sdkData ? String(w.sdkData.codecType || '') : null,
       connectionState: ps ? ps.connectionState : null,
+      gameState: ps ? ps.gameState : null,
       videoReady: ps ? !!ps.videoReady : false,
+      audioReady: ps ? !!ps.audioReady : false,
+      streamStats: ps ? ps.streamStats : null,
       remoteImeOpen: ps ? !!ps.remoteImeOpen : false,
       fatalError: ps ? ps.fatalError : null,
       connectionFailMessage: ps ? ps.connectionFailMessage : null,
@@ -338,6 +475,8 @@ APC_RUNTIME_JS = r"""
 
   window.__apcBridge = {
     ensureStyle,
+    prepareWlcg,
+    recoverStream,
     dispatchPointer,
     dispatchBatch,
     releaseAll,
