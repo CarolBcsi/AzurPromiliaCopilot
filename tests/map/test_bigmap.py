@@ -788,3 +788,14 @@ class TestClassifyTeleportIcon:
         view = locate_texture(main.device.image, FRIS)
         gondolo = Teleport.find(1010001)
         assert classify_teleport_icon(main.device.image, view.screen(*gondolo.position), gondolo.kind) == 'activated'
+
+    def test_simple_node_uses_visible_zoom_out_above_33_percent(self, clock):
+        from module.config.config import Config
+        from tasks.map.bigmap.bigmap import SIMPLE_NODE_ZOOM_OUT
+
+        device = GotoMap(clock, centre=(0., -650.))
+        main = device.bind(BigMap(Config('template'), device=device))
+        # Custom zoom_out=SIMPLE_NODE_ZOOM_OUT keeps MarkerType 44 simple_node visible (>33%) on zoom-out fallback
+        main.bigmap_goto((0., 400.), drags=1, zoom_out=SIMPLE_NODE_ZOOM_OUT)
+        assert device.zooms == [SIMPLE_NODE_ZOOM_OUT]
+        assert SIMPLE_NODE_ZOOM_OUT > 33

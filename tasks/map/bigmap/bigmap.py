@@ -56,6 +56,9 @@ PLANE_UNKNOWN = 3
 PLANE_SWITCHES = 3
 # Zoom (percent of the slider) a goto falls back to when the map does not scroll to its target
 GOTO_ZOOM_OUT = 15
+# Simple nodes (MarkerType 44 简易节点) have visibility zoom=(33, 100) and disappear at 15%:
+# keep their fallback zoom above 33% so cross-map teleports never misread activated simple nodes as locked.
+SIMPLE_NODE_ZOOM_OUT = 40
 # Taps on the minimap, BIGMAP_OPEN_INTERVAL s apart, before the big map counts as not available here
 BIGMAP_OPEN_TAPS = 3
 BIGMAP_OPEN_INTERVAL = 2.5
@@ -625,7 +628,7 @@ class BigMap(UI):
         self.device.click_record_remove('BIGMAP_DRAG')
         return moved
 
-    def _bigmap_goto_zoom_out(self, zoomed):
+    def _bigmap_goto_zoom_out(self, zoomed, percent=GOTO_ZOOM_OUT):
         """
         The drags of a goto do not bring the target: the map does not scroll there (live: 弗利斯城邦 explored only in
         part stops scrolling north of a centre at z 140, 贡多洛镇 lies 430 m further). Zoomed out the target is on
@@ -636,10 +639,11 @@ class BigMap(UI):
         """
         if zoomed or (self.bigmap_scale is not None and self.bigmap_scale <= ZOOM_SCALE_MIN * 1.1):
             return False
-        logger.info(f'Bigmap goto: the map does not scroll there, zoom out to {GOTO_ZOOM_OUT}%')
-        return self.bigmap_zoom_set(GOTO_ZOOM_OUT)
+        logger.info(f'Bigmap goto: the map does not scroll there, zoom out to {percent}%')
+        return self.bigmap_zoom_set(percent)
 
-    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8, prior=None, allow_zoom_out=True):
+    def bigmap_goto(self, position, area=MAP_TAP_AREA, drags=8, prior=None, allow_zoom_out=True,
+                    zoom_out=GOTO_ZOOM_OUT):
         """
         Drag the big map until a world position is inside an area of the screen.
 
@@ -737,14 +741,14 @@ class BigMap(UI):
                     logger.info('Bigmap at its edge, target near the edge of the screen')
                     self.view = view
                     return point
-                if allow_zoom_out and self._bigmap_goto_zoom_out(zoomed):
+                if allow_zoom_out and self._bigmap_goto_zoom_out(zoomed, percent=zoom_out):
                     zoomed = True
                     prior, last, moved, expected, retry, count, recovery = None, None, None, None, 0, 0, False
                     continue
                 logger.warning(f'Bigmap cannot bring {position} on screen')
                 return None
             if count >= drags:
-                if allow_zoom_out and self._bigmap_goto_zoom_out(zoomed):
+                if allow_zoom_out and self._bigmap_goto_zoom_out(zoomed, percent=zoom_out):
                     zoomed = True
                     prior, last, moved, expected, retry, count, recovery = None, None, None, None, 0, 0, False
                     continue
@@ -868,7 +872,15 @@ class BigMap(UI):
                 if clicked >= trials:
                     logger.warning(f'Cannot select {teleport.cn}')
                     return False
-                point = self.bigmap_goto(teleport.position, prior=prior)
+                # Simple nodes (MarkerType 44, zoom=(33, 100)) vanish at 15% zoom: allow 16 drags across a full
+                # 2 km plane and keep any fallback zoom at 40% so activated simple nodes stay visible.
+                simple = getattr(teleport, 'kind', '') == 'simple_node'
+                point = self.bigmap_goto(
+                    teleport.position,
+                    prior=prior,
+                    drags=16 if simple else 8,
+                    zoom_out=SIMPLE_NODE_ZOOM_OUT if simple else GOTO_ZOOM_OUT,
+                )
                 prior = None
                 if point is None:
                     return None
