@@ -1,0 +1,264 @@
+"""
+Official in-game 探索度 (Explore Progress) panel OCR auditor and closed-loop RouteRecord reconciler.
+
+Reads the real per-subregion counts directly from the game's Adventure Map (`冒险地图 -> 探索度`)
+across all 5 sub-regions of 新芽山谷 (100000) and all 4 sub-regions of 弗利斯城邦 (101000):
+- Top counters: 奇波解谜 (puzzle), 探索挑战 (challenge), 乌咪 (wumi), 星律 (astraxiom)
+- Accordion rows: 星结奇波 (kibo_catch), 星脉激活 (teleports), 建造增效设施 (facilities),
+  强敌挑战 (bosses), 拍照点 (scenic)
+
+When the official game panel reports `done < total` for a collectible category in a sub-region while
+local `RouteRecord` already marked every target of that `(region_id, category)` done (e.g. a floating
+星律 missed from the ground or a puzzle skipped before 9-slot grid setup), `reconcile_route_record()`
+automatically reopens that sub-region's category so `WorldCollectibles` closes the gap to true 100%.
+"""
+import re
+import time
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Tuple
+
+from alasio.logger import logger
+
+from module.base.button import ClickButton
+from module.ocr.ocr import Ocr
+from tasks.explore.collectibles import BIGMAP_EXPLORE_BUTTON, PUZZLE_OBJECT_KINDS
+from tasks.map.keywords import MapPlane, MapRegion
+from tasks.map.route.extra import scenic_targets
+from tasks.map.route.target import select_targets
+
+# 1280x720 Adventure Map / 探索度 panel controls (live-calibrated 2026-12-06)
+EXPLORE_REGION_PREV = ClickButton((778, 72, 824, 110), name='EXPLORE_REGION_PREV')
+EXPLORE_REGION_NEXT = ClickButton((1205, 72, 1252, 110), name='EXPLORE_REGION_NEXT')
+EXPLORE_REWARD_GIFT = ClickButton((635, 450, 715, 525), name='EXPLORE_REWARD_GIFT')
+
+OCR_EXPLORE_REGION_TITLE = Ocr((850, 62, 1170, 118), name='OCR_EXPLORE_REGION_TITLE')
+OCR_EXPLORE_PERCENT = Ocr((950, 128, 1070, 168), name='OCR_EXPLORE_PERCENT')
+OCR_EXPLORE_PUZZLE = Ocr((775, 210, 888, 272), name='OCR_EXPLORE_PUZZLE')
+OCR_EXPLORE_CHALLENGE = Ocr((896, 210, 1008, 272), name='OCR_EXPLORE_CHALLENGE')
+OCR_EXPLORE_WUMI = Ocr((1016, 210, 1128, 272), name='OCR_EXPLORE_WUMI')
+OCR_EXPLORE_ASTRAXIOM = Ocr((1134, 210, 1250, 272), name='OCR_EXPLORE_ASTRAXIOM')
+OCR_EXPLORE_ACCORDION = Ocr((770, 270, 1255, 715), name='OCR_EXPLORE_ACCORDION')
+OCR_EXPLORE_PLANE_LV = Ocr((545, 615, 705, 695), name='OCR_EXPLORE_PLANE_LV')
+
+_RATIO_RE = re.compile(r'(\d+)\s*[/／]\s*(\d+)')
+_PERCENT_RE = re.compile(r'(\d{1,3})\s*%')
+_LV_RE = re.compile(r'lv\.?\s*(\d+)', re.IGNORECASE)
+
+ACCORDION_LABELS = (
+    ('kibo_catch', ('星结奇波', '星结')),
+    ('teleports', ('星脉激活', '星脉')),
+    ('facilities', ('建造增效设施', '增效设施', '建造增效')),
+    ('bosses', ('强敌挑战', '强敌')),
+    ('scenic', ('拍照点', '景观点')),
+)
+
+
+def parse_ratio(text: str) -> Optional[Tuple[int, int]]:
+    """Extract `(done, total)` from OCR text like `'17/28'` or `'拍照点【1/2】'`."""
+    m = _RATIO_RE.search(str(text or ''))
+    if not m:
+        return None
+    done, total = int(m.group(1)), int(m.group(2))
+    if total <= 0 or done > total:
+        return None
+    return done, total
+
+
+def parse_percent(text: str) -> Optional[int]:
+    """Extract integer percentage `0..100` from OCR text like `'53%'`."""
+    m = _PERCENT_RE.search(str(text or ''))
+    if not m:
+        return None
+    val = int(m.group(1))
+    return val if 0 <= val <= 100 else None
+
+
+def parse_accordion_rows(lines: Iterable[str]) -> Dict[str, Tuple[int, int]]:
+    """Parse right-side accordion headers (`星结奇波【23/33】`, `拍照点【1/2】`, etc.)."""
+    out: Dict[str, Tuple[int, int]] = {}
+    for raw in lines:
+        cleaned = str(raw or '').replace(' ', '')
+        ratio = parse_ratio(cleaned)
+        if ratio is None:
+            continue
+        for key, keywords in ACCORDION_LABELS:
+            if key not in out and any(kw in cleaned for kw in keywords):
+                out[key] = ratio
+                break
+    return out
+
+
+def match_region_by_name(plane: int, title: str) -> Optional[MapRegion]:
+    """Match an OCR'd region header (e.g. `'狼嚎平原'`) to its `MapRegion` keyword on `plane`."""
+    pid = MapPlane.find(plane).id
+    cleaned = re.sub(r'\s+', '', str(title or ''))
+    if not cleaned:
+        return None
+    regions = [r for r in MapRegion.instances.values() if r.plane_id == pid]
+    for r in regions:
+        if r.cn == cleaned or r.cn in cleaned:
+            return r
+    # 1-char OCR tolerance (e.g. '狼哓平原' -> '狼嚎平原')
+    best, best_score = None, 0
+    for r in regions:
+        overlap = sum(1 for ch in r.cn if ch in cleaned)
+        if overlap > best_score and overlap >= max(len(r.cn) - 1, 2):
+            best, best_score = r, overlap
+    return best
+
+
+@dataclass(frozen=True)
+class RegionExploreStats:
+    """Official in-game 探索度 counts read from one sub-region tab."""
+    plane: int
+    region_id: Optional[int]
+    region_cn: str
+    percent: Optional[int] = None
+    puzzle: Optional[Tuple[int, int]] = None
+    challenge: Optional[Tuple[int, int]] = None
+    wumi: Optional[Tuple[int, int]] = None
+    astraxiom: Optional[Tuple[int, int]] = None
+    kibo_catch: Optional[Tuple[int, int]] = None
+    teleports: Optional[Tuple[int, int]] = None
+    facilities: Optional[Tuple[int, int]] = None
+    bosses: Optional[Tuple[int, int]] = None
+    scenic: Optional[Tuple[int, int]] = None
+
+    def incomplete_collectible_categories(self) -> List[str]:
+        """Collectible categories handled by WorldCollectibles that are still `< 100%` in-game."""
+        out = []
+        for cat in ('scenic', 'astraxiom', 'wumi', 'puzzle'):
+            pair = getattr(self, cat)
+            if pair is not None and pair[0] < pair[1]:
+                out.append(cat)
+        return out
+
+    def format_line(self) -> str:
+        def _fmt(pair):
+            return f'{pair[0]}/{pair[1]}' if pair is not None else '?'
+
+        pct = f'{self.percent}%' if self.percent is not None else '?%'
+        return (
+            f'{self.region_cn} ({pct}): '
+            f'星律={_fmt(self.astraxiom)}, 乌咪={_fmt(self.wumi)}, '
+            f'解谜={_fmt(self.puzzle)}, 拍照={_fmt(self.scenic)}, '
+            f'设施={_fmt(self.facilities)}, 强敌={_fmt(self.bosses)}, '
+            f'星结={_fmt(self.kibo_catch)}, 挑战={_fmt(self.challenge)}'
+        )
+
+
+def _region_targets_for_category(plane: int, region_id: int, category: str) -> list:
+    pid = MapPlane.find(plane).id
+    if category == 'scenic':
+        return [t for t in scenic_targets(pid) if t.region == region_id]
+    if category == 'puzzle':
+        return [t for t in select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS)) if t.region == region_id]
+    return [t for t in select_targets(pid, categories=[category]) if t.region == region_id]
+
+
+def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> Dict[str, int]:
+    """
+    Closed-loop reconciliation between official in-game `探索度` counts and local `RouteRecord`.
+
+    Whenever the game reports `done < total` for `(region_id, category)` yet `RouteRecord` has
+    fewer remaining (uncollected) targets than the official missing count `total - done`, reopen
+    the stale `'done'` entries of that `(region_id, category)` so `WorldCollectibles` re-sweeps
+    and guarantees true 100.0% in-game completion.
+
+    Returns:
+        dict[str, int]: Number of reopened targets per category.
+    """
+    reopened: Dict[str, int] = {}
+    for st in stats_list:
+        if st.region_id is None:
+            continue
+        for cat in st.incomplete_collectible_categories():
+            official_done, official_total = getattr(st, cat)
+            missing_in_game = official_total - official_done
+            targets = _region_targets_for_category(st.plane, st.region_id, cat)
+            if not targets:
+                continue
+            already_open = sum(1 for t in targets if record.available(t))
+            if already_open >= missing_in_game:
+                continue
+            cleared = 0
+            for t in targets:
+                entry = record.entries.get(t.key)
+                if entry and (entry.get('status') == 'done' or entry.get('taken')):
+                    record.entries.pop(t.key, None)
+                    cleared += 1
+            if cleared:
+                reopened[cat] = reopened.get(cat, 0) + cleared
+                logger.info(
+                    f'ExplorePanel reconcile: {st.region_cn} {cat} official={official_done}/{official_total} '
+                    f'(missing={missing_in_game}, open={already_open}) -> reopened {cleared} stale entries'
+                )
+    return reopened
+
+
+def read_explore_region_panel(image, plane: int) -> RegionExploreStats:
+    """OCR a single 1280x720 screenshot of the official 探索度 sub-region panel."""
+    title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(image).strip()
+    region = match_region_by_name(plane, title)
+    region_id = region.id if region is not None else None
+    region_cn = region.cn if region is not None else (title or f'plane_{plane}')
+
+    percent = parse_percent(OCR_EXPLORE_PERCENT.ocr_single_line(image))
+    puzzle = parse_ratio(OCR_EXPLORE_PUZZLE.ocr_single_line(image))
+    challenge = parse_ratio(OCR_EXPLORE_CHALLENGE.ocr_single_line(image))
+    wumi = parse_ratio(OCR_EXPLORE_WUMI.ocr_single_line(image))
+    astraxiom = parse_ratio(OCR_EXPLORE_ASTRAXIOM.ocr_single_line(image))
+
+    acc_lines = [r.ocr_text for r in OCR_EXPLORE_ACCORDION.detect_and_ocr(image)]
+    acc = parse_accordion_rows(acc_lines)
+
+    return RegionExploreStats(
+        plane=MapPlane.find(plane).id,
+        region_id=region_id,
+        region_cn=region_cn,
+        percent=percent,
+        puzzle=puzzle,
+        challenge=challenge,
+        wumi=wumi,
+        astraxiom=astraxiom,
+        kibo_catch=acc.get('kibo_catch'),
+        teleports=acc.get('teleports'),
+        facilities=acc.get('facilities'),
+        bosses=acc.get('bosses'),
+        scenic=acc.get('scenic'),
+    )
+
+
+def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
+    """
+    Open the official 探索度 panel on `plane`, cycle through every sub-region tab,
+    OCR official completion ratios for all sub-regions, and return cleanly to `page_main`.
+    """
+    plane_obj = MapPlane.find(plane)
+    pid = plane_obj.id
+    expected_regions = [r for r in MapRegion.instances.values() if r.plane_id == pid]
+    max_tabs = max(len(expected_regions), 1)
+
+    wc.bigmap_plane_set(plane_obj)
+    time.sleep(0.6)
+    wc.device.click(BIGMAP_EXPLORE_BUTTON)
+    time.sleep(1.3)
+
+    seen_keys = set()
+    results: List[RegionExploreStats] = []
+    for idx in range(max_tabs + 1):
+        wc.device.screenshot()
+        st = read_explore_region_panel(wc.device.image, pid)
+        key = st.region_id if st.region_id is not None else st.region_cn
+        if key in seen_keys:
+            break
+        seen_keys.add(key)
+        results.append(st)
+        logger.info(f'[OfficialExplore] {plane_obj.cn} | {st.format_line()}')
+        if len(results) >= max_tabs:
+            break
+        wc.device.click(EXPLORE_REGION_NEXT)
+        time.sleep(0.8)
+
+    wc.ui_goto_main()
+    return results
