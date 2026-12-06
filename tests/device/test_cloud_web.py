@@ -4,10 +4,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from module.device.browser import (
+    ChromiumProcess,
+    _clean_browser_env,
     clear_session_profile,
     cloud_profile_dir,
     find_chromium,
     read_session_meta,
+    resolve_browser_candidates,
     write_session_meta,
 )
 from module.device.cloud_patch import DEFAULT_CMDLINE_SUFFIX, mask_uid, patch_cloudgame_js
@@ -114,3 +117,66 @@ class TestBrowserAndMeta:
         with patch('module.device.cloud_web.CloudWebDevice', return_value='CLOUD_DEV') as mock_cloud:
             assert create_device(cfg) == 'CLOUD_DEV'
             mock_cloud.assert_called_once_with(cfg)
+
+    def test_chromium_launch_args_windows_safe(self, tmp_path):
+        proc = ChromiumProcess('/usr/bin/chrome', str(tmp_path / 'prof'), headless=True)
+        proc.port = 19222
+        args = proc._build_args()
+        assert '--remote-debugging-port=19222' in args
+        assert '--remote-allow-origins=*' in args
+        assert '--disable-background-mode' in args
+        assert '--no-service-autorun' in args
+        assert '--headless=new' in args
+        assert not any(a.startswith('--remote-debugging-address') for a in args)
+        feat = next(a for a in args if a.startswith('--disable-features='))
+        assert 'msEdgeStartupBoost' in feat
+        assert 'CalculateNativeWinOcclusion' in feat
+
+    def test_clean_browser_env_strips_electron_vars(self, monkeypatch):
+        monkeypatch.setenv('ELECTRON_RUN_AS_NODE', '1')
+        monkeypatch.setenv('ELECTRON_CUSTOM_FLAG', 'yes')
+        monkeypatch.setenv('CHROME_CRASHPAD_PIPE_NAME', '\\\\.\\pipe\\crashpad')
+        monkeypatch.setenv('NODE_OPTIONS', '--max-old-space-size=4096')
+        monkeypatch.setenv('APC_KEEP_ME', 'ok')
+        cleaned = _clean_browser_env()
+        assert 'ELECTRON_RUN_AS_NODE' not in cleaned
+        assert 'ELECTRON_CUSTOM_FLAG' not in cleaned
+        assert 'CHROME_CRASHPAD_PIPE_NAME' not in cleaned
+        assert 'NODE_OPTIONS' not in cleaned
+        assert cleaned['APC_KEEP_ME'] == 'ok'
+
+    def test_windows_launcher_code0_handoff_succeeds(self, tmp_path, monkeypatch):
+        import module.device.browser as browser_mod
+
+        proc = ChromiumProcess('C:\\chrome.exe', str(tmp_path / 'prof'), headless=False)
+        proc.port = 29222
+        fake_popen = MagicMock()
+        fake_popen.poll.return_value = 0
+        fake_popen.returncode = 0
+        proc.proc = fake_popen
+
+        monkeypatch.setattr(browser_mod.os, 'name', 'nt')
+        monkeypatch.setattr(browser_mod, '_read_devtools_active_port', lambda _: None)
+        monkeypatch.setattr(browser_mod, '_find_profile_owner_pid_windows', lambda _: 43210)
+        monkeypatch.setattr(browser_mod, '_is_pid_alive', lambda pid: pid == 43210)
+
+        calls = {'n': 0}
+
+        def fake_query(opener, port):
+            calls['n'] += 1
+            if calls['n'] < 2:
+                return None, OSError('port not ready')
+            return 'ws://127.0.0.1:29222/devtools/page/ABC', None
+
+        monkeypatch.setattr(proc, '_query_page_ws_url', fake_query)
+        ws = proc.wait_page_ws_url(timeout=5.0)
+        assert ws == 'ws://127.0.0.1:29222/devtools/page/ABC'
+        assert proc._detached_handoff is True
+        assert proc._owner_pid == 43210
+        assert proc.is_alive() is True
+
+    def test_resolve_browser_candidates_fallback(self, monkeypatch):
+        import module.device.browser as browser_mod
+
+        monkeypatch.setattr(browser_mod, 'candidate_browsers', lambda: ['/bin/chrome', '/bin/msedge'])
+        assert resolve_browser_candidates('auto') == ['/bin/chrome', '/bin/msedge']

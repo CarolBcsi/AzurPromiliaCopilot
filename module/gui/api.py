@@ -11,6 +11,7 @@ from starlette.responses import JSONResponse, Response
 
 from alasio.ext.starapi.param import HTTPExceptionJson
 from alasio.ext.starapi.router import APIRouter
+from alasio.logger import logger
 
 from module.device.cloud_login import CLOUD_LOGIN_MANAGER
 
@@ -102,6 +103,7 @@ async def cloud_login_start(request: Request):
             CLOUD_LOGIN_MANAGER.start_login, config_name, headless, browser_path
         )
     except Exception as e:
+        logger.error(f'Cloud login start failed ({config_name}, headless={headless}): {type(e).__name__}: {e}')
         raise HTTPExceptionJson(status.HTTP_400_BAD_REQUEST, err='CLOUD_LOGIN_START_FAILED', data={'message': str(e)})
     return JSONResponse(sess)
 
@@ -125,6 +127,7 @@ async def cloud_verify(request: Request):
             CLOUD_LOGIN_MANAGER.verify_saved_session, config_name, browser_path
         )
     except Exception as e:
+        logger.error(f'Cloud session verify failed ({config_name}): {type(e).__name__}: {e}')
         raise HTTPExceptionJson(status.HTTP_400_BAD_REQUEST, err='CLOUD_VERIFY_FAILED', data={'message': str(e)})
     platform, _ = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
     res['platform'] = platform

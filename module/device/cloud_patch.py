@@ -154,12 +154,13 @@ APC_RUNTIME_JS = r"""
     if (!target || !video) return false;
     const rect = video.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
-    const vw = video.videoWidth || 1280;
-    const vh = video.videoHeight || 720;
-    const clampedX = Math.max(0, Math.min(vw - 1, Number(x) || 0));
-    const clampedY = Math.max(0, Math.min(vh - 1, Number(y) || 0));
-    const cx = rect.left + clampedX * (rect.width / vw);
-    const cy = rect.top + clampedY * (rect.height / vh);
+    // APC always speaks in 1280x720 logical coordinates regardless of video stream resolution (720p/1080p)
+    const logicalW = 1280;
+    const logicalH = 720;
+    const clampedX = Math.max(0, Math.min(logicalW - 1, Number(x) || 0));
+    const clampedY = Math.max(0, Math.min(logicalH - 1, Number(y) || 0));
+    const cx = rect.left + clampedX * (rect.width / logicalW);
+    const cy = rect.top + clampedY * (rect.height / logicalH);
     const pointerId = (contact | 0) + 1;
     const buttons = type === 'pointerup' || type === 'pointercancel' ? 0 : 1;
     const evt = new PointerEvent(type, {

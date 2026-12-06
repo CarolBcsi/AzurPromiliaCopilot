@@ -27,7 +27,7 @@ from module.base.button import get_button
 from module.device.browser import (
     ChromiumProcess,
     cloud_profile_dir,
-    find_chromium,
+    resolve_browser_candidates,
     write_session_meta,
 )
 from module.device.cloud_cdp import CDPClient, CDPClosedError, CDPError
@@ -111,7 +111,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self.click_record = collections.deque(maxlen=30)
         self.stuck_timer = Timer(60, count=60).start()
         self.stuck_timer_long = Timer(300, count=300).start()
-        self._browser_path = find_chromium(getattr(config, 'CloudGame_BrowserPath', 'auto'))
+        self._browser_candidates = resolve_browser_candidates(getattr(config, 'CloudGame_BrowserPath', 'auto'))
+        self._browser_path = self._browser_candidates[0]
         self._profile_dir = cloud_profile_dir(config.config_name)
         self._browser: ChromiumProcess | None = None
         self._cdp: CDPClient | None = None
@@ -157,14 +158,32 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             self._close_browser_locked()
 
             headless = bool(getattr(self.config, 'CloudGame_Headless', True))
-            browser = ChromiumProcess(
-                browser_path=self._browser_path,
-                profile_dir=self._profile_dir,
-                headless=headless,
-                width=SCREEN_SIZE[0],
-                height=SCREEN_SIZE[1],
-            )
-            ws_url = browser.start(timeout=25.0)
+            candidates = list(self._browser_candidates) or [self._browser_path]
+            last_err: Exception | None = None
+            browser: ChromiumProcess | None = None
+            ws_url = ''
+            for idx, bpath in enumerate(candidates):
+                candidate = ChromiumProcess(
+                    browser_path=bpath,
+                    profile_dir=self._profile_dir,
+                    headless=headless,
+                    width=SCREEN_SIZE[0],
+                    height=SCREEN_SIZE[1],
+                )
+                try:
+                    ws_url = candidate.start(timeout=25.0)
+                    browser = candidate
+                    self._browser_path = bpath
+                    break
+                except Exception as e:
+                    last_err = e
+                    logger.warning(f'CloudWeb browser launch failed ({bpath}): {type(e).__name__}: {e}')
+                    if idx + 1 < len(candidates):
+                        logger.info(f'Retrying CloudWeb with fallback browser: {candidates[idx + 1]}')
+                        continue
+                    raise
+            if browser is None:
+                raise last_err if last_err is not None else RuntimeError('Failed to launch CloudWeb browser')
             cdp = CDPClient(ws_url, connect_timeout=10.0)
             self._browser = browser
             self._cdp = cdp
@@ -245,14 +264,26 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         browser = self._browser
         self._cdp = None
         self._browser = None
+        closed_via_cdp = False
         if cdp is not None:
+            try:
+                if cdp.is_connected:
+                    cdp.call('Browser.close', timeout=2.5)
+                    closed_via_cdp = True
+            except Exception:
+                pass
             try:
                 cdp.close()
             except Exception:
                 pass
         if browser is not None:
             try:
-                browser.stop()
+                if closed_via_cdp and browser.proc is not None:
+                    try:
+                        browser.proc.wait(timeout=2.5)
+                    except Exception:
+                        pass
+                browser.stop(graceful_cdp=not closed_via_cdp)
             except Exception:
                 pass
 
@@ -564,6 +595,16 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 if img is None:
                     raise GameNotRunningError('Failed to decode CloudWeb video frame')
                 cv2.cvtColor(img, cv2.COLOR_BGR2RGB, dst=img)
+                h, w = img.shape[:2]
+                if (
+                    (w, h) != SCREEN_SIZE
+                    and w > 0
+                    and h > 0
+                    and abs((w / h) - (SCREEN_SIZE[0] / SCREEN_SIZE[1])) < 0.03
+                ):
+                    # Normalize higher/lower 16:9 WebRTC stream tiers (e.g. 1920x1080 / 1600x900) to 1280x720
+                    interp = cv2.INTER_AREA if w > SCREEN_SIZE[0] else cv2.INTER_LINEAR
+                    img = cv2.resize(img, SCREEN_SIZE, interpolation=interp)
                 return img
 
             # Check whether Welink is temporarily reconnecting or terminated

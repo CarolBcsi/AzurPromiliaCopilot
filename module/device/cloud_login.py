@@ -23,8 +23,8 @@ from module.device.browser import (
     candidate_browsers,
     clear_session_profile,
     cloud_profile_dir,
-    find_chromium,
     read_session_meta,
+    resolve_browser_candidates,
     write_session_meta,
 )
 from module.device.cloud_cdp import CDPClient
@@ -468,14 +468,26 @@ class CloudLoginSession:
         browser = self._browser
         self._cdp = None
         self._browser = None
+        closed_via_cdp = False
         if cdp is not None:
+            try:
+                if cdp.is_connected:
+                    cdp.call('Browser.close', timeout=2.5)
+                    closed_via_cdp = True
+            except Exception:
+                pass
             try:
                 cdp.close()
             except Exception:
                 pass
         if browser is not None:
             try:
-                browser.stop()
+                if closed_via_cdp and browser.proc is not None:
+                    try:
+                        browser.proc.wait(timeout=2.5)
+                    except Exception:
+                        pass
+                browser.stop(graceful_cdp=not closed_via_cdp)
             except Exception:
                 pass
 
@@ -515,15 +527,26 @@ class CloudLoginManager:
         }
 
     def start_login(self, config_name: str, headless: bool = True, configured_browser: str = 'auto') -> dict:
-        browser_path = find_chromium(configured_browser)
+        candidates = resolve_browser_candidates(configured_browser)
         with self._lock:
             old = self._sessions.pop(config_name, None)
         if old is not None:
             old.close()
-        sess = CloudLoginSession(config_name=config_name, browser_path=browser_path, headless=headless)
-        with self._lock:
-            self._sessions[config_name] = sess
-        return sess.start()
+        last_err: Exception | None = None
+        for idx, browser_path in enumerate(candidates):
+            sess = CloudLoginSession(config_name=config_name, browser_path=browser_path, headless=headless)
+            with self._lock:
+                self._sessions[config_name] = sess
+            try:
+                return sess.start()
+            except Exception as e:
+                last_err = e
+                logger.warning(f'CloudLogin browser launch failed ({browser_path}): {type(e).__name__}: {e}')
+                if idx + 1 < len(candidates):
+                    logger.info(f'Retrying CloudLogin with fallback browser: {candidates[idx + 1]}')
+                    continue
+                raise
+        raise last_err if last_err is not None else RuntimeError('Failed to launch CloudLogin browser')
 
     def get_session(self, config_name: str) -> CloudLoginSession | None:
         with self._lock:
@@ -541,21 +564,34 @@ class CloudLoginManager:
         Verify persisted credentials against the live cloud lobby in headless Chromium and refresh
         `session_meta.json` (account status, 畅玩卡 days, remaining minutes).
         """
-        browser_path = find_chromium(configured_browser)
-        sess = CloudLoginSession(config_name=config_name, browser_path=browser_path, headless=True)
-        try:
-            sess.start()
-            deadline = time.monotonic() + 12.0
-            while time.monotonic() < deadline:
-                snap = sess.poll_login(auto_open_dialog=False)
-                if snap['state'] == 'logged_in':
-                    return self.get_status(config_name, configured_browser)
-                time.sleep(0.8)
-            # Not logged in or expired -> update meta
-            write_session_meta(config_name, {'logged_in': False, 'browser_path': browser_path})
-            return self.get_status(config_name, configured_browser)
-        finally:
-            sess.close()
+        # Always close any active in-app / window login browser on this config first to avoid profile lock collision
+        self.stop_login(config_name)
+        candidates = resolve_browser_candidates(configured_browser)
+        last_err: Exception | None = None
+        for idx, browser_path in enumerate(candidates):
+            sess = CloudLoginSession(config_name=config_name, browser_path=browser_path, headless=True)
+            try:
+                try:
+                    sess.start()
+                except Exception as e:
+                    last_err = e
+                    logger.warning(f'CloudVerify browser launch failed ({browser_path}): {type(e).__name__}: {e}')
+                    if idx + 1 < len(candidates):
+                        logger.info(f'Retrying CloudVerify with fallback browser: {candidates[idx + 1]}')
+                        continue
+                    raise
+                deadline = time.monotonic() + 12.0
+                while time.monotonic() < deadline:
+                    snap = sess.poll_login(auto_open_dialog=False)
+                    if snap['state'] == 'logged_in':
+                        return self.get_status(config_name, configured_browser)
+                    time.sleep(0.8)
+                # Not logged in or expired -> update meta
+                write_session_meta(config_name, {'logged_in': False, 'browser_path': browser_path})
+                return self.get_status(config_name, configured_browser)
+            finally:
+                sess.close()
+        raise last_err if last_err is not None else RuntimeError('Failed to verify CloudLogin session')
 
     def logout(self, config_name: str, configured_browser: str = 'auto') -> dict:
         self.stop_login(config_name)

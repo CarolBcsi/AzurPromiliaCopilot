@@ -79,3 +79,61 @@ class TestCloudLoginApi:
         resp = client.post('/api/mod/apc/cloud/logout', json={'config': 'demo'})
         assert resp.status_code == 200
         assert resp.json()['meta']['logged_in'] is False
+
+    def test_start_login_falls_back_to_second_browser(self, tmp_path, monkeypatch):
+        from alasio.ext import env
+        from alasio.ext.path import PathStr
+        from module.device import cloud_login as cl_mod
+
+        monkeypatch.setattr(env, 'PROJECT_ROOT', PathStr(str(tmp_path)))
+        monkeypatch.setattr(cl_mod, 'resolve_browser_candidates', lambda _: ['/bin/bad', '/bin/good'])
+
+        tried = []
+
+        class FakeSession:
+            def __init__(self, config_name, browser_path, headless=True):
+                self.browser_path = browser_path
+
+            def start(self):
+                tried.append(self.browser_path)
+                if self.browser_path == '/bin/bad':
+                    raise RuntimeError('Chromium exited unexpectedly during startup (code=0)')
+                return {'state': 'ready', 'browser': self.browser_path}
+
+            def close(self):
+                return {'state': 'closed'}
+
+        monkeypatch.setattr(cl_mod, 'CloudLoginSession', FakeSession)
+        mgr = CloudLoginManager()
+        res = mgr.start_login('demo', headless=True, configured_browser='auto')
+        assert tried == ['/bin/bad', '/bin/good']
+        assert res['state'] == 'ready'
+
+    def test_verify_closes_existing_login_session_first(self, tmp_path, monkeypatch):
+        from alasio.ext import env
+        from module.device import cloud_login as cl_mod
+
+        monkeypatch.setattr(env, 'PROJECT_ROOT', tmp_path)
+        monkeypatch.setattr(cl_mod, 'resolve_browser_candidates', lambda _: ['/bin/chrome'])
+        mgr = CloudLoginManager()
+        old = MagicMock()
+        mgr._sessions['demo'] = old
+
+        class FakeVerifySession:
+            def __init__(self, config_name, browser_path, headless=True):
+                self.headless = headless
+
+            def start(self):
+                assert old.close.called, 'existing session must be closed before verify starts'
+                return {'state': 'ready'}
+
+            def poll_login(self, auto_open_dialog=False):
+                return {'state': 'logged_in'}
+
+            def close(self):
+                return {'state': 'closed'}
+
+        monkeypatch.setattr(cl_mod, 'CloudLoginSession', FakeVerifySession)
+        res = mgr.verify_saved_session('demo', configured_browser='auto')
+        old.close.assert_called_once()
+        assert res['config_name'] == 'demo'

@@ -3,7 +3,7 @@ import time
 from alasio.base.scheduler.task_entry import alasio_task
 from alasio.logger import logger
 
-from module.device.browser import find_chromium, read_session_meta
+from module.device.browser import read_session_meta, resolve_browser_candidates
 from module.device.cloud_login import CloudLoginSession
 from module.exception import RequestHumanTakeover
 
@@ -25,17 +25,34 @@ class CloudLogin:
     @alasio_task('CloudLogin')
     def run(self):
         logger.hr('Cloud login', level=1)
-        browser_path = find_chromium(getattr(self.config.CloudGame, 'BrowserPath', 'auto'))
-        logger.attr('Browser', browser_path)
+        candidates = resolve_browser_candidates(getattr(self.config.CloudGame, 'BrowserPath', 'auto'))
+        logger.attr('Browser', candidates[0])
         logger.info('Opening 《云·蓝色星原》 login window; complete sign-in in the browser window...')
 
-        sess = CloudLoginSession(
-            config_name=self.config.config_name,
-            browser_path=browser_path,
-            headless=False,
-        )
+        sess: CloudLoginSession | None = None
+        last_err: Exception | None = None
+        for idx, browser_path in enumerate(candidates):
+            candidate = CloudLoginSession(
+                config_name=self.config.config_name,
+                browser_path=browser_path,
+                headless=False,
+            )
+            try:
+                candidate.start()
+                sess = candidate
+                break
+            except Exception as e:
+                last_err = e
+                logger.warning(f'CloudLogin browser launch failed ({browser_path}): {type(e).__name__}: {e}')
+                candidate.close()
+                if idx + 1 < len(candidates):
+                    logger.info(f'Retrying CloudLogin with fallback browser: {candidates[idx + 1]}')
+                    continue
+                raise
+        if sess is None:
+            raise last_err if last_err is not None else RuntimeError('Failed to launch CloudLogin browser')
+
         try:
-            sess.start()
             deadline = time.monotonic() + self.LOGIN_TIMEOUT
             while time.monotonic() < deadline:
                 if self.config.task_switched():

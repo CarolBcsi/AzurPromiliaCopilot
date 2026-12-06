@@ -72,6 +72,9 @@ class CDPClient:
     def _connect(self, timeout: float) -> None:
         parsed = urllib.parse.urlparse(self.ws_url)
         host = parsed.hostname or '127.0.0.1'
+        if host.lower() == 'localhost':
+            # Avoid Windows 2s IPv6 (::1) connect stall when Chromium only binds 127.0.0.1
+            host = '127.0.0.1'
         port = parsed.port or (443 if parsed.scheme == 'wss' else 80)
         target = parsed.path or '/'
         if parsed.query:
