@@ -1206,6 +1206,8 @@ class BigMap(UI):
         view = None
         last = None
         for _ in self.loop(timeout=10):
+            if not self.appear(BIGMAP_GOTO_WORLD):
+                return None
             view = self.bigmap_locate(prior=last, labels=last is None)
             # The map may still be moving in, two readings must agree
             if view is not None and last is not None and \

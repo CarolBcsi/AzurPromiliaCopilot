@@ -955,6 +955,15 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 return DONE
         return DONE
 
+    def _nudge_goto(self, waypoint):
+        """Short precision walk onto an interactable without detouring to nearby HUD chests."""
+        prev_detour = getattr(self, 'chest_detour', False)
+        self.chest_detour = True
+        try:
+            return self.goto(waypoint)
+        finally:
+            self.chest_detour = prev_detour
+
     def collect_wumi(self, stop) -> str:
         """
         Collect a 乌咪 (`wumi`, spawner 6021230, blueprint 300037).
@@ -991,7 +1000,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         if here is not None and 1.1 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
             from tasks.map.control.waypoint import Waypoint
             logger.info(f'Wumi at {stop}: no row yet, nudging {math.dist(here, stop.position):.1f}m closer')
-            self.goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=6.0))
+            self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=6.0))
             if self.interact_until_gone(WUMI_INTERACTIONS, wait=1.5, taps=self.WUMI_TAPS,
                                         retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
                 self.device.screenshot()
@@ -1008,19 +1017,24 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         ):
             climb_s = min(max((max(above_m, 4.0) + 2.5) / 5.5, 1.5), 5.0)
             logger.info(f'Wumi at {stop}: elevated (+{above_m:.1f}m), hover-climbing {climb_s:.1f}s onto ledge')
+            climbed_ok = False
             if hasattr(self, '_goto_fly'):
                 from tasks.map.control.waypoint import Waypoint
                 stop_h = stop.target.height if stop.target is not None else None
                 self._goto_fly(Waypoint(tuple(stop.position), threshold=1.5, height=stop_h), end=True)
+                climbed_ok = True
             elif self.fly_takeoff(climb_s=climb_s) and hasattr(self, 'fly_land'):
                 self.fly_land(dismount=True, quick=True, drop_height=1.0)
-                if self.interact_until_gone(WUMI_INTERACTIONS, wait=2.0, taps=self.WUMI_TAPS,
-                                            retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
-                    self.device.screenshot()
-                    if not self.is_in_main():
-                        self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
-                    self.collected_counts['wumi'] += 1
-                    return DONE
+                climbed_ok = True
+            if climbed_ok and self.interact_until_gone(
+                WUMI_INTERACTIONS, wait=2.0, taps=self.WUMI_TAPS,
+                retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE,
+            ):
+                self.device.screenshot()
+                if not self.is_in_main():
+                    self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
+                self.collected_counts['wumi'] += 1
+                return DONE
         logger.info(f'Wumi at {stop}: no row, auto-triggered or collected before')
         self.collected_counts['wumi'] += 1
         return DONE
@@ -1073,7 +1087,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                             f'Readable at {stop}: no 阅读 row yet, nudging '
                             f'{math.dist(here, stop.position):.1f}m closer to exact coordinate'
                         )
-                        self.goto(Waypoint(stop.position, speed='walk', threshold=0.6, timeout=8.0))
+                        self._nudge_goto(Waypoint(stop.position, speed='walk', threshold=0.6, timeout=8.0))
                         wait_timer = Timer(2.0, count=2).start()
                         continue
                 logger.warning(f'Readable at {stop}: no 阅读 row found')
@@ -1142,7 +1156,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     if here is not None and 0.7 < math.dist(here, stop.position) <= 4.5:
                         from tasks.map.control.waypoint import Waypoint
                         logger.info(f'Scenic point at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
-                        self.goto(Waypoint(tuple(stop.position), threshold=0.5, speed='walk', timeout=6.0))
+                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=0.5, speed='walk', timeout=6.0))
                         wait_timer = Timer(2.0, count=2).start()
                         continue
                 # 2. Bridge / upper-platform scenic point (e.g. 丰饶谷地 400294 at y=210.1 over y=202.2 canal):
@@ -1206,8 +1220,18 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             self.collected_counts['scenic'] += 1
             return DONE
 
-        if tapped or self.interact_row(SCENIC_INTERACTIONS) is None:
+        if tapped:
             self.collected_counts['scenic'] += 1
+            return DONE
+        if self.interact_row(SCENIC_INTERACTIONS) is None:
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here is not None and math.dist(here, stop.position) > 2.5:
+                logger.warning(
+                    f'Scenic point at {stop}: no interaction row while still '
+                    f'{math.dist(here, stop.position):.1f}m away, marking FAILED'
+                )
+                return FAILED
+            logger.info(f'Scenic point at {stop}: no interaction row at target, already collected')
             return DONE
         logger.warning(f'Scenic point at {stop}: interaction row stays')
         return FAILED
