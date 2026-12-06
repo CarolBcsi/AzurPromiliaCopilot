@@ -100,6 +100,7 @@ PUZZLE_THRESHOLD = 2.5
 # Book / note / tablet reader overlay close button (live-verified on 1280x720 兽人村民写给朋友的字条):
 # dark circular disc with a white 4-point star X; Android KEY_BACK is ignored on this overlay.
 READABLE_CLOSE = ClickButton((1114, 82, 1152, 118), name='READABLE_CLOSE')
+OVERLAY_BLANK_TAP = ClickButton((610, 610, 670, 650), name='OVERLAY_BLANK_TAP')
 # Map Kibo Puzzle live-calibrated controls (verified on 菜鸡喷泉 & 石壶嫩苗):
 # Standing within ~4 m lights up the Kibo skill slot at (970, 404) with a bright golden halo and shows the
 # bottom-center prompt '打开奇波轮盘,使用更多奇波技能进行解谜'.
@@ -756,7 +757,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 logger.warning(f'No activated teleport on {MapPlane.find(plane).cn}')
                 return None
             dist = math.dist(candidate.landing, position)
-            if dist > self.FLY_MAX_DIST:
+            max_dist = self._fly_max_dist() if hasattr(self, '_fly_max_dist') else self.FLY_MAX_DIST
+            if dist > max_dist:
                 logger.info(f'Leg of {teleport.cn} skipped: nearest landing {candidate.cn} is {dist:.0f} m away')
                 return False
             if not self.nav_flight_clear_of_gates(plane.id, candidate.landing, position):
@@ -808,12 +810,15 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 back_timer.reset()
                 continue
             if back_timer.reached():
-                if prefer_readable_close and fallback_tries % 2 == 0:
+                if prefer_readable_close and fallback_tries % 3 == 0:
                     logger.info('WorldCollectibles: closing readable overlay via READABLE_CLOSE fallback')
                     self.device.click(READABLE_CLOSE)
-                else:
+                elif fallback_tries % 3 == 1:
                     logger.info('WorldCollectibles: closing overlay with BACK/ESC')
                     self.device.key_back()
+                else:
+                    logger.info('WorldCollectibles: closing overlay via blank tap fallback')
+                    self.device.click(OVERLAY_BLANK_TAP)
                 fallback_tries += 1
                 back_timer.reset()
         return False
@@ -914,6 +919,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         settle_timer = Timer(self.READABLE_SETTLE, count=2)
         tapped = 0
         opened_overlay = False
+        nudged = False
 
         for _ in self.loop():
             if not self.is_in_main():
@@ -940,6 +946,18 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 continue
 
             if wait_timer.reached():
+                if not nudged and hasattr(self, 'goto'):
+                    nudged = True
+                    here = getattr(getattr(self, 'minimap', None), 'position', None)
+                    if here is not None and 0.6 < math.dist(here, stop.position) <= 4.5:
+                        from tasks.map.control.waypoint import Waypoint
+                        logger.info(
+                            f'Readable at {stop}: no 阅读 row yet, nudging '
+                            f'{math.dist(here, stop.position):.1f}m closer to exact coordinate'
+                        )
+                        self.goto(Waypoint(stop.position, speed='walk', threshold=0.6, timeout=8.0))
+                        wait_timer = Timer(2.0, count=2).start()
+                        continue
                 logger.warning(f'Readable at {stop}: no 阅读 row found')
                 return FAILED
 
@@ -1569,10 +1587,27 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             if not targets:
                 return None
             if flying:
-                plan = plan_route(targets, teleports, plane=pid, walk=False, roads=False)
+                # Split open-air vs covered (cave/indoor roof=True) targets:
+                # open-air targets use direct 3D flight legs (`walk=False`), while covered targets plan
+                # along the 3D Recast NavMesh so `goto()` flies to the cave entrance and walks inside.
+                open_air = [t for t in targets if not self.nav_has_roof_above(pid, t.position, t.height)]
+                covered = [t for t in targets if self.nav_has_roof_above(pid, t.position, t.height)]
+                if open_air and covered:
+                    plan = plan_route(open_air, teleports, plane=pid, walk=False, roads=False)
+                    covered_plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
+                    plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                    covered_plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                    plan.legs.extend(covered_plan.legs)
+                    plan.unreachable.extend(covered_plan.unreachable)
+                elif covered:
+                    plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
+                    plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                else:
+                    plan = plan_route(open_air, teleports, plane=pid, walk=False, roads=False)
+                    plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
             else:
                 plan = plan_route(targets, teleports, walk=self.nav_walk(pid), plane=pid)
-            plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
+                plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
 
             prev = self._collect_aerial_pass
             self._collect_aerial_pass = flying

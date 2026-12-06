@@ -934,3 +934,38 @@ class TestLiveCalibratedUpgrades:
         monkeypatch.setattr(col.OCR_PUZZLE_GRID_TITLE, 'ocr_single_line', lambda img: next(ocr_seq, ''))
         assert wc2._open_puzzle_grid(hold_s=1.3, retries=2) is True
         assert len(long_clicks) == 2
+
+    def test_hybrid_covered_target_routing_and_true_flyer_range(self, monkeypatch):
+        from tasks.explore import collectibles as col
+        from tasks.map.control.control import MapControl
+        from tasks.map.route.planner import RoutePlan
+        from tasks.map.route.target import RouteTarget
+
+        mc = MapControl.__new__(MapControl)
+        mc.nav_fly_has_stamina = None
+        assert mc._fly_max_dist() == mc.FLY_MAX_DIST
+        mc.nav_fly_has_stamina = False
+        assert mc._fly_max_dist() == mc.FLY_MAX_DIST_TRUE == 650.0
+
+        # collect_plane splits open-air vs roof=True targets into flight vs NavMesh planning
+        calls = []
+
+        def fake_plan_route(targets, teleports, plane=None, walk=None, roads=True):
+            calls.append((len(targets), walk))
+            return RoutePlan(plane=plane or 100000, legs=[], unreachable=[])
+
+        t_open = RouteTarget((10.0, 20.0), 'astraxiom', 1, 8001700, 100000, height=200.0)
+        t_cave = RouteTarget((30.0, 40.0), 'astraxiom', 2, 8001700, 100000, height=110.0)
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.world_teleports = lambda pid: ['tp']
+        wc.collectible_targets = lambda pid, rec, categories=None, allow_flight=True: [t_open, t_cave]
+        wc.nav_has_roof_above = lambda pid, pos, h: h == 110.0
+        wc.nav_walk = lambda pid: 'NAVMESH_WALK'
+        wc.route_run = lambda plan, cb, **kw: None
+        wc.update_explore_dashboard = lambda rec: None
+        wc._collect_aerial_pass = False
+
+        monkeypatch.setattr(col, 'plan_route', fake_plan_route)
+        wc.collect_plane(100000, record=object(), categories=('astraxiom',), allow_flight=True)
+        assert calls == [(1, False), (1, 'NAVMESH_WALK')]

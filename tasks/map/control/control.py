@@ -194,8 +194,9 @@ class MapControl(NavState):
     FLY_CRUISE_SPEED_DEFAULT = 4.2
     # Reference effective ground speed (m/s) for ETA comparisons (foot + dash)
     GROUND_SPEED_DEFAULT = 5.5
-    # Maximum direct aerial hop distance (m)
+    # Maximum direct aerial hop distance (m): 400m default, 650m for stamina-free true flying mounts
     FLY_MAX_DIST = 400.
+    FLY_MAX_DIST_TRUE = 650.
     # Minimum remaining distance (m) to trigger mid-air mount dash when ready
     FLY_DASH_REMAIN = 12.
     # Minimum remaining distance (m) to trigger ground mount dash when ready on clear land
@@ -906,6 +907,9 @@ class MapControl(NavState):
             return 0.
         return min(max(0., peak_y - start_y + 3.0), 60.0)
 
+    def _fly_max_dist(self):
+        return self.FLY_MAX_DIST_TRUE if self.nav_fly_has_stamina is False else self.FLY_MAX_DIST
+
     def _should_fly_shortcut(self, here, target, path, walk=None, height=None):
         """
         Universal ETA-based decision to fly directly from `here` to `target`:
@@ -920,7 +924,7 @@ class MapControl(NavState):
         # When no ground path exists to the target's elevation layer (path is None, e.g. a floating 星律 or
         # rock pillar 5-14 m away), allow short-hop vertical takeoff as long as the target is open-air
         min_dist = 2.0 if path is None else 15.
-        if straight < min_dist or straight > self.FLY_MAX_DIST:
+        if straight < min_dist or straight > self._fly_max_dist():
             return False
         plane = self.minimap.plane
         if plane and not self.nav_flight_clear_of_gates(plane, here, target):
@@ -1275,11 +1279,17 @@ class MapControl(NavState):
         start_y, end_y, peak_y = self.nav_flight_profile(
             self.minimap.plane, start_pos, waypoint.position, waypoint.height)
         climb_need_m = (
-            min(max(0., peak_y - start_y + 3.0), 60.0)
+            min(max(0., peak_y - start_y + 3.0), 110.0)
             if (start_y is not None and peak_y is not None) else 0.
         )
+        horiz_dist = distance(start_pos, waypoint.position) if start_pos is not None else math.inf
         est_rate = 6.0 if self.nav_fly_has_stamina is False else 3.0
-        init_cap = 1.4 if self.nav_fly_has_stamina is not True else 2.6
+        # For steep nearby cliffs/peaks (e.g. +60m spire only 16m away horizontally), hover-climb high
+        # enough during takeoff to clear the cliff lip before steering horizontally into the rock wall.
+        if climb_need_m >= 12.0 and horiz_dist < climb_need_m * 1.8:
+            init_cap = 8.0 if self.nav_fly_has_stamina is not True else 4.5
+        else:
+            init_cap = 1.4 if self.nav_fly_has_stamina is not True else 2.6
         init_climb = min(max(climb_need_m / est_rate, 0.7), init_cap) if climb_s is None else climb_s
         if not self.fly_takeoff(climb_s=init_climb, heading=init_heading):
             return ['no_fly']
@@ -1287,7 +1297,7 @@ class MapControl(NavState):
         climb_rate = 6.0 if true_flyer else 3.0
         descent_rate = 6.5
         climb_budget_s = min(max(climb_need_m / climb_rate, 0.7 if true_flyer else 1.0),
-                             10.0 if true_flyer else 18.0)
+                             20.0 if true_flyer else 18.0)
         logger.hr('Goto Fly', level=2)
         fly_threshold = max(waypoint.get_threshold(end), 3.0)
         fly_wp = replace(waypoint, threshold=fly_threshold, speed='run')
@@ -2132,7 +2142,7 @@ class MapControl(NavState):
                     self.mount_set(False)
                 continue
             if _can_try_fly(position) and replans >= 1 and self.nav_fly_allowed() \
-                    and distance(position, waypoint.position) <= self.FLY_MAX_DIST \
+                    and distance(position, waypoint.position) <= self._fly_max_dist() \
                     and (not self.minimap.plane or (
                         self.nav_flight_clear_of_gates(self.minimap.plane, position, waypoint.position)
                         and not self.nav_has_roof_above(self.minimap.plane, waypoint.position, waypoint.height))):
@@ -2428,11 +2438,42 @@ class MapControl(NavState):
                         elif fly_res != ['no_fly']:
                             results = fly_res
                             waypoints = []
+                    elif (
+                        here is not None
+                        and final_wp.height is not None
+                        and self.minimap.plane
+                        and self.nav_has_roof_above(self.minimap.plane, final_wp.position, final_wp.height)
+                    ):
+                        # Hybrid fly-to-cave-entrance: when the final target sits under a cave/building roof,
+                        # fly to the last open-air NavMesh approach waypoint outside the entrance, then walk in.
+                        plane_id = self.minimap.plane
+                        walk_grid = self.nav_walk()
+                        for idx in range(len(waypoints) - 2, -1, -1):
+                            cand = waypoints[idx]
+                            if distance(here, cand.position) < 28.0:
+                                continue
+                            if self.nav_has_roof_above(plane_id, cand.position, cand.height):
+                                continue
+                            if self._should_fly_shortcut(
+                                here, cand.position, full_path[:idx + 1], walk=walk_grid, height=cand.height
+                            ):
+                                logger.info(
+                                    f'Goto {final_wp}: hybrid fly-to-entrance wp#{idx + 1}/{len(waypoints)} '
+                                    f'({distance(here, cand.position):.0f}m air -> '
+                                    f'{len(waypoints) - idx - 1} indoor wps)'
+                                )
+                                self._nav_count('fly_shortcut')
+                                approach_wp = replace(cand, threshold=max(cand.get_threshold(True), 3.0))
+                                fly_res = self._goto_fly(approach_wp, end=True)
+                                if fly_res == ['arrive']:
+                                    results = ['arrive'] * (idx + 1)
+                                    waypoints = list(waypoints[idx + 1:])
+                                break
                 # Skip pre-mounting a ground mount when a single-target walk is likely to fly straight off
                 skip_ground_mount = False
                 if len(waypoints) == 1 and self.nav_fly_allowed() and self.nav_fly_has_stamina is False:
                     here = self.minimap.position
-                    if here is not None and 28. <= distance(here, waypoints[0].position) <= self.FLY_MAX_DIST:
+                    if here is not None and 28. <= distance(here, waypoints[0].position) <= self._fly_max_dist():
                         skip_ground_mount = True
                 if waypoints and not skip_ground_mount \
                         and self._path_length(waypoints) >= self._nav_mount_distance() and self.nav_mount_allowed():
