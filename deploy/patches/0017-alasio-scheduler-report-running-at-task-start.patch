@@ -1,0 +1,31 @@
+Report the running state when a scheduled task starts
+
+A config edit can wake the wait before its original deadline. The next
+task can then be due immediately, leaving the worker marked as waiting
+and the WebUI preview stuck on the cached image.
+
+Publish running after the wait permits the chosen task to start. Keep
+the existing first-preview request when an uninterrupted wait expires.
+
+---
+diff --git a/alasio/base/scheduler/scheduler.py b/alasio/base/scheduler/scheduler.py
+--- a/alasio/base/scheduler/scheduler.py
++++ b/alasio/base/scheduler/scheduler.py
+@@ -306,7 +306,6 @@
+
+         # recover
+         if reached:
+-            backend.send_worker_state('running')
+             # send first screenshot on recover
+             backend.preview_requested.set()
+             self.config.init_task()
+@@ -367,7 +366,8 @@
+         if not reached:
+             return False
+
+-        # Run
++        # A config edit can wake the wait before the previous task is due.
++        backend.send_worker_state('running')
+         logger.info(f'Scheduler: Start task `{task.TaskName}`')
+         self._on_task_switch(task.TaskName)
+         logger.hr0(task.TaskName)
