@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass, field
 
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from tasks.gather.interact import SPAWNER_ITEMS, GatherInteract, name_match, toast_amount
@@ -103,10 +104,15 @@ def leg_value(leg, record=None):
 
 
 class Gather(World, GatherInteract):
-    # Amounts gathered this run, from the toasts: GatherItem -> amount
-    gather_amounts: dict
-    # Maps the world map does not have yet, found during this run
-    gather_unreachable: set
+    @cached_property
+    def gather_amounts(self) -> dict:
+        """Amounts gathered this run, from the toasts: GatherItem -> amount."""
+        return {}
+
+    @cached_property
+    def gather_unreachable(self) -> set:
+        """Maps the world map does not have yet, found during this run."""
+        return set()
 
     def gather_stop(self, stop):
         """

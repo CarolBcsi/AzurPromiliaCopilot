@@ -198,3 +198,11 @@ class TestGatherRun:
         assert meta is not None and meta['name'] == '菜鸡喷泉' and meta['element'] == '冰'
         meta_fire = puzzle_spawner_meta(6020270)
         assert meta_fire is not None and meta_fire['name'] == '缠绕石碑' and meta_fire['element'] == '火'
+
+    def test_gather_lazy_state_without_run(self):
+        from tasks.gather.gather import Gather
+        g = Gather.__new__(Gather)
+        assert g.gather_amounts == {}
+        assert g.gather_unreachable == set()
+        g.gather_unreachable.add(999999)
+        assert 999999 in g.gather_unreachable
