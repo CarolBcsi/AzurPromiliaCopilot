@@ -791,7 +791,6 @@ class TestLiveCalibratedUpgrades:
         wc.click_interval = lambda btn, interval=0: (dev.click(btn), True)[1]
         wc.loop = lambda timeout=20: iter(range(12))
 
-        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
         monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: dev.swapped and not dev.solved)
         monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '打开奇波轮盘使用更多奇波技能进行解谜')
         monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
@@ -851,7 +850,6 @@ class TestLiveCalibratedUpgrades:
         wc._open_puzzle_reward_chest = lambda stop, desc: False
         wc.loop = lambda timeout=20: iter(range(8))
 
-        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
         monkeypatch.setattr(col, 'puzzle_grid_populated_slots', lambda img: list(col.PUZZLE_GRID_SLOTS))
         monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
         monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '石壶嫩苗', 'element': '木'})
@@ -905,11 +903,11 @@ class TestLiveCalibratedUpgrades:
         wc.click_interval = lambda btn, interval=0: (clicks.append(getattr(btn, 'name', str(btn))), True)[1]
         wc.loop = lambda timeout=20: iter(range(8))
 
-        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
         monkeypatch.setattr(col, 'puzzle_grid_populated_slots', lambda img: list(col.PUZZLE_GRID_SLOTS))
         monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: not solved[0])
         monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '烛台景观', 'element': '光'})
         monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
 
         target = RouteTarget(position=(10.0, 20.0), kind='kibo_puzzle', object_id=1, spawner=6021242, plane=101000)
         stop = RouteStop(kind='kibo_puzzle', position=(10.0, 20.0), target=target)
@@ -917,6 +915,7 @@ class TestLiveCalibratedUpgrades:
         assert clicks == ['PUZZLE_GRID_SLOT_8']
 
         # 2) _open_puzzle_grid retries cleanly after '已经唤出奇波啦,请稍等一会' toast
+        monkeypatch.undo()
         long_clicks = []
         ocr_seq = iter(['', '已经唤出奇波啦,请稍等一会', '', '点击直接释放奇波解谜技能'])
 
@@ -931,6 +930,7 @@ class TestLiveCalibratedUpgrades:
 
         wc2 = WorldCollectibles.__new__(WorldCollectibles)
         wc2.device = _RetryDev()
+        wc2.loop = lambda timeout=10: iter(range(4))
         monkeypatch.setattr(col.OCR_PUZZLE_GRID_TITLE, 'ocr_single_line', lambda img: next(ocr_seq, ''))
         assert wc2._open_puzzle_grid(hold_s=1.3, retries=2) is True
         assert len(long_clicks) == 2
@@ -998,7 +998,6 @@ class TestLiveCalibratedUpgrades:
         wc.fly_takeoff = lambda climb_s=1.0: actions.append(('takeoff', round(climb_s, 1))) or True
         wc.fly_land = lambda **kw: actions.append(('land', round(kw.get('drop_height', 0.0), 1))) or True
         wc.loop = lambda timeout=10: iter(range(2))
-        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
         monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
 
         t_orb = RouteTarget((10.0, 20.0), 'astraxiom', 400271, 8001700, 100000, height=114.9)
@@ -1062,7 +1061,6 @@ class TestLiveCalibratedUpgrades:
         wc.interact_row = lambda *a, **kw: type('Row', (), {'name': 'ROW_SCENIC'})() if state['in_main'] else None
         wc.close_overlay_to_main = lambda **kw: (state.__setitem__('in_main', True), True)[1]
         wc.loop = lambda timeout=15: iter(range(4))
-        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
         monkeypatch.setattr(col.OCR_SCENIC_VIEW, 'ocr_single_line', lambda img: '')
 
         t_sc = RouteTarget((640.2, 555.5), 'scenic', 400294, 6040000, 101000, height=210.1)

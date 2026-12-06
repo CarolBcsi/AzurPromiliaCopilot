@@ -13,15 +13,19 @@ local `RouteRecord` already marked every target of that `(region_id, category)` 
 automatically reopens that sub-region's category so `WorldCollectibles` closes the gap to true 100%.
 """
 import re
-import time
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
-from tasks.explore.collectibles import BIGMAP_EXPLORE_BUTTON, PUZZLE_OBJECT_KINDS
+from tasks.base.popup import OCR_CLICK_BLANK
+from tasks.explore.collectibles import (
+    BIGMAP_EXPLORE_BUTTON,
+    PUZZLE_OBJECT_KINDS,
+)
 from tasks.map.keywords import MapPlane, MapRegion
 from tasks.map.route.extra import scenic_targets
 from tasks.map.route.target import select_targets
@@ -273,35 +277,68 @@ def find_claimable_explore_reward_card(image) -> Optional[ClickButton]:
     return None
 
 
+def _open_explore_panel_from_bigmap(wc, plane: int) -> bool:
+    """
+    Open the official 探索度 panel from `page_bigmap` via screenshot-driven loop (no sleep).
+    Returns True once any sub-region header of `plane` appears on screen.
+    """
+    plane_obj = MapPlane.find(plane)
+    pid = plane_obj.id
+    wc.bigmap_plane_set(plane_obj)
+    for _ in wc.loop(timeout=12):
+        title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
+        if match_region_by_name(pid, title) is not None:
+            return True
+        if wc.click_interval(BIGMAP_EXPLORE_BUTTON, interval=2.0):
+            continue
+    return False
+
+
 def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
     """
     Claim all ready regional exploration level rewards (`城邦秘藏` / `山谷秘藏`, explore_map_reward.json)
     on `plane` (100% safe gold, EXP books, Star-Link cards, and regional flight/exploration unlocks;
-    zero selector boxes). Returns the number of reward tiers claimed.
+    zero selector boxes). Uses screenshot-driven state checks with zero fixed sleeps.
     """
     plane_obj = MapPlane.find(plane)
-    wc.bigmap_plane_set(plane_obj)
-    time.sleep(0.6)
-    wc.device.click(BIGMAP_EXPLORE_BUTTON)
-    time.sleep(1.3)
-    wc.device.click(EXPLORE_REWARD_GIFT)
-    time.sleep(1.3)
+    pid = plane_obj.id
+    if not _open_explore_panel_from_bigmap(wc, pid):
+        wc.ui_goto_main()
+        return 0
+
+    # Open the reward modal (`城邦秘藏` / `山谷秘藏`) and wait until region header leaves screen
+    modal_open = False
+    for _ in wc.loop(timeout=10):
+        title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
+        if match_region_by_name(pid, title) is None:
+            modal_open = True
+            break
+        if wc.click_interval(EXPLORE_REWARD_GIFT, interval=2.0):
+            continue
 
     claimed = 0
-    for _ in range(max_claims):
-        wc.device.screenshot()
-        card = find_claimable_explore_reward_card(wc.device.image)
-        if card is None:
-            break
-        logger.info(f'ExploreReward: claiming {plane_obj.cn} tier via {card.name}')
-        wc.device.click(card)
-        claimed += 1
-        time.sleep(1.2)
-        # Dismiss reward-obtained modal and any milestone unlock celebration card (e.g. 弗利斯飞行解锁)
-        wc.device.click(EXPLORE_REWARD_BLANK_TAP)
-        time.sleep(0.9)
-        wc.device.click(EXPLORE_REWARD_BLANK_TAP)
-        time.sleep(0.6)
+    if modal_open:
+        settle_timer = Timer(1.8, count=3).start()
+        for _ in wc.loop(timeout=35):
+            # Dismiss reward-obtained / milestone-unlock celebration cards (e.g. 弗利斯飞行解锁)
+            blank_txt = OCR_CLICK_BLANK.ocr_single_line(wc.device.image).replace(' ', '')
+            if any(kw in blank_txt for kw in ('空白', '继续', '关闭', '解锁')):
+                if wc.click_interval(EXPLORE_REWARD_BLANK_TAP, interval=1.0):
+                    settle_timer.reset()
+                continue
+            card = find_claimable_explore_reward_card(wc.device.image)
+            if card is not None and claimed < max_claims:
+                if wc.click_interval(card, interval=1.8):
+                    logger.info(f'ExploreReward: claiming {plane_obj.cn} tier via {card.name}')
+                    claimed += 1
+                    settle_timer.reset()
+                continue
+            if claimed and wc.click_interval(EXPLORE_REWARD_BLANK_TAP, interval=1.5):
+                # Absorb milestone cards without bottom '点击空白' text once before settling
+                continue
+            if settle_timer.reached():
+                break
+
     if claimed:
         logger.info(f'ExploreReward: claimed {claimed} tier(s) on {plane_obj.cn}')
     if hasattr(wc, 'close_overlay_to_main'):
@@ -312,44 +349,41 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
 
 def audit_plane_explore_panel(wc, plane: int) -> List[RegionExploreStats]:
     """
-    Open the official 探索度 panel on `plane`, cycle through every sub-region tab,
-    OCR official completion ratios for all sub-regions, and return cleanly to `page_main`.
+    Open the official 探索度 panel on `plane`, cycle through every sub-region tab via
+    screenshot-driven state transitions (no fixed sleeps), OCR official completion ratios for
+    all sub-regions, and return cleanly to `page_main`.
     """
     plane_obj = MapPlane.find(plane)
     pid = plane_obj.id
     expected_regions = [r for r in MapRegion.instances.values() if r.plane_id == pid]
     max_tabs = max(len(expected_regions), 1)
 
-    wc.bigmap_plane_set(plane_obj)
-    time.sleep(0.6)
-    wc.device.click(BIGMAP_EXPLORE_BUTTON)
-    time.sleep(1.5)
+    if not _open_explore_panel_from_bigmap(wc, pid):
+        wc.ui_goto_main()
+        return []
 
     seen_keys = set()
     results: List[RegionExploreStats] = []
-    for _ in range(max_tabs + 1):
-        wc.device.screenshot()
+    stall_timer = Timer(4.5, count=5).start()
+    for _ in wc.loop(timeout=45):
         st = read_explore_region_panel(wc.device.image, pid)
         key = st.region_id if st.region_id is not None else st.region_cn
-        if key in seen_keys:
-            # First click after opening can occasionally be swallowed during slide-in animation; retry once
-            if len(results) == 1 and max_tabs > 1:
-                wc.device.click(EXPLORE_REGION_NEXT)
-                time.sleep(1.0)
-                wc.device.screenshot()
-                st = read_explore_region_panel(wc.device.image, pid)
-                key = st.region_id if st.region_id is not None else st.region_cn
-                if key in seen_keys:
-                    break
-            else:
+        if st.region_id is not None and key not in seen_keys:
+            seen_keys.add(key)
+            results.append(st)
+            logger.info(f'[OfficialExplore] {plane_obj.cn} | {st.format_line()}')
+            stall_timer.reset()
+            if len(results) >= max_tabs:
                 break
-        seen_keys.add(key)
-        results.append(st)
-        logger.info(f'[OfficialExplore] {plane_obj.cn} | {st.format_line()}')
-        if len(results) >= max_tabs:
+            wc.device.click(EXPLORE_REGION_NEXT)
+            wc.interval_reset(EXPLORE_REGION_NEXT)
+            continue
+
+        # Still on the previous tab (animation or swallowed click): retry next-tab button with interval
+        if len(results) < max_tabs:
+            wc.click_interval(EXPLORE_REGION_NEXT, interval=1.5)
+        if stall_timer.reached():
             break
-        wc.device.click(EXPLORE_REGION_NEXT)
-        time.sleep(0.9)
 
     wc.ui_goto_main()
     return results

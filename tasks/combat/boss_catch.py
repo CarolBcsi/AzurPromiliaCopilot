@@ -17,6 +17,7 @@ import time
 
 import numpy as np
 from alasio.base.image.imfile import image_save
+from alasio.base.timer import Timer
 from alasio.ext import env
 from alasio.logger import logger
 
@@ -477,7 +478,9 @@ class BossCatchMixin:
                 # Back on world HUD after escape/knockback: wait briefly for the top boss HP bar (or catch notice)
                 hp = boss_hp_ratio(self.device.image)
                 if hp is None and hasattr(self.device, 'screenshot'):
-                    for _ in range(5):
+                    hp_wait = Timer(1.5, count=5).start()
+                    frames = self.loop(timeout=3) if hasattr(self, 'loop') else range(5)
+                    for _ in frames:
                         if hasattr(self, 'handle_catch_notice') and self.handle_catch_notice():
                             logger.info(f'Boss {boss.cn} catch notice seen on HUD after Star-link exit -> caught')
                             return BossCatchOutcome(
@@ -489,10 +492,10 @@ class BossCatchMixin:
                                 screenshot=shiny_info['screenshot'],
                                 throw_results=throw_results,
                             )
-                        time.sleep(0.3)
-                        self.device.screenshot()
+                        if not hasattr(self, 'loop'):
+                            self.device.screenshot()
                         hp = boss_hp_ratio(self.device.image)
-                        if hp is not None:
+                        if hp is not None or hp_wait.reached():
                             break
                 if hp is None:
                     last_entry = self.throws_log[-1] if getattr(self, 'throws_log', None) else {}

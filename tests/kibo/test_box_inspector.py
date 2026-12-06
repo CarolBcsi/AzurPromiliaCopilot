@@ -173,7 +173,6 @@ def test_box_safe_release_triple_safety_gates(clock, monkeypatch):
             elif name.startswith('KIBO_SLOT_'):
                 self.selected_count += 1
 
-    monkeypatch.setattr('tasks.kibo.box_inspector.time.sleep', lambda _: None)
     dev = ReleaseSim()
     box = KiboBoxInspector(Config('template'), device=dev)
     box.handle_popup_confirm = lambda: True

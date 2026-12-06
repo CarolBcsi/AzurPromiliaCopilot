@@ -23,7 +23,6 @@ height and ground-walk filtering (`COLLECTIBLE_HEIGHT_LIMIT`, `COLLECTIBLE_WALK`
 """
 import math
 import re
-import time
 from dataclasses import dataclass
 from typing import Dict, Iterable, Optional
 
@@ -917,7 +916,6 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 f'Astraxiom at {stop}: floating +{above_m:.1f}m above ground, vertical fly-sweep ({climb_s:.1f}s)'
             )
             if self.fly_takeoff(climb_s=climb_s):
-                time.sleep(0.4)
                 self.device.screenshot()
                 if not self.is_in_main():
                     if not self.close_overlay_to_main(
@@ -1010,13 +1008,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         ):
             climb_s = min(max((max(above_m, 4.0) + 2.5) / 5.5, 1.5), 5.0)
             logger.info(f'Wumi at {stop}: elevated (+{above_m:.1f}m), hover-climbing {climb_s:.1f}s onto ledge')
-            if self.fly_takeoff(climb_s=climb_s):
-                if hasattr(self, '_goto_fly'):
-                    from tasks.map.control.waypoint import Waypoint
-                    stop_h = stop.target.height if stop.target is not None else None
-                    self._goto_fly(Waypoint(tuple(stop.position), threshold=1.5, height=stop_h), end=True)
-                elif hasattr(self, 'fly_land'):
-                    self.fly_land(dismount=True, quick=True, drop_height=1.0)
+            if hasattr(self, '_goto_fly'):
+                from tasks.map.control.waypoint import Waypoint
+                stop_h = stop.target.height if stop.target is not None else None
+                self._goto_fly(Waypoint(tuple(stop.position), threshold=1.5, height=stop_h), end=True)
+            elif self.fly_takeoff(climb_s=climb_s) and hasattr(self, 'fly_land'):
+                self.fly_land(dismount=True, quick=True, drop_height=1.0)
                 if self.interact_until_gone(WUMI_INTERACTIONS, wait=2.0, taps=self.WUMI_TAPS,
                                             retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
                     self.device.screenshot()
@@ -1097,24 +1094,23 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
     def collect_scenic(self, stop) -> str:
         """
         Trigger a Scenic Photo Point (`景观点`, exploreType=4, 10 EXP each, interactRange=1.0 m).
-        Dismounts and settles briefly so the interact row is stable, taps `景观点` / `拍照点`,
-        waits for the scenic camera viewfinder (`视角01` + `SCENIC_SHUTTER`), presses the shutter
-        so the photo officially registers, then exits cleanly back to `page_main`.
+        Uses a pure screenshot-driven state machine (zero fixed sleeps): dismounts so the interact
+        row stabilizes, taps `景观点` / `拍照点`, waits through camera fade-in, presses `SCENIC_SHUTTER`
+        while the scenic viewfinder (`视角01` / shutter disc) is visible, and closes cleanly back to `page_main`.
         """
         logger.info(f'Collect scenic point at {stop}')
         if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
             self.mount_set(False)
-            time.sleep(0.5)
-        else:
-            time.sleep(0.4)
         wait_timer = Timer(self.WUMI_ROW_WAIT, count=3).start()
         retap_timer = Timer(self.COLLECT_RETAP)
-        # Camera fade-in after clicking `景观点` takes ~1.3-1.8s: wait >=2.4s after a tap before assuming no overlay
+        # Camera fade-in after clicking `景观点` takes ~1.3-1.8s: keep polling >=2.5s before assuming no camera
         settle_timer = Timer(2.5, count=3)
         tapped = 0
         opened_overlay = False
+        nudged = False
+        climbed = False
 
-        for _ in self.loop(timeout=18):
+        for _ in self.loop(timeout=24):
             if not self.is_in_main():
                 opened_overlay = True
                 break
@@ -1130,7 +1126,6 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 self.device.click(row)
                 tapped += 1
                 retap_timer.reset()
-                time.sleep(0.8)
                 continue
 
             if tapped:
@@ -1140,76 +1135,68 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 continue
 
             if wait_timer.reached():
-                break
-
-        if not tapped and not opened_overlay and self.is_in_main():
-            # Nudge directly onto the exact scenic beam coordinate (1.0 m range) before retrying
-            here = getattr(getattr(self, 'minimap', None), 'position', None)
-            if here is not None and 0.7 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
-                from tasks.map.control.waypoint import Waypoint
-                logger.info(f'Scenic point at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
-                self.goto(Waypoint(tuple(stop.position), threshold=0.5, speed='walk', timeout=6.0))
-                row = self.interact_row(SCENIC_INTERACTIONS)
-                if row is not None:
-                    self.device.click(row)
-                    tapped += 1
-                    time.sleep(1.5)
-                    self.device.screenshot()
-                    if not self.is_in_main():
-                        opened_overlay = True
-            # Bridge / upper-platform scenic point (e.g. 丰饶谷地 400294 at y=210.1 over y=202.2 canal):
-            # if we landed underneath on lower ground, hover-climb and re-drop cleanly onto target.height.
-            if (
-                not tapped
-                and not opened_overlay
-                and self.is_in_main()
-                and (self._target_above_ground(stop) > 1.8 or self._target_has_lower_ground(stop))
-                and hasattr(self, 'nav_fly_allowed')
-                and self.nav_fly_allowed()
-                and hasattr(self, 'fly_takeoff')
-                and hasattr(self, '_goto_fly')
-            ):
-                from tasks.map.control.waypoint import Waypoint
-                stop_h = stop.target.height if stop.target is not None else None
-                logger.info(f'Scenic point at {stop}: no row on lower layer, climbing onto upper platform')
-                if self.fly_takeoff(climb_s=3.0):
+                # 1. Nudge directly onto the exact scenic beam coordinate (1.0 m range) before retrying
+                if not nudged and hasattr(self, 'goto'):
+                    nudged = True
+                    here = getattr(getattr(self, 'minimap', None), 'position', None)
+                    if here is not None and 0.7 < math.dist(here, stop.position) <= 4.5:
+                        from tasks.map.control.waypoint import Waypoint
+                        logger.info(f'Scenic point at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
+                        self.goto(Waypoint(tuple(stop.position), threshold=0.5, speed='walk', timeout=6.0))
+                        wait_timer = Timer(2.0, count=2).start()
+                        continue
+                # 2. Bridge / upper-platform scenic point (e.g. 丰饶谷地 400294 at y=210.1 over y=202.2 canal):
+                #    if we landed underneath on lower ground, fly cleanly onto target.height.
+                if (
+                    not climbed
+                    and (self._target_above_ground(stop) > 1.8 or self._target_has_lower_ground(stop))
+                    and hasattr(self, 'nav_fly_allowed')
+                    and self.nav_fly_allowed()
+                    and hasattr(self, '_goto_fly')
+                ):
+                    climbed = True
+                    from tasks.map.control.waypoint import Waypoint
+                    stop_h = stop.target.height if stop.target is not None else None
+                    logger.info(f'Scenic point at {stop}: no row on lower layer, climbing onto upper platform')
                     self._goto_fly(Waypoint(tuple(stop.position), threshold=0.8, height=stop_h), end=True)
-                    for _ in range(3):
-                        self.device.screenshot()
-                        if not self.is_in_main():
-                            opened_overlay = True
-                            break
-                        row = self.interact_row(SCENIC_INTERACTIONS)
-                        if row is not None:
-                            self.device.click(row)
-                            tapped += 1
-                            time.sleep(1.5)
-                            self.device.screenshot()
-                            if not self.is_in_main():
-                                opened_overlay = True
-                            break
-                        time.sleep(0.5)
+                    wait_timer = Timer(2.2, count=3).start()
+                    continue
+                break
 
         if opened_overlay or not self.is_in_main():
             # Tapping `景观点` opens the scenic camera viewfinder (`视角01` + shutter disc at (1170, 360)):
-            # press the shutter button before exiting so the photo actually registers toward `拍照点`!
-            time.sleep(0.8)
-            self.device.screenshot()
-            for attempt in range(2):
+            # keep polling until the viewfinder appears and press `SCENIC_SHUTTER` before exiting.
+            shutter_taps = 0
+            shutter_interval = Timer(2.4)
+            cam_wait = Timer(2.5, count=3).start()
+            post_shutter = Timer(2.4, count=3)
+            for _ in self.loop(timeout=14):
                 if self.is_in_main():
                     break
                 is_cam = is_scenic_camera_shutter(self.device.image)
                 if not is_cam:
                     view_txt = OCR_SCENIC_VIEW.ocr_single_line(self.device.image).replace(' ', '')
                     is_cam = '视角' in view_txt
-                if not is_cam:
+                if is_cam:
+                    if shutter_taps < 2 and (shutter_taps == 0 or shutter_interval.reached()):
+                        shutter_taps += 1
+                        logger.info(
+                            f'Scenic point at {stop}: camera viewfinder active, '
+                            f'pressing SCENIC_SHUTTER (#{shutter_taps})'
+                        )
+                        self.device.click(SCENIC_SHUTTER)
+                        shutter_interval.reset()
+                        post_shutter.reset()
+                    elif shutter_taps >= 2 and post_shutter.reached():
+                        break
+                    continue
+                if shutter_taps > 0:
+                    post_shutter.start()
+                    if post_shutter.reached():
+                        break
+                    continue
+                if cam_wait.reached():
                     break
-                logger.info(
-                    f'Scenic point at {stop}: camera viewfinder active, pressing SCENIC_SHUTTER (#{attempt + 1})'
-                )
-                self.device.click(SCENIC_SHUTTER)
-                time.sleep(2.4)
-                self.device.screenshot()
             if not self.is_in_main() and not self.close_overlay_to_main(
                 timeout=max(self.BOOK_CLOSE_TIMEOUT, 20.0),
                 settle=self.READABLE_SETTLE,
@@ -1292,58 +1279,61 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         """
         Long-press `KIBO_PUZZLE_BUTTON (970, 404)` via contact 0 to open the 9-slot `奇波解谜网格`
         (guide_pic 8801: 长按奇波技能按钮，可呼出奇波解谜网格). Dismounts first if mounted so the
-        Kibo skill button is visible on the HUD. Automatically waits and retries if the game shows
-        `已经唤出奇波啦,请稍等一会` (previous Kibo still despawning on the field).
+        Kibo skill button is visible on the HUD. Automatically waits and retries via screenshot loop
+        if the game shows `已经唤出奇波啦,请稍等一会` (previous Kibo still despawning on the field).
         """
         if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
             self.mount_set(False)
-            time.sleep(0.5)
         from module.device.control import TouchBuilder
         cx, cy = KIBO_PUZZLE_BUTTON.button[:2]
         x2, y2 = KIBO_PUZZLE_BUTTON.button[2:]
         mx, my = (cx + x2) // 2, (cy + y2) // 2
+        hold_ms = max(int(hold_s * 1000), 100)
         for attempt in range(retries + 1):
             if hasattr(self.device, 'maatouch_send') or hasattr(self.device, 'touch_send'):
-                TouchBuilder(self.device, contact=0).down(mx, my).commit().send()
-                try:
-                    time.sleep(hold_s)
-                finally:
-                    TouchBuilder(self.device, contact=0).up().commit().send()
+                TouchBuilder(self.device, contact=0).down(mx, my).commit().wait(hold_ms).up().commit().send()
             elif hasattr(self.device, 'long_click'):
                 self.device.long_click(KIBO_PUZZLE_BUTTON, duration=(hold_s, hold_s + 0.1))
             else:
                 return False
             busy_toast = False
-            for _ in range(3):
-                time.sleep(0.45)
-                self.device.screenshot()
+            check_timer = Timer(1.6, count=3).start()
+            for _ in self.loop(timeout=5):
                 title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(self.device.image).replace(' ', '')
                 if '奇波解谜' in title or '解谜技能' in title:
                     return True
                 if '已经唤出' in title or '请稍等' in title:
                     busy_toast = True
+                    break
+                if check_timer.reached():
+                    break
             if busy_toast and attempt < retries:
-                logger.info('WorldCollectibles: Kibo still summoned on field, waiting 2.5s before opening grid')
-                time.sleep(2.5)
+                logger.info('WorldCollectibles: Kibo still summoned on field, waiting for despawn before opening grid')
+                cooldown = Timer(2.5, count=3).start()
+                for _ in self.loop(timeout=5):
+                    if cooldown.reached():
+                        break
                 continue
             break
         return False
 
     def _close_puzzle_grid(self):
-        """Close the 9-slot `奇波解谜网格` (or its editor) cleanly back to `page_main`."""
-        for _ in range(4):
-            self.device.screenshot()
+        """Close the 9-slot `奇波解谜网格` (or its editor) cleanly back to `page_main` (no sleep)."""
+        close_interval = Timer(1.0)
+        for _ in self.loop(timeout=8):
             if self.is_in_main():
                 return True
+            if not close_interval.reached():
+                continue
             ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
             if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
                 self.device.click(PUZZLE_GRID_EDITOR_CLOSE)
-                time.sleep(0.8)
+                close_interval.reset()
                 continue
             self.device.click(PUZZLE_GRID_CLOSE)
             if hasattr(self.device, 'key_back'):
                 self.device.key_back()
-            time.sleep(0.7)
+            close_interval.reset()
         return self.is_in_main()
 
     def ensure_puzzle_grid_ready(self, force: bool = False, keep_open: bool = False) -> bool:
@@ -1375,39 +1365,42 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 self._close_puzzle_grid()
             return True
 
-        # Wait briefly in case the one-time '点击编辑奇波网格' tutorial spotlight fades in, then tap 编辑网格
-        time.sleep(0.8)
+        # Screenshot-driven state machine: open 编辑网格 -> click 一键装配 (absorbing first-open tutorial spotlights)
         editor_open = False
-        for attempt in range(1, 5):
-            self.device.screenshot()
+        edit_interval = Timer(1.4)
+        edit_taps = 0
+        for _ in self.loop(timeout=10):
             ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
             if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
                 editor_open = True
                 break
-            logger.info(f'WorldCollectibles: opening 奇波解谜网格 editor (attempt {attempt})')
-            self.device.click(PUZZLE_GRID_EDIT_BUTTON)
-            time.sleep(1.3)
-        if not editor_open:
-            self.device.screenshot()
-            ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(self.device.image).replace(' ', '')
-            editor_open = '选择奇波' in ed_txt or '奇波替换' in ed_txt
+            if edit_taps >= 4 and edit_interval.reached():
+                break
+            if edit_taps == 0 or edit_interval.reached():
+                edit_taps += 1
+                logger.info(f'WorldCollectibles: opening 奇波解谜网格 editor (attempt {edit_taps})')
+                self.device.click(PUZZLE_GRID_EDIT_BUTTON)
+                edit_interval.reset()
         if not editor_open:
             logger.warning('WorldCollectibles: 奇波解谜网格 editor did not open')
             self._close_puzzle_grid()
             return False
 
-        # Tap 一键装配 (up to 4 retries to cleanly absorb one-time '点击一键装配奇波网格' tutorial spotlight)
-        time.sleep(0.8)
-        for attempt in range(1, 5):
-            logger.info(f'WorldCollectibles: tapping 一键装配 on 奇波解谜网格 (attempt {attempt})')
-            self.device.click(PUZZLE_GRID_AUTO_EQUIP_BUTTON)
-            time.sleep(1.2)
-            self.device.screenshot()
+        equip_interval = Timer(1.3)
+        equip_taps = 0
+        for _ in self.loop(timeout=12):
             tut = OCR_PUZZLE_GRID_TUTORIAL.ocr_single_line(self.device.image).replace(' ', '')
             slot5 = self.device.image[355:405, 945:1015]
-            if '一键装配' not in tut and float(slot5.std()) > 20.0:
+            if equip_taps > 0 and '一键装配' not in tut and float(slot5.std()) > 20.0:
                 logger.info('WorldCollectibles: 9-slot 奇波解谜网格 auto-equipped successfully!')
                 break
+            if equip_taps >= 4 and equip_interval.reached():
+                break
+            if equip_taps == 0 or equip_interval.reached():
+                equip_taps += 1
+                logger.info(f'WorldCollectibles: tapping 一键装配 on 奇波解谜网格 (attempt {equip_taps})')
+                self.device.click(PUZZLE_GRID_AUTO_EQUIP_BUTTON)
+                equip_interval.reset()
 
         self._puzzle_grid_ready = True
         self._puzzle_grid_empty = False
@@ -1471,30 +1464,36 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             if idx > 0 and not self._open_puzzle_grid(hold_s=1.3):
                 break
             self.device.click(slot_btn)
-            # Kibo summon -> cast -> puzzle break animation takes ~3.5-5.5s; poll up to ~6.2s.
-            # Return immediately on cutscene or reward chest; for halo-gone confirmation require
-            # post-cast settle (poll >= 2) and 2 consecutive clear frames so a wrong-element
+            # Kibo summon -> cast -> puzzle break animation takes ~3.5-5.5s; poll via screenshot loop (no sleep).
+            # Return immediately on cutscene or reward chest; for halo-gone confirmation require post-cast
+            # settle (>= 4.0s or single_shot >= 2.2s) and 2 consecutive clear frames so a wrong-element
             # Kibo's brief summon-cooldown blink never falsely claims solved.
-            time.sleep(2.2)
+            settle_min = Timer(2.2 if single_shot else 4.0, count=2).start()
+            cast_timeout = Timer(6.2, count=5).start()
             clear_streak = 0
-            for poll in range(5):
-                self.device.screenshot()
+            for _ in self.loop(timeout=8):
                 if not self.is_in_main():
+                    if self._puzzle_grid_is_open(self.device.image):
+                        # Grid overlay still fading out right after slot tap
+                        if cast_timeout.reached():
+                            break
+                        continue
                     self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
                     logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (cutscene/reward)')
                     return True
                 if self.interact_row(CHEST_INTERACTIONS) is not None:
                     logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (reward chest spawned)')
                     return True
-                if not self._puzzle_trigger_still_present():
-                    clear_streak += 1
-                    if single_shot or (poll >= 2 and clear_streak >= 2):
-                        logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
-                        return True
-                else:
-                    clear_streak = 0
-                if poll < 4:
-                    time.sleep(0.95)
+                if settle_min.reached():
+                    if not self._puzzle_trigger_still_present():
+                        clear_streak += 1
+                        if single_shot or clear_streak >= 2:
+                            logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
+                            return True
+                    else:
+                        clear_streak = 0
+                if cast_timeout.reached() and clear_streak == 0:
+                    break
         if not self.is_in_main():
             self._close_puzzle_grid()
         return False
@@ -1540,7 +1539,6 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
 
         if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
             self.mount_set(False)
-            time.sleep(0.4)
         # If arrival stopped ~2-4m away (e.g. blocked_threshold=3.5m), walk squarely into trigger range
         here = getattr(getattr(self, 'minimap', None), 'position', None)
         if here is not None and 1.8 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
@@ -1603,9 +1601,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                             f'Puzzle {desc}: halo stayed lit, cycling squad teammate #{squad_swaps} ({slot_btn.name})'
                         )
                         self.device.click(slot_btn)
-                        time.sleep(1.2)
-                        self.device.screenshot()
-                        if is_puzzle_button_ready(self.device.image):
+                        swap_wait = Timer(1.2, count=2).start()
+                        for _ in self.loop(timeout=4):
+                            if not self.is_in_main() or swap_wait.reached():
+                                break
+                        if self.is_in_main() and is_puzzle_button_ready(self.device.image):
                             self.device.click(KIBO_PUZZLE_BUTTON)
                             tapped += 1
                             logger.info(f'Puzzle {desc}: tapped KIBO_PUZZLE_BUTTON (#{tapped}) after squad swap')
@@ -1635,9 +1635,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                             f'({slot_btn.name})'
                         )
                         self.device.click(slot_btn)
-                        time.sleep(1.2)
-                        self.device.screenshot()
-                        if is_puzzle_button_ready(self.device.image):
+                        swap_wait = Timer(1.2, count=2).start()
+                        for _ in self.loop(timeout=4):
+                            if not self.is_in_main() or swap_wait.reached():
+                                break
+                        if self.is_in_main() and is_puzzle_button_ready(self.device.image):
                             self.device.click(KIBO_PUZZLE_BUTTON)
                             tapped += 1
                             logger.info(f'Puzzle {desc}: teammate halo ready, tapped KIBO_PUZZLE_BUTTON (#{tapped})')
@@ -1646,9 +1648,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                             wait_timer = Timer(0.6, count=1).start()
                         continue
                 if tapped > 0 and squad_swaps < len(SIDE_PORTRAITS):
-                    time.sleep(0.8)
-                    self.device.screenshot()
-                    if is_puzzle_button_ready(self.device.image):
+                    recheck = Timer(0.8, count=2).start()
+                    for _ in self.loop(timeout=3):
+                        if not self.is_in_main() or is_puzzle_button_ready(self.device.image) or recheck.reached():
+                            break
+                    if self.is_in_main() and is_puzzle_button_ready(self.device.image):
                         continue
                 break
 
@@ -1672,11 +1676,16 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     self.device.screenshot()
                     opened_chest = self._open_puzzle_reward_chest(stop, desc)
             if grid_solved or opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
-                # Give freshly solved puzzle chest 0.9s to materialize if not opened yet
+                # Poll briefly via screenshot loop for freshly spawned puzzle reward chest (no sleep)
                 if not opened_chest and self.is_in_main():
-                    time.sleep(0.9)
-                    self.device.screenshot()
-                    self._open_puzzle_reward_chest(stop, desc)
+                    chest_wait = Timer(1.0, count=2).start()
+                    for _ in self.loop(timeout=3):
+                        if not self.is_in_main():
+                            break
+                        if self._open_puzzle_reward_chest(stop, desc):
+                            break
+                        if chest_wait.reached():
+                            break
                 self.collected_counts['puzzle'] += 1
                 return DONE
             elem_label = elem or 'matching'

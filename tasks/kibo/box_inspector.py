@@ -8,11 +8,11 @@ Safety invariant:
       (shiny/starlight/rare, crown, gold gene, 6SSS, or policy-protected).
 """
 import re
-import time
 
 import cv2
 import numpy as np
 from alasio.base.scheduler.task_entry import alasio_task
+from alasio.base.timer import Timer
 from alasio.logger import logger
 
 from module.base.button import ClickButton
@@ -292,10 +292,12 @@ class KiboBoxInspector(UI):
     """
 
     def box_inspect_slot(self, row: int, col: int, slot_index: int = 0) -> KiboRecord:
-        """Select grid cell (row, col) and parse its inspector panel into a KiboRecord."""
+        """Select grid cell (row, col) and parse its inspector panel into a KiboRecord (no sleep)."""
         self.device.click(kibo_slot_button(row, col))
-        time.sleep(0.35)
-        self.device.screenshot()
+        settle = Timer(0.4, count=2).start()
+        for _ in self.loop(timeout=4):
+            if settle.reached():
+                break
         return kibo_read_inspector(self.device.image, slot_index=slot_index, row=row, col=col)
 
     def box_lock_current(self) -> bool:
@@ -308,13 +310,16 @@ class KiboBoxInspector(UI):
         """
         if kibo_inspector_is_locked(self.device.image):
             return True
-        self.device.click(KIBO_LOCK_BUTTON)
-        time.sleep(0.4)
-        self.device.screenshot()
-        locked = kibo_inspector_is_locked(self.device.image)
-        if locked:
-            logger.info('KiboBox: locked precious kibo')
-        return locked
+        lock_wait = Timer(2.0, count=3).start()
+        for _ in self.loop(timeout=5):
+            if kibo_inspector_is_locked(self.device.image):
+                logger.info('KiboBox: locked precious kibo')
+                return True
+            if self.click_interval(KIBO_LOCK_BUTTON, interval=1.2):
+                continue
+            if lock_wait.reached():
+                break
+        return kibo_inspector_is_locked(self.device.image)
 
     def box_audit_slots(
         self,
@@ -369,10 +374,17 @@ class KiboBoxInspector(UI):
         if not verified:
             return 0
 
-        self.device.click(KIBO_RELEASE_BUTTON)
-        time.sleep(0.5)
-        self.device.screenshot()
-        if kibo_read_release_count(self.device.image) is None:
+        opened_bar = False
+        open_wait = Timer(3.0, count=4).start()
+        for _ in self.loop(timeout=6):
+            if kibo_read_release_count(self.device.image) is not None:
+                opened_bar = True
+                break
+            if self.click_interval(KIBO_RELEASE_BUTTON, interval=1.5):
+                continue
+            if open_wait.reached():
+                break
+        if not opened_bar:
             logger.warning('KiboBox: 放生 selection bar did not open, aborting release')
             return 0
 
@@ -386,9 +398,12 @@ class KiboBoxInspector(UI):
                 if kibo_slot_is_locked(self.device.image, row, col) or kibo_slot_has_crown(self.device.image, row, col):
                     logger.warning(f'KiboBox: aborting slot ({row},{col}) {rec.species_name} — live lock/crown badge')
                     continue
+                target_count = len(selected) + 1
                 self.device.click(kibo_slot_button(row, col))
-                time.sleep(0.3)
-                self.device.screenshot()
+                sel_wait = Timer(1.5, count=2).start()
+                for _ in self.loop(timeout=4):
+                    if kibo_read_release_count(self.device.image) == target_count or sel_wait.reached():
+                        break
                 selected.append((row, col, rec))
 
             count = kibo_read_release_count(self.device.image)
@@ -402,18 +417,31 @@ class KiboBoxInspector(UI):
                 logger.info(f'KiboBox: dry-run verified {len(selected)} release candidates, cancelling safely')
                 return 0
 
-            self.device.click(KIBO_RELEASE_CONFIRM)
-            time.sleep(0.5)
-            self.device.screenshot()
-            self.handle_popup_confirm()
+            clicked_confirm = False
+            confirm_wait = Timer(3.0, count=4).start()
+            for _ in self.loop(timeout=8):
+                if clicked_confirm:
+                    if self.handle_popup_confirm():
+                        break
+                    if kibo_read_release_count(self.device.image) is None:
+                        break
+                if self.click_interval(KIBO_RELEASE_CONFIRM, interval=1.5):
+                    clicked_confirm = True
+                    continue
+                if confirm_wait.reached():
+                    break
             logger.info(f'KiboBox: released {len(selected)} excess kibos after triple safety verification')
             return len(selected)
         finally:
             # Always exit 放生 selection bar cleanly if still open
-            self.device.screenshot()
-            if kibo_read_release_count(self.device.image) is not None:
-                self.device.click(KIBO_RELEASE_CANCEL)
-                time.sleep(0.4)
+            close_wait = Timer(3.0, count=4).start()
+            for _ in self.loop(timeout=6):
+                if kibo_read_release_count(self.device.image) is None:
+                    break
+                if self.click_interval(KIBO_RELEASE_CANCEL, interval=1.2):
+                    continue
+                if close_wait.reached():
+                    break
 
     @alasio_task('KiboBox')
     def run(self):
@@ -457,7 +485,10 @@ class KiboBoxInspector(UI):
                 total_released += self.box_safe_release(cand_tuples, policy=policy, dry_run=(not auto_release))
             if page_idx + 1 < box_pages:
                 self.device.click(KIBO_BOX_NEXT)
-                time.sleep(0.5)
+                page_settle = Timer(0.6, count=2).start()
+                for _ in self.loop(timeout=3):
+                    if page_settle.reached():
+                        break
 
         logger.attr('KiboBoxAudit', f'kept={total_kept}, candidates={total_candidates}, released={total_released}')
         self.ui_goto_main()
