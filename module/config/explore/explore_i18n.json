@@ -76,6 +76,36 @@
         }
       }
     },
+    "PuzzleGrid": {
+      "zh-CN": {
+        "name": "解谜奇波网格策略",
+        "help": "大世界解谜涵盖 9 种属性，完全独立于战斗编队。推荐「自动一键装配」：首次解谜前自动打开奇波解谜网格点击「一键装配」装齐 9 属性并按解谜所需属性直点对应槽位；也可保留手动配置或仅用当前编队。",
+        "option_i18n": {
+          "auto_setup": "自动一键装配九格网格",
+          "use_existing": "仅使用现有九格网格",
+          "squad_only": "仅用当前编队奇波"
+        }
+      },
+      "en-US": {
+        "name": "Puzzle Kibo Grid Mode",
+        "help": "Map puzzles span all 9 elements independently of your combat squad. Auto-setup uses the in-game One-Click Equip button to fill all 9 elements on the Kibo Puzzle Grid and casts the matching element directly.",
+        "option_i18n": {
+          "auto_setup": "Auto-equip 9-slot puzzle grid",
+          "use_existing": "Use existing 9-slot puzzle grid",
+          "squad_only": "Combat squad only"
+        }
+      }
+    },
+    "PuzzleGridOrder": {
+      "zh-CN": {
+        "name": "九格槽位属性顺序",
+        "help": "奇波解谜网格 1~9 号槽位对应的属性顺序（逗号分隔，默认为游戏「一键装配」顺序：火,风,地,木,冰,水,雷,光,暗）。若您手动调整过网格排布，可按实际 1~9 号位修改此顺序以实现精准单点解谜。"
+      },
+      "en-US": {
+        "name": "Puzzle Grid Slot Element Order",
+        "help": "Comma-separated element order for puzzle grid slots 1..9 (defaults to in-game One-Click Equip order: 火,风,地,木,冰,水,雷,光,暗). Customize this if you manually arranged your grid."
+      }
+    },
     "IncludeChests": {
       "zh-CN": {
         "name": "顺路开启野外宝箱",

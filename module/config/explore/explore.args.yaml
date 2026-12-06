@@ -14,6 +14,12 @@ WorldExplore:
       dt: filter-order
       value: astraxiom > wumi > readable > scenic > puzzle > kibo_egg
       option: [ astraxiom, wumi, readable, scenic, puzzle, kibo_egg ]
+    PuzzleGrid:
+      value: auto_setup
+      option: [ auto_setup, use_existing, squad_only ]
+    PuzzleGridOrder:
+      dt: input
+      value: 火,风,地,木,冰,水,雷,光,暗
     IncludeChests: false
     Planes:
       dt: filter-order

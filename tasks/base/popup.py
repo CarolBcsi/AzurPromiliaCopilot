@@ -45,6 +45,9 @@ EXPLORE_SECRET_CLOSE = ClickButton((1222, 24, 1254, 56), name='EXPLORE_SECRET_CL
 # '点击直接释放奇波解谜技能' at top-center and no top-right X; closes via outside margin tap or BACK
 OCR_PUZZLE_GRID = Ocr((500, 88, 780, 130), name='OCR_PUZZLE_GRID')
 PUZZLE_GRID_CLOSE = ClickButton((1100, 160, 1180, 220), name='PUZZLE_GRID_CLOSE')
+# 奇波解谜网格 -> 编辑网格 editor screen ('从左侧列表内选择奇波替换'): closes via top-right dark circular X
+OCR_PUZZLE_GRID_EDITOR = Ocr((690, 95, 960, 135), name='OCR_PUZZLE_GRID_EDITOR')
+PUZZLE_GRID_EDITOR_CLOSE = ClickButton((1224, 14, 1264, 54), name='PUZZLE_GRID_EDITOR_CLOSE')
 
 
 class PopupHandler(ModuleBase):
@@ -345,12 +348,18 @@ class PopupHandler(ModuleBase):
                 return True
         if not text:
             img = self.device.image
-            if img is not None and float(img.mean()) < 105.0:
-                grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
-                if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
-                    if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
-                        logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
-                        if hasattr(self.device, 'key_back'):
-                            self.device.key_back()
+            if img is not None:
+                if float(img.mean()) < 105.0:
+                    grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
+                    if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
+                        if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
+                            logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
+                            if hasattr(self.device, 'key_back'):
+                                self.device.key_back()
+                            return True
+                ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(img).replace(' ', '')
+                if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
+                    if self.click_interval(PUZZLE_GRID_EDITOR_CLOSE, interval=interval):
+                        logger.info(f'Kibo puzzle grid editor ({ed_txt}) open, click top-right close X')
                         return True
         return False

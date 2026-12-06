@@ -53,6 +53,21 @@
         "option": ["astraxiom", "wumi", "readable", "scenic", "puzzle", "kibo_egg"],
         "layout": "vert"
       },
+      "PuzzleGrid": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "PuzzleGrid",
+        "dt": "select",
+        "value": "auto_setup",
+        "option": ["auto_setup", "use_existing", "squad_only"]
+      },
+      "PuzzleGridOrder": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "PuzzleGridOrder",
+        "dt": "input",
+        "value": "火,风,地,木,冰,水,雷,光,暗"
+      },
       "IncludeChests": {
         "task": "WorldExplore",
         "group": "WorldExplore",
