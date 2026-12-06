@@ -127,3 +127,30 @@ def test_panel_start_does_not_return_true_before_click_when_old_finished_row_exi
     p.device = SimpleNamespace(image=None)
     assert p.panel_start() is True
     assert len(clicks) >= 1
+
+
+def test_panel_start_confirms_via_material_drop_on_large_queue_building():
+    from types import SimpleNamespace
+    import numpy as np
+
+    p = object.__new__(ProductionPanel)
+    clicks = []
+    # High-level (Lv.46) building has 6 queue slots: 4 visible 空闲中 rows stay at 4 after batch 1 starts!
+    p.panel_idle_rows = lambda: 4
+    p.panel_finished_rows = lambda: []
+    p.ui_additional = lambda: False
+    p.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+
+    mat_reads = iter([[(1320, 400)], [(920, 400)]])
+    p.panel_materials = lambda needs=(): next(mat_reads)
+
+    def _appear_click(asset, interval=3):
+        clicks.append(asset)
+        return True
+
+    p.appear_then_click = _appear_click
+    p.loop = lambda skip_first=False, timeout=10: iter(range(4))
+
+    assert p.panel_start() is True
+    # Must stop immediately after 1 click when owned wheat dropped 1320 -> 920 (no double/triple queueing!)
+    assert len(clicks) == 1

@@ -440,6 +440,20 @@ class ProductionPanel(HomeUI):
         logger.warning(f'Materials unreadable: {materials}, expect {sorted(needs)}')
         return None
 
+    def _panel_material_owned(self):
+        """
+        Snapshot current owned counts shown on the recipe card (empty list if image/counters unavailable).
+        Used by `panel_start()` to detect batch acceptance immediately on high-level buildings whose
+        queue has >4 slots so `panel_idle_rows()` stays saturated at 4 visible idle rows.
+        """
+        img = getattr(getattr(self, 'device', None), 'image', None)
+        if img is None:
+            return []
+        try:
+            return [owned for owned, _ in self.panel_materials()]
+        except Exception:
+            return []
+
     def panel_start(self):
         """
         Start the batch of the card on a free row.
@@ -456,11 +470,21 @@ class ProductionPanel(HomeUI):
         if not idle:
             logger.info('No free row in the queue')
             return False
+        materials_before = self._panel_material_owned()
         clicked = False
         for _ in self.loop(skip_first=False, timeout=10):
             # the materials are taken at once, the row shows the batch a moment later
-            if clicked and (self.panel_idle_rows() < idle or len(self.panel_finished_rows()) > finished_before):
-                return True
+            if clicked:
+                if self.panel_idle_rows() < idle or len(self.panel_finished_rows()) > finished_before:
+                    return True
+                if materials_before:
+                    materials_now = self._panel_material_owned()
+                    if (
+                        len(materials_now) == len(materials_before)
+                        and any(now < prev for now, prev in zip(materials_now, materials_before))
+                    ):
+                        logger.info(f'Panel batch accepted (materials {materials_before} -> {materials_now})')
+                        return True
             if self.appear_then_click(COOK_START, interval=3):
                 clicked = True
                 continue
