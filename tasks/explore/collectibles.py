@@ -371,7 +371,10 @@ def parse_puzzle_grid_order(raw: str) -> tuple:
     return tuple(tokens[:len(PUZZLE_GRID_SLOTS)])
 
 
-def puzzle_grid_slot_for_element(element: str, order: Iterable[str] = PUZZLE_GRID_DEFAULT_ELEMENTS) -> Optional[ClickButton]:
+def puzzle_grid_slot_for_element(
+    element: str,
+    order: Iterable[str] = PUZZLE_GRID_DEFAULT_ELEMENTS,
+) -> Optional[ClickButton]:
     """
     Return the `PUZZLE_GRID_SLOTS` button assigned to `element` under `order`, or None if unmapped.
     """
@@ -1371,7 +1374,13 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         # Opportunistically open any reward chest spawned by solving the puzzle
         opened_chest = self._open_puzzle_reward_chest(stop, desc)
         if tapped:
-            if not opened_chest and not grid_tried and grid_enabled and self.is_in_main() and is_puzzle_button_ready(self.device.image):
+            if (
+                not opened_chest
+                and not grid_tried
+                and grid_enabled
+                and self.is_in_main()
+                and is_puzzle_button_ready(self.device.image)
+            ):
                 grid_tried = True
                 if self._try_puzzle_grid_slots(desc, element=elem):
                     self.device.screenshot()
