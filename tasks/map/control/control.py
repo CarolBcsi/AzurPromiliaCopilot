@@ -1545,8 +1545,23 @@ class MapControl(NavState):
                         climbing = False
                         descending = False
                     remain_now = distance(position, fly_wp.position) if position is not None else math.inf
+                    # Never drop early to foot when the target sits on an upper layer / bridge / floating
+                    # elevation above lower ground (e.g. scenic point on a bridge over a canal).
+                    has_lower_drop = False
+                    if end_y is not None and self.minimap.plane:
+                        walk_g = self.nav_walk()
+                        mesh_g = getattr(walk_g, 'mesh', None) if walk_g is not None else None
+                        if mesh_g is not None:
+                            near_ys = [
+                                float(mesh_g.height(tr, fly_wp.position))
+                                for tr in mesh_g.candidates(fly_wp.position, radius=2.0)
+                            ]
+                            if any(y < end_y - 3.0 for y in near_ys):
+                                has_lower_drop = True
                     # Only drop early onto foot if we already tried climbing OR target is flat & very close
-                    if (climbs >= 1 and remain_now <= 12.0) or (climb_need_m <= 3.0 and remain_now <= 8.0):
+                    if not has_lower_drop and (
+                        (climbs >= 1 and remain_now <= 12.0) or (climb_need_m <= 3.0 and remain_now <= 8.0)
+                    ):
                         logger.info(f'GotoFly {fly_wp}: stalled at {remain_now:.1f}m, landing to finish on foot')
                         self._nav_record_speed(FlyMotion, controller)
                         if controller.camera is not None:

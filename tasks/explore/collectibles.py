@@ -826,24 +826,84 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 back_timer.reset()
         return False
 
+    def _target_above_ground(self, stop) -> float:
+        """
+        Metres that `stop.target` floats/sits above the open-air ground NavMesh directly underneath it.
+        Returns 0.0 when on the ground, under a roof, or when mesh/height data is unavailable.
+        """
+        target = getattr(stop, 'target', None)
+        if target is None or not getattr(target, 'height', None):
+            return 0.0
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if not plane or not hasattr(self, 'nav_walk'):
+            return 0.0
+        if hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(plane, stop.position, target.height):
+            return 0.0
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return 0.0
+        ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=1.5)]
+        if not ys:
+            return 0.0
+        return max(0.0, float(target.height) - max(ys))
+
+    def _target_has_lower_ground(self, stop) -> bool:
+        """True if NavMesh layers exist >= 3 m below `stop.target.height` (bridge, roof, or cliff edge)."""
+        target = getattr(stop, 'target', None)
+        if target is None or not getattr(target, 'height', None):
+            return False
+        plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
+        if not plane or not hasattr(self, 'nav_walk'):
+            return False
+        walk = self.nav_walk(plane)
+        mesh = getattr(walk, 'mesh', None) if walk is not None else None
+        if mesh is None:
+            return False
+        ys = [float(mesh.height(tr, stop.position)) for tr in mesh.candidates(stop.position, radius=2.0)]
+        return any(y < float(target.height) - 3.0 for y in ys)
+
     def collect_astraxiom(self, stop) -> str:
         """
         Collect a 星律 (`astraxiom`, spawner 8001700, proximity interact 10040 at 1.5 m).
-        Auto-collects on approach; if an interaction row (`织补星律` / `调查`) is shown, taps it until gone.
-        Handles any brief reward/unlock popup cleanly back to `page_main`.
+        Auto-collects on approach; for mid-air floating 星律 (76/105 float +2..15 m above ground),
+        performs a vertical hover-climb sweep directly through `target.height` so the pickup sphere
+        is physically intersected instead of falsely marking collected from the ground underneath.
         """
         logger.info(f'Collect astraxiom at {stop}')
         # 星律 auto-collects via proximity interact 10040 (range 1.5 m): if we landed slightly outside
-        # 1.3 m (e.g. ASTRAXIOM_THRESHOLD=2.0 m), take one quick walk step directly into the orb.
+        # 1.2 m (e.g. ASTRAXIOM_THRESHOLD=2.0 m), take one quick walk step directly under the orb.
         if self.is_in_main():
             here = getattr(getattr(self, 'minimap', None), 'position', None)
-            if here is not None and 1.3 < math.dist(here, stop.position) <= 4.0:
+            if here is not None and 1.2 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
                 from tasks.map.control.waypoint import Waypoint
                 logger.info(
                     f'Astraxiom at {stop}: nudging {math.dist(here, stop.position):.1f}m into 1.5m pickup radius'
                 )
                 self.goto(Waypoint(tuple(stop.position), threshold=1.0, speed='walk',
-                                   blocked_threshold=2.0, timeout=6.0))
+                                   blocked_threshold=1.8, timeout=6.0))
+        above_m = self._target_above_ground(stop)
+        if (
+            above_m > 1.5
+            and self.is_in_main()
+            and hasattr(self, 'nav_fly_allowed')
+            and self.nav_fly_allowed()
+            and hasattr(self, 'fly_takeoff')
+        ):
+            climb_s = min(max((above_m + 2.5) / 5.5, 1.0), 5.5)
+            logger.info(
+                f'Astraxiom at {stop}: floating +{above_m:.1f}m above ground, vertical fly-sweep ({climb_s:.1f}s)'
+            )
+            if self.fly_takeoff(climb_s=climb_s):
+                time.sleep(0.4)
+                self.device.screenshot()
+                if not self.is_in_main():
+                    if not self.close_overlay_to_main(
+                        timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.ASTRAXIOM_SETTLE
+                    ):
+                        return FAILED
+                if hasattr(self, 'fly_land'):
+                    self.fly_land(dismount=True, quick=True, drop_height=above_m + 1.5)
         wait_timer = Timer(self.ASTRAXIOM_WAIT, count=2).start()
         for _ in self.loop():
             if not self.is_in_main():
@@ -906,6 +966,42 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         if self.interact_row(WUMI_INTERACTIONS) is not None:
             logger.warning(f'Wumi at {stop}: interaction row stays')
             return FAILED
+        # Nudge closer if slightly outside prompt range, and climb onto elevated roofs/branches (+1.8 m)
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is not None and 1.1 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
+            from tasks.map.control.waypoint import Waypoint
+            logger.info(f'Wumi at {stop}: no row yet, nudging {math.dist(here, stop.position):.1f}m closer')
+            self.goto(Waypoint(tuple(stop.position), threshold=0.9, speed='walk', timeout=6.0))
+            if self.interact_until_gone(WUMI_INTERACTIONS, wait=1.5, taps=self.WUMI_TAPS,
+                                        retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
+                self.device.screenshot()
+                if not self.is_in_main():
+                    self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
+                self.collected_counts['wumi'] += 1
+                return DONE
+        above_m = self._target_above_ground(stop)
+        if (
+            (above_m > 1.8 or self._target_has_lower_ground(stop))
+            and hasattr(self, 'nav_fly_allowed')
+            and self.nav_fly_allowed()
+            and hasattr(self, 'fly_takeoff')
+        ):
+            climb_s = min(max((max(above_m, 4.0) + 2.5) / 5.5, 1.5), 5.0)
+            logger.info(f'Wumi at {stop}: elevated (+{above_m:.1f}m), hover-climbing {climb_s:.1f}s onto ledge')
+            if self.fly_takeoff(climb_s=climb_s):
+                if hasattr(self, '_goto_fly'):
+                    from tasks.map.control.waypoint import Waypoint
+                    stop_h = stop.target.height if stop.target is not None else None
+                    self._goto_fly(Waypoint(tuple(stop.position), threshold=1.5, height=stop_h), end=True)
+                elif hasattr(self, 'fly_land'):
+                    self.fly_land(dismount=True, quick=True, drop_height=1.0)
+                if self.interact_until_gone(WUMI_INTERACTIONS, wait=2.0, taps=self.WUMI_TAPS,
+                                            retap=self.WUMI_RETAP, settle=self.WUMI_SETTLE):
+                    self.device.screenshot()
+                    if not self.is_in_main():
+                        self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=self.WUMI_SETTLE)
+                    self.collected_counts['wumi'] += 1
+                    return DONE
         logger.info(f'Wumi at {stop}: no row, auto-triggered or collected before')
         self.collected_counts['wumi'] += 1
         return DONE
@@ -1015,6 +1111,54 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
 
             if wait_timer.reached():
                 break
+
+        if not tapped and not opened_overlay and self.is_in_main():
+            # Nudge directly onto the exact scenic beam coordinate (1.0 m range) before retrying
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here is not None and 0.7 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
+                from tasks.map.control.waypoint import Waypoint
+                logger.info(f'Scenic point at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
+                self.goto(Waypoint(tuple(stop.position), threshold=0.5, speed='walk', timeout=6.0))
+                row = self.interact_row(SCENIC_INTERACTIONS)
+                if row is not None:
+                    self.device.click(row)
+                    tapped += 1
+                    time.sleep(1.5)
+                    self.device.screenshot()
+                    if not self.is_in_main():
+                        opened_overlay = True
+            # Bridge / upper-platform scenic point (e.g. 丰饶谷地 400294 at y=210.1 over y=202.2 canal):
+            # if we landed underneath on lower ground, hover-climb and re-drop cleanly onto target.height.
+            if (
+                not tapped
+                and not opened_overlay
+                and self.is_in_main()
+                and (self._target_above_ground(stop) > 1.8 or self._target_has_lower_ground(stop))
+                and hasattr(self, 'nav_fly_allowed')
+                and self.nav_fly_allowed()
+                and hasattr(self, 'fly_takeoff')
+                and hasattr(self, '_goto_fly')
+            ):
+                from tasks.map.control.waypoint import Waypoint
+                stop_h = stop.target.height if stop.target is not None else None
+                logger.info(f'Scenic point at {stop}: no row on lower layer, climbing onto upper platform')
+                if self.fly_takeoff(climb_s=3.0):
+                    self._goto_fly(Waypoint(tuple(stop.position), threshold=0.8, height=stop_h), end=True)
+                    for _ in range(3):
+                        self.device.screenshot()
+                        if not self.is_in_main():
+                            opened_overlay = True
+                            break
+                        row = self.interact_row(SCENIC_INTERACTIONS)
+                        if row is not None:
+                            self.device.click(row)
+                            tapped += 1
+                            time.sleep(1.5)
+                            self.device.screenshot()
+                            if not self.is_in_main():
+                                opened_overlay = True
+                            break
+                        time.sleep(0.5)
 
         if opened_overlay or not self.is_in_main():
             if not self.close_overlay_to_main(
@@ -1230,11 +1374,13 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         hint_txt = OCR_PUZZLE_HINT.ocr_single_line(self.device.image)
         return '奇波' in hint_txt or '解谜' in hint_txt
 
-    def _try_puzzle_grid_slots(self, desc: str, element: str = '') -> bool:
+    def _try_puzzle_grid_slots(self, desc: str, element: str = '', single_shot: bool = False) -> bool:
         """
         Cast the matching element Kibo directly from the 9-slot `奇波解谜网格` (independent of the combat
         squad). Tries the exact slot matching `element` first (1 tap), falling back to other populated slots
-        only if `element` is unknown or the custom grid order differs.
+        only if `element` is unknown or the custom grid order differs (unless `single_shot=True`).
+        Requires either a cutscene/reward chest OR two consecutive clear frames after >= 4.2 s so a transient
+        wrong-element summon-cooldown blink never falsely reports solved.
         """
         mode = self._puzzle_grid_mode()
         if mode == 'squad_only' or getattr(self, '_puzzle_grid_empty', False):
@@ -1257,23 +1403,31 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         ordered = []
         if preferred is not None and preferred in populated:
             ordered.append(preferred)
-            # When the element is known and mapped to its exact slot, only try up to 2 fallback slots
-            # in case a player manually rearranged slots without updating PuzzleGridOrder.
-            ordered.extend([b for b in populated if b != preferred][:2])
+            if not single_shot:
+                # When the element is known and mapped to its exact slot, only try up to 2 fallback slots
+                # in case a player manually rearranged slots without updating PuzzleGridOrder.
+                ordered.extend([b for b in populated if b != preferred][:2])
+        elif single_shot:
+            self._close_puzzle_grid()
+            return False
         else:
             ordered = list(populated)
 
         logger.info(
             f'Puzzle {desc}: casting via 9-slot 奇波解谜网格 '
-            f'(element={element or "any"}, first={ordered[0].name}, candidates={len(ordered)})'
+            f'(element={element or "any"}, first={ordered[0].name}, candidates={len(ordered)}'
+            f'{", direct-cast" if single_shot else ""})'
         )
         for idx, slot_btn in enumerate(ordered):
             if idx > 0 and not self._open_puzzle_grid(hold_s=1.3):
                 break
             self.device.click(slot_btn)
-            # Kibo summon -> cast -> puzzle break animation takes ~3.5-5.5s; poll up to ~6.2s
-            # so we return as soon as the puzzle clears without cutting into an active cast.
+            # Kibo summon -> cast -> puzzle break animation takes ~3.5-5.5s; poll up to ~6.2s.
+            # Return immediately on cutscene or reward chest; for halo-gone confirmation require
+            # post-cast settle (poll >= 2) and 2 consecutive clear frames so a wrong-element
+            # Kibo's brief summon-cooldown blink never falsely claims solved.
             time.sleep(2.2)
+            clear_streak = 0
             for poll in range(5):
                 self.device.screenshot()
                 if not self.is_in_main():
@@ -1284,8 +1438,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (reward chest spawned)')
                     return True
                 if not self._puzzle_trigger_still_present():
-                    logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
-                    return True
+                    clear_streak += 1
+                    if single_shot or (poll >= 2 and clear_streak >= 2):
+                        logger.info(f'Puzzle {desc}: solved via {slot_btn.name}')
+                        return True
+                else:
+                    clear_streak = 0
                 if poll < 4:
                     time.sleep(0.95)
         if not self.is_in_main():
@@ -1334,6 +1492,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
             self.mount_set(False)
             time.sleep(0.4)
+        # If arrival stopped ~2-4m away (e.g. blocked_threshold=3.5m), walk squarely into trigger range
+        here = getattr(getattr(self, 'minimap', None), 'position', None)
+        if here is not None and 1.8 < math.dist(here, stop.position) <= 4.5 and hasattr(self, 'goto'):
+            from tasks.map.control.waypoint import Waypoint
+            logger.info(f'Puzzle {desc}: nudging {math.dist(here, stop.position):.1f}m closer to trigger radius')
+            self.goto(Waypoint(tuple(stop.position), threshold=1.2, speed='walk', timeout=6.0))
 
         grid_enabled = self._puzzle_grid_mode() != 'squad_only' and not getattr(self, '_puzzle_grid_empty', False)
         prefer_grid_first = (
@@ -1484,6 +1648,16 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             )
             return SKIP
         logger.info(f'Puzzle {desc}: no puzzle trigger present (already solved)')
+        if not grid_tried and prefer_grid_first and self.is_in_main():
+            # Active combat squad lacks this puzzle's element -> golden halo stays OFF and translucent
+            # hint OCR can miss on bright terrain (live-verified on 丰饶谷地 冰/光/水 puzzles!).
+            # Cast the exact mapped element once from the 9-slot grid so zero puzzles are silently skipped.
+            logger.info(f'Puzzle {desc}: blind-casting mapped {elem} slot via 9-slot grid to guarantee solve')
+            self._try_puzzle_grid_slots(desc, element=elem, single_shot=True)
+            self.device.screenshot()
+            if not self.is_in_main():
+                self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
+            self._open_puzzle_reward_chest(stop, desc)
         self.collected_counts['puzzle'] += 1
         return DONE
 

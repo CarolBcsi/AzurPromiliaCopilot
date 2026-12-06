@@ -969,3 +969,56 @@ class TestLiveCalibratedUpgrades:
         monkeypatch.setattr(col, 'plan_route', fake_plan_route)
         wc.collect_plane(100000, record=object(), categories=('astraxiom',), allow_flight=True)
         assert calls == [(1, False), (1, 'NAVMESH_WALK')]
+
+    def test_floating_astraxiom_vertical_sweep_and_blind_grid_puzzle_cast(self, monkeypatch):
+        from types import SimpleNamespace
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        # 1) Floating astraxiom (+10.1 m above ground) executes vertical fly_takeoff + fly_land sweep
+        actions = []
+
+        class _Dev:
+            image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+            def screenshot(self):
+                return self.image
+
+            def click(self, btn):
+                actions.append(('click', getattr(btn, 'name', str(btn))))
+
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.device = _Dev()
+        wc.collected_counts = {'astraxiom': 0, 'puzzle': 0}
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda *a, **kw: None
+        wc.nav_fly_allowed = lambda *a, **kw: True
+        wc._target_above_ground = lambda stop: 10.1
+        wc.fly_takeoff = lambda climb_s=1.0: actions.append(('takeoff', round(climb_s, 1))) or True
+        wc.fly_land = lambda **kw: actions.append(('land', round(kw.get('drop_height', 0.0), 1))) or True
+        wc.loop = lambda timeout=10: iter(range(2))
+        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+
+        t_orb = RouteTarget((10.0, 20.0), 'astraxiom', 400271, 8001700, 100000, height=114.9)
+        assert wc.collect_astraxiom(RouteStop((10.0, 20.0), 'astraxiom', target=t_orb)) == 'done'
+        assert ('takeoff', 2.3) in actions and ('land', 11.6) in actions
+
+        # 2) Puzzle with halo OFF & missed bright-grass OCR still blind-casts mapped 冰 slot (SLOT_5)
+        actions.clear()
+        wc.config = SimpleNamespace(
+            WorldExplore=SimpleNamespace(PuzzleGrid='auto_setup', PuzzleGridOrder='火,风,地,木,冰,水,雷,光,暗')
+        )
+        wc._puzzle_grid_ready = True
+        wc._open_puzzle_grid = lambda hold_s=1.3: True
+        wc._close_puzzle_grid = lambda: True
+        wc._open_puzzle_reward_chest = lambda stop, desc: False
+        monkeypatch.setattr(col, 'puzzle_grid_populated_slots', lambda img: list(col.PUZZLE_GRID_SLOTS))
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: False)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(col, 'puzzle_spawner_meta', lambda sp: {'name': '菜鸡喷泉', 'element': '冰'})
+
+        t_puz = RouteTarget((421.5, 702.5), 'kibo_puzzle', 2500158, 6021110, 101000, height=234.5)
+        assert wc.collect_puzzle(RouteStop((421.5, 702.5), 'kibo_puzzle', target=t_puz)) == 'done'
+        assert actions == [('click', 'PUZZLE_GRID_SLOT_5')]
