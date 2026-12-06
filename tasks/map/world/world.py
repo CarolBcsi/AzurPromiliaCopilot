@@ -312,9 +312,15 @@ class World(MapControl, BigmapScan):
             heights = (self.nav_height_here(standing), height) if height is not None else None
             choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
                                   heights=heights)
+            if choice.kind == 'unresolved' and heights is not None:
+                # Targets floating slightly above an indoor/cave floor or perched on a ledge may not match
+                # an exact NavMesh height layer; fall back to height-agnostic NavMesh start selection.
+                choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
+                                      heights=None)
             plane_id = MapPlane.find(plane).id
+            max_fly = self._fly_max_dist() if hasattr(self, '_fly_max_dist') else self.FLY_MAX_DIST
             if self.nav_fly_plane_allowed(plane=plane_id) and not self.nav_has_roof_above(plane_id, position, height):
-                # Evaluate open-air direct flight starts (standing or usable landing within FLY_MAX_DIST, clear of
+                # Evaluate open-air direct flight starts (standing or usable landing within max_fly, clear of
                 # closed world gates): rescues 'unresolved' open-air targets and avoids extreme cross-map detours
                 # when a nearby start can fly straight there far sooner.
                 from tasks.map.route.walk import WalkPath
@@ -325,12 +331,12 @@ class World(MapControl, BigmapScan):
                     standing_clear = (refused is None or self.nav_fly_has_stamina is not None
                                       or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE)
                     d = math.dist(standing, position)
-                    if standing_clear and d <= self.FLY_MAX_DIST \
+                    if standing_clear and d <= max_fly \
                             and self.nav_flight_clear_of_gates(plane_id, standing, position):
                         candidates.append((d / v_fly + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None, standing))
                 for tp in landings:
                     d = math.dist(tp.landing, position)
-                    if d <= self.FLY_MAX_DIST and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
+                    if d <= max_fly and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
                         fly_s = d / v_fly + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
                         candidates.append((fly_s, 'teleport', tp, tp.landing))
                 if candidates:

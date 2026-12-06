@@ -2033,11 +2033,11 @@ class MapControl(NavState):
                             return fly_res
                         if fly_res == ['stuck']:
                             continue
-                    if fly_tried_at is not None and distance(here, waypoint.position) <= 10.0 \
+                    if distance(here, waypoint.position) <= 10.0 \
                             and (not self.minimap.plane
                                  or not self.nav_has_roof_above(self.minimap.plane, waypoint.position,
                                                                 waypoint.height)):
-                        # Landed within a few metres of an off-mesh open-air ledge/island: try finishing on foot
+                        # Within a few metres of an off-mesh open-air ledge/rock/island: try finishing on foot
                         close_res = self._goto(waypoint, end=end, motion=MotionModel)
                         if close_res == ['arrive']:
                             return close_res
