@@ -390,7 +390,8 @@ class Chest(ChestOpen, ActivityUI):
                 logger.warning(f'No activated teleport on {MapPlane.find(plane).cn}')
                 return None
             dist = math.dist(candidate.landing, position)
-            if dist > self.FLY_MAX_DIST:
+            max_dist = self._fly_max_dist() if hasattr(self, '_fly_max_dist') else self.FLY_MAX_DIST
+            if dist > max_dist:
                 logger.info(f'Leg of {teleport.cn} skipped: nearest landing {candidate.cn} is {dist:.0f} m away')
                 return False
             if not self.nav_flight_clear_of_gates(plane.id, candidate.landing, position):
@@ -417,7 +418,17 @@ class Chest(ChestOpen, ActivityUI):
             if not targets:
                 return None
             if allow_flight:
-                plan = plan_route(targets, teleports, plane=plane, walk=False, roads=False)
+                open_air = [t for t in targets if not self.nav_has_roof_above(plane, t.position, t.height)]
+                covered = [t for t in targets if self.nav_has_roof_above(plane, t.position, t.height)]
+                if open_air and covered:
+                    plan = plan_route(open_air, teleports, plane=plane, walk=False, roads=False)
+                    cov_plan = plan_route(covered, teleports, plane=plane, walk=self.nav_walk(plane))
+                    plan.legs.extend(cov_plan.legs)
+                    plan.unreachable.extend(cov_plan.unreachable)
+                elif covered:
+                    plan = plan_route(covered, teleports, plane=plane, walk=self.nav_walk(plane))
+                else:
+                    plan = plan_route(open_air, teleports, plane=plane, walk=False, roads=False)
             else:
                 plan = plan_route(targets, teleports, plane=plane)
             plan = cut_plan(plan, need - self.chest_count + CHEST_SPARE)
