@@ -1026,12 +1026,17 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         title = OCR_PUZZLE_GRID_TITLE.ocr_single_line(self.device.image).replace(' ', '')
         return '奇波解谜' in title or '解谜技能' in title
 
+    # Opt-in: long-pressing (970, 404) triggers a mandatory first-time tutorial spotlight ('点击编辑奇波网格')
+    # that locks out outside taps and BACK on accounts that have never configured their 9-slot puzzle grid.
+    # Default False uses the 3 combat-squad Kibos safely in page_main without ever triggering the grid tutorial.
+    USE_PUZZLE_GRID = False
+
     def _try_puzzle_grid_slots(self, desc: str) -> bool:
         """
         Try populated slots (1..9) on the player's `奇波解谜网格` without ever altering or editing the grid.
         Returns True if the golden halo cleared after casting a grid Kibo skill.
         """
-        if getattr(self, '_puzzle_grid_empty', False):
+        if not self.USE_PUZZLE_GRID or getattr(self, '_puzzle_grid_empty', False):
             return False
         if not self._open_puzzle_grid():
             return False
@@ -1136,8 +1141,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     continue
                 if tapped > 0 and wait_timer.reached():
                     break
-            row = self.interact_row(PUZZLE_INTERACTIONS)
-            if row is not None and not halo:
+            row = self.interact_row(PUZZLE_INTERACTIONS) if not halo else None
+            if row is not None:
                 if self.click_interval(row, interval=2.0):
                     tapped += 1
                     wait_timer = Timer(2.5, count=3).start()
