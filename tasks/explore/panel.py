@@ -287,10 +287,15 @@ def claim_explore_rewards(wc, plane: int, max_claims: int = 8) -> int:
         wc.device.click(card)
         claimed += 1
         time.sleep(1.2)
+        # Dismiss reward-obtained modal and any milestone unlock celebration card (e.g. 弗利斯飞行解锁)
         wc.device.click(EXPLORE_REWARD_BLANK_TAP)
-        time.sleep(0.8)
+        time.sleep(0.9)
+        wc.device.click(EXPLORE_REWARD_BLANK_TAP)
+        time.sleep(0.6)
     if claimed:
         logger.info(f'ExploreReward: claimed {claimed} tier(s) on {plane_obj.cn}')
+    if hasattr(wc, 'close_overlay_to_main'):
+        wc.close_overlay_to_main(timeout=12.0, settle=0.8)
     wc.ui_goto_main()
     return claimed
 
