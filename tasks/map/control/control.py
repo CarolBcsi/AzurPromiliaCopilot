@@ -905,7 +905,8 @@ class MapControl(NavState):
         start_y, _, peak_y = self.nav_flight_profile(plane, start, target, target_y=target_y)
         if start_y is None or peak_y is None:
             return 0.
-        return min(max(0., peak_y - start_y + 3.0), 60.0)
+        cap = 180.0 if self.nav_fly_has_stamina is False else 60.0
+        return min(max(0., peak_y - start_y + 3.0), cap)
 
     def _fly_max_dist(self):
         return self.FLY_MAX_DIST_TRUE if self.nav_fly_has_stamina is False else self.FLY_MAX_DIST
@@ -1278,8 +1279,9 @@ class MapControl(NavState):
         init_heading = bearing(start_pos, waypoint.position) if start_pos is not None else None
         start_y, end_y, peak_y = self.nav_flight_profile(
             self.minimap.plane, start_pos, waypoint.position, waypoint.height)
+        climb_cap_m = 190.0 if self.nav_fly_has_stamina is not True else 110.0
         climb_need_m = (
-            min(max(0., peak_y - start_y + 3.0), 110.0)
+            min(max(0., peak_y - start_y + 3.0), climb_cap_m)
             if (start_y is not None and peak_y is not None) else 0.
         )
         horiz_dist = distance(start_pos, waypoint.position) if start_pos is not None else math.inf
@@ -1297,7 +1299,7 @@ class MapControl(NavState):
         climb_rate = 6.0 if true_flyer else 3.0
         descent_rate = 6.5
         climb_budget_s = min(max(climb_need_m / climb_rate, 0.7 if true_flyer else 1.0),
-                             20.0 if true_flyer else 18.0)
+                             32.0 if true_flyer else 18.0)
         logger.hr('Goto Fly', level=2)
         fly_threshold = max(waypoint.get_threshold(end), 3.0)
         fly_wp = replace(waypoint, threshold=fly_threshold, speed='run')

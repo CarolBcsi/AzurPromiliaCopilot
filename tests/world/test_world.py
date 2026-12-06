@@ -674,3 +674,25 @@ class TestRouteHeightWiring:
             assert math.dist(lip, pos) < 15.0
         finally:
             main.nav_fly_has_stamina = prev_stamina
+
+    @image('base/world_day.webp')
+    def test_world_open_sky_teleports_avoids_roofed_launch_pads(self, main: World):
+        # 日渡尘影·日渡塔遗迹 (100101), 弗利斯城邦 (1000101), and 瀑布湖·简易节点 (1010012) sit under overhangs
+        open_100 = {t.id for t in main.world_open_sky_teleports(100000)}
+        open_101 = {t.id for t in main.world_open_sky_teleports(101000)}
+        assert 100101 not in open_100
+        assert 1000014 in open_100  # 风障山坞·简易节点 (open sky, y=178.4)
+        assert 1000101 not in open_101 and 1010012 not in open_101
+
+        # Flying to Sunspire pinnacle astraxiom 400309 (y=293.4) must NOT pick roofed 日渡尘影 (100101)
+        Script(main, real_start=True)
+        prev_stamina, prev_speed = main.nav_fly_has_stamina, main.nav_fly_speed
+        try:
+            main.nav_fly_has_stamina = False
+            main.nav_fly_speed = 12.0
+            choice = main.world_start(100000, (597.6, 9.5), standing=None, radius=2.0, height=293.4)
+            assert choice.kind == 'teleport'
+            assert choice.teleport.id == 1000014  # 风障山坞·简易节点 beats lower 缘岩山地 & roofed 日渡尘影
+            assert not main.nav_has_roof_above(100000, choice.teleport.landing, choice.teleport.landing_height)
+        finally:
+            main.nav_fly_has_stamina, main.nav_fly_speed = prev_stamina, prev_speed

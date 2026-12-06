@@ -105,14 +105,30 @@ def chest_walk(target, teleports, walk, roads):
     return best
 
 
+def _leg_density(leg):
+    """Chests per metre, penalizing extreme vertical-climb spire legs (>60 m climb) so plains run first."""
+    base = len(leg.targets) / max(leg.length, 1.)
+    start_h = getattr(getattr(leg, 'teleport', None), 'landing_height', 0.) or 0.
+    max_climb = 0.
+    prev_h = float(start_h)
+    for target in leg.targets:
+        th = float(getattr(target, 'height', 0.) or 0.)
+        if prev_h and th:
+            max_climb = max(max_climb, th - prev_h)
+        if th:
+            prev_h = th
+    return base * 0.15 if max_climb > 60.0 else base
+
+
 def cut_plan(plan, count):
     """
     The legs of a plan that hold the first `count` chests, the legs with the most chests per metre first
+    (with extreme vertical-climb spire legs deprioritized so flat/hilltop legs harvest cleanly first).
 
     Returns:
         RoutePlan:
     """
-    legs = sorted(plan.legs, key=lambda leg: -len(leg.targets) / max(leg.length, 1.))
+    legs = sorted(plan.legs, key=lambda leg: -_leg_density(leg))
     kept, total = [], 0
     for leg in legs:
         if total >= count:
@@ -479,15 +495,16 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             if allow_flight:
                 open_air = [t for t in targets if not self.nav_has_roof_above(plane, t.position, t.height)]
                 covered = [t for t in targets if self.nav_has_roof_above(plane, t.position, t.height)]
+                aerial_tps = self.world_open_sky_teleports(plane, teleports)
                 if open_air and covered:
-                    plan = plan_route(open_air, teleports, plane=plane, walk=False, roads=False)
+                    plan = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
                     cov_plan = plan_route(covered, teleports, plane=plane, walk=self.nav_walk(plane))
                     plan.legs.extend(cov_plan.legs)
                     plan.unreachable.extend(cov_plan.unreachable)
                 elif covered:
                     plan = plan_route(covered, teleports, plane=plane, walk=self.nav_walk(plane))
                 else:
-                    plan = plan_route(open_air, teleports, plane=plane, walk=False, roads=False)
+                    plan = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
             else:
                 plan = plan_route(targets, teleports, plane=plane)
             plan = cut_plan(plan, need - self.chest_count + CHEST_SPARE)

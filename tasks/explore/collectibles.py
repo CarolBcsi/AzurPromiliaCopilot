@@ -1595,8 +1595,9 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 # along the 3D Recast NavMesh so `goto()` flies to the cave entrance and walks inside.
                 open_air = [t for t in targets if not self.nav_has_roof_above(pid, t.position, t.height)]
                 covered = [t for t in targets if self.nav_has_roof_above(pid, t.position, t.height)]
+                aerial_tps = self.world_open_sky_teleports(pid, teleports)
                 if open_air and covered:
-                    plan = plan_route(open_air, teleports, plane=pid, walk=False, roads=False)
+                    plan = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
                     covered_plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
                     plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
                     covered_plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
@@ -1606,7 +1607,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
                     plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
                 else:
-                    plan = plan_route(open_air, teleports, plane=pid, walk=False, roads=False)
+                    plan = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
                     plan.legs.sort(key=lambda leg: collectible_leg_value(leg, record), reverse=True)
             else:
                 plan = plan_route(targets, teleports, walk=self.nav_walk(pid), plane=pid)

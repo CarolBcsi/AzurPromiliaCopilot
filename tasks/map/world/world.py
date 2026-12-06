@@ -274,6 +274,22 @@ class World(MapControl, BigmapScan):
         stop = RouteStop(position=position, kind='goto')
         return self.route_walk(points[:-1], stop, threshold=threshold, height=height) == 'arrive'
 
+    def world_open_sky_teleports(self, plane, teleports=None):
+        """
+        Activated teleports of `plane` whose landing pads are open to the sky (no overhead cave/arch roof
+        blocking aerial takeoff, e.g. excluding 日渡尘影·日渡塔遗迹 under its +35 m stone archway,
+        弗利斯城邦 under +57 m overhang, and 瀑布湖·简易节点 under +45 m cliff overhang).
+        Falls back to all usable teleports if none are open-sky.
+        """
+        tps = self.world_teleports(plane) if teleports is None else list(teleports)
+        pid = MapPlane.find(plane).id
+        open_sky = [
+            t for t in tps
+            if not getattr(t, 'landing', None)
+            or not self.nav_has_roof_above(pid, t.landing, getattr(t, 'landing_height', None))
+        ]
+        return open_sky or tps
+
     def world_open_air_lip(self, plane, position, height, radius=3.0, max_dist=60.0, max_tris=400):
         """
         When a target sits under a roof/overhang on an isolated cliff balcony or cave-mouth shelf
@@ -390,17 +406,24 @@ class World(MapControl, BigmapScan):
                 v_fly = max(self._nav_effective_fly_speed(), 1.5)
                 candidates = []
                 refused = self.nav_fly_refused
+                aerial_landings = self.world_open_sky_teleports(plane_id, landings)
                 if standing is not None and not was_trapped:
-                    standing_clear = (refused is None or self.nav_fly_has_stamina is not None
-                                      or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE)
+                    cur_y = self.nav_height_here(standing)
+                    under_roof = cur_y is not None and self.nav_has_roof_above(plane_id, standing, cur_y)
+                    standing_clear = (not under_roof
+                                      and (refused is None or self.nav_fly_has_stamina is not None
+                                           or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE))
                     d = math.dist(standing, position)
                     if standing_clear and d <= max_fly \
                             and self.nav_flight_clear_of_gates(plane_id, standing, position):
                         candidates.append((d / v_fly + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None, standing))
-                for tp in landings:
+                for tp in aerial_landings:
                     d = math.dist(tp.landing, position)
                     if d <= max_fly and self.nav_flight_clear_of_gates(plane_id, tp.landing, position):
-                        fly_s = d / v_fly + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
+                        climb_rate = 6.0 if self.nav_fly_has_stamina is False else 3.0
+                        climb_s = (max(0., float(height) - float(tp.landing_height)) / climb_rate
+                                   if height is not None and tp.landing_height else 0.)
+                        fly_s = max(d / v_fly, climb_s) + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
                         candidates.append((fly_s, 'teleport', tp, tp.landing))
                 if candidates:
                     secs, ckind, ctp, _ = min(candidates, key=lambda c: c[0])
@@ -433,17 +456,23 @@ class World(MapControl, BigmapScan):
                     v_fly = max(self._nav_effective_fly_speed(), 1.5)
                     candidates = []
                     refused = self.nav_fly_refused
+                    aerial_landings = self.world_open_sky_teleports(plane_id, landings)
                     if standing is not None and not was_trapped:
-                        standing_clear = (refused is None or self.nav_fly_has_stamina is not None
-                                          or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE)
+                        cur_y = self.nav_height_here(standing)
+                        under_roof = cur_y is not None and self.nav_has_roof_above(plane_id, standing, cur_y)
+                        standing_clear = (not under_roof
+                                          and (refused is None or self.nav_fly_has_stamina is not None
+                                               or math.dist(standing, refused) >= self.FLY_REFUSED_DISTANCE))
                         d = math.dist(standing, lip_pt)
                         if standing_clear and d <= max_fly \
                                 and self.nav_flight_clear_of_gates(plane_id, standing, lip_pt):
                             candidates.append((d / v_fly + self.FLY_TAKEOFF_OVERHEAD_S, 'walk', None))
-                    for tp in landings:
+                    for tp in aerial_landings:
                         d = math.dist(tp.landing, lip_pt)
                         if d <= max_fly and self.nav_flight_clear_of_gates(plane_id, tp.landing, lip_pt):
-                            fly_s = d / v_fly + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
+                            climb_s = (max(0., float(lip_y) - float(tp.landing_height)) / 6.0
+                                       if tp.landing_height else 0.)
+                            fly_s = max(d / v_fly, climb_s) + TELEPORT_S + self.FLY_TAKEOFF_OVERHEAD_S
                             candidates.append((fly_s, 'teleport', tp))
                     if candidates:
                         secs, ckind, ctp = min(candidates, key=lambda c: c[0])
