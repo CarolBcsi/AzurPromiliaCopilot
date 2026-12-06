@@ -63,6 +63,9 @@ jobs:
       - name: Ruff
         run: ruff check .
 
+      - name: APC static guards (ClickButton / zero-sleep / boxes)
+        run: python dev_tools/check_apc.py
+
       - name: Pytest
         run: |
           set +e

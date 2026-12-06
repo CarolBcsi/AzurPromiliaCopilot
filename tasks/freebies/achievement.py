@@ -7,15 +7,25 @@ from module.ocr.ocr import DigitCounter, Ocr
 from tasks.base.page import page_achievement
 from tasks.base.ui import UI
 
-# The badge under the chest: achievement points and the points of the next milestone, e.g. "+199/200".
+# The badge under the chest: achievement points and the points of the next milestone, e.g. "+610/700".
 # Points come in by themselves as achievements are reached, the milestones (achievement_award, every
-# 100 points: 100 秘虹晶 + 2000 尤尼, then more) wait for a tap on the chest.
-OCR_ACHIEVEMENT_POINTS = DigitCounter((278, 654, 354, 677), name='OCR_ACHIEVEMENT_POINTS')
+# 100 points from 100..2200: 100 秘虹晶 + 2000 尤尼, then more) wait for a tap on the chest.
+# Box x=264..384 covers 3- and 4-digit counters like "610/700" and "1200/1300" without clipping trailing digits.
+OCR_ACHIEVEMENT_POINTS = DigitCounter((264, 652, 384, 680), name='OCR_ACHIEVEMENT_POINTS')
 ACHIEVEMENT_CHEST = ClickButton((286, 602, 338, 650), name='ACHIEVEMENT_CHEST')
 # 成就奖励, the list of the milestones the chest opens: a milestone that can be claimed has 领取
 OCR_ACHIEVEMENT_REWARD = Ocr((340, 140, 960, 600), name='OCR_ACHIEVEMENT_REWARD')
 # A tap beside the list closes it
 ACHIEVEMENT_REWARD_CLOSE = ClickButton((1060, 600, 1240, 690), name='ACHIEVEMENT_REWARD_CLOSE')
+# Official achievement_award.json milestones are multiples of 100 (100..2200); guard against clipped OCR like 610/70
+ACHIEVEMENT_MILESTONE_STEP = 100
+ACHIEVEMENT_REWARD_SWIPE_START = (640, 520)
+ACHIEVEMENT_REWARD_SWIPE_END = (640, 260)
+
+
+def is_valid_achievement_milestone(total: int) -> bool:
+    """True when `total` matches an official achievement_award.json milestone (positive multiple of 100)."""
+    return total >= ACHIEVEMENT_MILESTONE_STEP and total % ACHIEVEMENT_MILESTONE_STEP == 0
 
 
 class AchievementReward(UI):
@@ -27,18 +37,21 @@ class AchievementReward(UI):
         Pages:
             in: page_achievement
         """
-        # The badge fades in with the page
+        # The badge fades in with the page; reject clipped totals (e.g. "610/70" instead of "610/700")
         for _ in self.loop(timeout=3):
             if not self.appear(ACHIEVEMENT_CHECK):
                 continue
             current, _, total = OCR_ACHIEVEMENT_POINTS.ocr_single_line(self.device.image)
-            if total:
+            if is_valid_achievement_milestone(total):
                 return current, total
+            if total:
+                logger.warning(f'Ignoring clipped achievement counter {current}/{total}')
         return 0, 0
 
     def achievement_claim_milestone(self):
         """
         Tap the chest of a reached milestone and take its reward.
+        Scrolls down the 成就奖励 list if top rows (100/200/300) are already claimed.
 
         Returns:
             bool: If a reward was received
@@ -49,8 +62,10 @@ class AchievementReward(UI):
         """
         claimed = False
         listed = False
+        scrolls = 0
         back = Timer(2, count=4)
         self.interval_clear(ACHIEVEMENT_CHEST)
+        self.interval_clear(ACHIEVEMENT_REWARD_CLOSE)
         for _ in self.loop(timeout=30):
             if self.handle_reward():
                 claimed = True
@@ -65,7 +80,16 @@ class AchievementReward(UI):
                     if self.click_interval(buttons[0].button, interval=3):
                         logger.info('Achievement milestone claim')
                     continue
-                if self.appear_then_click(ACHIEVEMENT_REWARD_CLOSE, interval=3):
+                if not claimed and scrolls < 4:
+                    scrolls += 1
+                    logger.info(f'Achievement milestone list: no 领取 visible, scrolling down ({scrolls}/4)')
+                    self.device.swipe(
+                        ACHIEVEMENT_REWARD_SWIPE_START,
+                        ACHIEVEMENT_REWARD_SWIPE_END,
+                        name='ACHIEVEMENT_REWARD_SCROLL',
+                    )
+                    continue
+                if self.click_interval(ACHIEVEMENT_REWARD_CLOSE, interval=3):
                     continue
                 continue
             if self.appear(ACHIEVEMENT_CHECK):

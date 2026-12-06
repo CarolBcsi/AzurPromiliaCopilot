@@ -920,7 +920,13 @@ class KiboFarmMixin:
         """
         logger.hr(f'Kibo farm: {species_spec} ({method}, family={family}, target={count})', level=2)
         if sleep_fn is None:
-            sleep_fn = time.sleep
+            def _wait_screenshots(seconds: float):
+                from alasio.base.timer import Timer
+                wait_timer = Timer(max(float(seconds), 0.0)).start()
+                while not wait_timer.reached():
+                    self.device.screenshot()
+
+            sleep_fn = _wait_screenshots
 
         locked = set(getattr(self, 'teleport_locked', ()))
         if not getattr(self.config, 'is_template_config', False):

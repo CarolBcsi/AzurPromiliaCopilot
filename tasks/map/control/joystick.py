@@ -178,9 +178,13 @@ class Joystick:
     def double_jump(self, gap=0.24):
         """Two rapid jumps (e.g. hybrid ground/air mount lift-off or higher obstacle hop)."""
         logger.info('Double jump')
-        self.tap(JUMP_BUTTON, wait_ms=60)
-        time.sleep(gap)
-        self.tap(JUMP_BUTTON, wait_ms=60)
+        gap_ms = max(int(round(gap * 1000)), 10)
+        builder = self._builder(CONTACT_CAMERA)
+        builder.down(*JUMP_BUTTON).commit().wait(60).up().commit()
+        builder.wait(gap_ms)
+        builder.down(*JUMP_BUTTON).commit().wait(60).up().commit()
+        builder.send()
+        self.device.stuck_record_clear()
 
     def triple_jump(self, gap=0.28):
         """
@@ -188,10 +192,14 @@ class Joystick:
         without touching or assuming any mount roulette slot order.
         """
         logger.info('Triple jump (auto air mount)')
+        gap_ms = max(int(round(gap * 1000)), 10)
+        builder = self._builder(CONTACT_CAMERA)
         for idx in range(3):
-            self.tap(JUMP_BUTTON, wait_ms=40)
+            builder.down(*JUMP_BUTTON).commit().wait(40).up().commit()
             if idx < 2:
-                time.sleep(gap)
+                builder.wait(gap_ms)
+        builder.send()
+        self.device.stuck_record_clear()
 
     def dash(self):
         logger.info('Dash')

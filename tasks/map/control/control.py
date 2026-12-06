@@ -18,6 +18,7 @@ from dataclasses import replace
 import cv2
 import numpy as np
 
+from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
@@ -1005,7 +1006,9 @@ class MapControl(NavState):
                         self.nav_default_mount_is_flyer is not False or self.nav_fly_has_stamina is not None):
                     wait_cd = min(5.5 - since_land, 5.5)
                     logger.info(f'Fly takeoff: post-dismount cooldown ({since_land:.1f}s), waiting {wait_cd:.1f}s')
-                    time.sleep(wait_cd)
+                    cd_timer = Timer(wait_cd).start()
+                    while not cd_timer.reached():
+                        self.device.screenshot()
 
             def _try_default_mount():
                 if not (not self.nav_riding and not self.is_mounted() and mount_avail
@@ -1019,8 +1022,9 @@ class MapControl(NavState):
                     if self.is_flying():
                         if self.is_fly_up_locked():
                             # Confirm across a second frame so summon fade-in never falsely locks an unlocked plane
-                            time.sleep(0.2)
-                            self.device.screenshot()
+                            confirm = Timer(0.2, count=1).start()
+                            while not confirm.reached():
+                                self.device.screenshot()
                             if self.is_flying() and self.is_fly_up_locked():
                                 logger.info(
                                     f'Fly takeoff: FLY_UP locked (🚫) on plane {plane_id}, locking plane flight'
@@ -1080,7 +1084,9 @@ class MapControl(NavState):
                         wait_cd = min(max(5.5 - since_land, 0.8), 5.5)
                         logger.info(f'Fly takeoff: post-dismount cooldown ({since_land:.1f}s), '
                                     f'waiting {wait_cd:.1f}s and retrying once')
-                        time.sleep(wait_cd)
+                        cd_timer = Timer(wait_cd).start()
+                        while not cd_timer.reached():
+                            self.device.screenshot()
                         if self.nav_default_mount_is_flyer is True:
                             if _try_default_mount() == 'locked':
                                 return False
@@ -1148,8 +1154,9 @@ class MapControl(NavState):
             # Confirm across 2 frames so a single bright-background frame never misclassifies a stamina-free flyer
             s1 = self.flight_stamina() is not None
             if s1:
-                time.sleep(0.12)
-                self.device.screenshot()
+                confirm = Timer(0.12, count=1).start()
+                while not confirm.reached():
+                    self.device.screenshot()
                 s2 = self.flight_stamina() is not None
                 self.nav_fly_has_stamina = bool(s1 and s2)
             else:

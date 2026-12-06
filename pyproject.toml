@@ -11,5 +11,29 @@ target-version = "py38"
 extend-exclude = ["module/config/**/*_model.py", "module/config/_index", "assets"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W"]
+select = [
+    "E", "F", "W",
+    # Bug-catching flake8-bugbear rules (mutable defaults, bad except, duplicate set keys, etc.)
+    "B002", "B003", "B004", "B006", "B008", "B009", "B010", "B011", "B012",
+    "B013", "B014", "B015", "B016", "B017", "B018", "B019", "B020", "B021",
+    "B022", "B024", "B025", "B026", "B029", "B030", "B031", "B032", "B033",
+    "B034", "B035",
+    # Banned-API guard: enforces zero time.sleep inside tasks/ (ALAS / SRC screenshot-driven paradigm)
+    "TID251",
+]
 ignore = ["E731", "E741", "F403", "F405"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"time.sleep".msg = "Do not use time.sleep() in tasks/; use screenshot-driven `for _ in self.loop():` + `Timer` / `click_interval`, or `TouchBuilder.wait()` for touch holds."
+
+[tool.ruff.lint.per-file-ignores]
+# Device protocol, CLI helpers, dev_tools, deploy scripts and tests may legitimately pace low-level I/O
+"module/**" = ["TID251"]
+"dev_tools/**" = ["TID251"]
+"deploy/**" = ["TID251"]
+"tests/**" = ["TID251"]
+"apc.py" = ["TID251"]
+# Background screenshot producer thread pacing (produces frames, not a UI wait)
+"tasks/combat/controller.py" = ["TID251"]
+# Interactive desktop browser login tool polling external Chrome window cookies while user signs in
+"tasks/tool/cloud_login.py" = ["TID251"]
