@@ -86,3 +86,87 @@ class TestExplorePanelParsers:
         with_dot[305:320, 1220:1235] = (230, 40, 40)
         card = find_claimable_explore_reward_card(with_dot)
         assert card is not None and card.name == 'EXPLORE_REWARD_CARD_1'
+
+    def test_audit_and_claim_use_screenshot_loop_without_sleep(self, monkeypatch):
+        from tasks.explore import panel as panel_mod
+
+        assert not hasattr(panel_mod, 'time'), 'panel.py must not import time / call time.sleep'
+
+        regions = ['丰饶谷地', '融冬湖', '迷迹森林', '终战之痕']
+        state = {'opened': False, 'idx': 0, 'in_modal': False, 'cards': 2, 'popup': False}
+        blank = np.zeros((720, 1280, 3), dtype=np.uint8)
+        card_img = blank.copy()
+        card_img[305:320, 1220:1235] = (230, 40, 40)
+
+        class _FakeDev:
+            @property
+            def image(self):
+                if state['in_modal'] and not state['popup'] and state['cards'] > 0:
+                    return card_img
+                return blank
+
+            def click(self, btn):
+                name = getattr(btn, 'name', '')
+                if name == panel_mod.BIGMAP_EXPLORE_BUTTON.name:
+                    state['opened'] = True
+                elif name == panel_mod.EXPLORE_REGION_NEXT.name:
+                    state['idx'] = (state['idx'] + 1) % len(regions)
+                elif name == panel_mod.EXPLORE_REWARD_GIFT.name:
+                    state['in_modal'] = True
+                elif name.startswith('EXPLORE_REWARD_CARD_'):
+                    state['cards'] = max(0, state['cards'] - 1)
+                    state['popup'] = True
+                elif name == panel_mod.EXPLORE_REWARD_BLANK_TAP.name:
+                    state['popup'] = False
+
+        class _FakeWC:
+            device = _FakeDev()
+
+            def bigmap_plane_set(self, plane):
+                state['opened'] = False
+                state['in_modal'] = False
+                state['idx'] = 0
+                return True
+
+            def click_interval(self, btn, interval=0):
+                self.device.click(btn)
+                return True
+
+            def interval_reset(self, btn):
+                pass
+
+            def loop(self, timeout=10):
+                return iter(range(12))
+
+            def close_overlay_to_main(self, **kw):
+                state['opened'] = False
+                state['in_modal'] = False
+                return True
+
+            def ui_goto_main(self):
+                state['opened'] = False
+                state['in_modal'] = False
+
+        monkeypatch.setattr(
+            panel_mod.OCR_EXPLORE_REGION_TITLE,
+            'ocr_single_line',
+            lambda img: regions[state['idx']] if (state['opened'] and not state['in_modal']) else '',
+        )
+        monkeypatch.setattr(panel_mod.OCR_EXPLORE_PERCENT, 'ocr_single_line', lambda img: '100%')
+        monkeypatch.setattr(panel_mod.OCR_EXPLORE_PUZZLE, 'ocr_single_line', lambda img: '10/10')
+        monkeypatch.setattr(panel_mod.OCR_EXPLORE_CHALLENGE, 'ocr_single_line', lambda img: '5/10')
+        monkeypatch.setattr(panel_mod.OCR_EXPLORE_WUMI, 'ocr_single_line', lambda img: '6/6')
+        monkeypatch.setattr(panel_mod.OCR_EXPLORE_ASTRAXIOM, 'ocr_single_line', lambda img: '9/9')
+        monkeypatch.setattr(panel_mod.OCR_EXPLORE_ACCORDION, 'detect_and_ocr', lambda img: [])
+        monkeypatch.setattr(
+            panel_mod.OCR_CLICK_BLANK,
+            'ocr_single_line',
+            lambda img: '点击空白处继续' if state['popup'] else '',
+        )
+        monkeypatch.setattr(panel_mod.Timer, 'reached', lambda self: True)
+
+        wc = _FakeWC()
+        stats = panel_mod.audit_plane_explore_panel(wc, 101000)
+        assert [s.region_cn for s in stats] == regions
+        claimed = panel_mod.claim_explore_rewards(wc, 101000)
+        assert claimed == 2

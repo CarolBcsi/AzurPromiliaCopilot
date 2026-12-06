@@ -1912,6 +1912,12 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         for cat in ALL_EXPLORE_CATEGORIES:
             self.collected_counts[cat] = 0
 
+        from tasks.explore.panel import (
+            audit_plane_explore_panel,
+            claim_explore_rewards,
+            reconcile_route_record,
+        )
+
         for name in planes:
             plane = MapPlane.find(name).id
             if plane not in COLLECTIBLE_PLANES:
@@ -1922,6 +1928,25 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 logger.warning(f'WorldCollectibles: {MapPlane.find(plane).cn} is not reachable yet')
                 continue
             self.collect_plane(plane, record, categories=categories, limit=limit)
+            # Closed-loop official 探索度 reconciliation & safe regional reward claim on open-world planes
+            if plane in (100000, 101000):
+                try:
+                    stats = audit_plane_explore_panel(self, plane)
+                    reopened = reconcile_route_record(record, stats)
+                    reopened_cats = tuple(cat for cat in categories if reopened.get(cat, 0) > 0)
+                    if reopened_cats and not limit.reached():
+                        logger.info(
+                            f'WorldCollectibles: closed-loop catch-up pass on {MapPlane.find(plane).cn} '
+                            f'for {reopened_cats}'
+                        )
+                        if self.bigmap_plane_set(plane):
+                            self.collect_plane(plane, record, categories=reopened_cats, limit=limit)
+                except Exception as e:
+                    logger.warning(f'WorldCollectibles: official Explore panel reconciliation skipped: {e}')
+                try:
+                    claim_explore_rewards(self, plane)
+                except Exception as e:
+                    logger.warning(f'WorldCollectibles: regional explore reward claim skipped: {e}')
             logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
 
         record.save()
