@@ -391,8 +391,10 @@ class World(MapControl, BigmapScan):
             # Run close, walk the last metres: a run coasts about 1.5 m after the joystick lets go
             waypoints.append(Waypoint(tuple(stop.position), threshold=self.STOP_THRESHOLD + 1., expected_end=checks,
                                       height=height))
+            # Keep exact threshold for normal arrival, but allow a 2.2m blocked fallback so solid nests,
+            # pedestals, or tree trunks holding an egg/book/scenic target do not abort at ~1.5-2.0m as stuck.
             waypoints.append(Waypoint(tuple(stop.position), threshold=threshold, speed='walk',
-                                      blocked_threshold=threshold, expected_end=checks, height=height))
+                                      blocked_threshold=max(threshold + 1.2, 2.2), expected_end=checks, height=height))
         else:
             # Blocked just past the threshold counts too: a node's base 3.1 m from a stop of 3 m (Explore at 护林员之家,
             # 12-04 08:31: stuck there four times)

@@ -778,3 +778,33 @@ def test_world_start_trapped_teleports_out_of_pavilion_instead_of_reflying_from_
     # Must teleport to open landing 1000001 instead of trying to fly again from trapped_spot!
     assert choice.kind == 'teleport'
     assert w.teleported == [1000001]
+
+
+def test_route_walk_tight_threshold_has_solid_prop_blocked_fallback():
+    from tasks.map.route.planner import RouteStop
+    from tasks.map.route.target import RouteTarget
+    from tasks.map.world.world import World
+
+    captured = []
+
+    class _WalkWorld(World):
+        def __init__(self):
+            self.device = _DummyDevice()
+            self.config = None
+
+        def world_interrupts(self):
+            return []
+
+        def world_hud_interrupts(self):
+            return []
+
+        def goto(self, *wps):
+            captured.extend(wps)
+            return ['arrive'] * len(wps)
+
+    w = _WalkWorld()
+    t = RouteTarget(position=(218.0, 553.3), kind='kibo_egg', object_id=1, spawner=0, plane=100000)
+    stop = RouteStop(kind='kibo_egg', position=(218.0, 553.3), target=t)
+    assert w.route_walk([], stop, threshold=1.0) == 'arrive'
+    assert captured[-1].threshold == 1.0
+    assert captured[-1].blocked_threshold == 2.2
