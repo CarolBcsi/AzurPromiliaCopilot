@@ -213,9 +213,12 @@ APC_RUNTIME_JS = r"""
     activeContacts.clear();
   }
 
+  const MIN_VIDEO_W = 320;
+  const MIN_VIDEO_H = 180;
+
   function grabFrame(mime = 'image/webp', quality = 0.98) {
     const v = document.getElementById('WelinkGameVideo');
-    if (!v || !v.videoWidth || !v.videoHeight || v.readyState < 2) return null;
+    if (!v || v.videoWidth < MIN_VIDEO_W || v.videoHeight < MIN_VIDEO_H || v.readyState < 2) return null;
     if (!canvas || canvas.width !== v.videoWidth || canvas.height !== v.videoHeight) {
       canvas = document.createElement('canvas');
       canvas.width = v.videoWidth;
@@ -296,6 +299,9 @@ APC_RUNTIME_JS = r"""
 
   function status() {
     const v = document.getElementById('WelinkGameVideo');
+    if (v && v.paused && v.srcObject) {
+      try { v.play().catch(() => {}); } catch {}
+    }
     const ps = window.__apcPlayStore?.getState?.() || null;
     const ts = window.__apcTermStore?.getState?.() || null;
     const as = window.__apcAssetStore?.getState?.() || null;
@@ -306,7 +312,7 @@ APC_RUNTIME_JS = r"""
       url: location.href,
       uid,
       hasToken,
-      hasVideo: !!(v && v.videoWidth > 0 && v.videoHeight > 0 && v.readyState >= 2),
+      hasVideo: !!(v && v.videoWidth >= MIN_VIDEO_W && v.videoHeight >= MIN_VIDEO_H && v.readyState >= 2),
       videoWidth: v ? v.videoWidth : 0,
       videoHeight: v ? v.videoHeight : 0,
       readyState: v ? v.readyState : 0,

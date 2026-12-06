@@ -180,3 +180,49 @@ class TestBrowserAndMeta:
 
         monkeypatch.setattr(browser_mod, 'candidate_browsers', lambda: ['/bin/chrome', '/bin/msedge'])
         assert resolve_browser_candidates('auto') == ['/bin/chrome', '/bin/msedge']
+
+    def test_cloud_web_ignores_2x2_webrtc_placeholder_and_normalizes_1080p(self, monkeypatch):
+        import base64
+
+        import cv2
+        import numpy as np
+
+        from module.device.cloud_patch import APC_RUNTIME_JS
+        from module.device.cloud_web import CloudWebDevice
+
+        assert 'MIN_VIDEO_W = 320' in APC_RUNTIME_JS
+        assert 'v.videoWidth >= MIN_VIDEO_W' in APC_RUNTIME_JS
+
+        def _encode_png(w: int, h: int) -> dict:
+            arr = np.full((h, w, 3), 120, dtype=np.uint8)
+            ok, buf = cv2.imencode('.png', arr)
+            assert ok
+            return {'w': w, 'h': h, 'b64': base64.b64encode(buf.tobytes()).decode('ascii')}
+
+        dev = CloudWebDevice.__new__(CloudWebDevice)
+        dev._browser = MagicMock(is_alive=lambda: True)
+        dev._cdp = MagicMock(is_connected=True)
+        dev._screenshot_mime = 'image/png'
+        dev._screenshot_quality = 1.0
+        dev._screen_size_checked = False
+        dev._screen_black_checked = False
+
+        # check_screen_size treats 2x2 placeholder as transient retry (never RequestHumanTakeover)
+        assert dev.check_screen_size(np.zeros((2, 2, 3), dtype=np.uint8)) is False
+        assert dev._screen_size_checked is False
+
+        # screenshot_method waits through 2x2 placeholder and normalizes 1920x1080 -> 1280x720
+        frame_2x2 = _encode_png(2, 2)
+        frame_1080 = _encode_png(1920, 1080)
+        eval_seq = iter([
+            frame_2x2,
+            {'hasVideo': False, 'videoWidth': 2, 'videoHeight': 2, 'isPlaying': True},
+            {'hasVideo': True, 'videoWidth': 1920, 'videoHeight': 1080, 'isPlaying': True},
+            frame_1080,
+        ])
+        dev._eval = lambda expr, **kw: next(eval_seq)
+        monkeypatch.setattr('module.device.cloud_web.time.sleep', lambda _: None)
+
+        img = dev.screenshot_method()
+        assert img.shape == (720, 1280, 3)
+        assert dev.check_screen_size(img) is True

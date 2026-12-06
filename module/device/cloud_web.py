@@ -55,6 +55,9 @@ _STRIP_RESPONSE_HEADERS = frozenset({
 _LOBBY_DISMISS_LABELS = ('立即领取', '知道了', '我知道了')
 _LOBBY_START_LABELS = ('开始游戏', '启动游戏', '立即畅玩', '进入游戏')
 _NODE_CONFIRM_LABELS = ('确认', '确定', '进入游戏')
+# WebRTC attaches a 2x2 placeholder track before the first real H.264/HEVC keyframe decodes;
+# require at least 320x180 before treating the video stream as live.
+MIN_CLOUD_VIDEO_SIZE = (320, 180)
 
 
 def _parse_touch_commands(commands: list[str]) -> list[tuple]:
@@ -408,7 +411,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             return False
         if st.get('sessionTerminated') or st.get('fatalError'):
             return False
-        return bool(st.get('hasVideo'))
+        vw, vh = int(st.get('videoWidth') or 0), int(st.get('videoHeight') or 0)
+        return bool(st.get('hasVideo')) and vw >= MIN_CLOUD_VIDEO_SIZE[0] and vh >= MIN_CLOUD_VIDEO_SIZE[1]
 
     def app_start(self) -> None:
         logger.hr('CloudWeb app start', level=2)
@@ -499,8 +503,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             body = st.get('bodyText', '')
             if '选择节点' in body or '确认节点' in body:
                 self._click_dom_text(_NODE_CONFIRM_LABELS, exact=True)
-            if st.get('hasVideo'):
-                vw, vh = st.get('videoWidth', 0), st.get('videoHeight', 0)
+            vw, vh = int(st.get('videoWidth') or 0), int(st.get('videoHeight') or 0)
+            if st.get('hasVideo') and vw >= MIN_CLOUD_VIDEO_SIZE[0] and vh >= MIN_CLOUD_VIDEO_SIZE[1]:
                 logger.info(f'CloudWeb stream live: {vw}x{vh} (session={st.get("sessionId")})')
                 self._eval('window.__apcBridge.ensureStyle()')
                 self._sync_session_meta(st)
@@ -514,7 +518,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                 last_log = now
                 logger.info(
                     f'CloudWeb waiting for stream: status={st.get("queueStatus")} '
-                    f'queue_min={st.get("queueMinutes")} conn={st.get("connectionState")}'
+                    f'queue_min={st.get("queueMinutes")} conn={st.get("connectionState")} video={vw}x{vh}'
                 )
 
         raise GameNotRunningError('Timed out waiting for CloudWeb video stream')
@@ -596,31 +600,44 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
                     raise GameNotRunningError('Failed to decode CloudWeb video frame')
                 cv2.cvtColor(img, cv2.COLOR_BGR2RGB, dst=img)
                 h, w = img.shape[:2]
-                if (
-                    (w, h) != SCREEN_SIZE
-                    and w > 0
-                    and h > 0
-                    and abs((w / h) - (SCREEN_SIZE[0] / SCREEN_SIZE[1])) < 0.03
-                ):
-                    # Normalize higher/lower 16:9 WebRTC stream tiers (e.g. 1920x1080 / 1600x900) to 1280x720
-                    interp = cv2.INTER_AREA if w > SCREEN_SIZE[0] else cv2.INTER_LINEAR
-                    img = cv2.resize(img, SCREEN_SIZE, interpolation=interp)
-                return img
+                if w >= MIN_CLOUD_VIDEO_SIZE[0] and h >= MIN_CLOUD_VIDEO_SIZE[1]:
+                    if (w, h) != SCREEN_SIZE and abs((w / h) - (SCREEN_SIZE[0] / SCREEN_SIZE[1])) < 0.06:
+                        # Normalize 16:9 WebRTC stream tiers (e.g. 854x480 / 1600x900 / 1920x1080) to 1280x720
+                        interp = cv2.INTER_AREA if w > SCREEN_SIZE[0] else cv2.INTER_LINEAR
+                        img = cv2.resize(img, SCREEN_SIZE, interpolation=interp)
+                    return img
+                logger.warning(f'CloudWeb ignoring pre-keyframe placeholder frame ({w}x{h}), waiting for keyframe...')
 
-            # Check whether Welink is temporarily reconnecting or terminated
+            # Check whether Welink is temporarily warming up keyframe, reconnecting, or terminated
             st = self._eval('window.__apcBridge ? window.__apcBridge.status() : null', timeout=5.0)
             if isinstance(st, dict):
                 if st.get('sessionTerminateCode') == 401:
                     self._sync_session_meta(st)
                     raise RequestHumanTakeover('云游戏登录凭证已过期或账号在别处登录，请重新登录')
-                if st.get('isReconnecting') and attempt == 0:
-                    logger.warning('CloudWeb stream reconnecting, waiting up to 15s...')
+                if st.get('sessionTerminated') or st.get('fatalError'):
+                    msg = st.get('sessionTerminateMsg') or st.get('fatalError') or 'session terminated'
+                    raise GameNotRunningError(f'CloudWeb session terminated: {msg}')
+                vw, vh = int(st.get('videoWidth') or 0), int(st.get('videoHeight') or 0)
+                warming_up = (
+                    st.get('isReconnecting')
+                    or st.get('isPlaying')
+                    or st.get('videoReady')
+                    or (0 < vw < MIN_CLOUD_VIDEO_SIZE[0])
+                    or (0 < vh < MIN_CLOUD_VIDEO_SIZE[1])
+                )
+                if warming_up and attempt == 0:
+                    logger.warning(
+                        f'CloudWeb stream warming up/reconnecting (video={vw}x{vh}, '
+                        f'conn={st.get("connectionState")}), waiting up to 15s for real keyframe...'
+                    )
                     wait_end = time.monotonic() + 15.0
                     while time.monotonic() < wait_end:
                         time.sleep(0.5)
                         st2 = self._eval('window.__apcBridge ? window.__apcBridge.status() : null', timeout=5.0)
-                        if isinstance(st2, dict) and st2.get('hasVideo'):
-                            break
+                        if isinstance(st2, dict):
+                            w2, h2 = int(st2.get('videoWidth') or 0), int(st2.get('videoHeight') or 0)
+                            if st2.get('hasVideo') and w2 >= MIN_CLOUD_VIDEO_SIZE[0] and h2 >= MIN_CLOUD_VIDEO_SIZE[1]:
+                                break
                     continue
             raise GameNotRunningError('CloudWeb video frame unavailable')
 
@@ -674,6 +691,9 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         if (width, height) == SCREEN_SIZE:
             self._screen_size_checked = True
             return True
+        if width < MIN_CLOUD_VIDEO_SIZE[0] or height < MIN_CLOUD_VIDEO_SIZE[1]:
+            logger.warning(f'CloudWeb transient placeholder frame ({width}x{height}), retrying screenshot')
+            return False
         logger.critical(f'CloudWeb resolution mismatch: {width}x{height}, expected {SCREEN_SIZE[0]}x{SCREEN_SIZE[1]}')
         raise RequestHumanTakeover(f'CloudWeb resolution mismatch: {width}x{height}')
 
