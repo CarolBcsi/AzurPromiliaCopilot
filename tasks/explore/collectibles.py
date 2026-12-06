@@ -1324,6 +1324,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         tapped = 0
         saw_hint = False
         grid_tried = False
+        grid_solved = False
         squad_swaps = 0
         for _ in self.loop(timeout=26):
             if not self.is_in_main():
@@ -1342,6 +1343,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 grid_tried = True
                 if self._try_puzzle_grid_slots(desc, element=elem):
                     tapped += 1
+                    grid_solved = True
                     break
                 wait_timer = Timer(1.2, count=1).start()
                 continue
@@ -1357,6 +1359,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                         grid_tried = True
                         if self._try_puzzle_grid_slots(desc, element=elem):
                             tapped += 1
+                            grid_solved = True
                             break
                     # Fallback: cycle through the other 2 squad characters (each carries a Kibo)
                     if squad_swaps < len(SIDE_PORTRAITS):
@@ -1388,6 +1391,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                         grid_tried = True
                         if self._try_puzzle_grid_slots(desc, element=elem):
                             tapped += 1
+                            grid_solved = True
                             break
                     if squad_swaps < len(SIDE_PORTRAITS):
                         slot_btn = SIDE_PORTRAITS[squad_swaps]
@@ -1421,7 +1425,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         opened_chest = self._open_puzzle_reward_chest(stop, desc)
         if tapped:
             if (
-                not opened_chest
+                not grid_solved
+                and not opened_chest
                 and not grid_tried
                 and grid_enabled
                 and self.is_in_main()
@@ -1429,9 +1434,10 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             ):
                 grid_tried = True
                 if self._try_puzzle_grid_slots(desc, element=elem):
+                    grid_solved = True
                     self.device.screenshot()
                     opened_chest = self._open_puzzle_reward_chest(stop, desc)
-            if opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
+            if grid_solved or opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
                 # Give freshly solved puzzle chest 0.9s to materialize if not opened yet
                 if not opened_chest and self.is_in_main():
                     time.sleep(0.9)
