@@ -312,11 +312,16 @@ class World(MapControl, BigmapScan):
             heights = (self.nav_height_here(standing), height) if height is not None else None
             choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
                                   heights=heights)
-            if choice.kind == 'unresolved' and heights is not None:
-                # Targets floating slightly above an indoor/cave floor or perched on a ledge may not match
-                # an exact NavMesh height layer; fall back to height-agnostic NavMesh start selection.
-                choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
-                                      heights=None)
+            if choice.kind == 'unresolved' and heights is not None and height is not None:
+                # Only fall back to height-agnostic NavMesh start when the target floats off every NavMesh
+                # layer (>3 m vertical gap); keep strict layer isolation for real multi-story floors (e.g.
+                # underground doorways directly below a surface plaza).
+                mesh = getattr(walk, 'mesh', None)
+                cands = mesh.candidates(position) if mesh is not None else ()
+                min_dy = min((abs(float(mesh.height(t, position)) - height) for t in cands), default=math.inf)
+                if min_dy > 3.0:
+                    choice = choose_start(walk, None if landing else standing, position, landings, radius=radius,
+                                          heights=None)
             plane_id = MapPlane.find(plane).id
             max_fly = self._fly_max_dist() if hasattr(self, '_fly_max_dist') else self.FLY_MAX_DIST
             if self.nav_fly_plane_allowed(plane=plane_id) and not self.nav_has_roof_above(plane_id, position, height):
