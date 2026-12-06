@@ -128,3 +128,11 @@ class TestQuantity:
         assert panel(device).panel_set_quantity(29)
         assert device.texts == ['29']
         assert names(device) == ['PANEL_QUANTITY']
+
+    def test_queue_row_duration_waiting(self):
+        from datetime import timedelta
+        from tasks.home.panel import QueueRowDuration
+
+        ocr = QueueRowDuration((0, 0, 10, 10), name='OCR_ROW_TIME')
+        assert ocr.format_result('等待中') == timedelta(0)
+        assert ocr.format_result('02:19') == timedelta(minutes=2, seconds=19)

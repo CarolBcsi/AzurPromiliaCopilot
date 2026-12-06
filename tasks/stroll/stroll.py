@@ -771,12 +771,22 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
     A map
     """
 
-    def stroll_map(self, plane):
+    @staticmethod
+    def _deadline_reached(deadline) -> bool:
+        if deadline is None:
+            return False
+        return deadline.reached() if isinstance(deadline, Timer) else time.time() >= deadline
+
+    def stroll_map(self, plane, deadline=None):
         """
         Sweep a map: its rounds, leg by leg from where the last run stopped.
 
+        Args:
+            plane (MapPlane): Plane to sweep
+            deadline (Timer | float | None): Optional wall-clock deadline; returns False cleanly when reached
+
         Returns:
-            bool: If the map is done
+            bool: If the map is done (False if stopped early at deadline)
         """
         progress = self.stroll_progress
         logger.hr(f'Stroll {plane.cn}', level=1)
@@ -786,9 +796,15 @@ class Stroll(FieldWorldGuard, FieldCombat, World):
         self.stroll_plane_id = plane.id
         try:
             while not progress.is_done(plane.id):
+                if self._deadline_reached(deadline):
+                    logger.info(f'Stroll {plane.cn}: deadline reached, stopping cleanly')
+                    return False
                 plan = self.stroll_plan(plane, teleports)
                 index = progress.next_leg(plane.id)
                 while index < len(plan.legs):
+                    if self._deadline_reached(deadline):
+                        logger.info(f'Stroll {plane.cn}: deadline reached before leg {index + 1}/{len(plan.legs)}')
+                        return False
                     leg = plan.legs[index]
                     logger.hr(f'Stroll {plane.cn} leg {index + 1}/{len(plan.legs)}', level=2)
                     started = time.time()

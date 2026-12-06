@@ -171,6 +171,41 @@ class TestCookWheatNeedAndPlayerLevel:
         assert cook.cook() == 0
         assert farm_demand(cfg) == {}
 
+    def test_cook_splits_batches_at_pot_limit_100(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+        from alasio.ext.path import PathStr
+        from tasks.home.cook import COOK_BATCH_MAX, HomeCook
+
+        monkeypatch.setattr('module.config.config_file.env.PROJECT_ROOT', PathStr(str(tmp_path)))
+        (tmp_path / 'config').mkdir()
+        cfg = SimpleNamespace(
+            is_template_config=False,
+            config_name='cook_batch',
+            HomeCook=SimpleNamespace(Recipe='HomeCooking_1051', TargetStock=20, MaterialReserve=0),
+            HomeWheat=SimpleNamespace(set=lambda v: None),
+        )
+        batches = []
+        cook = HomeCook.__new__(HomeCook)
+        cook.config = cfg
+        cook.ui_ensure = lambda page: None
+        cook.panel_collect = lambda: 0
+        cook.panel_select = lambda name, tab=None, tabs=0: True
+        cook.panel_card = lambda needs: (0, [(1320, 4)])
+        cook.panel_idle_rows = lambda: 4
+        cook.cook_target = lambda recipe: 144
+        cook.panel_set_quantity = lambda qty: (batches.append(qty), qty <= COOK_BATCH_MAX)[1]
+        cook.panel_start = lambda: True
+
+        # 144 cookies must split across 2 idle rows: 100 then 44 (pot clamps input >100 to 100)
+        assert cook.cook() == 144
+        assert batches == [100, 44]
+
+        # With only 1 idle row, queues a single capped batch of 100 and stops cleanly
+        batches.clear()
+        cook.panel_idle_rows = lambda: 1
+        assert cook.cook() == 100
+        assert batches == [100]
+
     def test_farm_buy_seeds_filters_by_player_level(self, tmp_path, monkeypatch):
         from types import SimpleNamespace
         from alasio.ext.path import PathStr

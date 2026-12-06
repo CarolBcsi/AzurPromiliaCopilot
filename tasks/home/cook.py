@@ -17,6 +17,8 @@ from tasks.home.panel import ProductionPanel
 # The tabs of the pot: 近期 全部 恢复 战斗 生存, every recipe is in 全部
 COOK_TABS = 5
 COOK_TAB_ALL = 1
+# Per-row batch ceiling enforced by the cooking pot input box (typing >100 clamps to 100 with MAX greyed out)
+COOK_BATCH_MAX = 100
 # Items of 金麦 in all qualities, the material shown on the dashboard
 WHEAT_ITEMS = (400101, 400102, 400103, 400104, 400105)
 WHEAT_KEY = ('common_item', 400101)
@@ -94,13 +96,21 @@ class HomeCook(ProductionPanel, HomeFeed):
         elif idle <= 0:
             logger.info('No idle row in the cooking queue')
         else:
-            quantity = min([target - stock] + [(owned - conf.MaterialReserve) // need for owned, need in materials])
-            if quantity <= 0:
+            remaining = min([target - stock] + [(owned - conf.MaterialReserve) // need for owned, need in materials])
+            if remaining <= 0:
                 logger.info(f'Materials {materials} are not enough above the reserve {conf.MaterialReserve}')
-            elif self.panel_set_quantity(quantity):
-                logger.info(f'Start cooking {quantity}')
-                if self.panel_start():
-                    started = quantity
+            else:
+                rows_left = idle
+                while remaining > 0 and rows_left > 0:
+                    batch = min(remaining, COOK_BATCH_MAX)
+                    if not self.panel_set_quantity(batch):
+                        break
+                    logger.info(f'Start cooking {batch}')
+                    if not self.panel_start():
+                        break
+                    started += batch
+                    remaining -= batch
+                    rows_left -= 1
         if is_wheat:
             short = cook_wheat_shortage(wheat_owned, target, wheat_per=wheat_per, cooked=started)
             needs_save(self.config, 'cook', {WHEAT_KEY: short} if short > 0 else {})

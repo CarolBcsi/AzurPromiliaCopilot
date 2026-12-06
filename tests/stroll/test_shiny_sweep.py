@@ -358,3 +358,17 @@ class TestCoverageExport:
         payload = stroll.stroll_export_coverage(999999, path=out_file, now=1765000000)
         assert payload['planes']['999999']['coverage_ratio'] == 0.0
         assert payload['planes']['999999']['visited_cells'] == []
+
+    def test_stroll_map_respects_deadline(self, tmp_path):
+        import time
+        from alasio.base.timer import Timer
+        from tasks.map.keywords import MapPlane
+
+        stroll = _make_stroll(tmp_path)
+        stroll.stroll_teleports = lambda plane, recheck=False: []
+        stroll.stroll_kibo_scan = lambda plane: None
+        stroll.stroll_plan = lambda plane, tps: (_ for _ in ()).throw(AssertionError('should stop before planning'))
+        plane = MapPlane.find(100000)
+        expired = Timer(0).start()
+        assert stroll.stroll_map(plane, deadline=expired) is False
+        assert stroll.stroll_map(plane, deadline=time.time() - 1.0) is False

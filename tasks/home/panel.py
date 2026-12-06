@@ -89,6 +89,16 @@ class PanelTabs(Switch):
         return 'unknown'
 
 
+class QueueRowDuration(Duration):
+    """Queue row countdown OCR: treats queued '等待中' rows quietly without logging a warning."""
+
+    def format_result(self, result):
+        if '等待' in str(result):
+            from datetime import timedelta
+            return timedelta(0)
+        return super().format_result(result)
+
+
 class ProductionPanel(HomeUI):
     def panel_idle_rows(self):
         """
@@ -148,7 +158,7 @@ class ProductionPanel(HomeUI):
             y = PANEL_ROW_Y + PANEL_ROW_PITCH * row
             if any(abs(y - i) < 15 for i in idle):
                 continue
-            left = Duration((236, y + 10, 330, y + 32), name='OCR_ROW_TIME').ocr_single_line(self.device.image)
+            left = QueueRowDuration((236, y + 10, 330, y + 32), name='OCR_ROW_TIME').ocr_single_line(self.device.image)
             out.append(int(left.total_seconds()) or 60)
         return out
 
