@@ -756,3 +756,49 @@ class TestLiveCalibratedUpgrades:
             filled[y1:y2, (x1 + x2) // 2:x2] = (50, 210, 120)
         got = puzzle_grid_populated_slots(filled)
         assert [b.name for b in got] == ['PUZZLE_GRID_SLOT_2', 'PUZZLE_GRID_SLOT_5']
+
+    def test_collect_puzzle_swaps_teammate_when_hint_shows_without_initial_halo(self, monkeypatch):
+        from tasks.explore import collectibles as col
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.route.target import RouteTarget
+
+        class _FakeDev:
+            def __init__(self):
+                self.image = np.zeros((720, 1280, 3), dtype=np.uint8)
+                self.clicks = []
+                self.swapped = False
+                self.solved = False
+
+            def screenshot(self):
+                return self.image
+
+            def click(self, btn):
+                self.clicks.append(getattr(btn, 'name', str(btn)))
+                if getattr(btn, 'name', '') == 'TEAM_SIDE_TOP':
+                    self.swapped = True
+                elif getattr(btn, 'name', '') == 'KIBO_PUZZLE_BUTTON':
+                    self.solved = True
+
+        dev = _FakeDev()
+        wc = WorldCollectibles.__new__(WorldCollectibles)
+        wc.device = dev
+        wc.collected_counts = {'puzzle': 0}
+        wc.is_in_main = lambda: True
+        wc.interact_row = lambda *a, **kw: None
+        wc.chest_open = lambda stop: 'done'
+        wc._try_puzzle_grid_slots = lambda desc: False
+        wc._open_puzzle_reward_chest = lambda stop, desc: False
+        wc.click_interval = lambda btn, interval=0: (dev.click(btn), True)[1]
+        wc.loop = lambda timeout=20: iter(range(12))
+
+        monkeypatch.setattr(col.time, 'sleep', lambda s: None)
+        monkeypatch.setattr(col, 'is_puzzle_button_ready', lambda img: dev.swapped and not dev.solved)
+        monkeypatch.setattr(col.OCR_PUZZLE_HINT, 'ocr_single_line', lambda img: '打开奇波轮盘使用更多奇波技能进行解谜')
+        monkeypatch.setattr(col.Timer, 'reached', lambda self: True)
+
+        target = RouteTarget(position=(10.0, 20.0), kind='kibo_puzzle', object_id=1, spawner=6021242, plane=100000)
+        stop = RouteStop(kind='kibo_puzzle', position=(10.0, 20.0), target=target)
+        assert wc.collect_puzzle(stop) == 'done'
+        assert 'TEAM_SIDE_TOP' in dev.clicks
+        assert 'KIBO_PUZZLE_BUTTON' in dev.clicks
+        assert wc.collected_counts['puzzle'] == 1

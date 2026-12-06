@@ -1061,13 +1061,37 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             self.close_overlay_to_main(timeout=5.0, settle=0.6)
         return False
 
+    def _open_puzzle_reward_chest(self, stop, desc: str) -> bool:
+        """
+        Open a freshly spawned puzzle reward chest if either an interact row or a nearby (<10 m)
+        world `ChestIndicator` is visible after solving a puzzle.
+        """
+        if not self.is_in_main():
+            return False
+        if self.interact_row(CHEST_INTERACTIONS) is not None:
+            logger.info(f'Puzzle {desc}: opening spawned reward chest')
+            self.chest_open(stop)
+            return True
+        try:
+            from tasks.chest.indicator import chest_indicators
+            near = [ind for ind in chest_indicators(self) if ind.distance <= 10.0]
+        except Exception:
+            near = []
+        if near:
+            logger.info(f'Puzzle {desc}: spawned reward chest indicator at {near[0].distance:.1f}m, opening')
+            self.chest_open(stop)
+            return True
+        return False
+
     def collect_puzzle(self, stop) -> str:
         """
         Solve an open-world Kibo / Spirit / Creature puzzle (`kibo_puzzle`, `spirit_puzzle`, `creature_puzzle`,
         10 EXP each, 177 total across 新芽山谷 & 弗利斯城邦).
         Live-calibrated on 菜鸡喷泉 & 石壶嫩苗: standing within ~4 m illuminates the golden-halo auto-solve
         Kibo button at `(970, 404)` and displays `'打开奇波轮盘,使用更多奇波技能进行解谜'`.
-        Taps the glowing button, settles the completion animation, and opens any spawned reward chest.
+        Cycles all 3 squad characters (both when golden halo stays lit AND when puzzle hint shows on a
+        mismatched active Kibo), tries populated 9-slot `奇波解谜网格` slots (never editing the grid),
+        settles the completion animation, and opens any spawned reward chest.
         """
         spawner = stop.target.spawner if stop.target is not None else 0
         meta = puzzle_spawner_meta(spawner) if spawner else None
@@ -1078,7 +1102,7 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         tapped = 0
         saw_hint = False
         squad_swaps = 0
-        for _ in self.loop(timeout=22):
+        for _ in self.loop(timeout=26):
             if not self.is_in_main():
                 self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
                 break
@@ -1119,6 +1143,26 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                     wait_timer = Timer(2.5, count=3).start()
                     continue
             if wait_timer.reached():
+                # If puzzle hint is shown even without golden halo on the active character, cycle the other
+                # squad teammates to see if another squad Kibo matches this puzzle element and lights up the halo.
+                if not halo and saw_hint and squad_swaps < len(SIDE_PORTRAITS):
+                    slot_btn = SIDE_PORTRAITS[squad_swaps]
+                    squad_swaps += 1
+                    logger.info(
+                        f'Puzzle {desc}: hint active without halo, checking squad teammate #{squad_swaps} '
+                        f'({slot_btn.name})'
+                    )
+                    self.device.click(slot_btn)
+                    time.sleep(1.2)
+                    self.device.screenshot()
+                    if is_puzzle_button_ready(self.device.image):
+                        self.device.click(KIBO_PUZZLE_BUTTON)
+                        tapped += 1
+                        logger.info(f'Puzzle {desc}: teammate halo ready, tapped KIBO_PUZZLE_BUTTON (#{tapped})')
+                        wait_timer = Timer(3.2, count=3).start()
+                    else:
+                        wait_timer = Timer(0.6, count=1).start()
+                    continue
                 if tapped > 0 and squad_swaps < len(SIDE_PORTRAITS):
                     time.sleep(0.8)
                     self.device.screenshot()
@@ -1130,20 +1174,18 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         if not self.is_in_main():
             self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=1.0)
         # Opportunistically open any reward chest spawned by solving the puzzle
-        opened_chest = False
-        if self.is_in_main() and self.interact_row(CHEST_INTERACTIONS) is not None:
-            logger.info(f'Puzzle {desc}: opening spawned reward chest')
-            self.chest_open(stop)
-            opened_chest = True
+        opened_chest = self._open_puzzle_reward_chest(stop, desc)
         if tapped:
             if not opened_chest and self.is_in_main() and is_puzzle_button_ready(self.device.image):
                 if self._try_puzzle_grid_slots(desc):
                     self.device.screenshot()
-                    if self.is_in_main() and self.interact_row(CHEST_INTERACTIONS) is not None:
-                        logger.info(f'Puzzle {desc}: opening spawned reward chest after grid solve')
-                        self.chest_open(stop)
-                        opened_chest = True
+                    opened_chest = self._open_puzzle_reward_chest(stop, desc)
             if opened_chest or not self.is_in_main() or not is_puzzle_button_ready(self.device.image):
+                # Give freshly solved puzzle chest 0.9s to materialize if not opened yet
+                if not opened_chest and self.is_in_main():
+                    time.sleep(0.9)
+                    self.device.screenshot()
+                    self._open_puzzle_reward_chest(stop, desc)
                 self.collected_counts['puzzle'] += 1
                 return DONE
             elem = meta['element'] if meta else 'matching'
@@ -1153,6 +1195,11 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             )
             return SKIP
         if saw_hint:
+            if self._try_puzzle_grid_slots(desc):
+                self.device.screenshot()
+                self._open_puzzle_reward_chest(stop, desc)
+                self.collected_counts['puzzle'] += 1
+                return DONE
             elem = meta['element'] if meta else 'matching'
             logger.info(
                 f'Puzzle {desc}: hint seen without ready golden halo (may require {elem} kibo), skipping'
