@@ -26,6 +26,15 @@ STORY_SUMMARY_SKIP = '跳过剧情'
 OCR_CLICK_BLANK = Ocr((540, 650, 740, 712), name='OCR_CLICK_BLANK')
 CLICK_BLANK_CONTINUE = ClickButton((560, 660, 720, 700), name='CLICK_BLANK_CONTINUE')
 CLICK_BLANK_TOKENS = ('点击空白处继续', '点击空白处关闭')
+# Wild Kibo Egg obtained full-screen starburst splash (live-calibrated 2026-12-06: '获得!' + '稀有的恩赞奇波蛋',
+# no '点击空白处继续' text, dismissed by tapping blank area)
+OCR_EGG_OBTAINED_TITLE = Ocr((570, 110, 720, 180), name='OCR_EGG_OBTAINED_TITLE')
+OCR_EGG_OBTAINED_NAME = Ocr((460, 495, 820, 548), name='OCR_EGG_OBTAINED_NAME')
+# Open-world minigame intro drawer (live-calibrated 2026-12-06 on 奇波好伙伴: right translucent panel with
+# '奖励条件', bottom '开始', and white top-right X at (1213, 13, 1263, 60) that MENU_CLOSE misses on light sky)
+OCR_MINIGAME_REWARD = Ocr((785, 270, 910, 315), name='OCR_MINIGAME_REWARD')
+OCR_MINIGAME_START = Ocr((940, 642, 1070, 695), name='OCR_MINIGAME_START')
+MINIGAME_INTRO_CLOSE = ClickButton((1218, 18, 1258, 56), name='MINIGAME_INTRO_CLOSE')
 # 冒险地图 (bigmap exploration detail overlay) & 山谷/城邦秘藏 reward modal:
 # Top-left 冒险地图 badge toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right (1222, 24, 1254, 56)
 OCR_ADVENTURE_MAP = Ocr((48, 20, 175, 62), name='OCR_ADVENTURE_MAP')
@@ -263,12 +272,15 @@ class PopupHandler(ModuleBase):
 
     @cached_property
     def click_blank_timer(self):
-        return Timer(3.0)
+        return Timer(1.8)
 
     def handle_click_blank(self, interval=2):
         """
-        Dismiss full-screen book/license/reward overlays that only show '点击空白处继续' at bottom-center
-        and have no top-right X (e.g. 普罗米利亚奇波乘骑天赋 unlocked right after crafting a mount saddle).
+        Dismiss full-screen reward/egg/license overlays and open-world minigame intro drawers that have no
+        standard page_menu/GET_REWARD template:
+        1. Bottom-center '点击空白处继续' / '点击空白处关闭' overlays (e.g. mount saddle license).
+        2. Wild Kibo Egg obtained splash ('获得!' at top-center + '...奇波蛋' pill at bottom-center).
+        3. Open-world minigame intro drawer ('奖励条件' + '开始', closed via top-right white X).
 
         Returns:
             bool: If clicked
@@ -276,11 +288,28 @@ class PopupHandler(ModuleBase):
         if not self.click_blank_timer.reached():
             return False
         self.click_blank_timer.reset()
-        text = OCR_CLICK_BLANK.ocr_single_line(self.device.image).replace(' ', '')
+        img = self.device.image
+        text = OCR_CLICK_BLANK.ocr_single_line(img).replace(' ', '')
         if any(tok in text for tok in CLICK_BLANK_TOKENS):
             if self.click_interval(CLICK_BLANK_CONTINUE, interval=interval):
                 logger.info(f'Dismiss click-blank overlay: {text}')
                 return True
+        # Wild Kibo Egg obtained starburst splash (获得! + 稀有的...奇波蛋)
+        egg_title = OCR_EGG_OBTAINED_TITLE.ocr_single_line(img).replace(' ', '')
+        if '获得' in egg_title:
+            egg_name = OCR_EGG_OBTAINED_NAME.ocr_single_line(img).replace(' ', '')
+            if '蛋' in egg_name or '奇波' in egg_name:
+                if self.click_interval(CLICK_BLANK_CONTINUE, interval=interval):
+                    logger.info(f'Dismiss wild Kibo egg obtained splash: {egg_name}')
+                    return True
+        # Open-world minigame intro drawer (奖励条件 + 开始, e.g. 奇波好伙伴)
+        reward_hdr = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
+        if '奖励条件' in reward_hdr:
+            start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
+            if '开始' in start_lbl:
+                if self.click_interval(MINIGAME_INTRO_CLOSE, interval=interval):
+                    logger.info('Dismiss open-world minigame intro drawer via top-right X')
+                    return True
         return False
 
     @cached_property

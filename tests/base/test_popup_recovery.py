@@ -58,3 +58,26 @@ class TestMainPageAndRecovery:
         assert main.handle_adventure_map() is True
         assert clicks == ['PUZZLE_GRID_CLOSE']
         assert backs == [1]
+
+    @image('base/world_day.webp')
+    def test_handle_click_blank_dismisses_wild_egg_obtained_splash(self, main: UI, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+        monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(popup_mod.OCR_EGG_OBTAINED_TITLE, 'ocr_single_line', lambda img: '获得!')
+        monkeypatch.setattr(popup_mod.OCR_EGG_OBTAINED_NAME, 'ocr_single_line', lambda img: '稀有的恩赞奇波蛋')
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks == ['CLICK_BLANK_CONTINUE']
+
+    @image('base/world_day.webp')
+    def test_handle_click_blank_dismisses_minigame_intro_drawer(self, main: UI, monkeypatch):
+        clicks = []
+        monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
+        monkeypatch.setattr(popup_mod.OCR_CLICK_BLANK, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(popup_mod.OCR_EGG_OBTAINED_TITLE, 'ocr_single_line', lambda img: '')
+        monkeypatch.setattr(popup_mod.OCR_MINIGAME_REWARD, 'ocr_single_line', lambda img: '奖励条件')
+        monkeypatch.setattr(popup_mod.OCR_MINIGAME_START, 'ocr_single_line', lambda img: '开始')
+        main.click_blank_timer.clear()
+        assert main.handle_click_blank() is True
+        assert clicks == ['MINIGAME_INTRO_CLOSE']

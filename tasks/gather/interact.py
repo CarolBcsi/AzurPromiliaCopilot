@@ -182,9 +182,14 @@ class GatherInteract(UI):
         taps = 0
         # The toast of the node before, e.g. two 岚灵花 side by side, has to go before this one counts
         stale = False
+        # Picking up a wild Kibo egg shows a full-screen '获得!' splash with no left-side toast
+        saw_popup = False
         for _ in self.loop():
             # End
             if taps:
+                if saw_popup and self.is_in_main():
+                    logger.info(f'Gathered {names} (popup dismissed)')
+                    return 'done'
                 shown = self.gather_toast(names)
                 if stale:
                     stale = shown
@@ -206,6 +211,7 @@ class GatherInteract(UI):
 
             if not self.is_in_main():
                 if self.ui_additional():
+                    saw_popup = True
                     continue
                 continue
             rows = self.gather_rows()
