@@ -4,6 +4,7 @@ AzurPromiliaData (`assets/map/explore_extra.json`):
 - `reborn_egg_targets(plane)`: 98 respawning wild Kibo Egg nests (world_reborn_pos groups 1501 & 1502)
 - `reborn_chest_targets(plane)`: 97 daily-respawning Silver Chest / Mimic spots (groups 1007..1012, 1020..1023)
 - `scenic_targets(plane)`: 18 Scenic Photo Points (`景观点`, explore.json exploreType=4)
+- `facility_targets(plane)`: 35 World Exploration Facilities (`建造增效设施`, explore.json exploreType=2)
 - `puzzle_spawner_meta(spawner_id)`: element attribute & blueprint metadata for map puzzles
 """
 import json
@@ -113,6 +114,47 @@ def scenic_targets(plane) -> list[RouteTarget]:
             reborn='',
         ))
     return out
+
+
+def facility_targets(plane) -> list[RouteTarget]:
+    """
+    World Exploration Facilities (`建造增效设施`, explore.json exploreType=2, 15 EXP each):
+    19 on 新芽山谷 (100000) and 16 on 弗利斯城邦 (101000). Never respawn (`reborn=''`).
+    """
+    pid = _pid(plane)
+    rows = load_explore_extra().get('facilities', {}).get(str(pid), ())
+    out = []
+    for x, z, y, oid, explore_id, area_id, spawner_id, _cid, _gid, _mat in rows:
+        out.append(RouteTarget(
+            position=(float(x), float(z)),
+            kind='facility',
+            object_id=int(oid),
+            spawner=int(spawner_id),
+            plane=pid,
+            height=float(y),
+            region=int(area_id),
+            ref=int(explore_id),
+            reborn='',
+        ))
+    return out
+
+
+def facility_materials(plane, object_id: int) -> list[tuple[int, int]]:
+    """
+    Return the Lv.1 build/repair material list `[(item_id, count), ...]` for a world facility.
+    Only common farmable world materials (wood/stone/ore/fiber); zero premium currency.
+    """
+    pid = _pid(plane)
+    for row in load_explore_extra().get('facilities', {}).get(str(pid), ()):
+        if int(row[3]) == int(object_id):
+            mat_str = str(row[9] or '')
+            out = []
+            for part in mat_str.split('|'):
+                segs = part.split('#')
+                if len(segs) == 3 and segs[1].isdigit() and segs[2].isdigit():
+                    out.append((int(segs[1]), int(segs[2])))
+            return out
+    return []
 
 
 def puzzle_spawner_meta(spawner_id: int) -> Optional[dict]:

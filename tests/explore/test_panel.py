@@ -170,3 +170,104 @@ class TestExplorePanelParsers:
         assert [s.region_cn for s in stats] == regions
         claimed = panel_mod.claim_explore_rewards(wc, 101000)
         assert claimed == 2
+
+
+class TestWorldFacilities:
+    def test_facility_targets_and_materials_complete(self):
+        from tasks.explore.collectibles import parse_facility_cost_ratios
+        from tasks.map.route.extra import facility_materials, facility_targets
+
+        t100 = facility_targets(100000)
+        t101 = facility_targets(101000)
+        assert len(t100) == 19
+        assert len(t101) == 16
+        assert all(t.kind == 'facility' and t.reborn == '' for t in t100 + t101)
+        mats = facility_materials(100000, t100[0].object_id)
+        assert mats and all(iid > 0 and cnt > 0 for iid, cnt in mats)
+
+        assert parse_facility_cost_ratios(['4.8万/10', '1.5万/10']) == [(48000, 10), (15000, 10)]
+        assert parse_facility_cost_ratios(['12/20', '3.2k/50']) == [(12, 20), (3200, 50)]
+
+    def test_collect_facility_builds_and_skips_shortage(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from tasks.explore import collectibles as col_mod
+        from tasks.map.route.extra import facility_targets
+        from tasks.map.route.planner import RouteStop
+        from tasks.map.world.world import DONE, FAILED, SKIP
+
+        target = facility_targets(100000)[0]
+        stop = RouteStop(position=target.position, kind='facility', target=target)
+
+        def _run_case(title: str, action: str, cost_lines: list[str]):
+            state = {'in_main': True, 'clicks': []}
+
+            class _FakeDev:
+                image = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+                def click(self, btn):
+                    name = getattr(btn, 'name', str(btn))
+                    state['clicks'].append(name)
+                    if name == 'INTERACT_BUILD':
+                        state['in_main'] = False
+                    elif name == col_mod.FACILITY_BUILD_BUTTON.name:
+                        state['in_main'] = True
+
+            wc = col_mod.WorldCollectibles.__new__(col_mod.WorldCollectibles)
+            wc.device = _FakeDev()
+            wc.nav_mounted = False
+            wc.collected_counts = {cat: 0 for cat in col_mod.ALL_EXPLORE_CATEGORIES}
+            wc.is_in_main = lambda: state['in_main']
+            wc.ui_additional = lambda: False
+            wc.close_overlay_to_main = lambda **kw: (state.update(in_main=True) or True)
+            wc.loop = lambda timeout=10: iter(range(12))
+
+            monkeypatch.setattr(
+                col_mod.OCR_EGG_PROMPT,
+                'detect_and_ocr',
+                lambda img: [SimpleNamespace(ocr_text='建造', button=SimpleNamespace(name='INTERACT_BUILD'))]
+                if state['in_main']
+                else [],
+            )
+            monkeypatch.setattr(col_mod.OCR_FACILITY_TITLE, 'ocr_single_line', lambda img: title)
+            monkeypatch.setattr(col_mod.OCR_FACILITY_ACTION, 'ocr_single_line', lambda img: action)
+            monkeypatch.setattr(
+                col_mod.OCR_FACILITY_COSTS,
+                'detect_and_ocr',
+                lambda img: [SimpleNamespace(ocr_text=t) for t in cost_lines],
+            )
+            res = wc.collect_facility(stop)
+            return res, state['clicks'], wc.collected_counts['facility']
+
+        # 1. Sufficient materials -> builds cleanly and counts +1
+        res, clicks, cnt = _run_case('建造增效设施', '建造', ['4.8万/10', '1.5万/10'])
+        assert res == DONE and cnt == 1
+        assert col_mod.FACILITY_BUILD_BUTTON.name in clicks
+
+        # 2. Insufficient materials -> skips safely without clicking build button
+        res2, clicks2, cnt2 = _run_case('建造增效设施', '建造', ['5/40', '1.5万/10'])
+        assert res2 == SKIP and cnt2 == 0
+        assert col_mod.FACILITY_BUILD_BUTTON.name not in clicks2
+
+        # 3. Unexpected premium currency dialog -> aborts FAILED without clicking build button
+        res3, clicks3, cnt3 = _run_case('秘虹晶购买', '购买', [])
+        assert res3 == FAILED and cnt3 == 0
+        assert col_mod.FACILITY_BUILD_BUTTON.name not in clicks3
+
+    def test_reconcile_reopens_stale_facilities(self, tmp_path):
+        from tasks.map.route.extra import facility_targets
+
+        rec = RouteRecord(ConfigFile('apc', 'route', folder=str(tmp_path)))
+        wolf_facs = [t for t in facility_targets(100000) if t.region == 100004]
+        assert len(wolf_facs) == 4
+        for t in wolf_facs:
+            rec.done(t)
+        stats = [
+            RegionExploreStats(
+                plane=100000, region_id=100004, region_cn='狼嚎平原', percent=80,
+                facilities=(1, 4),
+            ),
+        ]
+        reopened = reconcile_route_record(rec, stats)
+        assert reopened == {'facility': 4}
+        assert all(rec.available(t) for t in wolf_facs)

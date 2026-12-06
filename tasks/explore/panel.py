@@ -27,7 +27,7 @@ from tasks.explore.collectibles import (
     PUZZLE_OBJECT_KINDS,
 )
 from tasks.map.keywords import MapPlane, MapRegion
-from tasks.map.route.extra import scenic_targets
+from tasks.map.route.extra import facility_targets, scenic_targets
 from tasks.map.route.target import select_targets
 
 # 1280x720 Adventure Map / 探索度 panel controls (live-calibrated 2026-12-06)
@@ -151,8 +151,14 @@ class RegionExploreStats:
     def incomplete_collectible_categories(self) -> List[str]:
         """Collectible categories handled by WorldCollectibles that are still `< 100%` in-game."""
         out = []
-        for cat in ('scenic', 'astraxiom', 'wumi', 'puzzle'):
-            pair = getattr(self, cat)
+        for cat, field in (
+            ('scenic', 'scenic'),
+            ('astraxiom', 'astraxiom'),
+            ('wumi', 'wumi'),
+            ('puzzle', 'puzzle'),
+            ('facility', 'facilities'),
+        ):
+            pair = getattr(self, field)
             if pair is not None and pair[0] < pair[1]:
                 out.append(cat)
         return out
@@ -175,6 +181,8 @@ def _region_targets_for_category(plane: int, region_id: int, category: str) -> l
     pid = MapPlane.find(plane).id
     if category == 'scenic':
         return [t for t in scenic_targets(pid) if t.region == region_id]
+    if category == 'facility':
+        return [t for t in facility_targets(pid) if t.region == region_id]
     if category == 'puzzle':
         return [t for t in select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS)) if t.region == region_id]
     return [t for t in select_targets(pid, categories=[category]) if t.region == region_id]
@@ -197,7 +205,8 @@ def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> 
         if st.region_id is None:
             continue
         for cat in st.incomplete_collectible_categories():
-            official_done, official_total = getattr(st, cat)
+            field = 'facilities' if cat == 'facility' else cat
+            official_done, official_total = getattr(st, field)
             missing_in_game = official_total - official_done
             targets = _region_targets_for_category(st.plane, st.region_id, cat)
             if not targets:

@@ -59,7 +59,13 @@ from tasks.map.keywords import (
     WorldInteraction_10031,
 )
 from tasks.map.keywords.classes import closed_gates
-from tasks.map.route.extra import puzzle_spawner_meta, reborn_egg_targets, scenic_targets
+from tasks.map.route.extra import (
+    facility_materials,
+    facility_targets,
+    puzzle_spawner_meta,
+    reborn_egg_targets,
+    scenic_targets,
+)
 from tasks.map.route.planner import plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
@@ -75,7 +81,7 @@ DEFAULT_CATEGORIES = ('astraxiom', 'wumi', 'readable')
 PROGRESS_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'chest')
 # Full open-world exploration categories supported by WorldExplore (including map puzzles, scenic points, wild eggs)
 PUZZLE_OBJECT_KINDS = ('kibo_puzzle', 'spirit_puzzle', 'creature_puzzle')
-ALL_EXPLORE_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'kibo_egg', 'chest')
+ALL_EXPLORE_CATEGORIES = ('astraxiom', 'wumi', 'readable', 'scenic', 'puzzle', 'facility', 'kibo_egg', 'chest')
 
 # Ground-only safety bounds when 3D flight is unavailable (matches Chest's conservative filter)
 COLLECTIBLE_HEIGHT_LIMIT = CHEST_HEIGHT_LIMIT
@@ -95,6 +101,7 @@ WUMI_THRESHOLD = 1.8
 SCENIC_THRESHOLD = 0.8
 EGG_THRESHOLD = 0.8
 PUZZLE_THRESHOLD = 2.5
+FACILITY_THRESHOLD = 3.5
 
 # Book / note / tablet reader overlay close button (live-verified on 1280x720 兽人村民写给朋友的字条):
 # dark circular disc with a white 4-point star X; Android KEY_BACK is ignored on this overlay.
@@ -127,6 +134,14 @@ PUZZLE_GRID_SLOTS = tuple(
     for idx, (cx, cy) in enumerate(PUZZLE_GRID_CENTERS, start=1)
 )
 OCR_EGG_PROMPT = Ocr((720, 150, 1080, 560), name='OCR_EGG_PROMPT')
+# World Exploration Facility build/repair card (`建造增效设施`, live-calibrated 2026-12-06 on 1280x720):
+# Interact row on page_main shows `建造`; clicking opens the right-side parchment card titled `建造增效设施`,
+# material ratios like `4.8万/10` at y=545..582, and the dark pill button `建造` at (835, 625, 1140, 675).
+OCR_FACILITY_TITLE = Ocr((800, 44, 960, 86), name='OCR_FACILITY_TITLE')
+OCR_FACILITY_COSTS = Ocr((815, 535, 1165, 590), name='OCR_FACILITY_COSTS')
+OCR_FACILITY_ACTION = Ocr((820, 615, 1155, 682), name='OCR_FACILITY_ACTION')
+FACILITY_BUILD_BUTTON = ClickButton((860, 632, 1115, 668), name='FACILITY_BUILD_BUTTON')
+_FACILITY_COST_RE = re.compile(r'([0-9]+(?:\.[0-9]+)?)\s*([万wWkKmM])?\s*[/／]\s*([0-9]+(?:\.[0-9]+)?)\s*([万wWkKmM])?')
 # Vertical climb thresholds for 3D leg prioritization (metres)
 EXTREME_CLIMB_METRES = 60.0
 CLIMB_SPEED_MPS = 3.0
@@ -186,6 +201,7 @@ COLLECTIBLE_EXPLORE_EXP = {
     'astraxiom': 15,
     'wumi': 15,
     'scenic': 10,
+    'facility': 15,
     'puzzle': 10,
     'kibo_puzzle': 10,
     'spirit_puzzle': 10,
@@ -322,6 +338,22 @@ def is_book_reader_close_button(image) -> bool:
         return False
     white_outer = int(((outer[:, 0] > 205) & (outer[:, 1] > 205) & (outer[:, 2] > 205)).sum())
     return white_outer < 120
+
+
+def parse_facility_cost_ratios(lines) -> list[tuple[int, int]]:
+    """
+    Parse material ratio pills from the `建造增效设施` card (e.g. `['4.8万/10', '1.5万/10']`
+    -> `[(48000, 10), (15000, 10)]`). Returns `(have, need)` integer pairs.
+    """
+    mult = {'万': 10_000, 'w': 10_000, 'W': 10_000, 'k': 1_000, 'K': 1_000, 'm': 1_000_000, 'M': 1_000_000}
+    out = []
+    for raw in lines:
+        for m in _FACILITY_COST_RE.finditer(str(raw or '').replace(' ', '')):
+            h_val = float(m.group(1)) * mult.get(m.group(2) or '', 1)
+            n_val = float(m.group(3)) * mult.get(m.group(4) or '', 1)
+            if n_val > 0:
+                out.append((int(round(h_val)), int(round(n_val))))
+    return out
 
 
 def is_scenic_camera_shutter(image) -> bool:
@@ -681,6 +713,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             return EGG_THRESHOLD
         if kind in PUZZLE_OBJECT_KINDS or kind == 'puzzle':
             return PUZZLE_THRESHOLD
+        if kind == 'facility':
+            return FACILITY_THRESHOLD
         return super().route_threshold(stop)
 
     def collectible_flight_enabled(self, plane) -> bool:
@@ -728,6 +762,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
                 obj_cats.extend(PUZZLE_OBJECT_KINDS)
             elif cat == 'scenic':
                 selected.extend(scenic_targets(pid))
+            elif cat == 'facility':
+                selected.extend(facility_targets(pid))
             elif cat == 'kibo_egg':
                 obj_cats.append('kibo_egg')
                 selected.extend(reborn_egg_targets(pid))
@@ -1743,6 +1779,166 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
         self.collected_counts['puzzle'] += 1
         return DONE
 
+    def collect_facility(self, stop) -> str:
+        """
+        Build/repair a World Exploration Facility (`建造增效设施`, exploreType=2, 15 EXP each,
+        interactRange=7.5 m). Pure screenshot-driven ALAS/SRC state machine (zero time.sleep):
+        1. Dismounts on arrival, checks the interact column for `建造` / `修复` (if absent even
+           after a short nudge, the facility is already built -> DONE).
+        2. Opens the `建造增效设施` parchment card and waits for the bottom `建造` action pill
+           to finish fading in.
+        3. Verifies header is `建造增效设施` (zero premium currency) and parses material ratio pills
+           (`have/need`, incl. `万`/`k` suffixes): if any material is short (`have < need`) or the
+           action text says `材料不足`, closes cleanly and returns `SKIP` without marking DONE.
+        4. Clicks `建造`, waits for the build overlay/cutscene to return cleanly to `page_main`,
+           and returns `DONE`.
+        """
+        logger.info(f'Collect facility at {stop}')
+        if hasattr(self, 'mount_set') and getattr(self, 'nav_mounted', False):
+            self.mount_set(False)
+        if stop.target is not None:
+            mats = facility_materials(stop.target.plane, stop.target.object_id)
+            if mats:
+                logger.info(f'Facility {stop.target.object_id} Lv1 materials: {mats}')
+
+        wait_timer = Timer(2.5, count=3).start()
+        retap_timer = Timer(self.COLLECT_RETAP)
+        tapped = 0
+        opened_card = False
+        nudged = False
+        already_built = False
+
+        for _ in self.loop(timeout=18):
+            if not self.is_in_main():
+                opened_card = True
+                break
+            build_btn = None
+            for res in OCR_EGG_PROMPT.detect_and_ocr(self.device.image):
+                txt = res.ocr_text.replace(' ', '')
+                if txt in ('建造', '修复') or ('建造' in txt and len(txt) <= 6) or ('修复' in txt and len(txt) <= 6):
+                    build_btn = res.button
+                    break
+                if any(k in txt for k in ('管理', '升级', '收取', '派驻', '增效')) and len(txt) <= 8:
+                    already_built = True
+            if build_btn is not None:
+                if tapped and not retap_timer.reached():
+                    continue
+                if tapped >= self.COLLECT_TAPS:
+                    logger.warning(f'Facility at {stop}: 建造 interact row stays after {tapped} taps')
+                    return FAILED
+                self.device.click(build_btn)
+                tapped += 1
+                retap_timer.reset()
+                continue
+            if wait_timer.reached():
+                if already_built:
+                    logger.info(f'Facility at {stop}: already built (management row shown)')
+                    return DONE
+                if not nudged and hasattr(self, 'goto'):
+                    nudged = True
+                    here = getattr(getattr(self, 'minimap', None), 'position', None)
+                    if here is not None and 1.5 < math.dist(here, stop.position) <= 6.5:
+                        from tasks.map.control.waypoint import Waypoint
+                        logger.info(f'Facility at {stop}: nudging {math.dist(here, stop.position):.1f}m closer')
+                        self._nudge_goto(Waypoint(tuple(stop.position), threshold=1.5, speed='walk', timeout=6.0))
+                        wait_timer = Timer(2.0, count=2).start()
+                        continue
+                break
+
+        if not opened_card and self.is_in_main():
+            here = getattr(getattr(self, 'minimap', None), 'position', None)
+            if here is not None and math.dist(here, stop.position) > 5.0:
+                logger.warning(
+                    f'Facility at {stop}: no 建造 row while still {math.dist(here, stop.position):.1f}m away, FAILED'
+                )
+                return FAILED
+            logger.info(f'Facility at {stop}: no 建造 prompt at site, already built')
+            return DONE
+
+        # Inside the `建造增效设施` overlay: wait for fade-in, verify materials, click `建造`, wait for completion
+        build_taps = 0
+        build_click_timer = Timer(2.5)
+        card_wait = Timer(4.5, count=5).start()
+        settled_card = False
+        insufficient = False
+
+        for _ in self.loop(timeout=24):
+            if self.is_in_main():
+                break
+            title_txt = OCR_FACILITY_TITLE.ocr_single_line(self.device.image).replace(' ', '')
+            action_txt = OCR_FACILITY_ACTION.ocr_single_line(self.device.image).replace(' ', '')
+
+            # Reject any unexpected dialog mentioning premium currency
+            if any(bad in title_txt or bad in action_txt for bad in ('秘虹晶', '购买', '抽取', '放生')):
+                logger.warning(f'Facility at {stop}: unexpected dialog ({title_txt!r} / {action_txt!r}), aborting')
+                self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
+                return FAILED
+
+            if '不足' in action_txt:
+                logger.info(f'Facility at {stop}: insufficient materials ({action_txt!r}), skipping')
+                insufficient = True
+                break
+
+            if '已建造' in title_txt:
+                logger.info(f'Facility at {stop}: build confirmed ({title_txt!r})')
+                if build_taps == 0:
+                    build_taps = 1
+                break
+
+            is_facility_card = (
+                ('建造' in title_txt or '增效' in title_txt)
+                and ('建造' in action_txt or '修复' in action_txt)
+            )
+            if is_facility_card:
+                if not settled_card:
+                    # Wait one extra screenshot after action pill appears so material ratio text finishes fading in
+                    settled_card = True
+                    continue
+                cost_lines = [r.ocr_text for r in OCR_FACILITY_COSTS.detect_and_ocr(self.device.image)]
+                ratios = parse_facility_cost_ratios(cost_lines)
+                short = [(h, n) for h, n in ratios if h < n]
+                if short:
+                    logger.info(f'Facility at {stop}: material shortage {short} (all={ratios}), skipping')
+                    insufficient = True
+                    break
+                if build_taps < 2 and (build_taps == 0 or build_click_timer.reached()):
+                    build_taps += 1
+                    logger.info(
+                        f'Facility at {stop}: building ({title_txt}, costs={ratios}, tap #{build_taps})'
+                    )
+                    self.device.click(FACILITY_BUILD_BUTTON)
+                    build_click_timer.reset()
+                    card_wait = Timer(8.0, count=8).start()
+                elif build_taps >= 2 and build_click_timer.reached():
+                    break
+                continue
+
+            # Build cutscene / reward toast / post-build screen: dismiss once build was clicked
+            if build_taps > 0:
+                if self.ui_additional():
+                    continue
+                if card_wait.reached():
+                    break
+            elif card_wait.reached():
+                logger.warning(f'Facility at {stop}: build card did not settle ({title_txt!r} / {action_txt!r})')
+                break
+
+        if insufficient:
+            self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
+            return SKIP
+
+        if not self.is_in_main() and not self.close_overlay_to_main(
+            timeout=max(self.BOOK_CLOSE_TIMEOUT, 20.0),
+            settle=1.0,
+        ):
+            logger.warning(f'Facility at {stop}: build overlay/cutscene did not return to page_main')
+            return FAILED
+
+        if build_taps > 0:
+            self.collected_counts['facility'] += 1
+            return DONE
+        return FAILED
+
     def collect_stop(self, stop) -> str:
         """
         Dispatch a route stop to its category-specific collectible handler.
@@ -1756,6 +1952,8 @@ class WorldCollectibles(FieldWorldGuard, FieldCombat, ChestOpen):
             return self.collect_readable(stop)
         if kind == 'scenic':
             return self.collect_scenic(stop)
+        if kind == 'facility':
+            return self.collect_facility(stop)
         if kind == 'kibo_egg':
             return self.collect_kibo_egg(stop)
         if kind in PUZZLE_OBJECT_KINDS or kind == 'puzzle':
