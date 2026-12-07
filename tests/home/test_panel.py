@@ -100,6 +100,16 @@ class TestCookTabLayout:
         assert PanelTabs(4).get(main) == 0
         assert main.cook_tab_layout() == (4, 0)
 
+    def test_without_recent_wide_orange_pill_overlap(self):
+        # 84px-wide orange pill centred on 4-tab slot 0 (x=441 -> 399..483) spills 24px into 5-tab slots
+        # [363..423] & [459..519] (>150 px), so both PanelTabs(4) and PanelTabs(5) report active while OCR misses.
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        image[125:155, 399:483] = (255, 140, 40)
+        main = HomeCook(Config('template'), device=ScreenshotDevice(image))
+        assert PanelTabs(4).get(main) == 0
+        assert PanelTabs(5).get(main) != 'unknown'
+        assert main.cook_tab_layout() == (4, 0)
+
 
 class TestSelect:
     def test_on_its_tab(self, clock):

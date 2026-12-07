@@ -47,23 +47,44 @@ def cook_recipes():
 
 
 class HomeCook(ProductionPanel, HomeFeed):
+    def _max_tab_orange(self, count: int) -> int:
+        image = self.device.image
+        best = 0
+        for data in PanelTabs(count).state_list:
+            x1, y1, x2, y2 = data['check_button'].area
+            area = image[y1:y2, x1:x2].astype(int)
+            r, g, b = area[..., 0], area[..., 1], area[..., 2]
+            orange = int(((r - b > 70) & (r > 180) & (g > 90) & (g < 190)).sum())
+            if orange > best:
+                best = orange
+        return best
+
     def cook_tab_layout(self):
         """Return the number of visible tabs and the index of 全部."""
-        with_recent = PanelTabs(COOK_TABS).get(self) != 'unknown'
-        without_recent = PanelTabs(COOK_TABS_NO_RECENT).get(self) != 'unknown'
+        tabs5 = PanelTabs(COOK_TABS)
+        tabs4 = PanelTabs(COOK_TABS_NO_RECENT)
+        with_recent = tabs5.get(self) != 'unknown'
+        without_recent = tabs4.get(self) != 'unknown'
         if with_recent and not without_recent:
             return COOK_TABS, COOK_TAB_ALL
         if without_recent and not with_recent:
             return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT
 
         labels = OCR_COOK_TABS.detect_and_ocr(self.device.image)
-        if not any('近期' in label.ocr_text for label in labels):
-            for label in labels:
-                if '全部' in label.ocr_text:
-                    x = (label.box[0] + label.box[2]) / 2
-                    if x < 465:
-                        return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT
-                    break
+        if any('近期' in label.ocr_text for label in labels):
+            return COOK_TABS, COOK_TAB_ALL
+        for label in labels:
+            if '全部' in label.ocr_text:
+                x = (label.box[0] + label.box[2]) / 2
+                if x < 465:
+                    return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT
+                return COOK_TABS, COOK_TAB_ALL
+
+        if with_recent and without_recent:
+            # Wide active orange pill straddling the 12px window overlap while white-on-orange OCR missed:
+            # pick whichever layout's centered slot contains more orange highlight pixels.
+            if self._max_tab_orange(COOK_TABS_NO_RECENT) > self._max_tab_orange(COOK_TABS):
+                return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT
         return COOK_TABS, COOK_TAB_ALL
 
     def cook_select(self, name):

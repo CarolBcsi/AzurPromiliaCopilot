@@ -8,19 +8,27 @@ from assets.freebies.asset import (
     SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
+from module.ui.draggable_list import DragList
 from tasks.base.page import page_shop
 from tasks.base.ui import UI
 from tasks.shop.mall import LabelSwitch, label_luma
 
 # Bottom tabs that hold the packs: I 新星优荐 (monthly card, paid packs) and II 甄选星品 (初见赠礼, 启程补给,
 # 限时珍藏, 日常珍供). The others are cosmetics, the real-money top-up and currency exchanges.
-# BlueStacks / softer renderers degrade 13-15px template matching on these labels, so match via OCR + active gold pill luma.
+# BlueStacks / softer renderers degrade 13-15px template matching on these labels,
+# so match via OCR + active gold pill luma.
 SHOP_TAB_FEATURED_BOX = (120, 668, 260, 696)
 
 
 class ShopTabSwitch(LabelSwitch):
     def __init__(self):
-        super().__init__('ShopTab', area=(0, 660, 1280, 699), labels=('新星优荐', '甄选星品'), dark=True)
+        super().__init__(
+            'ShopTab',
+            area=(0, 660, 1280, 699),
+            labels=('新星优荐', '甄选星品'),
+            dark=True,
+            drag=DragList('SHOP_TAB_BAR', area=(150, 660, 1130, 699), direction='right'),
+        )
 
     def get(self, main):
         state = super().get(main)
@@ -45,10 +53,20 @@ class ShopTabSwitch(LabelSwitch):
             '新星优荐': SHOP_GOTO_FEATURED,
             '甄选星品': SHOP_GOTO_GIFT,
         }
-        if state in fallback:
-            main.device.click(fallback[state])
+        btn = fallback.get(state)
+        if btn is not None and (main.appear(btn) or bool(self.read(main))):
+            main.device.click(btn)
             return True
         return False
+
+    def handle_swipe(self, state, main):
+        if self.drag is None or state in self.read(main):
+            return False
+        if self.read(main) or main.appear(SHOP_GOTO_FEATURED) or main.appear(SHOP_GOTO_GIFT):
+            return False
+        # Bottom bar was scrolled right (e.g. after MALL_TAB visited 资源交换): scroll back to the left end
+        self.drag.drag(main, forward=False)
+        return True
 
 
 SHOP_TAB = ShopTabSwitch()

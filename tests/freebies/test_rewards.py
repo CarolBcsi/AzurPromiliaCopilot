@@ -140,7 +140,10 @@ class TestJourney:
 class TestShop:
     @image('freebies/shop_featured.webp')
     def test_featured(self, main: Freebies):
+        from tasks.freebies.shop import SHOP_TAB
+
         assert main.ui_get_current_page() == page_shop
+        assert SHOP_TAB.get(main) == '新星优荐'
         assert main.appear(SHOP_TAB_FEATURED_ON)
         assert main.appear(SHOP_GOTO_GIFT)
         assert not main.appear(SHOP_TAB_GIFT_ON)
@@ -151,12 +154,37 @@ class TestShop:
 
     @image('freebies/shop_daily_paid.webp')
     def test_paid_packs(self, main: Freebies):
+        from tasks.freebies.shop import SHOP_TAB
+
         # 日常珍供: paid packs carry red dots too, prices are never clicked
+        assert SHOP_TAB.get(main) == '甄选星品'
         assert main.appear(SHOP_TAB_GIFT_ON)
         assert main.appear(SHOP_GOTO_FEATURED)
         assert shop_sub_tab(main) == ['初见赠', '启程补', '限时珍', '日常珍']
         assert not main.appear(SHOP_FREE_CLAIM)
         assert not main.appear(SHOP_DAY_CLAIM)
+
+    def test_shop_tab_scrolled_right_swipes_back_left(self, monkeypatch):
+        from types import SimpleNamespace
+        import numpy as np
+        from tasks.freebies.shop import ShopTabSwitch
+
+        sw = ShopTabSwitch()
+        clicks = []
+        swipes = []
+        fake_main = SimpleNamespace(
+            device=SimpleNamespace(
+                image=np.zeros((720, 1280, 3), dtype=np.uint8),
+                click=lambda b: clicks.append(b),
+            ),
+            appear=lambda _btn: False,
+        )
+        monkeypatch.setattr(sw, 'read', lambda _m: {})
+        monkeypatch.setattr(sw.drag, 'drag', lambda _m, forward=True: swipes.append(forward))
+        assert sw.click('新星优荐', fake_main) is False
+        assert clicks == []
+        assert sw.handle_swipe('新星优荐', fake_main) is True
+        assert swipes == [False]
 
     @image('freebies/shop_free_pack.webp')
     def test_free_pack(self, main: Freebies):
