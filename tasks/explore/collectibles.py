@@ -3098,7 +3098,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         # 2. Always reconcile against cached ExplorePanelStore upfront (<5 ms) so false-positive `done`s
         # from any previous slice are reopened even when the cached snapshot is <2h old!
         if auto_calibrate and panel_store is not None:
-            reopened_cached = reconcile_from_panel_store(record, panel_store, planes=active_planes)
+            reopened_cached = reconcile_from_panel_store(
+                record, panel_store, planes=active_planes, reopen_done_min_age=4 * 3600.0
+            )
             if reopened_cached:
                 record.save()
 
@@ -3177,7 +3179,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     try:
                         stats = audit_plane_explore_panel(self, plane)
                         panel_store = ExplorePanelStore.for_config(self.config)
-                        reopened = reconcile_route_record(record, stats)
+                        reopened = reconcile_route_record(record, stats, reopen_done_min_age=4 * 3600.0)
                         reopened_cats = tuple(cat for cat in pure_categories if reopened.get(cat, 0) > 0)
                         if reopened_cats and not limit.reached():
                             logger.info(

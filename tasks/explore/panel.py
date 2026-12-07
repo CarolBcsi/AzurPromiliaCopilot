@@ -13,6 +13,7 @@ local `RouteRecord` already marked every target of that `(region_id, category)` 
 automatically reopens that sub-region's category so `WorldCollectibles` closes the gap to true 100%.
 """
 import re
+import time
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -241,6 +242,7 @@ def reconcile_route_record(
     reopen_chest_on_sub100: bool = True,
     region_ids: Optional[Iterable[int]] = None,
     sync_done_only: bool = False,
+    reopen_done_min_age: float = 0.0,
 ) -> Dict[str, int]:
     """
     Bidirectional closed-loop reconciliation between official in-game `探索度` counts and `RouteRecord`.
@@ -303,9 +305,13 @@ def reconcile_route_record(
             already_open = _open_explore_group_count(targets, record, cat)
             # Step 2: only if open + reopened-failed still < official missing count, reopen stale false-positive `done`s
             if already_open < missing_in_game:
+                now_ts = time.time()
                 for t in targets:
                     entry = record.entries.get(t.key)
                     if entry and (entry.get('status') == 'done' or entry.get('taken')):
+                        ent_age = now_ts - float(entry.get('time', 0.0) or 0.0)
+                        if reopen_done_min_age > 0.0 and ent_age < reopen_done_min_age:
+                            continue
                         record.entries.pop(t.key, None)
                         cleared += 1
             if cleared:
@@ -352,6 +358,7 @@ def reconcile_from_panel_store(
     reopen_chest_on_sub100: bool = True,
     region_ids: Optional[Iterable[int]] = None,
     sync_done_only: bool = False,
+    reopen_done_min_age: float = 0.0,
 ) -> Dict[str, int]:
     """
     Offline reconciliation of `record` against cached `ExplorePanelStore` snapshots (`< 5 ms`).
@@ -371,6 +378,7 @@ def reconcile_from_panel_store(
         reopen_chest_on_sub100=reopen_chest_on_sub100,
         region_ids=region_ids,
         sync_done_only=sync_done_only,
+        reopen_done_min_age=reopen_done_min_age,
     )
 
 
