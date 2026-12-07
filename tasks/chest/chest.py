@@ -317,7 +317,11 @@ class ChestOpen(WorldInteract, World):
         if not indicators:
             logger.info(f'Chest at {stop}: not there, opened before')
             return DONE
-        nearby = [i for i in indicators if not i.distance or i.distance <= 15]
+        max_up_dist = 65 if getattr(self, 'nav_fly_has_stamina', None) is False else 15
+        nearby = [
+            i for i in indicators
+            if not i.distance or i.distance <= (max_up_dist if i.side == 'up' else 15)
+        ]
         if not nearby:
             logger.info(f'Chest at {stop}: nearest indicator is far ({indicators[0]}), opened before')
             return DONE
@@ -328,17 +332,23 @@ class ChestOpen(WorldInteract, World):
                 return DONE
         if (
             ind.side == 'up'
-            and 0 < ind.distance <= 15
+            and 0 < ind.distance <= max_up_dist
             and hasattr(self, 'nav_fly_allowed')
             and self.nav_fly_allowed()
             and hasattr(self, 'fly_takeoff')
         ):
-            climb_s = min(max((ind.distance + 3.0) / 5.5, 1.5), 6.0)
+            climb_rate = 3.8 if ind.distance > 15 else 5.5
+            climb_cap = 22.0 if ind.distance > 15 else 6.0
+            climb_s = min(max((ind.distance + 3.0) / climb_rate, 1.5), climb_cap)
             logger.info(
                 f'Chest at {stop}: {ind} overhead, taking off and hover-climbing {climb_s:.1f}s to rooftop'
             )
             if self.fly_takeoff(climb_s=climb_s):
-                self.fly_land(dismount=True, quick=True, drop_height=1.0)
+                if ind.distance > 15 and hasattr(self, '_goto_fly'):
+                    stop_h = (stop.target.height or None) if stop.target is not None else None
+                    self._goto_fly(Waypoint(tuple(stop.position), threshold=0.95, height=stop_h), end=True)
+                else:
+                    self.fly_land(dismount=True, quick=True, drop_height=1.0)
                 if self.interact_until_gone(
                     CHEST_INTERACTIONS,
                     wait=self.CHEST_ROW_WAIT,
@@ -350,7 +360,7 @@ class ChestOpen(WorldInteract, World):
                     return DONE
             # If the chest STILL shows overhead, a balcony/awning roof directly above blocked vertical ascent:
             # step ~8 m outward into clear sky, climb higher, then fly horizontally onto the rooftop.
-            after_inds = [i for i in chest_indicators(self) if i.side == 'up' and 0 < i.distance <= 15]
+            after_inds = [i for i in chest_indicators(self) if i.side == 'up' and 0 < i.distance <= max_up_dist]
             if after_inds and hasattr(self, '_goto_fly') and hasattr(self, 'joystick'):
                 here = getattr(getattr(self, 'minimap', None), 'position', None)
                 cam = getattr(getattr(getattr(self, 'minimap', None), 'result', None), 'camera', None)
@@ -367,8 +377,10 @@ class ChestOpen(WorldInteract, World):
                 with self.joystick:
                     self.joystick.hold(away, 1.5, run=True)
                 stop_h = (stop.target.height or None) if stop.target is not None else None
-                if self.fly_takeoff(climb_s=min(climb_s + 1.5, 6.5)):
-                    self._goto_fly(Waypoint(tuple(stop.position), threshold=2.0, height=stop_h), end=True)
+                step_climb = min(climb_s + 1.5, 24.0 if max_up_dist > 15 else 6.5)
+                land_thresh = 0.95 if after_inds[0].distance > 15 else 2.0
+                if self.fly_takeoff(climb_s=step_climb):
+                    self._goto_fly(Waypoint(tuple(stop.position), threshold=land_thresh, height=stop_h), end=True)
                     if self.interact_until_gone(
                         CHEST_INTERACTIONS,
                         wait=self.CHEST_ROW_WAIT,
@@ -404,26 +416,41 @@ class ChestOpen(WorldInteract, World):
             and 0 <= ind.distance <= self.CHEST_NEAR
             and hasattr(self, 'field_fight')
         ):
-            # Visible chest right at our level with no interaction row is commonly red-sealed by a
-            # nearby monster camp: clear guarding enemies safely (FieldWorldGuard protects all shinies/kibos),
-            # walk back to the chest coordinate, and retry opening it.
-            logger.info(
-                f'Chest at {stop}: {ind} visible with no row (likely monster-sealed), clearing nearby camp'
-            )
-            fight_res = self.field_fight(provoke=True, timeout=45, shiny_action='abort')
-            if fight_res == 'win':
-                here = getattr(getattr(self, 'minimap', None), 'position', None)
-                if here is not None and math.dist(here, stop.position) > 1.3 and hasattr(self, 'goto'):
-                    self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.15, timeout=15.))
-                if self.interact_until_gone(
-                    CHEST_INTERACTIONS,
-                    wait=self.CHEST_ROW_WAIT,
-                    taps=self.CHEST_TAPS,
-                    retap=self.CHEST_RETAP,
-                ):
-                    logger.info(f'Chest opened at {stop} after clearing guarding monsters')
-                    self.chest_count += 1
-                    return DONE
+            # Stable double-read (`Read It Right`): confirm `0 <= distance <= CHEST_NEAR` on a fresh frame
+            # so a single-frame OCR truncation on a multi-storey tower (e.g. `19m` glitched to `1m`)
+            # never triggers a wasted 45 s field_fight.
+            confirmed_near = True
+            if getattr(getattr(self, 'device', None), 'is_cloud_web', False) or getattr(
+                getattr(self, 'device', None), 'serial', ''
+            ):
+                if hasattr(self.device, 'screenshot'):
+                    self.device.screenshot()
+                recheck = [
+                    i for i in chest_indicators(self)
+                    if i.side == '' and 0 <= (i.distance or 0) <= self.CHEST_NEAR
+                ]
+                confirmed_near = bool(recheck)
+            if confirmed_near:
+                # Visible chest right at our level with no interaction row is commonly red-sealed by a
+                # nearby monster camp: clear guarding enemies safely (FieldWorldGuard protects all shinies/kibos),
+                # walk back to the chest coordinate, and retry opening it.
+                logger.info(
+                    f'Chest at {stop}: {ind} visible with no row (likely monster-sealed), clearing nearby camp'
+                )
+                fight_res = self.field_fight(provoke=True, timeout=45, shiny_action='abort')
+                if fight_res == 'win':
+                    here = getattr(getattr(self, 'minimap', None), 'position', None)
+                    if here is not None and math.dist(here, stop.position) > 1.3 and hasattr(self, 'goto'):
+                        self.goto_no_chest_detour(Waypoint(tuple(stop.position), threshold=1.15, timeout=15.))
+                    if self.interact_until_gone(
+                        CHEST_INTERACTIONS,
+                        wait=self.CHEST_ROW_WAIT,
+                        taps=self.CHEST_TAPS,
+                        retap=self.CHEST_RETAP,
+                    ):
+                        logger.info(f'Chest opened at {stop} after clearing guarding monsters')
+                        self.chest_count += 1
+                        return DONE
         logger.warning(f'Chest at {stop}: {ind} but no row, out of reach')
         return FAILED
 
@@ -679,8 +706,8 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
             ExplorePanelStore,
             active_focus_text,
             build_region_plan,
+            group_targets_by_decisions,
             log_region_plan,
-            sort_legs_by_region_plan,
             sync_explore_dashboard,
         )
 
@@ -706,22 +733,30 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                 getattr(self, 'config', None), record, panel_store=panel_store,
                 focus_text=active_focus_text(plane, decisions),
             )
+            ordered_legs = []
+            unreachable = []
+            buckets = group_targets_by_decisions(plane, targets, decisions)
             if allow_flight:
-                open_air = [t for t in targets if not self.nav_has_roof_above(plane, t.position, t.height)]
-                covered = [t for t in targets if self.nav_has_roof_above(plane, t.position, t.height)]
                 aerial_tps = self.world_open_sky_teleports(plane, teleports)
-                if open_air and covered:
-                    plan = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
-                    cov_plan = plan_route(covered, teleports, plane=plane, walk=self.nav_walk(plane))
-                    plan.legs.extend(cov_plan.legs)
-                    plan.unreachable.extend(cov_plan.unreachable)
-                elif covered:
-                    plan = plan_route(covered, teleports, plane=plane, walk=self.nav_walk(plane))
-                else:
-                    plan = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
+                walk_mesh = None
+                for _dec, reg_targets in buckets:
+                    open_air = [t for t in reg_targets if not self.nav_has_roof_above(plane, t.position, t.height)]
+                    covered = [t for t in reg_targets if self.nav_has_roof_above(plane, t.position, t.height)]
+                    if open_air:
+                        p_open = plan_route(open_air, aerial_tps, plane=plane, walk=False, roads=False)
+                        ordered_legs.extend(sorted(p_open.legs, key=_leg_density, reverse=True))
+                        unreachable.extend(p_open.unreachable)
+                    if covered:
+                        if walk_mesh is None:
+                            walk_mesh = self.nav_walk(plane)
+                        p_cov = plan_route(covered, teleports, plane=plane, walk=walk_mesh)
+                        ordered_legs.extend(sorted(p_cov.legs, key=_leg_density, reverse=True))
+                        unreachable.extend(p_cov.unreachable)
             else:
-                plan = plan_route(targets, teleports, plane=plane)
-            ordered_legs = sort_legs_by_region_plan(plan.legs, decisions, _leg_density)
+                for _dec, reg_targets in buckets:
+                    p_reg = plan_route(reg_targets, teleports, plane=plane)
+                    ordered_legs.extend(sorted(p_reg.legs, key=_leg_density, reverse=True))
+                    unreachable.extend(p_reg.unreachable)
             kept, total_t = [], 0
             max_keep = need - self.chest_count + CHEST_SPARE
             for leg in ordered_legs:
@@ -729,7 +764,7 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
                     break
                 kept.append(leg)
                 total_t += len(leg.targets)
-            plan = RoutePlan(plane=plan.plane, legs=kept, unreachable=plan.unreachable)
+            plan = RoutePlan(plane=plane, legs=kept, unreachable=unreachable)
             prev_aerial = self._chest_aerial_pass
             self._chest_aerial_pass = allow_flight
             try:

@@ -129,3 +129,15 @@ def test_bilibili_and_channel_sdk_login_modals():
         assert login.handle_channel_sdk_login(rows=rows_unauth) is False
     with pytest.raises(RequestHumanTakeover):
         login.handle_channel_sdk_login(rows=rows_unauth)
+
+    # 5. Title-screen 开始旅程 OCR fallback taps LOGIN_START immediately and marks _login_start_clicked
+    clicked.clear()
+    login._login_start_clicked = False
+    rows_title = [
+        _ocr_row('371141.3371141', (10, 690, 260, 715)),
+        _ocr_row('开始旅程', (580, 530, 700, 570)),
+    ]
+    assert login.handle_channel_sdk_login(rows=rows_title) is True
+    assert login._login_start_clicked is True
+    assert len(clicked) == 1 and clicked[0].name == 'LOGIN_START'
+

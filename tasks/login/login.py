@@ -94,9 +94,8 @@ class Login(UI):
                         cy = (y1 + y2) // 2
                         cx = max(185, x1 - 18)
                         self.device.click(ClickButton((cx - 10, cy - 10, cx + 10, cy + 10), name='SDK_AGREE_CHECKBOX'))
-                    if hasattr(self.device, ' drag') or hasattr(self.device, 'swipe'):
-                        if hasattr(self.device, 'swipe'):
-                            self.device.swipe(SDK_AGREEMENT_SCROLL_START, SDK_AGREEMENT_SCROLL_END)
+                    if hasattr(self.device, 'swipe'):
+                        self.device.swipe(SDK_AGREEMENT_SCROLL_START, SDK_AGREEMENT_SCROLL_END)
                 self._sdk_agree_attempts = attempts + 1
                 logger.info('Accepting game / channel SDK User Agreement & Privacy Policy')
                 self.device.click(agree_btn)
@@ -139,6 +138,15 @@ class Login(UI):
                     self.device.click(r.button)
                     return True
 
+        # 4. Title-screen `开始旅程` text fallback (when fade animation or CloudWeb stream compression
+        # causes `LOGIN_START` template matching to miss on the first frame)
+        for _r, txt in zip(rows, texts):
+            if txt == '开始旅程' or ('开始旅程' in txt and len(txt) <= 8):
+                logger.info('Clicking title-screen 开始旅程 via OCR')
+                self.device.click(LOGIN_START)
+                self._login_start_clicked = True
+                return True
+
         return False
 
     def handle_app_login(self):
@@ -159,6 +167,7 @@ class Login(UI):
         sdk_timer = Timer(2.5).start()
         self._sdk_agree_attempts = 0
         self._sdk_unauth_frames = 0
+        self._login_start_clicked = False
         # The start label fades in and out on the title page, click the fixed
         # position when the title page itself has been there for a while
         title_timer = Timer(12, count=20)
@@ -220,20 +229,24 @@ class Login(UI):
 
             # Title page
             if self.appear_then_click(LOGIN_START, interval=5):
+                self._login_start_clicked = True
                 title_timer.clear()
                 continue
             # B服 (Bilibili SDK) & multi-channel SDK User Agreement / one-click saved-account login modal
-            if sdk_timer.reached():
+            # (skip heavy full-screen OCR once 开始旅程 was clicked and the title screen gave way to loading)
+            on_title = self.appear(LOGIN_AGE_RATING)
+            if sdk_timer.reached() and (not self._login_start_clicked or on_title):
                 sdk_timer.reset()
                 if self.handle_channel_sdk_login():
                     title_timer.clear()
                     continue
-            if self.appear(LOGIN_AGE_RATING):
+            if on_title:
                 if not title_timer.started():
                     title_timer.start()
                 if title_timer.reached():
                     logger.info('Title page without start label, click start anyway')
                     self.device.click(LOGIN_START)
+                    self._login_start_clicked = True
                     title_timer.reset()
                     continue
             else:

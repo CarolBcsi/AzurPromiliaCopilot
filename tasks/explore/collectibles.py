@@ -72,7 +72,7 @@ from tasks.map.route.extra import (
     scenic_targets,
     story_object_ids,
 )
-from tasks.map.route.planner import plan_route, route_points
+from tasks.map.route.planner import RoutePlan, plan_route, route_points
 from tasks.map.route.record import RouteRecord
 from tasks.map.route.roads import OFFROAD, load_roads
 from tasks.map.route.target import select_targets
@@ -2874,8 +2874,8 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             ExplorePanelStore,
             active_focus_text,
             build_region_plan,
+            group_targets_by_decisions,
             log_region_plan,
-            sort_legs_by_region_plan,
         )
 
         plane_obj = MapPlane.find(plane)
@@ -2906,29 +2906,34 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return None
             self._safe_update_dashboard(record, focus_text=focus)
             score_fn = lambda leg: collectible_leg_value(leg, record)  # noqa: E731
+            ordered_legs = []
+            unreachable = []
+            buckets = group_targets_by_decisions(pid, targets, decisions)
             if flying:
-                # Split open-air vs covered (cave/indoor roof=True) targets:
-                # open-air targets use direct 3D flight legs (`walk=False`), while covered targets plan
-                # along the 3D Recast NavMesh so `goto()` flies to the cave entrance and walks inside.
-                open_air = [t for t in targets if not self.nav_has_roof_above(pid, t.position, t.height)]
-                covered = [t for t in targets if self.nav_has_roof_above(pid, t.position, t.height)]
+                # Split open-air vs covered (cave/indoor/overhang roof=True) targets within each selected
+                # sub-region so routes execute strictly sub-region by sub-region without crossing borders.
                 aerial_tps = self.world_open_sky_teleports(pid, teleports)
-                if open_air and covered:
-                    plan = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
-                    covered_plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
-                    plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
-                    covered_plan.legs = sort_legs_by_region_plan(covered_plan.legs, decisions, score_fn)
-                    plan.legs.extend(covered_plan.legs)
-                    plan.unreachable.extend(covered_plan.unreachable)
-                elif covered:
-                    plan = plan_route(covered, teleports, walk=self.nav_walk(pid), plane=pid)
-                    plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
-                else:
-                    plan = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
-                    plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
+                walk_mesh = None
+                for _dec, reg_targets in buckets:
+                    open_air = [t for t in reg_targets if not self.nav_has_roof_above(pid, t.position, t.height)]
+                    covered = [t for t in reg_targets if self.nav_has_roof_above(pid, t.position, t.height)]
+                    if open_air:
+                        p_open = plan_route(open_air, aerial_tps, plane=pid, walk=False, roads=False)
+                        ordered_legs.extend(sorted(p_open.legs, key=score_fn, reverse=True))
+                        unreachable.extend(p_open.unreachable)
+                    if covered:
+                        if walk_mesh is None:
+                            walk_mesh = self.nav_walk(pid)
+                        p_cov = plan_route(covered, teleports, walk=walk_mesh, plane=pid)
+                        ordered_legs.extend(sorted(p_cov.legs, key=score_fn, reverse=True))
+                        unreachable.extend(p_cov.unreachable)
             else:
-                plan = plan_route(targets, teleports, walk=self.nav_walk(pid), plane=pid)
-                plan.legs = sort_legs_by_region_plan(plan.legs, decisions, score_fn)
+                walk_mesh = self.nav_walk(pid)
+                for _dec, reg_targets in buckets:
+                    p_reg = plan_route(reg_targets, teleports, walk=walk_mesh, plane=pid)
+                    ordered_legs.extend(sorted(p_reg.legs, key=score_fn, reverse=True))
+                    unreachable.extend(p_reg.unreachable)
+            plan = RoutePlan(plane=pid, legs=ordered_legs, unreachable=unreachable)
 
             prev = self._collect_aerial_pass
             prev_rec = self._active_route_record

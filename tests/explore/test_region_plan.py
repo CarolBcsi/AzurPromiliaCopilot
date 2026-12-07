@@ -171,3 +171,63 @@ def test_sync_explore_dashboard_uses_official_panel_and_live_focus(tmp_path):
     assert cfg.ExploreChallenge.pair[1] == 330
     assert cfg.ExploreOverall.Eta == '进行中: 雾叶密林(49% 剩6项)'
     assert cfg.ExploreOverall.Value > 0 and cfg.ExploreOverall.Total > 0
+
+
+def test_per_subregion_route_isolation_and_recessed_overhang_detection(monkeypatch):
+    from tasks.explore import collectibles as col
+    from tasks.explore.collectibles import WorldCollectibles
+    from tasks.explore.region_plan import build_region_plan, group_targets_by_decisions
+    from tasks.map.control.control import MapControl
+    from tasks.map.route.planner import RouteLeg, RoutePlan, RouteStop
+    from tasks.map.route.target import RouteTarget
+
+    # 1. Sub-region route planning strictly isolates buckets so #1 never bleeds into #3 across borders
+    t_mylin = RouteTarget((-460.0, 120.0), 'wumi', 11, 6021230, 100000, region=100002, height=123.0)
+    t_yifeng_a = RouteTarget((80.0, -340.0), 'astraxiom', 12, 8001700, 100000, region=100001, height=130.0)
+    t_yifeng_b = RouteTarget((90.0, -350.0), 'astraxiom', 13, 8001700, 100000, region=100001, height=132.0)
+    t_jiying = RouteTarget((-260.0, 376.0), 'astraxiom', 14, 8001700, 100000, region=100005, height=210.0)
+    all_targets = [t_jiying, t_yifeng_a, t_mylin, t_yifeng_b]
+
+    decisions = build_region_plan(100000, all_targets, region_mode='custom',
+                                  configured_regions=[100002, 100005, 100001])
+    buckets = group_targets_by_decisions(100000, all_targets, decisions)
+    assert [d.region_id for d, _ in buckets] == [100002, 100005, 100001]
+    assert [[t.object_id for t in ts] for _, ts in buckets] == [[11], [14], [12, 13]]
+
+    planned_batches = []
+
+    def fake_plan_route(targets, teleports, plane=None, walk=None, roads=True):
+        rids = [t.region for t in targets]
+        planned_batches.append((rids, walk))
+        leg = RouteLeg(
+            teleport=None,
+            stops=[RouteStop(position=t.position, kind=t.kind, target=t) for t in targets],
+            length=10.0,
+        )
+        return RoutePlan(plane=plane or 100000, legs=[leg], unreachable=[])
+
+    captured_legs = []
+    wc = WorldCollectibles.__new__(WorldCollectibles)
+    wc.world_teleports = lambda pid: ['tp']
+    wc.world_open_sky_teleports = lambda pid, tps=None: ['tp']
+    wc.collectible_targets = lambda pid, rec, categories=None, allow_flight=True, **kw: all_targets
+    wc.nav_has_roof_above = lambda pid, pos, h: False
+    wc.nav_walk = lambda pid: 'WALK'
+    wc.route_run = lambda plan, cb, **kw: captured_legs.extend(plan.legs) or None
+    wc.update_explore_dashboard = lambda rec, **kw: None
+    wc._collect_aerial_pass = False
+
+    monkeypatch.setattr(col, 'plan_route', fake_plan_route)
+    wc.collect_plane(100000, record=None, categories=('astraxiom', 'wumi'),
+                     allow_flight=True, region_mode='custom', regions=[100002, 100005, 100001])
+    assert planned_batches == [([100002], False), ([100005], False), ([100001, 100001], False)]
+    assert [[s.target.region for s in leg.stops] for leg in captured_legs] == [
+        [100002], [100005], [100001, 100001]
+    ]
+
+    # 2. Recessed under-overhang Wumi 2610144 (-697.1, -34.9, y=126.2 under y=131.6 shelf) is roof-covered,
+    #    whereas open clifftop Scenic 400339 (-258.4, 309.2, y=196.9) remains open-air.
+    mc = MapControl.__new__(MapControl)
+    assert mc.nav_has_roof_above(100000, (-697.1, -34.9), 126.2) is True
+    assert mc.nav_has_roof_above(100000, (-258.4, 309.2), 196.9) is False
+

@@ -348,3 +348,52 @@ class TestWorldChest:
         main.run()
         assert needs and needs[0][1] == 15
 
+    @image('base/world_day.webp')
+    def test_chest_open_spire_climb_and_double_read_guard(self, main: Chest, monkeypatch):
+        from tasks.chest.indicator import ChestIndicator
+        from tasks.map.route.target import RouteTarget
+        from tasks.map.world.world import DONE, FAILED
+
+        # 1. True flyer (`nav_fly_has_stamina = False`) climbs +36m multi-storey spire (`帝那图姆`)
+        #    with tight 0.95m drop-landing onto `stop.position` instead of ignoring >15m overhead chest
+        tgt = RouteTarget((-530.9, 499.6), 'chest', 3600049, 50000, 100000, region=100005, height=214.4)
+        stop = RouteStop(position=(-530.9, 499.6), kind='chest', target=tgt)
+        main.nav_fly_has_stamina = False
+        main.nav_fly_allowed = lambda *a, **kw: True
+        monkeypatch.setattr(
+            'tasks.chest.chest.chest_indicators',
+            lambda _: [ChestIndicator((662, 597), 36, 'up')],
+        )
+        main.interact_row = lambda *a, **kw: None
+        takeoffs, fly_wps = [], []
+        main.fly_takeoff = lambda climb_s=1.0: takeoffs.append(climb_s) or True
+        main._goto_fly = lambda wp, end=True: fly_wps.append((wp.position, wp.threshold, wp.height)) or ['arrive']
+        tries = {'n': 0}
+
+        def fake_interact(*a, **kw):
+            tries['n'] += 1
+            return tries['n'] >= 2
+
+        main.interact_until_gone = fake_interact
+        main.chest_count = 0
+        assert main.chest_open(stop) == DONE
+        assert main.chest_count == 1
+        assert takeoffs and takeoffs[0] > 9.0
+        assert fly_wps == [((-530.9, 499.6), 0.95, 214.4)]
+
+        # 2. Live double-read rejects single-frame `19m -> 1m` OCR truncation before 45s `field_fight`
+        frames = [
+            [ChestIndicator((662, 597), 1, '')],
+            [ChestIndicator((662, 597), 19, 'up')],
+        ]
+        monkeypatch.setattr('tasks.chest.chest.chest_indicators', lambda _: frames.pop(0) if frames else [])
+        main.interact_until_gone = lambda *a, **kw: False
+        main.minimap = type('M', (), {'position': (-530.9, 499.6)})()
+        monkeypatch.setattr(main.device, 'is_cloud_web', True, raising=False)
+        monkeypatch.setattr(main.device, 'screenshot', lambda: main.device.image, raising=False)
+        fights = []
+        main.field_fight = lambda **kw: fights.append(kw) or 'timeout'
+        assert main.chest_open(stop) == FAILED
+        assert fights == []
+
+

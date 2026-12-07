@@ -527,6 +527,44 @@ def log_region_plan(
         logger.info(f'  跳过未勾选子区域: {", ".join(excl_regs)}')
 
 
+def group_targets_by_decisions(
+    plane: int,
+    targets: Iterable,
+    decisions: Sequence[RegionDecision],
+) -> List[Tuple[Optional[RegionDecision], list]]:
+    """
+    Partition `targets` into ordered `(decision, bucket_targets)` pairs strictly following
+    selected `RegionDecision`s (`#1 -> #2 -> ...`).
+
+    Planning routes per sub-region bucket prevents greedy TSP chaining from crossing sub-region
+    borders (e.g. wandering from an 8-item收口 region into an adjacent 46-item region mid-leg).
+    Any unassigned boundary/synthetic target (`region == 0` on multi-region planes) attaches to
+    the first selected sub-region bucket so zero targets are dropped.
+    """
+    items = list(targets)
+    if not items:
+        return []
+    pid = MapPlane.find(plane).id
+    selected = [d for d in decisions if d.status == 'selected']
+    if not selected:
+        return [(None, items)]
+    if pid == 200000:
+        return [(selected[0], items)]
+
+    buckets: Dict[int, list] = {d.region_id: [] for d in selected}
+    unassigned: list = []
+    for t in items:
+        rid = int(getattr(t, 'region', 0) or 0)
+        if rid in buckets:
+            buckets[rid].append(t)
+        else:
+            unassigned.append(t)
+    if unassigned:
+        buckets[selected[0].region_id].extend(unassigned)
+
+    return [(d, buckets[d.region_id]) for d in selected if buckets.get(d.region_id)]
+
+
 def sort_legs_by_region_plan(
     legs: Iterable,
     decisions: Sequence[RegionDecision],

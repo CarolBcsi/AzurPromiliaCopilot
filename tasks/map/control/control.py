@@ -891,8 +891,9 @@ class MapControl(NavState):
     def nav_has_roof_above(self, plane, position, height):
         """
         True if the 3D navigation mesh has another layer significantly above `(position, height)`
-        (e.g. an underground cave entrance at y=208.7 m beneath a y=300 m cliff roof), meaning
-        an open-air flying mount cannot descend onto it from above.
+        (e.g. an underground cave entrance at y=208.7 m beneath a y=300 m cliff roof, or an
+        under-bridge / tree-root hollow tucked just inside Recast's wall margin below a +5 m shelf),
+        meaning an open-air flying mount cannot descend onto it from above.
         """
         if height is None or not plane:
             return False
@@ -901,9 +902,24 @@ class MapControl(NavState):
         if mesh is None:
             return False
         pt = (float(position[0]), float(position[1]))
+        h = float(height)
+        contains_any = False
         for tri in mesh.candidates(pt, radius=0.5):
-            if mesh.contains(tri, pt) and mesh.height(tri, pt) > float(height) + 5.0:
-                return True
+            if mesh.contains(tri, pt):
+                contains_any = True
+                if mesh.height(tri, pt) > h + 5.0:
+                    return True
+        if not contains_any:
+            # Target coordinate sits inside Recast's ~0.5 m wall erosion (e.g. tucked in a recessed
+            # hollow under a bridge/streambank overhang like 雾叶密林 wumi 2610144 at y=126.2 under y=131.6):
+            # if every nearby NavMesh surface within 1.8 m is >= +4.0 m overhead while the target's own
+            # ground floor (`h ± 2.5 m`) opens out within 7.5 m, treat it as covered so we approach via
+            # the lower floor rather than drop-landing onto the roof above it.
+            near_ys = [float(mesh.height(tri, pt)) for tri in mesh.candidates(pt, radius=1.8)]
+            if near_ys and min(near_ys) > h + 4.0:
+                outer_ys = [float(mesh.height(tri, pt)) for tri in mesh.candidates(pt, radius=7.5)]
+                if any(abs(y - h) <= 2.5 for y in outer_ys):
+                    return True
         return False
 
     def nav_flight_profile(self, plane, start, target, target_y=None):
@@ -1395,9 +1411,15 @@ class MapControl(NavState):
         # Live-calibrated on CloudWeb 日渡塔 (+163..210m): true_flyer FLY_UP vertical speed is 4.00 m/s
         # (1/3 of fast_move_speed=12000), so 4.45 * 0.85 = 3.78 m/s guarantees clearing 335.3m pinnacles.
         est_rate = (4.45 if self.nav_fly_has_stamina is False else 3.0) * tuning['climb_eff']
-        # For steep nearby cliffs/summits or extreme sky-towers (e.g. 日渡塔 +160..215m),
-        # hover-climb the full required altitude during takeoff before flying horizontally into the wall.
-        if climb_need_m >= 12.0 and (horiz_dist < climb_need_m * 3.0 or climb_need_m >= 110.0):
+        # For steep nearby cliffs/summits, tall tree canopies (+18 m+ on non-stamina flyers), or extreme sky-towers
+        # (e.g. 日渡塔 +160..215m, 雾叶密林 giant tree crown +31.4m at 95m), hover-climb the full required
+        # altitude during takeoff before cruising horizontally so we fly over canopies rather than under them.
+        preclimb_all = climb_need_m >= 12.0 and (
+            horiz_dist < climb_need_m * 4.5
+            or (self.nav_fly_has_stamina is not True and climb_need_m >= 18.0)
+            or climb_need_m >= 110.0
+        )
+        if preclimb_all:
             init_cap = 66.0 if self.nav_fly_has_stamina is False else (
                 18.0 if self.nav_fly_has_stamina is not True else 4.5
             )
@@ -1415,7 +1437,7 @@ class MapControl(NavState):
             true_flyer
             and climb_s is None
             and climb_need_m >= 12.0
-            and (horiz_dist < climb_need_m * 3.0 or climb_need_m >= 110.0)
+            and (horiz_dist < climb_need_m * 4.5 or climb_need_m >= 18.0)
         ):
             full_init = min(max(climb_need_m / climb_rate, 1.5), 66.0)
             if full_init > init_climb + 1.0:
