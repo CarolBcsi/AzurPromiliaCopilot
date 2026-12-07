@@ -194,6 +194,7 @@ MENU_GOTO_MAIL = Asset(
 MENU_GOTO_SHOP = Asset(
     path=_path_, name='MENU_GOTO_SHOP',
     button=(840, 515, 950, 560),
+    similarity=0.75,
     match=Template.match_template_luma,
     template=lambda: (
         Template(

@@ -6,9 +6,10 @@ import os
 
 import numpy as np
 from alasio.base.image.imfile import image_load
+from alasio.testing.screenshot_device import ScreenshotDevice
 
 from module.config.config import Config
-from tasks.home.cook import COOK_TAB_ALL, COOK_TABS
+from tasks.home.cook import COOK_TAB_ALL, COOK_TABS, HomeCook
 from tasks.home.panel import PanelTabs, ProductionPanel
 from tests.sim import SimDevice
 
@@ -83,6 +84,21 @@ def panel(device):
 
 def names(device):
     return [str(getattr(b, 'name', b)) for b in device.clicks]
+
+
+class TestCookTabLayout:
+    def test_with_recent(self):
+        for screenshot in ('cook_idle', 'cook_tab_all'):
+            main = HomeCook(Config('template'), device=ScreenshotDevice(frame(screenshot)))
+            assert main.cook_tab_layout() == (5, 1)
+
+    def test_without_recent(self):
+        image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        # The first of four tabs is centred at x=441.
+        image[130:150, 431:451] = (255, 140, 40)
+        main = HomeCook(Config('template'), device=ScreenshotDevice(image))
+        assert PanelTabs(4).get(main) == 0
+        assert main.cook_tab_layout() == (4, 0)
 
 
 class TestSelect:

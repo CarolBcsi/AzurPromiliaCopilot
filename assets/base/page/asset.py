@@ -68,6 +68,7 @@ MENU_BACK = Asset(
 # Main menu: the label of the commission entry
 MENU_CHECK = Asset(
     path=_path_, name='MENU_CHECK',
+    similarity=0.78,
     match=Template.match_template_luma,
     template=lambda: (
         Template(
