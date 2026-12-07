@@ -150,6 +150,7 @@ APC_RUNTIME_JS = r"""
   if (window.__apcBridge) return 'exists';
 
   const activeContacts = new Map();
+  let primaryContact = null;
   let canvas = null;
   let ctx = null;
 
@@ -266,13 +267,17 @@ APC_RUNTIME_JS = r"""
     const cy = rect.top + clampedY * (rect.height / logicalH);
     const pointerId = (contact | 0) + 1;
     const buttons = type === 'pointerup' || type === 'pointercancel' ? 0 : 1;
+    if (type === 'pointerdown' && activeContacts.size === 0) {
+      primaryContact = contact;
+    }
+    const isPrimary = primaryContact !== null ? contact === primaryContact : contact === 0;
     const evt = new PointerEvent(type, {
       bubbles: true,
       cancelable: true,
       composed: true,
       pointerId,
       pointerType: 'touch',
-      isPrimary: contact === 0,
+      isPrimary,
       clientX: cx,
       clientY: cy,
       screenX: cx,
@@ -288,6 +293,9 @@ APC_RUNTIME_JS = r"""
       activeContacts.set(contact, [clampedX, clampedY]);
     } else {
       activeContacts.delete(contact);
+      if (contact === primaryContact) {
+        primaryContact = activeContacts.size > 0 ? activeContacts.keys().next().value : null;
+      }
     }
     return true;
   }
@@ -302,7 +310,8 @@ APC_RUNTIME_JS = r"""
       } else if (kind === 'm') {
         ok = dispatchPointer('pointermove', contact, op[2], op[3]) && ok;
       } else if (kind === 'u') {
-        const prev = activeContacts.get(contact) || [0, 0];
+        if (!activeContacts.has(contact)) continue;
+        const prev = activeContacts.get(contact);
         ok = dispatchPointer('pointerup', contact, prev[0], prev[1]) && ok;
       }
     }
@@ -314,6 +323,7 @@ APC_RUNTIME_JS = r"""
       dispatchPointer('pointerup', contact, pos[0], pos[1]);
     }
     activeContacts.clear();
+    primaryContact = null;
   }
 
   const MIN_VIDEO_W = 320;

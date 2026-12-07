@@ -17,6 +17,7 @@ Other maps are chosen on the world map (世界地图).
 """
 import numpy as np
 
+from alasio.base.exception import GameStuckError
 from alasio.base.timer import Timer
 from alasio.ext.cache import cached_property
 from alasio.logger import logger
@@ -390,8 +391,34 @@ class BigMap(UI):
         logger.info(f'Bigmap plane set: {plane.cn}')
         try:
             self.bigmap_open()
+            self._bigmap_unavail_streak = 0
         except BigmapUnavailable:
-            return None
+            streak = getattr(self, '_bigmap_unavail_streak', 0) + 1
+            self._bigmap_unavail_streak = streak
+            if getattr(self.device, 'is_cloud_web', False):
+                if streak == 1 and hasattr(self.device, 'recover_input_stream'):
+                    logger.warning('Bigmap unavailable on CloudWeb (streak=1), attempting in-place stream recovery')
+                    self.device.recover_input_stream()
+                    recover_wait = Timer(2.5, count=4).start()
+                    for _ in self.loop():
+                        if recover_wait.reached():
+                            break
+                    try:
+                        self.bigmap_open()
+                        self._bigmap_unavail_streak = 0
+                    except BigmapUnavailable:
+                        self._bigmap_unavail_streak = 2
+                        raise GameStuckError('CloudWeb input channel unresponsive after stream recovery')
+                elif streak >= 2:
+                    self._bigmap_unavail_streak = 0
+                    raise GameStuckError(f'CloudWeb input channel unresponsive (bigmap failed {streak}x in a row)')
+                else:
+                    return None
+            else:
+                if streak >= 4:
+                    self._bigmap_unavail_streak = 0
+                    raise GameStuckError(f'Bigmap failed to open {streak}x in a row')
+                return None
         # Another map, or the name unreadable: choose it on the world map, never switch on an unreadable name
         if self.bigmap_plane_read() == plane:
             return True

@@ -1,0 +1,20 @@
+services:
+  apc:
+    image: ghcr.io/x-zero-l/azurpromiliacopilot:${APC_IMAGE_TAG:-latest}
+    container_name: azur-promilia-copilot
+    restart: unless-stopped
+    # Generous shared memory for headless Chromium WebRTC H.264 decoding in Web Cloud Game mode
+    shm_size: '1gb'
+    ports:
+      - '${APC_PORT:-22467}:22467'
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      # WebUI 登录密码（至少 8 位；留空时首次启动自动生成 16 位随机密码并打印在容器日志及写入 config/deploy.yaml）
+      APC_PASSWORD: ${APC_PASSWORD:-}
+      # 容器启动后自动运行调度的配置名（如 apc，多个用逗号分隔；首次配置前可留空）
+      APC_AUTORUN: ${APC_AUTORUN:-}
+      # 可选：启动时自动 adb connect 的模拟器地址（如 192.168.1.10:5555 或 redroid:5555；使用网页云游戏时无需填写）
+      ADB_CONNECT: ${ADB_CONNECT:-}
+    volumes:
+      - ./config:/app/config
+      - ./log:/app/log

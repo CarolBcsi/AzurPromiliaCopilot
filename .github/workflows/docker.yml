@@ -1,0 +1,206 @@
+name: Docker
+
+# Multi-arch container image (linux/amd64 + linux/arm64) pushed to GitHub Container Registry:
+#   ghcr.io/x-zero-l/azurpromiliacopilot
+# - Push tag vX.Y.Z -> :latest, :X.Y.Z, :vX.Y.Z, :X.Y
+# - Push main       -> :edge, :sha-<short>
+# - Manual dispatch -> :edge (or release tags if `release_version` is set, e.g. `0.3.31`)
+on:
+  push:
+    branches: ['main']
+    tags: ['v*']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tests/**'
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Optional release version (e.g. 0.3.31) to also tag :latest and :<version>'
+        required: false
+        default: ''
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: x-zero-l/azurpromiliacopilot
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  alasio:
+    name: Build APC-branded Alasio wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          raw_in="${{ inputs.release_version }}"
+          if [ -n "$raw_in" ]; then
+            version="${raw_in#v}"
+          else
+            version="$(tr -d '[:space:]' < deploy/VERSION)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Build Alasio wheel with WebUI static assets
+        run: python deploy/build_alasio.py --work "$RUNNER_TEMP/alasio" --out wheelhouse
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-wheelhouse
+          path: wheelhouse/alasio-*.whl
+          retention-days: 1
+          if-no-files-found: error
+
+  build:
+    name: Build (${{ matrix.platform }})
+    needs: alasio
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            pair: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            pair: arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-wheelhouse
+          path: prebuilt-wheelhouse
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push by digest (${{ matrix.platform }})
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          platforms: ${{ matrix.platform }}
+          build-contexts: |
+            prebuilt-wheelhouse=prebuilt-wheelhouse
+          build-args: |
+            APC_VERSION=${{ needs.alasio.outputs.version }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=docker-${{ matrix.pair }}
+          cache-to: type=gha,mode=max,scope=docker-${{ matrix.pair }}
+          provenance: false
+
+      - name: Save digest artifact
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          printf '%s' "${{ steps.build.outputs.digest }}" > "$RUNNER_TEMP/digests/${{ matrix.pair }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-digest-${{ matrix.pair }}
+          path: ${{ runner.temp }}/digests/${{ matrix.pair }}
+          retention-days: 1
+          if-no-files-found: error
+
+  merge:
+    name: Publish multi-arch manifest
+    needs: [alasio, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: docker-digest-*
+          path: digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute tags and create multi-arch manifest list
+        run: |
+          set -eux
+          IMAGE="${REGISTRY}/${IMAGE_NAME}"
+          VER="${{ needs.alasio.outputs.version }}"
+          REL_IN="${{ inputs.release_version }}"
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          D_AMD64="$(cat digests/amd64)"
+          D_ARM64="$(cat digests/arm64)"
+
+          TAGS=()
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] || [ -n "${REL_IN}" ]; then
+            MAJOR_MINOR="$(echo "${VER}" | awk -F. '{print $1"."$2}')"
+            TAGS+=("${IMAGE}:latest" "${IMAGE}:${VER}" "${IMAGE}:v${VER}" "${IMAGE}:${MAJOR_MINOR}" "${IMAGE}:edge")
+          else
+            TAGS+=("${IMAGE}:edge" "${IMAGE}:sha-${SHORT_SHA}")
+          fi
+
+          TAG_ARGS=()
+          for t in "${TAGS[@]}"; do
+            TAG_ARGS+=("-t" "${t}")
+          done
+
+          docker buildx imagetools create "${TAG_ARGS[@]}" \
+            "${IMAGE}@${D_AMD64}" \
+            "${IMAGE}@${D_ARM64}"
+
+          docker buildx imagetools inspect "${TAGS[0]}"
+
+  cleanup-artifacts:
+    name: Clean up temporary workflow artifacts
+    needs: [alasio, build, merge]
+    if: always() && needs.merge.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Delete intermediate workflow artifacts
+        run: |
+          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.expired == false) | .id')"
+          count=0
+          for id in $ids; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            count=$((count + 1))
+          done
+          echo "Deleted $count temporary workflow artifact(s)"

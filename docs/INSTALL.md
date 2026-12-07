@@ -73,6 +73,26 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload && sudo systemctl enable --now apc
 ```
 
+## Docker Compose 部署（支持 x86_64 与 ARM64）
+
+GitHub Actions 会自动构建多架构镜像（`linux/amd64` 与 `linux/arm64`）并推送至 `ghcr.io/x-zero-l/azurpromiliacopilot`。镜像已内置无头 Chromium（含中文字体）与 ADB，**无需安卓模拟器即可在服务器 / NAS / 开发板上直接挂官方网页云游戏**，也可通过局域网或容器网络直连 Redroid / 安卓模拟器。
+
+1. 下载 `docker-compose.yml` 并启动：
+   ```bash
+   mkdir -p ~/apc && cd ~/apc
+   curl -fsSLO https://raw.githubusercontent.com/X-Zero-L/AzurPromiliaCopilot/main/docker-compose.yml
+   APC_PASSWORD=至少8位的密码 docker compose up -d
+   ```
+   - 如未设置 `APC_PASSWORD`，首次启动会自动生成 16 位随机密码写入 `./config/deploy.yaml` 并打印在 `docker compose logs apc` 中。
+   - 如需容器重启后自动开始托管，可在 `docker-compose.yml` 或 `.env` 中设置 `APC_AUTORUN=apc`。
+   - 如需连接局域网或同宿主机 Redroid 模拟器，可设置 `ADB_CONNECT=192.168.1.10:5555`（并在模拟器设置中填相同地址）。
+2. 浏览器访问 `http://<服务器IP>:22467/`，输入密码登录即可（云游戏凭证与所有配置持久化在 `./config/`，日志保存在 `./log/`）。
+3. 升级镜像：
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
+   （追最新开发版可将 `APC_IMAGE_TAG` 设为 `edge`；本地从源码构建可执行 `docker compose -f docker-compose.yml -f deploy/docker/docker-compose.build.yml up --build -d`。）
+
 ## 从源码运行
 
 ```bash

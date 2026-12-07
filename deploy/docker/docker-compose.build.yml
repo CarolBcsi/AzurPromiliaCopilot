@@ -1,0 +1,5 @@
+services:
+  apc:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile

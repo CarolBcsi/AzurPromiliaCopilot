@@ -767,6 +767,19 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             except Exception:
                 pass
 
+    def recover_input_stream(self) -> str:
+        """Attempt in-place Welink DataChannel/WebRTC reconnect when game stream stops responding to touch."""
+        if self._cdp is None or not self._cdp.is_connected:
+            return 'disconnected'
+        try:
+            self._eval('window.__apcBridge && window.__apcBridge.releaseAll()', timeout=3.0)
+            res = self._eval('window.__apcBridge ? window.__apcBridge.recoverStream() : "no_bridge"', timeout=5.0)
+            logger.info(f'CloudWeb recover_input_stream: {res}')
+            return str(res)
+        except Exception as e:
+            logger.warning(f'CloudWeb recover_input_stream failed: {e}')
+            return 'error'
+
     def click(self, button, control_check=True) -> None:
         button = get_button(button)
         if control_check:

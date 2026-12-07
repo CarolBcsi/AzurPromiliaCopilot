@@ -670,6 +670,13 @@ def _is_linux_root() -> bool:
     return hasattr(os, 'geteuid') and os.geteuid() == 0
 
 
+def _in_container() -> bool:
+    """Detect Docker / Podman / Kubernetes container runtime where Chromium userns sandbox is unavailable."""
+    if os.environ.get('APC_CONTAINER') == '1':
+        return True
+    return os.path.exists('/.dockerenv') or os.path.exists('/run/.containerenv')
+
+
 def _tcp_port_open(port: int, timeout: float = 0.3) -> bool:
     if not port:
         return False
@@ -793,7 +800,7 @@ class ChromiumProcess:
                 # VideoToolbox) can stall at 0x0 or 2x2 black frames without a visible swapchain.
                 # Force Chromium's built-in software H.264 decoder for deterministic 720p WebRTC frames.
                 args.append('--disable-accelerated-video-decode')
-        if _is_linux_root():
+        if _is_linux_root() or _in_container():
             args.append('--no-sandbox')
             args.append('--disable-dev-shm-usage')
 
