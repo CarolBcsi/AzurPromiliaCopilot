@@ -8,15 +8,19 @@ import math
 
 from alasio.logger import logger
 
+from module.ocr.ocr import Ocr
 from tasks.base.page import page_home_cook
 from tasks.home.feed import HomeFeed
 from tasks.home.keywords import HomeCooking, HomeFood
 from tasks.home.needs import needs_save
-from tasks.home.panel import ProductionPanel
+from tasks.home.panel import PanelTabs, ProductionPanel
 
 # The tabs of the pot: 近期 全部 恢复 战斗 生存, every recipe is in 全部
 COOK_TABS = 5
 COOK_TAB_ALL = 1
+COOK_TABS_NO_RECENT = 4
+COOK_TAB_ALL_NO_RECENT = 0
+OCR_COOK_TABS = Ocr((350, 115, 820, 175), name='OCR_COOK_TABS')
 # Per-row batch ceiling enforced by the cooking pot input box (typing >100 clamps to 100 with MAX greyed out)
 COOK_BATCH_MAX = 100
 # Items of 金麦 in all qualities, the material shown on the dashboard
@@ -43,6 +47,32 @@ def cook_recipes():
 
 
 class HomeCook(ProductionPanel, HomeFeed):
+    def cook_tab_layout(self):
+        """Return the number of visible tabs and the index of 全部."""
+        with_recent = PanelTabs(COOK_TABS).get(self) != 'unknown'
+        without_recent = PanelTabs(COOK_TABS_NO_RECENT).get(self) != 'unknown'
+        if with_recent and not without_recent:
+            return COOK_TABS, COOK_TAB_ALL
+        if without_recent and not with_recent:
+            return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT
+
+        labels = OCR_COOK_TABS.detect_and_ocr(self.device.image)
+        if not any('近期' in label.ocr_text for label in labels):
+            for label in labels:
+                if '全部' in label.ocr_text:
+                    x = (label.box[0] + label.box[2]) / 2
+                    if x < 465:
+                        return COOK_TABS_NO_RECENT, COOK_TAB_ALL_NO_RECENT
+                    break
+        return COOK_TABS, COOK_TAB_ALL
+
+    def cook_select(self, name):
+        if self.panel_selected(name):
+            return True
+        tabs, tab = self.cook_tab_layout()
+        logger.attr('CookTabLayout', f'{tabs} tabs, 全部 index {tab}')
+        return self.panel_select(name, tab=tab, tabs=tabs)
+
     def cook_target(self, recipe):
         """
         Food to keep: two runs of feeding (see feed_target) of the plain quality of the recipe, at least
@@ -74,7 +104,7 @@ class HomeCook(ProductionPanel, HomeFeed):
         recipe = HomeCooking.find(conf.Recipe)
         self.ui_ensure(page_home_cook)
         self.panel_collect()
-        if not self.panel_select(recipe.cn, tab=COOK_TAB_ALL, tabs=COOK_TABS):
+        if not self.cook_select(recipe.cn):
             return 0
         card = self.panel_card([m.amount for m in recipe.materials])
         if card is None:

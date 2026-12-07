@@ -9,6 +9,7 @@ _path_ = 'assets/home/hub'
 # Receipt 收获物品 after collecting, the title
 HARVEST_CHECK = Asset(
     path=_path_, name='HARVEST_CHECK',
+    similarity=0.78,
     template=lambda: (
         Template(
             area=(592, 191, 690, 214), color=(213, 205, 192)

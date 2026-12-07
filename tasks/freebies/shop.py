@@ -8,15 +8,50 @@ from assets.freebies.asset import (
     SHOP_TAB_FEATURED_ON, SHOP_TAB_GIFT_ON)
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
-from module.ui.switch import Switch
 from tasks.base.page import page_shop
 from tasks.base.ui import UI
+from tasks.shop.mall import LabelSwitch, label_luma
 
 # Bottom tabs that hold the packs: I 新星优荐 (monthly card, paid packs) and II 甄选星品 (初见赠礼, 启程补给,
 # 限时珍藏, 日常珍供). The others are cosmetics, the real-money top-up and currency exchanges.
-SHOP_TAB = Switch('ShopTab', is_selector=True)
-SHOP_TAB.add_state('featured', check_button=SHOP_TAB_FEATURED_ON, click_button=SHOP_GOTO_FEATURED)
-SHOP_TAB.add_state('gift', check_button=SHOP_TAB_GIFT_ON, click_button=SHOP_GOTO_GIFT)
+# BlueStacks / softer renderers degrade 13-15px template matching on these labels, so match via OCR + active gold pill luma.
+SHOP_TAB_FEATURED_BOX = (120, 668, 260, 696)
+
+
+class ShopTabSwitch(LabelSwitch):
+    def __init__(self):
+        super().__init__('ShopTab', area=(0, 660, 1280, 699), labels=('新星优荐', '甄选星品'), dark=True)
+
+    def get(self, main):
+        state = super().get(main)
+        if state != 'unknown':
+            return state
+        # Fallback when the 1st tab label is occluded or missed by OCR while 甄选星品 is visible and unselected
+        labels = self.read(main)
+        if '甄选星品' in labels:
+            p5, p50, p95 = label_luma(main.device.image, SHOP_TAB_FEATURED_BOX)
+            if p50 >= 130 and p50 > (p5 + p95) / 2:
+                return '新星优荐'
+        if main.appear(SHOP_TAB_FEATURED_ON):
+            return '新星优荐'
+        if main.appear(SHOP_TAB_GIFT_ON):
+            return '甄选星品'
+        return 'unknown'
+
+    def click(self, state, main):
+        if super().click(state, main):
+            return True
+        fallback = {
+            '新星优荐': SHOP_GOTO_FEATURED,
+            '甄选星品': SHOP_GOTO_GIFT,
+        }
+        if state in fallback:
+            main.device.click(fallback[state])
+            return True
+        return False
+
+
+SHOP_TAB = ShopTabSwitch()
 # Sub tabs along the top bar, e.g. 初见赠礼, 启程补给, 限时珍藏, 日常珍供. Sub tabs come and go
 # (初见赠礼 is gone once its last day is claimed) and the bar shifts a little when the last one
 # is selected, so the labels are read instead of using fixed slots.
@@ -191,10 +226,10 @@ class ShopReward(UI):
         self.ui_ensure(page_shop)
         # Wait for the curtain wipe that opens the shop, the bottom tabs show after it
         for _ in self.loop(timeout=10):
-            if self.appear(SHOP_GOTO_FEATURED) or self.appear(SHOP_GOTO_GIFT) or SHOP_TAB.appear(main=self):
+            if SHOP_TAB.appear(main=self) or self.appear(SHOP_GOTO_FEATURED) or self.appear(SHOP_GOTO_GIFT):
                 break
         claimed = 0
-        for tab in ('featured', 'gift'):
+        for tab in ('新星优荐', '甄选星品'):
             SHOP_TAB.set(tab, main=self)
             claimed += self.shop_claim_tab()
         logger.attr('ShopClaimed', claimed)

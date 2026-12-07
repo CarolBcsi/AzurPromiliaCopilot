@@ -9,7 +9,7 @@ and collected. The quest hands over the materials of its own dishes (the reward 
 from alasio.logger import logger
 
 from tasks.base.page import page_home_cook
-from tasks.home.cook import COOK_TAB_ALL, COOK_TABS, HomeCook
+from tasks.home.cook import HomeCook
 from tasks.home.keywords import HomeCooking
 
 # HaveCommonItem of task_condition: '12041|<item>|<count>'
@@ -85,7 +85,7 @@ class StoryCraft(HomeCook):
         logger.hr(f'Story cook {recipe.cn} x{count}', level=2)
         self.ui_ensure(page_home_cook)
         self.panel_collect()
-        if not self.panel_select(recipe.cn, tab=COOK_TAB_ALL, tabs=COOK_TABS):
+        if not self.cook_select(recipe.cn):
             return False
         card = self.panel_card([m.amount for m in recipe.materials])
         if card is None:
