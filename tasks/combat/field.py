@@ -6,7 +6,12 @@ from alasio.logger import logger
 
 from module.base.button import ClickButton
 from tasks.combat.boss_catch import (
-    STAGE2_MARGIN, boss_hp_ratio, boss_name_is_special, boss_name_ocr, mask_and_save_boss_screenshot,
+    SPECIAL_BOSS_KEYWORDS,
+    STAGE2_MARGIN,
+    boss_hp_ratio,
+    boss_name_is_special,
+    boss_name_ocr,
+    mask_and_save_boss_screenshot,
 )
 from tasks.combat.controller import CombatController
 from tasks.combat.enemy import enemy_bars
@@ -307,6 +312,8 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
         holds = 0
         aways = 0
         boss_seen = 0
+        boss_confirmed_normal = 0
+        boss_shiny_hits = 0
         boss_name_checked_at = 0.
         # Bars and plates of the last frame: one alone counts from its second frame, a red effect may look like a
         # bar, the flash of a skill like the icon of a plate
@@ -354,22 +361,31 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                 if boss_hp is not None:
                     boss_seen += 1
                     now = time.time()
-                    if boss_seen <= 2 or now - boss_name_checked_at >= BOSS_NAME_OCR_INTERVAL:
+                    if boss_confirmed_normal < 2 and (
+                        boss_seen <= 2 or boss_shiny_hits > 0 or now - boss_name_checked_at >= BOSS_NAME_OCR_INTERVAL
+                    ):
                         boss_name_checked_at = now
                         boss_name = boss_name_ocr(self.device.image)
                         if boss_name_is_special(boss_name, boss=boss):
                             self.control_release()
-                            logger.warning(f'发现异色/特殊头目 {boss_name}')
-                            shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
-                            self._notify_shiny_boss(boss_name, shot=shot, shiny_action=shiny_action)
-                            if on_shiny is not None:
-                                on_shiny(boss_name, shot)
-                            if shiny_action == 'starlink_only':
-                                result = 'shiny_starlink'
+                            boss_shiny_hits += 1
+                            explicit_kw = any(tok in boss_name for tok in SPECIAL_BOSS_KEYWORDS)
+                            if explicit_kw or boss_shiny_hits >= 2:
+                                logger.warning(f'发现异色/特殊头目 {boss_name}')
+                                shot = mask_and_save_boss_screenshot(self.device.image, prefix='shiny_boss')
+                                self._notify_shiny_boss(boss_name, shot=shot, shiny_action=shiny_action)
+                                if on_shiny is not None:
+                                    on_shiny(boss_name, shot)
+                                if shiny_action == 'starlink_only':
+                                    result = 'shiny_starlink'
+                                    break
+                                self.field_retreat()
+                                result = 'shiny'
                                 break
-                            self.field_retreat()
-                            result = 'shiny'
-                            break
+                            continue
+                        elif boss_name:
+                            boss_shiny_hits = 0
+                            boss_confirmed_normal += 1
                     if catch_hp > 0 and 0.0 < boss_hp <= catch_hp:
                         self.control_release()
                         if self.is_auto_fighting():
@@ -457,16 +473,17 @@ class FieldCombat(CombatState, CombatTeam, CombatController):
                             locked = True
                         self.field_attack()
                     continue
-                if holds >= len(WALK_SPIRAL) // 2:
+                max_holds = 2 if provoke else len(WALK_SPIRAL) // 2
+                if holds >= max_holds:
                     logger.info('Nothing to fight here')
                     result = 'none'
                     break
                 dx, dy, duration = WALK_SPIRAL[holds]
                 holds += 1
                 self.device.stuck_record_clear()
-                self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=duration)
+                self.joystick_hold(dx=dx * JOYSTICK_RADIUS, dy=dy * JOYSTICK_RADIUS, duration=min(duration, 2.5))
                 locked = False
-                engage = Timer(6, count=3).start()
+                engage = Timer(3.5 if provoke else 6, count=2 if provoke else 3).start()
                 continue
         finally:
             if manual:

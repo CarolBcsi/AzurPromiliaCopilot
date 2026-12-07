@@ -592,6 +592,15 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     _chest_aerial_pass = False
     _chest_full_ground = False
 
+    def is_world_combat(self):
+        # Keep sprinting/flying past road mobs during chest travel; guarded chests fight explicitly upon arrival.
+        return False
+
+    def handle_walk_combat(self):
+        from tasks.map.control.state import NavState
+
+        return NavState.handle_walk_combat(self)
+
     def chest_stop(self, stop):
         tgt = getattr(stop, 'target', None)
         if tgt is not None and getattr(tgt, 'plane', 0):

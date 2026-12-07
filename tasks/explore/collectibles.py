@@ -679,6 +679,15 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
     _collect_aerial_pass: Optional[bool] = None
     _active_route_record: Optional[RouteRecord] = None
 
+    def is_world_combat(self):
+        # Never dismount mid-route to fight random road mobs; target stops call field_fight() explicitly upon arrival.
+        return False
+
+    def handle_walk_combat(self):
+        from tasks.map.control.state import NavState
+
+        return NavState.handle_walk_combat(self)
+
     # Stop handler timing parameters
     ASTRAXIOM_WAIT = 1.5
     ASTRAXIOM_SETTLE = 1.0
