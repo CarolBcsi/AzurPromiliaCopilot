@@ -27,6 +27,10 @@ from assets.map.bigmap.asset import (
     BIGMAP_DETAIL_CHECK,
     BIGMAP_GOTO_WORLD,
     BIGMAP_MARK_CHECK,
+    BIGMAP_PLANE_100000,
+    BIGMAP_PLANE_101000,
+    BIGMAP_PLANE_200000,
+    BIGMAP_PLANE_HOME,
     BIGMAP_TELEPORT,
     BIGMAP_TRACK,
     BIGMAP_UNTRACK,
@@ -326,9 +330,21 @@ class BigMap(UI):
         Pages:
             in: page_bigmap
         """
-        text = OCR_PLANE.ocr_single_line(self.device.image)
-        candidates = [p for p in MapPlane.instances.values() if not p.parent_id]
-        plane = MapPlane.find_ocr(text, candidates=candidates)
+        plane = None
+        if 'ocr_single_line' not in OCR_PLANE.__dict__:
+            for asset, plane_id in (
+                (BIGMAP_PLANE_100000, 100000),
+                (BIGMAP_PLANE_101000, 101000),
+                (BIGMAP_PLANE_200000, 200000),
+                (BIGMAP_PLANE_HOME, 701001),
+            ):
+                if self.appear(asset):
+                    plane = MapPlane.find(plane_id)
+                    break
+        if plane is None:
+            text = OCR_PLANE.ocr_single_line(self.device.image)
+            candidates = [p for p in MapPlane.instances.values() if not p.parent_id]
+            plane = MapPlane.find_ocr(text, candidates=candidates)
         logger.attr('BigmapPlane', plane)
         self.plane = plane
         return plane

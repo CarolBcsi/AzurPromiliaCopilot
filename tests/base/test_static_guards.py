@@ -7,6 +7,7 @@ from dev_tools.check_apc import (
     check_box_coordinates,
     check_click_button_in_appear,
     check_no_sleep_in_tasks,
+    check_ocr_discipline,
 )
 
 
@@ -23,6 +24,38 @@ def test_no_forbidden_sleep_in_tasks():
 def test_no_invalid_box_coordinates():
     errors = check_box_coordinates()
     assert not errors, '\n'.join(errors)
+
+
+def test_no_ocr_abuse_in_tasks(tmp_path):
+    # 1. Full repository must pass all 5 ALAS / SRC OCR discipline checks with 0 violations
+    errors = check_ocr_discipline()
+    assert not errors, '\n'.join(errors)
+
+    # 2. Verify check_ocr_discipline catches every banned OCR abuse pattern on synthetic files
+    (tmp_path / 'tasks' / 'base').mkdir(parents=True)
+    (tmp_path / 'tasks' / 'demo').mkdir(parents=True)
+    (tmp_path / 'tasks' / 'base' / 'page.py').write_text(
+        "from module.ocr.ocr import Ocr\nBAD_PAGE_OCR = Ocr((10, 10, 100, 40), name='BAD_PAGE_OCR')\n",
+        encoding='utf-8',
+    )
+    (tmp_path / 'tasks' / 'base' / 'popup.py').write_text(
+        "from module.ocr.ocr import Ocr\nOCR_NEW_FIXED_POPUP = Ocr((50, 20, 180, 60), name='OCR_NEW_FIXED_POPUP')\n",
+        encoding='utf-8',
+    )
+    (tmp_path / 'tasks' / 'demo' / 'abuse.py').write_text(
+        "from module.ocr.ocr import Ocr\n"
+        "OCR_FULL = Ocr((0, 0, 1280, 720), name='OCR_FULL')\n"
+        "OCR_UNNAMED = Ocr((10, 10, 120, 40))\n"
+        "def run(img):\n"
+        "    return Ocr((20, 20, 120, 50), name='OCR_INLINE').ocr_single_line(img)\n",
+        encoding='utf-8',
+    )
+    caught = '\n'.join(check_ocr_discipline(tmp_path))
+    assert 'tasks/base/page.py' in caught
+    assert 'OCR_NEW_FIXED_POPUP' in caught
+    assert 'OCR_FULL' in caught
+    assert 'must specify `name=...`' in caught
+    assert 'inside a function/loop' in caught
 
 
 def test_achievement_rejects_clipped_milestone_and_closes_without_match_error(monkeypatch):

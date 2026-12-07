@@ -8,7 +8,7 @@ from alasio.logger import logger
 
 from assets.kiboduel.asset import (
     DUEL_AUTO_LOCKED, DUEL_CARD_IN, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_PAUSE,
-    DUEL_SLOT_EMPTY, DUEL_START)
+    DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT)
 from module.base.button import ClickButton
 from module.device.control import insert_swipe
 from module.ocr.ocr import Ocr
@@ -16,8 +16,6 @@ from tasks.kiboduel.ai import BattleState, DuelCard, KiboDuelAI, SkillSlot, get_
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import WorldInteraction_34
 
-# The button of the prep page reads 编成8只奇波开启对决 until the team has 8 kibo
-OCR_DUEL_START = Ocr((500, 662, 790, 698), name='OCR_DUEL_START')
 # Result banner area (DUEL DEFEAT / DUEL VICTORY)
 OCR_DUEL_RESULT = Ocr((430, 125, 850, 185), name='OCR_DUEL_RESULT')
 # Kibo box of the team editor: 4 columns of cards, the level "Lv.N" at the top of each card
@@ -236,7 +234,7 @@ class KiboDuelUI(WorldInteract):
                 continue
             if self.appear_then_click(DUEL_START, interval=5):
                 continue
-            if '编成' in OCR_DUEL_START.ocr_single_line(self.device.image):
+            if self.appear(DUEL_TEAM_SHORT):
                 if self.appear_then_click(DUEL_EDIT, interval=5):
                     continue
         logger.warning('Duel did not start')

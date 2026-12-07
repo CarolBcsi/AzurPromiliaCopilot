@@ -385,7 +385,12 @@ class UI(PopupHandler):
             return True
         if self.handle_world_revive():
             return True
-        if not self.is_in_main() and self.handle_click_blank():
+        if (
+            not self.is_in_main()
+            and not self.appear(MENU_CLOSE)
+            and not self.appear(MENU_BACK)
+            and self.handle_click_blank()
+        ):
             return True
 
         return False

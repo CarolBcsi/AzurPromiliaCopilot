@@ -22,6 +22,7 @@ import numpy as np
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import GET_REWARD
 from module.base.button import ClickButton
 from module.device.control import TouchBuilder
 from module.ocr.ocr import Ocr
@@ -49,6 +50,9 @@ T35_RESET_BTN = ClickButton((1133, 305, 1233, 405), name='T35_RESET_BTN')
 # PageCountCloud (bid=336972): img_score top-right (1014..1180, 12..88), img_Slider bottom (352..928, 652..720)
 T41_PLAYFIELD_ROI = (80, 115, 1200, 635)
 OCR_T41_SCORE = Ocr((1060, 18, 1245, 92), name='OCR_T41_SCORE')
+# Compact join/result regions for T16 DieDieLe & T18 MusicGame (never run full-screen OCR inside real-time loops)
+OCR_T16_JOIN = Ocr((320, 180, 1215, 625), name='OCR_T16_JOIN')
+OCR_T16_RESULT = Ocr((380, 120, 900, 565), name='OCR_T16_RESULT')
 
 # Exact 26-step Hamiltonian path on Z_3^3 visiting all 27 (上层=0, 中层=1, 下层=2) states without repeats
 _S9 = (2, 2, 1, 2, 2, 1, 2, 2)
@@ -557,7 +561,7 @@ class ExtraMinigameSolversMixin:
         `pageDieDieLeJoin` (when `IsActiveJenga` is not pre-active), and drops totems at `(938, 487)`
         using predictive Lissajous center-crossing lead until `target_3star_score`!
         """
-        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, OCR_MG_FULL
+        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS
 
         bases = spec.objects_by_tag('base') or spec.objects_by_spawner(6044001, 6040970, 6044000)
         base_pos = spec.object_world_pos(bases[0]) if bases else spec.pos
@@ -575,7 +579,7 @@ class ExtraMinigameSolversMixin:
 
         params = spec.parsed_params()
         is_active_jenga = params.get('IsActiveJenga') == '1'
-        rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
+        rows = OCR_T16_JOIN.detect_and_ocr(self.device.image)
         joined = ' '.join(r.ocr_text for r in rows)
         if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
             logger.warning(f'T{spec.type:02d} pl={spec.id}: forbidden keyword in join page {joined[:80]!r}, aborting')
@@ -616,13 +620,9 @@ class ExtraMinigameSolversMixin:
             for _ in self.loop(timeout=80.0):
                 if self.is_in_main() or game_deadline.reached() or drops >= max_drops:
                     break
+                if hasattr(self, 'appear') and self.appear(GET_REWARD):
+                    break
                 cur_img = self.device.image
-                if drops >= 3 and drop_cd.reached():
-                    f_rows = OCR_MG_FULL.detect_and_ocr(cur_img)
-                    f_txt = ' '.join(r.ocr_text for r in f_rows)
-                    finish_words = ('挑战成功', '挑战结束', '再来一次', '重新开始', '退出挑战', '最高纪录')
-                    if any(k in f_txt for k in finish_words):
-                        break
                 now = _time.monotonic()
                 cx = detect_t16_carrier_x(prev_img, cur_img) if prev_img is not None else None
                 prev_img = cur_img.copy()
@@ -642,7 +642,7 @@ class ExtraMinigameSolversMixin:
 
             if self.is_in_main():
                 break
-            f_rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
+            f_rows = OCR_T16_RESULT.detect_and_ocr(self.device.image)
             f_txt = ' '.join(r.ocr_text for r in f_rows)
             if ('挑战失败' in f_txt or '未达成' in f_txt) and retry < 2:
                 logger.info(f'T{spec.type:02d} pl={spec.id}: retry #{retry + 1} via T16_FINISH_RETRY_BTN')
@@ -662,8 +662,6 @@ class ExtraMinigameSolversMixin:
         Plays the exact game-data beatmap (`P3_BeatGame_T_115` or `Jenga_BPM102 -> jenga`) using
         frame-synced `TouchBuilder` single/dual/hold taps on `(165, 585)` & `(1115, 585)`.
         """
-        from tasks.explore.minigames.runner import OCR_MG_FULL
-
         starts = spec.objects_by_tag('base') or spec.objects_by_spawner(6021180, 6041161, 6040100)
         start_pos = spec.object_world_pos(starts[0]) if starts else spec.pos
         self._mg_move_to(spec.plane, start_pos, threshold=1.8, allow_fly=not spec.forbid_fly, timeout=22.0)
@@ -739,13 +737,7 @@ class ExtraMinigameSolversMixin:
 
         self._mg_settle(2.8)
         if not self.is_in_main():
-            s_rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
-            for r in s_rows:
-                txt = str(r.ocr_text or '').replace(' ', '')
-                if txt in ('退出', '离开', '确认', '完成'):
-                    self.device.click(r.button)
-                    break
-            else:
+            if not (hasattr(self, 'appear_then_click') and self.appear_then_click(GET_REWARD)):
                 self.device.click(T18_SETTLE_EXIT_BTN)
             self._mg_settle(1.6)
         self._mg_safe_exit()

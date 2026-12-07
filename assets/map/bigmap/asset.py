@@ -16,6 +16,19 @@ BIGMAP_DETAIL_CHECK = Asset(
         ),
     )
 )
+# Big map right-side 探索度 compass badge
+BIGMAP_EXPLORE = Asset(
+    path=_path_, name='BIGMAP_EXPLORE',
+    search=(1190, 460, 1255, 522),
+    button=(1196, 466, 1248, 518),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(1205, 474, 1239, 507), color=(136, 132, 106)
+            # source='~open.webp'
+        ),
+    )
+)
 # Big map: the 世界地图 button at the bottom right, hidden while a marker detail is open
 BIGMAP_GOTO_WORLD = Asset(
     path=_path_, name='BIGMAP_GOTO_WORLD',
@@ -34,6 +47,54 @@ BIGMAP_MARK_CHECK = Asset(
         Template(
             area=(903, 44, 976, 70), color=(195, 187, 172)
             # source='~s2_mark_panel.webp'
+        ),
+    )
+)
+# Big map top-center plane header: 新芽山谷
+BIGMAP_PLANE_100000 = Asset(
+    path=_path_, name='BIGMAP_PLANE_100000',
+    search=(570, 24, 706, 66),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(586, 32, 690, 58), color=(114, 123, 91)
+            # source='~open.webp'
+        ),
+    )
+)
+# Big map top-center plane header: 弗利斯城邦
+BIGMAP_PLANE_101000 = Asset(
+    path=_path_, name='BIGMAP_PLANE_101000',
+    search=(564, 24, 716, 66),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(576, 32, 704, 58), color=(190, 183, 164)
+            # source='~fris_zoom15.webp'
+        ),
+    )
+)
+# Big map top-center plane header: 夏露露村
+BIGMAP_PLANE_200000 = Asset(
+    path=_path_, name='BIGMAP_PLANE_200000',
+    search=(570, 24, 706, 66),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(586, 32, 690, 58), color=(177, 173, 155)
+            # source='~village.webp'
+        ),
+    )
+)
+# Big map top-center plane header: 家园
+BIGMAP_PLANE_HOME = Asset(
+    path=_path_, name='BIGMAP_PLANE_HOME',
+    search=(595, 24, 683, 66),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(610, 32, 668, 58), color=(112, 130, 111)
+            # source='~home.webp'
         ),
     )
 )

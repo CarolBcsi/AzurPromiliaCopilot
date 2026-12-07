@@ -25,6 +25,10 @@ ignore = ["E731", "E741", "F403", "F405"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "time.sleep".msg = "Do not use time.sleep() in tasks/; use screenshot-driven `for _ in self.loop():` + `Timer` / `click_interval`, or `TouchBuilder.wait()` for touch holds."
+"ppocronnx".msg = "Do not call raw OCR engines directly in tasks/; prefer `.webp` `Asset` templates (`dev_tools.asset`), and use `module.ocr.ocr` only for dynamic text/numbers (enforced by `dev_tools/check_apc.py`)."
+"rapidocr_onnxruntime".msg = "Do not call raw OCR engines directly in tasks/; prefer `.webp` `Asset` templates (`dev_tools.asset`), and use `module.ocr.ocr` only for dynamic text/numbers."
+"cnocr".msg = "Do not call raw OCR engines directly in tasks/; prefer `.webp` `Asset` templates (`dev_tools.asset`), and use `module.ocr.ocr` only for dynamic text/numbers."
+"pytesseract".msg = "Do not call raw OCR engines directly in tasks/; prefer `.webp` `Asset` templates (`dev_tools.asset`), and use `module.ocr.ocr` only for dynamic text/numbers."
 
 [tool.ruff.lint.per-file-ignores]
 # Device protocol, CLI helpers, dev_tools, deploy scripts and tests may legitimately pace low-level I/O

@@ -3,9 +3,8 @@ from alasio.testing.screenshot import image
 from assets.base.popup.asset import POPUP_CONFIRM
 from assets.kiboduel.asset import (
     DUEL_AUTO_LOCKED, DUEL_CHECK, DUEL_DEFEAT, DUEL_EDIT, DUEL_EDITOR_SAVE, DUEL_EXIT, DUEL_FORFEIT_CHECK,
-    DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START)
+    DUEL_FORFEIT_CONFIRM, DUEL_PAUSE, DUEL_SLOT_EMPTY, DUEL_START, DUEL_TEAM_SHORT)
 from tasks.base.page import page_duel_editor, page_duel_prep, page_duel_result, page_main
-from tasks.kiboduel.duel import OCR_DUEL_START
 from tasks.kiboduel.kiboduel import KiboDuel
 from tasks.map.keywords import WorldInteraction_34
 
@@ -36,13 +35,14 @@ class TestDuelPrep:
         # 6 trial kibo and 2 empty slots: the button reads 编成8只奇波开启对决, not 开始对决
         assert main.appear(DUEL_EDIT)
         assert not main.appear(DUEL_START)
-        assert '编成' in OCR_DUEL_START.ocr_single_line(main.device.image)
+        assert main.appear(DUEL_TEAM_SHORT)
 
     @image('kiboduel/prep_ready.webp')
     def test_ready(self, main: KiboDuel):
         assert main.appear(DUEL_CHECK)
         assert main.appear(DUEL_EDIT)
         assert main.appear(DUEL_START)
+        assert not main.appear(DUEL_TEAM_SHORT)
         assert not main.appear(DUEL_EDITOR_SAVE)
 
 

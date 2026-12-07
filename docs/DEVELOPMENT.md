@@ -162,11 +162,24 @@ if icons[0] in found:
 - `scale` 是屏幕像素与贴图原始像素之比，同一种格子是固定值（背包 `SCALE_BAG`，家园的种子 / 食物栏 `SCALE_HOME_STRIP`），新的格子量一次即可。
 - 同一类图标互相很像（种子都是“布袋 + 作物”），查找时把该页面可能出现的同类图标一起传给 `item_find`，由它取最像的；只差品质的道具共用一张图，图标分不出品质。
 
-## OCR
+## OCR（对标 SRC / ALAS 严禁滥用）
 
-位置固定的单行文字用 `Ocr((x1, y1, x2, y2)).ocr_single_line(image)`，数字用 `Digit`，`47/300` 用 `DigitCounter`，时长用 `Duration`，单次约 60~100 ms。
-版面不固定时才用 `detect_and_ocr`（整屏检测在低功耗设备上要几秒，尽量把区域缩小）。
-OCR 的误读在子类的 `after_process` 里修正，并在注释里写出原始误读文本。
+对标 `StarRailCopilot` / `AzurLaneAutoScript`：**固定 2D UI 永远优先裁 `.webp` 模板（`Asset` / `Template`，~0.15 ms），严禁拿 `Ocr` 当模板用（单次 60~2000 ms）**。项目在 `collection/` 与实机截图库中沉淀了完整 1280×720 原始截图，看到固定标题、按钮、角标、页签、弹窗时，第一步是用 `python -m dev_tools.asset` 裁模板并跑 `python -m dev_tools.match_matrix` 验证零误判，而不是写 `Ocr`。
+
+| 识别对象 | 正确做法 | 禁止做法 |
+| --- | --- | --- |
+| 页面标题、页签选中态、固定文字按钮（`开始对决`、`卸下`、`重新挑战`、`挑战目标`）、地图大陆标题、固定弹窗 | `python -m dev_tools.asset` 生成 `.webp` 模板，用 `self.appear(...)` / `self.appear_then_click(...)`（半透明 3D 叠层用 `match_template_luma`，纯白图标用 `self.match_white(...)`） | 用 `Ocr` 读按钮/标题文字做 `in text` 判断 |
+| 确认框里的账号安全防呆词（如是否含 `秘虹晶` / `购买`） | **先** `if self.appear(POPUP_CONFIRM):` 模板命中确认框存在（0.15 ms），**命中后**再对弹窗正文小框做一次 `Ocr` | 每帧无门槛直接跑 `Ocr` 或整屏 `detect_and_ocr` |
+| 动态数字、比例、倒计时（`47/300`、`65%`、`01:20`、价格、等级） | `Digit` / `DigitCounter` / `Duration` / `PriceOcr` 紧贴数字区域单行读取 | 框进整块面板用 `detect_and_ocr` |
+| 滚动列表动态条目、大世界动态交互名、动态道具/角色/奇波名称 | `Ocr(紧缩区域, name='OCR_XXX').ocr_single_line(image)` 或 `matched_ocr(image, 关键字类)`；误读写进子类 `after_process` 并注明原始误读 | 在 `for _ in self.loop():` 内临时 `Ocr((x1, y1, x2, y2))` 或整屏 `Ocr((0, 0, 1280, 720))` |
+
+CI 静态门禁（`ruff check .` + `python dev_tools/check_apc.py` + `tests/base/test_static_guards.py`）自动强制检查以下 5 条规则：
+
+1. **页面图与路由零 OCR**：`tasks/base/page.py` 与 `tasks/base/ui.py` 禁止实例化任何 `Ocr` / `Digit` / `DigitCounter`；`tasks/` 禁止直接 import 底层 OCR 引擎（Ruff `TID251`）。
+2. **全局弹窗热路径冻结**：`tasks/base/popup.py`（`ui_additional` 每帧执行）冻结 `POPUP_OCR_ALLOWLIST`，禁止新增任何 `Ocr`，新弹窗/角标一律裁 `Asset` 模板。
+3. **单框面积预算上限**：`1280×720` 下单个 `Ocr` 框面积不得超过 `420,000 px`（屏幕的 45%），且禁止动态整屏 `Ocr((0, 0, w, h))`（大地图 2D 浮动地名画布等极少数白名单除外），彻底杜绝整屏 `detect_and_ocr` 卡顿。
+4. **强制命名可观测性**：`tasks/` 中所有 `Ocr` / `Digit` / `DigitCounter` / `Duration` 必须显式传入 `name='OCR_...'`，确保日志输出 `[OCR_NAME 0.058s]` 耗时以便性能审计。
+5. **禁止函数/循环内硬编码框**：固定坐标 `Ocr((x1, y1, x2, y2), ...)` 必须提升为模块顶层常量，禁止在方法体或 `self.loop()` 循环内重复构造。
 
 ## 测试
 

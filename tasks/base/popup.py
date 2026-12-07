@@ -3,8 +3,17 @@ from alasio.ext.cache import cached_property
 from alasio.logger import logger
 
 from assets.base.page.asset import MENU_CLOSE
-from assets.base.popup.asset import GET_REWARD, GUIDE_CARD_CHECK, GUIDE_CARD_CLOSE, IME_CHECK, POPUP_CANCEL, \
-    POPUP_CONFIRM, PREMIUM_FURNITURE_CHECK
+from assets.base.popup.asset import (
+    ADVENTURE_MAP_CHECK,
+    GET_REWARD,
+    GUIDE_CARD_CHECK,
+    GUIDE_CARD_CLOSE,
+    IME_CHECK,
+    POPUP_CANCEL,
+    POPUP_CONFIRM,
+    PREMIUM_FURNITURE_CHECK,
+)
+from assets.explore.asset import EXPLORE_PANEL_CHECK
 from assets.freebies.asset import SIGNIN_CHECK
 from assets.kiboduel.asset import DUEL_FORFEIT_CHECK, DUEL_FORFEIT_CONFIRM, DUEL_PAUSE
 from assets.story.asset import (
@@ -36,8 +45,7 @@ OCR_MINIGAME_REWARD = Ocr((785, 270, 910, 315), name='OCR_MINIGAME_REWARD')
 OCR_MINIGAME_START = Ocr((940, 642, 1070, 695), name='OCR_MINIGAME_START')
 MINIGAME_INTRO_CLOSE = ClickButton((1218, 18, 1258, 56), name='MINIGAME_INTRO_CLOSE')
 # 冒险地图 (bigmap exploration detail overlay) & 山谷/城邦秘藏 reward modal:
-# Top-left 冒险地图 badge toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right (1222, 24, 1254, 56)
-OCR_ADVENTURE_MAP = Ocr((48, 20, 175, 62), name='OCR_ADVENTURE_MAP')
+# Top-left 冒险地图 badge (ADVENTURE_MAP_CHECK) toggles back to page_bigmap; 山谷/城邦秘藏 has a white X at top-right
 OCR_EXPLORE_SECRET = Ocr((790, 38, 950, 84), name='OCR_EXPLORE_SECRET')
 ADVENTURE_MAP_EXIT = ClickButton((48, 22, 165, 58), name='ADVENTURE_MAP_EXIT')
 EXPLORE_SECRET_CLOSE = ClickButton((1222, 24, 1254, 56), name='EXPLORE_SECRET_CLOSE')
@@ -302,22 +310,35 @@ class PopupHandler(ModuleBase):
         # Wild Kibo Egg splash & open-world minigame drawer never occur during pre-world Login
         if self.__class__.__name__ == 'Login':
             return False
+        # Skip sub-OCRs on dark loading screens (where the right minigame Start pill & top egg starburst are dark)
+        if img is not None and getattr(img, 'ndim', 0) == 3 and img.shape[0] >= 700 and img.shape[1] >= 1080:
+            egg_mocked = 'ocr_single_line' in OCR_EGG_OBTAINED_TITLE.__dict__
+            mg_mocked = 'ocr_single_line' in OCR_MINIGAME_REWARD.__dict__
+            top_patch = img[110:180, 570:720]
+            btn_patch = img[642:695, 940:1070]
+            can_check_egg = egg_mocked or (int(top_patch.max()) >= 195 and float(top_patch.std()) >= 22.0)
+            can_check_mg = mg_mocked or (int(btn_patch.max()) >= 175 and float(btn_patch.std()) >= 16.0)
+        else:
+            can_check_egg = True
+            can_check_mg = True
         # Wild Kibo Egg obtained starburst splash (获得! + 稀有的...奇波蛋)
-        egg_title = OCR_EGG_OBTAINED_TITLE.ocr_single_line(img).replace(' ', '')
-        if '获得' in egg_title:
-            egg_name = OCR_EGG_OBTAINED_NAME.ocr_single_line(img).replace(' ', '')
-            if '蛋' in egg_name or '奇波' in egg_name:
-                if self.click_interval(CLICK_BLANK_CONTINUE, interval=interval):
-                    logger.info(f'Dismiss wild Kibo egg obtained splash: {egg_name}')
-                    return True
+        if can_check_egg:
+            egg_title = OCR_EGG_OBTAINED_TITLE.ocr_single_line(img).replace(' ', '')
+            if '获得' in egg_title:
+                egg_name = OCR_EGG_OBTAINED_NAME.ocr_single_line(img).replace(' ', '')
+                if '蛋' in egg_name or '奇波' in egg_name:
+                    if self.click_interval(CLICK_BLANK_CONTINUE, interval=interval):
+                        logger.info(f'Dismiss wild Kibo egg obtained splash: {egg_name}')
+                        return True
         # Open-world minigame intro drawer (奖励条件 + 开始, e.g. 奇波好伙伴)
-        reward_hdr = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
-        if '奖励条件' in reward_hdr:
-            start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
-            if '开始' in start_lbl:
-                if self.click_interval(MINIGAME_INTRO_CLOSE, interval=interval):
-                    logger.info('Dismiss open-world minigame intro drawer via top-right X')
-                    return True
+        if can_check_mg:
+            reward_hdr = OCR_MINIGAME_REWARD.ocr_single_line(img).replace(' ', '')
+            if '奖励条件' in reward_hdr:
+                start_lbl = OCR_MINIGAME_START.ocr_single_line(img).replace(' ', '')
+                if '开始' in start_lbl:
+                    if self.click_interval(MINIGAME_INTRO_CLOSE, interval=interval):
+                        logger.info('Dismiss open-world minigame intro drawer via top-right X')
+                        return True
         return False
 
     @cached_property
@@ -336,8 +357,7 @@ class PopupHandler(ModuleBase):
         if not self.adventure_map_timer.reached():
             return False
         self.adventure_map_timer.reset()
-        text = OCR_ADVENTURE_MAP.ocr_single_line(self.device.image).replace(' ', '')
-        if '冒险地图' in text:
+        if self.appear(EXPLORE_PANEL_CHECK) or (self.appear(ADVENTURE_MAP_CHECK) and not self.appear(MENU_CLOSE)):
             secret = OCR_EXPLORE_SECRET.ocr_single_line(self.device.image).replace(' ', '')
             if '秘藏' in secret:
                 if self.click_interval(EXPLORE_SECRET_CLOSE, interval=interval):
@@ -347,21 +367,17 @@ class PopupHandler(ModuleBase):
             if self.click_interval(ADVENTURE_MAP_EXIT, interval=interval):
                 logger.info('Adventure map (冒险地图) open, click top-left exit badge')
                 return True
-        if '玩家名片' in text:
-            if self.click_interval(MENU_CLOSE, interval=interval):
-                logger.info('Player profile card (玩家名片) open, click close X')
-                return True
-        if not text:
-            img = self.device.image
-            if img is not None:
-                if float(img.mean()) < 105.0:
-                    grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
-                    if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
-                        if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
-                            logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
-                            if hasattr(self.device, 'key_back'):
-                                self.device.key_back()
-                            return True
+            return False
+        img = self.device.image
+        if img is not None:
+            if float(img.mean()) < 105.0:
+                grid_txt = OCR_PUZZLE_GRID.ocr_single_line(img).replace(' ', '')
+                if '奇波解谜' in grid_txt or '解谜技能' in grid_txt:
+                    if self.click_interval(PUZZLE_GRID_CLOSE, interval=interval):
+                        logger.info(f'Kibo puzzle grid ({grid_txt}) open, dismiss via outside tap')
+                        if hasattr(self.device, 'key_back'):
+                            self.device.key_back()
+                        return True
                 ed_txt = OCR_PUZZLE_GRID_EDITOR.ocr_single_line(img).replace(' ', '')
                 if '选择奇波' in ed_txt or '奇波替换' in ed_txt:
                     if self.click_interval(PUZZLE_GRID_EDITOR_CLOSE, interval=interval):

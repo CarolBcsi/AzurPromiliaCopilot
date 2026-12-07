@@ -50,3 +50,93 @@ BAG_SUB_4 = Asset(
         ),
     )
 )
+# 装备替换 bottom-right 装备 button (not currently equipped)
+REPLACE_EQUIP = Asset(
+    path=_path_, name='REPLACE_EQUIP',
+    search=(950, 648, 1032, 696),
+    button=(915, 652, 1065, 692),
+    template=lambda: (
+        Template(
+            area=(968, 659, 1014, 685), color=(111, 112, 113)
+            # source='~11_soul_replace_check.webp'
+        ),
+    )
+)
+# 装备替换 left-panel active slot title: 下装
+REPLACE_TAB_BOTTOM = Asset(
+    path=_path_, name='REPLACE_TAB_BOTTOM',
+    search=(92, 66, 160, 112),
+    template=lambda: (
+        Template(
+            area=(103, 75, 148, 102), color=(211, 217, 213)
+            # source='~14_gear_slot_1_replace.webp'
+        ),
+    )
+)
+# 装备替换 left-panel active slot title: 手饰
+REPLACE_TAB_HAND = Asset(
+    path=_path_, name='REPLACE_TAB_HAND',
+    search=(92, 66, 160, 112),
+    template=lambda: (
+        Template(
+            area=(103, 74, 148, 101), color=(223, 220, 215)
+            # source='~gear_replace.webp'
+        ),
+    )
+)
+# 装备替换 left-panel active slot title: 头饰
+REPLACE_TAB_HEAD = Asset(
+    path=_path_, name='REPLACE_TAB_HEAD',
+    search=(92, 66, 160, 112),
+    template=lambda: (
+        Template(
+            area=(103, 75, 148, 103), color=(212, 212, 210)
+            # source='~14_gear_slot_0_replace.webp'
+        ),
+    )
+)
+# 装备替换 left-panel active slot title: 灵子
+REPLACE_TAB_SOUL = Asset(
+    path=_path_, name='REPLACE_TAB_SOUL',
+    search=(92, 66, 160, 112),
+    template=lambda: (
+        Template(
+            area=(103, 75, 148, 101), color=(223, 220, 215)
+            # source='~soul_replace.webp'
+        ),
+    )
+)
+# 装备替换 left-panel active slot title: 上装
+REPLACE_TAB_TOP = Asset(
+    path=_path_, name='REPLACE_TAB_TOP',
+    search=(92, 66, 160, 112),
+    template=lambda: (
+        Template(
+            area=(103, 73, 148, 101), color=(213, 218, 215)
+            # source='~14_gear_slot_3_replace.webp'
+        ),
+    )
+)
+# 装备替换 left-panel active slot title: 武器
+REPLACE_TAB_WEAPON = Asset(
+    path=_path_, name='REPLACE_TAB_WEAPON',
+    search=(92, 66, 160, 112),
+    template=lambda: (
+        Template(
+            area=(103, 75, 148, 103), color=(205, 210, 207)
+            # source='~14_gear_slot_2_replace.webp'
+        ),
+    )
+)
+# 装备替换 bottom-right 卸下 button (currently equipped on character)
+REPLACE_UNEQUIP = Asset(
+    path=_path_, name='REPLACE_UNEQUIP',
+    search=(950, 648, 1032, 696),
+    button=(915, 652, 1065, 692),
+    template=lambda: (
+        Template(
+            area=(968, 660, 1014, 685), color=(98, 100, 102)
+            # source='~soul_replace.webp'
+        ),
+    )
+)

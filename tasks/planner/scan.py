@@ -9,6 +9,15 @@ from alasio.logger import logger
 from assets.grow.character.asset import CHARACTER_CHECK, EQUIP_TAB_ON
 from assets.grow.gear.asset import STAR_TAB_ON
 from assets.grow.soul.asset import SOUL_REPLACE_CHECK
+from assets.planner.asset import (
+    REPLACE_TAB_BOTTOM,
+    REPLACE_TAB_HAND,
+    REPLACE_TAB_HEAD,
+    REPLACE_TAB_SOUL,
+    REPLACE_TAB_TOP,
+    REPLACE_TAB_WEAPON,
+    REPLACE_UNEQUIP,
+)
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr, to_halfwidth
 from module.ui.draggable_list import DragList
@@ -371,11 +380,14 @@ class PlannerScan(GrowGear):
 
     def replace_tab_read(self):
         """Active left-panel header on 装备替换 ('灵子', '武器', '上装', '下装', '头饰', '手饰')."""
-        return OCR_REPLACE_TAB.ocr_single_line(self.device.image)
+        for asset, label in REPLACE_TAB_ASSETS:
+            if self.appear(asset):
+                return label
+        return ''
 
     def replace_is_equipped(self):
         """True when the selected piece on 装备替换 shows 卸下 (currently equipped on this character)."""
-        return '卸' in OCR_REPLACE_BUTTON.ocr_single_line(self.device.image)
+        return self.appear(REPLACE_UNEQUIP)
 
     def planner_find(self, name, names):
         """
@@ -453,10 +465,15 @@ Gear and 星赐 of a character
 # 装备替换 of a piece of gear: its name and level "卓行先锋之戒+0" (x >= 995 skips the left arch line) and 品阶 pill
 OCR_GEAR_TITLE = Ocr((995, 120, 1195, 160), name='OCR_GEAR_TITLE')
 OCR_GEAR_QUALITY = Ocr((1065, 220, 1170, 252), name='OCR_GEAR_QUALITY')
-# Left header and bottom-right action button on 装备替换 ("灵子"/"武器"/"上装"/"下装"/"头饰"/"手饰", "卸下" vs "装备")
-OCR_REPLACE_TAB = Ocr((95, 78, 220, 120), name='OCR_REPLACE_TAB')
-OCR_REPLACE_BUTTON = Ocr((900, 645, 1055, 688), name='OCR_REPLACE_BUTTON')
 REPLACE_TAB_LABELS = ((0, '灵子'), (1, '武器'), (2, '上装'), (3, '下装'), (4, '头饰'), (5, '手饰'))
+REPLACE_TAB_ASSETS = (
+    (REPLACE_TAB_SOUL, '灵子'),
+    (REPLACE_TAB_WEAPON, '武器'),
+    (REPLACE_TAB_TOP, '上装'),
+    (REPLACE_TAB_BOTTOM, '下装'),
+    (REPLACE_TAB_HEAD, '头饰'),
+    (REPLACE_TAB_HAND, '手饰'),
+)
 REPLACE_TAB_Y = 177
 REPLACE_TAB_PITCH = 87.2
 # The tab 星赐: the current 临阶度 over the runes, "III"

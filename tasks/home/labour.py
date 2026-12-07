@@ -40,6 +40,7 @@ FILTER_ROWS = ((450, 231), (850, 231), (450, 285), (850, 285), (450, 340), (850,
                (450, 449))
 # The text of a confirm dialog, 提示 with 取消 and 确认
 OCR_LABOUR_DIALOG = Ocr((300, 320, 980, 410), name='OCR_LABOUR_DIALOG')
+OCR_LABOUR_CARD = Ocr((595, 150, 770, 175), name='OCR_LABOUR_CARD')
 # "工种 0/9" of the filter popup, the types ticked
 OCR_FILTER_COUNT = DigitCounter((278, 172, 320, 192), name='OCR_FILTER_COUNT')
 # "22/29" under 劳作管理手册
@@ -349,7 +350,7 @@ class HomeLabour(HomeBuildingList):
         for row, column in free[:3]:
             added = self.labour_tile_tap((row, column), 1, name)
             if added:
-                card = Ocr((595, 150, 770, 175), name='OCR_LABOUR_CARD').ocr_single_line(self.device.image)
+                card = OCR_LABOUR_CARD.ocr_single_line(self.device.image)
                 logger.info(f'Labour pool {used + 1}/{total}: {card} for {name}')
                 break
         self.labour_filter_clear()

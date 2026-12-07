@@ -2646,18 +2646,20 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         if settle_t.reached():
                             break
                     if not self.is_in_main():
-                        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, OCR_MG_FULL
+                        from assets.base.popup.asset import POPUP_CONFIRM
+                        from tasks.explore.minigames.runner import FORBIDDEN_DIALOG_WORDS, OCR_MG_DIALOG
 
-                        rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
+                        rows = OCR_MG_DIALOG.detect_and_ocr(self.device.image)
                         joined = ' '.join(r.ocr_text for r in rows)
                         if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS + ('原初之流', '不足')):
                             self.close_overlay_to_main(timeout=6.0, settle=0.6)
                             return False
-                        for r in rows:
-                            rtxt = str(r.ocr_text or '').replace(' ', '')
-                            if rtxt in ('开启挑战', '开始挑战', '确认', '确定', '挑战'):
-                                self.device.click(r.button)
-                                break
+                        if not (hasattr(self, 'appear_then_click') and self.appear_then_click(POPUP_CONFIRM)):
+                            for r in rows:
+                                rtxt = str(r.ocr_text or '').replace(' ', '')
+                                if rtxt in ('开启挑战', '开始挑战', '确认', '确定', '挑战'):
+                                    self.device.click(r.button)
+                                    break
                         settle_2 = Timer(1.5, count=3).start()
                         for _ in self.loop(timeout=5.0):
                             if settle_2.reached():
@@ -2902,6 +2904,14 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         Pages:
             in: page_bigmap
         """
+        from assets.map.bigmap.asset import BIGMAP_EXPLORE
+
+        if (
+            hasattr(self, 'appear')
+            and 'detect_and_ocr' not in OCR_BIGMAP_EXPLORE.__dict__
+            and not self.appear(BIGMAP_EXPLORE)
+        ):
+            return None
         for result in OCR_BIGMAP_EXPLORE.detect_and_ocr(self.device.image):
             level = parse_explore_level(result.ocr_text)
             if level is not None:

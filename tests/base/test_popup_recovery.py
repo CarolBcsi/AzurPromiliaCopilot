@@ -1,5 +1,7 @@
 from alasio.testing.screenshot import image
 
+from assets.base.popup.asset import ADVENTURE_MAP_CHECK
+from assets.explore.asset import EXPLORE_PANEL_CHECK
 from tasks.base import popup as popup_mod
 from tasks.base.ui import UI
 
@@ -29,7 +31,11 @@ class TestMainPageAndRecovery:
     def test_handle_adventure_map_exits_overlay_and_secret_modal(self, main: UI, monkeypatch):
         clicks = []
         monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
-        monkeypatch.setattr(popup_mod.OCR_ADVENTURE_MAP, 'ocr_single_line', lambda img: '冒险地图')
+        monkeypatch.setattr(
+            main,
+            'appear',
+            lambda btn, interval=0, similarity=None: btn in (ADVENTURE_MAP_CHECK, EXPLORE_PANEL_CHECK),
+        )
         monkeypatch.setattr(popup_mod.OCR_EXPLORE_SECRET, 'ocr_single_line', lambda img: '山谷秘藏')
         main.adventure_map_timer.clear()
         assert main.handle_adventure_map() is True
@@ -40,11 +46,6 @@ class TestMainPageAndRecovery:
         assert main.handle_adventure_map() is True
         assert clicks == ['EXPLORE_SECRET_CLOSE', 'ADVENTURE_MAP_EXIT']
 
-        monkeypatch.setattr(popup_mod.OCR_ADVENTURE_MAP, 'ocr_single_line', lambda img: '玩家名片')
-        main.adventure_map_timer.clear()
-        assert main.handle_adventure_map() is True
-        assert clicks == ['EXPLORE_SECRET_CLOSE', 'ADVENTURE_MAP_EXIT', 'MENU_CLOSE']
-
     @image('base/world_day.webp')
     def test_handle_adventure_map_dismisses_kibo_puzzle_grid(self, main: UI, monkeypatch):
         import numpy as np
@@ -52,7 +53,6 @@ class TestMainPageAndRecovery:
         main.device.image = np.full((720, 1280, 3), 50, dtype=np.uint8)
         monkeypatch.setattr(main.device, 'click', lambda btn: clicks.append(btn.name))
         monkeypatch.setattr(main.device, 'key_back', lambda: backs.append(1), raising=False)
-        monkeypatch.setattr(popup_mod.OCR_ADVENTURE_MAP, 'ocr_single_line', lambda img: '')
         monkeypatch.setattr(popup_mod.OCR_PUZZLE_GRID, 'ocr_single_line', lambda img: '点击直接释放奇波解谜技能')
         main.adventure_map_timer.clear()
         assert main.handle_adventure_map() is True

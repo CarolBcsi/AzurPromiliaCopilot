@@ -140,3 +140,14 @@ DUEL_START = Asset(
         ),
     )
 )
+# Duel prep bottom button text 编成8只奇波开启对决 when squad has < 8 kibo
+DUEL_TEAM_SHORT = Asset(
+    path=_path_, name='DUEL_TEAM_SHORT',
+    search=(560, 660, 724, 700),
+    template=lambda: (
+        Template(
+            area=(578, 671, 706, 690), color=(154, 178, 214)
+            # source='~prep_team_short.webp'
+        ),
+    )
+)

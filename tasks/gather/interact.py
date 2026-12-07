@@ -27,6 +27,8 @@ from tasks.gather.keywords import GatherItem
 GATHER_ROWS = (720, 110, 800, 620)
 # Toast of what was gathered, icon at x 148
 GATHER_TOAST = (160, 548, 345, 578)
+OCR_GATHER_TOAST = Ocr(GATHER_TOAST, name='OCR_GATHER_TOAST')
+OCR_EGG_ROW = Ocr((720, 150, 1080, 560), name='OCR_EGG_ROW')
 
 
 @dataclass
@@ -137,7 +139,9 @@ class GatherInteract(UI):
         for asset, kind in ((GATHER_PICK, 'pick'), (GATHER_HIT, 'hit'), (GATHER_CHOP, 'chop')):
             for icon in self.match_multi(asset, search=GATHER_ROWS):
                 x1, y1, x2, y2 = icon.area
-                name = Ocr((x2 + 14, y1 - 6, x2 + 170, y2 + 6)).ocr_single_line(self.device.image)
+                name = Ocr((x2 + 14, y1 - 6, x2 + 170, y2 + 6), name='OCR_GATHER_ROW').ocr_single_line(
+                    self.device.image
+                )
                 # Tap the name, the right end of the row is under the skill buttons
                 button = ClickButton((x2 + 14, y1, x2 + 110, y2), name=f'GATHER_ROW_{kind.upper()}')
                 rows.append(GatherRow(button=button, kind=kind, name=name))
@@ -152,7 +156,7 @@ class GatherInteract(UI):
         Returns:
             bool: If the toast of one of the names shows
         """
-        text = Ocr(GATHER_TOAST).ocr_single_line(self.device.image)
+        text = OCR_GATHER_TOAST.ocr_single_line(self.device.image)
         if name_match(text.split('x')[0].split('X')[0].split('×')[0], names):
             self.gather_toast_text = text
             return True
@@ -219,7 +223,7 @@ class GatherInteract(UI):
             if row is None and kind == 'kibo_egg':
                 # Wild egg fallback: if the hand icon template is occluded by bright terrain/grass,
                 # still match the 神秘的蛋 / 奇波蛋 row directly by OCR.
-                for res in Ocr((720, 150, 1080, 560), name='OCR_EGG_ROW').detect_and_ocr(self.device.image):
+                for res in OCR_EGG_ROW.detect_and_ocr(self.device.image):
                     if name_match(res.ocr_text, names):
                         row = GatherRow(button=res.button, kind='pick', name=res.ocr_text)
                         break

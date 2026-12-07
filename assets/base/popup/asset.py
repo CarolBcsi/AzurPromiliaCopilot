@@ -6,6 +6,19 @@ from alasio.assets.template import Asset, Template
 
 _path_ = 'assets/base/popup'
 
+# 冒险地图 top-left header & exit badge on the exploration detail overlay
+ADVENTURE_MAP_CHECK = Asset(
+    path=_path_, name='ADVENTURE_MAP_CHECK',
+    search=(60, 14, 180, 64),
+    button=(48, 22, 165, 58),
+    match=Template.match_template_luma,
+    template=lambda: (
+        Template(
+            area=(74, 24, 166, 54), color=(89, 87, 86)
+            # source='~c1_explore.webp'
+        ),
+    )
+)
 # Reward popup: the hint text, click the blank area below to close
 GET_REWARD = Asset(
     path=_path_, name='GET_REWARD',

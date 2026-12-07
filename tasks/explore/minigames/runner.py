@@ -11,6 +11,8 @@ from typing import Callable, Iterable, Optional
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.base.popup.asset import POPUP_CONFIRM
+from assets.explore.asset import MG_CHALLENGE_CHECK, MG_EXIT, MG_RESTART
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.chest.chest import CHEST_INTERACTIONS
@@ -33,9 +35,10 @@ from tasks.map.world.world import DONE, FAILED, SKIP
 
 # Live-calibrated 1280x720 right-side world interact row (excludes right-edge Lv badges & skill cluster at x>=1000)
 OCR_MG_INTERACT = Ocr((730, 190, 995, 545), name='OCR_MG_INTERACT')
-OCR_MG_TOP_LEFT_GOAL = Ocr((12, 85, 360, 240), name='OCR_MG_TOP_LEFT_GOAL')
+OCR_MG_TOP_LEFT_GOAL = Ocr((18, 116, 280, 182), name='OCR_MG_TOP_LEFT_GOAL')
 OCR_MG_SCORE = Ocr((1140, 82, 1265, 136), name='OCR_MG_SCORE')
-OCR_MG_FULL = Ocr((30, 15, 1250, 690), name='OCR_MG_FULL')
+# Compact confirm/join dialog window (replaces abused full-screen OCR_MG_FULL)
+OCR_MG_DIALOG = Ocr((290, 220, 990, 520), name='OCR_MG_DIALOG')
 
 # Live-calibrated common minigame HUD buttons (verified on 1280x720 T19)
 MG_EXIT_BUTTON = ClickButton((20, 22, 64, 66), name='MG_EXIT_BUTTON')
@@ -57,8 +60,6 @@ SAFE_TRIGGER_WORDS = (
     '奇波变身', '触摸花瓣', '触摸', '演奏', '歌唱', '挑战', '指路草', '风铃草',
     '阅读', '调查', '查看', '互动', '开启', '打开', '对话', '触碰', '开始', '游玩',
 )
-MG_STORY_SKIP = ClickButton((1145, 28, 1250, 66), name='MG_STORY_SKIP')
-MG_TUTORIAL_NEXT = ClickButton((1115, 415, 1162, 462), name='MG_TUTORIAL_NEXT')
 EXIT_CONFIRM_WORDS = ('退出', '放弃', '确认', '确定')
 
 
@@ -113,50 +114,54 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 break
 
     def _mg_dismiss_intro(self) -> None:
-        """Dismiss any first-time NPC `SKIP` dialogue or multi-page minigame tutorial card."""
-        for _ in range(5):
-            rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
-            joined = ' '.join(str(r.ocr_text or '') for r in rows)
-            if 'SKIP' in joined.upper() and '挑战目标' not in joined and '视角' not in joined:
-                self.click_interval(MG_STORY_SKIP, interval=1.0)
+        """
+        Dismiss any first-time NPC `SKIP` dialogue or multi-page minigame tutorial guide card
+        using PopupHandler's real `.webp` template assets (`STORY_SKIP`, `GUIDE_CARD_CHECK`,
+        `GUIDE_CARD_NEXT`, `GUIDE_CARD_CLOSE`) — zero full-screen OCR.
+        """
+        for _ in range(6):
+            if hasattr(self, 'handle_story_skip') and self.handle_story_skip(interval=1.0):
                 self._mg_settle(1.0)
                 continue
-            if '左右箭头翻页' in joined or '阅读完成后即可关闭' in joined:
-                self.device.click(MG_TUTORIAL_NEXT)
-                self._mg_settle(0.6)
-                self.device.click(MG_TUTORIAL_NEXT)
-                self._mg_settle(0.6)
-                self.device.click(MG_CONFIRM_BLANK)
-                self._mg_settle(0.8)
+            if hasattr(self, 'handle_guide_card') and self.handle_guide_card(interval=0.8):
+                self._mg_settle(0.7)
                 continue
             break
 
     def _mg_safe_exit(self) -> bool:
-        """Exit an active minigame or challenge modal cleanly back to `page_main` (zero sleep)."""
+        """Exit an active minigame or challenge modal cleanly back to `page_main` (zero sleep, zero full-screen OCR)."""
         if self.is_in_main():
             return True
         if self.close_overlay_to_main(timeout=6.0, settle=0.6):
             return True
         for attempt in range(3):
-            if hasattr(self.device, 'key_back'):
+            if hasattr(self, 'appear') and self.appear(MG_CHALLENGE_CHECK) and self.appear_then_click(MG_EXIT):
+                self._mg_settle(1.2)
+            elif hasattr(self.device, 'key_back'):
                 self.device.key_back()
+                self._mg_settle(1.2)
             elif hasattr(self.device, 'adb_shell'):
                 self.device.adb_shell(['input', 'keyevent', '4'])
-            self._mg_settle(1.2)
+                self._mg_settle(1.2)
             if self.is_in_main():
                 return True
-            rows = OCR_MG_FULL.detect_and_ocr(self.device.image)
+            # Only inspect compact dialog text when a confirmation dialog is actually present
+            has_confirm = hasattr(self, 'appear') and self.appear(POPUP_CONFIRM)
+            rows = OCR_MG_DIALOG.detect_and_ocr(self.device.image) if (has_confirm or attempt > 0) else []
             joined = ' '.join(r.ocr_text for r in rows)
             if any(bad in joined for bad in FORBIDDEN_DIALOG_WORDS):
                 logger.warning(f'Minigame exit saw protected keyword in {joined[:80]!r}, stopping exit taps')
                 break
             clicked = False
-            for r in rows:
-                txt = str(r.ocr_text or '').replace(' ', '')
-                if any(w in txt for w in EXIT_CONFIRM_WORDS) and len(txt) <= 8:
-                    self.device.click(r.button)
-                    clicked = True
-                    break
+            if has_confirm and hasattr(self, 'appear_then_click') and self.appear_then_click(POPUP_CONFIRM):
+                clicked = True
+            else:
+                for r in rows:
+                    txt = str(r.ocr_text or '').replace(' ', '')
+                    if any(w in txt for w in EXIT_CONFIRM_WORDS) and len(txt) <= 8:
+                        self.device.click(r.button)
+                        clicked = True
+                        break
             if not clicked and attempt == 1:
                 self.device.click(MG_EXIT_BUTTON)
             self._mg_settle(1.2)
@@ -755,7 +760,8 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
                 return self._mg_claim_all_rewards(spec, require_chest=False)
             if retry_idx < 2:
                 logger.info(f'T19 pl={spec.id}: got {best_knocked}/{goal_3star}, clicking 重新挑战 for 3★ retry')
-                self.device.click(MG_RESTART_BUTTON)
+                if not (hasattr(self, 'appear_then_click') and self.appear_then_click(MG_RESTART)):
+                    self.device.click(MG_RESTART_BUTTON)
                 self._mg_settle(1.8)
         self._mg_dismiss_intro()
 

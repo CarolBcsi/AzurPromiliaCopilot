@@ -13,13 +13,15 @@ local `RouteRecord` already marked every target of that `(region_id, category)` 
 automatically reopens that sub-region's category so `WorldCollectibles` closes the gap to true 100%.
 """
 import re
-import time
+from time import time as _unix_time
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from alasio.base.timer import Timer
 from alasio.logger import logger
 
+from assets.explore.asset import EXPLORE_PANEL_CHECK
+from assets.map.bigmap.asset import BIGMAP_EXPLORE
 from module.base.button import ClickButton
 from module.ocr.ocr import Ocr
 from tasks.base.popup import OCR_CLICK_BLANK
@@ -305,7 +307,7 @@ def reconcile_route_record(
             already_open = _open_explore_group_count(targets, record, cat)
             # Step 2: only if open + reopened-failed still < official missing count, reopen stale false-positive `done`s
             if already_open < missing_in_game:
-                now_ts = time.time()
+                now_ts = _unix_time()
                 for t in targets:
                     entry = record.entries.get(t.key)
                     if entry and (entry.get('status') == 'done' or entry.get('taken')):
@@ -473,16 +475,20 @@ def find_claimable_explore_reward_card(image) -> Optional[ClickButton]:
 def _open_explore_panel_from_bigmap(wc, plane: int) -> bool:
     """
     Open the official 探索度 panel from `page_bigmap` via screenshot-driven loop (no sleep).
-    Returns True once any sub-region header of `plane` appears on screen.
+    Returns True once `EXPLORE_PANEL_CHECK` or any sub-region header of `plane` appears on screen.
     """
     plane_obj = MapPlane.find(plane)
     pid = plane_obj.id
     if not wc.bigmap_plane_set(plane_obj):
         return False
     for _ in wc.loop(timeout=12):
+        if hasattr(wc, 'appear') and wc.appear(EXPLORE_PANEL_CHECK):
+            return True
         title = OCR_EXPLORE_REGION_TITLE.ocr_single_line(wc.device.image).strip()
         if match_region_by_name(pid, title) is not None:
             return True
+        if hasattr(wc, 'appear_then_click') and wc.appear_then_click(BIGMAP_EXPLORE, interval=2.0):
+            continue
         if wc.click_interval(BIGMAP_EXPLORE_BUTTON, interval=2.0):
             continue
     return False
