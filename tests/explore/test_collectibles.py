@@ -748,14 +748,18 @@ class TestLiveCalibratedUpgrades:
         # Dimmed empty 9-slot grid (matches live rgb_std ~8, val ~54) -> 0 populated
         empty = np.full((720, 1280, 3), 52, dtype=np.uint8)
         assert puzzle_grid_populated_slots(empty) == []
-        # Populate slot #2 and slot #5 with vivid colored Kibo portraits
+        # Populate slot #2 and slot #5 with vivid colored Kibo portraits, and slot #8 with a low-saturation
+        # high-contrast white/pale-gold 光 Kibo portrait over bright sky washout
         filled = empty.copy()
         for idx in (1, 4):
             x1, y1, x2, y2 = PUZZLE_GRID_SLOTS[idx].area
             filled[y1:y2, x1:(x1 + x2) // 2] = (230, 160, 40)
             filled[y1:y2, (x1 + x2) // 2:x2] = (50, 210, 120)
+        lx1, ly1, lx2, ly2 = PUZZLE_GRID_SLOTS[7].area
+        filled[ly1:ly2, lx1:(lx1 + lx2) // 2] = (238, 236, 228)
+        filled[ly1:ly2, (lx1 + lx2) // 2:lx2] = (145, 144, 140)
         got = puzzle_grid_populated_slots(filled)
-        assert [b.name for b in got] == ['PUZZLE_GRID_SLOT_2', 'PUZZLE_GRID_SLOT_5']
+        assert [b.name for b in got] == ['PUZZLE_GRID_SLOT_2', 'PUZZLE_GRID_SLOT_5', 'PUZZLE_GRID_SLOT_8']
 
     def test_collect_puzzle_swaps_teammate_when_hint_shows_without_initial_halo(self, monkeypatch):
         from tasks.explore import collectibles as col

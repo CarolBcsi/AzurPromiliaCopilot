@@ -454,15 +454,16 @@ def puzzle_grid_slot_for_element(
 
 def puzzle_grid_populated_slots(
     image,
-    std_min: float = 22.0,
-    val_min: float = 78.0,
-    sat_p90_min: float = 35.0,
+    std_min: float = 20.0,
+    val_min: float = 74.0,
+    sat_p90_min: float = 18.0,
 ) -> list:
     """
     Detect which of the 9 diamond slots (`1..9`) on the `奇波解谜网格` overlay contain a Kibo portrait.
-    Live-calibrated on 1280x720 (`2026-12-06`): empty slots are flat grey/translucent white
-    (`rgb_std <= 12` or `sat_p90 <= 25`), whereas populated Kibo icons + colored element badges exhibit
-    strong contrast and color saturation (`rgb_std >= 22`, `val >= 78`, `sat_p90 >= 35`).
+    Live-calibrated on 1280x720 (`2026-12-06` & `12-07` bright sky): empty slots are flat grey/translucent
+    white (`rgb_std <= 12` or `sat_p90 <= 14`), whereas populated Kibo icons + element badges exhibit strong
+    edge contrast (`rgb_std >= 20`, `val >= 74`) and either color saturation (`sat_p90 >= 18`) or crisp
+    monochrome portrait contrast (`rgb_std >= 28`, covering white/pale-gold `光` / `冰` Kibos over bright sky).
     """
     if image is None or getattr(image, 'ndim', 0) < 3:
         return []
@@ -473,10 +474,13 @@ def puzzle_grid_populated_slots(
     for btn in PUZZLE_GRID_SLOTS:
         x1, y1, x2, y2 = btn.area
         patch = image[y1:y2, x1:x2]
-        if float(patch.std()) < std_min:
+        p_std = float(patch.std())
+        if p_std < std_min:
             continue
         hsv = cv2.cvtColor(patch, cv2.COLOR_RGB2HSV)
-        if float(hsv[:, :, 2].mean()) >= val_min and float(np.percentile(hsv[:, :, 1], 90)) >= sat_p90_min:
+        if float(hsv[:, :, 2].mean()) < val_min:
+            continue
+        if float(np.percentile(hsv[:, :, 1], 90)) >= sat_p90_min or p_std >= 28.0:
             out.append(btn)
     return out
 
@@ -930,6 +934,9 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 back_timer.reset()
         return False
 
+    def _has_nav_context(self) -> bool:
+        return 'nav_walk' in getattr(self, '__dict__', {}) or hasattr(getattr(self, 'config', None), 'config_name')
+
     def _target_above_ground(self, stop) -> float:
         """
         Metres that `stop.target` floats/sits above the open-air ground NavMesh directly underneath it.
@@ -939,7 +946,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if target is None or not getattr(target, 'height', None):
             return 0.0
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
+        if not plane or not hasattr(self, 'nav_walk') or not self._has_nav_context():
             return 0.0
         if hasattr(self, 'nav_has_roof_above') and self.nav_has_roof_above(plane, stop.position, target.height):
             return 0.0
@@ -958,7 +965,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if target is None or not getattr(target, 'height', None):
             return False
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
+        if not plane or not hasattr(self, 'nav_walk') or not self._has_nav_context():
             return False
         walk = self.nav_walk(plane)
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
@@ -980,7 +987,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if target is None or not getattr(target, 'height', None):
             return None
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
+        if not plane or not hasattr(self, 'nav_walk') or not self._has_nav_context():
             return None
         walk = self.nav_walk(plane)
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
@@ -1052,7 +1059,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         if here is None:
             return False
         plane = getattr(target, 'plane', None) or getattr(getattr(self, 'minimap', None), 'plane', None)
-        if not plane or not hasattr(self, 'nav_walk') or not hasattr(self, 'config'):
+        if not plane or not hasattr(self, 'nav_walk') or not self._has_nav_context():
             return False
         walk = self.nav_walk(plane)
         mesh = getattr(walk, 'mesh', None) if walk is not None else None
@@ -1138,7 +1145,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         clear_bearing = None
         walk = None
         mesh = None
-        if plane and stop_h is not None and hasattr(self, 'nav_walk') and hasattr(self, 'config'):
+        if plane and stop_h is not None and hasattr(self, 'nav_walk') and self._has_nav_context():
             walk = self.nav_walk(plane)
             mesh = getattr(walk, 'mesh', None) if walk is not None else None
             if mesh is not None:
@@ -1444,6 +1451,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         tapped = 0
         opened_overlay = False
         nudged = False
+        climbed_upper = False
 
         for _ in self.loop():
             if not self.is_in_main():
@@ -1482,6 +1490,21 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         self._nudge_goto(Waypoint(stop.position, speed='walk', threshold=0.6, timeout=8.0))
                         wait_timer = Timer(2.0, count=2).start()
                         continue
+                if (
+                    not climbed_upper
+                    and hasattr(getattr(self, 'config', None), 'config_name')
+                    and (self._target_above_ground(stop) > 2.0 or self._target_has_lower_ground(stop))
+                    and hasattr(self, 'nav_fly_allowed')
+                    and self.nav_fly_allowed()
+                    and hasattr(self, '_goto_fly')
+                ):
+                    climbed_upper = True
+                    logger.info(f'Readable at {stop}: no 阅读 row on lower ground, climbing onto upper platform')
+                    self._climb_to_upper_platform(stop, threshold=0.95)
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                    wait_timer = Timer(2.2, count=2).start()
+                    continue
                 logger.warning(f'Readable at {stop}: no 阅读 row found')
                 return FAILED
 
@@ -1949,7 +1972,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         order = self._puzzle_grid_order()
         preferred = puzzle_grid_slot_for_element(element, order)
         ordered = []
-        if preferred is not None and preferred in populated:
+        if preferred is not None and (preferred in populated or getattr(self, '_puzzle_grid_ready', False)):
             ordered.append(preferred)
             if not single_shot:
                 # When the element is known and mapped to its exact slot, only try up to 2 fallback slots
@@ -1976,6 +1999,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
             # Kibo's brief summon-cooldown blink never falsely claims solved.
             settle_min = Timer(2.2 if single_shot else 4.0, count=2).start()
             cast_timeout = Timer(6.2, count=5).start()
+            chest_check_wait = Timer(1.6).start()
             clear_streak = 0
             for _ in self.loop(timeout=8):
                 if not self.is_in_main():
@@ -1987,9 +2011,11 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     self.close_overlay_to_main(timeout=self.OVERLAY_CLOSE_TIMEOUT, settle=0.8)
                     logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (cutscene/reward)')
                     return True
-                if self.interact_row(CHEST_INTERACTIONS) is not None:
-                    logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (reward chest spawned)')
-                    return True
+                if chest_check_wait.reached():
+                    chest_check_wait.reset()
+                    if self.interact_row(CHEST_INTERACTIONS) is not None:
+                        logger.info(f'Puzzle {desc}: solved via {slot_btn.name} (reward chest spawned)')
+                        return True
                 if settle_min.reached():
                     if not self._puzzle_trigger_still_present():
                         clear_streak += 1
@@ -2073,6 +2099,7 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         saw_hint = False
         grid_tried = False
         grid_solved = False
+        climbed_upper = False
         squad_swaps = 0
         for _ in self.loop(timeout=26):
             if not self.is_in_main():
@@ -2163,6 +2190,24 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                         else:
                             wait_timer = Timer(0.6, count=1).start()
                         continue
+                if (
+                    tapped == 0
+                    and not halo
+                    and not saw_hint
+                    and not climbed_upper
+                    and hasattr(getattr(self, 'config', None), 'config_name')
+                    and (self._target_above_ground(stop) > 2.0 or self._target_has_lower_ground(stop))
+                    and hasattr(self, 'nav_fly_allowed')
+                    and self.nav_fly_allowed()
+                    and hasattr(self, '_goto_fly')
+                ):
+                    climbed_upper = True
+                    logger.info(f'Puzzle {desc}: no trigger on lower ground, climbing onto upper platform')
+                    self._climb_to_upper_platform(stop, threshold=1.5)
+                    if hasattr(self, 'ensure_on_foot'):
+                        self.ensure_on_foot()
+                    wait_timer = Timer(2.5, count=3).start()
+                    continue
                 if tapped > 0 and squad_swaps < len(SIDE_PORTRAITS):
                     recheck = Timer(0.8, count=2).start()
                     for _ in self.loop(timeout=3):

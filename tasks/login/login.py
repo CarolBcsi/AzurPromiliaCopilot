@@ -337,15 +337,15 @@ class Login(UI):
                 self._login_start_clicked = True
                 title_timer.clear()
                 continue
-            # B服 (Bilibili SDK / Bilibili Cloud) & multi-channel SDK User Agreement / login modal
-            # (skip heavy full-screen OCR once 开始旅程 was clicked and the title screen gave way to loading)
+            # B服 (Bilibili SDK / Bilibili Cloud) & pre-login User Agreement modal
+            # (skip heavy full-screen OCR on dark splash/epilepsy frames and once 开始旅程 transitions to loading)
             on_title = self.appear(LOGIN_AGE_RATING)
             if sdk_timer.reached() and (not self._login_start_clicked or on_title):
                 sdk_timer.reset()
                 if getattr(self.device, 'is_bilibili_cloud', False) and self.handle_bilibili_cloud_lobby():
                     title_timer.clear()
                     continue
-                if self.handle_channel_sdk_login():
+                if self._should_run_channel_sdk_ocr(on_title) and self.handle_channel_sdk_login():
                     title_timer.clear()
                     continue
             if on_title:
@@ -368,6 +368,25 @@ class Login(UI):
                 continue
 
         return True
+
+    def _should_run_channel_sdk_ocr(self, on_title: bool) -> bool:
+        """
+        Gate expensive full-screen `OCR_CHANNEL_SDK.detect_and_ocr` so dark splash / epilepsy warning /
+        Manjuu logo frames on Official clients skip 3s+ CPU OCR spikes while keeping full B服 SDK and
+        bright agreement modal detection.
+        """
+        if on_title:
+            return True
+        if hasattr(self.device, 'is_channel_sdk_focused') and self.device.is_channel_sdk_focused():
+            return True
+        pkg = str(getattr(self.device, 'package', '') or '').lower()
+        if 'bilibili' in pkg or pkg.endswith('.bili'):
+            return True
+        img = getattr(self.device, 'image', None)
+        if img is None or getattr(img, 'ndim', 0) < 3 or img.shape[0] < 540 or img.shape[1] < 920:
+            return True
+        # User Agreement / age-rating modal cards render a bright dialog panel in center screen
+        return float(img[180:540, 360:920].mean()) >= 110.0
 
     @alasio_task('RestartGame')
     def restart_game(self):

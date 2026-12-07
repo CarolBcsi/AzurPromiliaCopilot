@@ -292,11 +292,16 @@ class PopupHandler(ModuleBase):
             return False
         self.click_blank_timer.reset()
         img = self.device.image
+        if img is not None and getattr(img, 'ndim', 0) == 3 and int(img.max()) < 40:
+            return False
         text = OCR_CLICK_BLANK.ocr_single_line(img).replace(' ', '')
         if any(tok in text for tok in CLICK_BLANK_TOKENS):
             if self.click_interval(CLICK_BLANK_CONTINUE, interval=interval):
                 logger.info(f'Dismiss click-blank overlay: {text}')
                 return True
+        # Wild Kibo Egg splash & open-world minigame drawer never occur during pre-world Login
+        if self.__class__.__name__ == 'Login':
+            return False
         # Wild Kibo Egg obtained starburst splash (获得! + 稀有的...奇波蛋)
         egg_title = OCR_EGG_OBTAINED_TITLE.ocr_single_line(img).replace(' ', '')
         if '获得' in egg_title:
