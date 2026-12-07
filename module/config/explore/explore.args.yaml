@@ -1,13 +1,3 @@
-Explore:
-  args:
-    Planes:
-      dt: filter-order
-      value: MapPlane_100000 > MapPlane_101000
-      option: [ MapPlane_100000, MapPlane_101000 ]
-    TimeLimit:
-      value: 30
-      range: 5~240
-
 WorldExplore:
   args:
     Categories:
@@ -29,7 +19,7 @@ WorldExplore:
     IncludeChests: true
     MinigameMode:
       value: after_pure
-      option: [ after_pure, always, off ]
+      option: [ after_pure, always, 'off' ]
     RegionMode:
       value: auto
       option: [ auto, custom ]
@@ -41,7 +31,204 @@ WorldExplore:
       dt: filter-order
       value: MapPlane_100000 > MapPlane_101000 > MapPlane_200000
       option: [ MapPlane_100000, MapPlane_101000, MapPlane_200000 ]
+    AutoCalibrate: true
+    ResetRegions:
+      dt: filter-order
+      value: []
+      option: [ MapRegion_100001, MapRegion_100002, MapRegion_100003, MapRegion_100004, MapRegion_100005, MapRegion_101001, MapRegion_101002, MapRegion_101003, MapRegion_101004, MapPlane_200000 ]
     AutoContinue: true
+    TimeLimit:
+      value: 30
+      range: 5~240
+
+# Live indicator showing which region & category is currently being scanned
+ExploreCurrentScan:
+  parent: DashboardPlanner
+  dashboard_color: "#4da3ff"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+# Card header group for the 10-subregion exploration progress overview card
+ExploreRegionOverview:
+
+ExploreRegion100001:
+  parent: DashboardPlanner
+  dashboard_color: "#6cc070"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion100002:
+  parent: DashboardPlanner
+  dashboard_color: "#4eb89d"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion100003:
+  parent: DashboardPlanner
+  dashboard_color: "#d49a56"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion100004:
+  parent: DashboardPlanner
+  dashboard_color: "#82c46c"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion100005:
+  parent: DashboardPlanner
+  dashboard_color: "#9b7ee8"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion101001:
+  parent: DashboardPlanner
+  dashboard_color: "#e6b44c"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion101002:
+  parent: DashboardPlanner
+  dashboard_color: "#57b8e3"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion101003:
+  parent: DashboardPlanner
+  dashboard_color: "#66c79a"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion101004:
+  parent: DashboardPlanner
+  dashboard_color: "#e07a7a"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+ExploreRegion200000:
+  parent: DashboardPlanner
+  dashboard_color: "#f0a35e"
+  args:
+    Value:
+      value: 0
+      range: x>=0
+    Total:
+      value: 0
+      range: x>=0
+
+# Interactive calibration & user-selectable region reset tool card right on the Open-World page
+ExploreReset:
+  args:
+    Action:
+      value: calibrate_and_reset
+      option: [ calibrate_and_reset, calibrate_only, reset_offline ]
+    Regions:
+      dt: filter-order
+      value: []
+      option: [ MapRegion_100001, MapRegion_100002, MapRegion_100003, MapRegion_100004, MapRegion_100005, MapRegion_101001, MapRegion_101002, MapRegion_101003, MapRegion_101004, MapPlane_200000 ]
+    Scope:
+      value: mismatch_only
+      option: [ mismatch_only, all, pure, chest, minigame, failed ]
+
+Chest:
+  args:
+    AllOneTime:
+      value: true
+    WeeklyTarget:
+      value: 10
+      range: 0~999
+    RegionMode:
+      value: auto
+      option: [ auto, custom ]
+    Regions:
+      dt: filter-order
+      value: MapRegion_100001 > MapRegion_100002 > MapRegion_100003 > MapRegion_100004 > MapRegion_100005 > MapRegion_101001 > MapRegion_101002 > MapRegion_101003 > MapRegion_101004 > MapPlane_200000
+      option: [ MapRegion_100001, MapRegion_100002, MapRegion_100003, MapRegion_100004, MapRegion_100005, MapRegion_101001, MapRegion_101002, MapRegion_101003, MapRegion_101004, MapPlane_200000 ]
+    ResetRegions:
+      dt: filter-order
+      value: []
+      option: [ MapRegion_100001, MapRegion_100002, MapRegion_100003, MapRegion_100004, MapRegion_100005, MapRegion_101001, MapRegion_101002, MapRegion_101003, MapRegion_101004, MapPlane_200000 ]
+    Planes:
+      dt: filter-order
+      value: MapPlane_100000 > MapPlane_101000 > MapPlane_200000
+      option: [ MapPlane_100000, MapPlane_101000, MapPlane_200000 ]
+    TimeLimit:
+      value: 60
+      range: 5~240
+
+Gather:
+  args:
+    Targets:
+      dt: filter-order
+      value: GatherEgg > GatherCategory_5
+      option: [ GatherCategory_5 ]
+    Planes:
+      dt: filter-order
+      value: MapPlane_100000 > MapPlane_101000
+      option: [ MapPlane_100000 ]
+    TimeLimit:
+      value: 30
+      range: 5~240
+    EggTimeLimit:
+      value: 10
+      range: 1~60
+
+Explore:
+  args:
+    Planes:
+      dt: filter-order
+      value: MapPlane_100000 > MapPlane_101000
+      option: [ MapPlane_100000, MapPlane_101000 ]
     TimeLimit:
       value: 30
       range: 5~240

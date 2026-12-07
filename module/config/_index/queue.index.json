@@ -11,14 +11,6 @@
     "zh-CN": "数据更新",
     "en-US": "Data Update"
   },
-  "Chest": {
-    "zh-CN": "野外宝箱",
-    "en-US": "Field Chests"
-  },
-  "KiboCodex": {
-    "zh-CN": "奇波图鉴",
-    "en-US": "Kibo Codex"
-  },
   "Dungeon": {
     "zh-CN": "日常委托",
     "en-US": "Daily Commissions"
@@ -39,17 +31,25 @@
     "zh-CN": "野外头目",
     "en-US": "Field Elites"
   },
+  "WorldExplore": {
+    "zh-CN": "大世界探索收集",
+    "en-US": "Open-World Exploration"
+  },
+  "ExploreReset": {
+    "zh-CN": "探索校对与地区重置",
+    "en-US": "Exploration Calibration & Reset"
+  },
+  "Chest": {
+    "zh-CN": "野外宝箱",
+    "en-US": "Field Chests"
+  },
+  "Gather": {
+    "zh-CN": "大地图采集",
+    "en-US": "Open-World Gathering"
+  },
   "Explore": {
     "zh-CN": "激活传送点",
     "en-US": "Activate Teleports"
-  },
-  "WorldExplore": {
-    "zh-CN": "WorldExplore",
-    "en-US": "WorldExplore"
-  },
-  "Gather": {
-    "zh-CN": "采集",
-    "en-US": "Gathering"
   },
   "Grow": {
     "zh-CN": "养成",
@@ -60,8 +60,8 @@
     "en-US": "Growth Plan"
   },
   "KiboPlanner": {
-    "zh-CN": "KiboPlanner",
-    "en-US": "KiboPlanner"
+    "zh-CN": "奇波规划",
+    "en-US": "Kibo Plan"
   },
   "Home": {
     "zh-CN": "家园",
@@ -83,17 +83,17 @@
     "zh-CN": "星结奇波",
     "en-US": "Kibo Catching"
   },
-  "KiboBox": {
-    "zh-CN": "KiboBox",
-    "en-US": "KiboBox"
-  },
   "KiboDuel": {
     "zh-CN": "奇波对决",
     "en-US": "Kibo Duel"
   },
-  "Redeem": {
-    "zh-CN": "兑换码",
-    "en-US": "Gift Codes"
+  "KiboBox": {
+    "zh-CN": "奇波小屋整理",
+    "en-US": "Kibo Box Organizer"
+  },
+  "KiboCodex": {
+    "zh-CN": "奇波图鉴",
+    "en-US": "Kibo Codex"
   },
   "DailyQuest": {
     "zh-CN": "每日活跃",
@@ -107,6 +107,10 @@
     "zh-CN": "免费福利",
     "en-US": "Freebies"
   },
+  "Redeem": {
+    "zh-CN": "兑换码",
+    "en-US": "Gift Codes"
+  },
   "Shop": {
     "zh-CN": "商店",
     "en-US": "Shops"
@@ -119,6 +123,10 @@
     "zh-CN": "推进主线",
     "en-US": "Main Story"
   },
+  "PresetApply": {
+    "zh-CN": "一键方案配置",
+    "en-US": "One-Click Presets"
+  },
   "DeviceCheck": {
     "zh-CN": "设备检查",
     "en-US": "Device check"
@@ -126,10 +134,6 @@
   "CloudLogin": {
     "zh-CN": "云游戏登录",
     "en-US": "Cloud Login"
-  },
-  "PresetApply": {
-    "zh-CN": "一键方案配置",
-    "en-US": "One-Click Presets"
   },
   "Stroll": {
     "zh-CN": "全图逛街",

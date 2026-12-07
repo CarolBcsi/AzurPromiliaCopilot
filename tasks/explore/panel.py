@@ -26,9 +26,9 @@ from tasks.explore.collectibles import (
     BIGMAP_EXPLORE_BUTTON,
     PUZZLE_OBJECT_KINDS,
 )
-from tasks.explore.minigames.data import minigame_targets
+from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES, minigame_targets
 from tasks.map.keywords import MapPlane, MapRegion
-from tasks.map.route.extra import boss_targets, facility_targets, scenic_targets, story_object_ids
+from tasks.map.route.extra import boss_chest_targets, boss_targets, facility_targets, scenic_targets, story_object_ids
 from tasks.map.route.target import select_targets
 
 # 1280x720 Adventure Map / 探索度 panel controls (live-calibrated 2026-12-06)
@@ -195,6 +195,18 @@ def _region_targets_for_category(plane: int, region_id: int, category: str) -> l
             t for t in select_targets(pid, categories=list(PUZZLE_OBJECT_KINDS))
             if t.region == region_id and t.object_id not in story_ids
         ]
+    if category == 'chest':
+        chests = [
+            t for t in select_targets(pid, categories=['chest'])
+            if t.region == region_id and t.object_id not in story_ids
+        ]
+        guarded_types = set(GUARDED_CHEST_CHALLENGE_TYPES)
+        guarded = [
+            t for t in minigame_targets(pid)
+            if t.region == region_id and int(getattr(t, 'sub_kind', 0) or 0) in guarded_types
+        ]
+        b_chests = [t for t in boss_chest_targets(pid) if t.region == region_id]
+        return chests + guarded + b_chests
     return [
         t for t in select_targets(pid, categories=[category])
         if t.region == region_id and t.object_id not in story_ids
@@ -223,7 +235,13 @@ def _open_explore_group_count(targets, record, category: str) -> int:
     return len(avail)
 
 
-def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> Dict[str, int]:
+def reconcile_route_record(
+    record,
+    stats_list: Iterable[RegionExploreStats],
+    reopen_chest_on_sub100: bool = True,
+    region_ids: Optional[Iterable[int]] = None,
+    sync_done_only: bool = False,
+) -> Dict[str, int]:
     """
     Bidirectional closed-loop reconciliation between official in-game `探索度` counts and `RouteRecord`.
 
@@ -231,13 +249,21 @@ def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> 
        `(region_id, category)` as `done` so `WorldCollectibles` skips already-100% sub-regions.
     2. When `done < total` yet `RouteRecord` has fewer remaining targets than `total - done`, reopen
        stale `'done'` entries of that `(region_id, category)` so `WorldCollectibles` closes the gap.
+    3. When `reopen_chest_on_sub100` is True and a sub-region's `percent < 100` even though all of its
+       explicit official counters (`puzzle`, `challenge`, `wumi`, `astraxiom`, `kibo_catch`, `teleports`,
+       `facilities`, `bosses`, `scenic`) are `100%` (`done >= total`), any missing `%` must come from
+       field chests or readable lore books — automatically reopen `chest` & `readable` in that sub-region
+       if `RouteRecord` currently has `0` open chests/readables there!
 
     Returns:
         dict[str, int]: Number of reopened targets per category.
     """
     reopened: Dict[str, int] = {}
+    allowed_rids = {int(r) for r in region_ids} if region_ids is not None else None
     for st in stats_list:
         if st.region_id is None:
+            continue
+        if allowed_rids is not None and int(st.region_id) not in allowed_rids:
             continue
         for cat, field in _RECONCILE_CATEGORY_FIELDS:
             pair = getattr(st, field)
@@ -260,6 +286,8 @@ def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> 
                         f'ExplorePanel sync-done: {st.region_cn} {cat} official={official_done}/{official_total} '
                         f'-> marked {synced} targets done'
                     )
+                continue
+            if sync_done_only:
                 continue
             missing_in_game = official_total - official_done
             already_open = _open_explore_group_count(targets, record, cat)
@@ -287,7 +315,94 @@ def reconcile_route_record(record, stats_list: Iterable[RegionExploreStats]) -> 
                     f'(missing={missing_in_game}, open_now={sum(1 for t in targets if record.available(t))}) '
                     f'-> reopened {cleared} entries'
                 )
+
+        if not sync_done_only and reopen_chest_on_sub100 and st.percent is not None and st.percent < 100:
+            explicit_pairs = [
+                getattr(st, f)
+                for f in (
+                    'puzzle', 'challenge', 'wumi', 'astraxiom',
+                    'kibo_catch', 'teleports', 'facilities', 'bosses', 'scenic',
+                )
+                if getattr(st, f) is not None and getattr(st, f)[1] > 0
+            ]
+            if len(explicit_pairs) >= 4 and all(d >= tot for d, tot in explicit_pairs):
+                chest_ts = _region_targets_for_category(st.plane, st.region_id, 'chest')
+                book_ts = _region_targets_for_category(st.plane, st.region_id, 'readable')
+                open_untracked = sum(1 for t in (chest_ts + book_ts) if record.available(t))
+                if open_untracked == 0 and (chest_ts or book_ts):
+                    for cat_name, cat_targets in (('chest', chest_ts), ('readable', book_ts)):
+                        c_cleared = 0
+                        for t in cat_targets:
+                            if t.key in record.entries:
+                                record.entries.pop(t.key, None)
+                                c_cleared += 1
+                        if c_cleared:
+                            reopened[cat_name] = reopened.get(cat_name, 0) + c_cleared
+                    logger.info(
+                        f'ExplorePanel reconcile-sub100: {st.region_cn} official={st.percent}% (<100% while '
+                        f'explicit counters are full) -> reopened chests/books for rescan'
+                    )
     return reopened
+
+
+def reconcile_from_panel_store(
+    record,
+    panel_store,
+    planes: Iterable[int] = (100000, 101000),
+    reopen_chest_on_sub100: bool = True,
+    region_ids: Optional[Iterable[int]] = None,
+    sync_done_only: bool = False,
+) -> Dict[str, int]:
+    """
+    Offline reconciliation of `record` against cached `ExplorePanelStore` snapshots (`< 5 ms`).
+    """
+    if record is None or panel_store is None:
+        return {}
+    all_stats: List[RegionExploreStats] = []
+    for p in planes:
+        pid = MapPlane.find(p).id
+        if pid in (100000, 101000):
+            all_stats.extend(panel_store.plane_stats(pid))
+    if not all_stats:
+        return {}
+    return reconcile_route_record(
+        record,
+        all_stats,
+        reopen_chest_on_sub100=reopen_chest_on_sub100,
+        region_ids=region_ids,
+        sync_done_only=sync_done_only,
+    )
+
+
+def plane_needs_live_calibration(
+    record,
+    panel_store,
+    plane: int,
+    max_age_seconds: float = 2 * 3600.0,
+    open_target_count: Optional[int] = None,
+) -> bool:
+    """
+    Decide whether `WorldExplore` should read the live in-game `探索度` panel on `plane` before
+    planning routes:
+    - True when `panel_store` has no snapshot for `plane` or is older than `max_age_seconds` (2h);
+    - True when `open_target_count == 0` in `RouteRecord` yet `panel_store` still shows ANY sub-region
+      on `plane` with `< 100%` completion (catches stale snapshots or mid-run false-positive `done`s!).
+    """
+    pid = MapPlane.find(plane).id
+    if pid not in (100000, 101000):
+        return False
+    if panel_store is None or not panel_store.has_plane(pid):
+        return True
+    age = panel_store.plane_age(pid)
+    if age is None or age > max_age_seconds:
+        return True
+    if open_target_count == 0:
+        for st in panel_store.plane_stats(pid):
+            if st.incomplete_collectible_categories():
+                return True
+            if st.percent is not None and st.percent < 100:
+                return True
+    return False
 
 
 def read_explore_region_panel(image, plane: int) -> RegionExploreStats:

@@ -1,10 +1,4 @@
 {
-  "card-DeviceCheck-DeviceCheck": {
-    "_info": {"group": "DeviceCheck", "arg": "_info", "card": "card-DeviceCheck-DeviceCheck", "tool": "DeviceCheck"}
-  },
-  "card-CloudLogin-CloudLogin": {
-    "_info": {"group": "CloudLogin", "arg": "_info", "card": "card-CloudLogin-CloudLogin", "tool": "CloudLogin"}
-  },
   "card-PresetApply-PresetApply": {
     "_info": {"group": "PresetApply", "arg": "_info", "card": "card-PresetApply-PresetApply", "tool": "PresetApply"},
     "PresetApply": {
@@ -24,6 +18,12 @@
         "value": false
       }
     }
+  },
+  "card-DeviceCheck-DeviceCheck": {
+    "_info": {"group": "DeviceCheck", "arg": "_info", "card": "card-DeviceCheck-DeviceCheck", "tool": "DeviceCheck"}
+  },
+  "card-CloudLogin-CloudLogin": {
+    "_info": {"group": "CloudLogin", "arg": "_info", "card": "card-CloudLogin-CloudLogin", "tool": "CloudLogin"}
   },
   "card-Stroll-Stroll": {
     "_info": {"group": "Stroll", "arg": "_info", "card": "card-Stroll-Stroll", "tool": "Stroll"},

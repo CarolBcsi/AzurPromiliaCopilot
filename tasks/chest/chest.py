@@ -25,6 +25,7 @@ from alasio.logger import logger
 from tasks.chest.indicator import chest_indicators, indicator_position
 from tasks.combat.field import FieldCombat, FieldWorldGuard
 from tasks.daily.activity import ActivityUI
+from tasks.explore.minigames.data import GUARDED_CHEST_CHALLENGE_TYPES
 from tasks.map.control.waypoint import GotoController, Waypoint
 from tasks.map.interact import WorldInteract
 from tasks.map.keywords import (
@@ -53,8 +54,6 @@ CHEST_SPARE = 4
 CHEST_WALK = 60.
 CHEST_WALK_FULL = 800.
 CHEST_FALLBACK_FULL = 600.
-# Open-world guarded / wind / sacred field chest types (`minigames.json`: 102 field chests on 100000/101000)
-GUARDED_CHEST_CHALLENGE_TYPES = (1, 3, 12, 17, 29)
 
 
 def node_heights(plane):
@@ -594,6 +593,23 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
     _chest_full_ground = False
 
     def chest_stop(self, stop):
+        tgt = getattr(stop, 'target', None)
+        if tgt is not None and getattr(tgt, 'plane', 0):
+            sig = (int(tgt.plane), int(getattr(tgt, 'region', 0) or 0))
+            if getattr(self, '_last_chest_scan_sig', None) != sig:
+                self._last_chest_scan_sig = sig
+                try:
+                    from tasks.explore.region_plan import update_live_scanning_region
+
+                    update_live_scanning_region(
+                        getattr(self, 'config', None),
+                        getattr(self, '_active_chest_record', None),
+                        plane=sig[0],
+                        region_id=sig[1],
+                        category='chest',
+                    )
+                except Exception:
+                    pass
         return self.chest_open(stop)
 
     def chest_flight_enabled(self, plane):
@@ -1033,7 +1049,14 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
 
     @alasio_task('Chest')
     def run(self):
-        from tasks.explore.region_plan import resolve_active_planes, sync_explore_dashboard
+        from tasks.explore.panel import reconcile_from_panel_store
+        from tasks.explore.region_plan import (
+            ExplorePanelStore,
+            resolve_active_planes,
+            sync_explore_dashboard,
+            update_live_scanning_region,
+        )
+        from tasks.explore.reset import consume_pending_region_reset
 
         weekly_cfg = int(self.config.Chest.WeeklyTarget)
         open_all = bool(self.config.Chest.AllOneTime) or weekly_cfg <= 0
@@ -1062,21 +1085,30 @@ class Chest(FieldWorldGuard, FieldCombat, ChestOpen, ActivityUI):
         else:
             need = max(target - min(current, total or current), 1)
         record = RouteRecord.for_config(self.config.config_name)
+        panel_store = ExplorePanelStore.for_config(self.config)
+        consume_pending_region_reset(self.config, record, task_name='Chest', scope='chest')
+        if panel_store is not None:
+            reconcile_from_panel_store(record, panel_store, planes=active_planes, reopen_chest_on_sub100=True)
         teleports = self.world_teleports_load()
         limit = Timer(self.config.Chest.TimeLimit * 60).start()
         self.chest_count = 0
-        for plane in active_planes:
-            if self.chest_count >= need or limit.reached():
-                break
-            if plane not in CHEST_PLANES:
-                continue
-            if not self.bigmap_plane_set(plane):
-                logger.warning(f'Chest: {MapPlane.find(plane).cn} is not reachable yet')
-                continue
-            self.chest_plane(plane, record, need, limit)
-        record.save()
-        self.world_teleports_save(teleports)
-        sync_explore_dashboard(getattr(self, 'config', None), record)
+        self._active_chest_record = record
+        try:
+            for plane in active_planes:
+                if self.chest_count >= need or limit.reached():
+                    break
+                if plane not in CHEST_PLANES:
+                    continue
+                if not self.bigmap_plane_set(plane):
+                    logger.warning(f'Chest: {MapPlane.find(plane).cn} is not reachable yet')
+                    continue
+                self.chest_plane(plane, record, need, limit)
+        finally:
+            self._active_chest_record = None
+            record.save()
+            self.world_teleports_save(teleports)
+            update_live_scanning_region(getattr(self, 'config', None), record, panel_store=panel_store, idle=True)
+            sync_explore_dashboard(getattr(self, 'config', None), record, panel_store=panel_store)
         logger.attr('ChestOpened', self.chest_count)
 
         if not open_all:

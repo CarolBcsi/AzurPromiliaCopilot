@@ -30,10 +30,12 @@ from module.device.browser import (
 from module.device.cloud_cdp import CDPClient
 from module.device.cloud_patch import (
     APC_RUNTIME_JS,
+    BILIBILI_PASSPORT_LOGIN_URL,
     CLOUDGAME_INDEX_JS_PATTERN,
     CLOUDGAME_URL,
     mask_uid,
     patch_cloudgame_js,
+    resolve_cloudgame_url,
 )
 
 LOGIN_VIEWPORT = (1280, 720)
@@ -43,10 +45,18 @@ _STRIP_HEADERS = frozenset({'content-encoding', 'content-length', 'transfer-enco
 class CloudLoginSession:
     """One interactive login browser session bound to a specific APC config."""
 
-    def __init__(self, config_name: str, browser_path: str, headless: bool = True):
+    def __init__(
+        self,
+        config_name: str,
+        browser_path: str,
+        headless: bool = True,
+        provider: str = 'official',
+        custom_url: str = '',
+    ):
         self.config_name = config_name
         self.browser_path = browser_path
         self.headless = headless
+        self.provider, self.target_url = resolve_cloudgame_url(provider, custom_url)
         self.profile_dir = cloud_profile_dir(config_name)
         self._lock = threading.Lock()
         self._browser: ChromiumProcess | None = None
@@ -55,6 +65,7 @@ class CloudLoginSession:
         self._state = 'idle'  # idle | starting | ready | logged_in | error | closed
         self._message = ''
         self._meta: dict = read_session_meta(config_name)
+        self._redirected_to_bili_login = False
 
     @property
     def is_active(self) -> bool:
@@ -105,7 +116,7 @@ class CloudLoginSession:
                         ]
                     },
                 )
-                cdp.call('Page.navigate', {'url': CLOUDGAME_URL})
+                cdp.call('Page.navigate', {'url': self.target_url})
                 self._state = 'ready'
                 self._message = 'Loading cloud game login page...'
             except Exception as e:
@@ -156,6 +167,27 @@ class CloudLoginSession:
             raise RuntimeError('Login browser is not connected')
         return cdp.evaluate(js, timeout=timeout)
 
+    def _check_bili_cookies_locked(self) -> tuple[bool, str]:
+        cdp = self._cdp
+        if cdp is None or not cdp.is_connected:
+            return False, ''
+        try:
+            res = cdp.call('Network.getCookies', timeout=5.0)
+            cookies = res.get('cookies') or []
+        except Exception:
+            return False, ''
+        dede_uid = ''
+        has_sess = False
+        for c in cookies:
+            dom = str(c.get('domain') or '')
+            if 'bilibili' not in dom and 'biligame' not in dom:
+                continue
+            if c.get('name') == 'DedeUserID' and c.get('value'):
+                dede_uid = str(c['value'])
+            elif c.get('name') == 'SESSDATA' and c.get('value'):
+                has_sess = True
+        return bool(dede_uid and has_sess), dede_uid
+
     def poll_login(self, auto_open_dialog: bool = False) -> dict:
         """
         Inspect live page state. If authenticated on the lobby, persist non-secret summary
@@ -180,11 +212,62 @@ class CloudLoginSession:
             if not isinstance(st, dict):
                 return self.snapshot_locked()
 
+            if self.provider == 'bilibili':
+                bili_ok, bili_uid = self._check_bili_cookies_locked()
+                if bili_ok and bili_uid:
+                    meta = {
+                        'logged_in': True,
+                        'provider': 'bilibili',
+                        'uid_masked': f'bili-{mask_uid(bili_uid)}',
+                        'unlimited_card': False,
+                        'unlimited_days': 0.0,
+                        'free_minutes': 0,
+                        'paid_minutes': 0,
+                        'browser_path': self.browser_path,
+                    }
+                    write_session_meta(self.config_name, meta)
+                    self._meta = meta
+                    self._state = 'logged_in'
+                    self._message = f'Logged in ({meta["uid_masked"]})'
+                    logger.info(f'Bilibili CloudLogin succeeded for "{self.config_name}": {meta["uid_masked"]}')
+                    time.sleep(1.0)
+                    self._close_locked()
+                    return self.snapshot_locked()
+                if not self._redirected_to_bili_login and 'passport.bilibili.com' not in str(st.get('url') or ''):
+                    self._redirected_to_bili_login = True
+                    try:
+                        self._cdp.call('Page.navigate', {'url': BILIBILI_PASSPORT_LOGIN_URL})
+                    except Exception:
+                        pass
+                self._message = '请使用哔哩哔哩 App 扫码、短信或密码完成 B站账号登录'
+                return self.snapshot_locked()
+
             body = st.get('bodyText', '')
             has_token = bool(st.get('hasToken'))
             uid = str(st.get('uid') or '')
             terminated_401 = st.get('sessionTerminateCode') == 401
-            lobby_ready = any(lbl in body for lbl in ('开始游戏', '启动游戏', '立即畅玩', '进入游戏'))
+            lobby_ready = any(
+                lbl in body for lbl in ('云试玩', '秒玩', '开始云游戏', '开始游戏', '启动游戏', '立即畅玩', '进入游戏')
+            ) or bool(st.get('hasVideo'))
+
+            if self.provider == 'custom' and lobby_ready and not terminated_401:
+                meta = {
+                    'logged_in': True,
+                    'provider': 'custom',
+                    'uid_masked': mask_uid(uid) if uid else 'custom',
+                    'unlimited_card': False,
+                    'unlimited_days': 0.0,
+                    'free_minutes': 0,
+                    'paid_minutes': 0,
+                    'browser_path': self.browser_path,
+                }
+                write_session_meta(self.config_name, meta)
+                self._meta = meta
+                self._state = 'logged_in'
+                self._message = f'Logged in ({meta["uid_masked"]})'
+                time.sleep(1.0)
+                self._close_locked()
+                return self.snapshot_locked()
 
             if has_token and uid and not terminated_401 and lobby_ready:
                 card = st.get('unlimitedCard') or {}
@@ -196,6 +279,7 @@ class CloudLoginSession:
                     unlimited_days = 0.0
                 meta = {
                     'logged_in': True,
+                    'provider': self.provider,
                     'uid_masked': mask_uid(uid),
                     'unlimited_card': bool(card.get('unlimitedCardEffective') or card.get('effective')),
                     'unlimited_days': unlimited_days,
@@ -598,7 +682,13 @@ class CloudLoginManager:
         self._lock = threading.Lock()
         self._sessions: dict[str, CloudLoginSession] = {}
 
-    def get_status(self, config_name: str, configured_browser: str = 'auto') -> dict:
+    def get_status(
+        self,
+        config_name: str,
+        configured_browser: str = 'auto',
+        provider: str = 'official',
+        custom_url: str = '',
+    ) -> dict:
         meta = read_session_meta(config_name)
         browsers = candidate_browsers()
         with self._lock:
@@ -608,8 +698,14 @@ class CloudLoginManager:
         )
         # Re-read meta if poll_login just updated it
         meta = read_session_meta(config_name)
+        try:
+            prov, target_url = resolve_cloudgame_url(provider, custom_url)
+        except ValueError:
+            prov, target_url = str(provider or 'official'), str(custom_url or CLOUDGAME_URL)
         return {
             'config_name': config_name,
+            'provider': prov,
+            'target_url': target_url,
             'meta': meta,
             'browsers': browsers,
             'configured_browser': configured_browser,
@@ -617,7 +713,14 @@ class CloudLoginManager:
             'session': session_info,
         }
 
-    def start_login(self, config_name: str, headless: bool = True, configured_browser: str = 'auto') -> dict:
+    def start_login(
+        self,
+        config_name: str,
+        headless: bool = True,
+        configured_browser: str = 'auto',
+        provider: str = 'official',
+        custom_url: str = '',
+    ) -> dict:
         candidates = resolve_browser_candidates(configured_browser)
         with self._lock:
             old = self._sessions.pop(config_name, None)
@@ -625,7 +728,13 @@ class CloudLoginManager:
             old.close()
         last_err: Exception | None = None
         for idx, browser_path in enumerate(candidates):
-            sess = CloudLoginSession(config_name=config_name, browser_path=browser_path, headless=headless)
+            sess = CloudLoginSession(
+                config_name=config_name,
+                browser_path=browser_path,
+                headless=headless,
+                provider=provider,
+                custom_url=custom_url,
+            )
             with self._lock:
                 self._sessions[config_name] = sess
             try:
@@ -650,7 +759,13 @@ class CloudLoginManager:
             return sess.close()
         return {'config_name': config_name, 'state': 'closed', 'message': 'No active session'}
 
-    def verify_saved_session(self, config_name: str, configured_browser: str = 'auto') -> dict:
+    def verify_saved_session(
+        self,
+        config_name: str,
+        configured_browser: str = 'auto',
+        provider: str = 'official',
+        custom_url: str = '',
+    ) -> dict:
         """
         Verify persisted credentials against the live cloud lobby in headless Chromium and refresh
         `session_meta.json` (account status, 畅玩卡 days, remaining minutes).
@@ -660,7 +775,13 @@ class CloudLoginManager:
         candidates = resolve_browser_candidates(configured_browser)
         last_err: Exception | None = None
         for idx, browser_path in enumerate(candidates):
-            sess = CloudLoginSession(config_name=config_name, browser_path=browser_path, headless=True)
+            sess = CloudLoginSession(
+                config_name=config_name,
+                browser_path=browser_path,
+                headless=True,
+                provider=provider,
+                custom_url=custom_url,
+            )
             try:
                 try:
                     sess.start()
@@ -675,19 +796,29 @@ class CloudLoginManager:
                 while time.monotonic() < deadline:
                     snap = sess.poll_login(auto_open_dialog=False)
                     if snap['state'] == 'logged_in':
-                        return self.get_status(config_name, configured_browser)
+                        return self.get_status(
+                            config_name, configured_browser, provider=provider, custom_url=custom_url
+                        )
                     time.sleep(0.8)
                 # Not logged in or expired -> update meta
-                write_session_meta(config_name, {'logged_in': False, 'browser_path': browser_path})
-                return self.get_status(config_name, configured_browser)
+                write_session_meta(
+                    config_name, {'logged_in': False, 'provider': provider, 'browser_path': browser_path}
+                )
+                return self.get_status(config_name, configured_browser, provider=provider, custom_url=custom_url)
             finally:
                 sess.close()
         raise last_err if last_err is not None else RuntimeError('Failed to verify CloudLogin session')
 
-    def logout(self, config_name: str, configured_browser: str = 'auto') -> dict:
+    def logout(
+        self,
+        config_name: str,
+        configured_browser: str = 'auto',
+        provider: str = 'official',
+        custom_url: str = '',
+    ) -> dict:
         self.stop_login(config_name)
         clear_session_profile(config_name)
-        return self.get_status(config_name, configured_browser)
+        return self.get_status(config_name, configured_browser, provider=provider, custom_url=custom_url)
 
 
 CLOUD_LOGIN_MANAGER = CloudLoginManager()

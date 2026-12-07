@@ -1,7 +1,0 @@
-# Weekly, Monday 04:00 server time
-SchedulerCodex:
-  parent: SchedulerEnable
-  args:
-    ServerUpdate:
-      dt: static-hide
-      value: "weekday1-04:00"

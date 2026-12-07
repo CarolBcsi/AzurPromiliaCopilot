@@ -48,3 +48,23 @@ KiboBox:
     BoxPages:
       value: 1
       range: 1~10
+
+KiboDuel:
+  args:
+    DailyTarget:
+      value: 1
+      range: 0~5
+    WeeklyTarget:
+      value: 3
+      range: 0~21
+
+# Weekly, Monday 04:00 server time
+SchedulerCodex:
+  parent: SchedulerEnable
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "weekday1-04:00"
+
+# Empty group for KiboCodex card title & help
+KiboCodexInfo:

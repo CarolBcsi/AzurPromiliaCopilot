@@ -26,8 +26,11 @@ class CloudLogin:
     def run(self):
         logger.hr('Cloud login', level=1)
         candidates = resolve_browser_candidates(getattr(self.config.CloudGame, 'BrowserPath', 'auto'))
+        provider = str(getattr(self.config.CloudGame, 'Provider', 'official') or 'official')
+        custom_url = str(getattr(self.config.CloudGame, 'CustomUrl', '') or '')
         logger.attr('Browser', candidates[0])
-        logger.info('Opening 《云·蓝色星原》 login window; complete sign-in in the browser window...')
+        logger.attr('CloudProvider', provider)
+        logger.info('Opening Cloud Game login window; complete sign-in in the browser window...')
 
         sess: CloudLoginSession | None = None
         last_err: Exception | None = None
@@ -36,6 +39,8 @@ class CloudLogin:
                 config_name=self.config.config_name,
                 browser_path=browser_path,
                 headless=False,
+                provider=provider,
+                custom_url=custom_url,
             )
             try:
                 candidate.start()

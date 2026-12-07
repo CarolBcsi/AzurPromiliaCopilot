@@ -194,6 +194,12 @@ class Screenshot(Connection):
             self._screen_size_checked = True
             return True
         if (height, width) == SCREEN_SIZE:
+            if getattr(self, 'is_bilibili_cloud', False):
+                # Bilibili App Game Center detail page renders in portrait (720x1280) until `云试玩`
+                # launches the landscape (1280x720) cloud stream; keep `_screen_size_checked = False`
+                # without blocking 1s per frame so Login can tap `云试玩` immediately.
+                self.get_orientation()
+                return True
             # Orientation may be just changing, retry
             time.sleep(1)
             self.get_orientation()

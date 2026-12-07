@@ -17,3 +17,10 @@ Freebies:
     Freebies:
   displays:
     - [ Freebies, Scheduler ]
+
+Redeem:
+  groups:
+    Scheduler: SchedulerU04
+    Redeem:
+  displays:
+    - [ Redeem, Scheduler ]

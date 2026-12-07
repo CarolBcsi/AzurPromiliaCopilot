@@ -5,9 +5,22 @@ KiboCatch:
   displays:
     - [ KiboCatch, Scheduler ]
 
+KiboDuel:
+  groups:
+    Scheduler: SchedulerEnableU04
+    KiboDuel:
+  displays:
+    - [ KiboDuel, Scheduler ]
+
 KiboBox:
   groups:
     Scheduler: SchedulerU04
     KiboBox:
   displays:
     - [ KiboBox, Scheduler ]
+
+KiboCodex:
+  groups:
+    Scheduler: SchedulerCodex
+  displays:
+    - [ { info: KiboCodexInfo }, Scheduler ]

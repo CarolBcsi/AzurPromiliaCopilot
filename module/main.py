@@ -72,11 +72,19 @@ class Scheduler(TaskEntryGenerated):
         from tasks.tool.preset import PresetApply
         PresetApply(config=self.config).run()
 
+    def ExploreReset(self):
+        """Run ExploreReset offline when Action == 'reset_offline', or with device for live panel audit."""
+        from tasks.explore.reset import ExploreReset
+        action = self.config.cross_get('ExploreReset', 'ExploreReset', 'Action', default='calibrate_and_reset')
+        device = None if action == 'reset_offline' else self.device
+        ExploreReset(config=self.config, device=device).run()
+
     def _is_no_device_run(self, task=None):
-        if task in self.NO_DEVICE_TASKS:
+        target = task if task is not None else (self.config.task if getattr(self.config, 'single_task', False) else '')
+        if target in self.NO_DEVICE_TASKS:
             return True
-        if task is None and getattr(self.config, 'single_task', False):
-            return self.config.task in self.NO_DEVICE_TASKS
+        if target == 'ExploreReset':
+            return self.config.cross_get('ExploreReset', 'ExploreReset', 'Action', default='') == 'reset_offline'
         return False
 
     def _on_task_switch(self, task):

@@ -35,7 +35,8 @@
         "option_i18n": {
           "auto": "自动检测（支持官服 / B服 / 全渠道服）",
           "com.manjuu.promilia": "国服官服（官网 / TapTap / 好游快爆）",
-          "com.manjuu.promilia.bilibili": "B服（哔哩哔哩游戏中心）",
+          "com.manjuu.promilia.bilibili": "B服（哔哩哔哩游戏中心客户端）",
+          "cn_bilibili_cloud": "B服云游戏（哔哩哔哩App云试玩）",
           "com.manjuu.promilia.huawei": "华为渠道服",
           "com.manjuu.promilia.honor": "荣耀渠道服",
           "com.manjuu.promilia.mi": "小米渠道服",
@@ -54,7 +55,8 @@
         "option_i18n": {
           "auto": "Auto detect (Official / Bilibili / All CN Channels)",
           "com.manjuu.promilia": "CN Official (Manjuu / TapTap)",
-          "com.manjuu.promilia.bilibili": "CN Bilibili (B服)",
+          "com.manjuu.promilia.bilibili": "CN Bilibili (B服 Native APK)",
+          "cn_bilibili_cloud": "CN Bilibili Cloud (Bilibili App Cloud Trial)",
           "com.manjuu.promilia.huawei": "CN Huawei Channel",
           "com.manjuu.promilia.honor": "CN Honor Channel",
           "com.manjuu.promilia.mi": "CN Xiaomi Channel",
@@ -83,11 +85,41 @@
     "_info": {
       "zh-CN": {
         "name": "云游戏设置",
-        "help": "运行平台设为「云·蓝色星原（网页端）」时生效。自动调用本机 Chrome / Edge 浏览器以安卓触控模式 1280×720 运行，会话凭证保存在本机配置目录中"
+        "help": "运行平台设为「云·蓝色星原（网页端）」时生效。支持蛮啾官方网页云游戏、Bilibili 网页云游戏及自定义网页云游戏地址，自动调用本机 Chrome / Edge 浏览器以 1280×720 触控模式运行，会话凭证保存在本机配置目录中"
       },
       "en-US": {
         "name": "Cloud Game Settings",
-        "help": "Used when Platform is set to Cloud Game (Web Browser). Launches local Chrome / Edge in 1280x720 Android touch mode and persists login credentials locally"
+        "help": "Used when Platform is set to Cloud Game (Web Browser). Supports Manjuu Official Web Cloud Game, Bilibili Web Cloud Game, and custom WebRTC cloud game URLs in 1280x720 touch mode"
+      }
+    },
+    "Provider": {
+      "zh-CN": {
+        "name": "网页云游戏渠道",
+        "help": "选择网页云游戏入口：官服玩家选「官方《云·蓝色星原》」；B服网页云试玩玩家选「Bilibili 网页云游戏」（若在模拟器内用哔哩哔哩安卓 App 玩云试玩，请将上方运行平台设为「安卓模拟器」并在渠道包名中选择「B服云游戏（哔哩哔哩App云试玩）」）。",
+        "option_i18n": {
+          "official": "官方《云·蓝色星原》（蛮啾官服）",
+          "bilibili": "Bilibili 网页云游戏（B服云试玩）",
+          "custom": "自定义网页云游戏地址"
+        }
+      },
+      "en-US": {
+        "name": "Web Cloud Provider",
+        "help": "Select Web Cloud Game provider: Manjuu Official Cloud Game, Bilibili Web Cloud Game (for Android Bilibili App Cloud Trial, use Android platform + CN Bilibili Cloud channel instead), or a custom Web Cloud URL.",
+        "option_i18n": {
+          "official": "Manjuu Official Web Cloud Game",
+          "bilibili": "Bilibili Web Cloud Game (B服)",
+          "custom": "Custom Web Cloud URL"
+        }
+      }
+    },
+    "CustomUrl": {
+      "zh-CN": {
+        "name": "自定义云游戏网址",
+        "help": "当上方选择「自定义网页云游戏地址」时必填；选择「Bilibili 网页云游戏」时留空则使用默认 B站云游戏入口，也可在此填写指定的 B站云试玩活动直链。"
+      },
+      "en-US": {
+        "name": "Custom Cloud Game URL",
+        "help": "Required when Web Cloud Provider is set to Custom; optional override direct URL for Bilibili Web Cloud Game."
       }
     },
     "BrowserPath": {

@@ -73,6 +73,10 @@ class TaskEntryGenerated(AlasioScheduler):
         from tasks.explore.explore import Explore
         Explore(config=self.config, device=self.device).run()
 
+    def ExploreReset(self):
+        from tasks.explore.reset import ExploreReset
+        ExploreReset(config=self.config, device=self.device).run()
+
     def Freebies(self):
         from tasks.freebies.freebies import Freebies
         Freebies(config=self.config, device=self.device).run()

@@ -1,46 +1,4 @@
 {
-  "card-Explore-Explore": {
-    "_info": {"group": "Explore", "arg": "_info", "card": "card-Explore-Explore"},
-    "Explore": {
-      "Planes": {
-        "task": "Explore",
-        "group": "Explore",
-        "arg": "Planes",
-        "dt": "filter-order",
-        "value": ["MapPlane_100000", "MapPlane_101000"],
-        "option": ["MapPlane_100000", "MapPlane_101000"],
-        "layout": "vert"
-      },
-      "TimeLimit": {
-        "task": "Explore",
-        "group": "Explore",
-        "arg": "TimeLimit",
-        "dt": "input-int",
-        "value": 30,
-        "ge": 5,
-        "le": 240
-      }
-    },
-    "Scheduler": {
-      "Enable": {
-        "task": "Explore",
-        "group": "Scheduler",
-        "arg": "Enable",
-        "cls": "SchedulerU04",
-        "dt": "enable",
-        "value": false,
-        "option": ["true", "false"]
-      },
-      "NextRun": {
-        "task": "Explore",
-        "group": "Scheduler",
-        "arg": "NextRun",
-        "cls": "SchedulerU04",
-        "dt": "datetime",
-        "value": "2020-01-01T00:00:00Z"
-      }
-    }
-  },
   "card-WorldExplore-WorldExplore": {
     "_info": {"group": "WorldExplore", "arg": "_info", "card": "card-WorldExplore-WorldExplore"},
     "WorldExplore": {
@@ -98,7 +56,7 @@
         "arg": "MinigameMode",
         "dt": "select",
         "value": "after_pure",
-        "option": ["after_pure", "always", false]
+        "option": ["after_pure", "always", "off"]
       },
       "RegionMode": {
         "task": "WorldExplore",
@@ -124,6 +82,22 @@
         "dt": "filter-order",
         "value": ["MapPlane_100000", "MapPlane_101000", "MapPlane_200000"],
         "option": ["MapPlane_100000", "MapPlane_101000", "MapPlane_200000"],
+        "layout": "vert"
+      },
+      "AutoCalibrate": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "AutoCalibrate",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ResetRegions": {
+        "task": "WorldExplore",
+        "group": "WorldExplore",
+        "arg": "ResetRegions",
+        "dt": "filter-order",
+        "value": [],
+        "option": ["MapRegion_100001", "MapRegion_100002", "MapRegion_100003", "MapRegion_100004", "MapRegion_100005", "MapRegion_101001", "MapRegion_101002", "MapRegion_101003", "MapRegion_101004", "MapPlane_200000"],
         "layout": "vert"
       },
       "AutoContinue": {
@@ -155,6 +129,765 @@
       },
       "NextRun": {
         "task": "WorldExplore",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "ExploreCurrentScan": {
+      "_info": {"group": "ExploreCurrentScan", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#4da3ff"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreCurrentScan",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreCurrentScan",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreCurrentScan",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreCurrentScan",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreCurrentScan",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-WorldExplore-ExploreRegionOverview": {
+    "_info": {"group": "ExploreRegionOverview", "arg": "_info", "card": "card-WorldExplore-ExploreRegionOverview"},
+    "ExploreRegion100001": {
+      "_info": {"group": "ExploreRegion100001", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#6cc070"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100001",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100001",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100001",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100001",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100001",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion100002": {
+      "_info": {"group": "ExploreRegion100002", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#4eb89d"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100002",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100002",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100002",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100002",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100002",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion100003": {
+      "_info": {"group": "ExploreRegion100003", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#d49a56"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100003",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100003",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100003",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100003",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100003",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion100004": {
+      "_info": {"group": "ExploreRegion100004", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#82c46c"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100004",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100004",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100004",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100004",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100004",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion100005": {
+      "_info": {"group": "ExploreRegion100005", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#9b7ee8"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100005",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100005",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100005",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100005",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion100005",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion101001": {
+      "_info": {"group": "ExploreRegion101001", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#e6b44c"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101001",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101001",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101001",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101001",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101001",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion101002": {
+      "_info": {"group": "ExploreRegion101002", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#57b8e3"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101002",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101002",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101002",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101002",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101002",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion101003": {
+      "_info": {"group": "ExploreRegion101003", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#66c79a"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101003",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101003",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101003",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101003",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101003",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion101004": {
+      "_info": {"group": "ExploreRegion101004", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#e07a7a"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101004",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101004",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101004",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101004",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion101004",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    },
+    "ExploreRegion200000": {
+      "_info": {"group": "ExploreRegion200000", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#f0a35e"},
+      "Time": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion200000",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion200000",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion200000",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion200000",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "WorldExplore",
+        "group": "ExploreRegion200000",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-ExploreReset-ExploreReset": {
+    "_info": {"group": "ExploreReset", "arg": "_info", "card": "card-ExploreReset-ExploreReset", "tool": "ExploreReset"},
+    "ExploreReset": {
+      "Action": {
+        "task": "ExploreReset",
+        "group": "ExploreReset",
+        "arg": "Action",
+        "dt": "select",
+        "value": "calibrate_and_reset",
+        "option": ["calibrate_and_reset", "calibrate_only", "reset_offline"]
+      },
+      "Regions": {
+        "task": "ExploreReset",
+        "group": "ExploreReset",
+        "arg": "Regions",
+        "dt": "filter-order",
+        "value": [],
+        "option": ["MapRegion_100001", "MapRegion_100002", "MapRegion_100003", "MapRegion_100004", "MapRegion_100005", "MapRegion_101001", "MapRegion_101002", "MapRegion_101003", "MapRegion_101004", "MapPlane_200000"],
+        "layout": "vert"
+      },
+      "Scope": {
+        "task": "ExploreReset",
+        "group": "ExploreReset",
+        "arg": "Scope",
+        "dt": "select",
+        "value": "mismatch_only",
+        "option": ["mismatch_only", "all", "pure", "chest", "minigame", "failed"]
+      }
+    }
+  },
+  "card-Chest-Chest": {
+    "_info": {"group": "Chest", "arg": "_info", "card": "card-Chest-Chest"},
+    "Chest": {
+      "AllOneTime": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "AllOneTime",
+        "dt": "checkbox",
+        "value": true
+      },
+      "WeeklyTarget": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "WeeklyTarget",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 0,
+        "le": 999
+      },
+      "RegionMode": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "RegionMode",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "custom"]
+      },
+      "Regions": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "Regions",
+        "dt": "filter-order",
+        "value": ["MapRegion_100001", "MapRegion_100002", "MapRegion_100003", "MapRegion_100004", "MapRegion_100005", "MapRegion_101001", "MapRegion_101002", "MapRegion_101003", "MapRegion_101004", "MapPlane_200000"],
+        "option": ["MapRegion_100001", "MapRegion_100002", "MapRegion_100003", "MapRegion_100004", "MapRegion_100005", "MapRegion_101001", "MapRegion_101002", "MapRegion_101003", "MapRegion_101004", "MapPlane_200000"],
+        "layout": "vert"
+      },
+      "ResetRegions": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "ResetRegions",
+        "dt": "filter-order",
+        "value": [],
+        "option": ["MapRegion_100001", "MapRegion_100002", "MapRegion_100003", "MapRegion_100004", "MapRegion_100005", "MapRegion_101001", "MapRegion_101002", "MapRegion_101003", "MapRegion_101004", "MapPlane_200000"],
+        "layout": "vert"
+      },
+      "Planes": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "Planes",
+        "dt": "filter-order",
+        "value": ["MapPlane_100000", "MapPlane_101000", "MapPlane_200000"],
+        "option": ["MapPlane_100000", "MapPlane_101000", "MapPlane_200000"],
+        "layout": "vert"
+      },
+      "TimeLimit": {
+        "task": "Chest",
+        "group": "Chest",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 60,
+        "ge": 5,
+        "le": 240
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Chest",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Chest",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "ExploreCurrentScan": {
+      "_info": {"group": "ExploreCurrentScan", "arg": "_info", "dashboard": "Planner", "dashboard_color": "#4da3ff"},
+      "Time": {
+        "task": "Chest",
+        "group": "ExploreCurrentScan",
+        "arg": "Time",
+        "i18ngroup": "DashboardBase",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      },
+      "Progress": {
+        "task": "Chest",
+        "group": "ExploreCurrentScan",
+        "arg": "Progress",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0,
+        "le": 100
+      },
+      "Eta": {
+        "task": "Chest",
+        "group": "ExploreCurrentScan",
+        "arg": "Eta",
+        "i18ngroup": "DashboardPlanner",
+        "dt": "input",
+        "value": ""
+      },
+      "Value": {
+        "task": "Chest",
+        "group": "ExploreCurrentScan",
+        "arg": "Value",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      },
+      "Total": {
+        "task": "Chest",
+        "group": "ExploreCurrentScan",
+        "arg": "Total",
+        "dt": "input-int",
+        "value": 0,
+        "ge": 0
+      }
+    }
+  },
+  "card-Gather-Gather": {
+    "_info": {"group": "Gather", "arg": "_info", "card": "card-Gather-Gather"},
+    "Gather": {
+      "Targets": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "Targets",
+        "dt": "filter-order",
+        "value": ["GatherEgg", "GatherCategory_5"],
+        "option": ["GatherNeeds", "GatherEgg", "GatherCategory_1", "GatherCategory_2", "GatherCategory_3", "GatherCategory_4", "GatherCategory_5", "GatherItem_1001", "GatherItem_1002", "GatherItem_1003", "GatherItem_1004", "GatherItem_1005", "GatherItem_1006", "GatherItem_1007", "GatherItem_1008", "GatherItem_1009", "GatherItem_2001", "GatherItem_2002", "GatherItem_2003", "GatherItem_2004", "GatherItem_2005", "GatherItem_2006", "GatherItem_2007", "GatherItem_2008", "GatherItem_2009", "GatherItem_3001", "GatherItem_3002", "GatherItem_3003", "GatherItem_3004", "GatherItem_4001", "GatherItem_4002", "GatherItem_4003", "GatherItem_4004", "GatherItem_4005", "GatherItem_4006", "GatherItem_4007", "GatherItem_4008", "GatherItem_4009", "GatherItem_4010", "GatherItem_4011", "GatherItem_5001", "GatherItem_5002", "GatherItem_5003", "GatherItem_5004", "GatherItem_5006", "GatherItem_5007", "GatherItem_5009", "GatherItem_5011", "GatherItem_5012", "GatherItem_5013", "GatherItem_5014", "GatherItem_5017", "GatherItem_5018", "GatherItem_5023", "GatherItem_5025"],
+        "layout": "vert"
+      },
+      "Planes": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "Planes",
+        "dt": "filter-order",
+        "value": ["MapPlane_100000", "MapPlane_101000"],
+        "option": ["MapPlane_100000", "MapPlane_101000"],
+        "layout": "vert"
+      },
+      "TimeLimit": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 240
+      },
+      "EggTimeLimit": {
+        "task": "Gather",
+        "group": "Gather",
+        "arg": "EggTimeLimit",
+        "dt": "input-int",
+        "value": 10,
+        "ge": 1,
+        "le": 60
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Gather",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Gather",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-Explore-Explore": {
+    "_info": {"group": "Explore", "arg": "_info", "card": "card-Explore-Explore"},
+    "Explore": {
+      "Planes": {
+        "task": "Explore",
+        "group": "Explore",
+        "arg": "Planes",
+        "dt": "filter-order",
+        "value": ["MapPlane_100000", "MapPlane_101000"],
+        "option": ["MapPlane_100000", "MapPlane_101000"],
+        "layout": "vert"
+      },
+      "TimeLimit": {
+        "task": "Explore",
+        "group": "Explore",
+        "arg": "TimeLimit",
+        "dt": "input-int",
+        "value": 30,
+        "ge": 5,
+        "le": 240
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Explore",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Explore",
         "group": "Scheduler",
         "arg": "NextRun",
         "cls": "SchedulerU04",

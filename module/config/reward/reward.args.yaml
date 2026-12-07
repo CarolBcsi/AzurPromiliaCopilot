@@ -19,3 +19,12 @@ BattlePass:
     SoulBox:
       hide: true
       value: false
+
+Redeem:
+  args:
+    Codes:
+      dt: textarea
+      value: ''
+    Record:
+      dt: textarea
+      value: ''

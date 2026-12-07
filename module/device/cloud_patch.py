@@ -5,11 +5,34 @@ in native Android touch UI mode at exact 1280x720 with zero safe-area inset.
 import re
 
 CLOUDGAME_URL = 'https://azurpromilia.manjuu.com/cloudgame'
+BILIBILI_CLOUDGAME_URL = 'https://www.biligame.com/detail/?id=111392'
+BILIBILI_PASSPORT_LOGIN_URL = 'https://passport.bilibili.com/login'
+CLOUD_PROVIDERS = ('official', 'bilibili', 'custom')
 CLOUDGAME_INDEX_JS_PATTERN = '*cloudgame/assets/index-*.js*'
 
 # Matches Android Cloud App's ToolUtils.getBootStrapData() flags, but with zero horizontal inset
 # so every edge HUD button aligns (dx=0, dy=0) with APC's 1280x720 Android templates.
 DEFAULT_CMDLINE_SUFFIX = ' -clientPlatform=android -inputMode=touch -safeArea=0.000,0.000,1.000,1.000'
+
+
+def resolve_cloudgame_url(provider: str = 'official', custom_url: str = '') -> tuple[str, str]:
+    """
+    Resolve `(provider_key, target_url)` from `CloudGame.Provider` and `CloudGame.CustomUrl`.
+    Validates `http(s)://` URL schemes so arbitrary `javascript:` / `file:` URIs are rejected.
+    """
+    prov = str(provider or 'official').strip().lower()
+    if prov not in CLOUD_PROVIDERS:
+        prov = 'official'
+    raw_custom = str(custom_url or '').strip()
+    if raw_custom and not (raw_custom.startswith('https://') or raw_custom.startswith('http://')):
+        raise ValueError(f'Invalid CustomUrl {raw_custom!r}: must start with https:// or http://')
+    if prov == 'official':
+        return 'official', CLOUDGAME_URL
+    if prov == 'bilibili':
+        return 'bilibili', (raw_custom or BILIBILI_CLOUDGAME_URL)
+    if not raw_custom:
+        raise ValueError('请在「APC 设置 → 云游戏设置 → 自定义云游戏网址」中填写以 https:// 开头的网页云游戏地址')
+    return 'custom', raw_custom
 
 
 def mask_uid(uid: str) -> str:
@@ -154,15 +177,81 @@ APC_RUNTIME_JS = r"""
   let canvas = null;
   let ctx = null;
 
+  function iterCandidateDocs() {
+    const docs = [document];
+    for (const frame of Array.from(document.querySelectorAll('iframe'))) {
+      try {
+        if (frame.contentDocument) docs.push(frame.contentDocument);
+      } catch {}
+    }
+    return docs;
+  }
+
   function findVideoEl() {
-    return (
+    const direct = (
       document.getElementById('WelinkGameVideo') ||
       document.querySelector('#gameVideo video, #gameVideo canvas')
     );
+    if (direct) return direct;
+    let best = null;
+    let bestArea = 0;
+    for (const doc of iterCandidateDocs()) {
+      for (const el of Array.from(doc.querySelectorAll('video, canvas'))) {
+        const tag = (el.tagName || '').toUpperCase();
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 160 || rect.height < 90) continue;
+        const style = (doc.defaultView || window).getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        if (tag === 'VIDEO') {
+          const vw = Number(el.videoWidth || 0);
+          const vh = Number(el.videoHeight || 0);
+          if (!el.srcObject && !el.currentSrc && vw < 160) continue;
+          const score = Math.max(vw * vh, rect.width * rect.height) + (el.srcObject ? 1e8 : 0);
+          if (score > bestArea) {
+            bestArea = score;
+            best = el;
+          }
+        } else if (tag === 'CANVAS') {
+          const cw = Number(el.width || 0);
+          const ch = Number(el.height || 0);
+          if (cw < 640 || ch < 360) continue;
+          const score = cw * ch;
+          if (score > bestArea) {
+            bestArea = score;
+            best = el;
+          }
+        }
+      }
+    }
+    return best;
   }
 
   function touchTarget() {
-    return document.getElementById('gamePlayLayer') || findVideoEl();
+    return (
+      document.getElementById('gamePlayLayer') ||
+      document.querySelector('[class*="cloud-player"], [class*="game-player"], [id*="cloudPlayer"]') ||
+      findVideoEl()
+    );
+  }
+
+  function installSingleTabHook() {
+    if (window.__apcSingleTabInstalled) return;
+    window.__apcSingleTabInstalled = true;
+    if (!/(bilibili\.com|biligame\.com)/i.test(location.hostname || '')) return;
+    const origOpen = window.open;
+    window.open = function (url, target, features) {
+      if (url && typeof url === 'string' && /^https?:/i.test(url)) {
+        location.href = url;
+        return window;
+      }
+      return origOpen ? origOpen.call(window, url, target, features) : null;
+    };
+    document.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a[target="_blank"]') : null;
+      if (a && a.href && /^https?:/i.test(a.href)) {
+        a.removeAttribute('target');
+      }
+    }, true);
   }
 
   function prepareWlcg(inst) {
@@ -252,19 +341,42 @@ APC_RUNTIME_JS = r"""
     document.head && document.head.appendChild(style);
   }
 
+  function videoContentBox(video) {
+    const rect = video.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    try {
+      const fit = ((video.ownerDocument.defaultView || window).getComputedStyle(video).objectFit || '').toLowerCase();
+      const vw = Number(video.videoWidth || video.width || 1280);
+      const vh = Number(video.videoHeight || video.height || 720);
+      if (fit === 'contain' && vw > 0 && vh > 0) {
+        const streamRatio = vw / vh;
+        const boxRatio = rect.width / rect.height;
+        if (Math.abs(streamRatio - boxRatio) > 0.02) {
+          if (boxRatio > streamRatio) {
+            const w = rect.height * streamRatio;
+            return { left: rect.left + (rect.width - w) / 2, top: rect.top, width: w, height: rect.height };
+          }
+          const h = rect.width / streamRatio;
+          return { left: rect.left, top: rect.top + (rect.height - h) / 2, width: rect.width, height: h };
+        }
+      }
+    } catch {}
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }
+
   function dispatchPointer(type, contact, x, y) {
     const target = touchTarget();
     const video = findVideoEl() || target;
     if (!target || !video) return false;
-    const rect = video.getBoundingClientRect();
-    if (!rect.width || !rect.height) return false;
+    const box = videoContentBox(video);
+    if (!box || !box.width || !box.height) return false;
     // APC always speaks in 1280x720 logical coordinates regardless of video stream resolution (720p/1080p)
     const logicalW = 1280;
     const logicalH = 720;
     const clampedX = Math.max(0, Math.min(logicalW - 1, Number(x) || 0));
     const clampedY = Math.max(0, Math.min(logicalH - 1, Number(y) || 0));
-    const cx = rect.left + clampedX * (rect.width / logicalW);
-    const cy = rect.top + clampedY * (rect.height / logicalH);
+    const cx = box.left + clampedX * (box.width / logicalW);
+    const cy = box.top + clampedY * (box.height / logicalH);
     const pointerId = (contact | 0) + 1;
     const buttons = type === 'pointerup' || type === 'pointercancel' ? 0 : 1;
     if (type === 'pointerdown' && activeContacts.size === 0) {
@@ -289,6 +401,31 @@ APC_RUNTIME_JS = r"""
       buttons,
     });
     target.dispatchEvent(evt);
+    // Fallback synthetic MouseEvent for non-Welink (Bilibili / generic WebRTC) cloud players on primary finger
+    if (!window.__apcWlcg && isPrimary) {
+      const mType = type === 'pointerdown' ? 'mousedown' : (type === 'pointermove' ? 'mousemove' : 'mouseup');
+      target.dispatchEvent(new MouseEvent(mType, {
+        bubbles: true,
+        cancelable: true,
+        clientX: cx,
+        clientY: cy,
+        screenX: cx,
+        screenY: cy,
+        button: 0,
+        buttons,
+      }));
+      if (type === 'pointerup') {
+        target.dispatchEvent(new MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          clientX: cx,
+          clientY: cy,
+          screenX: cx,
+          screenY: cy,
+          button: 0,
+        }));
+      }
+    }
     if (type === 'pointerdown' || type === 'pointermove') {
       activeContacts.set(contact, [clampedX, clampedY]);
     } else {
@@ -451,12 +588,20 @@ APC_RUNTIME_JS = r"""
     const ts = window.__apcTermStore?.getState?.() || null;
     const as = window.__apcAssetStore?.getState?.() || null;
     const ss = window.__apcSessionStore?.getState?.() || null;
-    const uid = localStorage.getItem('mj_uid') || '';
-    const hasToken = !!localStorage.getItem('mj_utoken');
+    const mjUid = localStorage.getItem('mj_uid') || '';
+    const mjToken = !!localStorage.getItem('mj_utoken');
+    const cookieStr = document.cookie || '';
+    const biliMatch = cookieStr.match(/(?:^|;\s*)DedeUserID=(\d+)/);
+    const biliUid = biliMatch ? biliMatch[1] : '';
+    const isBiliDomain = /(bilibili\.com|biligame\.com)/i.test(location.hostname || '');
+    const uid = mjUid || (biliUid ? `bili_${biliUid}` : '');
+    const hasToken = isBiliDomain ? !!biliUid : (mjToken || !!biliUid);
     return {
       url: location.href,
       uid,
       hasToken,
+      biliUid,
+      hasBiliAuth: !!biliUid,
       hasVideo: m.ready,
       videoTag: m.tag,
       videoWidth: m.w,
@@ -506,6 +651,7 @@ APC_RUNTIME_JS = r"""
     status,
   };
   ensureStyle();
+  installSingleTabHook();
   return 'installed';
 })();
 """

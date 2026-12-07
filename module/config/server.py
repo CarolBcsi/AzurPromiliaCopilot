@@ -14,6 +14,15 @@ from alasio.base.servertime import ServerTime
 
 DEFAULT_SERVER = 'cn_official'
 
+# Bilibili Android clients capable of hosting B服 Cloud Game (`游戏中心 -> 云试玩 / 秒玩`)
+BILIBILI_CLOUD_HOST_PACKAGES: Tuple[str, ...] = (
+    'com.bilibili.cloudgame',
+    'tv.danmaku.bili',
+    'tv.danmaku.bilibilihd',
+    'com.bilibili.app.in',
+)
+BILIBILI_GAME_CENTER_DETAIL_URI = 'bilibili://game_center/detail?id=111392'
+
 
 @dataclass(frozen=True)
 class ServerSpec:
@@ -28,6 +37,7 @@ class ServerSpec:
     reset_hour: int = 4
     reset_minute: int = 0
     timezone_name: str = 'UTC+8'
+    is_cloud_host: bool = False
 
     @property
     def primary_package(self) -> str:
@@ -53,6 +63,13 @@ SERVERS: Dict[str, ServerSpec] = {
         name='B服（哔哩哔哩）',
         name_en='CN Bilibili',
         packages=('com.manjuu.promilia.bilibili', 'com.bilibili.promilia'),
+    ),
+    'cn_bilibili_cloud': ServerSpec(
+        id='cn_bilibili_cloud',
+        name='B服云游戏（哔哩哔哩云试玩）',
+        name_en='CN Bilibili Cloud',
+        packages=BILIBILI_CLOUD_HOST_PACKAGES,
+        is_cloud_host=True,
     ),
     'cn_huawei': ServerSpec(
         id='cn_huawei',
@@ -126,8 +143,11 @@ CN_WILDCARD_CHANNEL = ServerSpec(
 PACKAGE_TO_SERVER: Dict[str, ServerSpec] = {
     pkg.lower(): spec
     for spec in SERVERS.values()
+    if not spec.is_cloud_host
     for pkg in spec.packages
 }
+PACKAGE_TO_SERVER['com.bilibili.cloudgame'] = SERVERS['cn_bilibili_cloud']
+PACKAGE_TO_SERVER['cn_bilibili_cloud'] = SERVERS['cn_bilibili_cloud']
 
 # Wildcard pattern matching any Azur Promilia Android channel package suffix/prefix
 _PROMILIA_PKG_RE = re.compile(
@@ -180,6 +200,14 @@ def is_channel_sdk_package(pkg: Optional[str]) -> bool:
     return any(norm == pref.rstrip('.') or norm.startswith(pref) for pref in CHANNEL_SDK_PACKAGE_PREFIXES)
 
 
+def is_bilibili_cloud_host_package(pkg: Optional[str]) -> bool:
+    """Return True if `pkg` is a Bilibili Android client / container hosting Bilibili Cloud Game."""
+    if not pkg or not isinstance(pkg, str):
+        return False
+    norm = pkg.strip().lower()
+    return norm == 'cn_bilibili_cloud' or norm in BILIBILI_CLOUD_HOST_PACKAGES
+
+
 def detect_server_from_package(pkg: Optional[str]) -> Optional[ServerSpec]:
     """Detect the `ServerSpec` for an Android package name (including unlisted channel suffixes)."""
     if not pkg or not isinstance(pkg, str):
@@ -187,6 +215,8 @@ def detect_server_from_package(pkg: Optional[str]) -> Optional[ServerSpec]:
     norm = pkg.strip().lower()
     if not norm or norm in ('auto', 'custom'):
         return None
+    if norm in BILIBILI_CLOUD_HOST_PACKAGES:
+        return SERVERS['cn_bilibili_cloud']
     direct = PACKAGE_TO_SERVER.get(norm)
     if direct is not None:
         return direct
@@ -217,10 +247,20 @@ def detect_server_from_package(pkg: Optional[str]) -> Optional[ServerSpec]:
     return CN_WILDCARD_CHANNEL
 
 
-def all_valid_packages() -> Dict[str, str]:
-    """Return `{package_name: server_id}` in canonical priority order across all registered channels."""
-    return {
-        pkg: spec.id
-        for spec in SERVERS.values()
-        for pkg in spec.packages
-    }
+def all_valid_packages(include_cloud_hosts: bool = False) -> Dict[str, str]:
+    """
+    Return `{package_name: server_id}` in canonical priority order across all registered channels.
+
+    General-purpose video apps (`tv.danmaku.bili*`) are excluded when `include_cloud_hosts=False` so
+    having the Bilibili video app installed alongside a native game APK never triggers a false
+    multi-package conflict during `Game.PackageName == 'auto'` detection.
+    """
+    out: Dict[str, str] = {}
+    for spec in SERVERS.values():
+        if spec.is_cloud_host and not include_cloud_hosts:
+            if 'com.bilibili.cloudgame' in spec.packages:
+                out['com.bilibili.cloudgame'] = spec.id
+            continue
+        for pkg in spec.packages:
+            out[pkg] = spec.id
+    return out

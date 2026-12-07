@@ -19,6 +19,8 @@ from tasks.map.route.target import RouteTarget
 MINIGAMES_PATH = Path(__file__).resolve().parents[3] / 'assets' / 'map' / 'minigames.json'
 # Synthetic object_id namespace for RouteRecord (never collides with worldmap / eggs / chests / bosses)
 MINIGAME_ID_BASE = 9_400_000
+# Open-world guarded / wind / sacred field chest types (`minigames.json`: 102 field chests on 100000/101000)
+GUARDED_CHEST_CHALLENGE_TYPES = (1, 3, 12, 17, 29)
 
 
 @dataclass(frozen=True)

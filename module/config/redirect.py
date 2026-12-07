@@ -18,6 +18,16 @@ REDIRECT_GROUPS = {
     ('Home', 'HomeHatch'): 'HomeHatch',
     ('Home', 'HomeProduce'): 'HomeProduce',
 }
+# 2026-12-07: single-card sidebar menus merged into ALAS/SRC-aligned domain navs.
+# Alasio stores user SQLite config strictly by (task, group, arg), so task/group/arg values
+# migrate 100% automatically with zero row rewrites; this map documents & resolves legacy nav keys.
+LEGACY_NAV_REDIRECTS = {
+    'chest': 'explore',
+    'gather': 'explore',
+    'codex': 'kibo',
+    'kiboduel': 'kibo',
+    'redeem': 'reward',
+}
 # The arg of a moved group that became the Scheduler.Enable of its new task
 REDIRECT_SWITCH = 'Enable'
 KIBO_PLANNER_SLOT_GROUPS = frozenset(f'KiboPlannerSlot{i}' for i in range(1, 6))
@@ -28,7 +38,11 @@ def _upgrade_arg_events(task, group, values):
     Upgrade legacy hand-typed string values in-place when an arg becomes a typed select / filter-order.
     """
     events = []
-    if task == 'KiboCatch' and group == 'KiboCatch':
+    if task == 'WorldExplore' and group == 'WorldExplore':
+        mg = values.get('MinigameMode')
+        if mg is False or mg == 'False':
+            events.append(ConfigSetEvent(task=task, group=group, arg='MinigameMode', value='off'))
+    elif task == 'KiboCatch' and group == 'KiboCatch':
         farm = values.get('FarmSpecies')
         if isinstance(farm, str) and farm.strip() and not farm.startswith('KiboSpecies_'):
             from tasks.kibo.farm import resolve_species

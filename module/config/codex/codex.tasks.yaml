@@ -1,5 +1,0 @@
-KiboCodex:
-  groups:
-    Scheduler: SchedulerCodex
-  displays:
-    - [ Scheduler ]

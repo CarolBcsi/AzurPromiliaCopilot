@@ -11,27 +11,6 @@
       "group": [["Device", "Emulator"], ["Device", "Error"], ["Device", "Optimization"]]
     }
   },
-  "chest": {
-    "file": "chest/chest_config.json",
-    "i18n": [
-      "alasio/alasio_i18n.json",
-      "chest/chest_i18n.json"
-    ],
-    "config": {
-      "task": ["Chest"],
-      "group": []
-    }
-  },
-  "codex": {
-    "file": "codex/codex_config.json",
-    "i18n": [
-      "alasio/alasio_i18n.json"
-    ],
-    "config": {
-      "task": ["KiboCodex"],
-      "group": []
-    }
-  },
   "combat": {
     "file": "combat/combat_config.json",
     "i18n": [
@@ -59,22 +38,12 @@
     "file": "explore/explore_config.json",
     "i18n": [
       "alasio/alasio_i18n.json",
+      "alasio/store_i18n.json",
       "explore/explore_i18n.json"
     ],
     "config": {
-      "task": ["Explore", "WorldExplore"],
-      "group": []
-    }
-  },
-  "gather": {
-    "file": "gather/gather_config.json",
-    "i18n": [
-      "alasio/alasio_i18n.json",
-      "gather/gather_i18n.json"
-    ],
-    "config": {
-      "task": ["Gather"],
-      "group": []
+      "task": ["WorldExplore", "ExploreReset", "Gather", "Explore"],
+      "group": [["Chest", "Chest"], ["Chest", "ExploreCurrentScan"], ["Chest", "Scheduler"]]
     }
   },
   "grow": {
@@ -107,29 +76,7 @@
       "kibo/kibo_i18n.json"
     ],
     "config": {
-      "task": ["KiboCatch", "KiboBox"],
-      "group": []
-    }
-  },
-  "kiboduel": {
-    "file": "kiboduel/kiboduel_config.json",
-    "i18n": [
-      "alasio/alasio_i18n.json",
-      "kiboduel/kiboduel_i18n.json"
-    ],
-    "config": {
-      "task": ["KiboDuel"],
-      "group": []
-    }
-  },
-  "redeem": {
-    "file": "redeem/redeem_config.json",
-    "i18n": [
-      "alasio/alasio_i18n.json",
-      "redeem/redeem_i18n.json"
-    ],
-    "config": {
-      "task": ["Redeem"],
+      "task": ["KiboCatch", "KiboDuel", "KiboBox", "KiboCodex"],
       "group": []
     }
   },
@@ -140,7 +87,7 @@
       "reward/reward_i18n.json"
     ],
     "config": {
-      "task": ["DailyQuest", "BattlePass", "Freebies"],
+      "task": ["DailyQuest", "BattlePass", "Freebies", "Redeem"],
       "group": []
     }
   },

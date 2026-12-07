@@ -1,29 +1,19 @@
 alas: null
 
-combat: null
+reward: null
 
-grow: null
+combat: null
 
 home: null
 
-gather: null
-
-reward: null
+explore: null
 
 kibo: null
 
-codex: null
-
-redeem: null
-
-chest: null
-
-explore: null
-
-kiboduel: null
+grow: null
 
 shop: null
 
-tool: null
-
 story: null
+
+tool: null

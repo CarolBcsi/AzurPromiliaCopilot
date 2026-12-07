@@ -134,5 +134,45 @@
         "value": "2020-01-01T00:00:00Z"
       }
     }
+  },
+  "card-Redeem-Redeem": {
+    "_info": {"group": "Redeem", "arg": "_info", "card": "card-Redeem-Redeem"},
+    "Redeem": {
+      "Codes": {
+        "task": "Redeem",
+        "group": "Redeem",
+        "arg": "Codes",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "Record": {
+        "task": "Redeem",
+        "group": "Redeem",
+        "arg": "Record",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      }
+    },
+    "Scheduler": {
+      "Enable": {
+        "task": "Redeem",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU04",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "Redeem",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU04",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
   }
 }

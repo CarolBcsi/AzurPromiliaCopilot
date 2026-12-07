@@ -1,53 +1,13 @@
 {
-  "Explore": {
-    "_info": {
-      "zh-CN": {
-        "name": "激活传送点",
-        "help": "从已激活的传送点走到还没激活的星脉节点和简易节点并激活，之后野外宝箱、采集、星结奇波能去的地方更多。不推进剧情和任务：路上出现剧情就跳过并放弃这个节点。每个节点每次只试一次。"
-      },
-      "en-US": {
-        "name": "Activate Teleports",
-        "help": "Walk from the activated teleports to the 星脉节点 and 简易节点 not activated yet and activate them, so field chests, gathering and kibo catching reach further. No story or quests are advanced: a story dialog on the way is skipped and that node is given up. One try per node per run."
-      }
-    },
-    "Planes": {
-      "zh-CN": {
-        "name": "地图",
-        "help": "在哪些地图激活传送点，按顺序。弗利斯城邦需要星识等级 25。",
-        "option_i18n": {
-          "MapPlane_100000": "新芽山谷",
-          "MapPlane_101000": "弗利斯城邦"
-        }
-      },
-      "en-US": {
-        "name": "Maps",
-        "help": "Maps to activate teleports on, in this order. 弗利斯城邦 opens at 星识 level 25.",
-        "option_i18n": {
-          "MapPlane_100000": "新芽山谷",
-          "MapPlane_101000": "弗利斯城邦"
-        }
-      }
-    },
-    "TimeLimit": {
-      "zh-CN": {
-        "name": "时间上限",
-        "help": "每次最多花多少分钟。"
-      },
-      "en-US": {
-        "name": "Time Limit",
-        "help": "Minutes one run may take at most."
-      }
-    }
-  },
   "WorldExplore": {
     "_info": {
       "zh-CN": {
         "name": "大世界探索收集",
-        "help": "使用 3D 飞行坐骑与多层寻路自动收割大世界星律、乌咪与文献书籍（已收点位自动跳过，自动避开未解锁区域空气墙），快速拉升探索度并解锁区域飞行。"
+        "help": "使用 3D 飞行坐骑与多层寻路自动收割大世界星律、乌咪、文献书籍、拍照点、增效设施、强敌挑战、地图解谜与野外宝箱，并支持全 27 类探索挑战与三星小游戏递进推进；结合游戏内官方探索度面板实时校对补漏、跳过已满区域并展示当前正在扫描的子区域。"
       },
       "en-US": {
         "name": "Open-World Collectibles",
-        "help": "Harvest open-world Astraxiom, Wumi, and readable lore books using 3D flying mounts and multi-layer navigation, skipping collected items and closed world gates."
+        "help": "Harvest open-world Astraxiom, Wumi, readable books, scenic points, facilities, world bosses, puzzles, field chests, and all 27 Exploration Challenge minigames using 3D flight, live official Exploration Progress calibration, and per-region tracking."
       }
     },
     "Categories": {
@@ -147,11 +107,11 @@
     "IncludeChests": {
       "zh-CN": {
         "name": "顺路开启全部野外宝箱",
-        "help": "默认开启：不限数量，将所有未开启的一次性野外宝箱一并纳入 3D 飞行探索路线。"
+        "help": "默认开启：不限数量，将所有未开启的一次性野外宝箱（含镇守与封印宝箱）一并纳入 3D 飞行探索路线。"
       },
       "en-US": {
         "name": "Include All Field Chests",
-        "help": "Enabled by default: include all unopened one-time field chests in the 3D aerial route without any weekly limit."
+        "help": "Enabled by default: include all unopened one-time and guarded field chests in the 3D aerial route without any weekly limit."
       }
     },
     "MinigameMode": {
@@ -161,7 +121,7 @@
         "option_i18n": {
           "after_pure": "基础探索完成后按从易到难自动推进（推荐）",
           "always": "每轮与基础探索同步推进",
-          "False": "False"
+          "off": "不推进探索挑战与小游戏"
         }
       },
       "en-US": {
@@ -170,7 +130,7 @@
         "option_i18n": {
           "after_pure": "Auto-advance easy-to-hard after pure collectibles (Recommended)",
           "always": "Run every pass alongside collectibles",
-          "False": "False"
+          "off": "Disabled"
         }
       }
     },
@@ -246,6 +206,50 @@
         }
       }
     },
+    "AutoCalibrate": {
+      "zh-CN": {
+        "name": "按游戏内探索度自动校对补漏",
+        "help": "默认开启：自动对比每个子区域的游戏内官方「探索度」面板与本地扫描记录。若某子区域本地记录显示已扫完但游戏内探索度仍未满（例如此前被误判为已收或冷却跳过），自动重置该子区域对应缺口类别并重新扫描补齐。"
+      },
+      "en-US": {
+        "name": "Auto-Calibrate Against In-Game Progress",
+        "help": "Enabled by default: cross-checks each sub-region's official in-game Exploration Progress panel against local scan records, automatically reopening and rescanning any category or chest gap that is < 100% in-game."
+      }
+    },
+    "ResetRegions": {
+      "zh-CN": {
+        "name": "下次启动重置指定地区",
+        "help": "在此添加想要重新扫描的子区域：下次运行大世界探索时会自动清空所选地区的本地扫描记录（已 100% 满项的类别仍会按游戏内探索度自动同步跳过），并在重置完成后自动清空此列表避免重复重置。也可直接使用下方「探索校对与地区重置」工具立即执行。",
+        "option_i18n": {
+          "MapRegion_100001": "新芽山谷 · 倚风林地",
+          "MapRegion_100002": "新芽山谷 · 雾叶密林",
+          "MapRegion_100003": "新芽山谷 · 缘岩山地",
+          "MapRegion_100004": "新芽山谷 · 狼嚎平原",
+          "MapRegion_100005": "新芽山谷 · 迹影崖谷",
+          "MapRegion_101001": "弗利斯城邦 · 丰饶谷地",
+          "MapRegion_101002": "弗利斯城邦 · 融冬湖",
+          "MapRegion_101003": "弗利斯城邦 · 迷迹森林",
+          "MapRegion_101004": "弗利斯城邦 · 终战之痕",
+          "MapPlane_200000": "夏露露村"
+        }
+      },
+      "en-US": {
+        "name": "Reset Selected Regions on Next Run",
+        "help": "Add sub-regions here to reset and rescan them at the start of the next WorldExplore run; automatically clears back to empty once applied.",
+        "option_i18n": {
+          "MapRegion_100001": "Newbud Valley · 倚风林地",
+          "MapRegion_100002": "Newbud Valley · 雾叶密林",
+          "MapRegion_100003": "Newbud Valley · 缘岩山地",
+          "MapRegion_100004": "Newbud Valley · 狼嚎平原",
+          "MapRegion_100005": "Newbud Valley · 迹影崖谷",
+          "MapRegion_101001": "Fris City · 丰饶谷地",
+          "MapRegion_101002": "Fris City · 融冬湖",
+          "MapRegion_101003": "Fris City · 迷迹森林",
+          "MapRegion_101004": "Fris City · 终战之痕",
+          "MapPlane_200000": "Charlulu Village"
+        }
+      }
+    },
     "AutoContinue": {
       "zh-CN": {
         "name": "未收完自动接续推进",
@@ -254,6 +258,692 @@
       "en-US": {
         "name": "Auto-Continue Until Complete",
         "help": "Enabled by default: automatically resume after yielding a time slice whenever uncollected targets remain in the selected regions."
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "每次最多花多少分钟。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes one run may take at most."
+      }
+    }
+  },
+  "ExploreCurrentScan": {
+    "_info": {
+      "zh-CN": {
+        "name": "当前扫描地区",
+        "help": "实时显示当前正在扫描的子区域、正在处理的目标类别与该区域剩余待收项数"
+      },
+      "en-US": {
+        "name": "Currently Scanning Region",
+        "help": "Live indicator of the active sub-region, current target category, and remaining items in that sub-region"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreCurrentScan.Value", "help": ""},
+      "en-US": {"name": "ExploreCurrentScan.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreCurrentScan.Total", "help": ""},
+      "en-US": {"name": "ExploreCurrentScan.Total", "help": ""}
+    }
+  },
+  "ExploreRegionOverview": {
+    "_info": {
+      "zh-CN": {
+        "name": "分区域探索进度",
+        "help": "按新芽山谷 5 大子区域、弗利斯城邦 4 大子区域与夏露露村实时汇总游戏内官方「探索度」百分比、分项完成数、野外宝箱进度以及正在扫描/待补漏标记。"
+      },
+      "en-US": {
+        "name": "Per-Region Exploration Progress",
+        "help": "Live per-region breakdown across all 10 open-world regions showing official in-game Exploration %, category ratios, field chest counts, and active scanning / discrepancy badges."
+      }
+    }
+  },
+  "ExploreRegion100001": {
+    "_info": {
+      "zh-CN": {
+        "name": "新芽 · 倚风林地",
+        "help": "新芽山谷 · 倚风林地 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Valley · 倚风林地",
+        "help": "Newbud Valley · 倚风林地 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion100001.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion100001.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion100001.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion100001.Total", "help": ""}
+    }
+  },
+  "ExploreRegion100002": {
+    "_info": {
+      "zh-CN": {
+        "name": "新芽 · 雾叶密林",
+        "help": "新芽山谷 · 雾叶密林 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Valley · 雾叶密林",
+        "help": "Newbud Valley · 雾叶密林 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion100002.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion100002.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion100002.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion100002.Total", "help": ""}
+    }
+  },
+  "ExploreRegion100003": {
+    "_info": {
+      "zh-CN": {
+        "name": "新芽 · 缘岩山地",
+        "help": "新芽山谷 · 缘岩山地 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Valley · 缘岩山地",
+        "help": "Newbud Valley · 缘岩山地 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion100003.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion100003.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion100003.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion100003.Total", "help": ""}
+    }
+  },
+  "ExploreRegion100004": {
+    "_info": {
+      "zh-CN": {
+        "name": "新芽 · 狼嚎平原",
+        "help": "新芽山谷 · 狼嚎平原 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Valley · 狼嚎平原",
+        "help": "Newbud Valley · 狼嚎平原 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion100004.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion100004.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion100004.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion100004.Total", "help": ""}
+    }
+  },
+  "ExploreRegion100005": {
+    "_info": {
+      "zh-CN": {
+        "name": "新芽 · 迹影崖谷",
+        "help": "新芽山谷 · 迹影崖谷 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Valley · 迹影崖谷",
+        "help": "Newbud Valley · 迹影崖谷 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion100005.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion100005.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion100005.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion100005.Total", "help": ""}
+    }
+  },
+  "ExploreRegion101001": {
+    "_info": {
+      "zh-CN": {
+        "name": "弗利斯 · 丰饶谷地",
+        "help": "弗利斯城邦 · 丰饶谷地 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Fris · 丰饶谷地",
+        "help": "Fris City · 丰饶谷地 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion101001.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion101001.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion101001.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion101001.Total", "help": ""}
+    }
+  },
+  "ExploreRegion101002": {
+    "_info": {
+      "zh-CN": {
+        "name": "弗利斯 · 融冬湖",
+        "help": "弗利斯城邦 · 融冬湖 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Fris · 融冬湖",
+        "help": "Fris City · 融冬湖 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion101002.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion101002.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion101002.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion101002.Total", "help": ""}
+    }
+  },
+  "ExploreRegion101003": {
+    "_info": {
+      "zh-CN": {
+        "name": "弗利斯 · 迷迹森林",
+        "help": "弗利斯城邦 · 迷迹森林 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Fris · 迷迹森林",
+        "help": "Fris City · 迷迹森林 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion101003.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion101003.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion101003.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion101003.Total", "help": ""}
+    }
+  },
+  "ExploreRegion101004": {
+    "_info": {
+      "zh-CN": {
+        "name": "弗利斯 · 终战之痕",
+        "help": "弗利斯城邦 · 终战之痕 官方探索度与分项收集明细"
+      },
+      "en-US": {
+        "name": "Fris · 终战之痕",
+        "help": "Fris City · 终战之痕 official Exploration % and category progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion101004.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion101004.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion101004.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion101004.Total", "help": ""}
+    }
+  },
+  "ExploreRegion200000": {
+    "_info": {
+      "zh-CN": {
+        "name": "夏露露村",
+        "help": "夏露露村 拍照点、增效设施与野外宝箱进度"
+      },
+      "en-US": {
+        "name": "Charlulu Village",
+        "help": "Charlulu Village scenic point, facilities, and field chest progress"
+      }
+    },
+    "Value": {
+      "zh-CN": {"name": "ExploreRegion200000.Value", "help": ""},
+      "en-US": {"name": "ExploreRegion200000.Value", "help": ""}
+    },
+    "Total": {
+      "zh-CN": {"name": "ExploreRegion200000.Total", "help": ""},
+      "en-US": {"name": "ExploreRegion200000.Total", "help": ""}
+    }
+  },
+  "ExploreReset": {
+    "_info": {
+      "zh-CN": {
+        "name": "探索校对与地区重置",
+        "help": "点击「启动」立即对比每个子区域的游戏内「探索度」面板与本地扫描记录，自动发现误判或漏扫项并重置指定地区的扫描进度，同时刷新上方 10 大区域面板与总览仪表盘。"
+      },
+      "en-US": {
+        "name": "Exploration Calibration & Region Reset",
+        "help": "Click Start to audit the live in-game Exploration Progress panel across sub-regions, automatically detect false-positive / missed targets, reset selected regions, and refresh all regional & Overview metrics."
+      }
+    },
+    "Action": {
+      "zh-CN": {
+        "name": "执行动作",
+        "help": "在线校对会打开游戏内冒险地图逐区读取真实探索度并顺便领取已达标的山谷/城邦秘藏奖励；离线重置则无需启动游戏，直接按本地缓存或所选范围立即重置记录。",
+        "option_i18n": {
+          "calibrate_and_reset": "在线读取游戏探索度面板校对，并重置所选地区/范围（推荐）",
+          "calibrate_only": "仅在线读取游戏探索度面板并自动回开漏判项",
+          "reset_offline": "离线立即重置所选地区记录（无需启动游戏）"
+        }
+      },
+      "en-US": {
+        "name": "Action",
+        "help": "Online calibration opens the in-game Adventure Map to OCR official Exploration Progress per region; Offline reset clears selected regional records immediately without launching the game.",
+        "option_i18n": {
+          "calibrate_and_reset": "Audit in-game Exploration panel & reset selected regions/scope (Recommended)",
+          "calibrate_only": "Audit in-game Exploration panel & auto-reopen discrepancies only",
+          "reset_offline": "Reset selected regional records offline (no game launch)"
+        }
+      }
+    },
+    "Regions": {
+      "zh-CN": {
+        "name": "选择要重置的子区域",
+        "help": "留空代表对全图所有子区域执行校对/范围重置；勾选特定子区域（如「新芽山谷 · 雾叶密林」）则只重置您指定的地区。",
+        "option_i18n": {
+          "MapRegion_100001": "新芽山谷 · 倚风林地",
+          "MapRegion_100002": "新芽山谷 · 雾叶密林",
+          "MapRegion_100003": "新芽山谷 · 缘岩山地",
+          "MapRegion_100004": "新芽山谷 · 狼嚎平原",
+          "MapRegion_100005": "新芽山谷 · 迹影崖谷",
+          "MapRegion_101001": "弗利斯城邦 · 丰饶谷地",
+          "MapRegion_101002": "弗利斯城邦 · 融冬湖",
+          "MapRegion_101003": "弗利斯城邦 · 迷迹森林",
+          "MapRegion_101004": "弗利斯城邦 · 终战之痕",
+          "MapPlane_200000": "夏露露村"
+        }
+      },
+      "en-US": {
+        "name": "Target Sub-Regions",
+        "help": "Leave empty to apply across all regions; select specific sub-regions to reset only those regions.",
+        "option_i18n": {
+          "MapRegion_100001": "Newbud Valley · 倚风林地",
+          "MapRegion_100002": "Newbud Valley · 雾叶密林",
+          "MapRegion_100003": "Newbud Valley · 缘岩山地",
+          "MapRegion_100004": "Newbud Valley · 狼嚎平原",
+          "MapRegion_100005": "Newbud Valley · 迹影崖谷",
+          "MapRegion_101001": "Fris City · 丰饶谷地",
+          "MapRegion_101002": "Fris City · 融冬湖",
+          "MapRegion_101003": "Fris City · 迷迹森林",
+          "MapRegion_101004": "Fris City · 终战之痕",
+          "MapPlane_200000": "Charlulu Village"
+        }
+      }
+    },
+    "Scope": {
+      "zh-CN": {
+        "name": "重置类别范围",
+        "help": "选择「智能补漏」仅重新打开与游戏内探索度未满项存在差额的类别（不会重跑已 100% 满项的类别）；若怀疑某地区宝箱或全部点位有遗漏，可选「仅重置野外宝箱」或「全量重扫」。",
+        "option_i18n": {
+          "mismatch_only": "智能补漏（仅回开与游戏内探索度不一致的缺口项）",
+          "all": "全量重扫（重置所选地区全部收集物、解谜、宝箱与挑战）",
+          "pure": "仅重置基础收集项（星律 / 乌咪 / 书籍 / 拍照 / 设施 / 解谜）",
+          "chest": "仅重置野外宝箱（含镇守与封印宝箱）",
+          "minigame": "仅重置探索挑战与小游戏",
+          "failed": "仅清除失败冷却与不可达标记"
+        }
+      },
+      "en-US": {
+        "name": "Reset Scope",
+        "help": "Smart Mismatch Only reopens only categories that are < 100% in-game with fewer open targets than the official shortfall; Full Rescan clears all records in the selected regions.",
+        "option_i18n": {
+          "mismatch_only": "Smart Mismatch Only (reopen in-game <100% gaps)",
+          "all": "Full Rescan (all collectibles, puzzles, chests & challenges)",
+          "pure": "Pure Collectibles Only (Astraxiom / Wumi / Books / Scenic / Facilities / Puzzles)",
+          "chest": "Field Chests Only (including guarded & sealed chests)",
+          "minigame": "Exploration Challenges & Minigames Only",
+          "failed": "Clear Failed Cooldowns & Unreachable Flags Only"
+        }
+      }
+    }
+  },
+  "Chest": {
+    "_info": {
+      "zh-CN": {
+        "name": "野外宝箱",
+        "help": "通过 3D 飞行与多层寻路全图开启大世界一次性宝箱、镇守/封印宝箱、首领首通金质宝箱与每日刷新银质宝箱（顺路自动完成周常活跃「开启10个野外随机宝箱」），已开过的一次性宝箱自动记录不再重复前往。"
+      },
+      "en-US": {
+        "name": "Field Chests",
+        "help": "Sweep all open-world one-time chests, guarded/sealed chests, boss first-clear golden chests, and daily respawning silver chests via 3D flight and multi-layer navigation."
+      }
+    },
+    "AllOneTime": {
+      "zh-CN": {
+        "name": "开启全部野外宝箱",
+        "help": "默认开启：不限每周 10 个，持续开启所选地图内所有未开的一次性宝箱、镇守宝箱、首领金箱及每日刷新银箱，单次时间到后若仍有未开一次性宝箱将自动接续，直至全图开完。关闭后仅按下方「每周开启数量」达成即停。"
+      },
+      "en-US": {
+        "name": "Open All Field Chests",
+        "help": "Enabled by default: do not stop at 10 per week — sweep all unopened one-time chests, guarded chests, missed boss golden chests, and daily respawning silver chests across selected maps until exhausted."
+      }
+    },
+    "WeeklyTarget": {
+      "zh-CN": {
+        "name": "每周开启数量",
+        "help": "仅在关闭「开启全部野外宝箱」时生效：每周开启达到此数量后休眠至下周一 04:00（周常活跃仅需 10 个；设为 0 同样代表不限数量全开）。"
+      },
+      "en-US": {
+        "name": "Chests per Week",
+        "help": "Only applies when Open All Field Chests is off: pause until Monday 04:00 once this many chests are opened (weekly quest needs 10; 0 means unlimited)."
+      }
+    },
+    "RegionMode": {
+      "zh-CN": {
+        "name": "区域调度模式",
+        "help": "推荐「智能规划」：自动跳过一次性宝箱已开完的子区域，并按剩余宝箱收口顺序智能排程；选择「指定子区域」则严格只开下方所选子区域内的宝箱。",
+        "option_i18n": {
+          "auto": "智能规划（自动跳过已清空子区域并优先收口）",
+          "custom": "指定子区域（严格按下方子区域列表顺序开箱）"
+        }
+      },
+      "en-US": {
+        "name": "Region Planning Mode",
+        "help": "Smart Auto skips cleared sub-regions and prioritizes nearly-cleared ones first; Custom strictly sweeps only your selected sub-regions in order.",
+        "option_i18n": {
+          "auto": "Smart Auto (prioritize nearly-cleared regions)",
+          "custom": "Custom Sub-Regions Only (follow region order below)"
+        }
+      }
+    },
+    "Regions": {
+      "zh-CN": {
+        "name": "开箱子区域范围与顺序",
+        "help": "可自由勾选或拖拽排序需要开箱的子区域（在「指定子区域」模式下严格按此顺序执行；在「智能规划」模式下作为允许开箱的子区域范围）。",
+        "option_i18n": {
+          "MapRegion_100001": "新芽山谷 · 倚风林地",
+          "MapRegion_100002": "新芽山谷 · 雾叶密林",
+          "MapRegion_100003": "新芽山谷 · 缘岩山地",
+          "MapRegion_100004": "新芽山谷 · 狼嚎平原",
+          "MapRegion_100005": "新芽山谷 · 迹影崖谷",
+          "MapRegion_101001": "弗利斯城邦 · 丰饶谷地",
+          "MapRegion_101002": "弗利斯城邦 · 融冬湖",
+          "MapRegion_101003": "弗利斯城邦 · 迷迹森林",
+          "MapRegion_101004": "弗利斯城邦 · 终战之痕",
+          "MapPlane_200000": "夏露露村"
+        }
+      },
+      "en-US": {
+        "name": "Sub-Regions & Order",
+        "help": "Select and order open-world sub-regions to sweep chests in.",
+        "option_i18n": {
+          "MapRegion_100001": "Newbud Valley · 倚风林地",
+          "MapRegion_100002": "Newbud Valley · 雾叶密林",
+          "MapRegion_100003": "Newbud Valley · 缘岩山地",
+          "MapRegion_100004": "Newbud Valley · 狼嚎平原",
+          "MapRegion_100005": "Newbud Valley · 迹影崖谷",
+          "MapRegion_101001": "Fris City · 丰饶谷地",
+          "MapRegion_101002": "Fris City · 融冬湖",
+          "MapRegion_101003": "Fris City · 迷迹森林",
+          "MapRegion_101004": "Fris City · 终战之痕",
+          "MapPlane_200000": "Charlulu Village"
+        }
+      }
+    },
+    "ResetRegions": {
+      "zh-CN": {
+        "name": "下次开箱重置指定地区宝箱",
+        "help": "在此添加想要重新扫箱的子区域：下次运行野外宝箱时会自动重置所选地区的宝箱开启记录并在执行后自动清空此列表。",
+        "option_i18n": {
+          "MapRegion_100001": "新芽山谷 · 倚风林地",
+          "MapRegion_100002": "新芽山谷 · 雾叶密林",
+          "MapRegion_100003": "新芽山谷 · 缘岩山地",
+          "MapRegion_100004": "新芽山谷 · 狼嚎平原",
+          "MapRegion_100005": "新芽山谷 · 迹影崖谷",
+          "MapRegion_101001": "弗利斯城邦 · 丰饶谷地",
+          "MapRegion_101002": "弗利斯城邦 · 融冬湖",
+          "MapRegion_101003": "弗利斯城邦 · 迷迹森林",
+          "MapRegion_101004": "弗利斯城邦 · 终战之痕",
+          "MapPlane_200000": "夏露露村"
+        }
+      },
+      "en-US": {
+        "name": "Reset Selected Region Chests on Next Run",
+        "help": "Add sub-regions here to reset and rescan their chest records on the next Chest run; clears back to empty automatically once applied.",
+        "option_i18n": {
+          "MapRegion_100001": "Newbud Valley · 倚风林地",
+          "MapRegion_100002": "Newbud Valley · 雾叶密林",
+          "MapRegion_100003": "Newbud Valley · 缘岩山地",
+          "MapRegion_100004": "Newbud Valley · 狼嚎平原",
+          "MapRegion_100005": "Newbud Valley · 迹影崖谷",
+          "MapRegion_101001": "Fris City · 丰饶谷地",
+          "MapRegion_101002": "Fris City · 融冬湖",
+          "MapRegion_101003": "Fris City · 迷迹森林",
+          "MapRegion_101004": "Fris City · 终战之痕",
+          "MapPlane_200000": "Charlulu Village"
+        }
+      }
+    },
+    "Planes": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "在哪些地图找宝箱，按顺序。弗利斯城邦需要星识等级 25。",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Maps to look for chests on, in this order. 弗利斯城邦 opens at 星识 level 25.",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦",
+          "MapPlane_200000": "夏露露村"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限",
+        "help": "单次调度切片最多运行多少分钟（全开模式下若仍有未开一次性宝箱，让出调度后会自动继续）。"
+      },
+      "en-US": {
+        "name": "Time Limit",
+        "help": "Minutes one run slice may take at most (automatically resumes after yielding while unopened one-time chests remain)."
+      }
+    }
+  },
+  "Gather": {
+    "_info": {
+      "zh-CN": {
+        "name": "大地图采集",
+        "help": "每天 04:00 刷新后，传送到采集点附近，沿路线采集所选的植物、矿石和木材，家园订单和生产都用得上。已经采过的点当天不会再去。"
+      },
+      "en-US": {
+        "name": "Open-World Gathering",
+        "help": "After the 04:00 respawn, teleport near the nodes and gather the chosen plants, ores and wood along a route, for home orders and production. Nodes already taken today are skipped."
+      }
+    },
+    "Targets": {
+      "zh-CN": {
+        "name": "采集物",
+        "help": "要采集的东西，选一个分类就是这一类的全部。“订单所需”是家园订单生产还缺的原料，“野外的奇波蛋”会去捡地图上的奇波蛋。顺序不影响路线。",
+        "option_i18n": {
+          "GatherNeeds": "订单所需",
+          "GatherEgg": "野外的奇波蛋",
+          "GatherCategory_1": "浆果（全部）",
+          "GatherCategory_2": "药材（全部）",
+          "GatherCategory_3": "花卉（全部）",
+          "GatherCategory_4": "食材（全部）",
+          "GatherCategory_5": "建材（全部）",
+          "GatherItem_1001": "红果 - 浆果",
+          "GatherItem_1002": "清月果 - 浆果",
+          "GatherItem_1003": "苦阳果 - 浆果",
+          "GatherItem_1004": "桃荔子 - 浆果",
+          "GatherItem_1005": "汁石 - 浆果",
+          "GatherItem_1006": "斑红菇 - 浆果",
+          "GatherItem_1007": "雾荧蕈 - 浆果",
+          "GatherItem_1008": "赤化汁石 - 浆果",
+          "GatherItem_1009": "晶幽莓 - 浆果",
+          "GatherItem_2001": "曼德龙草 - 药材",
+          "GatherItem_2002": "水霖花 - 药材",
+          "GatherItem_2003": "余烬菇 - 药材",
+          "GatherItem_2004": "空之莲 - 药材",
+          "GatherItem_2005": "霜狼茅 - 药材",
+          "GatherItem_2006": "震雷果 - 药材",
+          "GatherItem_2007": "喵须草 - 药材",
+          "GatherItem_2008": "夜明菇 - 药材",
+          "GatherItem_2009": "薰影草 - 药材",
+          "GatherItem_3001": "加杜莲 - 花卉",
+          "GatherItem_3002": "岚灵花 - 花卉",
+          "GatherItem_3003": "飞燕花 - 花卉",
+          "GatherItem_3004": "金露花 - 花卉",
+          "GatherItem_4001": "普通金麦 - 食材",
+          "GatherItem_4002": "普通丰盈玉米 - 食材",
+          "GatherItem_4003": "普通脆心红萝 - 食材",
+          "GatherItem_4004": "普通新月薯 - 食材",
+          "GatherItem_4005": "普通狼椒 - 食材",
+          "GatherItem_4006": "普通红茄 - 食材",
+          "GatherItem_4007": "普通糖心包菜 - 食材",
+          "GatherItem_4008": "普通鹰咬豆 - 食材",
+          "GatherItem_4009": "普通金沙南瓜 - 食材",
+          "GatherItem_4010": "普通水灵瓜 - 食材",
+          "GatherItem_4011": "普通派派 - 食材",
+          "GatherItem_5001": "星结之辉 - 建材",
+          "GatherItem_5002": "软木 - 建材",
+          "GatherItem_5003": "尘石 - 建材",
+          "GatherItem_5004": "纤维 - 建材",
+          "GatherItem_5006": "风铜矿 - 建材",
+          "GatherItem_5007": "闪锡矿 - 建材",
+          "GatherItem_5009": "月麻 - 建材",
+          "GatherItem_5011": "焰光石原石 - 建材",
+          "GatherItem_5012": "云棉 - 建材",
+          "GatherItem_5013": "闪硝矿 - 建材",
+          "GatherItem_5014": "苍火黄矿 - 建材",
+          "GatherItem_5017": "镜铁矿 - 建材",
+          "GatherItem_5018": "空铁矿 - 建材",
+          "GatherItem_5023": "硬木 - 建材",
+          "GatherItem_5025": "坚岩 - 建材"
+        }
+      },
+      "en-US": {
+        "name": "Items",
+        "help": "What to gather; a category means all of its items. \"What the orders need\" is the raw material home production is short of for the orders, \"Wild kibo eggs\" picks up the eggs on the map. The order does not change the route.",
+        "option_i18n": {
+          "GatherNeeds": "What the orders need",
+          "GatherEgg": "Wild kibo eggs",
+          "GatherCategory_1": "Berries (all)",
+          "GatherCategory_2": "Herbs (all)",
+          "GatherCategory_3": "Flowers (all)",
+          "GatherCategory_4": "Ingredients (all)",
+          "GatherCategory_5": "Building materials (all)",
+          "GatherItem_1001": "红果 - Berries",
+          "GatherItem_1002": "清月果 - Berries",
+          "GatherItem_1003": "苦阳果 - Berries",
+          "GatherItem_1004": "桃荔子 - Berries",
+          "GatherItem_1005": "汁石 - Berries",
+          "GatherItem_1006": "斑红菇 - Berries",
+          "GatherItem_1007": "雾荧蕈 - Berries",
+          "GatherItem_1008": "赤化汁石 - Berries",
+          "GatherItem_1009": "晶幽莓 - Berries",
+          "GatherItem_2001": "曼德龙草 - Herbs",
+          "GatherItem_2002": "水霖花 - Herbs",
+          "GatherItem_2003": "余烬菇 - Herbs",
+          "GatherItem_2004": "空之莲 - Herbs",
+          "GatherItem_2005": "霜狼茅 - Herbs",
+          "GatherItem_2006": "震雷果 - Herbs",
+          "GatherItem_2007": "喵须草 - Herbs",
+          "GatherItem_2008": "夜明菇 - Herbs",
+          "GatherItem_2009": "薰影草 - Herbs",
+          "GatherItem_3001": "加杜莲 - Flowers",
+          "GatherItem_3002": "岚灵花 - Flowers",
+          "GatherItem_3003": "飞燕花 - Flowers",
+          "GatherItem_3004": "金露花 - Flowers",
+          "GatherItem_4001": "普通金麦 - Ingredients",
+          "GatherItem_4002": "普通丰盈玉米 - Ingredients",
+          "GatherItem_4003": "普通脆心红萝 - Ingredients",
+          "GatherItem_4004": "普通新月薯 - Ingredients",
+          "GatherItem_4005": "普通狼椒 - Ingredients",
+          "GatherItem_4006": "普通红茄 - Ingredients",
+          "GatherItem_4007": "普通糖心包菜 - Ingredients",
+          "GatherItem_4008": "普通鹰咬豆 - Ingredients",
+          "GatherItem_4009": "普通金沙南瓜 - Ingredients",
+          "GatherItem_4010": "普通水灵瓜 - Ingredients",
+          "GatherItem_4011": "普通派派 - Ingredients",
+          "GatherItem_5001": "星结之辉 - Building materials",
+          "GatherItem_5002": "软木 - Building materials",
+          "GatherItem_5003": "尘石 - Building materials",
+          "GatherItem_5004": "纤维 - Building materials",
+          "GatherItem_5006": "风铜矿 - Building materials",
+          "GatherItem_5007": "闪锡矿 - Building materials",
+          "GatherItem_5009": "月麻 - Building materials",
+          "GatherItem_5011": "焰光石原石 - Building materials",
+          "GatherItem_5012": "云棉 - Building materials",
+          "GatherItem_5013": "闪硝矿 - Building materials",
+          "GatherItem_5014": "苍火黄矿 - Building materials",
+          "GatherItem_5017": "镜铁矿 - Building materials",
+          "GatherItem_5018": "空铁矿 - Building materials",
+          "GatherItem_5023": "硬木 - Building materials",
+          "GatherItem_5025": "坚岩 - Building materials"
+        }
+      }
+    },
+    "Planes": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "在哪些地图采集。弗利斯城邦在星识等级 25 后开放。",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Where to gather. 弗利斯城邦 opens at 星识等级 25.",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      }
+    },
+    "TimeLimit": {
+      "zh-CN": {
+        "name": "时间上限（分钟）",
+        "help": "每次最多采集多久，到时间就停下，剩下的点下次再采。"
+      },
+      "en-US": {
+        "name": "Time limit (minutes)",
+        "help": "How long one run may take; the nodes left wait for the next run."
+      }
+    },
+    "EggTimeLimit": {
+      "zh-CN": {
+        "name": "奇波蛋时间上限（分钟）",
+        "help": "每次最多花多久去捡野外的奇波蛋，算在时间上限里。捡走的蛋大约 70 小时后才会再出现。"
+      },
+      "en-US": {
+        "name": "Egg time limit (minutes)",
+        "help": "How long one run may spend on wild kibo eggs, within the time limit. A taken egg comes back after about 70 hours."
+      }
+    }
+  },
+  "Explore": {
+    "_info": {
+      "zh-CN": {
+        "name": "激活传送点",
+        "help": "从已激活的传送点走到还没激活的星脉节点和简易节点并激活，之后大世界探索、野外宝箱、采集、星结奇波能去的地方更多。不推进剧情和任务：路上出现剧情就跳过并放弃这个节点。每个节点每次只试一次。"
+      },
+      "en-US": {
+        "name": "Activate Teleports",
+        "help": "Walk from the activated teleports to the 星脉节点 and 简易节点 not activated yet and activate them, so open-world exploration, field chests, gathering and kibo catching reach further."
+      }
+    },
+    "Planes": {
+      "zh-CN": {
+        "name": "地图",
+        "help": "在哪些地图激活传送点，按顺序。弗利斯城邦需要星识等级 25。",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
+      },
+      "en-US": {
+        "name": "Maps",
+        "help": "Maps to activate teleports on, in this order. 弗利斯城邦 opens at 星识 level 25.",
+        "option_i18n": {
+          "MapPlane_100000": "新芽山谷",
+          "MapPlane_101000": "弗利斯城邦"
+        }
       }
     },
     "TimeLimit": {

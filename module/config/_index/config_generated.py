@@ -6,16 +6,12 @@ from .mod_entry import MOD_ENTRY
 
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
-    from ..chest import chest_model as chest
     from ..combat import combat_model as combat
     from ..dashboard import dashboard_model as dashboard
     from ..explore import explore_model as explore
-    from ..gather import gather_model as gather
     from ..grow import grow_model as grow
     from ..home import home_model as home
     from ..kibo import kibo_model as kibo
-    from ..kiboduel import kiboduel_model as kiboduel
-    from ..redeem import redeem_model as redeem
     from ..reward import reward_model as reward
     from ..shop import shop_model as shop
     from ..story import story_model as story
@@ -40,6 +36,24 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- DataUpdate -----
     # Scheduler: "alasio.SchedulerEnableU04"
+
+    """
+    ========== nav: reward ==========
+    """
+    # ----- DailyQuest -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+
+    # ----- BattlePass -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    BattlePass: "reward.BattlePass"
+
+    # ----- Freebies -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Freebies: "reward.Freebies"
+
+    # ----- Redeem -----
+    # Scheduler: "alasio.SchedulerU04"
+    Redeem: "reward.Redeem"
 
     """
     ========== nav: combat ==========
@@ -78,6 +92,84 @@ class ConfigGenerated(AlasioConfigBase):
     WorldFightToday: "combat.WorldFightToday"
 
     """
+    ========== nav: home ==========
+    """
+    # ----- Home -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    Home: "home.Home"
+    HomeCollect: "home.HomeCollect"
+    HomeFarm: "home.HomeFarm"
+    HomeBuild: "home.HomeBuild"
+    HomeFeed: "home.HomeFeed"
+    HomeLabour: "home.HomeLabour"
+    HomeForge: "home.HomeForge"
+    HomeOrder: "home.HomeOrder"
+
+    # ----- HomeCook -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeCook: "home.HomeCook"
+
+    # ----- HomeHatch -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    HomeHatch: "home.HomeHatch"
+
+    # ----- HomeProduce -----
+    # Scheduler: "alasio.SchedulerU04"
+    HomeProduce: "home.HomeProduce"
+
+    """
+    ========== nav: explore ==========
+    """
+    # ----- WorldExplore -----
+    # Scheduler: "alasio.SchedulerU04"
+    WorldExplore: "explore.WorldExplore"
+    ExploreCurrentScan: "explore.ExploreCurrentScan"
+    ExploreRegion100001: "explore.ExploreRegion100001"
+    ExploreRegion100002: "explore.ExploreRegion100002"
+    ExploreRegion100003: "explore.ExploreRegion100003"
+    ExploreRegion100004: "explore.ExploreRegion100004"
+    ExploreRegion100005: "explore.ExploreRegion100005"
+    ExploreRegion101001: "explore.ExploreRegion101001"
+    ExploreRegion101002: "explore.ExploreRegion101002"
+    ExploreRegion101003: "explore.ExploreRegion101003"
+    ExploreRegion101004: "explore.ExploreRegion101004"
+    ExploreRegion200000: "explore.ExploreRegion200000"
+
+    # ----- ExploreReset -----
+    ExploreReset: "explore.ExploreReset"
+
+    # ----- Chest -----
+    # Scheduler: "alasio.SchedulerU04"
+    Chest: "explore.Chest"
+    # ExploreCurrentScan: "explore.ExploreCurrentScan"
+
+    # ----- Gather -----
+    # Scheduler: "alasio.SchedulerU04"
+    Gather: "explore.Gather"
+
+    # ----- Explore -----
+    # Scheduler: "alasio.SchedulerU04"
+    Explore: "explore.Explore"
+
+    """
+    ========== nav: kibo ==========
+    """
+    # ----- KiboCatch -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboCatch: "kibo.KiboCatch"
+
+    # ----- KiboDuel -----
+    # Scheduler: "alasio.SchedulerEnableU04"
+    KiboDuel: "kibo.KiboDuel"
+
+    # ----- KiboBox -----
+    # Scheduler: "alasio.SchedulerU04"
+    KiboBox: "kibo.KiboBox"
+
+    # ----- KiboCodex -----
+    # Scheduler: "kibo.SchedulerCodex"
+
+    """
     ========== nav: grow ==========
     """
     # ----- Grow -----
@@ -110,102 +202,6 @@ class ConfigGenerated(AlasioConfigBase):
     KiboPlannerSlot5: "grow.KiboPlannerSlot5"
 
     """
-    ========== nav: home ==========
-    """
-    # ----- Home -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    Home: "home.Home"
-    HomeCollect: "home.HomeCollect"
-    HomeFarm: "home.HomeFarm"
-    HomeBuild: "home.HomeBuild"
-    HomeFeed: "home.HomeFeed"
-    HomeLabour: "home.HomeLabour"
-    HomeForge: "home.HomeForge"
-    HomeOrder: "home.HomeOrder"
-
-    # ----- HomeCook -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    HomeCook: "home.HomeCook"
-
-    # ----- HomeHatch -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    HomeHatch: "home.HomeHatch"
-
-    # ----- HomeProduce -----
-    # Scheduler: "alasio.SchedulerU04"
-    HomeProduce: "home.HomeProduce"
-
-    """
-    ========== nav: gather ==========
-    """
-    # ----- Gather -----
-    # Scheduler: "alasio.SchedulerU04"
-    Gather: "gather.Gather"
-
-    """
-    ========== nav: reward ==========
-    """
-    # ----- DailyQuest -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-
-    # ----- BattlePass -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    BattlePass: "reward.BattlePass"
-
-    # ----- Freebies -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    Freebies: "reward.Freebies"
-
-    """
-    ========== nav: kibo ==========
-    """
-    # ----- KiboCatch -----
-    # Scheduler: "alasio.SchedulerU04"
-    KiboCatch: "kibo.KiboCatch"
-
-    # ----- KiboBox -----
-    # Scheduler: "alasio.SchedulerU04"
-    KiboBox: "kibo.KiboBox"
-
-    """
-    ========== nav: codex ==========
-    """
-    # ----- KiboCodex -----
-    # Scheduler: "codex.SchedulerCodex"
-
-    """
-    ========== nav: redeem ==========
-    """
-    # ----- Redeem -----
-    # Scheduler: "alasio.SchedulerU04"
-    Redeem: "redeem.Redeem"
-
-    """
-    ========== nav: chest ==========
-    """
-    # ----- Chest -----
-    # Scheduler: "alasio.SchedulerU04"
-    Chest: "chest.Chest"
-
-    """
-    ========== nav: explore ==========
-    """
-    # ----- Explore -----
-    # Scheduler: "alasio.SchedulerU04"
-    Explore: "explore.Explore"
-
-    # ----- WorldExplore -----
-    # Scheduler: "alasio.SchedulerU04"
-    WorldExplore: "explore.WorldExplore"
-
-    """
-    ========== nav: kiboduel ==========
-    """
-    # ----- KiboDuel -----
-    # Scheduler: "alasio.SchedulerEnableU04"
-    KiboDuel: "kiboduel.KiboDuel"
-
-    """
     ========== nav: shop ==========
     """
     # ----- Shop -----
@@ -222,22 +218,21 @@ class ConfigGenerated(AlasioConfigBase):
     SpecialExchange: "shop.SpecialExchange"
 
     """
+    ========== nav: story ==========
+    """
+    # ----- StoryQuest -----
+    # Scheduler: "alasio.SchedulerU04"
+    StoryQuest: "story.StoryQuest"
+
+    """
     ========== nav: tool ==========
     """
-
     # ----- PresetApply -----
     PresetApply: "tool.PresetApply"
 
     # ----- Stroll -----
     # Scheduler: "alasio.Scheduler"
     Stroll: "tool.Stroll"
-
-    """
-    ========== nav: story ==========
-    """
-    # ----- StoryQuest -----
-    # Scheduler: "alasio.SchedulerU04"
-    StoryQuest: "story.StoryQuest"
 
     """
     ========== nav: dashboard ==========

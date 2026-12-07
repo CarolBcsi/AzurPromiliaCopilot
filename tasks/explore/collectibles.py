@@ -2766,10 +2766,37 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                     return 'arrive'
         return super().route_walk(via, stop, threshold=threshold, height=height)
 
+    def _notify_scanning_stop(self, stop) -> None:
+        tgt = getattr(stop, 'target', None)
+        if tgt is None:
+            return
+        pid = int(getattr(tgt, 'plane', 0) or 0)
+        rid = int(getattr(tgt, 'region', 0) or 0)
+        kind = str(getattr(tgt, 'kind', '') or getattr(stop, 'kind', '') or '')
+        if not pid:
+            return
+        sig = (pid, rid, kind)
+        if getattr(self, '_last_live_scan_sig', None) == sig:
+            return
+        self._last_live_scan_sig = sig
+        try:
+            from tasks.explore.region_plan import update_live_scanning_region
+
+            update_live_scanning_region(
+                getattr(self, 'config', None),
+                getattr(self, '_active_route_record', None),
+                plane=pid,
+                region_id=rid,
+                category=kind,
+            )
+        except Exception as e:
+            logger.debug(f'WorldCollectibles: live scan region update skipped: {e}')
+
     def collect_stop(self, stop) -> str:
         """
         Dispatch a route stop to its category-specific collectible handler.
         """
+        self._notify_scanning_stop(stop)
         kind = stop.target.kind if stop.target is not None else stop.kind
         if kind == 'astraxiom':
             return self.collect_astraxiom(stop)
@@ -3021,18 +3048,30 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
                 return True
         return False
 
+    def _auto_calibrate_enabled(self) -> bool:
+        cfg = getattr(getattr(self, 'config', None), 'WorldExplore', None)
+        return bool(getattr(cfg, 'AutoCalibrate', True)) if cfg is not None else True
+
     @alasio_task('WorldExplore')
     def run(self):
         from tasks.explore.panel import (
             audit_plane_explore_panel,
             claim_explore_rewards,
+            plane_needs_live_calibration,
+            reconcile_from_panel_store,
             reconcile_route_record,
         )
-        from tasks.explore.region_plan import ExplorePanelStore, resolve_active_planes
+        from tasks.explore.region_plan import (
+            ExplorePanelStore,
+            resolve_active_planes,
+            update_live_scanning_region,
+        )
+        from tasks.explore.reset import consume_pending_region_reset
 
         planes, categories, minutes = self._run_options()
         pure_categories = tuple(c for c in categories if c != 'minigame')
         mg_mode = self._minigame_mode()
+        auto_calibrate = self._auto_calibrate_enabled()
         region_mode, regions, auto_continue = self._region_options()
         active_planes = resolve_active_planes(
             planes,
@@ -3042,116 +3081,151 @@ class WorldCollectibles(BossCatchMixin, FieldWorldGuard, FieldCombat, ChestOpen,
         )
         record = RouteRecord.for_config(self.config.config_name)
         panel_store = ExplorePanelStore.for_config(self.config)
+
+        # 1. Apply any user-queued sub-region reset (clears ResetRegions back to () automatically)
+        reset_regs = consume_pending_region_reset(self.config, record, task_name='WorldExplore', scope='all')
+        reset_planes = {pid for pid, _rid, _cn in reset_regs}
+
+        # 2. Always reconcile against cached ExplorePanelStore upfront (<5 ms) so false-positive `done`s
+        # from any previous slice are reopened even when the cached snapshot is <2h old!
+        if auto_calibrate and panel_store is not None:
+            reopened_cached = reconcile_from_panel_store(record, panel_store, planes=active_planes)
+            if reopened_cached:
+                record.save()
+
         teleports = self.world_teleports_load()
         limit = Timer(minutes * 60).start()
         for cat in ALL_EXPLORE_CATEGORIES:
             self.collected_counts[cat] = 0
 
-        for plane in active_planes:
-            if plane not in COLLECTIBLE_PLANES:
-                continue
-            if limit.reached():
-                break
-            if not self.bigmap_plane_set(plane):
-                logger.warning(f'WorldCollectibles: {MapPlane.find(plane).cn} is not reachable yet')
-                continue
-            # Upfront official 探索度 audit when snapshot is missing or stale (>6h), so 100%-completed
-            # sub-regions & categories are synced to `done` BEFORE planning routes!
-            if plane in (100000, 101000):
-                age = panel_store.plane_age(plane) if panel_store is not None else None
-                if age is None or age > 6 * 3600:
-                    try:
-                        pre_stats = audit_plane_explore_panel(self, plane)
-                        if pre_stats:
-                            reconcile_route_record(record, pre_stats)
-                            record.save()
-                        claim_explore_rewards(self, plane)
-                    except Exception as e:
-                        logger.warning(f'WorldCollectibles: pre-route Explore panel sync skipped: {e}')
-                    if not self.bigmap_plane_set(plane):
-                        continue
+        try:
+            for plane in active_planes:
+                if plane not in COLLECTIBLE_PLANES:
+                    continue
+                if limit.reached():
+                    break
+                if not self.bigmap_plane_set(plane):
+                    logger.warning(f'WorldCollectibles: {MapPlane.find(plane).cn} is not reachable yet')
+                    continue
+                # Live in-game 探索度 audit when snapshot is missing/stale (>2h), when user reset a region on
+                # this plane, OR when RouteRecord shows 0 open targets while panel_store still has <100%!
+                if auto_calibrate and plane in (100000, 101000):
+                    open_cnt = len(
+                        self.collectible_targets(
+                            plane,
+                            record,
+                            categories=pure_categories or categories,
+                            allow_flight=self.collectible_flight_enabled(plane),
+                            region_mode=region_mode,
+                            regions=regions,
+                        )
+                    )
+                    need_audit = (plane in reset_planes) or plane_needs_live_calibration(
+                        record, panel_store, plane, open_target_count=open_cnt
+                    )
+                    if need_audit:
+                        try:
+                            pre_stats = audit_plane_explore_panel(self, plane)
+                            if pre_stats:
+                                reconcile_route_record(record, pre_stats)
+                                record.save()
+                                panel_store = ExplorePanelStore.for_config(self.config)
+                            claim_explore_rewards(self, plane)
+                        except Exception as e:
+                            logger.warning(f'WorldCollectibles: pre-route Explore panel sync skipped: {e}')
+                        if not self.bigmap_plane_set(plane):
+                            continue
 
-            if pure_categories:
-                self.collect_plane(
-                    plane,
-                    record,
-                    categories=pure_categories,
-                    limit=limit,
-                    region_mode=region_mode,
-                    regions=regions,
-                )
-            if getattr(self, '_facility_short_items', None) and not limit.reached():
-                self.farm_missing_facility_materials(plane, record, limit=limit)
-                if not limit.reached() and self.bigmap_plane_set(plane):
+                before_known = len(record.entries)
+                before_harvest = sum(self.collected_counts.values())
+                if pure_categories:
                     self.collect_plane(
                         plane,
                         record,
-                        categories=('facility',),
+                        categories=pure_categories,
                         limit=limit,
                         region_mode=region_mode,
                         regions=regions,
                     )
-            # Closed-loop official 探索度 reconciliation & safe regional reward claim on open-world planes
-            if plane in (100000, 101000) and not limit.reached():
-                try:
-                    stats = audit_plane_explore_panel(self, plane)
-                    reopened = reconcile_route_record(record, stats)
-                    reopened_cats = tuple(cat for cat in pure_categories if reopened.get(cat, 0) > 0)
-                    if reopened_cats and not limit.reached():
-                        logger.info(
-                            f'WorldCollectibles: closed-loop catch-up pass on {MapPlane.find(plane).cn} '
-                            f'for {reopened_cats}'
+                if getattr(self, '_facility_short_items', None) and not limit.reached():
+                    self.farm_missing_facility_materials(plane, record, limit=limit)
+                    if not limit.reached() and self.bigmap_plane_set(plane):
+                        self.collect_plane(
+                            plane,
+                            record,
+                            categories=('facility',),
+                            limit=limit,
+                            region_mode=region_mode,
+                            regions=regions,
                         )
-                        if self.bigmap_plane_set(plane):
-                            self.collect_plane(
-                                plane,
-                                record,
-                                categories=reopened_cats,
-                                limit=limit,
-                                region_mode=region_mode,
-                                regions=regions,
+                plane_progressed = (sum(self.collected_counts.values()) > before_harvest) or (
+                    len(record.entries) != before_known
+                )
+                # Closed-loop official 探索度 reconciliation & safe regional reward claim on open-world planes
+                # (runs even if limit.reached() just fired whenever progress was made on this plane, so
+                # explore_panel.json, Dashboard cards, and false-positive checks never lag across 30m slices!)
+                if auto_calibrate and plane in (100000, 101000) and (not limit.reached() or plane_progressed):
+                    try:
+                        stats = audit_plane_explore_panel(self, plane)
+                        panel_store = ExplorePanelStore.for_config(self.config)
+                        reopened = reconcile_route_record(record, stats)
+                        reopened_cats = tuple(cat for cat in pure_categories if reopened.get(cat, 0) > 0)
+                        if reopened_cats and not limit.reached():
+                            logger.info(
+                                f'WorldCollectibles: closed-loop catch-up pass on {MapPlane.find(plane).cn} '
+                                f'for {reopened_cats}'
                             )
-                except Exception as e:
-                    logger.warning(f'WorldCollectibles: official Explore panel reconciliation skipped: {e}')
-                try:
-                    claim_explore_rewards(self, plane)
-                except Exception as e:
-                    logger.warning(f'WorldCollectibles: regional explore reward claim skipped: {e}')
-            logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
+                            if self.bigmap_plane_set(plane):
+                                self.collect_plane(
+                                    plane,
+                                    record,
+                                    categories=reopened_cats,
+                                    limit=limit,
+                                    region_mode=region_mode,
+                                    regions=regions,
+                                )
+                    except Exception as e:
+                        logger.warning(f'WorldCollectibles: official Explore panel reconciliation skipped: {e}')
+                    try:
+                        claim_explore_rewards(self, plane)
+                    except Exception as e:
+                        logger.warning(f'WorldCollectibles: regional explore reward claim skipped: {e}')
+                logger.attr('ExploreProgress', self.explore_progress_summary(plane, record))
 
-        # Progressive easy-to-hard 27-type open-world Exploration Challenge (`探索挑战`) & 3★ minigame sweep
-        run_minigames = ('minigame' in categories) or (mg_mode == 'always')
-        if not run_minigames and mg_mode == 'after_pure' and not limit.reached():
-            pure_remaining = any(
-                self.collectible_targets(
-                    MapPlane.find(p).id,
-                    record,
-                    categories=pure_categories,
-                    allow_flight=self.collectible_flight_enabled(MapPlane.find(p).id),
-                    region_mode=region_mode,
-                    regions=regions,
+            # Progressive easy-to-hard 27-type open-world Exploration Challenge (`探索挑战`) & 3★ minigame sweep
+            run_minigames = ('minigame' in categories) or (mg_mode == 'always')
+            if not run_minigames and mg_mode == 'after_pure' and not limit.reached():
+                pure_remaining = any(
+                    self.collectible_targets(
+                        MapPlane.find(p).id,
+                        record,
+                        categories=pure_categories,
+                        allow_flight=self.collectible_flight_enabled(MapPlane.find(p).id),
+                        region_mode=region_mode,
+                        regions=regions,
+                    )
+                    for p in active_planes
+                    if MapPlane.find(p).id in COLLECTIBLE_PLANES and pure_categories
                 )
-                for p in active_planes
-                if MapPlane.find(p).id in COLLECTIBLE_PLANES and pure_categories
-            )
-            run_minigames = not pure_remaining
-        if run_minigames and not limit.reached():
-            mg_planes = [MapPlane.find(p).id for p in active_planes if MapPlane.find(p).id in (100000, 101000)]
-            if mg_planes:
-                from tasks.explore.minigames.runner import WorldMinigames
-                mg_runner = WorldMinigames(config=self.config, device=self.device)
-                mg_runner.sweep_easy_to_hard(
-                    planes=mg_planes,
-                    record=record,
-                    limit=limit,
-                    region_mode=region_mode,
-                    regions=regions,
-                )
-                self.collected_counts['chest'] += mg_runner.chest_count
-
-        record.save()
-        self.world_teleports_save(teleports)
-        self.update_explore_dashboard(record)
+                run_minigames = not pure_remaining
+            if run_minigames and not limit.reached():
+                mg_planes = [MapPlane.find(p).id for p in active_planes if MapPlane.find(p).id in (100000, 101000)]
+                if mg_planes:
+                    from tasks.explore.minigames.runner import WorldMinigames
+                    mg_runner = WorldMinigames(config=self.config, device=self.device)
+                    mg_runner.sweep_easy_to_hard(
+                        planes=mg_planes,
+                        record=record,
+                        limit=limit,
+                        region_mode=region_mode,
+                        regions=regions,
+                    )
+                    self.collected_counts['chest'] += mg_runner.chest_count
+        finally:
+            record.save()
+            self.world_teleports_save(teleports)
+            update_live_scanning_region(self.config, record, panel_store=panel_store, idle=True)
+            self.update_explore_dashboard(record)
         try:
             from tasks.explore.report import export_explore_report
             export_explore_report(config_name=self.config.config_name)

@@ -1,6 +1,0 @@
-KiboDuel:
-  groups:
-    Scheduler: SchedulerEnableU04
-    KiboDuel:
-  displays:
-    - [ KiboDuel, Scheduler ]

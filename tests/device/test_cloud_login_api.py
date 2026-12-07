@@ -91,8 +91,10 @@ class TestCloudLoginApi:
         tried = []
 
         class FakeSession:
-            def __init__(self, config_name, browser_path, headless=True):
+            def __init__(self, config_name, browser_path, headless=True, provider='official', custom_url=''):
                 self.browser_path = browser_path
+                self.provider = provider
+                self.custom_url = custom_url
 
             def start(self):
                 tried.append(self.browser_path)
@@ -120,8 +122,10 @@ class TestCloudLoginApi:
         mgr._sessions['demo'] = old
 
         class FakeVerifySession:
-            def __init__(self, config_name, browser_path, headless=True):
+            def __init__(self, config_name, browser_path, headless=True, provider='official', custom_url=''):
                 self.headless = headless
+                self.provider = provider
+                self.custom_url = custom_url
 
             def start(self):
                 assert old.close.called, 'existing session must be closed before verify starts'
@@ -137,3 +141,24 @@ class TestCloudLoginApi:
         res = mgr.verify_saved_session('demo', configured_browser='auto')
         old.close.assert_called_once()
         assert res['config_name'] == 'demo'
+
+    def test_status_returns_bilibili_provider_and_target_url(self, tmp_path, monkeypatch):
+        from alasio.ext import env
+
+        monkeypatch.setattr(env, 'PROJECT_ROOT', tmp_path)
+        write_session_meta('demo', {'logged_in': True, 'provider': 'bilibili', 'uid_masked': 'bili-12***89'})
+        mgr = CloudLoginManager()
+        monkeypatch.setattr(cloud_api, 'CLOUD_LOGIN_MANAGER', mgr)
+        monkeypatch.setattr(
+            cloud_api,
+            '_read_config_cloud_settings',
+            lambda name: ('cloud_web', 'auto', 'bilibili', 'https://cg.bilibili.com/play/111392'),
+        )
+
+        client = _make_client()
+        resp = client.get('/api/mod/apc/cloud/status?config=demo')
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data['provider'] == 'bilibili'
+        assert data['target_url'] == 'https://cg.bilibili.com/play/111392'
+        assert data['meta']['uid_masked'] == 'bili-12***89'

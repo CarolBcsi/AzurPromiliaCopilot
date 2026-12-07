@@ -142,15 +142,15 @@ class Generator(IndexGenerator):
                 data = deep_set(data, keys=['HomeProduce', key, lang, 'option_i18n', 'none'], value=none_text)
         return data
 
-    @args_yaml_postprocess('gather')
-    def gather_options(cls, data):
+    @args_yaml_postprocess('explore')
+    def explore_options(cls, data):
         from tasks.gather.gather import GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, gather_options
         options = [OPTION_NEEDS, OPTION_EGG] + [k.name for k in gather_options()]
         data = deep_set(data, keys='Gather.args.Targets.option', value=options)
         return deep_set(data, keys='Gather.args.Planes.option', value=[f'MapPlane_{p}' for p in GATHER_PLANES])
 
-    @i18n_json_postprocess('gather')
-    def gather_i18n(cls, data):
+    @i18n_json_postprocess('explore')
+    def explore_i18n(cls, data):
         from tasks.gather.gather import CATEGORY_EN, GATHER_PLANES, OPTION_EGG, OPTION_NEEDS, gather_options
         from tasks.gather.keywords import GatherCategory
         from tasks.map.keywords import MapPlane

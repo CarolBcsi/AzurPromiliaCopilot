@@ -9,6 +9,7 @@ Game:
         - auto
         - com.manjuu.promilia
         - com.manjuu.promilia.bilibili
+        - cn_bilibili_cloud
         - com.manjuu.promilia.huawei
         - com.manjuu.promilia.honor
         - com.manjuu.promilia.mi
@@ -25,6 +26,12 @@ Game:
 
 CloudGame:
   args:
+    Provider:
+      value: official
+      option: [ official, bilibili, custom ]
+    CustomUrl:
+      dt: input
+      value: ""
     BrowserPath:
       value: auto
     Headless: true

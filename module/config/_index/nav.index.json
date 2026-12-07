@@ -3,7 +3,7 @@
     "_info": {
       "i18n": {
         "zh-CN": "APC 设置",
-        "en-US": "APC"
+        "en-US": "APC Settings"
       }
     },
     "card-Alas-Game": {
@@ -51,11 +51,47 @@
       }
     }
   },
+  "reward": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "日常与福利",
+        "en-US": "Daily & Rewards"
+      }
+    },
+    "card-DailyQuest-DailyQuest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "每日活跃",
+        "en-US": "Daily Activity"
+      }
+    },
+    "card-BattlePass-BattlePass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "普罗米利亚游记",
+        "en-US": "Battle Pass"
+      }
+    },
+    "card-Freebies-Freebies": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "免费福利",
+        "en-US": "Freebies"
+      }
+    },
+    "card-Redeem-Redeem": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Gift Codes"
+      }
+    }
+  },
   "combat": {
     "_info": {
       "i18n": {
-        "zh-CN": "委托",
-        "en-US": "Commissions"
+        "zh-CN": "委托与挑战",
+        "en-US": "Commissions & Challenges"
       }
     },
     "card-Dungeon-Dungeon": {
@@ -100,11 +136,173 @@
       }
     }
   },
+  "home": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "家园经营",
+        "en-US": "Homestead"
+      }
+    },
+    "card-Home-Home": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "家园",
+        "en-US": "Homestead"
+      }
+    },
+    "card-Home-HomeCollect": {
+      "i18n": {
+        "zh-CN": "一键收取",
+        "en-US": "Collect"
+      }
+    },
+    "card-Home-HomeFarm": {
+      "i18n": {
+        "zh-CN": "耕作小屋",
+        "en-US": "Farm"
+      }
+    },
+    "card-Home-HomeBuild": {
+      "i18n": {
+        "zh-CN": "开垦田地",
+        "en-US": "Cultivate fields"
+      }
+    },
+    "card-Home-HomeFeed": {
+      "i18n": {
+        "zh-CN": "奇波餐桌",
+        "en-US": "Food table"
+      }
+    },
+    "card-Home-HomeLabour": {
+      "i18n": {
+        "zh-CN": "劳作管理",
+        "en-US": "Kibo labour"
+      }
+    },
+    "card-Home-HomeForge": {
+      "i18n": {
+        "zh-CN": "锻造铺",
+        "en-US": "Forge"
+      }
+    },
+    "card-Home-HomeOrder": {
+      "i18n": {
+        "zh-CN": "订单看板",
+        "en-US": "Order board"
+      }
+    },
+    "card-HomeCook-HomeCook": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "烹饪锅",
+        "en-US": "Cooking pot"
+      }
+    },
+    "card-HomeHatch-HomeHatch": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "孵化桩",
+        "en-US": "Hatchery"
+      }
+    },
+    "card-HomeProduce-HomeProduce": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "生产订单材料",
+        "en-US": "Make order goods"
+      }
+    }
+  },
+  "explore": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "大世界探索",
+        "en-US": "Open World"
+      }
+    },
+    "card-WorldExplore-WorldExplore": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "大世界探索收集",
+        "en-US": "Open-World Collectibles"
+      }
+    },
+    "card-WorldExplore-ExploreRegionOverview": {
+      "i18n": {
+        "zh-CN": "分区域探索进度",
+        "en-US": "Per-Region Exploration Progress"
+      }
+    },
+    "card-ExploreReset-ExploreReset": {
+      "i18n": {
+        "zh-CN": "探索校对与地区重置",
+        "en-US": "Exploration Calibration & Region Reset"
+      }
+    },
+    "card-Chest-Chest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "野外宝箱",
+        "en-US": "Field Chests"
+      }
+    },
+    "card-Gather-Gather": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "大地图采集",
+        "en-US": "Open-World Gathering"
+      }
+    },
+    "card-Explore-Explore": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "激活传送点",
+        "en-US": "Activate Teleports"
+      }
+    }
+  },
+  "kibo": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "奇波系统",
+        "en-US": "Kibo"
+      }
+    },
+    "card-KiboCatch-KiboCatch": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "星结奇波",
+        "en-US": "Kibo Catching"
+      }
+    },
+    "card-KiboDuel-KiboDuel": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波对决",
+        "en-US": "Kibo Duel"
+      }
+    },
+    "card-KiboBox-KiboBox": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波小屋整理",
+        "en-US": "Kibo Box Organizer"
+      }
+    },
+    "card-KiboCodex-KiboCodexInfo": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "奇波图鉴",
+        "en-US": "Kibo Codex"
+      }
+    }
+  },
   "grow": {
     "_info": {
       "i18n": {
-        "zh-CN": "养成",
-        "en-US": "Growth"
+        "zh-CN": "养成与规划",
+        "en-US": "Growth & Planning"
       }
     },
     "card-Grow-Grow": {
@@ -189,236 +387,10 @@
       }
     }
   },
-  "home": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "家园",
-        "en-US": "Homestead"
-      }
-    },
-    "card-Home-Home": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "家园",
-        "en-US": "Homestead"
-      }
-    },
-    "card-Home-HomeCollect": {
-      "i18n": {
-        "zh-CN": "一键收取",
-        "en-US": "Collect"
-      }
-    },
-    "card-Home-HomeFarm": {
-      "i18n": {
-        "zh-CN": "耕作小屋",
-        "en-US": "Farm"
-      }
-    },
-    "card-Home-HomeBuild": {
-      "i18n": {
-        "zh-CN": "开垦田地",
-        "en-US": "Cultivate fields"
-      }
-    },
-    "card-Home-HomeFeed": {
-      "i18n": {
-        "zh-CN": "奇波餐桌",
-        "en-US": "Food table"
-      }
-    },
-    "card-Home-HomeLabour": {
-      "i18n": {
-        "zh-CN": "劳作管理",
-        "en-US": "Kibo labour"
-      }
-    },
-    "card-Home-HomeForge": {
-      "i18n": {
-        "zh-CN": "锻造铺",
-        "en-US": "Forge"
-      }
-    },
-    "card-Home-HomeOrder": {
-      "i18n": {
-        "zh-CN": "订单看板",
-        "en-US": "Order board"
-      }
-    },
-    "card-HomeCook-HomeCook": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "烹饪锅",
-        "en-US": "Cooking pot"
-      }
-    },
-    "card-HomeHatch-HomeHatch": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "孵化桩",
-        "en-US": "Hatchery"
-      }
-    },
-    "card-HomeProduce-HomeProduce": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "生产订单材料",
-        "en-US": "Make order goods"
-      }
-    }
-  },
-  "gather": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "采集",
-        "en-US": "Gathering"
-      }
-    },
-    "card-Gather-Gather": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "采集",
-        "en-US": "Gathering"
-      }
-    }
-  },
-  "reward": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "收获",
-        "en-US": "Rewards"
-      }
-    },
-    "card-DailyQuest-DailyQuest": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "每日活跃",
-        "en-US": "Daily Activity"
-      }
-    },
-    "card-BattlePass-BattlePass": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "普罗米利亚游记",
-        "en-US": "Battle Pass"
-      }
-    },
-    "card-Freebies-Freebies": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "免费福利",
-        "en-US": "Freebies"
-      }
-    }
-  },
-  "kibo": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "奇波",
-        "en-US": "Kibo"
-      }
-    },
-    "card-KiboCatch-KiboCatch": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "星结奇波",
-        "en-US": "Kibo Catching"
-      }
-    },
-    "card-KiboBox-KiboBox": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "奇波小屋整理",
-        "en-US": "Kibo Box Organizer"
-      }
-    }
-  },
-  "codex": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "奇波图鉴",
-        "en-US": "Kibo Codex"
-      }
-    },
-    "card-KiboCodex-Scheduler": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "任务设置",
-        "en-US": "Scheduler"
-      }
-    }
-  },
-  "redeem": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "兑换码",
-        "en-US": "Gift Codes"
-      }
-    },
-    "card-Redeem-Redeem": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "兑换码",
-        "en-US": "Gift Codes"
-      }
-    }
-  },
-  "chest": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "野外宝箱",
-        "en-US": "Field Chests"
-      }
-    },
-    "card-Chest-Chest": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "野外宝箱",
-        "en-US": "Field Chests"
-      }
-    }
-  },
-  "explore": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "激活传送点",
-        "en-US": "Activate Teleports"
-      }
-    },
-    "card-Explore-Explore": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "激活传送点",
-        "en-US": "Activate Teleports"
-      }
-    },
-    "card-WorldExplore-WorldExplore": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "大世界探索收集",
-        "en-US": "Open-World Collectibles"
-      }
-    }
-  },
-  "kiboduel": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "奇波对决",
-        "en-US": "Kibo Duel"
-      }
-    },
-    "card-KiboDuel-KiboDuel": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "奇波对决",
-        "en-US": "Kibo Duel"
-      }
-    }
-  },
   "shop": {
     "_info": {
       "i18n": {
-        "zh-CN": "商店",
+        "zh-CN": "商店兑换",
         "en-US": "Shops"
       }
     },
@@ -461,11 +433,32 @@
       }
     }
   },
+  "story": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "主线剧情",
+        "en-US": "Main Story"
+      }
+    },
+    "card-StoryQuest-StoryQuest": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "推进主线",
+        "en-US": "Main Story"
+      }
+    }
+  },
   "tool": {
     "_info": {
       "i18n": {
-        "zh-CN": "工具",
+        "zh-CN": "实用工具",
         "en-US": "Tools"
+      }
+    },
+    "card-PresetApply-PresetApply": {
+      "i18n": {
+        "zh-CN": "一键方案配置",
+        "en-US": "One-Click Presets"
       }
     },
     "card-DeviceCheck-DeviceCheck": {
@@ -480,32 +473,11 @@
         "en-US": "Cloud Login (Desktop Window)"
       }
     },
-    "card-PresetApply-PresetApply": {
-      "i18n": {
-        "zh-CN": "一键方案配置",
-        "en-US": "One-Click Presets"
-      }
-    },
     "card-Stroll-Stroll": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "全图逛街",
         "en-US": "Full-map Stroll"
-      }
-    }
-  },
-  "story": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "剧情",
-        "en-US": "Story"
-      }
-    },
-    "card-StoryQuest-StoryQuest": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "推进主线",
-        "en-US": "Main Story"
       }
     }
   }

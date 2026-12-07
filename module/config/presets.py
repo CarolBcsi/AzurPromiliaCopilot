@@ -60,6 +60,7 @@ FORBIDDEN_TASKS = frozenset({
     'DeviceCheck',
     'CloudLogin',
     'PresetApply',
+    'ExploreReset',
     'SpecialExchange',
     'Redeem',
 })
@@ -79,6 +80,7 @@ FORBIDDEN_GROUPS = frozenset({
     'SpecialExchange',
     'Redeem',
     'PresetApply',
+    'ExploreReset',
 })
 
 # Case-insensitive arg name fragments that are strictly off-limits for presets
@@ -104,6 +106,7 @@ FORBIDDEN_ARG_FRAGMENTS: Tuple[str, ...] = (
     'shellreserve',
     'packagename',
     'browserpath',
+    'customurl',
 )
 
 

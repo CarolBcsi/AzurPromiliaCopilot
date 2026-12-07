@@ -686,6 +686,48 @@ class World(MapControl, BigmapScan):
 
     # Flush RouteRecord to disk every N stops (and after every leg) so marathon runs never lose progress
     RECORD_SAVE_EVERY = 5
+    # Opt-in live sub-region scanning telemetry for open-world exploration & chest harvesters
+    TRACK_EXPLORE_SCAN = False
+    _last_explore_scan_sig = None
+
+    def on_route_stop_begin(self, stop, record=None, plane=None):
+        """Hook fired before navigating to a route target stop."""
+        if not self.TRACK_EXPLORE_SCAN or stop is None or stop.target is None:
+            return
+        try:
+            from tasks.explore.region_plan import canonical_category, update_live_scanning_region
+
+            tgt = stop.target
+            pid = int(getattr(tgt, 'plane', 0) or (MapPlane.find(plane).id if plane is not None else 0))
+            if pid not in (100000, 101000, 200000):
+                return
+            rid = int(getattr(tgt, 'region', 0) or 0)
+            cat = canonical_category(str(getattr(tgt, 'kind', '') or stop.kind or ''))
+            sig = (pid, rid, cat)
+            if sig == self._last_explore_scan_sig:
+                return
+            self._last_explore_scan_sig = sig
+            update_live_scanning_region(
+                getattr(self, 'config', None),
+                record,
+                plane=pid,
+                region_id=rid,
+                category=cat,
+                position=stop.position,
+            )
+        except Exception as e:
+            logger.debug(f'on_route_stop_begin telemetry skipped: {e}')
+
+    def on_route_stop_done(self, stop, record=None):
+        """Hook fired after a route target stop completes (`DONE`)."""
+        if not self.TRACK_EXPLORE_SCAN or record is None:
+            return
+        try:
+            from tasks.explore.region_plan import sync_explore_dashboard
+
+            sync_explore_dashboard(getattr(self, 'config', None), record)
+        except Exception as e:
+            logger.debug(f'on_route_stop_done telemetry skipped: {e}')
 
     def route_run(self, plan, handler, record=None, deadline=None, enough=None):
         """
@@ -765,6 +807,7 @@ class World(MapControl, BigmapScan):
                     via = []
                     run.skipped += 1
                     continue
+                self.on_route_stop_begin(stop, record=record, plane=teleport.arrival_plane)
                 # On from where the stop before left her, or at a landing: where the mesh has no way on (a rock top,
                 # below a one-way drop; bench 12-03: 5 of 7 failed walks), where a landing is sooner, and after stuck
                 begin = self.route_start(teleport, stop, trapped=trapped)
@@ -808,6 +851,7 @@ class World(MapControl, BigmapScan):
                     if record is not None:
                         record.done(stop.target)
                         dirty += 1
+                    self.on_route_stop_done(stop, record=record)
                 elif outcome == FAILED:
                     run.failed += 1
                     failures += 1

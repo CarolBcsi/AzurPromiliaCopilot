@@ -10,7 +10,7 @@ import typing_extensions as e
 
 LITERAL_Game_Platform = t.Literal['android', 'cloud_web']
 LITERAL_Game_PackageName = t.Literal[
-    'auto', 'com.manjuu.promilia', 'com.manjuu.promilia.bilibili', 'com.manjuu.promilia.huawei',
+    'auto', 'com.manjuu.promilia', 'com.manjuu.promilia.bilibili', 'cn_bilibili_cloud', 'com.manjuu.promilia.huawei',
     'com.manjuu.promilia.honor', 'com.manjuu.promilia.mi', 'com.manjuu.promilia.nearme.gamecenter',
     'com.manjuu.promilia.vivo', 'com.manjuu.promilia.uc', 'com.tencent.tmgp.manjuu.promilia',
     'com.manjuu.promilia.bytedance.gamecenter', 'com.manjuu.promilia.m4399', 'custom',
@@ -23,11 +23,14 @@ class Game(a.GroupBase):
     CustomPackage: str = ''
 
 
+LITERAL_CloudGame_Provider = t.Literal['official', 'bilibili', 'custom']
 LITERAL_CloudGame_Quality = t.Literal['raw', 'uhd', 'hd', 'sd']
 LITERAL_CloudGame_Fps = t.Literal['30', '60']
 
 
 class CloudGame(a.GroupBase):
+    Provider: LITERAL_CloudGame_Provider = 'official'
+    CustomUrl: str = ''
     BrowserPath: str = 'auto'
     Headless: bool = True
     Quality: LITERAL_CloudGame_Quality = 'raw'

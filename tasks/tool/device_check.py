@@ -64,6 +64,10 @@ class DeviceCheck(UI):
         logger.hr('Device', level=2)
         if self._is_cloud_web:
             logger.attr('Platform', 'cloud_web (Web Cloud Game, no ADB required)')
+            logger.attr(
+                'CloudProvider',
+                f'{getattr(self.device, "provider", "official")} ({getattr(self.device, "target_url", "")})',
+            )
             logger.attr('Browser', self.device.browser_path)
             logger.attr('ProfileDir', self.device.profile_dir)
             meta = read_session_meta(self.config.config_name)

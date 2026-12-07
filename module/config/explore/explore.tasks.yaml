@@ -1,13 +1,50 @@
+WorldExplore:
+  groups:
+    Scheduler: SchedulerU04
+    WorldExplore:
+    ExploreCurrentScan:
+    ExploreRegion100001:
+    ExploreRegion100002:
+    ExploreRegion100003:
+    ExploreRegion100004:
+    ExploreRegion100005:
+    ExploreRegion101001:
+    ExploreRegion101002:
+    ExploreRegion101003:
+    ExploreRegion101004:
+    ExploreRegion200000:
+  displays:
+    - [ WorldExplore, Scheduler, ExploreCurrentScan ]
+    - [ { info: ExploreRegionOverview }, ExploreRegion100001, ExploreRegion100002, ExploreRegion100003,
+        ExploreRegion100004, ExploreRegion100005, ExploreRegion101001, ExploreRegion101002,
+        ExploreRegion101003, ExploreRegion101004, ExploreRegion200000 ]
+
+ExploreReset:
+  tool: true
+  groups:
+    ExploreReset:
+  displays:
+    - [ ExploreReset ]
+
+Chest:
+  groups:
+    Scheduler: SchedulerU04
+    Chest:
+    ExploreCurrentScan:
+      task: WorldExplore
+  displays:
+    - [ Chest, Scheduler, ExploreCurrentScan ]
+
+Gather:
+  groups:
+    Scheduler: SchedulerU04
+    Gather:
+  displays:
+    - [ Gather, Scheduler ]
+
 Explore:
   groups:
     Scheduler: SchedulerU04
     Explore:
   displays:
     - [ Explore, Scheduler ]
-
-WorldExplore:
-  groups:
-    Scheduler: SchedulerU04
-    WorldExplore:
-  displays:
-    - [ WorldExplore, Scheduler ]

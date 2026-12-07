@@ -15,18 +15,18 @@
         "name": "运行模式",
         "help": "图鉴补漏 = 默认按每日/周常目标抓野外与图鉴缺少奇波；定点刷种 = 连续刷指定奇波（含森彩灵蝶等首领 60 秒刷新循环）；跟随规划 = 读取奇波养成规划的 catch_queue（无则回退图鉴补漏）",
         "option_i18n": {
-          "codex": "codex",
-          "farm": "farm",
-          "planner": "planner"
+          "codex": "图鉴补漏（按日/周目标抓缺失奇波）",
+          "farm": "定点刷种（连续刷指定奇波 / 首领）",
+          "planner": "跟随规划（按奇波养成规划队列捕捉）"
         }
       },
       "en-US": {
         "name": "Catch Mode",
         "help": "Codex = default wild/codex gap hunting; Farm = continuous targeted species/boss farm; Planner = read KiboPlanner catch_queue (falls back to Codex when absent)",
         "option_i18n": {
-          "codex": "codex",
-          "farm": "farm",
-          "planner": "planner"
+          "codex": "Codex Gap Hunting",
+          "farm": "Targeted Species / Boss Farm",
+          "planner": "Follow Kibo Growth Plan"
         }
       }
     },
@@ -667,18 +667,18 @@
         "name": "刷种来源",
         "help": "自动 = 结合野外点位、固定营地与可捕捉首领按最短等待循环；仅打首领 = 专注 WorldBoss（如森彩灵蝶 60 秒循环）；仅野外 = 只抓野生点位与营地",
         "option_i18n": {
-          "auto": "auto",
-          "boss_only": "boss_only",
-          "wild_only": "wild_only"
+          "auto": "自动（结合首领与野外点位）",
+          "boss_only": "仅打首领（如森彩灵蝶 60 秒循环）",
+          "wild_only": "仅野外（野生点位与营地）"
         }
       },
       "en-US": {
         "name": "Farm Source",
         "help": "Auto = combine boss, wild, and camp spots by shortest wait; Boss Only = WorldBoss respawn loop; Wild Only = wild/camp spots only",
         "option_i18n": {
-          "auto": "auto",
-          "boss_only": "boss_only",
-          "wild_only": "wild_only"
+          "auto": "Auto (Boss + Wild)",
+          "boss_only": "Boss Only (60s respawn loop)",
+          "wild_only": "Wild & Camps Only"
         }
       }
     },
@@ -707,16 +707,16 @@
         "name": "异色/特殊头目处理",
         "help": "遇到异色、星彩、珍迹等特殊头目时的保护策略：默认「立即停手撤退」并留档截图，绝不攻击",
         "option_i18n": {
-          "abort": "abort",
-          "starlink_only": "starlink_only"
+          "abort": "立即停手撤退（零攻击保护并截图提醒）",
+          "starlink_only": "仅尝试压血星结（不击杀）"
         }
       },
       "en-US": {
         "name": "Shiny / Special Boss Guard",
         "help": "Protection rule if a boss spawns as shiny/special: default Abort Combat retreats with zero attacks and saves a masked screenshot",
         "option_i18n": {
-          "abort": "abort",
-          "starlink_only": "starlink_only"
+          "abort": "Abort Combat (Zero-attack retreat + alert)",
+          "starlink_only": "Star-link Catch Only"
         }
       }
     }
@@ -780,6 +780,50 @@
       "en-US": {
         "name": "Box Pages to Scan",
         "help": "Number of Kibo Box pages scanned starting from Box 01."
+      }
+    }
+  },
+  "KiboDuel": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波对决",
+        "help": "为活跃度和游记的奇波对决任务参与对决：传送到新芽山谷的对决者「燎焰」，开始对决后立即放弃（放弃也算参与）。对决阵容不足 8 只时，用奇波小屋里等级最高的奇波补满，只改对决阵容。不消耗体力或道具"
+      },
+      "en-US": {
+        "name": "Kibo Duel",
+        "help": "Takes part in kibo duels for the activity and battle-pass duel quests: goes to the duelist 燎焰 in 新芽山谷, starts a duel and gives it up at once (a given up duel counts as taking part). When the duel team has fewer than 8 kibo, it is filled with the highest level kibo of the box, only the duel team changes. Costs no stamina and no items"
+      }
+    },
+    "DailyTarget": {
+      "zh-CN": {
+        "name": "每日对决次数",
+        "help": "日常活跃「参与1次任意模式的奇波对决」需要 1 次"
+      },
+      "en-US": {
+        "name": "Duels a day",
+        "help": "The daily activity quest 参与1次任意模式的奇波对决 needs 1"
+      }
+    },
+    "WeeklyTarget": {
+      "zh-CN": {
+        "name": "每周对决次数",
+        "help": "周常活跃和游记周任务「参与3次任意模式的奇波对决」需要 3 次。平时每天对决一次，本周剩余天数不够时当天多打几次"
+      },
+      "en-US": {
+        "name": "Duels a week",
+        "help": "The weekly activity quest and the battle-pass weekly task 参与3次任意模式的奇波对决 need 3. Normally one duel a day, more on a day when the days left in the week would not be enough"
+      }
+    }
+  },
+  "KiboCodexInfo": {
+    "_info": {
+      "zh-CN": {
+        "name": "奇波图鉴",
+        "help": "每周巡检一次星临图志（奇波图鉴），自动记录已收录物种到仪表盘与本地图鉴缓存，供星结奇波图鉴补漏、强敌星结决策与商店买蛋优先级使用。"
+      },
+      "en-US": {
+        "name": "Kibo Codex",
+        "help": "Scans the in-game Kibo Codex (星临图志) weekly and records collected species for Codex-gap catching, boss catching decisions, and shop egg prioritization."
       }
     }
   }

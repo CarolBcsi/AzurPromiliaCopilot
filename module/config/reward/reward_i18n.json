@@ -124,5 +124,37 @@
         "help": "The 进阶 reward of battle pass level 30, 特别记忆礼盒, lets you pick one 5-star 灵子: the team's professions are read on 编队 and the 灵子 of the profession most members have is taken. Turned off, the box stays in the bag for you to choose"
       }
     }
+  },
+  "Redeem": {
+    "_info": {
+      "zh-CN": {
+        "name": "兑换码",
+        "help": "在游戏的 设置 > 账户 > 兑换码 中输入下面填写的兑换码，奖励发到邮件，开启「免费福利」时会随后领取。APC 不会从网上获取兑换码，请自己填写"
+      },
+      "en-US": {
+        "name": "Gift Codes",
+        "help": "Enters the codes below in the game's 设置 > 账户 > 兑换码 (Settings > Account > Redeem code). The rewards arrive by mail and are claimed right after by Freebies when it is enabled. APC never fetches codes from the internet, add them yourself"
+      }
+    },
+    "Codes": {
+      "zh-CN": {
+        "name": "兑换码",
+        "help": "每行一个，区分大小写。已在兑换记录里的码不会再提交"
+      },
+      "en-US": {
+        "name": "Codes",
+        "help": "One per line, case-sensitive. Codes already in the record are never submitted again"
+      }
+    },
+    "Record": {
+      "zh-CN": {
+        "name": "兑换记录",
+        "help": "由 APC 填写：每个提交过的码一行，带游戏的回复和日期，例如「兑换成功」「兑换码无效」「兑换码已被使用」。删掉一行，下次运行会再试一次这个码"
+      },
+      "en-US": {
+        "name": "Record",
+        "help": "Written by APC: one line per submitted code with the answer of the game and the date, e.g. 兑换成功 (redeemed), 兑换码无效 (invalid), 兑换码已被使用 (already used). Delete a line to have the code tried again"
+      }
+    }
   }
 }

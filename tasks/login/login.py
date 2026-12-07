@@ -26,6 +26,15 @@ SDK_SAVED_ACCOUNT_MARKERS = (
 SDK_LOGIN_BTN_TEXTS = ('登录', '进入游戏', '确认登录', '授权登录', '立即登录', '一键登录')
 SDK_AGREE_BTN_TEXTS = ('同意', '同意并继续', '同意并进入')
 
+# Bilibili App Cloud Game (`tv.danmaku.bili` 游戏中心「云试玩 / 秒玩」) lobby & queue keywords
+BILI_CLOUD_LAUNCH_TEXTS = ('云试玩', '秒玩', '开始云游戏', '进入云游戏', '继续云游戏', '立即秒玩', '启动云游戏')
+BILI_CLOUD_FORBIDDEN_WORDS = (
+    '下载', '安装', '更新客户端', '预下载', '充值', '购买', '支付', '开通', '大会员', '续费', '礼包',
+)
+BILI_CLOUD_QUEUE_WORDS = ('排队中', '当前排队', '预计等待', '前方还有', '正在分配云端', '正在连接云端', '云游戏加载中')
+BILI_CLOUD_OUT_OF_TIME_WORDS = ('时长不足', '免费时长已用完', '试玩时长已用完', '剩余0分钟', '时长已耗尽')
+BILI_CLOUD_SAFE_DISMISS_TEXTS = ('知道了', '我知道了', '继续游戏', '进入游戏', '继续试玩', '确定')
+
 
 class Login(UI):
     def app_stop(self):
@@ -149,6 +158,93 @@ class Login(UI):
 
         return False
 
+    def _tap_dynamic_screen_button(self, button: ClickButton, is_portrait: bool = False) -> None:
+        """
+        Tap an OCR-detected button accurately even when Bilibili App's Game Center detail page is
+        still in portrait (720x1280) before transitioning to the landscape (1280x720) cloud stream.
+        """
+        x1, y1, x2, y2 = button.area
+        cx = int((x1 + x2) // 2)
+        cy = int((y1 + y2) // 2)
+        if is_portrait and hasattr(self.device, 'adb_shell'):
+            logger.info(f'Tap portrait Bilibili Cloud UI ({cx}, {cy}) @ {button.name}')
+            self.device.adb_shell(f'input tap {cx} {cy}')
+            return
+        self.device.click(button)
+
+    def handle_bilibili_cloud_lobby(self) -> bool:
+        """
+        Screenshot-driven state machine for Bilibili Android Cloud Game (`tv.danmaku.bili` 游戏中心「云试玩」):
+        1. Taps `云试玩` / `秒玩` / `开始云游戏` on the Biligame detail page
+           (strictly avoiding `下载` / `安装` / `充值` / `大会员`).
+        2. Keeps `stuck_record_clear()` alive while waiting in Bilibili Cloud queue (`排队中` / `预计等待`).
+        3. Dismisses non-spending cloud trial duration / network / floating-ball tips (`知道了` / `继续游戏`).
+        4. Raises clean `RequestHumanTakeover` if Bilibili App is signed out or free trial minutes are exhausted.
+        """
+        if not getattr(self.device, 'is_bilibili_cloud', False):
+            return False
+        img = getattr(self.device, 'image', None)
+        if img is None or getattr(img, 'ndim', 0) < 2:
+            return False
+        h, w = img.shape[:2]
+        if w < 320 or h < 320:
+            return False
+        is_portrait = h > w
+
+        ocr_full = Ocr((0, 0, w, h), name='OCR_BILI_CLOUD_LOBBY')
+        rows = ocr_full.detect_and_ocr(img)
+        if not rows:
+            return False
+
+        texts = [str(r.ocr_text or '').replace(' ', '').strip() for r in rows]
+        joined = ' '.join(t for t in texts if t)
+        if not joined:
+            return False
+
+        # 1. Free cloud trial duration exhausted -> never purchase paid time or VIP!
+        if any(w_out in joined for w_out in BILI_CLOUD_OUT_OF_TIME_WORDS):
+            logger.critical('B站云游戏免费试玩时长已用完，APC 绝不自动充值或购买时长，已安全停止')
+            raise RequestHumanTakeover('B站云游戏试玩时长已用完')
+
+        # 2. Bilibili App not logged in on cloud trial gate
+        if ('请先登录' in joined or '登录后即可' in joined or '登录哔哩哔哩' in joined) and not any(
+            k in joined for k in ('开始旅程', '切换账号', '欢迎回来')
+        ):
+            logger.critical('哔哩哔哩客户端尚未登录账号，请先在哔哩哔哩 App 中完成登录后再启动')
+            raise RequestHumanTakeover('请先在哔哩哔哩 App 中登录账号')
+
+        # 3. Cloud queue / cloud VM allocation progress -> keep stuck detector alive
+        if any(qw in joined for qw in BILI_CLOUD_QUEUE_WORDS):
+            q_lines = [t for t in texts if any(k in t for k in ('排队', '等待', '分配', '连接', '加载', '人'))]
+            logger.info(f'[BiliCloudQueue] {" | ".join(q_lines[:3]) or "排队连接中"}')
+            self.device.stuck_record_clear()
+            return True
+
+        # 4. Game Center detail page / cloud lobby launch button (`云试玩` / `秒玩` / `开始云游戏`)
+        for r, txt in zip(rows, texts):
+            if any(bad in txt for bad in BILI_CLOUD_FORBIDDEN_WORDS):
+                continue
+            if txt in BILI_CLOUD_LAUNCH_TEXTS or any(
+                lbl in txt and len(txt) <= len(lbl) + 4 for lbl in BILI_CLOUD_LAUNCH_TEXTS
+            ):
+                logger.info(f'Clicking Bilibili Cloud Game launch button: {txt}')
+                self._tap_dynamic_screen_button(r.button, is_portrait=is_portrait)
+                self.device.stuck_record_clear()
+                return True
+
+        # 5. Non-spending cloud trial / network / resolution / floating-ball notice modal
+        has_payment_context = any(p in joined for p in ('充值', '购买', '支付', '开通大会员', '金额', '元/'))
+        if not has_payment_context and any(
+            ctx in joined for ctx in ('云试玩', '云游戏', '试玩时长', '本次可玩', '剩余时长', '网络波动', '悬浮球')
+        ):
+            for r, txt in zip(rows, texts):
+                if txt in BILI_CLOUD_SAFE_DISMISS_TEXTS:
+                    logger.info(f'Dismissing Bilibili Cloud notice: {txt}')
+                    self._tap_dynamic_screen_button(r.button, is_portrait=is_portrait)
+                    return True
+
+        return False
+
     def handle_app_login(self):
         """
         From the launch of the game to the world HUD
@@ -180,6 +276,15 @@ class Login(UI):
         for _ in self.loop(skip_first=False):
             # Launching, downloading resources and entering the world can all be slow
             self.device.stuck_record_add('LOGIN_LOADING')
+
+            # Portrait Bilibili App Game Center lobby (720x1280) before `云试玩` switches to 1280x720 landscape:
+            # skip landscape-only fixed-coordinate template checks until the 1280x720 game stream is active.
+            img_shape = getattr(self.device.image, 'shape', (720, 1280))
+            if img_shape[0] > img_shape[1] and getattr(self.device, 'is_bilibili_cloud', False):
+                if sdk_timer.reached():
+                    sdk_timer.reset()
+                    self.handle_bilibili_cloud_lobby()
+                continue
 
             # End
             if self.is_in_main():
@@ -232,11 +337,14 @@ class Login(UI):
                 self._login_start_clicked = True
                 title_timer.clear()
                 continue
-            # B服 (Bilibili SDK) & multi-channel SDK User Agreement / one-click saved-account login modal
+            # B服 (Bilibili SDK / Bilibili Cloud) & multi-channel SDK User Agreement / login modal
             # (skip heavy full-screen OCR once 开始旅程 was clicked and the title screen gave way to loading)
             on_title = self.appear(LOGIN_AGE_RATING)
             if sdk_timer.reached() and (not self._login_start_clicked or on_title):
                 sdk_timer.reset()
+                if getattr(self.device, 'is_bilibili_cloud', False) and self.handle_bilibili_cloud_lobby():
+                    title_timer.clear()
+                    continue
                 if self.handle_channel_sdk_login():
                     title_timer.clear()
                     continue

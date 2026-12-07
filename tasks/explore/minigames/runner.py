@@ -910,6 +910,23 @@ class WorldMinigames(ExtraMinigameSolversMixin, WorldCollectibles):
 
     def collect_minigame(self, stop) -> str:
         """Dispatch a `RouteStop(kind='minigame')` to its type-specific solver."""
+        tgt = getattr(stop, 'target', None)
+        if tgt is not None and getattr(tgt, 'plane', 0):
+            sig = (int(tgt.plane), int(getattr(tgt, 'region', 0) or 0))
+            if getattr(self, '_last_mg_scan_sig', None) != sig:
+                self._last_mg_scan_sig = sig
+                try:
+                    from tasks.explore.region_plan import update_live_scanning_region
+
+                    update_live_scanning_region(
+                        getattr(self, 'config', None),
+                        getattr(self, '_active_route_record', None),
+                        plane=sig[0],
+                        region_id=sig[1],
+                        category='minigame',
+                    )
+                except Exception:
+                    pass
         pid = stop.target.ref if stop.target is not None else 0
         spec = minigame_spec(pid)
         if spec is None:

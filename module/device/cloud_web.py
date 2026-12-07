@@ -34,9 +34,9 @@ from module.device.cloud_cdp import CDPClient, CDPClosedError, CDPError
 from module.device.cloud_patch import (
     APC_RUNTIME_JS,
     CLOUDGAME_INDEX_JS_PATTERN,
-    CLOUDGAME_URL,
     mask_uid,
     patch_cloudgame_js,
+    resolve_cloudgame_url,
 )
 from module.device.control import TouchBuilder, ensure_int, ensure_time, insert_swipe, point2str
 from module.device.device import StuckAndClickMixin
@@ -53,7 +53,11 @@ _STRIP_RESPONSE_HEADERS = frozenset({
 
 # Buttons clicked in the cloud game lobby to dismiss announcements or start the stream
 _LOBBY_DISMISS_LABELS = ('立即领取', '知道了', '我知道了')
-_LOBBY_START_LABELS = ('开始游戏', '启动游戏', '立即畅玩', '进入游戏')
+_LOBBY_START_LABELS = (
+    '云试玩', '秒玩', '开始云游戏', '进入云游戏', '继续云游戏',
+    '开始游戏', '启动游戏', '立即畅玩', '进入游戏',
+)
+_LOBBY_FORBIDDEN_WORDS = ('下载', '安装', '客户端', '预下载', '充值', '购买', '支付', '开通', '大会员', '礼包')
 _NODE_CONFIRM_LABELS = ('确认', '确定', '进入游戏')
 # WebRTC attaches a 2x2 placeholder track before the first real H.264/HEVC keyframe decodes;
 # require at least 320x180 before treating the video stream as live.
@@ -117,6 +121,16 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self._browser_candidates = resolve_browser_candidates(getattr(config, 'CloudGame_BrowserPath', 'auto'))
         self._browser_path = self._browser_candidates[0]
         self._profile_dir = cloud_profile_dir(config.config_name)
+        self.provider, self.target_url = resolve_cloudgame_url(
+            getattr(config, 'CloudGame_Provider', 'official'),
+            getattr(config, 'CloudGame_CustomUrl', ''),
+        )
+        if self.provider == 'bilibili':
+            self.package = 'cloud.bilibili.promilia'
+        elif self.provider == 'custom':
+            self.package = 'cloud.custom.promilia'
+        else:
+            self.package = 'cloud.manjuu.promilia'
         self._browser: ChromiumProcess | None = None
         self._cdp: CDPClient | None = None
         self._cdp_lock = threading.Lock()
@@ -128,6 +142,7 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         self._screenshot_quality = 1.0
         self.serial = f'cloud_web:{config.config_name or "apc"}'
         logger.attr('Platform', 'cloud_web')
+        logger.attr('CloudProvider', f'{self.provider} ({self.target_url})')
         logger.attr('Browser', self._browser_path)
         logger.attr('ProfileDir', self._profile_dir)
         self.screenshot_interval_set()
@@ -319,13 +334,44 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         )
         self._eval(js)
 
+    def _check_provider_cookie_auth(self) -> tuple[bool, str]:
+        """Inspect browser cookies via CDP (including HttpOnly SESSDATA on Bilibili)."""
+        cdp = self._cdp
+        if cdp is None or not cdp.is_connected:
+            return False, ''
+        try:
+            res = cdp.call('Network.getCookies', timeout=5.0)
+            cookies = res.get('cookies') or []
+        except Exception:
+            return False, ''
+        if self.provider == 'bilibili':
+            dede_uid = ''
+            has_sess = False
+            for c in cookies:
+                dom = str(c.get('domain') or '')
+                if 'bilibili' not in dom and 'biligame' not in dom:
+                    continue
+                if c.get('name') == 'DedeUserID' and c.get('value'):
+                    dede_uid = str(c['value'])
+                elif c.get('name') == 'SESSDATA' and c.get('value'):
+                    has_sess = True
+            return bool(dede_uid and has_sess), (f'bili_{dede_uid}' if dede_uid else '')
+        if self.provider == 'custom':
+            return bool(cookies), 'custom_user'
+        return False, ''
+
     def _sync_session_meta(self, st: dict | None) -> dict:
         if not isinstance(st, dict):
-            return {'logged_in': False}
+            return {'logged_in': False, 'provider': self.provider}
         has_token = bool(st.get('hasToken'))
         uid = str(st.get('uid') or '')
-        if not has_token or st.get('sessionTerminateCode') == 401:
-            meta = {'logged_in': False, 'browser_path': self._browser_path}
+        if not has_token and self.provider in ('bilibili', 'custom'):
+            cookie_ok, cookie_uid = self._check_provider_cookie_auth()
+            if cookie_ok:
+                has_token = True
+                uid = uid or cookie_uid
+        if (not has_token and not st.get('hasVideo')) or st.get('sessionTerminateCode') == 401:
+            meta = {'logged_in': False, 'provider': self.provider, 'browser_path': self._browser_path}
             write_session_meta(self.config.config_name, meta)
             return meta
 
@@ -338,7 +384,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             unlimited_days = 0.0
         meta = {
             'logged_in': True,
-            'uid_masked': mask_uid(uid),
+            'provider': self.provider,
+            'uid_masked': mask_uid(uid) if uid else self.provider,
             'unlimited_card': bool(card.get('unlimitedCardEffective') or card.get('effective')),
             'unlimited_days': unlimited_days,
             'free_minutes': int(
@@ -352,15 +399,22 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         write_session_meta(self.config.config_name, meta)
         return meta
 
-    def _click_dom_text(self, labels: tuple[str, ...], exact: bool = False) -> str | None:
+    def _click_dom_text(
+        self,
+        labels: tuple[str, ...],
+        exact: bool = False,
+        forbid: tuple[str, ...] = _LOBBY_FORBIDDEN_WORDS,
+    ) -> str | None:
         js = f"""(() => {{
             const labels = {json.dumps(list(labels), ensure_ascii=False)};
             const exact = {json.dumps(exact)};
+            const forbid = {json.dumps(list(forbid), ensure_ascii=False)};
             const nodes = Array.from(document.querySelectorAll('button, [role="button"], a, div, span'));
             for (const label of labels) {{
                 for (const el of nodes) {{
                     const txt = (el.innerText || '').trim();
                     if (!txt) continue;
+                    if (forbid.some(bad => txt.includes(bad))) continue;
                     const match = exact
                         ? txt === label
                         : (txt === label || (txt.length <= label.length + 8 && txt.includes(label)));
@@ -434,8 +488,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             self.click_record_clear()
             return
 
-        logger.info(f'Navigating to {CLOUDGAME_URL}')
-        cdp.call('Page.navigate', {'url': CLOUDGAME_URL})
+        logger.info(f'Navigating to {self.target_url} (provider={self.provider})')
+        cdp.call('Page.navigate', {'url': self.target_url})
 
         # Wait for lobby to mount and verify persistent credentials
         deadline = time.monotonic() + 30.0
@@ -453,13 +507,20 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             if st.get('sessionTerminateCode') == 401:
                 self._sync_session_meta(st)
                 raise RequestHumanTakeover('云游戏登录凭证已过期，请在 APC 的「云游戏登录」中重新登录')
-            if any(lbl in body for lbl in _LOBBY_START_LABELS):
+            if st.get('hasVideo') or any(lbl in body for lbl in _LOBBY_START_LABELS):
                 break
-            if any(kw in body for kw in ('手机号登录', '验证码登录', '密码登录', '请登录')) and not st.get('hasToken'):
+            if (
+                any(kw in body for kw in ('手机号登录', '验证码登录', '密码登录', '扫码登录', '请登录'))
+                and not st.get('hasToken')
+                and not self._check_provider_cookie_auth()[0]
+            ):
                 self._sync_session_meta(st)
                 raise RequestHumanTakeover('云游戏尚未登录，请在 APC 的「云游戏登录」中完成登录后再启动')
 
-        if not isinstance(st, dict) or not st.get('hasToken'):
+        cookie_authed, _ = self._check_provider_cookie_auth()
+        if not isinstance(st, dict) or (
+            not st.get('hasToken') and not cookie_authed and not st.get('hasVideo')
+        ):
             self._sync_session_meta(st)
             raise RequestHumanTakeover('云游戏尚未登录或登录已过期，请在 APC 的「云游戏登录」中完成登录')
 
@@ -469,7 +530,8 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
         if meta.get('unlimited_card'):
             logger.attr('UnlimitedCard', f'{meta.get("unlimited_days", 0)}d')
         logger.attr('CloudMinutes', f'free={meta.get("free_minutes", 0)}, paid={meta.get("paid_minutes", 0)}')
-        self._apply_user_prefs(st.get('uid', ''))
+        if self.provider == 'official':
+            self._apply_user_prefs(st.get('uid', ''))
 
         # Dismiss any lobby notice/daily-checkin modal before starting
         for _ in range(3):
@@ -479,11 +541,17 @@ class CloudWebDevice(StuckAndClickMixin, DeviceBase):
             logger.info(f'CloudWeb lobby dismissed: {clicked}')
             time.sleep(0.6)
 
-        # Click 开始游戏
-        started = self._click_dom_text(_LOBBY_START_LABELS, exact=False)
-        if not started:
-            raise GameNotRunningError('CloudWeb lobby start button not found')
-        logger.info(f'CloudWeb clicked launch button: {started}')
+        # Click 开始游戏 / 云试玩 (skip if direct cloud stream URL already started streaming video)
+        if not st.get('hasVideo'):
+            started = self._click_dom_text(_LOBBY_START_LABELS, exact=False)
+            if not started:
+                if self.provider == 'bilibili':
+                    raise RequestHumanTakeover(
+                        '当前 Bilibili 网页未显示网页云试玩按钮：请在「APC 设置 → 云游戏设置」填写您的 B站网页云试玩'
+                        '直链，或将运行平台切换为「安卓模拟器」并在渠道包名中选择「B服云游戏（哔哩哔哩App云试玩）」'
+                    )
+                raise GameNotRunningError('CloudWeb lobby start button not found')
+            logger.info(f'CloudWeb clicked launch button: {started}')
 
         # Wait through node selection / queue / WebRTC negotiation until <video> streams 1280x720
         stream_deadline = time.monotonic() + 180.0

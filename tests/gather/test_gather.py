@@ -25,7 +25,7 @@ def test_options():
     items = options[5:]
     assert [i.category for i in items] == sorted(i.category for i in items)
     # The generated settings carry the same options, after 订单所需 and 野外的奇波蛋
-    config = json.loads(Path(__file__).parents[2].joinpath('module/config/gather/gather_config.json').read_text())
+    config = json.loads(Path(__file__).parents[2].joinpath('module/config/explore/explore_config.json').read_text())
     args = config['card-Gather-Gather']['Gather']
     assert args['Targets']['option'] == [OPTION_NEEDS, OPTION_EGG] + names
     assert args['Planes']['option'] == [f'MapPlane_{p}' for p in GATHER_PLANES]

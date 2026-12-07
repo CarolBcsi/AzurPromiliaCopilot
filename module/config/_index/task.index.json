@@ -33,19 +33,6 @@
     },
     "config": {"task": ["DataUpdate"], "group": []}
   },
-  "Chest": {
-    "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Chest"},
-      "Chest": {"file": "chest/chest_model.py", "cls": "Chest", "task": "Chest"}
-    },
-    "config": {"task": ["Chest"], "group": []}
-  },
-  "KiboCodex": {
-    "group": {
-      "Scheduler": {"file": "codex/codex_model.py", "cls": "SchedulerCodex", "task": "KiboCodex"}
-    },
-    "config": {"task": ["KiboCodex"], "group": []}
-  },
   "Dungeon": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Dungeon"},
@@ -148,26 +135,54 @@
     },
     "config": {"task": ["Dashboard"], "group": []}
   },
+  "WorldExplore": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldExplore"},
+      "WorldExplore": {"file": "explore/explore_model.py", "cls": "WorldExplore", "task": "WorldExplore"},
+      "ExploreCurrentScan": {"file": "explore/explore_model.py", "cls": "ExploreCurrentScan", "task": "WorldExplore"},
+      "ExploreRegion100001": {"file": "explore/explore_model.py", "cls": "ExploreRegion100001", "task": "WorldExplore"},
+      "ExploreRegion100002": {"file": "explore/explore_model.py", "cls": "ExploreRegion100002", "task": "WorldExplore"},
+      "ExploreRegion100003": {"file": "explore/explore_model.py", "cls": "ExploreRegion100003", "task": "WorldExplore"},
+      "ExploreRegion100004": {"file": "explore/explore_model.py", "cls": "ExploreRegion100004", "task": "WorldExplore"},
+      "ExploreRegion100005": {"file": "explore/explore_model.py", "cls": "ExploreRegion100005", "task": "WorldExplore"},
+      "ExploreRegion101001": {"file": "explore/explore_model.py", "cls": "ExploreRegion101001", "task": "WorldExplore"},
+      "ExploreRegion101002": {"file": "explore/explore_model.py", "cls": "ExploreRegion101002", "task": "WorldExplore"},
+      "ExploreRegion101003": {"file": "explore/explore_model.py", "cls": "ExploreRegion101003", "task": "WorldExplore"},
+      "ExploreRegion101004": {"file": "explore/explore_model.py", "cls": "ExploreRegion101004", "task": "WorldExplore"},
+      "ExploreRegion200000": {"file": "explore/explore_model.py", "cls": "ExploreRegion200000", "task": "WorldExplore"}
+    },
+    "config": {"task": ["WorldExplore"], "group": []}
+  },
+  "ExploreReset": {
+    "group": {
+      "ExploreReset": {"file": "explore/explore_model.py", "cls": "ExploreReset", "task": "ExploreReset"}
+    },
+    "config": {"task": ["ExploreReset"], "group": []}
+  },
+  "Chest": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Chest"},
+      "Chest": {"file": "explore/explore_model.py", "cls": "Chest", "task": "Chest"},
+      "ExploreCurrentScan": {"file": "explore/explore_model.py", "cls": "ExploreCurrentScan", "task": "WorldExplore"}
+    },
+    "config": {
+      "task": ["Chest"],
+      "group": [["WorldExplore", "ExploreCurrentScan"]]
+    }
+  },
+  "Gather": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Gather"},
+      "Gather": {"file": "explore/explore_model.py", "cls": "Gather", "task": "Gather"}
+    },
+    "config": {"task": ["Gather"], "group": []}
+  },
   "Explore": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Explore"},
       "Explore": {"file": "explore/explore_model.py", "cls": "Explore", "task": "Explore"}
     },
     "config": {"task": ["Explore"], "group": []}
-  },
-  "WorldExplore": {
-    "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "WorldExplore"},
-      "WorldExplore": {"file": "explore/explore_model.py", "cls": "WorldExplore", "task": "WorldExplore"}
-    },
-    "config": {"task": ["WorldExplore"], "group": []}
-  },
-  "Gather": {
-    "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Gather"},
-      "Gather": {"file": "gather/gather_model.py", "cls": "Gather", "task": "Gather"}
-    },
-    "config": {"task": ["Gather"], "group": []}
   },
   "Grow": {
     "group": {
@@ -249,6 +264,13 @@
     },
     "config": {"task": ["KiboCatch"], "group": []}
   },
+  "KiboDuel": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboDuel"},
+      "KiboDuel": {"file": "kibo/kibo_model.py", "cls": "KiboDuel", "task": "KiboDuel"}
+    },
+    "config": {"task": ["KiboDuel"], "group": []}
+  },
   "KiboBox": {
     "group": {
       "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "KiboBox"},
@@ -256,19 +278,11 @@
     },
     "config": {"task": ["KiboBox"], "group": []}
   },
-  "KiboDuel": {
+  "KiboCodex": {
     "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerEnableU04", "task": "KiboDuel"},
-      "KiboDuel": {"file": "kiboduel/kiboduel_model.py", "cls": "KiboDuel", "task": "KiboDuel"}
+      "Scheduler": {"file": "kibo/kibo_model.py", "cls": "SchedulerCodex", "task": "KiboCodex"}
     },
-    "config": {"task": ["KiboDuel"], "group": []}
-  },
-  "Redeem": {
-    "group": {
-      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Redeem"},
-      "Redeem": {"file": "redeem/redeem_model.py", "cls": "Redeem", "task": "Redeem"}
-    },
-    "config": {"task": ["Redeem"], "group": []}
+    "config": {"task": ["KiboCodex"], "group": []}
   },
   "DailyQuest": {
     "group": {
@@ -289,6 +303,13 @@
       "Freebies": {"file": "reward/reward_model.py", "cls": "Freebies", "task": "Freebies"}
     },
     "config": {"task": ["Freebies"], "group": []}
+  },
+  "Redeem": {
+    "group": {
+      "Scheduler": {"file": "alasio/alasio_model.py", "cls": "SchedulerU04", "task": "Redeem"},
+      "Redeem": {"file": "reward/reward_model.py", "cls": "Redeem", "task": "Redeem"}
+    },
+    "config": {"task": ["Redeem"], "group": []}
   },
   "Shop": {
     "group": {

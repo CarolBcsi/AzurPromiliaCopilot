@@ -94,3 +94,15 @@ class KiboBox(a.GroupBase):
     KeepPurpleGenes: bool = True
     ReservePerSpecies: e.Annotated[int, m.Meta(ge=1, le=5)] = 1
     BoxPages: e.Annotated[int, m.Meta(ge=1, le=10)] = 1
+
+
+class KiboDuel(a.GroupBase):
+    DailyTarget: e.Annotated[int, m.Meta(ge=0, le=5)] = 1
+    WeeklyTarget: e.Annotated[int, m.Meta(ge=0, le=21)] = 3
+
+
+LITERAL_SchedulerCodex_ServerUpdate = t.Literal['weekday1-04:00']
+
+
+class SchedulerCodex(a.SchedulerEnable):
+    ServerUpdate: LITERAL_SchedulerCodex_ServerUpdate = 'weekday1-04:00'

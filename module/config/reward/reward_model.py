@@ -22,3 +22,8 @@ class Freebies(a.GroupBase):
 class BattlePass(a.GroupBase):
     SoulChoice: bool = False
     SoulBox: bool = False
+
+
+class Redeem(a.GroupBase):
+    Codes: str = ''
+    Record: str = ''

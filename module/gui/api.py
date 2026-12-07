@@ -27,16 +27,28 @@ def _validate_config_name(name: str) -> str:
     return raw
 
 
-def _read_config_cloud_settings(config_name: str) -> tuple[str, str]:
-    """Read `(platform, browser_path)` from the config DB without spawning a worker."""
+def _read_config_cloud_settings(config_name: str) -> tuple[str, str, str, str]:
+    """Read `(platform, browser_path, provider, custom_url)` from the config DB without spawning a worker."""
     try:
         from module.config.config import Config
         cfg = Config(config_name)
         platform = str(getattr(cfg.Game, 'Platform', 'android') or 'android')
         browser_path = str(getattr(cfg.CloudGame, 'BrowserPath', 'auto') or 'auto')
-        return platform, browser_path
+        provider = str(getattr(cfg.CloudGame, 'Provider', 'official') or 'official')
+        custom_url = str(getattr(cfg.CloudGame, 'CustomUrl', '') or '')
+        return platform, browser_path, provider, custom_url
     except Exception:
-        return 'android', 'auto'
+        return 'android', 'auto', 'official', ''
+
+
+def _unpack_cloud_settings(raw) -> tuple[str, str, str, str]:
+    """Normalize 2-tuple `(platform, browser)` or 4-tuple `(platform, browser, provider, custom_url)`."""
+    if isinstance(raw, (tuple, list)):
+        if len(raw) >= 4:
+            return str(raw[0]), str(raw[1]), str(raw[2]), str(raw[3])
+        if len(raw) == 2:
+            return str(raw[0]), str(raw[1]), 'official', ''
+    return 'android', 'auto', 'official', ''
 
 
 def _assert_worker_idle(config_name: str) -> None:
@@ -67,8 +79,11 @@ async def _json_body(request: Request) -> dict:
 @router.get('/status')
 async def cloud_status(request: Request):
     config_name = _validate_config_name(request.query_params.get('config', ''))
-    platform, browser_path = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
-    data = await anyio.to_thread.run_sync(CLOUD_LOGIN_MANAGER.get_status, config_name, browser_path)
+    raw = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
+    platform, browser_path, provider, custom_url = _unpack_cloud_settings(raw)
+    data = await anyio.to_thread.run_sync(
+        CLOUD_LOGIN_MANAGER.get_status, config_name, browser_path, provider, custom_url
+    )
     data['platform'] = platform
     return JSONResponse(data)
 
@@ -97,10 +112,11 @@ async def cloud_login_start(request: Request):
     config_name = _validate_config_name(body.get('config', ''))
     headless = bool(body.get('headless', True))
     _assert_worker_idle(config_name)
-    _, browser_path = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
+    raw = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
+    _, browser_path, provider, custom_url = _unpack_cloud_settings(raw)
     try:
         sess = await anyio.to_thread.run_sync(
-            CLOUD_LOGIN_MANAGER.start_login, config_name, headless, browser_path
+            CLOUD_LOGIN_MANAGER.start_login, config_name, headless, browser_path, provider, custom_url
         )
     except Exception as e:
         logger.error(f'Cloud login start failed ({config_name}, headless={headless}): {type(e).__name__}: {e}')
@@ -121,15 +137,15 @@ async def cloud_verify(request: Request):
     body = await _json_body(request)
     config_name = _validate_config_name(body.get('config', ''))
     _assert_worker_idle(config_name)
-    _, browser_path = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
+    raw = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
+    platform, browser_path, provider, custom_url = _unpack_cloud_settings(raw)
     try:
         res = await anyio.to_thread.run_sync(
-            CLOUD_LOGIN_MANAGER.verify_saved_session, config_name, browser_path
+            CLOUD_LOGIN_MANAGER.verify_saved_session, config_name, browser_path, provider, custom_url
         )
     except Exception as e:
         logger.error(f'Cloud session verify failed ({config_name}): {type(e).__name__}: {e}')
         raise HTTPExceptionJson(status.HTTP_400_BAD_REQUEST, err='CLOUD_VERIFY_FAILED', data={'message': str(e)})
-    platform, _ = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
     res['platform'] = platform
     return JSONResponse(res)
 
@@ -139,9 +155,11 @@ async def cloud_logout(request: Request):
     body = await _json_body(request)
     config_name = _validate_config_name(body.get('config', ''))
     _assert_worker_idle(config_name)
-    _, browser_path = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
-    res = await anyio.to_thread.run_sync(CLOUD_LOGIN_MANAGER.logout, config_name, browser_path)
-    platform, _ = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
+    raw = await anyio.to_thread.run_sync(_read_config_cloud_settings, config_name)
+    platform, browser_path, provider, custom_url = _unpack_cloud_settings(raw)
+    res = await anyio.to_thread.run_sync(
+        CLOUD_LOGIN_MANAGER.logout, config_name, browser_path, provider, custom_url
+    )
     res['platform'] = platform
     return JSONResponse(res)
 
